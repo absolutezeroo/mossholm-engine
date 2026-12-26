@@ -6,9 +6,9 @@
 use bevy::prelude::*;
 use game_protocol::{Edit, PlaceAim};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry,
+    BlockId, BlockPos, BlockRegistry, Face,
     appearance::Moved,
-    shape::Shape,
+    shape::{Ramp, Shape},
     spatial::{RayCell, RayHit, raycast_cells},
 };
 
@@ -102,7 +102,8 @@ fn draw_target(
     if let Some((block, share)) = progress
         && block == hit.block
     {
-        draw_progress(&mut gizmos, &hit, share);
+        let selection = game_sim::selection_in(&world, &blocks.0, cell.first, hit.block);
+        draw_progress(&mut gizmos, &hit, selection.ramp(), share);
     }
     // A mixed cell: only the part the hit lands on, the one a click breaks.
     if cell.is_mixed() {
@@ -129,14 +130,31 @@ fn draw_target(
     }
 }
 
-/// A square on the face being mined, growing to most of it as `share` goes from 0 to 1.
-fn draw_progress(gizmos: &mut Gizmos<'_, '_>, hit: &RayHit, share: f32) {
+/// A square on the face being mined, growing to most of it as `share` goes from 0 to 1; lying on
+/// the incline of a `ramp` mined from above.
+fn draw_progress(gizmos: &mut Gizmos<'_, '_>, hit: &RayHit, ramp: Option<Ramp>, share: f32) {
     let Some(face) = hit.face else {
         return;
     };
     let [x, y, z] = face.offset();
     let normal = Vec3::new(x as f32, y as f32, z as f32);
     let middle = block_min(hit.block) + Vec3::splat(0.5);
+    if let (Face::PosY, Some(ramp)) = (face, ramp) {
+        let corners = incline(ramp);
+        let on_it = corners.iter().sum::<Vec3>() / 4.0;
+        let normal = (corners[1] - corners[0])
+            .cross(corners[3] - corners[0])
+            .normalize();
+        gizmos.rect(
+            Isometry3d::new(
+                block_min(hit.block) + on_it + normal * 0.005,
+                Quat::from_rotation_arc(Vec3::Z, normal),
+            ),
+            Vec2::splat(0.8 * share),
+            Color::WHITE,
+        );
+        return;
+    }
     // On the plane the ray met (a half block's face is inside its cell), just off it.
     let depth = (Vec3::from(hit.point) - middle).dot(normal) + 0.005;
     gizmos.rect(
@@ -149,11 +167,43 @@ fn draw_progress(gizmos: &mut Gizmos<'_, '_>, hit: &RayHit, share: f32) {
     );
 }
 
+/// The corners of the incline of `ramp` in its cell, counter-clockwise from above, the two of its
+/// low side first.
+fn incline(ramp: Ramp) -> [Vec3; 4] {
+    let (from, to) = ramp.heights();
+    let (from, to) = (f32::from(from) / 16.0, f32::from(to) / 16.0);
+    let [x, _, z] = ramp.toward().offset().map(|axis| axis as f32);
+    let up_it = Vec3::new(x, 0.0, z);
+    let beside = up_it.cross(Vec3::Y);
+    let middle = Vec3::new(0.5, 0.0, 0.5);
+    let corner = |along: f32, across: f32, height: f32| {
+        middle + (up_it * along + beside * across) / 2.0 + Vec3::Y * height
+    };
+    [
+        corner(-1.0, -1.0, from),
+        corner(-1.0, 1.0, from),
+        corner(1.0, 1.0, to),
+        corner(1.0, -1.0, to),
+    ]
+}
+
 /// Outlines the boxes of `selection` in the cell `pos`, with what `moved` does to its look.
 fn outline(gizmos: &mut Gizmos<'_, '_>, pos: BlockPos, moved: Moved, selection: &Shape) {
     let middle = block_min(pos) + Vec3::splat(0.5) + Vec3::from(moved.by.map(f32::from)) / 16.0;
     // The boxes made the quarter turns; what is left turns them about the middle of the cell.
     let turn = Quat::from_rotation_y(f32::from(moved.sixteenths) * std::f32::consts::TAU / 16.0);
+    if let Some(ramp) = selection.ramp() {
+        let place = |corner: Vec3| middle + turn * (corner - Vec3::splat(0.5)) * 1.002;
+        let top = incline(ramp);
+        let bottom = top.map(|corner| corner.with_y(0.0));
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            gizmos.line(place(top[i]), place(top[next]), Color::BLACK);
+            gizmos.line(place(bottom[i]), place(bottom[next]), Color::BLACK);
+            gizmos.line(place(bottom[i]), place(top[i]), Color::BLACK);
+        }
+        return;
+    }
     for one in selection.boxes() {
         let one = moved.turned(*one);
         let min = Vec3::from(one.min.map(f32::from)) / 16.0;
@@ -761,5 +811,18 @@ mod tests {
         // From above: the same.
         let (_, result) = place(&mut fresh(), click(Face::PosY, [0.5, 2.0, 0.5]));
         assert_eq!(result, replaced);
+    }
+
+    /// Its corners turn counter-clockwise seen from above, so what lies on it is over it.
+    #[test]
+    fn an_incline_looks_up() {
+        for toward in [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ] {
+            let shape = Shape::rising(toward, 4, 12).unwrap();
+            let corners = incline(shape.ramp().unwrap());
+            let normal = (corners[1] - corners[0]).cross(corners[3] - corners[0]);
+            assert!(normal.y > 0.0, "{toward:?}");
+            let [low, _, high, _] = corners.map(|corner| corner.y);
+            assert_eq!((low, high), (0.25, 0.75), "{toward:?}");
+        }
     }
 }

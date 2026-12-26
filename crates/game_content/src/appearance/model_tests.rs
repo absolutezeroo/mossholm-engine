@@ -416,3 +416,62 @@ fn the_shipped_plants_are_sheets() {
         assert!(quads(looks, id).iter().all(|quad| quad.normal == UP));
     }
 }
+
+/// A block shaped as a ramp and drawn by no model of its own gets its slope: closed, in its cell,
+/// turned with its state, its top looking up and back.
+#[test]
+fn a_ramp_is_drawn_as_a_slope() {
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        (
+            "low.ron",
+            "(color: (1, 2, 3), components: [orientable(family: horizontal), shape(collision: \
+             ramp(from: 0, to: 16))])",
+        ),
+        (
+            "high.ron",
+            "(color: (1, 2, 3), components: [orientable(family: horizontal), shape(collision: \
+             ramp(from: 8, to: 16))])",
+        ),
+    ];
+    let mut files = files.to_vec();
+    files.sort_unstable();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let plain = "(textures: all(\"plain\"))";
+    let looks = PackLooks {
+        dir: ENGINE_DIR,
+        id: ENGINE_PACK_ID,
+        appearance_files: &[("high.ron", plain), ("low.ron", plain)],
+        texture_files: TEXTURES,
+        texture_meta_files: &[],
+        tags: &BTreeMap::new(),
+    };
+    let looks = load_appearances(&[looks], &registry).unwrap().blocks;
+    // Without a front where it starts from the ground.
+    for (name, count) in [("low", 5), ("high", 6)] {
+        for (facing, back) in [
+            ("north", [0, 1]),
+            ("east", [-1, 0]),
+            ("south", [0, -1]),
+            ("west", [1, 0]),
+        ] {
+            let id = registry
+                .id_of(&format!("mossholm:{name}[facing={facing}]"))
+                .unwrap();
+            let quads = quads(&looks, id);
+            assert_eq!(quads.len(), count, "{name} {facing}");
+            let inside = |at: i16| (0..=MODEL_UNITS).contains(&at);
+            assert!(quads.iter().flat_map(places).flatten().all(inside));
+            // One looks up without being level: away from the back.
+            let tops: Vec<_> = quads
+                .iter()
+                .filter(|quad| quad.normal[1] > 0 && quad.normal[1] < MODEL_NORMAL_UNITS)
+                .collect();
+            let [top] = tops[..] else {
+                panic!("{} tops of {name} {facing}", tops.len());
+            };
+            let [x, _, z] = top.normal;
+            assert_eq!([x.signum(), z.signum()], [-back[0], -back[1]], "{facing}");
+        }
+    }
+}

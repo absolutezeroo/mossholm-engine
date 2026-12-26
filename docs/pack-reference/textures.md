@@ -24,7 +24,7 @@ or `(tiles: full)`; never both. The metadata of a glow (`<name>_glow.mossmeta`, 
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `animation` | [TextureAnimation](#textureanimation) | allowed |  |
+| `animation` | [TextureAnimation](#textureanimation) | allowed | The image is a strip of frames, played one after the other. |
 | `tiles` | [Tiling](#tiling) | allowed | The image is a strip of tiles, each face showing one of them. |
 | `glow` | [Glow](#glow) | allowed | Only beside a glow's image. |
 
@@ -72,10 +72,10 @@ animation's `frame_ms` when left out).
 
 One step of `FrameOrder::Steps`.
 
-| Field | Value | Left out |
-|---|---|---|
-| `frame` | whole number, 0 to 65535 | refused |
-| `ms` | whole number, 0 or more | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `frame` | whole number, 0 to 65535 | refused | The frame shown, from 0 at the top of the strip. |
+| `ms` | whole number, 0 or more | allowed | How long it is shown; the animation's `frame_ms`, without it. |
 
 ## AnimationStart
 
@@ -90,12 +90,12 @@ Where in its animation each block is.
 
 What the tiles of a texture are, numbered from 0 at the top of the strip, and how a face
 chooses its own. The first five follow the blocks the face's own joins (`connect` in the
-appearance file, `crate::Connect`); the last two follow its position alone.
+appearance file, `crate::appearance::Connect`); the last two follow its position alone.
 
 ### `full`
 
 47 tiles, one for each way the four sides and the corners between them join
-(`game_voxel::FULL_TILES` lists them).
+(`game_voxel::tiles::FULL_TILES` lists them).
 
 ### `compact`
 

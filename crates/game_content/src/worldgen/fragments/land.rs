@@ -221,12 +221,17 @@ fn blank_courses() -> CourseSettings {
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CaveChanges {
+    /// The heights caves may reach, in place of those already there.
     pub band: Option<CaveBand>,
+    /// The noise that says where caves are, in place of the one already there.
     pub region: Option<CaveRegion>,
     /// Written whole.
     pub entrances: Option<CaveEntrances>,
+    /// What carves the caves, or keeps rock in them.
     pub terms: Vec<CaveTerm>,
+    /// Cave biomes.
     pub biomes: Vec<CaveBiome>,
+    /// Families of pools.
     pub pools: Vec<CavePools>,
     /// Terms, biomes and families of pools removed, by key.
     pub disable: Vec<String>,

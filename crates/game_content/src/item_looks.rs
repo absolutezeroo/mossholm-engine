@@ -57,6 +57,7 @@ struct ItemLookFile {
     /// lower left, the head at the upper right, the edge it strikes with on the upper left.
     #[serde(default)]
     picture: Option<String>,
+    /// How the item is held: its size and its place in the hand.
     #[serde(default)]
     hand: HandPlace,
 }

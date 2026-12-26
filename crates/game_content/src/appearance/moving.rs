@@ -80,6 +80,7 @@ pub struct MovingPart {
     /// The states that have it (as a permutation's condition); every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
+    /// The boxes it is made of, as they stand before it is turned, slid or scaled.
     pub boxes: Vec<PartBox>,
     /// The textures of the boxes that write none; the block's own in that state, without it.
     #[serde(default)]
@@ -94,6 +95,7 @@ pub struct MovingPart {
     /// counter-clockwise seen from where the axis points to: about z first, then x, then y.
     #[serde(default)]
     pub turn: [f64; 3],
+    /// How far it is moved from where its boxes are written, along the block's own x, y and z.
     #[serde(default)]
     pub slide: [f64; 3],
     /// Times its size, along each axis; 0 flattens it.
@@ -126,8 +128,12 @@ pub struct MovingPart {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartBox {
+    /// Its lowest corner.
     pub from: [f64; 3],
+    /// Its highest corner. On one axis at most, it may be level with `from`: the box is then a flat
+    /// sheet.
     pub to: [f64; 3],
+    /// Its own textures; the part's, without it.
     #[serde(default)]
     pub textures: Option<Textures>,
     /// The faces drawn, all six without it: leave out those that never show.
@@ -204,6 +210,7 @@ pub struct PartMotion {
     /// The states it does it in; every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
+    /// The movement itself: `turn`, `swing`, `slide`, `grow`, or `keys` for any other.
     pub does: PartMove,
     /// How far into it it starts.
     #[serde(default)]
@@ -261,10 +268,13 @@ pub enum PartMove {
 pub struct PartKey {
     /// Milliseconds from the motion's start.
     pub at: u32,
+    /// Degrees turned at that time, as the part's own `turn`.
     #[serde(default)]
     pub turn: Option<[f64; 3]>,
+    /// How far it is moved at that time, as the part's own `slide`.
     #[serde(default)]
     pub slide: Option<[f64; 3]>,
+    /// Times its size at that time, as the part's own `scale`.
     #[serde(default)]
     pub scale: Option<[f64; 3]>,
     /// The way to the next key; the last one's leads to the first, unless it is at the very end.

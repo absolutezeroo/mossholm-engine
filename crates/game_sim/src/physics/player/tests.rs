@@ -5,6 +5,7 @@ mod modes;
 mod noclip;
 mod posture;
 mod rules;
+mod slopes;
 mod step;
 
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};

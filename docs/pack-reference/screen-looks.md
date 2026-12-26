@@ -19,14 +19,14 @@ One element and those inside it.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | allowed | Needed only by what refers to it. |
-| `kind` | [ElementKind](#elementkind) | refused |  |
-| `layout` | [Layout](#layout) | allowed |  |
+| `kind` | [ElementKind](#elementkind) | refused | What it is, with what that kind needs. |
+| `layout` | [Layout](#layout) | allowed | Its place, its size and how it lays out its children. |
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
 | `visible_if` | text | allowed | Shown only while this flag is true. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `visible` | `true` or `false` | `true` | Shown when the screen opens (a click may change it). |
-| `children` | list of [Element](#element) | allowed |  |
+| `children` | list of [Element](#element) | allowed | The elements inside it, drawn over it in this order. |
 
 ## ElementKind
 
@@ -43,7 +43,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
-| `value` | text | allowed |  |
+| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`. |
 
@@ -51,12 +51,14 @@ Exactly one of a fixed text and a value (a text or a number).
 
 A texture, the whole of it or the part a number reveals.
 
-| Field | Value | Left out |
-|---|---|---|
-| `texture` | text | refused |
-| `fill` | [Fill](#fill) | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `texture` | text | refused | `stem` of this pack, or `pack:stem`. |
+| `fill` | [Fill](#fill) | allowed | Shows only a part of it, as far as a number goes; the image then needs a width and a height in pixels. |
 
 ### `Button`
+
+What a player clicks; `on_click` says what it does.
 
 | Field | Value | Left out |
 |---|---|---|
@@ -87,10 +89,10 @@ One slot of a group, placed alone.
 
 Reveals an image from one side, as far as a number is between its bounds.
 
-| Field | Value | Left out |
-|---|---|---|
-| `value` | text | refused |
-| `toward` | [Direction](#direction) | refused |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `value` | text | refused | The name of one of the screen's values, a number: at its `min` nothing shows, at its `max` all of it. |
+| `toward` | [Direction](#direction) | refused | The way the image is revealed as the number grows. |
 
 ## Direction
 
@@ -139,19 +141,19 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `at` | [Offset](#offset) | allowed | Placed here from its parent's top left corner; without it, in its parent's flow. |
-| `width` | [Length](#length) | allowed |  |
-| `height` | [Length](#length) | allowed |  |
+| `width` | [Length](#length) | allowed | How wide it is, `Px(90)` or `Percent(50)` of its parent; without it, as wide as what it holds. |
+| `height` | [Length](#length) | allowed | How high it is, written as `width`; without it, as high as what it holds. |
 | `direction` | [Flow](#flow) | allowed | The direction its children flow in (a row without it). |
-| `gap` | whole number, 0 to 65535 | allowed |  |
-| `padding` | whole number, 0 to 65535 | allowed |  |
-| `center` | `true` or `false` | allowed |  |
+| `gap` | whole number, 0 to 65535 | allowed | The space between two children. |
+| `padding` | whole number, 0 to 65535 | allowed | The space kept free inside its four sides. |
+| `center` | `true` or `false` | allowed | Its children are in its middle, both ways; without it, they start from its top left corner. |
 
 ## Offset
 
-| Field | Value | Left out |
-|---|---|---|
-| `x` | whole number | refused |
-| `y` | whole number | refused |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `x` | whole number | refused | To the right. |
+| `y` | whole number | refused | Downwards. |
 
 ## Length
 

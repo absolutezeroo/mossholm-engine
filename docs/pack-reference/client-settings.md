@@ -32,7 +32,7 @@ One setting of a pack.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `[a-z0-9_]+`, unique in the pack: its name in the player's file, under the pack's id. |
-| `kind` | [SettingKind](#settingkind) | refused |  |
+| `kind` | [SettingKind](#settingkind) | refused | What it holds: a switch, a number, a text or a choice, with its default. |
 | `page` | [OptionPage](#optionpage) | allowed | The game's page that shows it too, besides the pack's own. |
 | `level` | [OptionLevel](#optionlevel) | allowed | Whom it is for. |
 
@@ -42,6 +42,8 @@ What a setting holds, and the row that edits it. Both ends of a range are allowe
 
 ### `Switch`
 
+On or off.
+
 | Field | Value | Left out |
 |---|---|---|
 | `default` | `true` or `false` | refused |
@@ -50,18 +52,18 @@ What a setting holds, and the row that edits it. Both ends of a range are allowe
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `min` | whole number | refused |  |
-| `max` | whole number | refused |  |
-| `default` | whole number | refused |  |
+| `min` | whole number | refused | The lowest value. |
+| `max` | whole number | refused | The highest value. |
+| `default` | whole number | refused | Its value until the player changes it. |
 | `step` | whole number | `1` | One step of the slider. |
 
 ### `Decimal`
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `min` | number | refused |  |
-| `max` | number | refused |  |
-| `default` | number | refused |  |
+| `min` | number | refused | The lowest value. |
+| `max` | number | refused | The highest value. |
+| `default` | number | refused | Its value until the player changes it. |
 | `step` | number | allowed | One step of the slider; 0 lets the menu choose. |
 | `percent` | `true` or `false` | allowed | Shown as a percentage of the default. |
 | `exponential` | `true` or `false` | allowed | Equal travels of the slider multiply by equal factors; needs a `min` above 0. |
@@ -70,7 +72,7 @@ What a setting holds, and the row that edits it. Both ends of a range are allowe
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `default` | text | allowed |  |
+| `default` | text | allowed | Its value until the player changes it. |
 | `max_length` | whole number, 0 or more | `MAX_OPTION_TEXT` | In characters. |
 
 ### `Choice`

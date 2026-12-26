@@ -58,9 +58,11 @@ const _: () = assert!(
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaveSettings {
+    /// The heights caves may reach.
     pub band: CaveBand,
     /// Caves only where this noise is above its threshold; `None`: everywhere in the band.
     pub region: Option<CaveRegion>,
+    /// What carves the caves, or keeps rock in them.
     pub terms: Vec<CaveTerm>,
     /// What caves look like by depth and climate; none: bare rock everywhere.
     #[serde(default)]
@@ -91,6 +93,7 @@ pub struct CaveBand {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaveRegion {
+    /// One value for each block column.
     pub noise: NoiseSettings,
     /// Caves where the noise is above this, -1 to 1.
     pub threshold: f32,
@@ -103,7 +106,9 @@ pub enum CaveTerm {
     /// Spaghetti: where two independent noises are both near zero, a tube along the line their
     /// zero sheets share (`max(|a|, |b|) < width`).
     Tunnels {
+        /// The first of the two noises.
         a: NoiseSettings,
+        /// The second one, with a salt of its own.
         b: NoiseSettings,
         /// Height scale of both noises: 0.25 to 4.
         y_scale: f32,
@@ -112,18 +117,25 @@ pub enum CaveTerm {
     },
     /// Thin tunnels in patches: tunnels where a third noise, `gate`, is above `gate_threshold`.
     Noodles {
+        /// The first of the two noises whose shared zeros are the tunnels.
         a: NoiseSettings,
+        /// The second one, with a salt of its own.
         b: NoiseSettings,
+        /// The noise that says where these tunnels are.
         gate: NoiseSettings,
         /// -1 to 1.
         gate_threshold: f32,
+        /// Height scale of the noises: 0.25 to 4.
         y_scale: f32,
+        /// How near zero both must be, above 0 to 0.5: more makes wider tunnels.
         width: f32,
     },
     /// Large cavities ("cheese"): where a noise is above `threshold`, the threshold rising to 1
     /// over the `taper` blocks below the band's top, so chambers shrink toward the surface.
     Chambers {
+        /// A cavity is where it is high: its `period` is their size.
         noise: NoiseSettings,
+        /// Height scale of the noise, 0.25 to 4: above 1, flatter cavities.
         y_scale: f32,
         /// -1 to 1.
         threshold: f32,
@@ -132,7 +144,9 @@ pub enum CaveTerm {
     },
     /// Rock kept inside caves where a noise is above `threshold`: columns and ribs.
     Pillars {
+        /// Rock stays where it is high: its `period` is the pillars' size.
         noise: NoiseSettings,
+        /// Height scale of the noise, 0.25 to 4: below 1, taller pillars.
         y_scale: f32,
         /// -1 to 1.
         threshold: f32,

@@ -58,6 +58,7 @@ const _: () = assert!(
 pub struct CaveBiome {
     /// `namespace:path`, unique among cave biomes.
     pub name: String,
+    /// Of the biomes allowed at a depth, the one whose climate is nearest to the column's is taken.
     pub climate: CaveClimate,
     /// The blocks below the column's top where the biome may be: `min` to `max`.
     pub depth: CaveDepth,
@@ -87,6 +88,7 @@ pub struct CaveBiome {
 pub struct CaveFormation {
     /// A full opaque cube, by full state key.
     pub block: String,
+    /// Where it starts: `floor` (rising) or `ceiling` (hanging).
     pub from: CaveSurface,
     /// 1 to 3 blocks.
     pub radius: CaveLength,
@@ -125,6 +127,7 @@ pub struct CaveColumn {
     /// A block type with `half` (its `[half=bottom]` and `[half=top]` states), by name: a
     /// `tapered` stack, its segments standing on each other.
     pub block: String,
+    /// Where it starts: `floor` (rising) or `ceiling` (hanging).
     pub from: CaveSurface,
     /// 1 to 8 blocks.
     pub length: CaveLength,
@@ -192,6 +195,7 @@ pub struct CaveCover {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CavePatches {
+    /// One value for each block column.
     pub noise: NoiseSettings,
     /// -1 to 1.
     pub threshold: f32,
@@ -203,6 +207,7 @@ pub struct CavePatches {
 pub struct CaveScatter {
     /// A full opaque cube, by full state key.
     pub block: String,
+    /// Where it lies: `floor` or `ceiling`.
     pub on: CaveSurface,
     /// 0 to 1; at most 0.02 for a block that emits light.
     pub chance: f32,

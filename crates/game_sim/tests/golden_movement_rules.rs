@@ -75,6 +75,11 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
             "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable()])",
         ),
         (
+            "slope",
+            "(color: (1, 1, 1), components: [orientable(family: horizontal), shape(collision: \
+             ramp(from: 0, to: 16))])",
+        ),
+        (
             "web",
             "(color: (1, 1, 1), solid: false, opaque: false, components: [drag(speed: 200, fall: \
              1, rise: 1, jump: 0, sprint: false)])",
@@ -517,6 +522,42 @@ fn on_blocks() -> Vec<Scenario> {
     ]
 }
 
+/// On ramps: up to a floor three blocks higher and back down, across, and jumping up.
+fn on_slopes() -> Vec<Scenario> {
+    let mut hill = floor_of("stone");
+    let slope = REGISTRY.id_of("mossholm:slope[facing=south]").unwrap();
+    for step in 0..3 {
+        fill(&mut hill, LOADED, step..step + 1, -20..-2 - step, "stone");
+        for x in LOADED {
+            hill.set_block(BlockPos::new(x, step, -2 - step), slope);
+        }
+    }
+    let up = |name, script| Scenario::new(name, hill.clone(), at(0, true), script);
+    vec![
+        up(
+            "up a slope and back down",
+            vec![
+                keys(40, F),
+                keys(20, NONE),
+                keys(40, F | SPRINT),
+                keys(130, B),
+            ],
+        ),
+        up(
+            "across a slope",
+            vec![
+                turned(50, 1 << 13, F),
+                turned(40, 1 << 15, F | SNEAK),
+                turned(40, 5 << 13, F),
+            ],
+        ),
+        up(
+            "jumping up a slope",
+            vec![keys(70, F | SPRINT | JUMP), keys(20, F)],
+        ),
+    ]
+}
+
 fn in_fluids() -> Vec<Scenario> {
     // A pool 10 deep whose surface is under y = 0, and a bank at z = -6.
     let mut pool = floor_of("air");
@@ -728,6 +769,7 @@ fn scenarios() -> Vec<Scenario> {
     all.extend(in_fluids());
     all.extend(flying());
     all.extend(wandering());
+    all.extend(on_slopes());
     all
 }
 
@@ -983,6 +1025,15 @@ fn the_scenarios_reach_what_they_name() {
             .windows(2)
             .any(|pair| pair[0].vel.y < 0 && pair[1].vel.y > 1000)
     );
+    for name in ["up a slope and back down", "jumping up a slope"] {
+        assert_eq!(highest(&run(name)) / U, 3, "{name}: on what it leads to");
+    }
+    assert_eq!(last(&run("up a slope and back down")).pos.y, 0);
+    let across = run("across a slope");
+    assert!(
+        across.iter().any(|state| state.pos.y % U != 0),
+        "on the slope"
+    );
     let bank = run("out of a pool over its bank");
     assert_eq!(last(&bank).pos.y, 0, "on the bank");
     assert!(last(&bank).pos.z < -6 * U);
@@ -993,7 +1044,8 @@ fn the_scenarios_reach_what_they_name() {
     assert!(far.iter().any(|state| state.vel == SubBlockPos::default()));
     // On foot, over or through every block of its world.
     let walker = named("walker").next().unwrap();
-    let world = &scenarios.last().unwrap().world;
+    let wandered = |one: &&Scenario| one.name.contains("walker");
+    let world = &scenarios.iter().find(wandered).unwrap().world;
     for name in [
         "stone", "ice", "mud", "drum", "belt", "half", "vine", "web", "draft", "wind", "water",
     ] {
