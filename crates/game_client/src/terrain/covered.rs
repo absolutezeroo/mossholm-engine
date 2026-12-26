@@ -19,7 +19,8 @@
 //! What Bevy draws in a pass is a table of draws the card writes itself. It writes it for the
 //! early meshes, for the late ones, then for all of them, whatever the pass. Its opaque pass needs
 //! the second and what is blended the third: [`list_the_late`] and [`list_them_all`] have them
-//! written again around that pass. Each is a few thousand rows, nothing beside a vertex.
+//! written again around that pass, five times a frame in all. That is little only with a job per table,
+//! not one per blended mesh: `blended_jobs` sees to it.
 //!
 //! [`DepthPrepass`] is what those systems of Bevy look for on a view, not the prepass itself: the
 //! render world alone gets it ([`mark_views`]), once everything that would make a prepass for it

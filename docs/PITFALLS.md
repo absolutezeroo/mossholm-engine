@@ -70,6 +70,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   gave 4.9: buffers of exactly 128 MiB, a few bytes longer once wgpu made them, sat one by one in
   its blocks of 256. A resource bounded by a budget is measured where it is taken (`game/memory`,
   `nvidia-smi`), and a size that is a power of two leaves room for what a lower level adds.
+- **The passes of the card do not add up to its frame.** Occlusion culling took the opaque pass from
+  5.5 to 1.2 ms and the frame grew by 1 ms: the time was in compute jobs of Bevy no pass times, one
+  per blended mesh, repeated by the change. Judge a change of the rendering by the frame, compare it
+  with the sum of the passes, and before running a step of a library again, count what it does once.
 - **`height: percent(100)` does not bound a UI root.** Bevy lays each root out in a grid row that
   grows with its content: the options' last button stood 7,000 pixels down and nothing scrolled,
   while the same column in a parent of a fixed height passed its test. A root is `vh(100)` tall, and

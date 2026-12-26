@@ -1,5 +1,6 @@
 //! What is skipped behind a wall, drawn for real: the picture is the one of a camera that skips
-//! nothing, also in the very frame something comes out. Ignored by default (it needs a GPU):
+//! nothing, also in the very frame something comes out, and with what is blended written by one job
+//! (`super::super::blended_jobs`) or by one a mesh. Ignored by default (it needs a GPU):
 //!
 //! ```sh
 //! cargo nextest run --workspace --run-ignored only -E "test(gpu_tests)"
@@ -24,7 +25,8 @@ use crate::video::VideoSettings;
 /// Along the wall, from its middle to past its end, then back.
 const WALK: [f32; 8] = [0.0, 6.0, 12.0, 18.0, 24.0, 40.0, 14.0, 0.0];
 
-/// A wall 40 blocks long, and a row of balls behind it that goes on past its ends.
+/// A wall 40 blocks long, a row of balls behind it that goes on past its ends, and panes of glass
+/// of every size before and behind it, each a mesh of its own.
 fn scene(skip_covered: bool) -> (App, Entity, Handle<Image>) {
     let mut app = App::new();
     app.add_plugins((
@@ -48,6 +50,9 @@ fn scene(skip_covered: bool) -> (App, Entity, Handle<Image>) {
         skip_covered,
         ..default()
     });
+    if skip_covered {
+        app.add_plugins(super::super::blended_jobs::plugin);
+    }
     app.finish();
     app.cleanup();
     let world = app.world_mut();
@@ -56,6 +61,9 @@ fn scene(skip_covered: bool) -> (App, Entity, Handle<Image>) {
     let mut meshes = world.resource_mut::<Assets<Mesh>>();
     let wall = meshes.add(Cuboid::new(40.0, 30.0, 1.0));
     let ball = meshes.add(Sphere::new(1.5).mesh().ico(20).unwrap());
+    let panes: Vec<Handle<Mesh>> = (0..80)
+        .map(|i| meshes.add(Rectangle::new(2.0 + i as f32 * 0.05, 6.0)))
+        .collect();
     let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
     let mut painted = |color: Color| {
         materials.add(StandardMaterial {
@@ -68,7 +76,21 @@ fn scene(skip_covered: bool) -> (App, Entity, Handle<Image>) {
         painted(Color::srgb(0.5, 0.5, 0.5)),
         painted(Color::srgb(0.9, 0.2, 0.1)),
     );
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.1, 0.4, 0.9, 0.3),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
     world.spawn((Mesh3d(wall), MeshMaterial3d(grey)));
+    for (i, pane) in panes.into_iter().enumerate() {
+        let (x, z) = (i as f32 - 40.0, 1.0 + (i % 7) as f32);
+        world.spawn((
+            Mesh3d(pane),
+            MeshMaterial3d(glass.clone()),
+            Transform::from_xyz(x, 0.0, if i % 2 == 0 { z } else { -4.0 - z }),
+        ));
+    }
     for x in -20..=20 {
         world.spawn((
             Mesh3d(ball.clone()),

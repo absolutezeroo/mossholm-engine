@@ -40,6 +40,9 @@ once. The setting is `video.skip_covered`, on by default; a card that does not c
 - Negative: the module orders its systems by name around Bevy's own, which a Bevy upgrade can move
   (skill `bevy-upgrade`); the opaque pass's time is now the sum of two; a mesh drawn outside its box can
   go missing; the graphics memory is not reduced.
+- Negative: Bevy's tables of draws are written five times a frame instead of once. The first flights
+  (2026-12-26) lost 4 ms by it, more than the culling gained: Bevy ran one job per blended mesh.
+  `terrain::blended_jobs` makes them one, also without the culling.
 - For code and agents: a mesh stays in its `Aabb` or has `NoFrustumCulling`.
 
 ### Confirmation
