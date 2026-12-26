@@ -68,6 +68,14 @@ use crate::video::VideoSettings;
 /// (ADR 0005) from any place in it, and far from the largest number a card counts to.
 const EVERYWHERE: f32 = 1_000_000.0;
 
+/// The box of what is drawn anywhere: nothing hides it.
+pub(crate) fn everywhere() -> Aabb {
+    Aabb {
+        center: Vec3A::ZERO,
+        half_extents: Vec3A::splat(EVERYWHERE),
+    }
+}
+
 /// Windowed app only, after `culling::plugin`: needs the render sub-app.
 pub fn plugin(app: &mut App) {
     app.init_resource::<VideoSettings>()
@@ -133,10 +141,7 @@ fn bound_the_unbounded(
     unbounded: Query<'_, '_, Entity, (With<Mesh3d>, With<NoFrustumCulling>, Without<Aabb>)>,
 ) {
     for entity in &unbounded {
-        commands.entity(entity).insert(Aabb {
-            center: Vec3A::ZERO,
-            half_extents: Vec3A::splat(EVERYWHERE),
-        });
+        commands.entity(entity).insert(everywhere());
     }
 }
 

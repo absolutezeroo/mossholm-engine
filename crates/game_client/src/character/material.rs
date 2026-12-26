@@ -12,8 +12,9 @@
 //! parts worn, goes through [`LitMaterials::light_model`]. Per-player
 //! colour comes later through a `MeshTag` and a palette row, never through the material.
 //!
-//! Only the forward fragment is ours: the vertex stage (skinning included) is Bevy's; no
-//! prepass and no shadow pass (ADR 0044). Windowed app only (`CharacterPlugin`).
+//! The vertex stage is Bevy's (skinning included) but for the body seen from its own eyes
+//! (`vertex.wesl`, `from_eyes`), shared with `skin_material`; no prepass and no shadow pass
+//! (ADR 0044). Windowed app only (`CharacterPlugin`).
 
 use std::collections::BTreeMap;
 
@@ -34,6 +35,8 @@ use bevy::render::storage::ShaderBuffer;
 /// `character.wesl`, embedded in the binary like the terrain shader (engine
 /// code, not pack content).
 const SHADER: &str = "embedded://game_client/character/character.wesl";
+/// The vertex stage of both materials of the characters.
+pub(super) const VERTEX: &str = "embedded://game_client/character/vertex.wesl";
 
 pub type CharacterMaterial = ExtendedMaterial<StandardMaterial, CharacterExtension>;
 
@@ -51,6 +54,10 @@ pub struct CharacterExtension {
 }
 
 impl MaterialExtension for CharacterExtension {
+    fn vertex_shader() -> ShaderRef {
+        VERTEX.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -196,6 +203,7 @@ impl LitMaterials<'_> {
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "character.wesl");
+    embedded_asset!(app, "vertex.wesl");
     app.add_plugins(MaterialPlugin::<CharacterMaterial>::default())
         .init_resource::<CharacterMaterials>();
 }
@@ -337,16 +345,22 @@ mod tests {
         );
     }
 
-    /// The extension overrides the forward fragment only: Bevy's vertex shader (skinning)
-    /// stays; no prepass and no shadow pass run (ADR 0044).
+    /// The extension overrides the forward pass only, with the vertex stage the players' skin has; no
+    /// prepass and no shadow pass run (ADR 0044).
     #[test]
-    fn only_the_forward_fragment_is_replaced() {
-        assert!(matches!(
-            CharacterExtension::fragment_shader(),
-            ShaderRef::Path(_)
-        ));
+    fn only_the_forward_pass_is_replaced() {
         for shader in [
+            CharacterExtension::fragment_shader(),
             CharacterExtension::vertex_shader(),
+            super::super::skin_material::SkinExtension::vertex_shader(),
+        ] {
+            assert!(matches!(shader, ShaderRef::Path(_)));
+        }
+        assert_eq!(
+            VERTEX.strip_prefix("embedded://game_client/"),
+            Some("character/vertex.wesl")
+        );
+        for shader in [
             CharacterExtension::prepass_vertex_shader(),
             CharacterExtension::prepass_fragment_shader(),
         ] {

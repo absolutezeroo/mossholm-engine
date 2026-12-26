@@ -168,6 +168,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     In first person: look down (chest, legs and feet, standing, walking, running, sneaking), then ahead
     with an empty hand, a tool and a block; mine and place; stand against a wall: the hand stays whole.
     Settings, Controls: the three of first person, each at both ends.
+    In first person, thousands of blocks from the spawn, turn slowly and walk with a block, then a tool:
+    neither the hand nor what it holds trembles. A block shows its top up, the grass on top, and a tool
+    stays in view while it is drawn back to strike (`first_person` in `assets/items/` changes both).
 13. **Movement.** Steps, climbing, slippery and bouncing blocks; `/body` with another body, then an
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
