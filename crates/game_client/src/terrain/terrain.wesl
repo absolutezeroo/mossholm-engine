@@ -42,7 +42,7 @@ import bevy_pbr::render::{
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::frame_light::FrameLight;
 import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
-import game_client::shading::lighting::light_curve;
+import game_client::shading::lighting::{brightened, light_curve};
 import game_client::terrain::block_uv::{
     FLAG_FLOWING, FLAG_OVERLAY, FLAG_SEEN_THROUGH, FLAG_TINTED, block_hash, face_block, face_turns,
     flow_turn, texture_down, texture_right, turn,
@@ -391,7 +391,8 @@ fn far_bottom(bits: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>) -> vec3<
     let most = (1u << BOTTOM_TINT_BITS) - 1u;
     let tint = vec3<f32>((vec3<u32>(bits) >> channels) & vec3<u32>(most)) / f32(most);
     let sky = light_curve(vec4<f32>(f32((bits >> BOTTOM_SKY_SHIFT) & 15u) / 15.0)).a;
-    return painted * srgb_to_linear(tint) * max(sky, shading_look.darkness);
+    let light = brightened(vec3<f32>(max(sky, shading_look.darkness)), shading_look);
+    return painted * srgb_to_linear(tint) * light;
 }
 
 // How much of a chunk's colour its heat hides.

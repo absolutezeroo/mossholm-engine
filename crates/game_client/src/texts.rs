@@ -174,9 +174,21 @@ impl FieldType for LanguageCode {
 }
 
 /// The `interface` section (INV-22): `Default` is the code default.
-#[derive(Resource, Clone, Debug, Default, PartialEq)]
+#[derive(Resource, Clone, Debug, PartialEq)]
 pub struct InterfaceSettings {
     pub language: LanguageCode,
+    /// How large the menus, the texts and what is over the game are, 1 as they were made
+    /// (`ui::scale`).
+    pub scale: f32,
+}
+
+impl Default for InterfaceSettings {
+    fn default() -> Self {
+        Self {
+            language: LanguageCode::default(),
+            scale: 1.0,
+        }
+    }
 }
 
 /// The language files being read again.

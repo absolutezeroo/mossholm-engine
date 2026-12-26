@@ -17,7 +17,7 @@ use super::build::sample;
 use super::{Appearances, Picture};
 use crate::terrain::fall::columns::Drops;
 use crate::terrain::light::TerrainLight;
-use crate::terrain::meshing::{MeshQueue, SeenAfar};
+use crate::terrain::meshing::{MeshQueue, MeshingSettings, SeenAfar};
 use crate::terrain::moving::MovingParts;
 
 /// The triangles of a chunk, by block.
@@ -34,6 +34,7 @@ pub struct ChunkCounter<'w, 's> {
     drops: Res<'w, Drops>,
     moving: Res<'w, MovingParts>,
     afar: Res<'w, SeenAfar>,
+    settings: Res<'w, MeshingSettings>,
     queue: Res<'w, MeshQueue>,
     /// Shared by the tasks, with when it was last changed: made again when it is.
     registry: Local<'s, Option<(Tick, Arc<BlockRegistry>)>>,
@@ -59,7 +60,7 @@ impl ChunkCounter<'_, '_> {
         let layers = Neighbourhood::collect(pos, |p| self.world.second_layer(p).cloned());
         let fluids = Neighbourhood::collect(pos, |p| self.world.fluid_layer(p).cloned());
         let light = self.light.around(pos);
-        let picture = Picture::of(pos, &self.drops, &self.moving, &self.afar);
+        let picture = Picture::of(pos, &self.settings, &self.drops, &self.moving, &self.afar);
         Some(AsyncComputeTaskPool::get().spawn(async move {
             let (padded, _) = sample(
                 &hood.borrowed(),

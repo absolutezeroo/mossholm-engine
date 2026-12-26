@@ -18,6 +18,7 @@ pub static MESHES: Journey = Journey::new(
         "server change",
         "moving part",
         "distance",
+        "setting",
     ],
     &[
         "shown",
@@ -51,6 +52,8 @@ pub enum Reason {
     MovingPart,
     /// The player came near it, or went far from it.
     Distance,
+    /// The player changed how chunks are drawn.
+    Setting,
 }
 
 /// How a mesh ended: a place in [`MESHES`]' endings. All but the first and the last are work
@@ -193,8 +196,8 @@ mod tests {
             Some(&("never started", 0))
         );
         assert_eq!(Ending::NeverStarted as usize, 5);
-        assert_eq!(MESHES.snapshot().reasons().last(), Some(&("distance", 0)));
-        assert_eq!(Reason::Distance as usize, 5);
+        assert_eq!(MESHES.snapshot().reasons().last(), Some(&("setting", 0)));
+        assert_eq!(Reason::Setting as usize, 6);
     }
 
     #[test]

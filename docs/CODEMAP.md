@@ -1816,7 +1816,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::death`, `menu::loading`, `menu::pause`, `screens`
   - used by: `console`, `emotes`, `menu::crosshair`, `menu::options`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `screens`, `screens::preview`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload`, `character::sounds`, `character::spawn` and 65 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload`, `character::sounds`, `character::spawn` and 66 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::pick`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `texts`
   - used by: `(crate root)`, `character`, `character::reload`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `particles::looks`, `player::input_gate`, `screens::pick`, `screens::preview`, `screens::server`, `screens::slots` and 7 more
@@ -1898,7 +1898,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::light`, `game_sim::physics::body`, `game_sim::world`, `player::control`, `player::control::editing`, `player::control::hotbar`, `units`
   - used by: `shading`, `shading::frame_light`
 - **`shading::lighting`** `crates/game_client/src/shading/lighting.rs`: The shading shared by the terrain and the characters (ADR 0044): `lighting.wesl`, a WESL module every lit material shader imports (`import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};`), so the ground and the characters are lit alike.
-  - uses: `character::looks`, `character::material`, `character::skin_material`, `schedule`, `shading`, `shading::particles`, `terrain::chunks`, `terrain::far`, `terrain::material`
+  - uses: `character::looks`, `character::material`, `character::skin_material`, `schedule`, `shading`, `shading::particles`, `terrain::chunks`, `terrain::far`, `terrain::material`, `video`
   - used by: `character::assets`, `character::held`, `character::held::icons`, `character::held::shape`, `character::held::shape::icon`, `character::material`, `character::parts`, `character::skin_material`, `shading`, `shading::particles`, `terrain::material`
 - **`shading::particles`** `crates/game_client/src/shading/particles.rs`: How particles are drawn (ADR 0083): one mesh of `MAX_DRAWN` squares that never changes, whose vertex shader finds each particle in a buffer written in place every frame.
   - uses: `game_content::particles::file`, `shading::frame_light`, `shading::lighting`, `shading::sky::objects`, `terrain::far::mask`, `terrain::material`
@@ -2052,7 +2052,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`
   - used by: `happened::players`, `player::aim`, `player::camera`
 - **`terrain::chunks::count`** `crates/game_client/src/terrain/chunks/count.rs`: What the mesh of a chunk is made of (`game_voxel`'s `census`), counted on a background thread for the tools that ask: nothing of it is kept when the chunk is meshed.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::mesher::greedy::census`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::meshing::afar`, `terrain::meshing::queue`, `terrain::moving`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::mesher::greedy::census`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::meshing`, `terrain::meshing::afar`, `terrain::meshing::queue`, `terrain::moving`
   - used by: `debug::triangles`, `debug::triangles::report`
 - **`terrain::chunks::entities`** `crates/game_client/src/terrain/chunks/entities.rs`: The mesh entities of each chunk: found by chunk and bucket, with their columns and sizes.
   - uses: `game_voxel::spatial::coords`, `terrain::vertex`
@@ -2070,10 +2070,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `terrain::vertex`
   - used by: `terrain::chunks`, `terrain::chunks::build`, `terrain::facing`, `terrain::meshing::queue`
 - **`terrain::fall`** `crates/game_client/src/terrain/fall.rs`: Structures falling (ADR 0045): the client's animation of a collapse.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::models`, `game_voxel::mesher::moving`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `app_state`, `character::animation`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::models`, `terrain::moving::passages`, `terrain::moving::quads`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::models`, `game_voxel::mesher::moving`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `app_state`, `character::animation`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::models`, `terrain::moving::passages`, `terrain::moving::quads`
   - used by: `(crate root)`, `happened::blocks`, `net::world_sync`, `net::world_sync::arrivals`, `net::world_sync::inbox`, `settings::layer`, `settings::sections`, `sounds::events`, `terrain::fall::columns`, `terrain::fall::pushes`
 - **`terrain::fall::columns`** `crates/game_client/src/terrain/fall/columns.rs`: Blocks on their way (ADR 0045 amendment of 2026-12-22): the client's picture of a `WorldToClient::ColumnsFell`, and what `super::pushes` draws a push with.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `game_sim::world`, `app_state`, `terrain::fall`, `terrain::light`, `terrain::light::worker`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `game_sim::world`, `app_state`, `terrain::fall`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`
   - used by: `net::world_sync`, `sounds::events`, `terrain::chunks`, `terrain::chunks::count`, `terrain::fall`, `terrain::fall::pushes`
 - **`terrain::fall::pushes`** `crates/game_client/src/terrain/fall/pushes.rs`: Blocks pushed or pulled one cell (ADR 0057): the client's picture of a `WorldToClient::BlocksPushed`, drawn with what draws a fall (`super::columns`).
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `game_sim`, `game_sim::world`, `terrain::fall`, `terrain::fall::columns`
@@ -2112,7 +2112,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::diagnostics`, `debug::triangles`, `net::server_files::apply`, `shading::lighting`, `shading::particles`, `terrain::chunks`, `terrain::fall`, `terrain::far`, `terrain::far::tiles`, `terrain::respecialize`, `terrain::textures::mips`
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the mesh threads, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_profiler::measure`, `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::places`, `terrain::sight`, `terrain::slabs`
-  - used by: `(crate root)`, `debug::capture`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::far::meshing`, `terrain::light`, `terrain::meshing::afar`, `terrain::meshing::pacing`, `terrain::meshing::queue` and 5 more
+  - used by: `(crate root)`, `debug::capture`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::chunks::count`, `terrain::fall`, `terrain::fall::columns`, `terrain::far::meshing`, `terrain::light` and 8 more
 - **`terrain::meshing::afar`** `crates/game_client/src/terrain/meshing/afar.rs`: `SeenAfar`: which chunks are drawn as seen from afar (ADR 0022 amendment of 2026-12-26), the holes of their blocks closed where the packs say so (`filled_afar`): a mass of such blocks far away costs its outside alone, not every face seen through its holes.
   - uses: `game_voxel::spatial::coords`, `terrain::meshing`, `terrain::meshing::pacing`
   - used by: `terrain::chunks`, `terrain::chunks::build`, `terrain::chunks::count`, `terrain::meshing::queue`
@@ -2186,9 +2186,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::moving::quads`, `terrain::vertex::model`
 - **`texts`** `crates/game_client/src/texts.rs`: The words the player reads (ADR 0073): every text of the game is a key, found in the language files of the packs (`Texts`) in the language the player chose (`InterfaceSettings`).
   - uses: `game_content::client_options`, `game_content::lang`, `content`, `debug`, `schedule`, `screens`, `settings::fields`
-  - used by: `(crate root)`, `console`, `console::text`, `emotes`, `hud`, `input::label`, `lan`, `looks`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs` and 32 more
+  - used by: `(crate root)`, `console`, `console::text`, `emotes`, `hud`, `input::label`, `lan`, `looks`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs` and 33 more
 - **`ui`** `crates/game_client/src/ui.rs`: The client's UI kit (step M0-4 of `reports/First game menu M0.md`, options menu stage O-3): thin wrappers over Bevy 0.20's headless `bevy_ui_widgets`, styled from one `theme::UiTheme`.
-  - uses: `ui::button`, `ui::cycler`, `ui::focus`, `ui::font`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - uses: `ui::button`, `ui::cycler`, `ui::focus`, `ui::font`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
   - used by: `(crate root)`, `menu::options`, `menu::options::keys`, `sounds::interface`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::theme`
@@ -2204,6 +2204,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`ui::look`** `crates/game_client/src/ui/look.rs`: What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours.
   - uses: `game_content::screens::look`, `ui::theme`
   - used by: `hud`, `looks`, `menu::block_bar`, `screens::pick`, `screens::slots`, `screens::tip`, `screens::view`
+- **`ui::scale`** `crates/game_client/src/ui/scale.rs`: The size of the interface: the player's choice (`InterfaceSettings::scale`) given to Bevy's `UiScale`, which every node, text and widget follows.
+  - uses: `schedule`, `texts`
+  - used by: `ui`
 - **`ui::scroll`** `crates/game_client/src/ui/scroll.rs`: The scrolled column: `bevy_ui_widgets::ScrollArea` (the wheel) with a `Scrollbar`, shown when there is something to scroll.
   - uses: `ui::focus`, `ui::theme`
   - used by: `looks`, `ui`
@@ -2227,7 +2230,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character::animation`, `character::animation::first_person`, `character::light`, `character::particles`, `debug::overlay::lines`, `debug::remote::status`, `happened::players`, `net::players::smoothing`, `player::aim`, `player::camera`, `shading::held_light`
 - **`video`** `crates/game_client/src/video.rs`: The picture's settings (stages O-5 to O-7 of `docs/specs/options-menu.md`, the `video` section of `client.ron`): the field of view, the window's mode, VSync and the frame cap, each applied in the running game when its setting changes.
   - uses: `(crate root)`, `schedule`, `settings::fields`, `terrain::far::camera`, `video::failure`, `video::memory`, `video::placement`, `video::renderer`, `video::screens`
-  - used by: `(crate root)`, `menu::keep_display`, `menu::notices`, `settings::layer`, `settings::sections`, `terrain::animation`, `terrain::covered`, `terrain::facing`, `terrain::moving`, `video::memory`, `video::renderer`
+  - used by: `(crate root)`, `menu::keep_display`, `menu::notices`, `settings::layer`, `settings::sections`, `shading::lighting`, `terrain::animation`, `terrain::covered`, `terrain::facing`, `terrain::moving`, `video::memory`, `video::renderer`
 - **`video::failure`** `crates/game_client/src/video/failure.rs`: A renderer that failed (a lost graphics card, its memory full): the game closes, and says why in its log, to who ran it, and on the title of the next start.
   - uses: `texts`
   - used by: `video`, `game_client (bin)`, `game`

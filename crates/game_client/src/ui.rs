@@ -20,6 +20,7 @@ pub mod cycler;
 pub mod focus;
 pub mod font;
 pub mod look;
+pub mod scale;
 pub mod scroll;
 pub mod slider;
 pub mod switch;
@@ -42,7 +43,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((theme::plugin, font::plugin, button::plugin))
         .add_plugins((switch::plugin, slider::plugin, cycler::plugin))
         .add_plugins((text_field::plugin, tabs::plugin))
-        .add_plugins((scroll::plugin, focus::plugin));
+        .add_plugins((scroll::plugin, focus::plugin, scale::plugin));
 }
 
 #[cfg(test)]

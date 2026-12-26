@@ -9,6 +9,7 @@ mod cells;
 mod count;
 mod entities;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use bevy::camera::visibility::NoCpuCulling;
@@ -27,7 +28,7 @@ use super::culling::{GpuCulling, fixed_bounds};
 use super::facing::{Sides, SkipsTurned, order::Runs};
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
-use super::meshing::{BuiltMesh, Holes, MeshQueue, Reason, SeenAfar, known_empty};
+use super::meshing::{BuiltMesh, Holes, MeshQueue, MeshingSettings, Reason, SeenAfar, known_empty};
 use super::models::ModelMesh;
 use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
@@ -94,6 +95,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Drops>()
         .init_resource::<MovingParts>()
         .init_resource::<SeenAfar>()
+        .init_resource::<MeshingSettings>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028).
@@ -125,6 +127,7 @@ pub struct ChunkMeshes<'w, 's> {
     pub moving: ResMut<'w, MovingParts>,
     /// The chunks drawn with the holes of their blocks closed.
     pub afar: ResMut<'w, SeenAfar>,
+    settings: Res<'w, MeshingSettings>,
 }
 
 /// What the mesh of a chunk shows that its blocks do not say.
@@ -136,17 +139,26 @@ pub struct Picture {
     pub parts: LiveParts,
     /// Whether the holes of some blocks are closed ([`SeenAfar`]).
     pub holes: Holes,
+    /// Each face has one light and no darkened corner (not [`MeshingSettings::smooth_light`]).
+    pub flat_light: bool,
     /// Its indices are put in runs, one of which is drawn (`super::facing`).
     pub in_runs: bool,
 }
 
 impl Picture {
     /// Of chunk `pos`, now.
-    pub fn of(pos: ChunkPos, drops: &Drops, moving: &MovingParts, afar: &SeenAfar) -> Self {
+    pub fn of(
+        pos: ChunkPos,
+        settings: &MeshingSettings,
+        drops: &Drops,
+        moving: &MovingParts,
+        afar: &SeenAfar,
+    ) -> Self {
         Self {
             shown: drops.around(pos),
             parts: moving.live_in(pos),
             holes: afar.holes(pos),
+            flat_light: !settings.smooth_light,
             in_runs: false,
         }
     }
@@ -166,6 +178,16 @@ impl ChunkMeshes<'_, '_> {
 
     fn culls(&self) -> bool {
         self.culling.as_ref().is_some_and(|c| c.is_supported())
+    }
+
+    /// Every chunk drawn, or about to be, is meshed again, its old mesh shown meanwhile. Those with
+    /// nothing to draw are left alone, and those that wait for a mesh are made as asked by then.
+    pub fn mesh_all_again(&mut self, reason: Reason) {
+        let on_their_way = self.queue.on_their_way();
+        let all: HashSet<ChunkPos> = self.entities.drawn().chain(on_their_way).collect();
+        for pos in all {
+            self.queue.mesh_again(pos, reason);
+        }
     }
 
     /// The moving parts of the blocks `written` set off for where their new state holds them.
@@ -210,6 +232,7 @@ impl ChunkMeshes<'_, '_> {
         let looks: &BlockAppearances = &self.appearances.0;
         let (drops, moving): (&Drops, &MovingParts) = (&self.drops, &self.moving);
         let afar: &SeenAfar = &self.afar;
+        let settings: &MeshingSettings = &self.settings;
         let in_runs = self.in_runs();
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
@@ -223,7 +246,7 @@ impl ChunkMeshes<'_, '_> {
                     let light = light.around(pos);
                     let picture = Picture {
                         in_runs,
-                        ..Picture::of(pos, drops, moving, afar)
+                        ..Picture::of(pos, settings, drops, moving, afar)
                     };
                     let mesh =
                         build_mesh(&hood, &layers, &fluids, &light, &picture, registry, looks);

@@ -320,6 +320,11 @@ impl MeshQueue {
         }
     }
 
+    /// The chunks being meshed, or meshed and not shown yet, in no order.
+    pub fn on_their_way(&self) -> impl Iterator<Item = ChunkPos> + '_ {
+        self.in_flight.keys().chain(self.finished.keys()).copied()
+    }
+
     /// The server changed blocks that show on `chunks`: meshed asynchronously, from one state of
     /// the world, once the light of event `through` is published ([`Self::light_landed`]), so
     /// they are drawn once, rightly lit; sooner when one of them is meshed for another reason.

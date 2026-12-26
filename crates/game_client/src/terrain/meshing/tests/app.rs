@@ -611,3 +611,54 @@ fn holes_close_and_open_with_the_distance() {
         "the chunk beside is left alone"
     );
 }
+
+/// A player who turns the smooth light off sees every chunk drawn again in a flat one, and as it was
+/// once they turn it on; a chunk with nothing to draw is left alone, and an edit made meanwhile is
+/// drawn in the light chosen.
+#[test]
+fn the_smooth_light_goes_and_comes_back_in_the_running_game() {
+    let registry = registry();
+    let mut app = headless_app(&registry, bumpy_world(&registry));
+    load_all(&mut app);
+    update_until_idle(&mut app);
+    let drawn: Vec<ChunkPos> = app
+        .world()
+        .resource::<ChunkEntities>()
+        .positions()
+        .collect();
+    assert!(!drawn.is_empty());
+    let meshes = |app: &App| -> Vec<Option<Mesh>> {
+        drawn.iter().map(|&pos| shown_mesh(app, pos)).collect()
+    };
+    let smooth = meshes(&app);
+    let empty = |app: &App| app.world().resource::<MeshQueue>().skipped();
+    let empty_before = empty(&app);
+
+    let choose = |app: &mut App, smooth: bool| {
+        app.world_mut()
+            .resource_mut::<MeshingSettings>()
+            .smooth_light = smooth;
+        app.update();
+    };
+    choose(&mut app, false);
+    // Changed again before the first ones are done: the last word counts.
+    choose(&mut app, true);
+    update_until_idle(&mut app);
+    assert!(meshes(&app) == smooth);
+    choose(&mut app, false);
+    update_until_idle(&mut app);
+    let flat = meshes(&app);
+    assert!(flat.iter().all(Option::is_some));
+    assert!(flat != smooth, "no corner is dark any more");
+    assert_eq!(empty(&app), empty_before, "an empty chunk is not looked at");
+
+    // The way of an edit, within the frame.
+    app.world_mut()
+        .run_system_once_with(remesh_edit, BlockPos::new(0, 0, 0))
+        .unwrap();
+    assert!(meshes(&app) == flat);
+
+    choose(&mut app, true);
+    update_until_idle(&mut app);
+    assert!(meshes(&app) == smooth);
+}

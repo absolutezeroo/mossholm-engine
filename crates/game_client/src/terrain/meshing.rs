@@ -113,6 +113,10 @@ pub struct MeshingSettings {
     /// (`reports/Performance baseline.md`). The camera entering another chunk walks at once;
     /// a chunk that arrives in between shows until the next walk.
     pub sight_rewalk_ms: u32,
+    /// Whether the light changes smoothly over a face and corners are darkened by what stands
+    /// beside them (ADR 0042). Off, each face has one light. The chunks drawn are meshed again
+    /// when it changes, their old meshes shown meanwhile.
+    pub smooth_light: bool,
     /// Whether the player sees through the blocks with holes that are near. Off, the blocks whose
     /// pack says so (`filled_afar`) are closed at every distance.
     pub open_holes: bool,
@@ -170,7 +174,7 @@ impl Default for MeshingSettings {
     /// (`research_notes/Rendering performance/view_distance_scaling.md`, C1–C2), so at most
     /// one extra frame in release, never a burst; at least 8 messages so a slow build drains.
     /// 64 unloads per frame: a crossing's ~620 unloads at view distance 32 over ~10 frames.
-    /// Slabs of 8 to 128 MiB growing ×2: the reasoning and the memory cost are in
+    /// Slabs of 8 to 256 MiB growing ×2: the reasoning and the memory cost are in
     /// `terrain::slabs`. Cave culling walks at most every 250 ms while chunks stream in: a
     /// chunk drawn a quarter of a second too long costs nothing visible. Holes closed from 8
     /// chunks on: a block is then under 6 pixels tall on a 1080p screen, and 93 % of a wooded
@@ -200,6 +204,7 @@ impl Default for MeshingSettings {
             mesh_slab_max_mib: 256,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
+            smooth_light: true,
             open_holes: true,
             fill_holes_from: 8,
             max_light_backlog: 256,
@@ -299,6 +304,7 @@ pub fn run_meshing(
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
     mut threads: ResMut<'_, MeshThreads>,
     mut chunks: ChunkMeshes<'_, '_>,
+    mut smooth_before: Local<'_, Option<bool>>,
 ) {
     // The simulated position, not the drawn `Transform` (interpolated between the last two
     // ticks, at most one tick behind): what the server streams around, in integers, like
@@ -355,6 +361,11 @@ pub fn run_meshing(
         chunks.queue.mesh_again(pos, Reason::Distance);
     }
 
+    // Every mesh there is or is to come was asked for with the other light.
+    if smooth_before.replace(settings.smooth_light) == Some(!settings.smooth_light) {
+        chunks.mesh_all_again(Reason::Setting);
+    }
+
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
     if blocks.is_changed() {
         *registry = None;
@@ -394,7 +405,7 @@ pub fn run_meshing(
                 let light = light.around(pos);
                 let picture = Picture {
                     in_runs: chunks.in_runs(),
-                    ..Picture::of(pos, &chunks.drops, &chunks.moving, &chunks.afar)
+                    ..Picture::of(pos, &settings, &chunks.drops, &chunks.moving, &chunks.afar)
                 };
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);

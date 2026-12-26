@@ -25,6 +25,7 @@ fn app(language: &str) -> App {
     app.add_message::<DebugAction>()
         .insert_resource(InterfaceSettings {
             language: code(language),
+            ..InterfaceSettings::default()
         })
         .insert_resource(two("Rin"));
     plugin(&mut app);
