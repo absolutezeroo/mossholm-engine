@@ -151,38 +151,29 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
 /// are loaded later through Bevy's asset server, rooted at the same `content_dir`
 /// ([`build_app`](crate::build_app)). Which game a world is of shows at the handshake
 /// ([`PlayerCharacters::of_world`]). At least one game must name one.
+///
+/// Each as its game alone draws it, with the packs it is built on: what an add-on brings is read
+/// for a world that plays with it ([`load_player_character`]), so that one no world uses never
+/// keeps the game from starting.
 pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharacters> {
-    let mut manifests = Vec::new();
-    for id in pack_folders(content_dir)? {
-        let path = content_dir.join(&id).join("pack.ron");
-        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
-            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-        manifests.push(manifest);
-    }
+    let manifests = manifests(content_dir)?;
     if !manifests.iter().any(|manifest| manifest.game) {
         return Err(game_content::ContentError::NoGamePack)
             .with_context(|| format!("looking for a game in {}", content_dir.display()));
     }
     let mut games: Vec<_> = manifests
         .iter()
-        .filter(|manifest| manifest.game)
-        .filter_map(|game| Some((game, game.player_character.as_deref()?)))
+        .filter(|manifest| manifest.game && manifest.player_character.is_some())
+        .map(|game| {
+            let packs = game_content::blocks::pack_set(&manifests, [game.id.as_str()]);
+            (game.id.as_str(), packs)
+        })
         .collect();
-    // A game built on another holds the other's blocks too: it is looked for first.
-    games.sort_by_key(|(game, _)| {
-        std::cmp::Reverse(game_content::blocks::pack_set(&manifests, [game.id.as_str()]).len())
-    });
-    let ids = games
-        .iter()
-        .map(|(game, name)| format!("{}:{name}", game.id));
-    let mut animations = load_animations(content_dir, &manifests, &ids.collect())?;
-    let mut characters = games.into_iter().map(|(game, name)| {
-        let mut character = load_player_skins(content_dir, &game.id, name)?;
-        character.animations = animations
-            .remove(&format!("{}:{name}", game.id))
-            .unwrap_or_default();
-        anyhow::Ok(character)
-    });
+    // A world of a game built on another plays with the other too: it is looked for first.
+    games.sort_by_key(|(_, packs)| std::cmp::Reverse(packs.len()));
+    let mut characters = games
+        .into_iter()
+        .map(|(game, packs)| character_of(content_dir, &manifests, game, &packs));
     let first = characters.next().with_context(|| {
         format!(
             "no game pack of {} names a `player_character` in its pack.ron",
@@ -193,7 +184,63 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
         first,
         others: characters.collect::<anyhow::Result<_>>()?,
         items: load_items_in_hand(content_dir, &manifests)?,
+        installed: manifests.into_iter().map(|manifest| manifest.id).collect(),
     })
+}
+
+/// The player character of the pack `game` as a world that plays with `packs` draws it: with what
+/// each of them brings. Those not installed here are left out.
+pub fn load_player_character(
+    content_dir: &Path,
+    game: &str,
+    packs: &BTreeSet<String>,
+) -> anyhow::Result<PlayerCharacter> {
+    character_of(content_dir, &manifests(content_dir)?, game, packs)
+}
+
+fn character_of(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    game: &str,
+    packs: &BTreeSet<String>,
+) -> anyhow::Result<PlayerCharacter> {
+    let manifests: Vec<_> = manifests
+        .iter()
+        .filter(|manifest| packs.contains(&manifest.id))
+        .cloned()
+        .collect();
+    // Those of the games it is built on too: their packs' files are about them.
+    let characters: BTreeMap<_, _> = manifests
+        .iter()
+        .filter(|manifest| manifest.game)
+        .filter_map(|game| Some((game.id.as_str(), game.player_character.as_deref()?)))
+        .collect();
+    let name = *characters
+        .get(game)
+        .with_context(|| format!("`{game}` names no `player_character` in its pack.ron"))?;
+    let ids = characters
+        .iter()
+        .map(|(pack, name)| format!("{pack}:{name}"))
+        .collect();
+    let mut animations = load_animations(content_dir, &manifests, &ids)?;
+    let mut character = load_player_skins(content_dir, game, name)?;
+    character.animations = animations
+        .remove(&format!("{game}:{name}"))
+        .unwrap_or_default();
+    character.packs = manifests.into_iter().map(|manifest| manifest.id).collect();
+    Ok(character)
+}
+
+/// The `pack.ron` of every pack of `content_dir`.
+fn manifests(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
+    pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let path = content_dir.join(&id).join("pack.ron");
+            game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))
+        })
+        .collect()
 }
 
 /// What the items of every pack installed look like in the hand (`assets/items/`, ADR 0023), their
@@ -270,9 +317,8 @@ fn decode_item_picture(path: &Path) -> anyhow::Result<ItemPicture> {
     })
 }
 
-/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of every pack
-/// installed, whatever the world, which only the looks of a player follow. The models they name are
-/// there, and none is too large to load.
+/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of the packs of
+/// `manifests`. The models they name are there, and none is too large to load.
 fn load_animations(
     content_dir: &Path,
     manifests: &[PackManifest],
@@ -426,10 +472,12 @@ pub struct DecodedLayer {
 #[derive(Clone, Debug)]
 pub struct PlayerCharacter {
     pub pack: String,
+    /// The packs it is made from: what each brings to it is in it.
+    pub packs: BTreeSet<String>,
     pub def: game_content::skins::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
-    /// What it plays, from every pack.
+    /// What it plays, from all of [`Self::packs`].
     pub animations: CharacterAnimations,
 }
 
@@ -450,36 +498,25 @@ pub struct ItemsInHand {
     pub pictures: BTreeMap<String, ItemPicture>,
 }
 
-/// The player character of each game installed, a game built on another before it, and what they
-/// hold.
+/// The player character of each game installed, a game built on another before it, each as its game
+/// alone draws it, and what they hold.
 #[derive(Clone, Debug)]
 pub struct PlayerCharacters {
     pub first: PlayerCharacter,
     pub others: Vec<PlayerCharacter>,
     pub items: ItemsInHand,
+    /// Every pack there is, a game or not.
+    pub installed: BTreeSet<String>,
 }
 
 impl PlayerCharacters {
-    /// The character of the game `pack`.
+    /// The character of a world that plays with `packs`: its game's. `None` for a game this client
+    /// has not, or one that names no character.
     #[must_use]
-    pub fn of_pack(&self, pack: &str) -> Option<&PlayerCharacter> {
+    pub fn of_world(&self, packs: &BTreeSet<String>) -> Option<&PlayerCharacter> {
         std::iter::once(&self.first)
             .chain(&self.others)
-            .find(|character| character.pack == pack)
-    }
-
-    /// The character of the world whose blocks are `registry`: its game's, known by a block of
-    /// its namespace. `None` for a game this client has not, or one without a block of its own.
-    #[must_use]
-    pub fn of_world(&self, registry: &BlockRegistry) -> Option<&PlayerCharacter> {
-        std::iter::once(&self.first)
-            .chain(&self.others)
-            .find(|character| {
-                registry.iter().any(|(_, name, _, _)| {
-                    name.strip_prefix(character.pack.as_str())
-                        .is_some_and(|rest| rest.starts_with(':'))
-                })
-            })
+            .find(|character| packs.contains(&character.pack))
     }
 }
 
@@ -540,6 +577,7 @@ pub fn load_player_skins(
     }
     Ok(PlayerCharacter {
         pack: pack.to_owned(),
+        packs: BTreeSet::from([pack.to_owned()]),
         def,
         images,
         animations: CharacterAnimations::default(),

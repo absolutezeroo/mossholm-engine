@@ -182,6 +182,7 @@ fn main() -> anyhow::Result<()> {
         world.items,
         &world.bodies,
         world.screens,
+        &world.packs,
     )
     .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);

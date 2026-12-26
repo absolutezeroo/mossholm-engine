@@ -114,6 +114,7 @@ impl Net {
             shipped.items,
             &Default::default(),
             screens,
+            &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();
         let generator = WorldGenerator::with_fluids(

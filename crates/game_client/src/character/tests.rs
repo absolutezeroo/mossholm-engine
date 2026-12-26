@@ -1,0 +1,171 @@
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use bevy::tasks::{IoTaskPool, TaskPool};
+use game_content::animations::BodySlot;
+use game_content::pack::ENGINE_PACK_ID;
+use game_content::test_support::GAME_PACK_ID;
+
+use super::*;
+use crate::content::{ItemsInHand, default_content_dir, load_player_characters};
+
+/// A content folder of its own, removed with it: the shipped packs with nothing but what draws a
+/// player, beside those a test writes.
+pub(crate) struct Packs(pub PathBuf);
+
+impl Packs {
+    /// `name` tells the folders of two tests apart.
+    pub fn shipped(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let packs = Self(dir);
+        for file in [
+            format!("{ENGINE_PACK_ID}/pack.ron"),
+            format!("{GAME_PACK_ID}/pack.ron"),
+            format!("{GAME_PACK_ID}/characters"),
+            format!("{GAME_PACK_ID}/skins"),
+            format!("{GAME_PACK_ID}/assets/animations"),
+        ] {
+            copy(&default_content_dir().join(&file), &packs.0.join(&file));
+        }
+        packs
+    }
+
+    /// The file `path`, from this folder.
+    pub fn write(&self, path: &str, contents: impl AsRef<[u8]>) {
+        let path = self.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    }
+
+    /// A pack made for the shipped game.
+    pub fn add_on(&self, id: &str) {
+        self.write(
+            &format!("{id}/pack.ron"),
+            format!(
+                r#"(id: "{id}", version: "1.0.0", api_version: 1,
+                    depends: [(id: "{GAME_PACK_ID}", version: "*")])"#
+            ),
+        );
+    }
+}
+
+impl Drop for Packs {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    if from.is_dir() {
+        for entry in std::fs::read_dir(from).unwrap() {
+            let name = entry.unwrap().file_name();
+            copy(&from.join(&name), &to.join(&name));
+        }
+    } else {
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(from, to).unwrap();
+    }
+}
+
+fn set(ids: &[&str]) -> BTreeSet<String> {
+    ids.iter().map(|&id| id.to_owned()).collect()
+}
+
+/// A client that knows `known`, and reads the rest from `content`.
+fn client(known: PlayerCharacters, content: Option<&Path>) -> App {
+    IoTaskPool::get_or_init(TaskPool::new);
+    let mut app = App::new();
+    app.insert_resource(PlayerSkins(known.first.clone()))
+        .insert_resource(KnownCharacters(known))
+        .init_resource::<held::ItemLooks>()
+        .init_resource::<reload::Reading>()
+        .add_systems(
+            Update,
+            (
+                follow_the_worlds_game.run_if(resource_exists_and_changed::<ServerPacks>),
+                reload::take_again,
+            )
+                .chain(),
+        );
+    if let Some(content) = content {
+        app.insert_resource(ContentDir(content.to_owned()));
+    }
+    app
+}
+
+/// Enters a world that plays with `packs`; what players are drawn from, once all is read.
+fn enter(app: &mut App, packs: &[&str]) -> PlayerCharacter {
+    app.insert_resource(ServerPacks(set(packs)));
+    app.update();
+    let started = Instant::now();
+    while app.world().resource::<reload::Reading>().is_reading() {
+        assert!(started.elapsed() < Duration::from_secs(20), "never read");
+        std::thread::yield_now();
+        app.update();
+    }
+    app.world().resource::<PlayerSkins>().0.clone()
+}
+
+/// With several games installed, players are drawn as the world's game says; a game built on
+/// another before that other; one this client has not changes nothing.
+#[test]
+fn players_are_drawn_as_the_worlds_game_says() {
+    let shipped = load_player_characters(&default_content_dir())
+        .unwrap()
+        .first;
+    let of = |pack: &str, packs: &[&str]| PlayerCharacter {
+        pack: pack.to_owned(),
+        packs: set(packs),
+        ..shipped.clone()
+    };
+    let known = PlayerCharacters {
+        first: of("deluxe", &["deluxe", "survival"]),
+        others: vec![of("creative", &["creative"]), of("survival", &["survival"])],
+        items: ItemsInHand::default(),
+        installed: set(&["creative", "deluxe", "survival"]),
+    };
+    let mut app = client(known, None);
+    app.update();
+    assert_eq!(app.world().resource::<PlayerSkins>().0.pack, "deluxe");
+    for (world, drawn) in [
+        (&["survival"][..], "survival"),
+        (&["elsewhere"], "survival"),
+        (&["creative"], "creative"),
+        (&["deluxe", "survival"], "deluxe"),
+    ] {
+        assert_eq!(enter(&mut app, world).pack, drawn, "{world:?}");
+    }
+}
+
+/// What a pack brings to a player is seen in the worlds that play with it alone. Two that cannot go
+/// together stop neither the game, nor the world that has both: its players are drawn without them.
+#[test]
+fn only_the_worlds_packs_change_its_players() {
+    let packs = Packs::shipped("worlds_packs");
+    for id in ["calm", "restless"] {
+        packs.add_on(id);
+        packs.write(
+            &format!("{id}/assets/animations/player.ron"),
+            format!(r#"(character: "{GAME_PACK_ID}:player", body: {{ idle: (clip: "{id}") }})"#),
+        );
+    }
+    let known = load_player_characters(&packs.0).unwrap();
+    let own = known.first.packs.clone();
+    assert_eq!(own, set(&[ENGINE_PACK_ID, GAME_PACK_ID]));
+    let mut app = client(known, Some(&packs.0));
+    let idle =
+        |character: &PlayerCharacter| character.animations.body[&BodySlot::Idle].clip.clip.clone();
+    let game = [ENGINE_PACK_ID, GAME_PACK_ID];
+    let with = |more: &[&'static str]| [&game, more].concat();
+
+    assert_eq!(idle(&enter(&mut app, &game)), "idle");
+    let calm = enter(&mut app, &with(&["calm", "not_installed"]));
+    assert_eq!(idle(&calm), "calm");
+    assert_eq!(calm.packs, set(&with(&["calm"])));
+    assert_eq!(idle(&enter(&mut app, &with(&["restless"]))), "restless");
+    let both = enter(&mut app, &with(&["calm", "restless"]));
+    assert_eq!((idle(&both), &both.packs), ("idle".to_owned(), &own));
+    assert_eq!(idle(&enter(&mut app, &with(&["calm"]))), "calm");
+    assert_eq!(idle(&enter(&mut app, &game)), "idle");
+}

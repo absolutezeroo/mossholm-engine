@@ -20,6 +20,7 @@
 //! `ConnectionSettings::pre_game_timeout_ms`, the client disconnects itself and the title says
 //! why: lightyear 0.31.0 cannot disconnect a single client from the server side (#1812).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use bevy::prelude::*;
@@ -59,11 +60,18 @@ pub enum ClientPhase {
 /// The announced content hash once the snapshot is requested (only that snapshot is
 /// accepted, once), and whether this connection's handshake failed (a snapshot refused, or
 /// `Refused`): then nothing more is read from it until it ends.
-#[derive(Resource, Clone, Copy, Debug, Default)]
+#[derive(Resource, Clone, Debug, Default)]
 struct RequestedSnapshot {
     hash: Option<WireContentHash>,
+    /// Announced with it.
+    packs: BTreeSet<String>,
     failed: bool,
 }
+
+/// The packs the server's world plays with, installed here or not: installed with its registry,
+/// gone with it. They choose what players look like (`crate::character`).
+#[derive(Resource, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct ServerPacks(pub BTreeSet<String>);
 
 /// When the wait for the server ends for good: the client disconnects itself past it. Set from
 /// the connection until the local player is in the world.
@@ -133,6 +141,7 @@ fn follow_phase(
     if now != ClientPhase::InGame && installed.is_some() {
         commands.remove_resource::<Blocks>();
         commands.remove_resource::<Items>();
+        commands.remove_resource::<ServerPacks>();
     }
     if !connected {
         *requested = RequestedSnapshot::default();
@@ -184,12 +193,17 @@ fn answer_pre_game(
                 continue;
             }
             match message {
-                PreGameToClient::Announce { content_hash } => {
+                PreGameToClient::Announce {
+                    content_hash,
+                    packs,
+                } => {
                     if installed || !connected || requested.hash.is_some() {
                         debug!("an announcement out of turn ignored");
                         continue;
                     }
                     requested.hash = Some(content_hash);
+                    let ids = packs.as_slice().iter();
+                    requested.packs = ids.map(|id| id.as_str().to_owned()).collect();
                     sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
                 }
                 PreGameToClient::Snapshot(snapshot) => {
@@ -272,6 +286,7 @@ fn answer_pre_game(
                     );
                     commands.insert_resource(Blocks(registry));
                     commands.insert_resource(Items(items));
+                    commands.insert_resource(ServerPacks(std::mem::take(&mut requested.packs)));
                     commands.insert_resource(ServerScreens(screens));
                     commands.insert_resource(bodies);
                     installed = true;

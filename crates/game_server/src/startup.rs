@@ -388,6 +388,11 @@ pub fn load_content(
                 .iter()
                 .map(|manifest| format!("{} {}", manifest.id, manifest.version))
                 .collect(),
+            ids: loaded
+                .manifests
+                .iter()
+                .map(|manifest| manifest.id.clone())
+                .collect(),
             left_out,
         },
         path,

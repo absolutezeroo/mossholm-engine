@@ -34,8 +34,8 @@ use game_content::{
 };
 use game_net::{LinkFaults, PreGameChannel};
 use game_protocol::{
-    PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
-    WireContentHash,
+    BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
+    RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
 };
 use game_sim::{Blocks, Bodies, Items, Tick};
 use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
@@ -67,6 +67,7 @@ pub const PRE_GAME_VIOLATION_LIMIT_RANGE: std::ops::RangeInclusive<u32> = 1..=64
 #[derive(Resource, Clone, Debug)]
 pub struct ContentSnapshot {
     hash: WireContentHash,
+    packs: WorldPackIds,
     snapshot: RegistrySnapshot,
 }
 
@@ -74,6 +75,11 @@ impl ContentSnapshot {
     /// What `Announce` carries and `Ready` must echo.
     pub fn hash(&self) -> WireContentHash {
         self.hash
+    }
+
+    /// The packs `Announce` names.
+    pub fn packs(&self) -> &WorldPackIds {
+        &self.packs
     }
 
     /// What `Snapshot` carries.
@@ -89,20 +95,37 @@ pub enum WorldContentError {
     Snapshot(#[from] SnapshotError),
     #[error(transparent)]
     Body(#[from] game_sim::PackBodyErrors),
+    #[error("a world plays with at most {MAX_WORLD_PACKS} packs, not {0}")]
+    TooManyPacks(usize),
+    #[error("the pack id `{0}` is longer than {MAX_PACK_ID_BYTES} bytes")]
+    LongPackId(String),
+}
+
+/// `packs` as clients are told of them.
+fn announced(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
+    let ids = packs
+        .iter()
+        .map(|id| BoundedText::new(id).ok_or_else(|| WorldContentError::LongPackId(id.clone())))
+        .collect::<Result<Vec<_>, _>>()?;
+    WorldPackIds::new(ids).ok_or(WorldContentError::TooManyPacks(packs.len()))
 }
 
 /// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`] and their
 /// [`ContentSnapshot`],
-/// together, so what the server plays with and what its clients receive can never differ. Both
+/// together, so what the server plays with and what its clients receive can never differ. `packs`:
+/// the ids of the packs all this comes from. Both
 /// binaries and every test server call it. Fails when the snapshot does not build or does not
-/// check (content past the snapshot's caps), or a body cannot be: the start stops.
+/// check (content past the snapshot's caps), a body cannot be, or the packs cannot be told: the
+/// start stops.
 pub fn insert_world_registry(
     app: &mut App,
     registry: BlockRegistry,
     items: ItemRegistry,
     pack_bodies: &PackBodies,
     screens: PackScreens,
+    packs: &[String],
 ) -> Result<(), WorldContentError> {
+    let packs = announced(packs)?;
     let bodies = Bodies::of_packs(pack_bodies)?;
     let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs)?;
     let len = built.compressed.len();
@@ -115,6 +138,7 @@ pub fn insert_world_registry(
         })?;
     app.insert_resource(ContentSnapshot {
         hash: WireContentHash(built.hash.0),
+        packs,
         snapshot: RegistrySnapshot {
             decompressed_len: built.preimage_len,
             payload,
@@ -294,6 +318,7 @@ pub(crate) fn run_pre_game(
         {
             sender.send::<PreGameChannel>(PreGameToClient::Announce {
                 content_hash: content.hash,
+                packs: content.packs.clone(),
             });
             *announced = true;
         }
@@ -617,6 +642,7 @@ mod tests {
             Default::default(),
             &PackBodies::default(),
             Default::default(),
+            &[],
         );
         assert!(
             matches!(
@@ -627,5 +653,23 @@ mod tests {
         );
         assert!(app.world().get_resource::<Blocks>().is_none());
         assert!(app.world().get_resource::<ContentSnapshot>().is_none());
+    }
+
+    /// Told to clients as they are, or the start stops: never cut short.
+    #[test]
+    fn packs_that_cannot_be_told_stop_the_start() {
+        let ids = |count: usize| (0..count).map(|i| format!("p{i}")).collect::<Vec<_>>();
+        let told = announced(&ids(MAX_WORLD_PACKS)).unwrap();
+        assert_eq!(told.as_slice().len(), MAX_WORLD_PACKS);
+        assert_eq!(told.as_slice()[1].as_str(), "p1");
+        assert_eq!(
+            announced(&ids(MAX_WORLD_PACKS + 1)),
+            Err(WorldContentError::TooManyPacks(MAX_WORLD_PACKS + 1))
+        );
+        let long = "p".repeat(MAX_PACK_ID_BYTES + 1);
+        assert_eq!(
+            announced(std::slice::from_ref(&long)),
+            Err(WorldContentError::LongPackId(long))
+        );
     }
 }

@@ -3,6 +3,12 @@
 //! of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on
 //! the disk now. On a task; when a file does not
 //! hold, everything stays as it was and the log says why.
+//!
+//! The same task reads the character of a world just entered, when some of its packs may bring
+//! something to it.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
@@ -10,12 +16,50 @@ use bevy::tasks::{IoTaskPool, Task};
 
 use super::held::ItemLooks;
 use super::{KnownCharacters, PlayerSkins};
-use crate::content::{PlayerCharacters, load_player_characters};
+use crate::content::{
+    PlayerCharacter, PlayerCharacters, load_player_character, load_player_characters,
+};
 use crate::debug::DebugAction;
+use crate::net::ServerPacks;
 use crate::screens::ContentDir;
 
+/// What a task reads: the character of a world, and with F3+A those of every game too.
+struct Read {
+    character: PlayerCharacter,
+    all: Option<PlayerCharacters>,
+}
+
+/// The characters being read, one reading at most: the last one asked for.
 #[derive(Resource, Default)]
-pub(super) struct Reading(Option<Task<anyhow::Result<PlayerCharacters>>>);
+pub(super) struct Reading(Option<Task<anyhow::Result<Read>>>);
+
+impl Reading {
+    /// Reads the character of `game` with what `packs`, those of a world just entered, bring to it.
+    pub(super) fn of_world(&mut self, folder: PathBuf, game: String, packs: BTreeSet<String>) {
+        self.0 = Some(IoTaskPool::get().spawn(async move {
+            Ok(Read {
+                character: load_player_character(&folder, &game, &packs)?,
+                all: None,
+            })
+        }));
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_reading(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Reads everything again.
+    fn again(&mut self, folder: PathBuf, game: String, packs: BTreeSet<String>) {
+        self.0 = Some(IoTaskPool::get().spawn(async move {
+            let all = load_player_characters(&folder)?;
+            Ok(Read {
+                character: load_player_character(&folder, &game, &packs)?,
+                all: Some(all),
+            })
+        }));
+    }
+}
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Reading>()
@@ -35,6 +79,8 @@ pub(super) fn plugin(app: &mut App) {
 fn ask_again(
     mut actions: MessageReader<'_, '_, DebugAction>,
     content: Option<Res<'_, ContentDir>>,
+    skins: Res<'_, PlayerSkins>,
+    world: Option<Res<'_, ServerPacks>>,
     mut reading: ResMut<'_, Reading>,
 ) {
     let asked = actions
@@ -45,9 +91,14 @@ fn ask_again(
     let Some(content) = content.filter(|_| asked && reading.0.is_none()) else {
         return;
     };
-    let folder = content.0.clone();
-    let read = IoTaskPool::get().spawn(async move { load_player_characters(&folder) });
-    reading.0 = Some(read);
+    let skins = &skins.0;
+    // The world's, rather than those the character is made from: one of them may not have held
+    // until now. Unless it is of a game that is not installed.
+    let packs = world
+        .map(|world| &world.0)
+        .filter(|packs| packs.contains(&skins.pack))
+        .unwrap_or(&skins.packs);
+    reading.again(content.0.clone(), skins.pack.clone(), packs.clone());
 }
 
 pub(super) fn take_again(
@@ -60,23 +111,21 @@ pub(super) fn take_again(
         return;
     };
     reading.0 = None;
-    let read = read.and_then(|read| {
-        let character = read.of_pack(&skins.0.pack).cloned();
-        let gone = || anyhow::anyhow!("`{}` names no player character any more", skins.0.pack);
-        Ok((character.ok_or_else(gone)?, read))
-    });
     match read {
-        Ok((character, read)) => {
-            info!("the player characters are read again");
+        Ok(Read { character, all }) => {
+            let packs: Vec<_> = character.packs.iter().map(String::as_str).collect();
+            info!("the player character is read from {}", packs.join(", "));
             for line in character.animations.report() {
                 info!("  {line}");
             }
-            looks.0 = read.items.clone();
-            known.0 = read;
+            if let Some(all) = all {
+                looks.0 = all.items.clone();
+                known.0 = all;
+            }
             skins.0 = character;
         }
         Err(error) => {
-            error!("the player characters are not read again, they stay as they were: {error:#}");
+            error!("the player character is not read, it stays as it was: {error:#}");
         }
     }
 }

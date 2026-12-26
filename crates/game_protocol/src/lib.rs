@@ -51,8 +51,9 @@ pub use lan::{
 };
 pub use player::PlayerId;
 pub use pre_game::{
-    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, PreGameToClient, PreGameToServer, RefusalReason,
-    RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash,
+    MAX_PACK_ID_BYTES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_WORLD_PACKS,
+    PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
+    SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
 pub use ui::{
     Container, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen,
@@ -67,4 +68,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 29;
+pub const PROTOCOL_VERSION: u32 = 31;
