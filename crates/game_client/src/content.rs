@@ -518,6 +518,14 @@ impl PlayerCharacters {
             .chain(&self.others)
             .find(|character| packs.contains(&character.pack))
     }
+
+    /// The character of the game `game`.
+    #[must_use]
+    pub fn of_game(&self, game: &str) -> Option<&PlayerCharacter> {
+        std::iter::once(&self.first)
+            .chain(&self.others)
+            .find(|character| character.pack == game)
+    }
 }
 
 /// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images

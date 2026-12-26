@@ -168,5 +168,33 @@ fn only_the_worlds_packs_change_its_players() {
     let both = enter(&mut app, &with(&["calm", "restless"]));
     assert_eq!((idle(&both), &both.packs), ("idle".to_owned(), &own));
     assert_eq!(idle(&enter(&mut app, &with(&["calm"]))), "calm");
+    // A world whose game this client has not: its own game's players, and nothing of the last world's.
+    let elsewhere = enter(&mut app, &["elsewhere"]);
+    assert_eq!(
+        (idle(&elsewhere), &elsewhere.packs),
+        ("idle".to_owned(), &own)
+    );
+    assert_eq!(idle(&enter(&mut app, &with(&["calm"]))), "calm");
     assert_eq!(idle(&enter(&mut app, &game)), "idle");
+}
+
+/// The files asked for again while a world is entered are read again for that world.
+#[test]
+fn files_asked_for_again_are_read_in_the_world_entered() {
+    let packs = Packs::shipped("asked_again");
+    let mut known = load_player_characters(&packs.0).unwrap();
+    // As if the files had changed since.
+    known.first.animations.mine.clear();
+    let mut app = client(known, Some(&packs.0));
+    let game = [ENGINE_PACK_ID, GAME_PACK_ID];
+    app.world_mut().resource_mut::<reload::Reading>().start(
+        packs.0.clone(),
+        GAME_PACK_ID.to_owned(),
+        set(&game),
+        true,
+    );
+    let read = enter(&mut app, &game);
+    assert!(!read.animations.mine.is_empty());
+    let known = &app.world().resource::<KnownCharacters>().0;
+    assert!(!known.first.animations.mine.is_empty());
 }

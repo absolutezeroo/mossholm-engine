@@ -107,21 +107,28 @@ fn follow_the_worlds_game(
     mut skins: ResMut<'_, PlayerSkins>,
     mut reading: ResMut<'_, reload::Reading>,
 ) {
-    // What was being read was for another world.
-    *reading = reload::Reading::default();
-    let Some(own) = known.0.of_world(&packs.0) else {
-        return;
+    // What was being read was for another world. The files asked for again are still to read.
+    let again = reading.stop();
+    let (own, wanted) = match known.0.of_world(&packs.0) {
+        Some(own) => (own, &packs.0),
+        // A game this client has not: the one drawn until now, without what the last world's packs
+        // brought to it.
+        None => match known.0.of_game(&skins.0.pack) {
+            Some(own) => (own, &own.packs),
+            None => return,
+        },
     };
-    let here: BTreeSet<_> = packs.0.intersection(&known.0.installed).cloned().collect();
-    if skins.0.pack == own.pack && skins.0.packs == here {
+    let here: BTreeSet<_> = wanted.intersection(&known.0.installed).cloned().collect();
+    let drawn = skins.0.pack == own.pack && skins.0.packs == here;
+    if drawn && !again {
         return;
     }
-    if skins.0.pack != own.pack || skins.0.packs != own.packs {
+    if !drawn && (skins.0.pack != own.pack || skins.0.packs != own.packs) {
         info!("players are drawn as `{}` says", own.pack);
         skins.0 = own.clone();
     }
-    if let Some(content) = content.filter(|_| own.packs != here) {
-        reading.of_world(content.0.clone(), own.pack.clone(), packs.0.clone());
+    if let Some(content) = content.filter(|_| again || own.packs != here) {
+        reading.start(content.0.clone(), own.pack.clone(), wanted.clone(), again);
     }
 }
 
