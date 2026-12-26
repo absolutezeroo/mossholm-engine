@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v39 — 2026-12-26
+
+- A server sends its packs' files (ADR 0012, amendment of 2026-12-26). `PreGameToClient::Announce` ends with `assets`: an option of 32 raw bytes, the hash of the server's list of files, `00` when it sends none. New variants of `PreGameToClient`: `Manifest` (index 3: the list, postcard under zstd, at most 1 MiB) and `AssetPart { file: u16, offset: u32, bytes }` (index 4: at most 16 KiB of one file). New variants of `PreGameToServer`: `RequestManifest` (index 2) and `RequestAssets` (index 3: one bit a file of the list, at most 512 bytes). Lengths are checked before anything is allocated. Each client message is accepted once a link; the server sends the parts within a window of bytes not yet confirmed.
+- Goldens, for the owner's review: `pre_game` (the announcement ends with `00`, lines added for the new messages); `PROTOCOL_VERSION` 39: the version byte in `lan_golden.rs` becomes `27`.
+
 ## v38 — 2026-12-26
 
 - Wires on walls and ceilings (ADR 0075, second amendment of 2026-12-26; `CONTENT_HASH_VERSION` 24): in the registry snapshot, what a block type shows of signals ends, after its three `bool`s, with a varint count, then a raw byte each (`Face as u8`): for each of its states the side it lies on, or none at all when it lies on the block under it in every one. The client refuses a count that is neither, and a byte that names no side.

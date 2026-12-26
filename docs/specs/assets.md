@@ -1,19 +1,21 @@
 # Step C5: a server sends its packs' files
 
-Status: **A1 written (2026-12-26, not compiled), A2 to A5 planned.** Follows ADR 0012 ("Binary
-assets, later"): a manifest of paths, hashes and sizes, only the missing files asked for,
-allowlisted formats, caps declared first, each file verified before it is kept. ADR 0071 needs
-it before a modded server is opened to others.
+Status: **written 2026-12-26**, A1 to A5, as ADR 0012's amendment of 2026-12-26 describes it;
+not yet compiled nor seen in the game.
+Not covered yet: menus and theme of a server, models, player characters, emotes.
 
 ## What travels
 
 Measured on the shipped packs: 382 files, 0.56 MB under `assets/`, the biggest 55 KB.
 
-- The `assets/` files of the packs the world is played with, the game pack and the add-ons.
-  The engine pack `mossholm` comes with the program and is not sent.
-- Folders: `animations`, `blocks`, `items`, `lang`, `screens`, `ui` (`ron`) and `textures`
-  (`png`, `mossmeta`). Never a shader, a program nor a font. Character models (`glb`) wait
-  for their own decoder bounds.
+- The data files of every pack the world is played with, `mossholm` included: a client only
+  asks for what differs from its own.
+- `pack.ron`, `block_tags/`, `screens/` (`ron`), each `blocks/` file as its tags alone, and
+  under `assets/`: `animations`, `blocks`, `items`, `lang`, `screens`, `skies`, `ui` (`ron`) and
+  `textures` (`png`, `mossmeta`). Never a shader, a program nor a font. Models (`glb`) wait for
+  their own decoder bounds.
+- What a definition says beyond that (mining, loot, components; `items/`, `bodies/`, `skies/`)
+  stays on the server: the client has what it needs of it from the registry snapshot.
 - Caps (`game_content::assets`): 4096 files, 1 MiB a file, 64 MiB in all, 160 bytes a path.
 
 ## Steps
@@ -26,12 +28,11 @@ Measured on the shipped packs: 382 files, 0.56 MB under `assets/`, the biggest 5
 | A4 | Client: each file checked against the manifest before it is written, kept by hash in the cache folder under a size budget; `Ready` only once all are there; `pre_game_timeout_ms` counts from the last part received. |
 | A5 | Client: the loaders read the session's files first, then the program's own content; all dropped on leaving. |
 
-## Choices to confirm
+## Choices
 
-- **A server may not restyle the program's own screens before a session**: its `ui/` files
-  apply in its session only (pause, loading, saving), never to the title.
-- **No download prompt** in a first version: the caps are the protection. A prompt with the
-  size can come with the server list.
+- **Automatic download**, with a progress bar and Cancel on the loading screen (the owner,
+  2026-12-26). The caps are the protection; a prompt with the size can come with a server list.
+- **A server does not restyle the menus**: its `ui/` files are not read for now.
 - **Single player and LAN host** read their own folder: the same handshake, nothing to send.
 
 ## Failure modes, tested first at each step

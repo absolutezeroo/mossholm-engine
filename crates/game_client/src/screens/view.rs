@@ -126,13 +126,15 @@ struct Skin<'a> {
     screen: &'a Screen,
     /// The pack the screen is of, whose textures a bare name means.
     pack: &'a str,
+    /// Where its textures are read from ([`PictureSource`]).
+    source: &'a str,
     scale: f32,
     root: Entity,
 }
 
 impl Skin<'_> {
     fn image(&self, texture: &str) -> Handle<Image> {
-        image(self.server, self.pack, texture)
+        image(self.server, self.source, self.pack, texture)
     }
 
     /// `texture` over a node, stretched, or nine-sliced with a border of `slice` texture pixels.
@@ -272,6 +274,7 @@ impl Skin<'_> {
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
+            | ElementKind::Progress { .. }
             | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
@@ -369,6 +372,7 @@ impl Skin<'_> {
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
+            | ElementKind::Progress { .. }
             | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
@@ -413,6 +417,7 @@ fn spawn_screen(
     texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
+    source: Option<Res<'_, PictureSource>>,
 ) {
     for root in &open {
         commands.entity(root).despawn();
@@ -451,7 +456,13 @@ fn spawn_screen(
             state,
         ))
         .id();
-    let open = ScreenRoot { id, screen, scale };
+    let source = source.map_or_else(String::new, |source| source.0.clone());
+    let open = ScreenRoot {
+        id,
+        screen,
+        scale,
+        source,
+    };
     build(
         &mut commands,
         root,
@@ -482,6 +493,7 @@ fn build(
         server,
         screen: &open.screen,
         pack: open.id.split_once(':').map_or("", |(pack, _)| pack),
+        source: &open.source,
         scale: open.scale,
         root,
     };

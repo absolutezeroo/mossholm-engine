@@ -225,6 +225,14 @@ impl Facts<'static> {
     }
 }
 
+/// A `Progress` bar, hidden until the menu has something to measure.
+#[derive(Component)]
+pub(super) struct MenuProgress;
+
+/// Its filled part: the menu sets its width.
+#[derive(Component)]
+pub(super) struct MenuProgressFill;
+
 /// A `Text` showing the menu's value of this name, for the menu to update where it is.
 #[derive(Component)]
 pub(super) struct MenuValue(pub String);
@@ -694,6 +702,20 @@ impl Builder<'_> {
                     (status.mark)(&mut entity);
                 }
             }
+            ElementKind::Progress { color, back } => {
+                let back = text_colour(back.as_deref(), theme, theme.faint_text);
+                let filled = text_colour(color.as_deref(), theme, theme.text);
+                entity.insert((MenuProgress, BackgroundColor(back), Visibility::Hidden));
+                entity.with_child((
+                    MenuProgressFill,
+                    Node {
+                        width: Val::ZERO,
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(filled),
+                ));
+            }
             ElementKind::Image { texture, .. } => {
                 let picture = picture(self.image(texture), element.slice, 1.0);
                 entity.insert(picture);
@@ -932,7 +954,8 @@ impl Builder<'_> {
     }
 
     fn image(&self, name: &str) -> Handle<Image> {
-        image(self.parts.server, self.pack, name)
+        // The menus are the program's.
+        image(self.parts.server, "", self.pack, name)
     }
 }
 

@@ -568,6 +568,10 @@ section! {
         pre_game_timeout_ms: u64 = 1_000..=600_000 => {
             scale: Scale::Exponential,
         },
+        /// Most megabytes of servers' files kept to be drawn again without a download.
+        server_files_cache_mb: u64 = 64..=4096 => {
+            scale: Scale::Exponential,
+        },
         /// Longest wait for a LAN host's invitation (the access code's answer), in ms.
         invitation_timeout_ms: u64 = 500..=30_000 => {
             scale: Scale::Exponential,

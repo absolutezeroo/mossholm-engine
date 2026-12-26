@@ -91,6 +91,8 @@ pub struct ConnectionSettings {
     /// player into the world; past it the client disconnects itself. Network play and single
     /// player alike.
     pub pre_game_timeout_ms: u64,
+    /// Most megabytes of servers' files kept to be drawn again without a download.
+    pub server_files_cache_mb: u64,
     /// Longest wait for a LAN host's invitation (its token service), in ms:
     /// connecting, sending the code and reading the answer together.
     pub invitation_timeout_ms: u64,
@@ -123,6 +125,7 @@ impl Default for ConnectionSettings {
             first_retry_ms: 2_000,
             max_retry_ms: 15_000,
             pre_game_timeout_ms: 60_000,
+            server_files_cache_mb: 512,
             invitation_timeout_ms: 5_000,
             lan_world_expiry_ms: 6_000,
             edit_answer_timeout_ms: 5_000,

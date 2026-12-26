@@ -132,10 +132,16 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
 }
 
 /// The texture `name` (`stem` of `pack`, or `pack:stem`); an empty handle without a server, as
-/// in headless apps.
-pub(crate) fn image(server: Option<&AssetServer>, pack: &str, name: &str) -> Handle<Image> {
+/// in headless apps. `source` comes before the path: empty for the program's content, a server's
+/// folder for its screens (`screens::PictureSource`).
+pub(crate) fn image(
+    server: Option<&AssetServer>,
+    source: &str,
+    pack: &str,
+    name: &str,
+) -> Handle<Image> {
     let (pack, stem) = name.split_once(':').unwrap_or((pack, name));
-    let path = format!("{pack}/assets/textures/gui/{stem}.png");
+    let path = format!("{source}{pack}/assets/textures/gui/{stem}.png");
     server.map_or_else(Handle::default, |server| {
         // Pixel art: scaled without smoothing.
         server

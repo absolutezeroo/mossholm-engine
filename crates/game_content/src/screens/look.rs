@@ -172,6 +172,16 @@ pub enum ElementKind {
         #[serde(default)]
         color: Option<String>,
     },
+    /// A bar filled as far as what the menu waits for has come, not drawn while there is
+    /// nothing to measure. A menu's only; its `layout` gives its width and its height.
+    Progress {
+        /// The filled part, written as a `color`; `text` without.
+        #[serde(default)]
+        color: Option<String>,
+        /// The rest of it; `faint_text` without.
+        #[serde(default)]
+        back: Option<String>,
+    },
     /// `count` slots of a group from `first` (all the rest without it), in `columns`.
     SlotGrid {
         group: String,

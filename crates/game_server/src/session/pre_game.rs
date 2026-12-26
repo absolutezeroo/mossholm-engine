@@ -6,6 +6,10 @@
 //! to it, no chunk is sent, and its intents are dropped and counted
 //! (`intents::read_intents_without_player`, which keeps the view distance it asks for).
 //!
+//! When the server has files to send (`assets.rs`), `Announce` names the hash of their list,
+//! and a link awaiting content may ask once for the list (`RequestManifest`) and once for files
+//! of it (`RequestAssets`); the time it has to be ready grows with what it asked.
+//!
 //! Every pre-game message is read every frame, whatever the phase: lightyear 0.31.0 checks
 //! no direction on receipt and warns once per frame for an unread message, so an out-of-turn
 //! message costs a counter ([`PreGameViolations`]), never a log line per frame.
@@ -33,7 +37,7 @@ use game_content::{
     skies::PackSkies,
     snapshot::{SnapshotError, build_snapshot},
 };
-use game_net::{LinkFaults, PreGameChannel};
+use game_net::{LinkFaults, PreGameChannel, UnconfirmedBytes};
 use game_protocol::{
     BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
     RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
@@ -46,6 +50,7 @@ use lightyear::prelude::{
     ReplicationSender,
 };
 
+use super::assets::{AssetDownload, ServedAssets};
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
 use super::join::{JoinContext, JoinLimits, JoinRefusal, Joining, SessionPlayer};
 use crate::edit::EditLimiter;
@@ -232,6 +237,8 @@ pub(crate) fn await_content(
             view_request: None,
         },
         PreGameViolations::default(),
+        AssetDownload::default(),
+        UnconfirmedBytes::default(),
     ));
 }
 
@@ -261,9 +268,11 @@ pub(crate) fn run_pre_game(
             Option<&TokenUserData>,
             Option<&ChunkStream>,
             Option<&PeerAddr>,
+            Option<&mut AssetDownload>,
         ),
         With<ClientOf>,
     >,
+    served: Option<Res<'_, ServedAssets>>,
     lan_identities: Option<Res<'_, LanIdentities>>,
     mut unphased: Query<
         '_,
@@ -296,7 +305,7 @@ pub(crate) fn run_pre_game(
             error!("the server has no content snapshot: no client can join");
             *no_content_logged = true;
         }
-        for (.., receiver, _, _, _, _) in &mut links {
+        for (.., receiver, _, _, _, _, _) in &mut links {
             if let Some(mut receiver) = receiver {
                 receiver.receive().for_each(drop);
             }
@@ -315,6 +324,7 @@ pub(crate) fn run_pre_game(
         user_data,
         stream,
         peer,
+        mut download,
     ) in &mut links
     {
         if let LinkPhase::AwaitingContent { announced, .. } = &mut *phase
@@ -323,11 +333,13 @@ pub(crate) fn run_pre_game(
             sender.send::<PreGameChannel>(PreGameToClient::Announce {
                 content_hash: content.hash,
                 packs: content.packs.clone(),
+                assets: served.as_deref().map(ServedAssets::hash),
             });
             *announced = true;
         }
+        let allowed = (download.as_deref()).map_or(0, AssetDownload::ticks_allowed);
         if let LinkPhase::AwaitingContent { since, .. } = *phase
-            && tick.0.wrapping_sub(since.0) >= limits.pre_game_timeout_ticks
+            && tick.0.wrapping_sub(since.0) >= limits.pre_game_timeout_ticks.saturating_add(allowed)
         {
             let mut refusal = Refusal {
                 link,
@@ -389,6 +401,32 @@ pub(crate) fn run_pre_game(
                     }
                     _ => violation(&mut violations, link, "a second snapshot request"),
                 },
+                PreGameToServer::RequestManifest => {
+                    match (served.as_deref(), download.as_deref_mut()) {
+                        (Some(served), Some(download))
+                            if matches!(**refusal.phase, LinkPhase::AwaitingContent { .. })
+                                && !download.manifest_sent =>
+                        {
+                            refusal
+                                .sender
+                                .send::<PreGameChannel>(PreGameToClient::Manifest(
+                                    served.manifest().clone(),
+                                ));
+                            download.manifest_sent = true;
+                        }
+                        _ => violation(&mut violations, link, "a list of files not owed"),
+                    }
+                }
+                PreGameToServer::RequestAssets(set) => {
+                    let taken = matches!(**refusal.phase, LinkPhase::AwaitingContent { .. })
+                        && match (served.as_deref(), download.as_deref_mut()) {
+                            (Some(served), Some(download)) => download.ask(&set, served),
+                            _ => false,
+                        };
+                    if !taken {
+                        violation(&mut violations, link, "a request for files not owed");
+                    }
+                }
                 PreGameToServer::Ready { content_hash } => {
                     match on_ready(refusal.phase, content_hash, content.hash, running) {
                         ReadyOutcome::Join { view_request } => {
@@ -403,6 +441,7 @@ pub(crate) fn run_pre_game(
                             match identity::resolve(host, remote.0, guest) {
                                 Some(identity) => {
                                     **refusal.phase = LinkPhase::Ready;
+                                    commands.entity(link).remove::<AssetDownload>();
                                     let begun = begin_join(
                                         &mut join,
                                         &mut commands,
@@ -466,6 +505,7 @@ impl Refusal<'_, '_, '_> {
             .send::<PreGameChannel>(PreGameToClient::Refused(reason));
         **self.phase = LinkPhase::Refused(reason);
         commands.entity(link).remove::<(
+            AssetDownload,
             Joining,
             EditLimiter,
             crate::edit::HeldEdits,

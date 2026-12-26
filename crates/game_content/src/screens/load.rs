@@ -378,6 +378,13 @@ impl<'a> LookCheck<'a> {
             ElementKind::Setting { of } => self.widget("setting", of),
             ElementKind::List { of } => self.list(of, false),
             ElementKind::Template { of } => self.list(of, true),
+            ElementKind::Progress { color, back } => {
+                if self.menu.is_none() {
+                    self.error("only a menu has the engine's elements".to_owned());
+                }
+                self.text_color(color.as_deref());
+                self.text_color(back.as_deref());
+            }
             ElementKind::GameName { size, color }
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }

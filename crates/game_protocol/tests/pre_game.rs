@@ -5,9 +5,10 @@
 mod wire;
 
 use game_protocol::{
-    BoundedText, MAX_PACK_ID_BYTES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_WORLD_PACKS,
-    PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
-    SnapshotTooLarge, WireContentHash, WorldPackIds,
+    ASSET_PART_LEN, AssetPartBytes, AssetSet, BoundedText, MAX_ASSET_MANIFEST_LEN,
+    MAX_PACK_ID_BYTES, MAX_REQUESTED_ASSETS, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
+    MAX_WORLD_PACKS, PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot,
+    SnapshotPayload, SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
 use proptest::prelude::*;
 use serde::Serialize;
@@ -36,6 +37,14 @@ fn packs(ids: &[String]) -> WorldPackIds {
     WorldPackIds::new(ids.iter().map(|id| BoundedText::new(id).unwrap()).collect()).unwrap()
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the length is checked by the caller"
+)]
+fn bounded<const MAX: usize>(bytes: Vec<u8>) -> game_protocol::BoundedBytes<MAX> {
+    game_protocol::BoundedBytes::new(bytes).unwrap()
+}
+
 fn reason() -> impl Strategy<Value = RefusalReason> {
     prop_oneof![
         Just(RefusalReason::Timeout),
@@ -52,12 +61,30 @@ fn reason() -> impl Strategy<Value = RefusalReason> {
 
 fn to_client() -> impl Strategy<Value = PreGameToClient> {
     prop_oneof![
-        (hash(), prop::collection::vec("[a-z0-9_]{1,64}", 0..8)).prop_map(|(content_hash, ids)| {
-            PreGameToClient::Announce {
-                content_hash,
-                packs: packs(&ids),
-            }
-        }),
+        (
+            hash(),
+            prop::collection::vec("[a-z0-9_]{1,64}", 0..8),
+            proptest::option::of(hash())
+        )
+            .prop_map(|(content_hash, ids, assets)| {
+                PreGameToClient::Announce {
+                    content_hash,
+                    packs: packs(&ids),
+                    assets,
+                }
+            }),
+        prop::collection::vec(any::<u8>(), 0..512)
+            .prop_map(|bytes| PreGameToClient::Manifest(bounded(bytes))),
+        (
+            any::<u16>(),
+            any::<u32>(),
+            prop::collection::vec(any::<u8>(), 0..512)
+        )
+            .prop_map(|(file, offset, bytes)| PreGameToClient::AssetPart {
+                file,
+                offset,
+                bytes: bounded(bytes),
+            }),
         (any::<u32>(), prop::collection::vec(any::<u8>(), 0..512)).prop_map(|(len, bytes)| {
             PreGameToClient::Snapshot(RegistrySnapshot {
                 decompressed_len: len,
@@ -72,6 +99,9 @@ fn to_server() -> impl Strategy<Value = PreGameToServer> {
     prop_oneof![
         Just(PreGameToServer::RequestSnapshot),
         hash().prop_map(|content_hash| PreGameToServer::Ready { content_hash }),
+        Just(PreGameToServer::RequestManifest),
+        prop::collection::vec(any::<u16>(), 0..64)
+            .prop_map(|places| PreGameToServer::RequestAssets(AssetSet::of(places))),
     ]
 }
 
@@ -96,12 +126,45 @@ proptest! {
     }
 }
 
+/// A request for every file there can be: variant (1), length (2), one bit a file.
 #[test]
-fn the_largest_client_message_is_33_bytes() {
-    let ready = PreGameToServer::Ready {
-        content_hash: WireContentHash([0xff; 32]),
-    };
-    assert_eq!(encode(&ready).len(), 33);
+fn the_largest_client_message_stays_under_one_packet() {
+    let all = AssetSet::of(0..u16::try_from(MAX_REQUESTED_ASSETS).unwrap());
+    assert_eq!(all.places().count(), MAX_REQUESTED_ASSETS);
+    let bytes = encode(&PreGameToServer::RequestAssets(all));
+    assert_eq!(bytes.len(), 1 + 2 + MAX_REQUESTED_ASSETS / 8);
+    assert!(bytes.len() < MAX_CLIENT_MESSAGE);
+}
+
+#[test]
+fn a_set_of_files_names_each_place_once_and_none_past_the_most() {
+    let set = AssetSet::of([9, 0, 9, 4095, 4096, u16::MAX]);
+    assert_eq!(set.places().collect::<Vec<_>>(), [0, 9, 4095]);
+    assert_eq!(AssetSet::default().places().count(), 0);
+}
+
+#[test]
+fn the_asset_caps_are_pinned_and_checked_at_decode() {
+    assert_eq!(MAX_ASSET_MANIFEST_LEN, 1 << 20);
+    assert_eq!(ASSET_PART_LEN, 1 << 14);
+    assert_eq!(MAX_REQUESTED_ASSETS, 4096);
+    assert_eq!(AssetPartBytes::new(vec![0; ASSET_PART_LEN + 1]), None);
+    // A part, then a request, each one byte past its bound.
+    let part = encode(&RawToClient::AssetPart {
+        file: 0,
+        offset: 0,
+        bytes: vec![0; ASSET_PART_LEN + 1],
+    });
+    assert_eq!(
+        postcard::from_bytes::<PreGameToClient>(&part),
+        Err(postcard::Error::SerdeDeCustom)
+    );
+    let mut request = vec![3, 0x81, 0x04];
+    request.extend(vec![0xff; MAX_REQUESTED_ASSETS / 8 + 1]);
+    assert_eq!(
+        postcard::from_bytes::<PreGameToServer>(&request),
+        Err(postcard::Error::SerdeDeCustom)
+    );
 }
 
 /// The caps are a contract between both ends (ADR 0012, D9): changing one is a protocol bump.
@@ -140,6 +203,10 @@ fn an_oversized_payload_cannot_be_built() {
 /// Same layout as `PreGameToClient::Snapshot`, with an unbounded payload: what a hostile
 /// server could put on the wire.
 #[derive(Serialize)]
+#[expect(
+    dead_code,
+    reason = "`Refused` and `Manifest` only hold the indices of the variants after them"
+)]
 enum RawToClient {
     Announce {
         content_hash: [u8; 32],
@@ -148,6 +215,13 @@ enum RawToClient {
     Snapshot {
         decompressed_len: u32,
         payload: Vec<u8>,
+    },
+    Refused,
+    Manifest(Vec<u8>),
+    AssetPart {
+        file: u16,
+        offset: u32,
+        bytes: Vec<u8>,
     },
 }
 
@@ -181,23 +255,26 @@ fn a_payload_over_the_bound_is_rejected() {
 #[test]
 fn the_packs_announced_are_bounded_at_decode() {
     let announce = |ids: Vec<String>| {
-        encode(&RawToClient::Announce {
+        let mut bytes = encode(&RawToClient::Announce {
             content_hash: [1; 32],
             packs: ids,
-        })
+        });
+        bytes.push(0);
+        bytes
     };
     let most = vec!["p".repeat(MAX_PACK_ID_BYTES); MAX_WORLD_PACKS];
     let bytes = announce(most.clone());
-    // Variant, hash, count (two bytes), then each id after its length.
+    // Variant, hash, count (two bytes), each id after its length, then no list of files.
     assert_eq!(
         bytes.len(),
-        1 + 32 + 2 + MAX_WORLD_PACKS * (1 + MAX_PACK_ID_BYTES)
+        1 + 32 + 2 + MAX_WORLD_PACKS * (1 + MAX_PACK_ID_BYTES) + 1
     );
     assert_eq!(
         postcard::from_bytes::<PreGameToClient>(&bytes).unwrap(),
         PreGameToClient::Announce {
             content_hash: WireContentHash([1; 32]),
             packs: packs(&most),
+            assets: None,
         }
     );
     let too_many = vec![String::new(); MAX_WORLD_PACKS + 1];
@@ -238,10 +315,10 @@ fn truncated_messages_are_errors_not_panics() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    assert!(postcard::from_bytes::<PreGameToClient>(&[3]).is_err());
+    assert!(postcard::from_bytes::<PreGameToClient>(&[5]).is_err());
     // `Refused` with reason 9 (8 is `PlayerLoadTimeout`, protocol v15).
     assert!(postcard::from_bytes::<PreGameToClient>(&[2, 9]).is_err());
-    assert!(postcard::from_bytes::<PreGameToServer>(&[2]).is_err());
+    assert!(postcard::from_bytes::<PreGameToServer>(&[4]).is_err());
 }
 
 /// Golden bytes: if this snapshot changes, the wire format changed. Bump PROTOCOL_VERSION,
@@ -255,6 +332,27 @@ fn golden_wire_format() {
             PreGameToClient::Announce {
                 content_hash: WireContentHash(counting),
                 packs: packs(&["mossholm".to_owned(), "ns".to_owned()]),
+                assets: None,
+            },
+        ),
+        (
+            "announce with files",
+            PreGameToClient::Announce {
+                content_hash: WireContentHash([1; 32]),
+                packs: packs(&[]),
+                assets: Some(WireContentHash(counting)),
+            },
+        ),
+        (
+            "manifest",
+            PreGameToClient::Manifest(bounded(vec![0x28, 0xb5, 0x2f, 0xfd])),
+        ),
+        (
+            "asset part",
+            PreGameToClient::AssetPart {
+                file: 300,
+                offset: 16_384,
+                bytes: bounded(vec![1, 2, 3]),
             },
         ),
         (
@@ -304,6 +402,11 @@ fn golden_wire_format() {
             PreGameToServer::Ready {
                 content_hash: WireContentHash(counting),
             },
+        ),
+        ("request manifest", PreGameToServer::RequestManifest),
+        (
+            "request assets",
+            PreGameToServer::RequestAssets(AssetSet::of([0, 9, 300])),
         ),
     ];
     let mut lines: Vec<String> = to_client

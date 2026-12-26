@@ -233,6 +233,10 @@ fn run_world(
         &world.packs,
     )
     .context("building the registry snapshot the client receives")?;
+    app.insert_resource(
+        game_server::ServedAssets::read(&config.content_dir.value, &world.packs)
+            .context("reading the packs' files clients receive")?,
+    );
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
     game_server::insert_emotes(&mut app, world.emotes);

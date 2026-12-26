@@ -1,8 +1,12 @@
 //! What a server may give a player's client of its packs' files (ADR 0012, "Binary assets"):
 //! which paths may travel, their caps, and the manifest both sides hold the files to. Nothing
 //! here reads a disk or the network, and a path or a length a peer gave is checked before it
-//! is kept.
+//! is kept. The files are data alone: a pack's looks, and what a client reads beside them so
+//! that a pack it does not have loads: its `pack.ron`, its tags, its screens and, of each
+//! block file, the tags it names alone ([`served_form`]). What else a definition says stays on
+//! the server.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
@@ -18,6 +22,9 @@ pub const MAX_ASSET_FILE_BYTES: u32 = 1024 * 1024;
 pub const MAX_ASSET_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 /// Most bytes a path takes.
 pub const MAX_ASSET_PATH_BYTES: usize = 160;
+/// Most bytes an encoded manifest takes, before and after compression: past what
+/// [`MAX_ASSET_FILES`] entries of the longest paths need.
+pub const MAX_ASSET_MANIFEST_BYTES: usize = 1024 * 1024;
 
 /// The folders of `<pack>/assets/` whose files travel, with the extensions each may hold: what
 /// is not listed never leaves a server, nor is taken from one.
@@ -31,27 +38,72 @@ const FOLDERS: [(&str, &[&str]); 7] = [
     ("ui", &["ron"]),
 ];
 
+/// The folders of `<pack>/` itself whose `ron` files travel: the definitions a client reads
+/// beside a pack's looks. Those of `blocks` travel reduced ([`served_form`]).
+pub const DEFINITION_FOLDERS: [&str; 3] = ["blocks", "block_tags", "screens"];
+
+/// Names Windows gives to devices, whatever their extension: no part of a path is one.
+const RESERVED: [&str; 24] = [
+    "con", "prn", "aux", "nul", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// The file of `<pack>/` that names it.
+pub const PACK_FILE: &str = "pack.ron";
+
 /// Whether `path` is one an asset may have: `<pack>/assets/<folder>/.../<name>.<extension>`,
-/// every part of it `[a-z0-9_]`, the folder and the extension of those that travel. Such a path
-/// stays under the folder it is joined to.
+/// `<pack>/<definition folder>/.../<name>.ron` or `<pack>/pack.ron`, every part of it
+/// `[a-z0-9_]`, the folder and the extension of those that travel. Such a path stays under the
+/// folder it is joined to.
 pub fn is_asset_path(path: &str) -> bool {
     if path.len() > MAX_ASSET_PATH_BYTES {
         return false;
     }
     let mut parts = path.split('/');
-    let (Some(pack), Some("assets"), Some(folder)) = (parts.next(), parts.next(), parts.next())
-    else {
+    let (Some(pack), Some(folder)) = (parts.next(), parts.next()) else {
         return false;
     };
     let mut inside: Vec<&str> = parts.collect();
+    let free = |part: &str| !RESERVED.contains(&part);
+    if !free(pack) {
+        return false;
+    }
+    let extensions: &[&str] = match folder {
+        PACK_FILE => return inside.is_empty() && is_valid_pack_id(pack),
+        "assets" => {
+            if inside.len() < 2 {
+                return false;
+            }
+            let under = inside.remove(0);
+            match FOLDERS.iter().find(|(name, _)| *name == under) {
+                Some((_, extensions)) => extensions,
+                None => return false,
+            }
+        }
+        folder if DEFINITION_FOLDERS.contains(&folder) => &["ron"],
+        _ => return false,
+    };
     let Some((stem, extension)) = inside.pop().and_then(|file| file.split_once('.')) else {
         return false;
     };
     is_valid_pack_id(pack)
-        && FOLDERS
-            .iter()
-            .any(|(name, extensions)| *name == folder && extensions.contains(&extension))
-        && inside.into_iter().chain([stem]).all(is_valid_name_part)
+        && extensions.contains(&extension)
+        && inside
+            .into_iter()
+            .chain([stem])
+            .all(|part| is_valid_name_part(part) && free(part))
+}
+
+/// What a server sends of the file at `path` holding `contents`, and what a client compares its
+/// own to: a block file reduced to the tags it names, any other file as it is.
+pub fn served_form<'a>(path: &str, contents: &'a [u8]) -> Result<Cow<'a, [u8]>, AssetError> {
+    if path.split('/').nth(1) != Some("blocks") {
+        return Ok(Cow::Borrowed(contents));
+    }
+    let unreadable = |why: String| AssetError::Unreadable(format!("`{path}`: {why}"));
+    let source = std::str::from_utf8(contents).map_err(|error| unreadable(error.to_string()))?;
+    let reduced = crate::blocks::tags_alone(source).map_err(|error| unreadable(error.message))?;
+    Ok(Cow::Owned(reduced.into_bytes()))
 }
 
 /// What a manifest says of one file.
@@ -92,7 +144,12 @@ pub enum AssetError {
     Unlisted(String),
     #[error("`{0}` does not hold what the manifest says")]
     Mismatch(String),
+    #[error("cannot be read, or written: {0}")]
+    Unreadable(String),
 }
+
+/// An entry as it is encoded: the path, the length, the hash.
+type Line = (String, u32, [u8; 32]);
 
 /// The files that travel, by path, each with its length and hash: what a server builds from its
 /// packs, and what a client holds a server to. Within every cap at all times.
@@ -169,6 +226,37 @@ impl AssetManifest {
     /// How many bytes its files hold together.
     pub fn total_bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// The manifest as it travels: postcard under zstd, at most [`MAX_ASSET_MANIFEST_BYTES`].
+    pub fn encode(&self) -> Result<Vec<u8>, AssetError> {
+        let unreadable = |error: String| AssetError::Unreadable(error);
+        let lines: Vec<Line> = (self.iter())
+            .map(|(path, entry)| (path.to_owned(), entry.len, entry.hash))
+            .collect();
+        let plain = postcard::to_allocvec(&lines).map_err(|error| unreadable(error.to_string()))?;
+        zstd::bulk::compress(&plain, 3).map_err(|error| unreadable(error.to_string()))
+    }
+
+    /// What [`Self::encode`] wrote, or what a peer says it did: bounded before it is read, and
+    /// each entry checked as [`Self::declare`] does.
+    pub fn decode(bytes: &[u8]) -> Result<Self, AssetError> {
+        let unreadable = |error: String| AssetError::Unreadable(error);
+        if bytes.len() > MAX_ASSET_MANIFEST_BYTES {
+            return Err(unreadable("too long".to_owned()));
+        }
+        let plain = zstd::bulk::decompress(bytes, MAX_ASSET_MANIFEST_BYTES)
+            .map_err(|error| unreadable(error.to_string()))?;
+        let (lines, rest) = postcard::take_from_bytes::<Vec<Line>>(&plain)
+            .map_err(|error| unreadable(error.to_string()))?;
+        if !rest.is_empty() {
+            return Err(unreadable("bytes after its end".to_owned()));
+        }
+        let mut manifest = Self::default();
+        for (path, len, hash) in lines {
+            manifest.declare(&path, AssetEntry { len, hash })?;
+        }
+        Ok(manifest)
     }
 
     /// One hash for the whole manifest: the same files, the same hash, on every machine.

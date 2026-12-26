@@ -6,6 +6,7 @@
 //! (`presence.rs`).
 
 mod abilities;
+mod assets;
 mod identity;
 mod ids;
 mod join;
@@ -19,6 +20,7 @@ use bevy::prelude::*;
 use crate::schedule::ServerSet;
 
 pub(crate) use abilities::{follow_rights, move_abilities};
+pub use assets::{ServedAssets, ServedAssetsError};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
 pub use join::ticks_of_ms;
@@ -65,6 +67,7 @@ pub(crate) fn plugin(app: &mut App) {
             // is a lightyear `warn` per frame.
             (
                 pre_game::run_pre_game,
+                assets::send_assets,
                 // After its commands (a player spawned this frame is seen), before the joins.
                 pre_game::despawn_players_of_quarantined_links,
             )

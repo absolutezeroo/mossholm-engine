@@ -9,13 +9,27 @@ fn only_the_packs_asset_folders_travel() {
         "my_mod/assets/textures/blocks/thing.mossmeta",
         "my_mod/assets/ui/menus/pause.ron",
         "my_mod/assets/lang/en.ron",
+        "my_mod/pack.ron",
+        "my_mod/blocks/thing.ron",
+        "my_mod/block_tags/group.ron",
+        "my_mod/screens/thing.ron",
     ] {
         assert!(is_asset_path(path), "{path}");
     }
     let long = format!("my_mod/assets/blocks/{}.ron", "a".repeat(200));
     for path in [
         "",
-        "my_mod/blocks/thing.ron",
+        "my_mod/characters/thing.ron",
+        "my_mod/items/thing.ron",
+        "my_mod/blocks/nul.ron",
+        "my_mod/assets/blocks/con/thing.ron",
+        "com1/pack.ron",
+        "my_mod/blocks/thing.png",
+        "my_mod/blocks",
+        "my_mod/pack.ron/thing.ron",
+        "my_mod/world.ron",
+        "pack.ron",
+        "my_mod/assets/blocks",
         "my_mod/assets/thing.ron",
         "my_mod/assets/shaders/thing.wgsl",
         "my_mod/assets/textures/gui/panel.ron",
@@ -123,4 +137,41 @@ fn the_hash_follows_the_files_not_the_order_they_were_listed_in() {
     assert_eq!(one, listed([(other, b"b"), (PATH, b"a")]));
     assert_ne!(one, listed([(PATH, b"b"), (other, b"a")]));
     assert_ne!(one, AssetManifest::default().hash());
+}
+
+#[test]
+fn a_manifest_is_read_as_it_was_written_and_nothing_else_is() {
+    let mut manifest = AssetManifest::default();
+    manifest.add(PATH, b"bytes").unwrap();
+    manifest
+        .add("my_mod/pack.ron", b"(id: \"my_mod\")")
+        .unwrap();
+    let encoded = manifest.encode().unwrap();
+    assert_eq!(AssetManifest::decode(&encoded), Ok(manifest.clone()));
+    for cut in 0..encoded.len() {
+        assert!(AssetManifest::decode(&encoded[..cut]).is_err(), "{cut}");
+    }
+    let bomb = zstd::bulk::compress(&vec![0; MAX_ASSET_MANIFEST_BYTES + 1], 3).unwrap();
+    assert!(AssetManifest::decode(&bomb).is_err());
+    let escaping = vec![("../x.ron".to_owned(), 0_u32, [0_u8; 32])];
+    let escaping = zstd::bulk::compress(&postcard::to_allocvec(&escaping).unwrap(), 3).unwrap();
+    assert!(matches!(
+        AssetManifest::decode(&escaping),
+        Err(AssetError::Path(_))
+    ));
+}
+
+#[test]
+fn a_block_file_travels_as_its_tags_alone() {
+    let source = br#"(color: (1, 2, 3), tags: ["ns:a", "ns:b"], placeable: false)"#;
+    let served = served_form("ns/blocks/thing.ron", source).unwrap();
+    assert_eq!(
+        &*served,
+        b"(color: (0, 0, 0), tags: [\"ns:a\", \"ns:b\"])\n"
+    );
+    // What it writes is a block file that says the same again.
+    assert_eq!(served_form("ns/blocks/thing.ron", &served).unwrap(), served);
+    let other = served_form("ns/assets/blocks/thing.ron", source).unwrap();
+    assert_eq!(&*other, source);
+    assert!(served_form("ns/blocks/thing.ron", b"(nonsense").is_err());
 }

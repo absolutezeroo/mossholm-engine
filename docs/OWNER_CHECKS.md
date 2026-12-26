@@ -161,6 +161,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     middle, and the emote wheel (its key held): the hint, the emotes around it, the one pointed
     at lit. **Console** (`console.ron`): open with T and `/`, send commands, the log fills from
     the bottom and cuts at the top; Tab, Up and Down as before.
+    **A server's files** (`assets/ui/menus/loading.ron`, its `Progress` bar): join a server whose
+    content has one more file than yours (copy `content/`, add `mossholm/assets/lang/fr.ron`,
+    start `game_server` with `VOXEL_CONTENT_DIR` on the copy): the loading screen shows the bar,
+    then the game; Cancel during a long download goes back to the title; leaving restores your
+    own content.
 
 ## Stopping (5 minutes)
 

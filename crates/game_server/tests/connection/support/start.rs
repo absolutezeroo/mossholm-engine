@@ -89,6 +89,7 @@ impl Net {
             lan_identities,
             far,
             tiles,
+            served_files,
         } = options;
         let now = Instant::now();
         let registry = registry();
@@ -122,6 +123,15 @@ impl Net {
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();
+        if served_files {
+            server.insert_resource(
+                game_server::ServedAssets::read(
+                    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+                    &["mossholm".to_owned(), "mossholm_survival".to_owned()],
+                )
+                .unwrap(),
+            );
+        }
         let generator = WorldGenerator::with_fluids(
             7,
             &worldgen(&registry),
