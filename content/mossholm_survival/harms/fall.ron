@@ -1,0 +1,7 @@
+// A fall that ends (ADR 0086): three blocks for nothing, then half a heart for each more. Water, a
+// climb and flight end it without harm, and so does what sends the body back up.
+(
+    takes_from: "mossholm_survival:life",
+    fall: (free_blocks: 3, each_block: 1),
+    words: "mossholm_survival.death.fall",
+)

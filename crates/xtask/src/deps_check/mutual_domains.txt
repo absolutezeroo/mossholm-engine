@@ -47,6 +47,7 @@ game_server edit session
 game_server failures metrics
 game_server far session
 game_server far world
+game_server gauges session # what a player enters with and leaves, and where a dead one comes back
 game_server inventory session
 game_server inventory world
 game_server metrics shutdown

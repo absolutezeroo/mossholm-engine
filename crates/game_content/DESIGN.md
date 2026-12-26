@@ -369,6 +369,19 @@ alike: it ends the snapshot and is hashed. The changes, their tests, `start` and
 server's, so changing them asks nothing of a client. `GaugeTable::new` holds a server's list to
 what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snapshot_and_hostile_ones_are_refused`.
 
+## Harms
+
+ADR 0086. `load_harms` (`src/harms.rs`) reads every pack's `harms/` after the packs are loaded, and
+checks there every name between them: the gauge a harm takes from, and the harm that a gauge's
+change, a block's `hurts` or a fluid's `contact` names. A caller puts the result in
+`ServerRules::harms`; nothing of it is hashed nor sent. A gauge that kills (`at_min: die`) must start
+above its lowest value and start again after a death.
+
+What blocks do to bodies is `src/blocks/components/touch.rs`: `hurts` and `cushions`, per state (a
+permutation's replaces the root's), compiled into `ServerRules::touch`, the server's too. Neither
+goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Tests:
+`src/harms/tests.rs`, `components/tests/combinations.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR

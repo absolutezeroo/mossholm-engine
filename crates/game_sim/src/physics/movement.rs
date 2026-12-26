@@ -327,6 +327,7 @@ mod tests {
                         fly: true,
                         max_fly_speed,
                         noclip: false,
+                        inert: false,
                     },
                 ))
                 .id();
@@ -343,6 +344,7 @@ mod tests {
                 fly: true,
                 max_fly_speed: 2,
                 noclip: false,
+                inert: false,
             },
             ..PlayerState::default()
         };

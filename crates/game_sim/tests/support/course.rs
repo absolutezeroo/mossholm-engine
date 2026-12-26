@@ -182,6 +182,7 @@ impl Leg {
                 fly: flies,
                 max_fly_speed: FLY_SPEED_MAX,
                 noclip: flies,
+                inert: false,
             },
             ..PlayerState::default()
         };

@@ -193,7 +193,17 @@ pub enum WorldToClient {
     /// computes it). It says all of those the player may see. Decoding bounds their count alone: a
     /// number the client's registry has not is ignored, and a value is brought within its bounds.
     Gauges(GaugesNow),
+    /// The player this client plays died (ADR 0086, protocol v43): sent to it alone, once. `words`:
+    /// the key of what is said of it, a text of the packs' language files; without it, or when the
+    /// client has no such text, its own words. That the player is dead is in its replicated
+    /// `MoveAbilities`; it stays so until `ClientIntent::ComeBack`.
+    Died {
+        words: Option<crate::BoundedText<MAX_DEATH_WORDS_BYTES>>,
+    },
 }
+
+/// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.
+pub const MAX_DEATH_WORDS_BYTES: usize = 160;
 
 /// The most gauges one message tells: as many as the packs may have.
 pub const MAX_TOLD_GAUGES: usize = 64;

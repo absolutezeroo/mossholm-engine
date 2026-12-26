@@ -177,3 +177,68 @@ proptest! {
         }
     }
 }
+
+const LIFE: &str = r#"(max: 20, at_min: die, changes: [
+    (each_s: -2, harm: "m:drowning", when: breathless),
+    (each_s: -1, harm: "m:thirst", when: in_fluid),
+    (each_s: -5, when: walking),
+])"#;
+
+#[test]
+fn a_gauge_that_kills_tells_when_it_is_empty_and_which_harm_emptied_it() {
+    let gauges = gauges(&[
+        ("breath.ron", "(max: 15, after_death: keep)"),
+        ("life.ron", LIFE),
+    ]);
+    let mut held = gauges.held(0, |_| None);
+    // An empty gauge that does not kill.
+    gauges.set(&mut held, 0, 0, 0);
+    assert!(!gauges.emptied(&held, 0));
+    let under = Doing::default()
+        .with(Doing::BREATHLESS, true)
+        .with(Doing::IN_FLUID, true)
+        .with(Doing::WALKING, true);
+    gauges.step(&mut held, under, 0);
+    let last = seconds(20) / 8;
+    assert!(!gauges.emptied(&held, last - 1));
+    assert!(gauges.emptied(&held, last));
+    // What takes the most and names a harm, not what takes the most.
+    assert_eq!(gauges.killed_by(&held, last), Some("m:drowning"));
+
+    // Dead, nothing goes any more.
+    gauges.stop(&mut held, last);
+    assert!(!gauges.step(&mut held, under, last + seconds(9)));
+    assert_eq!(gauges.value(&held, 1, last + seconds(9)), Some(0));
+    // Back, a gauge that is kept is what it was.
+    gauges.set(&mut held, 0, 4_000, last);
+    gauges.come_back(&mut held, last);
+    assert!(!gauges.emptied(&held, last));
+    assert_eq!(gauges.value(&held, 0, last), Some(4_000));
+    assert_eq!(gauges.value(&held, 1, last), Some(20_000));
+    assert!(gauges.step(&mut held, under, last), "its rates start again");
+}
+
+#[test]
+fn a_harm_takes_from_a_gauge_and_spares_who_builds_freely() {
+    let gauges = gauges(&[
+        ("breath.ron", "(max: 15, drains_free_builders: true)"),
+        ("life.ron", LIFE),
+    ]);
+    let mut held = gauges.held(0, |_| None);
+    assert!(gauges.harm(&mut held, 1, 1_500, 0));
+    assert_eq!(gauges.value(&held, 1, 0), Some(18_500));
+    // Nothing heals by a harm, nor is there a gauge past the last.
+    assert!(!gauges.harm(&mut held, 1, 0, 0));
+    assert!(!gauges.harm(&mut held, 1, -1, 0));
+    assert!(!gauges.harm(&mut held, 2, 1, 0));
+    // Past the lowest value, the lowest value.
+    let mut dead = held.clone();
+    assert!(gauges.harm(&mut dead, 1, i32::MAX, 0));
+    assert!(gauges.emptied(&dead, 0));
+    assert_eq!(gauges.killed_by(&dead, 0), None, "no change of its own did");
+
+    let free = Doing::default().with(Doing::BUILDS_FREELY, true);
+    gauges.step(&mut held, free, 0);
+    assert!(!gauges.harm(&mut held, 1, 1_500, 0));
+    assert!(gauges.harm(&mut held, 0, 1_500, 0));
+}

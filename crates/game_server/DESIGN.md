@@ -339,6 +339,23 @@ other rows, when they are not what the database was last given; time away does n
 gauge whose pack is gone keeps its row. `/gauge` is a cheat. Tests: `src/gauges/tests.rs`,
 `src/commands/gauge/tests.rs`, `tests/connection/gauges.rs`.
 
+### Harm and death
+
+ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
+blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
+world's ids. In a tick, of each kind the strongest harms, and that kind waits its time before it may
+again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
+what the block under it `cushions`. Through blocks (noclip), nothing touches.
+
+A player whose gauge that kills is empty is `Dead` (`src/gauges/death.rs`), at most once: its gauges
+stop, `MoveAbilities::inert` stops its body, its screen closes and its act ends (`leave_all`). What
+it asks is refused by who reads it: `edit` (it is no body in the way there either, and blocks do not
+feel it), `inventory`, `emotes`. A system that acts for a player looks for `Dead` too.
+`tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
+`come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
+(`Placing`), alive. Of a death only the empty gauge is saved: one who left dead dies as it enters.
+Tests: `src/gauges/tests/harmed.rs`, `src/commands/harm/tests.rs`, `tests/connection/gauges.rs`.
+
 ### Fly
 
 Fly (ADR 0026 folded into ADR 0031's roles, step D5-5d, `src/session/abilities.rs`): a player's `MoveAbilities` come from its link's `Rights`, never from a message: `move_abilities` gives flight iff the effective capabilities hold `mossholm.fly` (`roles::FLY`, a cheat: `Roles::effective` removes it, the owner's included, where the world forbids cheats, so there is no separate flight switch), at `Rights::max_fly_speed`, the role's quota (`RoleDef::max_fly_speed`, `None` = the nearest parent's, else `DEFAULT_MAX_FLY_SPEED`, clamped to the level table in `ResolvedRole`; built in: `visitor` and so `player` and `moderator` the default 2, `admin` `FLY_SPEED_MAX`; the owner `FLY_SPEED_MAX`); without `mossholm.fly`, the default abilities. Set at spawn (`JoinContext::spawn_player`, from the rights it computes), then kept in step by `follow_rights` (`Update`, after `advance_joins` and `dispatch_commands`: a tick without a changed `Rights` costs one pass over the links' change ticks; with one, one pass over the players, writing only a changed value with `set_if_neq`), so a `/role`, `/grant`, `/revoke` or a grant's end applies at the next simulation step and is replicated with the tick; a player losing `mossholm.fly` while flying simply stops flying (`game_sim` honours the fly bit only with the ability). `server.ron`'s `allow_flight` and `max_fly_speed` are the default role's (file-only fields above); the `game` binary sets nothing: its host is the owner. The client only holds the `MoveInput::FLY` bit and requests a `MoveInput::fly_speed` level; `game_sim` ignores both without the ability and caps the level at the grant, so there is no handler, no movement check to relax and nothing new to rate limit (the simulation is the speed cap). Tests: `src/session/abilities/tests.rs` (flight with `mossholm.fly` at the quota, nobody where cheats are forbidden, only changed links recomputed), `src/roles/tests.rs` `fly_speed_quotas_are_inherited_clamped_and_built_in`, `the_default_role_flight_settings_are_the_default_roles`, `commands::tests::a_world_without_cheats_grants_no_flight`, `commands::permissions::tests::flight::a_fly_grant_and_its_revoke_reach_the_player_at_once`, `tests/connection/movement.rs` (`fly_bit_without_the_capability_does_not_fly`, `fly_bit_with_the_capability_flies_on_the_server`, `the_host_alone_may_fly` (and not in a world without cheats), `a_fly_speed_above_the_grant_flies_at_the_grant_only`, `a_granted_fly_speed_is_honoured_on_the_server`).

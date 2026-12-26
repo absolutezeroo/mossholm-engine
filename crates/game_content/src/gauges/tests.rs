@@ -100,6 +100,17 @@ fn each_rule_of_a_file_is_told() {
             "(max: 5, changes: [(each_s: 1, when: all([]))])",
             "of nothing",
         ),
+        (
+            "a.ron",
+            r#"(max: 5, changes: [(each_s: 1, harm: "mymod:cold")])"#,
+            "under 0",
+        ),
+        ("a.ron", "(max: 5, start: 0, at_min: die)", "lowest value"),
+        (
+            "a.ron",
+            "(max: 5, at_min: die, after_death: keep)",
+            "kills again",
+        ),
         ("a.ron", &many, "at most 32"),
         ("a.ron", &deep, "inside one another"),
         ("a.ron", &wide, "at most 128"),

@@ -1,0 +1,6 @@
+// What is hot enough to burn (ADR 0086): lava, by the `contact` of its block, and the blocks that
+// `hurts`.
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.burn",
+)

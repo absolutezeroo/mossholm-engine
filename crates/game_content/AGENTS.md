@@ -142,6 +142,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Emotes' rules (ADR 0074) | `src/emotes.rs` | Animations |
 | Skies: the day's length, biomes, weathers (ADR 0080, 0081) | `src/skies.rs`, `src/skies/` | Skies |
 | Gauges: what is measured of a player, what a snapshot holds of them (ADR 0086) | `src/gauges.rs`, `src/gauges/` | Gauges |
+| Harms, what blocks do to bodies (ADR 0086) | `src/harms.rs`, `src/blocks/components/touch.rs` | Harms |
 | Particles: effects, what blocks give (ADR 0083) | `src/particles.rs`, `src/particles/` | Particles |
 | Sounds: sets, ambiences, what blocks say (ADR 0084) | `src/sounds.rs`, `src/sounds/` | Sounds |
 | Mod screens: definitions and looks (ADR 0071); menus (ADR 0079), displays of gauges (ADR 0086) | `src/screens.rs`, `src/screens/` | Screens |

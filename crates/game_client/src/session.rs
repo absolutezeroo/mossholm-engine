@@ -110,6 +110,11 @@ impl ModNotices {
     }
 }
 
+/// The key of what the server says of this player's death (`WorldToClient::Died`), until the player is
+/// back.
+#[derive(Resource, Default, Debug)]
+pub struct Died(pub Option<String>);
+
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SessionReset;

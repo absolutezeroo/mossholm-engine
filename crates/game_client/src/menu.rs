@@ -18,6 +18,7 @@
 //! - `block_bar`: in game, the block bar at its look's place, with what each place holds.
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
+//! - `death`: what the player died of, Come back, and quitting (ADR 0086).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
 //! - `escape`: Escape presses the Back or Cancel of the screen shown.
 //! - `notices`: in game, what lasts and the player must know: the world no longer saves, the
@@ -27,6 +28,7 @@
 mod block_bar;
 mod create;
 mod crosshair;
+mod death;
 mod escape;
 mod keep_display;
 mod loading;
@@ -39,9 +41,10 @@ mod solo;
 mod title;
 
 pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
+/// While either is up the player's controls are off (`crate::player::input_gate`).
+pub(crate) use death::DeathScreen;
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
 pub(crate) use escape::EscapePresses;
-/// While it is up the player's controls are off (`crate::player::input_gate`).
 pub(crate) use loading::LoadingScreen;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
@@ -79,5 +82,5 @@ pub fn plugin(app: &mut App) {
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin))
-        .add_plugins(crosshair::plugin);
+        .add_plugins((crosshair::plugin, death::plugin));
 }

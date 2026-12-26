@@ -404,11 +404,39 @@ fn abilities_are_held_within_the_body() {
         fly: true,
         max_fly_speed: 3,
         noclip: true,
+        inert: false,
     };
     assert_eq!(every.within(&OWN), every);
     let grounded = every.within(&without(Modes::FLY));
     assert!(!grounded.fly && grounded.noclip);
     assert!(!every.within(&without(Modes::NOCLIP)).noclip);
+    let inert = MoveAbilities {
+        inert: true,
+        ..every
+    };
+    let left = MoveAbilities {
+        fly: false,
+        noclip: false,
+        ..inert
+    };
+    assert_eq!(inert.within(&OWN), left, "it does nothing by itself");
     let none = MoveAbilities::default();
     assert_eq!(none.within(&OWN), none);
+}
+
+/// An inert body falls and stands as any, and nothing its player asks moves it.
+#[test]
+fn an_inert_body_does_nothing_its_player_asks() {
+    let buttons = MoveInput::FORWARD | MoveInput::SPRINT | MoveInput::JUMP | MoveInput::FLY;
+    let mut held = standing();
+    held.abilities = MoveAbilities {
+        fly: true,
+        max_fly_speed: 3,
+        noclip: true,
+        inert: true,
+    };
+    let left_alone = run(&OWN, held, NONE, 20);
+    let asked = run(&OWN, held, buttons, 20);
+    assert_eq!(asked.pos, left_alone.pos);
+    assert!(asked.movement.on_ground && !asked.movement.flying());
 }

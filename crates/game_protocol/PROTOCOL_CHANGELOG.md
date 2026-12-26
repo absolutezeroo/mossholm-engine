@@ -9,8 +9,11 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 - Gauges (ADR 0086; `CONTENT_HASH_VERSION` 25). The registry snapshot ends with the packs' gauges: a varint count, then for each its name (`pack:name`, a text) and its bounds (`min`, `max`, zigzag `i32`, in thousandths). The client refuses more than 64, a name out of order or of another form, and bounds that cannot be.
 - New variant 20 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
-- No client message: `/gauge` is a command like the others.
-- Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
+- Death (ADR 0086). New variant 21 of `WorldToClient`, `Died { words }` on `WorldChannel`: an option of a text of at most 160 bytes, the key of what is said of it. To the player that died alone, once.
+- New variant 15 of `ClientIntent`, `ComeBack`, without a field: a dead player asks to come back. The server only takes note of it on a player that is dead, and does nothing of it otherwise.
+- `MoveAbilities` (replicated) ends with `inert`, one byte: whatever its input says, the player's body does nothing by itself.
+- `/gauge` and `/harm` are commands like the others.
+- Goldens, for the owner's review: `world_to_client` (three lines added); `edit_messages` (one line added); `golden_component_bytes` (the five `MoveAbilities` end with `00`); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
 
 ## v42 — 2026-12-26
 

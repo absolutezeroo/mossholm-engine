@@ -8,7 +8,7 @@
 //! Integers only (INV-05).
 
 use game_content::gauges::{
-    GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, PackGauges, ShownTo,
+    AfterDeath, AtMin, GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, PackGauges, ShownTo,
 };
 use game_protocol::MoveInput;
 use game_voxel::{BlockId, BlockRegistry, SubBlockPos};
@@ -52,7 +52,7 @@ impl Doing {
     }
 }
 
-/// What a body does at the end of a tick that brought its feet from `before` to `feet`, held as `body`
+/// What a body does and the fluid it is in at the end of a tick that brought its feet from `before` to `feet`, held as `body`
 /// says (its posture's box and eyes). `breathable`: whether a fluid may be breathed. `None` while a
 /// cell it is in is not loaded: what it did before still holds.
 ///
@@ -64,7 +64,7 @@ pub fn doing(
     (before, feet): (SubBlockPos, SubBlockPos),
     movement: &MoveState,
     breathable: impl Fn(BlockId) -> bool,
-) -> Option<Doing> {
+) -> Option<(Doing, Option<BlockId>)> {
     const WAYS: u8 = MoveInput::FORWARD | MoveInput::BACK | MoveInput::LEFT | MoveInput::RIGHT;
     let fluid = fluid_contact(world, registry, body.aabb(feet))?;
     let eyes = SubBlockPos {
@@ -75,23 +75,22 @@ pub fn doing(
     let flying = movement.flying();
     // Asked to go somewhere, and going there: not against a wall, nor carried by what it stands on.
     let goes = held(WAYS) && (feet.x, feet.z) != (before.x, before.z);
-    Some(
-        Doing::default()
-            .with(Doing::WALKING, goes && movement.on_ground && !flying)
-            .with(Doing::SPRINTING, goes && held(MoveInput::SPRINT))
-            .with(Doing::SNEAKING, held(MoveInput::SNEAK) && !flying)
-            .with(
-                Doing::SWIMMING,
-                fluid.is_some() && !movement.on_ground && !flying,
-            )
-            .with(Doing::FLYING, flying)
-            .with(Doing::STILL, feet == before)
-            .with(Doing::IN_FLUID, fluid.is_some())
-            .with(
-                Doing::BREATHLESS,
-                fluid_at(world, registry, eyes)?.is_some_and(|fluid| !breathable(fluid)),
-            ),
-    )
+    let doing = Doing::default()
+        .with(Doing::WALKING, goes && movement.on_ground && !flying)
+        .with(Doing::SPRINTING, goes && held(MoveInput::SPRINT))
+        .with(Doing::SNEAKING, held(MoveInput::SNEAK) && !flying)
+        .with(
+            Doing::SWIMMING,
+            fluid.is_some() && !movement.on_ground && !flying,
+        )
+        .with(Doing::FLYING, flying)
+        .with(Doing::STILL, feet == before)
+        .with(Doing::IN_FLUID, fluid.is_some())
+        .with(
+            Doing::BREATHLESS,
+            fluid_at(world, registry, eyes)?.is_some_and(|fluid| !breathable(fluid)),
+        );
+    Some((doing, fluid.map(|contact| contact.fluid)))
 }
 
 /// A gauge's value as time passes.
@@ -181,10 +180,29 @@ struct Gauge {
     bounds: GaugeBounds,
     /// What a new player has of it, in thousandths.
     first: i32,
-    changes: Vec<(i32, Option<Test>)>,
+    changes: Vec<Change>,
+    /// Its player dies at its lowest value.
+    kills: bool,
+    /// Its player has what it had as it comes back from death.
+    kept: bool,
     drains_free_builders: bool,
     /// Whether its player is told of it.
     told: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Change {
+    /// In a second, in thousandths.
+    each_s: i32,
+    when: Option<Test>,
+    /// The kind of harm it is, `pack:name`.
+    harm: Option<Box<str>>,
+}
+
+impl Change {
+    fn holds(&self, doing: Doing, values: &[i64]) -> bool {
+        (self.when.as_ref()).is_none_or(|when| when.holds(doing, values))
+    }
 }
 
 /// A [`GaugeTest`] that names gauges by their number.
@@ -298,9 +316,15 @@ impl Gauges {
                                 None => None,
                                 Some(when) => Some(Test::new(when, &table)?),
                             };
-                            Some((change.each_s, when))
+                            Some(Change {
+                                each_s: change.each_s,
+                                when,
+                                harm: change.harm.as_deref().map(Into::into),
+                            })
                         })
                         .collect(),
+                    kills: rules.at_min == Some(AtMin::Die),
+                    kept: rules.after_death == AfterDeath::Keep,
                     drains_free_builders: rules.drains_free_builders,
                     told: rules.shown_to == ShownTo::Owner,
                 })
@@ -385,12 +409,7 @@ impl Gauges {
             return false;
         }
         held.doing = doing;
-        let values: Vec<i64> = self
-            .0
-            .iter()
-            .zip(&held.flows)
-            .map(|(gauge, flow)| flow.parts_at(now, gauge.bounds))
-            .collect();
+        let values = self.values(held, now);
         let mut changed = false;
         for ((gauge, flow), value) in self.0.iter().zip(&mut held.flows).zip(&values) {
             let rate = gauge.rate(doing, &values);
@@ -407,11 +426,80 @@ impl Gauges {
         changed
     }
 
+    /// The value of each gauge at `now`, in parts.
+    fn values(&self, held: &GaugesHeld, now: u64) -> Vec<i64> {
+        self.0
+            .iter()
+            .zip(&held.flows)
+            .map(|(gauge, flow)| flow.parts_at(now, gauge.bounds))
+            .collect()
+    }
+
+    /// Takes `amount` thousandths from the gauge `number` at `now`, unless the player builds freely and
+    /// the gauge spares those who do; whether it took any.
+    pub fn harm(&self, held: &mut GaugesHeld, number: usize, amount: i32, now: u64) -> bool {
+        let spared = (self.0.get(number)).is_none_or(|gauge| gauge.spares(held.doing));
+        !spared && amount > 0 && self.add(held, number, -amount, now).is_some()
+    }
+
+    /// Whether a gauge that kills is at its lowest value at `now`.
+    #[must_use]
+    pub fn emptied(&self, held: &GaugesHeld, now: u64) -> bool {
+        self.killer(held, now).is_some()
+    }
+
+    /// The number of the first gauge that kills and is at its lowest value.
+    fn killer(&self, held: &GaugesHeld, now: u64) -> Option<usize> {
+        self.0.iter().zip(&held.flows).position(|(gauge, flow)| {
+            gauge.kills && flow.parts_at(now, gauge.bounds) <= in_parts(gauge.bounds).0
+        })
+    }
+
+    /// The kind of harm that brought to its lowest, by a change of its own, the gauge that kills:
+    /// the change that takes the most among those that do and name one.
+    #[must_use]
+    pub fn killed_by(&self, held: &GaugesHeld, now: u64) -> Option<&str> {
+        let gauge = self.0.get(self.killer(held, now)?)?;
+        if gauge.spares(held.doing) {
+            return None;
+        }
+        let values = self.values(held, now);
+        gauge
+            .changes
+            .iter()
+            .filter(|change| change.each_s < 0 && change.holds(held.doing, &values))
+            .filter_map(|change| Some((change.each_s, change.harm.as_deref()?)))
+            .min()
+            .map(|(_, harm)| harm)
+    }
+
+    /// Holds every gauge at what it is at `now`, until [`Self::come_back`].
+    pub fn stop(&self, held: &mut GaugesHeld, now: u64) {
+        for (gauge, flow) in self.0.iter().zip(&mut held.flows) {
+            flow.parts = flow.parts_at(now, gauge.bounds);
+            flow.rate = 0;
+            flow.since = now;
+        }
+        held.due = None;
+    }
+
+    /// What a player has as it comes back from death at `now`: of each gauge what a new player has,
+    /// unless it is kept.
+    pub fn come_back(&self, held: &mut GaugesHeld, now: u64) {
+        self.stop(held, now);
+        for (gauge, flow) in self.0.iter().zip(&mut held.flows) {
+            if !gauge.kept {
+                *flow = Flow::at_rest(gauge.first, now);
+            }
+        }
+        held.due = Some(now);
+    }
+
     /// The first tick after `now` at which a gauge passes a value a rule compares it to.
     fn next_change(&self, flows: &[Flow], now: u64) -> Option<u64> {
         let mut next: Option<u64> = None;
-        for (_, when) in self.0.iter().flat_map(|gauge| &gauge.changes) {
-            let Some(when) = when else {
+        for change in self.0.iter().flat_map(|gauge| &gauge.changes) {
+            let Some(when) = &change.when else {
                 continue;
             };
             when.marks(&mut |number, mark| {
@@ -431,15 +519,20 @@ impl Gauges {
 }
 
 impl Gauge {
+    /// Whether nothing takes from it while its player is `doing` this.
+    const fn spares(&self, doing: Doing) -> bool {
+        doing.has(Doing::BUILDS_FREELY) && !self.drains_free_builders
+    }
+
     /// How much it goes up in a second, in thousandths.
     fn rate(&self, doing: Doing, values: &[i64]) -> i32 {
-        let spared = doing.has(Doing::BUILDS_FREELY) && !self.drains_free_builders;
+        let spared = self.spares(doing);
         let rate: i64 = self
             .changes
             .iter()
-            .filter(|(each_s, _)| *each_s > 0 || !spared)
-            .filter(|(_, when)| when.as_ref().is_none_or(|when| when.holds(doing, values)))
-            .map(|(each_s, _)| i64::from(*each_s))
+            .filter(|change| change.each_s > 0 || !spared)
+            .filter(|change| change.holds(doing, values))
+            .map(|change| i64::from(change.each_s))
             .sum();
         i32::try_from(rate.clamp(-FASTEST, FASTEST)).unwrap_or_default()
     }

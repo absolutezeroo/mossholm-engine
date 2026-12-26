@@ -65,6 +65,8 @@ pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/skie
 
 /// `content/mossholm_survival/gauges/` (ADR 0086).
 pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/gauges"));
+/// `content/mossholm_survival/harms/` (ADR 0086).
+pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/harms"));
 
 /// `content/mossholm_survival/assets/skies/` (ADR 0080).
 pub static GAME_SKY_LOOK_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/skies"));

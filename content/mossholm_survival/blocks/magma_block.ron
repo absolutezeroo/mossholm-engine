@@ -1,8 +1,11 @@
 // Block `mossholm_survival:magma_block`. Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs. Rock still glowing at the bottom of the rifts of the sea
-// floor and in its volcanoes. `color` is only the map colour; the in-game look is in
+// floor and in its volcanoes. It burns who touches it, but one who sneaks (ADR 0086). `color` is only the map colour; the in-game look is in
 // assets/blocks/magma_block.ron.
 (
-    color: (142, 63, 31), tags: ["mossholm_survival:rock"], components: [light(level: 5, color: (255, 140, 60))],
+    color: (142, 63, 31), tags: ["mossholm_survival:rock"], components: [
+        light(level: 5, color: (255, 140, 60)),
+        hurts(harm: "mossholm_survival:burn", amount: 1, every_ms: 500, sneaking_safe: true),
+    ],
     mining: (ticks: 30, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

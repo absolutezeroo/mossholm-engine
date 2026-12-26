@@ -474,6 +474,13 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::Died { words } => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut died) = world.get_resource_mut::<crate::session::Died>() {
+                        died.0 = words.map(|words| words.as_str().to_owned());
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

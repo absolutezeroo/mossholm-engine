@@ -31,7 +31,7 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 
 > Summary: in the context of packs that own every rule, facing scripts that are bounded and never predicted, we choose gauges, harm and statuses as pack data computed by the engine, with events and commands for scripts, to get rules that hold whatever a script does, accepting that a rule the files cannot say waits for a script's reaction, one tick later.
 
-1. **Three kinds of files**, in the content hash: `gauges/`, `harms/`, `statuses/`. The word "effect" stays that of particles (ADR 0083), in files and in the script API.
+1. **Three kinds of files**: `gauges/`, `harms/`, `statuses/`. The content hash holds what a client reads of them, and nothing of a harm. The word "effect" stays that of particles (ADR 0083), in files and in the script API.
 2. **A gauge is a value, a rate and the tick they were true at.** Its present value is worked out when asked. The server acts only when a rate changes or a bound or a mark is reached, at a tick known in advance. It counts the world's clock (ADR 0052) while its player is in the world.
 3. **Changes of a status add up whatever their order**: amounts first, then percentages of a same value summed together, then the bounds.
 4. **What changes a movement is a status**, replicated and predicted with the tick it ends at. No script and no gauge writes a speed. A gauge a movement spends (a sprint) is computed in `game_sim` on both sides; the others are the server's, sent when their rate changes.

@@ -1,8 +1,8 @@
 # Gauges, harm and statuses: plan
 
 What measures a body (life, breath, hunger, stamina, warmth...), what harms it, and what lasts on
-it for a time. Decision: ADR 0086 (Proposed). Nothing is written yet; field names may change
-until step G1 lands. Scripts: `docs/specs/scripting.md`.
+it for a time. Decision: ADR 0086 (Proposed). What the files of G1 and G2
+hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `docs/specs/scripting.md`.
 
 ## The files of a pack
 
@@ -27,8 +27,10 @@ until step G1 lands. Scripts: `docs/specs/scripting.md`.
 
 ### A harm
 
-- `takes_from`, `kind_of` (a parent: a resistance to it covers this one), `ignores_resistance`.
-- `look`: tint, particles, sound, shake; `words`: a text key for the line of a death.
+- `takes_from`; `fall`: the blocks that cost nothing, and what each one more takes; `words`: a text
+  key for the line of a death. The server's alone, neither hashed nor sent.
+- With the statuses: `kind_of` (a parent: a resistance to it covers this one),
+  `ignores_resistance`, and `look`: tint, particles, sound, shake.
 
 ### A status
 
@@ -71,17 +73,14 @@ The files run the rules; a script hears of them and asks. None is needed for a g
 - **Refused commands** raise `server.on_refused`: an unknown name, a player who left or is dead, a
   number that is not finite or past the bounds.
 
-The API's description (`game_content::script_api`), the runtime and the saves are being changed by
-the scripts' steps S3b to S6, not merged yet. Steps G1 to G3 touch none of the script files; G4
-starts from the trunk once they are merged, and takes the protocol number and the migration that
-follow theirs.
+The scripts' own work is merged. Steps G1 to G3 touch none of its files; G4 does.
 
 ## Steps
 
 | Step | Content | Status |
 |---|---|---|
 | G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
-| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | |
+| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
 | G3 | Statuses: length, adding up, predicted changes of the body, look; `/status` | |
 | G4 | Consumed items, the script modules, `responds` and `areas`, animations, particles and sounds by gauge | |
 
@@ -109,6 +108,19 @@ until something can be eaten.
 - **Seen by others**: only what `shown_to` says is sent; tint and particles of a status are seen
   by those near.
 - **Rights**: a player who builds freely takes no harm; `/gauge` and `/status` are cheats.
+
+## What G2 decides
+
+- One kind harms a player again only after its time (`every_ms` of a block, half a second for a
+  fluid), whatever number of blocks do it; two kinds at once both take. A fall counts whole blocks.
+- A fall ends without harm in a fluid that `resets_fall`, on what is climbed, in flight, and where
+  the player is put elsewhere. A `bounce` sends the body back up before it lands.
+- Dead: gauges stop, the body falls and stands alone, edits, items and emotes are refused, blocks
+  do not feel it, the others no longer see it. The commands still answer. The inventory is kept.
+- Coming back: at the spawn point, placed as a new player is, each gauge at its start but those
+  that say `after_death: keep`. One who leaves dead dies again as it enters, without the words.
+- The client asks; the screen waits half a second before its buttons act, and gives way to the
+  pause and the console.
 
 ## Bounds
 

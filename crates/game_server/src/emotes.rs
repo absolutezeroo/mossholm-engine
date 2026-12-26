@@ -20,6 +20,7 @@ use game_protocol::EmoteName;
 use game_sim::{MoveState, TICK_HZ, Tick};
 
 use crate::edit::is_ahead;
+use crate::gauges::Dead;
 
 /// Default of `emote_cooldown_ticks` in `server.ron`: half a second.
 pub const DEFAULT_EMOTE_COOLDOWN_TICKS: u32 = 15;
@@ -134,15 +135,17 @@ fn play_emotes(
             &MoveState,
             &PlayerAction,
             &mut PlayerEmote,
+            Has<Dead>,
         ),
     >,
 ) {
-    for (player, mut asked, state, action, mut emote) in &mut players {
+    for (player, mut asked, state, action, mut emote, dead) in &mut players {
         if let Some(played) = &emote.played {
             let over = asked.ends.is_some_and(|ends| tick.0 >= ends)
                 || played.ends_in(state)
                 || action.act.shows_at(*tick)
-                || asked.done != (action.broken, action.used);
+                || asked.done != (action.broken, action.used)
+                || dead;
             if over {
                 emote.played = None;
             }
@@ -153,6 +156,7 @@ fn play_emotes(
         }
         let wanted = asked.pending.take().and_then(|(_, emote)| emote);
         match wanted {
+            Some(_) if dead => {}
             None => {
                 emote.set_if_neq(PlayerEmote::default());
             }

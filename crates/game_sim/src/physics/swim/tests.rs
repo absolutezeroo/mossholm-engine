@@ -354,6 +354,10 @@ fn what_a_body_does_is_read_from_where_it_is_and_what_it_was_asked() {
             assert_eq!(fluid, water);
             !drowns
         })
+        .map(|(doing, fluid)| {
+            assert_eq!(fluid.is_some(), doing.has(Doing::IN_FLUID));
+            doing
+        })
     };
     let is = |flags: &[Doing]| {
         let all = flags.iter();

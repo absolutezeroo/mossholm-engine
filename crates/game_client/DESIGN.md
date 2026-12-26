@@ -99,6 +99,16 @@ which pictures, colours, words and conditions are the packs'; fixed here: a disp
 menu and screen, takes no click, and a value reads as a whole number, rounded up. Tests
 `src/hud/tests.rs`, `game_content::screens::hud`.
 
+### The death screen
+
+ADR 0086, `src/menu/death.rs`, look `death`. Shown while the local player is `inert` and neither the
+loading screen, the pause nor the console is there; built again when one of them goes or the words
+(`session::Died`) come. Its buttons do nothing for half a second: the click of a fight is not a
+choice. "Come back" is asked once (`net::death`); the screen goes when the server says the player is
+alive. The controls are off meanwhile (`PlayerControls::dead`). A dead player's model is hidden whole,
+with what hangs from it (`character::own_view`), and gives off neither particles nor sounds. Tests
+`src/menu/death/tests.rs`.
+
 ### Options screen
 
 - Escape goes back (`menu/escape.rs`): it presses the button carrying `EscapePresses`, the screen's own Back or Cancel: the world list (its question's Cancel first), the new world form and the multiplayer screen (at once, even from a text field, as in Minecraft), the loading screen (the session is given up), and "Go back" of the display question, over whatever is open. The key is then hidden from the pause and the options, which read Escape themselves. Nothing is behind the title's main screen nor the saving one. The numeric keypad's Enter does what Enter does: in the forms, and on every button, tab and switch (`ui/button.rs`: Bevy 0.20.1's widgets do not know it). Tests `menu/escape/tests.rs`, `ui/button/tests.rs`, `menu/options/tests.rs`.

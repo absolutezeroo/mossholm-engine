@@ -206,6 +206,9 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             seconds,
         }),
         gauges().prop_map(WorldToClient::Gauges),
+        proptest::option::of("[a-z0-9_.]{0,160}").prop_map(|words| WorldToClient::Died {
+            words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
+        }),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -509,15 +512,15 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 21 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 22 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
-    // ADR 0050; 20 `Gauges`, ADR 0086).
-    assert!(postcard::from_bytes::<WorldToClient>(&[21, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ADR 0050; 20 `Gauges` and 21 `Died`, ADR 0086).
+    assert!(postcard::from_bytes::<WorldToClient>(&[22, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -804,6 +807,13 @@ fn golden_wire_format() {
                 .unwrap(),
             }),
         ),
+        (
+            "died, in the words of a.b",
+            WorldToClient::Died {
+                words: Some(BoundedText::new("a.b").unwrap()),
+            },
+        ),
+        ("died, in no words", WorldToClient::Died { words: None }),
     ];
     let dump: String = cases
         .iter()

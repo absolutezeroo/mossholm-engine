@@ -1,23 +1,28 @@
-//! Hides from this client's player what its eyes are in: the head of its own model, in first person
+//! Hides the models of the dead (ADR 0086), with what they wear and hold, until they are back, and
+//! from this client's player what its eyes are in: the head of its own model, in first person
 //! (`animation::first_person` places the rest). A model that has no head (its
 //! file says which bone it is), or whose clips cannot be
 //! played, is hidden whole: nothing says where its eyes are.
 
 use bevy::prelude::*;
+use game_sim::MoveAbilities;
 
 use super::animation::Animator;
 use super::spawn::{CharacterModel, KeyBones};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
 
-/// On a model seen from its own eyes.
-#[derive(Component)]
-struct FromItsEyes;
+/// On a model: what of it is hidden.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Default)]
+struct Hides {
+    whole: bool,
+    head: bool,
+}
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        hide_own_head
+        hide_models
             .in_set(crate::schedule::ClientSet::Scene)
             // Through `Commands`: never a model going away.
             .after(super::spawn::drop_models)
@@ -25,33 +30,49 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-fn hide_own_head(
+fn hide_models(
     mut commands: Commands<'_, '_>,
     cameras: Query<'_, '_, &OrbitCamera>,
     models: Query<
         '_,
         '_,
-        (Entity, &ChildOf, &KeyBones, Has<Animator>, Has<FromItsEyes>),
+        (Entity, &ChildOf, &KeyBones, Has<Animator>, Option<&Hides>),
         With<CharacterModel>,
     >,
-    players: Query<'_, '_, (), With<LocalPlayer>>,
+    players: Query<'_, '_, (Has<LocalPlayer>, Option<&MoveAbilities>)>,
 ) {
     let first_person = cameras.iter().any(|camera| camera.eyes().is_some());
     for (model, parent, bones, animated, before) in &models {
-        let now = first_person && players.contains(parent.parent());
+        let (own, dead) = players
+            .get(parent.parent())
+            .map_or((false, false), |(own, abilities)| {
+                (own, abilities.is_some_and(|abilities| abilities.inert))
+            });
+        let from_its_eyes = first_person && own;
+        let head = bones.head.filter(|_| animated);
+        let now = Hides {
+            whole: dead || (from_its_eyes && head.is_none()),
+            head: from_its_eyes && head.is_some(),
+        };
+        let before = before.copied().unwrap_or_default();
         if now == before {
             continue;
         }
-        let head = bones.head.filter(|_| animated);
-        commands.entity(head.unwrap_or(model)).insert(if now {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
-        if now {
-            commands.entity(model).insert(FromItsEyes);
-        } else {
-            commands.entity(model).remove::<FromItsEyes>();
+        let shown = |hidden: bool| {
+            if hidden {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            }
+        };
+        commands.entity(model).insert(now);
+        if now.whole != before.whole {
+            commands.entity(model).insert(shown(now.whole));
+        }
+        if now.head != before.head
+            && let Some(head) = bones.head
+        {
+            commands.entity(head).insert(shown(now.head));
         }
     }
 }

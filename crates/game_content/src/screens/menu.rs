@@ -68,7 +68,7 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 15] = [
+pub const MENUS: [MenuSpec; 16] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -98,6 +98,21 @@ pub const MENUS: [MenuSpec; 15] = [
         cases: &[&["local"], &["remote"]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/pause.ron"),
+    },
+    MenuSpec {
+        name: "death",
+        actions: &["come-back", "quit-to-title"],
+        required: &["come-back", "quit-to-title"],
+        answers: &[],
+        values: &["words"],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &["local", "remote"],
+        cases: &[&["local"], &["remote"]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/death.ron"),
     },
     MenuSpec {
         name: "loading",

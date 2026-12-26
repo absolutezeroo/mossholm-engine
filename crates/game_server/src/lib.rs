@@ -84,7 +84,7 @@ pub use lan::{
 };
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
-    PushRules, RevertRules,
+    PushRules, RevertRules, TouchRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,

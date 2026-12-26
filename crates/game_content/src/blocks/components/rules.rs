@@ -394,6 +394,19 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "it goes from a whole block to the one beside it: not through a cell two \
                            halves share, a member of a structure or a fluid",
     },
+    // ADR 0086.
+    Rule {
+        subject: "hurts",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a fluid says what it does to a body in its `contact`",
+    },
+    Rule {
+        subject: "cushions",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a fluid says whether it ends a fall in its `contact`",
+    },
     Rule {
         subject: "script",
         needs: &[],

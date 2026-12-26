@@ -106,14 +106,14 @@ impl FluidMotionSpec {
     }
 }
 
-/// What a fluid does to a body in it (ADR 0047): server data, acting once health and fire
-/// exist.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+/// What a fluid does to a body in it (ADR 0047, ADR 0086): server data. Setting on fire and putting
+/// out act once there is fire.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidContact {
     /// A body whose eyes are in it can breathe.
     pub breathable: bool,
-    /// Health points it takes per second from a body in it (0 to 100).
+    /// How much its `harm` takes per second from a body in it (0 to 100).
     pub damage: u8,
     /// It sets a body in it on fire.
     pub ignites: bool,
@@ -121,6 +121,9 @@ pub struct FluidContact {
     pub extinguishes: bool,
     /// Falling into it cancels the fall's damage.
     pub resets_fall: bool,
+    /// The kind of harm its `damage` is, `pack:name`, a file of `harms/`; needed with a `damage`.
+    #[serde(default)]
+    pub harm: Option<String>,
 }
 
 /// What a fluid makes where it touches another fluid or a block (ADR 0047):
@@ -247,6 +250,14 @@ pub(super) fn fluid_problems(
     reactions: &[FluidReaction],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    if contact.damage > 0 && contact.harm.is_none() {
+        problems.push("a `contact` with a `damage` names its kind of `harm`".to_owned());
+    }
+    if let Some(harm) = &contact.harm
+        && !game_voxel::registry::is_valid_name(harm)
+    {
+        problems.push(format!("`{harm}` is no name of a harm, `pack:name`"));
+    }
     if reactions.len() > MAX_FLUID_REACTIONS {
         problems.push(format!(
             "`reactions` has {} rows, past {MAX_FLUID_REACTIONS}",
@@ -359,7 +370,7 @@ pub(in crate::blocks) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule
                     slope_search: spread.slope_search,
                     renewable: spread.renewable,
                 },
-                contact: *contact,
+                contact: contact.clone(),
                 reactions: reactions.clone(),
             }),
             _ => None,

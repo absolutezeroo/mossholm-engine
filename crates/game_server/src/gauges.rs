@@ -3,40 +3,43 @@
 //! ([`step`]). Its client is told when a rate or a value changed ([`tell`]), never as time passes: it
 //! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
 //! it had.
-
-use std::sync::Arc;
+//!
+//! What harms a player is in [`harm`], what becomes of one whose gauge that kills is empty in
+//! [`death`].
 
 use bevy::prelude::*;
 use game_net::{PaysForBlocks, WorldChannel};
 use game_persistence::StoredGauge;
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
 use game_sim::{
-    Blocks, Bodies, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveState, PrevSimPos,
-    SimPos, Tick, VoxelWorld, doing,
+    Blocks, Bodies, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities, MoveState,
+    PrevSimPos, SimPos, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use crate::mechanisms::FlowRules;
 use crate::schedule::ServerSet;
 use crate::session::Placing;
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
 
+pub(crate) mod death;
+mod harm;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use death::Dead;
+pub(crate) use harm::BodyRules;
+use harm::{Harmed, Where};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
 #[derive(Resource, Deref, Debug, Default)]
 pub(crate) struct GaugeRules(pub Gauges);
 
-/// What each fluid does to a body in it.
-#[derive(Resource, Debug)]
-pub(crate) struct BodyFluids(pub Arc<FlowRules>);
-
 /// On a player: what it has of each gauge.
 #[derive(Component, Debug, Default)]
 pub(crate) struct PlayerGauges {
     held: GaugesHeld,
+    harmed: Harmed,
     /// Its client knows the values and the rates.
     told: bool,
     /// What the database was last given, by number.
@@ -54,6 +57,7 @@ impl PlayerGauges {
         });
         Self {
             held,
+            harmed: Harmed::default(),
             told: false,
             saved: Vec::new(),
         }
@@ -67,6 +71,43 @@ impl PlayerGauges {
     pub fn set(&mut self, rules: &Gauges, number: usize, value: i32, now: u64) -> Option<i32> {
         self.told = false;
         rules.set(&mut self.held, number, value, now)
+    }
+
+    /// Takes `amount` thousandths by the harm `kind`; whether it took any.
+    pub fn harm(
+        &mut self,
+        (bodies, rules): (&BodyRules, &Gauges),
+        kind: u16,
+        amount: i32,
+        now: u64,
+    ) -> bool {
+        let took = (self.harmed).take(bodies, rules, &mut self.held, kind, amount, now);
+        self.told &= !took;
+        took
+    }
+
+    /// Whether its player dies at `now`, and the kind of harm it dies of.
+    fn dies(&mut self, bodies: &BodyRules, rules: &Gauges, now: u64) -> Option<Option<u16>> {
+        let killer = self.harmed.killer.take();
+        if !rules.emptied(&self.held, now) {
+            return None;
+        }
+        let by_itself = || bodies.touch.kind(rules.killed_by(&self.held, now)?);
+        Some(killer.or_else(by_itself))
+    }
+
+    /// Stops every gauge: its player is dead.
+    fn stop(&mut self, rules: &Gauges, now: u64) {
+        rules.stop(&mut self.held, now);
+        self.harmed = Harmed::default();
+        self.told = false;
+    }
+
+    /// What a player comes back from death with.
+    fn come_back(&mut self, rules: &Gauges, now: u64) {
+        rules.come_back(&mut self.held, now);
+        self.harmed = Harmed::default();
+        self.told = false;
     }
 
     /// What is to be saved at `now`, unless the database was given the same; it is then taken for
@@ -111,10 +152,12 @@ pub(crate) fn plugin(app: &mut App) {
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
             .run_if(crate::shutdown::running),
     );
+    app.init_resource::<BodyRules>()
+        .add_observer(death::leave_all);
 }
 
-/// What each player in the world is doing, and how fast its gauges go for it. A player still being
-/// placed waits, and so do its gauges.
+/// What each player in the world is doing, how fast its gauges go for it, what harms it, and whether it
+/// dies of it. A player still being placed waits, and so do its gauges; a dead one is left alone.
 #[expect(
     clippy::type_complexity,
     reason = "what a player does is told by all of these"
@@ -126,21 +169,21 @@ fn step(
         Res<'_, Bodies>,
     ),
     rules: Option<Res<'_, GaugeRules>>,
-    fluids: Option<Res<'_, BodyFluids>>,
+    content: Res<'_, BodyRules>,
     clock: Res<'_, WorldClock>,
     mut players: Query<
         '_,
         '_,
         (
-            &SimPos,
-            &PrevSimPos,
-            &MoveState,
-            Option<&BodyState>,
+            Entity,
+            (&SimPos, &PrevSimPos, &MoveState, Option<&BodyState>),
             Has<PaysForBlocks>,
             &mut PlayerGauges,
+            Option<&mut MoveAbilities>,
         ),
-        Without<Placing>,
+        (Without<Placing>, Without<Dead>),
     >,
+    mut commands: Commands<'_, '_>,
 ) {
     let (Some(blocks), Some(rules)) = (blocks, rules) else {
         return;
@@ -148,43 +191,65 @@ fn step(
     if rules.is_empty() {
         return;
     }
-    let breathable = |fluid| {
-        fluids
-            .as_ref()
-            .and_then(|fluids| fluids.0.contact(fluid))
-            .is_none_or(|contact| contact.breathable)
-    };
-    for (feet, before, movement, state, pays, mut gauges) in &mut players {
-        let Some(doing) = doing(
-            &world,
-            &blocks,
-            &bodies.of(state),
-            (before.0, feet.0),
-            movement,
-            breathable,
-        ) else {
+    let now = clock.ticks();
+    for (entity, (feet, before, movement, state), pays, mut gauges, abilities) in &mut players {
+        let body = bodies.of(state);
+        let places = (before.0, feet.0);
+        let breathable = |fluid| content.breathable(fluid);
+        let Some((doing, fluid)) = doing(&world, &blocks, &body, places, movement, breathable)
+        else {
             continue;
         };
         let doing = doing.with(Doing::BUILDS_FREELY, !pays);
         let gauges = gauges.bypass_change_detection();
-        if rules.step(&mut gauges.held, doing, clock.ticks()) {
-            gauges.told = false;
+        let PlayerGauges {
+            held, harmed, told, ..
+        } = gauges;
+        let changed = rules.step(held, doing, now);
+        let at = Where {
+            world: &world,
+            registry: &blocks,
+            body: &body,
+            places,
+            movement,
+            sneaks: doing.has(Doing::SNEAKING),
+            fluid,
+        };
+        let took = harmed.step(&content, &rules, held, &at, now);
+        *told &= !(changed || took);
+        let Some(killer) = gauges.dies(&content, &rules, now) else {
+            continue;
+        };
+        gauges.stop(&rules, now);
+        if let Some(mut abilities) = abilities {
+            abilities.inert = true;
         }
+        let kind = killer.and_then(|kind| content.kind(kind));
+        debug!(
+            ?entity,
+            harm = kind.map(|kind| kind.name.as_str()),
+            "a player died"
+        );
+        // It may be leaving in this very frame.
+        commands
+            .entity(entity)
+            .try_insert(Dead::by(kind.and_then(|kind| kind.words.as_deref())));
     }
 }
 
-/// Tells each player whose gauges changed otherwise than by time.
+/// Tells each player whose gauges changed otherwise than by time, and each that died.
 fn tell(
     rules: Option<Res<'_, GaugeRules>>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges)>,
+    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges, Option<&mut Dead>)>,
     mut links: Query<'_, '_, (&ChunkStream, &mut MessageSender<WorldToClient>)>,
 ) {
     let Some(rules) = rules.filter(|rules| !rules.is_empty()) else {
         return;
     };
-    for (owner, mut gauges) in &mut players {
-        if gauges.told {
+    for (owner, mut gauges, dead) in &mut players {
+        let dead = dead.filter(|dead| !dead.told);
+        if gauges.told && dead.is_none() {
             continue;
         }
         let Ok((stream, mut sender)) = links.get_mut(owner.owner) else {
@@ -193,10 +258,17 @@ fn tell(
         if stream.cut_off() {
             continue;
         }
-        if let Some(now) = now(&rules, &gauges.held, *clock, *tick) {
-            sender.send::<WorldChannel>(WorldToClient::Gauges(now));
+        if !gauges.told {
+            if let Some(now) = now(&rules, &gauges.held, *clock, *tick) {
+                sender.send::<WorldChannel>(WorldToClient::Gauges(now));
+            }
+            gauges.told = true;
         }
-        gauges.told = true;
+        if let Some(mut dead) = dead {
+            dead.told = true;
+            let words = dead.words.clone();
+            sender.send::<WorldChannel>(WorldToClient::Died { words });
+        }
     }
 }
 

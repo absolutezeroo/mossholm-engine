@@ -100,7 +100,13 @@ pub(crate) fn plugin(app: &mut App) {
             // `PostUpdate` replicates them with this tick.
             // Before the chunks are streamed, generated and unloaded (they read the positions
             // a rescue may move, and the world it reads).
-            follow_rights
+            // The dead that come back are put at the spawn point first, their abilities then worked
+            // out with the others'.
+            (
+                crate::gauges::death::come_back.run_if(crate::shutdown::running),
+                follow_rights,
+            )
+                .chain()
                 .in_set(ServerSet::Commands)
                 .after(crate::commands::dispatch_commands),
         );

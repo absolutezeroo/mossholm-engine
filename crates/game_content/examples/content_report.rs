@@ -134,6 +134,10 @@ fn run() -> Result<bool, String> {
     let emotes = read_emotes(&packs, &loaded);
     let checks = [
         Check {
+            name: "harms",
+            result: check_harms(&packs, &loaded),
+        },
+        Check {
             name: "appearances",
             result: appearances
                 .as_ref()
@@ -388,6 +392,35 @@ fn check_character(
         0 => "ok".to_owned(),
         added => format!("ok, {added} layers added to it by packs"),
     })
+}
+
+/// The packs' kinds of harm, as a server reads them, and how many there are (ADR 0086).
+fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("harms");
+        files.push(if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        });
+    }
+    let sources = packs
+        .iter()
+        .zip(&files)
+        .map(|(pack, files)| {
+            let manifest = loaded
+                .manifest(&pack.id)
+                .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+            Ok(game_content::harms::HarmSource {
+                dir: &pack.dir,
+                manifest,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let harms = game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())?;
+    Ok(format!("ok, {} of them", harms.iter().len()))
 }
 
 /// The packs' emotes, as a server reads them (ADR 0074).

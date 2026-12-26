@@ -281,7 +281,7 @@ impl FlowRules {
                     renewable: rule.spread.renewable,
                     levels,
                     falling,
-                    contact: rule.contact,
+                    contact: rule.contact.clone(),
                     reactions: rule
                         .reactions
                         .iter()

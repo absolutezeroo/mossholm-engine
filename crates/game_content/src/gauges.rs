@@ -17,6 +17,7 @@ mod load;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use load::reachable;
 pub use load::{GaugeSource, load_gauges};
 
 /// The most gauges a set of packs may have: each player may hold them all.
@@ -65,6 +66,12 @@ pub struct GaugeRules {
     /// this.
     #[serde(default)]
     pub drains_free_builders: bool,
+    /// What happens at its lowest value; nothing without it.
+    #[serde(default)]
+    pub at_min: Option<AtMin>,
+    /// What a player has of it as it comes back from death.
+    #[serde(default)]
+    pub after_death: AfterDeath,
     /// Which players are told of it.
     #[serde(default)]
     pub shown_to: ShownTo,
@@ -80,6 +87,29 @@ pub struct GaugeChange {
     /// When it does; always without it.
     #[serde(default)]
     pub when: Option<GaugeTest>,
+    /// The kind of harm it is when it goes down, `pack:name`, a file of `harms/` that takes from this
+    /// gauge: what is said of a death by it.
+    #[serde(default)]
+    pub harm: Option<String>,
+}
+
+/// What happens to a player whose gauge is at its lowest value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtMin {
+    /// It dies.
+    Die,
+}
+
+/// What a player has of a gauge as it comes back from death.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterDeath {
+    /// What a new player has.
+    #[default]
+    Start,
+    /// What it had.
+    Keep,
 }
 
 /// Which players are told of a gauge.
@@ -303,7 +333,7 @@ fn in_thousandths<E: serde::de::Error>(value: f64) -> Result<i32, E> {
     }
 }
 
-fn thousandths<'de, D: Deserializer<'de>>(from: D) -> Result<i32, D::Error> {
+pub(crate) fn thousandths<'de, D: Deserializer<'de>>(from: D) -> Result<i32, D::Error> {
     in_thousandths(f64::deserialize(from)?)
 }
 

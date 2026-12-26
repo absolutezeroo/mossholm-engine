@@ -8,6 +8,8 @@ use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
 
 use super::*;
 
+mod harmed;
+
 const SECOND: u64 = TICK_HZ as u64;
 
 /// A gauge that falls by 1 a second while its player stands still, and one that never moves, in a
@@ -39,6 +41,7 @@ fn app() -> App {
     app.insert_resource(world)
         .insert_resource(Blocks(game_content::test_support::shipped_registry()))
         .init_resource::<Bodies>()
+        .init_resource::<BodyRules>()
         .insert_resource(WorldClock::at(0))
         .insert_resource(GaugeNames(gauges.table()))
         .insert_resource(GaugeRules(Gauges::new(&gauges)))

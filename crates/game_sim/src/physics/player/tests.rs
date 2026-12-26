@@ -402,6 +402,7 @@ fn can_fly_up_to(mut s: PlayerState, max: i8) -> PlayerState {
         fly: true,
         max_fly_speed: max,
         noclip: false,
+        inert: false,
     };
     s
 }

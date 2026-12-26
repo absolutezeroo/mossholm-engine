@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 28] = [
+const KINDS: [Kind; 29] = [
     kind(
         "pack",
         "pack.ron",
@@ -178,6 +178,12 @@ const KINDS: [Kind; 28] = [
         "gauges/<name>.ron",
         "GaugeRules",
         "What is measured of a player: its bounds and what makes it go up or down.",
+    ),
+    kind(
+        "harms",
+        "harms/<name>.ron",
+        "HarmRules",
+        "A kind of harm: the gauge it takes from, and whether a fall does it.",
     ),
     kind(
         "animations",

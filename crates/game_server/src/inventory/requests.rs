@@ -10,6 +10,7 @@ use game_sim::Tick;
 use super::actions::Rejected;
 use super::sync::Told;
 use super::system::ItemSystem;
+use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
 
@@ -100,6 +101,7 @@ pub(super) fn apply_ui_requests(
             &mut SelectedSlot,
             &mut ScreenSession,
             Option<&mut Told>,
+            Has<Dead>,
         ),
     >,
     mut commands: Commands<'_, '_>,
@@ -108,11 +110,18 @@ pub(super) fn apply_ui_requests(
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, mut session, told) in &mut players {
+    for (player, mut requests, mut selected, mut session, told, dead) in &mut players {
         if requests.queue.is_empty() {
             continue;
         }
         let requests = &mut *requests;
+        // The dead do nothing; their screen was closed as they died.
+        if dead {
+            let asked = u32::try_from(requests.queue.len()).unwrap_or(u32::MAX);
+            requests.refused = requests.refused.saturating_add(asked);
+            requests.queue.clear();
+            continue;
+        }
         let bucket = requests
             .bucket
             .get_or_insert_with(|| Bucket::full(*tick, limits.burst, limits.refill_ticks));

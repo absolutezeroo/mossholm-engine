@@ -123,6 +123,18 @@ changes, or at the tick, known in advance, where a value a rule asks about is re
 alone, a thousandth cut in `TICK_HZ` parts so that no rate is rounded. Only the server steps them: a
 client is told values and rates.
 
+`harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
+`emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
+there. `stop` holds every gauge as it is (a death), `come_back` starts them again.
+
+### Touching and falling
+
+ADR 0086, `src/physics/touch.rs`. `touched` visits the blocks against a body, under it, or around it
+when they collide with nothing; `landed_on` those under it. `Fall` is how high a body was when it
+began to fall, given the feet before and after each tick: one put elsewhere falls from there. Only
+the server runs them. `MoveAbilities::inert` is predicted: the step drops the buttons and the modes,
+so the body falls, floats and stands as any (`an_inert_body_does_nothing_its_player_asks`).
+
 ## Schedule, plugins and tests
 
 ### Tick

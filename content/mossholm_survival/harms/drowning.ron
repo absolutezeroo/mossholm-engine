@@ -1,0 +1,5 @@
+// Out of breath (ADR 0086): what `gauges/life.ron` loses once `gauges/breath.ron` is empty.
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.drowning",
+)

@@ -311,6 +311,8 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Timed { .. }
         | Component::Spreads { .. }
         | Component::Signal { .. }
+        | Component::Hurts { .. }
+        | Component::Cushions { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,

@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    GaugeRules, GaugeTest, MAX_GAUGE_CHANGES, MAX_GAUGE_FILE_BYTES, MAX_GAUGE_NAME_BYTES,
-    MAX_GAUGE_TESTS, MAX_GAUGES, MAX_TEST_DEPTH, PackGauges,
+    AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_CHANGES, MAX_GAUGE_FILE_BYTES,
+    MAX_GAUGE_NAME_BYTES, MAX_GAUGE_TESTS, MAX_GAUGES, MAX_TEST_DEPTH, PackGauges,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -122,6 +122,17 @@ fn problems(rules: &GaugeRules) -> Vec<String> {
     let mut found = Vec::new();
     let shown = |value: i32| f64::from(value) / 1000.0;
     let bounds = rules.bounds();
+    if rules.at_min.is_some()
+        && rules.after_death == AfterDeath::Start
+        && rules.first() <= rules.min
+    {
+        found.push("a player would start at its lowest value, where it dies".to_owned());
+    }
+    if rules.at_min.is_some() && rules.after_death == AfterDeath::Keep {
+        found.push(
+            "a gauge that kills must start again `after_death`, or it kills again".to_owned(),
+        );
+    }
     if !bounds.valid() {
         found.push(format!(
             "`min` ({}) must be under `max` ({})",
@@ -151,6 +162,9 @@ fn problems(rules: &GaugeRules) -> Vec<String> {
             found.push(
                 "an `each_s` of 0 changes nothing: at least 0.001, or -0.001 to go down".to_owned(),
             );
+        }
+        if change.harm.is_some() && change.each_s > 0 {
+            found.push("a `harm` is for an `each_s` under 0".to_owned());
         }
         let Some(when) = &change.when else {
             continue;
@@ -201,7 +215,7 @@ fn named(rules: &GaugeRules) -> BTreeSet<&str> {
     names
 }
 
-fn reachable(pack: &PackManifest, name: &str) -> Result<(), String> {
+pub(crate) fn reachable(pack: &PackManifest, name: &str) -> Result<(), String> {
     let Some((namespace, _)) = name
         .split_once(':')
         .filter(|_| game_voxel::registry::is_valid_name(name))

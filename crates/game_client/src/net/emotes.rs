@@ -20,7 +20,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// The last one asked in a frame alone, at the last tick simulated: the server answers one a tick.
-fn send_emotes(
+pub(super) fn send_emotes(
     mut asks: MessageReader<'_, '_, AskEmote>,
     tick: Option<Res<'_, Tick>>,
     mut clients: Query<'_, '_, &mut MessageSender<ClientIntent>, With<Connected>>,

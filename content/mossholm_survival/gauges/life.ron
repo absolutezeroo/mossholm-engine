@@ -1,4 +1,13 @@
-// How much harm the player can still take (ADR 0086). What harms it comes with harm itself.
+// How much harm the player can still take (ADR 0086), and what it dies of when none is left. What
+// harms it is in `harms/`, in the `hurts` of blocks and in the `contact` of fluids; what it loses by
+// itself is here.
 (
     max: 20,
+    at_min: die,
+    changes: [
+        (each_s: -2, harm: "mossholm_survival:drowning",
+            when: gauge(name: "mossholm_survival:breath", under: 0.001)),
+        // Nothing gives it back yet but death: this would, a quarter of a heart a second.
+        // (each_s: 0.5),
+    ],
 )
