@@ -157,6 +157,7 @@ impl Load<'_> {
                     let message = format!("a `contact` of {}, expected above 0", clip.contact);
                     self.error(&at, message);
                 }
+                self.clip_name(&at, clip.first_person.as_deref());
                 self.in_hand(&at, source, &clip.with);
                 let with = clip.with.clone();
                 fill(into, with, clip, &at, source, &mut self.errors);
@@ -165,6 +166,7 @@ impl Load<'_> {
         for mut clip in read.hold {
             let at = format!("{}: hold with {}", source.file, clip.with);
             self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.clip_name(&at, clip.first_person.as_deref());
             self.in_hand(&at, source, &clip.with);
             let with = clip.with.clone();
             fill(&mut slots.hold, with, clip, &at, source, &mut self.errors);
@@ -210,12 +212,16 @@ impl Load<'_> {
         }
     }
 
-    /// The name of a clip and its model's path, made one from the content folder.
-    fn clip(&mut self, at: &str, pack: &str, clip: &str, model: &mut Option<String>) {
-        if clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES {
+    fn clip_name(&mut self, at: &str, clip: Option<&str>) {
+        if clip.is_some_and(|clip| clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES) {
             let message = format!("a clip's name takes 1 to {MAX_CLIP_NAME_BYTES} bytes");
             self.error(at, message);
         }
+    }
+
+    /// The name of a clip and its model's path, made one from the content folder.
+    fn clip(&mut self, at: &str, pack: &str, clip: &str, model: &mut Option<String>) {
+        self.clip_name(at, Some(clip));
         if let Some(path) = model {
             if !is_pack_path(path, "glb") {
                 let message = format!("model `{path}`: expected a path as `models/name.glb`");

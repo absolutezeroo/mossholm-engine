@@ -7,6 +7,7 @@ mod halts;
 mod layers;
 mod scheduler;
 
+use crate::mechanisms::EditRecord;
 use std::collections::BTreeMap;
 use std::time::Duration;
 

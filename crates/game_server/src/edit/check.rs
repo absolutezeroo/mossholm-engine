@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::mechanisms::{ScheduledChanges, TimedUpdates};
 use bevy::prelude::*;
 use game_protocol::{Edit, PlayerId};
 #[cfg(test)]
@@ -12,8 +13,6 @@ use game_voxel::{
 };
 
 use super::EditLimiter;
-use super::scheduled::ScheduledChanges;
-use super::timed::TimedUpdates;
 use crate::world::{ChunkResidency, ModifiedCaps};
 
 /// Reach tolerance on top of the body's reach, in 1/4096 block: one block, for latency and

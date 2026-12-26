@@ -96,7 +96,8 @@ fn chunk_entity_slices_cover_each_entity_once_after_removals() {
 }
 
 /// The columns follow the entities: a column counts while any chunk of it, in any bucket,
-/// has an entity, and the revision changes only when a column comes or goes.
+/// has an entity, and the revision changes only when a column comes or goes. The models' alone do
+/// not count: they go before the far view comes.
 #[test]
 fn chunk_columns_follow_their_entities() {
     let mut world = World::new();
@@ -122,8 +123,13 @@ fn chunk_columns_follow_their_entities() {
     entities.remove((high, Bucket::Cutout));
     assert!(entities.has_column(2, -3), "one chunk left");
     assert_eq!(entities.columns_revision(), first);
+    add(&mut entities, high, Bucket::Models);
     entities.remove((high, Bucket::Opaque));
     assert!(!entities.has_column(2, -3));
+    let gone = entities.columns_revision();
+    add(&mut entities, low, Bucket::Models);
+    entities.remove((high, Bucket::Models));
+    assert_eq!(entities.columns_revision(), gone);
     assert_ne!(entities.columns_revision(), first);
     assert_eq!(entities.columns().count(), 0);
 }
@@ -176,6 +182,7 @@ fn sixteenths_go_through_the_packed_vertex_exactly() {
         indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
         moved: Vec::new(),
         moving: Vec::new(),
+        models: game_voxel::ChunkModels::default(),
     };
     let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
     let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
@@ -231,6 +238,7 @@ fn a_look_away_from_its_place_is_drawn_there() {
         indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
         moved: vec![(1, Away::By([-3, 2, -8]))],
         moving: Vec::new(),
+        models: game_voxel::ChunkModels::default(),
     };
     let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX) else {
@@ -275,6 +283,7 @@ fn the_bounds_hold_a_turned_look() {
             },
         )],
         moving: Vec::new(),
+        models: game_voxel::ChunkModels::default(),
     };
     let mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let bounds = mesh.final_aabb.expect("bounds");
@@ -307,6 +316,7 @@ fn vertices_carry_their_face_layer_flags_tint_ao_and_light() {
         indices: vec![0, 1, 0],
         moved: Vec::new(),
         moving: Vec::new(),
+        models: game_voxel::ChunkModels::default(),
     };
     // Block 1 white as air, block 9 of the second tint.
     let mut looks = vec![BlockAppearance::MISSING; 10];

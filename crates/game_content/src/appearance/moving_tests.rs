@@ -576,39 +576,18 @@ fn the_shipped_lever_and_slime_move() {
     assert!(pose(looks, slime, 0).clips[0].scattered);
 }
 
-/// The shipped plants are flat sheets alone, as bright from every side, whose ends stay near their
-/// cell; a pressed plate is half as thick as another.
+/// A pressed plate is half as thick as another.
 #[test]
-fn the_shipped_plants_are_sheets() {
+fn the_shipped_plate_goes_down() {
     let registry = shipped_registry();
     let resolved = load_appearances(&[game_looks()], &registry).unwrap();
     let looks = &resolved.blocks;
-    let state = |name: &str| {
-        registry
-            .id_of(&format!("mossholm_survival:{name}"))
-            .unwrap()
-    };
-    for (name, sheets) in [
-        ("kelp", 2),
-        ("kelp_plant", 2),
-        ("tube_coral", 2),
-        ("horn_coral_fan", 4),
-        ("seagrass", 4),
-        ("tall_seagrass_lower", 4),
-        ("cobweb", 2),
-    ] {
-        let id = state(name);
-        assert!(looks.moving().is_alone(id), "{name}");
-        let drawn = boxes(looks, id);
-        assert_eq!(drawn.len(), sheets, "{name}");
-        for sheet in drawn {
-            assert!((0..3).any(|axis| sheet.min[axis] == sheet.max[axis]));
-            assert!(!sheet.shaded && sheet.render == MovingRender::Cutout);
-            assert!(sheet.reach <= 26, "{name}: {}", sheet.reach);
-        }
-    }
     let thick = |pressed: bool| {
-        let id = state(&format!("stone_pressure_plate[pressed={pressed}]"));
+        let id = registry
+            .id_of(&format!(
+                "mossholm_survival:stone_pressure_plate[pressed={pressed}]"
+            ))
+            .unwrap();
         assert!(boxes(looks, id)[0].shaded);
         pose(looks, id, 0).stance.scale[1]
     };

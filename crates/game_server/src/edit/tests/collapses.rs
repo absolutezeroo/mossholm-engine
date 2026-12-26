@@ -1,5 +1,6 @@
 //! A structure that loses its support: admitted whole, and sent as one event.
 
+use crate::mechanisms::CollapseRules;
 use std::collections::BTreeMap;
 
 use game_protocol::{Edit, MAX_CHANGED_CELLS, PlayerId};

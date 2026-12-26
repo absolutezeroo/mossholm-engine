@@ -307,7 +307,10 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     tick_until(&mut app, |app| {
         loaded(app).len() == SMALL.wanted(centre).len()
     });
-    let catch_up = &app.world().resource::<crate::edit::BlockUpdates>().catch_up;
+    let catch_up = &app
+        .world()
+        .resource::<crate::mechanisms::BlockUpdates>()
+        .catch_up;
     assert_eq!(catch_up.candidates(), 1, "the saved chunk's pillar only");
 
     // The stream moves far away: the chunk unloads and forgets what it owed.
@@ -315,7 +318,7 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     tick_until(&mut app, |app| !loaded(app).contains(&centre));
     assert_eq!(
         app.world()
-            .resource::<crate::edit::BlockUpdates>()
+            .resource::<crate::mechanisms::BlockUpdates>()
             .catch_up
             .candidates(),
         0
@@ -328,7 +331,7 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
 /// took its blocks, which is then on disk.
 #[test]
 fn time_goes_on_for_a_chunk_that_is_not_loaded() {
-    use crate::edit::{BlockUpdates, TimedRules, TimedWorld};
+    use crate::mechanisms::{BlockUpdates, TimedRules, TimedWorld};
     use crate::world::WorldClock;
 
     let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
@@ -345,7 +348,7 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
     };
     let (first, last) = (stage(0), stage(2));
     let rules = TimedRules::new(&packs.rules.timed, &registry, TimedWorld::default());
-    let rules = Arc::new(crate::edit::ContentRules {
+    let rules = Arc::new(crate::mechanisms::ContentRules {
         timed: Arc::new(rules),
         ..Default::default()
     });

@@ -1,5 +1,6 @@
 //! How many chunks a player, and everyone, may have modified in memory.
 
+use crate::mechanisms::{RevertRules, ScheduledChanges};
 use game_protocol::Edit;
 use game_sim::BodyMotion;
 use game_voxel::{BlockId, Cell, Face, LocalPos, SubBlockPos};

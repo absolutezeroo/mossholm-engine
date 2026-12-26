@@ -422,7 +422,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
         (m.blocks_broken, m.support_checks, m.support_waiting),
         (0, 0, 0)
     );
-    let mut updates = crate::edit::BlockUpdates::default();
+    let mut updates = crate::mechanisms::BlockUpdates::default();
     updates.broken = 4;
     updates.push(game_voxel::BlockPos::new(1, 2, 3));
     updates.scheduled.stale = 3;

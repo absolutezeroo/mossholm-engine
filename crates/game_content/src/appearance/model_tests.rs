@@ -1,0 +1,417 @@
+//! The free models of a look (`model`, ADR 0076): what a file may say, and what each state gets.
+
+use std::collections::BTreeMap;
+
+use game_voxel::{
+    BlockId, Face, FaceFlags, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelQuad, Moved, NumberedFace,
+};
+
+use super::*;
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
+
+const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
+
+/// Air, then blocks that turn six ways and open or not: `mossholm:gate`, see-through, and
+/// `mossholm:whole`, opaque.
+fn registry() -> BlockRegistry {
+    let turned = "properties: { \"open\": bool }, components: [orientable(family: facing)]";
+    let gate = format!("(color: (1, 2, 3), opaque: false, {turned})");
+    let whole = format!("(color: (1, 2, 3), {turned})");
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        ("gate.ron", gate.as_str()),
+        ("whole.ron", whole.as_str()),
+    ];
+    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+}
+
+/// `more`, lines of the file of `block`, the other plain.
+fn load(block: &str, more: &str) -> Result<BlockAppearances, Vec<String>> {
+    let of = |name: &str| {
+        let more = if name == block { more } else { "" };
+        format!("(\n    textures: all(\"plain\"),\n    {more}\n)")
+    };
+    let (gate, whole) = (of("gate"), of("whole"));
+    let files = [("gate.ron", gate.as_str()), ("whole.ron", whole.as_str())];
+    let looks = PackLooks {
+        dir: ENGINE_DIR,
+        id: ENGINE_PACK_ID,
+        appearance_files: &files,
+        texture_files: TEXTURES,
+        texture_meta_files: &[("tiled.mossmeta", "(tiles: random(weights: [1, 1]))")],
+        tags: &BTreeMap::new(),
+    };
+    match load_appearances(&[looks], &registry()) {
+        Ok(looks) => Ok(looks.blocks),
+        Err(LoadError::Invalid(errors)) => Err(errors.iter().map(ToString::to_string).collect()),
+        Err(other) => panic!("expected content errors, got {other:?}"),
+    }
+}
+
+/// The looks where `mossholm:gate` has one element of these fields.
+fn element(fields: &str) -> Result<BlockAppearances, Vec<String>> {
+    load("gate", &format!("model: elements([({fields})]),"))
+}
+
+fn state(facing: &str, open: bool) -> BlockId {
+    registry()
+        .id_of(&format!("mossholm:gate[facing={facing},open={open}]"))
+        .unwrap()
+}
+
+fn faces(looks: &BlockAppearances, id: BlockId) -> Vec<NumberedFace> {
+    let faces = looks.models().faces(id, Moved::default(), 0);
+    faces.copied().collect()
+}
+
+/// The quads of `id`, whole.
+fn quads(looks: &BlockAppearances, id: BlockId) -> Vec<ModelQuad> {
+    faces(looks, id)
+        .iter()
+        .map(|face| looks.models().quads()[usize::from(face.quad)])
+        .collect()
+}
+
+fn places(quad: &ModelQuad) -> [[i16; 3]; 4] {
+    quad.corners.map(|corner| corner.at)
+}
+
+fn uvs(quad: &ModelQuad) -> [[i16; 2]; 4] {
+    quad.corners.map(|corner| corner.uv)
+}
+
+const UP: [i16; 3] = [0, MODEL_NORMAL_UNITS, 0];
+
+/// Two sheets that cross in the middle of the cell, 20 sixteenths long, each its image whole.
+#[test]
+fn a_cross_is_upright_sheets_through_the_middle() {
+    let looks = load("gate", "body: false, until: 8, model: cross(),").unwrap();
+    let id = state("north", false);
+    let drawn = quads(&looks, id);
+    assert_eq!(drawn.len(), 2);
+    assert!(looks.models().is_alone(id));
+    assert_eq!(looks.models().until(id), Some(8));
+    for (quad, face) in drawn.iter().zip(faces(&looks, id)) {
+        assert!(face.both_sides);
+        assert_eq!(quad.normal, UP, "lit as the ground");
+        assert_eq!(uvs(quad), [[0, 256], [256, 256], [256, 0], [0, 0]]);
+        let [a, b, c, d] = places(quad);
+        assert_eq!([a[1], b[1], c[1], d[1]], [0, 0, 256, 256]);
+        // The middle of its foot is the middle of the cell's bottom.
+        assert_eq!([a[0] + b[0], a[2] + b[2]], [256, 256]);
+        let long = f64::from(b[0] - a[0]).hypot(f64::from(b[2] - a[2]));
+        assert!((long - 320.0).abs() < 1.0, "{long}");
+        assert_eq!((b[0] - a[0]).abs(), (b[2] - a[2]).abs(), "to the corners");
+    }
+    let along = |quad: &ModelQuad| quad.across().map(i64::signum);
+    let [[x, 0, z], [u, 0, w]] = [along(&drawn[0]), along(&drawn[1])] else {
+        panic!("upright: {drawn:?}");
+    };
+    assert_eq!(x * u + z * w, 0, "across each other");
+    // Its values written.
+    let looks = load(
+        "gate",
+        "model: cross(planes: 3, width: 8, height: 4.5), body: false,",
+    )
+    .unwrap();
+    let drawn = quads(&looks, id);
+    assert_eq!(drawn.len(), 3);
+    assert!(drawn.iter().all(|quad| places(quad)[3][1] == 72));
+    assert_eq!(looks.models().until(id), None);
+}
+
+/// A box of six faces, each with what lies over it of an image that fills the cell, looking out;
+/// those against a side of the cell are hidden with it.
+#[test]
+fn a_box_is_painted_as_a_block_is() {
+    let looks = element("from: (2, 0, 4), to: (16, 6, 12)").unwrap();
+    let id = state("north", false);
+    let drawn = quads(&looks, id);
+    assert_eq!(drawn.len(), 6);
+    assert!(!looks.models().is_alone(id), "beside its shape");
+    let of = |face: Face| {
+        let out = face.offset().map(|along| along as i16 * MODEL_NORMAL_UNITS);
+        *drawn.iter().find(|quad| quad.normal == out).unwrap()
+    };
+    for face in Face::ALL {
+        let out = of(face).across().map(|along| along.signum() as i32);
+        assert_eq!(out, face.offset(), "wound to be seen from outside");
+    }
+    let front = of(Face::NegZ);
+    // Seen from the north, x goes to the left.
+    assert_eq!(
+        places(&front),
+        [[256, 0, 64], [32, 0, 64], [32, 96, 64], [256, 96, 64]]
+    );
+    assert_eq!(uvs(&front), [[0, 256], [224, 256], [224, 160], [0, 160]]);
+    let sides = [Face::NegY, Face::PosX].map(|face| of(face).against());
+    assert_eq!(sides, [Some(Face::NegY), Some(Face::PosX)]);
+    assert_eq!(of(Face::NegX).against(), None);
+}
+
+/// Turned about z, then x, then y, as a moving part is, about the point it says.
+#[test]
+fn an_element_turns_about_its_point() {
+    let at = |fields: &str| {
+        let looks = element(&format!(
+            "from: (0, 0, 8), to: (16, 16, 8), {fields}, faces: {{ front: () }}"
+        ))
+        .unwrap();
+        places(&quads(&looks, state("north", false))[0])
+    };
+    // Lying down to the south, about its foot.
+    assert_eq!(
+        at("turn: (90, 0, 0), about: (8, 0, 8)"),
+        [[256, 0, 128], [0, 0, 128], [0, 0, 384], [256, 0, 384]]
+    );
+    // A quarter turn, counter-clockwise seen from above.
+    assert_eq!(
+        at("turn: (0, 90, 0)"),
+        [[128, 0, 0], [128, 0, 256], [128, 256, 256], [128, 256, 0]]
+    );
+    // First to the south, then a quarter turn: to the east.
+    assert_eq!(
+        at("turn: (90, 90, 0), about: (8, 0, 8)"),
+        [[128, 0, 0], [128, 0, 256], [384, 0, 256], [384, 0, 0]]
+    );
+}
+
+#[test]
+fn a_face_shows_the_part_of_the_image_it_writes() {
+    let looks = element(
+        "from: (0, 0, 8), to: (16, 16, 8), texture: \"plain\", both_sides: true, shaded: false,
+         faces: { front: (texture: \"blade\", uv: (12, 0, 4, 8)) }",
+    )
+    .unwrap();
+    let id = state("north", false);
+    let [quad] = quads(&looks, id)[..] else {
+        panic!("one face");
+    };
+    // Mirrored: its right is before its left.
+    assert_eq!(uvs(&quad), [[192, 128], [64, 128], [64, 0], [192, 0]]);
+    let [face] = faces(&looks, id)[..] else {
+        panic!("one face");
+    };
+    assert!(face.both_sides);
+    assert_ne!(face.texture.layer, looks.get(id).faces[0].layer);
+}
+
+/// The block's `tint` colours the faces with the block's own texture, the others when they ask.
+#[test]
+fn a_face_is_tinted_with_its_block_or_as_it_says() {
+    let tinted = |faces: &str| {
+        let looks = load(
+            "gate",
+            &format!(
+                "tint: (faces: [up, down, north, south, east, west], color: \"#80a755\"),
+                 model: elements([(from: (0, 0, 0), to: (16, 16, 16), faces: {{ {faces} }})]),"
+            ),
+        )
+        .unwrap();
+        let faces = self::faces(&looks, state("north", false));
+        faces[0].texture.flags.contains(FaceFlags::TINTED)
+    };
+    assert!(tinted("up: ()"));
+    assert!(!tinted("up: (tinted: false)"));
+    assert!(!tinted("up: (texture: \"blade\")"));
+    assert!(tinted("up: (texture: \"blade\", tinted: true)"));
+}
+
+/// A model turns with its block, mirrored where the block is hung upside down, and a face still
+/// looks out; an element is there in the states it says.
+#[test]
+fn a_model_turns_with_its_state() {
+    let looks = element(
+        "from: (2, 0, 4), to: (16, 6, 12), when: { \"open\": true },
+         faces: { front: (texture: \"blade\"), up: () }",
+    )
+    .unwrap();
+    assert!(faces(&looks, state("north", false)).is_empty());
+    for (facing, front) in [
+        ("north", Face::NegZ),
+        ("south", Face::PosZ),
+        ("east", Face::PosX),
+        ("west", Face::NegX),
+        ("up", Face::PosY),
+        ("down", Face::NegY),
+    ] {
+        let id = state(facing, true);
+        let drawn = quads(&looks, id);
+        let blade = faces(&looks, id)
+            .iter()
+            .position(|face| face.texture.layer != looks.get(id).faces[0].layer)
+            .unwrap();
+        let out = front.offset().map(|along| along as i16);
+        assert_eq!(
+            drawn[blade].normal.map(i16::signum),
+            out,
+            "{facing}: its front"
+        );
+        for quad in &drawn {
+            let across = quad.across().map(|along| along.signum() as i16);
+            assert_eq!(across, quad.normal.map(i16::signum), "{facing}");
+        }
+    }
+}
+
+/// A block that hides its neighbours' faces keeps its shape, whatever its file says.
+#[test]
+fn an_opaque_block_keeps_its_shape() {
+    let errors = load("whole", "body: false, model: cross(),").unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("opaque: false"), "{errors:?}");
+    let looks = load("whole", "model: cross(),").unwrap();
+    let id = registry()
+        .id_of("mossholm:whole[facing=north,open=false]")
+        .unwrap();
+    assert!(looks.models().has(id) && !looks.models().is_alone(id));
+}
+
+#[test]
+fn a_model_that_cannot_be_drawn_is_refused() {
+    let whole = "from: (0, 0, 0), to: (16, 16, 16)";
+    let sheet = "from: (0, 0, 8), to: (16, 16, 8)";
+    let many = format!("model: elements([{}]),", format!("({whole}),").repeat(33));
+    let of = |fields: String| format!("model: elements([({fields})]),");
+    let cases: Vec<(String, &str, &str)> = vec![
+        ("until: 8,".to_owned(), "until", "beside a `model`"),
+        ("until: 0, model: cross(),".to_owned(), "until", "1 to 64"),
+        ("until: 65, model: cross(),".to_owned(), "until", "1 to 64"),
+        ("model: cross(planes: 0),".to_owned(), "model", "1 to 4"),
+        ("model: cross(planes: 5),".to_owned(), "model", "1 to 4"),
+        ("model: cross(width: NaN),".to_owned(), "model", "1 to 4"),
+        ("model: cross(height: 25),".to_owned(), "model", "1 to 4"),
+        ("model: elements([]),".to_owned(), "model", "1 to 32"),
+        (many, "model", "1 to 32"),
+        (
+            of("from: (0, 0, 9), to: (16, 16, 8)".to_owned()),
+            "model[0]",
+            "`from` before `to`",
+        ),
+        (
+            of("from: (0, 8, 8), to: (16, 8, 8)".to_owned()),
+            "model[0]",
+            "a line",
+        ),
+        (
+            of("from: (0, 0, 8), to: (16, 25, 8)".to_owned()),
+            "model[0]",
+            "half a block",
+        ),
+        (
+            of("from: (0, 0, inf), to: (16, 16, inf)".to_owned()),
+            "model[0]",
+            "from -48 to 64",
+        ),
+        // In its cell, and out of it once turned.
+        (
+            of("from: (-4, 0, 8), to: (20, 24, 8), turn: (0, 0, 45)".to_owned()),
+            "model[0]",
+            "once turned",
+        ),
+        (
+            of(format!("{sheet}, turn: (0, 361, 0)")),
+            "model[0]",
+            "360 degrees",
+        ),
+        (
+            of(format!("{sheet}, faces: {{}}")),
+            "model[0].faces",
+            "at least one",
+        ),
+        (
+            of(format!("{sheet}, faces: {{ up: () }}")),
+            "model[0].faces",
+            "across it",
+        ),
+        (
+            of(format!(
+                "{sheet}, both_sides: true, faces: {{ front: (), back: () }}"
+            )),
+            "model[0].both_sides",
+            "hide each other",
+        ),
+        (
+            of(format!("{sheet}, faces: {{ front: (uv: (0, 0, 17, 16)) }}")),
+            "model[0].uv",
+            "0 to 16",
+        ),
+        (
+            of(format!("{sheet}, faces: {{ front: (uv: (4, 0, 4, 16)) }}")),
+            "model[0].uv",
+            "no side",
+        ),
+        (
+            of(format!("{sheet}, faces: {{ front: (tinted: true) }}")),
+            "model[0].tinted",
+            "`tint`",
+        ),
+        (
+            of(format!("{sheet}, when: {{ \"open\": [] }}")),
+            "model[0].when",
+            "a value",
+        ),
+        (
+            of(format!("{sheet}, texture: \"tiled\"")),
+            "model",
+            "no texture with tiles",
+        ),
+    ];
+    for (more, field, expected) in cases {
+        let errors = load("gate", &more).unwrap_err();
+        assert_eq!(errors.len(), 1, "{more}: {errors:?}");
+        assert!(
+            errors[0].contains(field) && errors[0].contains(expected),
+            "{more}: {errors:?}"
+        );
+    }
+    // A name that is no texture, no property, no value.
+    for more in [
+        format!("{sheet}, texture: \"none\""),
+        format!("{sheet}, faces: {{ front: (texture: \"none\") }}"),
+        format!("{sheet}, when: {{ \"closed\": true }}"),
+        format!("{sheet}, when: {{ \"open\": \"wide\" }}"),
+    ] {
+        assert!(element(&more).is_err(), "{more}");
+    }
+}
+
+/// The corners are where the check found them, with the few units the rounding takes.
+#[test]
+fn a_model_stays_near_its_cell() {
+    let looks = element("from: (-8, -8, -8), to: (24, 24, 24)").unwrap();
+    let half = MODEL_UNITS / 2;
+    let near = -half..=MODEL_UNITS + half;
+    let drawn = quads(&looks, state("east", false));
+    let mut along = drawn.iter().flat_map(places).flatten();
+    assert!(along.all(|along| near.contains(&along)));
+}
+
+/// The shipped plants are flat sheets alone, as bright from every side and drawn up to a distance.
+#[test]
+fn the_shipped_plants_are_sheets() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let looks = &resolved.blocks;
+    assert!(!looks.models().is_crowded());
+    for (name, sheets) in [
+        ("kelp", 2),
+        ("kelp_plant", 2),
+        ("tube_coral", 2),
+        ("horn_coral_fan", 4),
+        ("seagrass", 4),
+        ("tall_seagrass_lower", 4),
+        ("cobweb", 2),
+    ] {
+        let id = registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap();
+        assert!(looks.models().is_alone(id), "{name}");
+        assert!(!looks.moving().is_alone(id), "{name}");
+        assert_eq!(looks.models().until(id), Some(8), "{name}");
+        let drawn = faces(looks, id);
+        assert_eq!(drawn.len(), sheets, "{name}");
+        assert!(drawn.iter().all(|face| face.both_sides), "{name}");
+        assert!(quads(looks, id).iter().all(|quad| quad.normal == UP));
+    }
+}

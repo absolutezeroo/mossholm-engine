@@ -8,7 +8,8 @@ use game_voxel::{BlockId, BlockPos, Cell};
 use super::check::check;
 use super::decisions::{EditDecision, ObservedEdit};
 use super::{EditContext, EditRejection, FrameEdits, Requester};
-use crate::world::{ChunkMessages, EditRecord};
+use crate::mechanisms::EditRecord;
+use crate::world::ChunkMessages;
 
 impl FrameEdits {
     /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`;
@@ -147,7 +148,7 @@ impl FrameEdits {
     /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
     /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
-    pub(super) fn record(
+    pub(crate) fn record(
         &mut self,
         messages: &mut ChunkMessages,
         pos: BlockPos,

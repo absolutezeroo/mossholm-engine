@@ -141,37 +141,3 @@ fn tick_until(app: &mut App, mut done: impl FnMut(&App) -> bool) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-
-/// The round robin behind the per-tick caps (results loaded, chunks swept, the scheduler's
-/// round robin classes): each key once, starting after the cursor, even when the cursor key
-/// is gone, for a map's keys and a set's elements alike. Without it, a finished task with a
-/// large `ChunkPos` could wait for good behind a stream of smaller ones.
-#[test]
-fn round_robin_starts_after_the_cursor_and_wraps() {
-    let map: BTreeMap<ChunkPos, ()> = (1..=5).map(|x| (ChunkPos::new(x, 0, 0), ())).collect();
-    let xs = |cursor: Option<i32>| -> Vec<i32> {
-        round_robin(&map, cursor.map(|x| ChunkPos::new(x, 0, 0)))
-            .map(|p| p.x)
-            .collect()
-    };
-    assert_eq!(xs(None), [1, 2, 3, 4, 5]);
-    assert_eq!(xs(Some(3)), [4, 5, 1, 2, 3]);
-    assert_eq!(xs(Some(5)), [1, 2, 3, 4, 5]);
-    assert_eq!(
-        xs(Some(0)),
-        [1, 2, 3, 4, 5],
-        "a cursor no longer in the map"
-    );
-    assert_eq!(xs(Some(9)), [1, 2, 3, 4, 5]);
-    assert!(
-        round_robin(&BTreeMap::<ChunkPos, ()>::new(), None)
-            .next()
-            .is_none()
-    );
-    // A set's elements, the same way.
-    let set: BTreeSet<ChunkPos> = map.keys().copied().collect();
-    let from_set: Vec<i32> = round_robin(&set, Some(ChunkPos::new(3, 0, 0)))
-        .map(|p| p.x)
-        .collect();
-    assert_eq!(from_set, [4, 5, 1, 2, 3]);
-}

@@ -6,6 +6,7 @@
 
 use crate::chunk::compression::CompressError;
 use crate::chunk::storage::BlockId;
+use crate::registry::BlockRegistry;
 use crate::spatial::coords::{WORLD_HALF_EXTENT, WORLD_MAX_Y, WORLD_MIN_Y};
 
 /// Samples per side of a tile.
@@ -29,6 +30,13 @@ pub const MAX_COMPRESSED_TILE_LEN: usize =
     crate::chunk::compression::zstd_compress_bound(MAX_ENCODED_TILE_LEN);
 /// zstd level of a compressed tile: P0 measured level 3 under 3 % smaller than level 1.
 pub const TILE_ZSTD_LEVEL: i32 = 1;
+
+/// Whether `id` may be a column's top in the far view: a fluid, or what stops a body. What one
+/// walks through (thin sheets, drawn near alone) would be a full cube of its colour there.
+#[must_use]
+pub fn is_seen_from_afar(registry: &BlockRegistry, id: BlockId) -> bool {
+    registry.fluid(id).is_some() || !registry.collision(id).is_empty()
+}
 
 /// A tile: its level and its position in tiles of that level (tile `(x, z)` starts at block
 /// column `(x, z) × 32 × 2^level`). Only tiles inside the world exist.
