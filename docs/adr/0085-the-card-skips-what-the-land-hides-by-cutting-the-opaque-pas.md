@@ -43,6 +43,10 @@ once. The setting is `video.skip_covered`, on by default; a card that does not c
 - Negative: Bevy's tables of draws are written five times a frame instead of once. The first flights
   (2026-12-26) lost 4 ms by it, more than the culling gained: Bevy ran one job per blended mesh.
   `terrain::blended_jobs` makes them one, also without the culling.
+- Measured with that (2026-12-26, RTX 3060 Ti, view distance 32, no window, two runs each in turn, mean
+  frame with / without): standing on the ground 5.06 and 5.38 / 5.60 and 5.63 ms, in flight 10.32 and
+  9.01 / 10.66 and 10.50 ms. On the ground the opaque pass falls from 4.9 to 1.1 ms, but the card is then
+  busy at 40 %: the render thread (5.1 ms) sets the frame.
 - For code and agents: a mesh stays in its `Aabb` or has `NoFrustumCulling`.
 
 ### Confirmation

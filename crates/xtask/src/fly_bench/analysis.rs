@@ -146,12 +146,15 @@ pub struct FrameStats {
     pub held_to: Option<u16>,
 }
 
-/// The rate `times` keep to: their mean within 1 % of its period, and half of them near it.
-fn held_to(times: &[f64], mean: f64) -> Option<u16> {
+/// The rate `times` keep to: their mean within 1 % of its period, their median within 2 %, and half
+/// of them near it. A game that nothing holds has a mean that a few long frames pull over its median.
+fn held_to(times: &[f64], mean: f64, median: f64) -> Option<u16> {
     RATES.into_iter().find(|&rate| {
         let period = 1_000.0 / f64::from(rate);
         let near = |time: f64, share: f64| (time / period - 1.0).abs() <= share;
-        near(mean, 0.01) && 2 * times.iter().filter(|&&t| near(t, 0.15)).count() >= times.len()
+        near(mean, 0.01)
+            && near(median, 0.02)
+            && 2 * times.iter().filter(|&&t| near(t, 0.15)).count() >= times.len()
     })
 }
 
@@ -172,15 +175,16 @@ impl FrameStats {
         let mut sorted = times.to_vec();
         sorted.sort_by(f64::total_cmp);
         let mean = times.iter().sum::<f64>() / times.len() as f64;
+        let p50 = percentile(&sorted, 50.0);
         Some(Self {
             frames: times.len(),
             mean,
-            p50: percentile(&sorted, 50.0),
+            p50,
             p95: percentile(&sorted, 95.0),
             p99: percentile(&sorted, 99.0),
             worst: sorted.last().copied().unwrap_or(f64::NAN),
             hitches: times.iter().filter(|&&t| t > HITCH_MS).count(),
-            held_to: held_to(times, mean),
+            held_to: held_to(times, mean, p50),
         })
     }
 }
@@ -561,6 +565,17 @@ mod tests {
         assert_eq!(held(&[12.1, 14.0, 11.5, 13.2]), None);
         // The mean of a rate, but frames that go their own way.
         assert_eq!(held(&[8.0, 25.4, 9.0, 24.3]), None);
+    }
+
+    /// As a flight of 2026-12-26: 11.1 ms a frame by chance, from 9 to 16.
+    #[test]
+    fn a_mean_that_falls_on_a_rate_holds_nothing() {
+        let free = [9.0, 9.5, 10.0, 10.2, 10.3, 10.4, 11.0, 12.0, 13.0, 15.7];
+        let stats = FrameStats::of(&free).unwrap();
+        assert!((stats.mean - 1_000.0 / 90.0).abs() < 0.1);
+        assert_eq!(stats.held_to, None);
+        let held = [11.1, 11.2, 11.0, 11.1, 11.1, 14.0, 8.2, 11.1];
+        assert_eq!(FrameStats::of(&held).unwrap().held_to, Some(90));
     }
 
     #[test]
