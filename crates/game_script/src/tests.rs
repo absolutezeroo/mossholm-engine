@@ -826,3 +826,84 @@ fn a_script_reads_its_blocks_params_as_the_file_wrote_them() {
     assert_eq!(tick.failures, []);
     assert_eq!(tick.commands.len(), 1);
 }
+
+fn breaking(player: u32) -> Event {
+    Event::BlocksBreaking(BlocksBreakingEvent {
+        player,
+        at: Pos { x: 4, y: 0, z: -4 },
+        block: "ns:block".to_owned(),
+    })
+}
+
+#[test]
+fn a_script_refuses_and_says_why_and_the_next_is_not_asked() {
+    let mut host = host(Limits::default());
+    let first = r#"
+        blocks.on_breaking(function(event)
+            if event.player == 7 then blocks.refuse("not here") end
+            players.tell(event.player, "seen")
+        end)
+    "#;
+    host.load("ns:first", first).expect("loads");
+    let second = "blocks.on_breaking(function(event) players.tell(event.player, 'second') end)";
+    host.load("ns:second", second).expect("loads");
+    assert!(host.decides(Hook::BlocksBreaking));
+    assert!(!host.decides(Hook::BlocksPlacing));
+
+    let (world, refused) = host.decide(Flat, &breaking(7));
+    assert!(world.is_some());
+    let refused = refused.expect("refused");
+    assert_eq!(
+        (refused.script.as_str(), refused.why.as_str()),
+        ("ns:first", "not here")
+    );
+    assert!(host.decided());
+    let tick = run(&mut host);
+    assert_eq!(tick.commands.len(), 1, "the first one's line alone");
+    assert!(!host.decided());
+
+    let (_, refused) = host.decide(Flat, &breaking(9));
+    assert_eq!(refused, None);
+    assert_eq!(run(&mut host).commands.len(), 2);
+}
+
+#[test]
+fn a_script_that_decides_and_fails_refuses_until_it_is_loaded_again() {
+    let source =
+        "blocks.on_breaking(function(event) if event.player == 7 then error('no') end end)";
+    let mut host = loaded(source);
+    let (world, refused) = host.decide(Flat, &breaking(7));
+    assert!(world.is_some());
+    assert_eq!(refused.expect("refused").why, "");
+    assert_eq!(run(&mut host).failures.len(), 1);
+    // Stopped, and still asked: nothing is opened by its failing.
+    assert!(host.decides(Hook::BlocksBreaking));
+    let (_, refused) = host.decide(Flat, &breaking(9));
+    assert!(refused.is_some());
+}
+
+#[test]
+fn decisions_past_a_ticks_steps_refuse() {
+    let limits = Limits {
+        tick_steps: 1,
+        ..Limits::default()
+    };
+    let mut host = host(limits);
+    host.load("ns:test", "blocks.on_breaking(function() end)")
+        .expect("loads");
+    assert_eq!(host.decide(Flat, &breaking(7)).1, None);
+    assert!(host.decide(Flat, &breaking(7)).1.is_some());
+    // The next tick has its steps again.
+    run(&mut host);
+    assert_eq!(host.decide(Flat, &breaking(7)).1, None);
+}
+
+#[test]
+fn a_refusal_outside_a_decision_is_a_command_like_another() {
+    let mut host = loaded("blocks.on_broken(function() blocks.refuse() end)");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert!(
+        matches!(&tick.commands[0].command, Command::BlocksRefuse(refuse) if refuse.why.is_empty())
+    );
+}

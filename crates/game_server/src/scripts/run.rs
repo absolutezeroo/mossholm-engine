@@ -21,6 +21,7 @@ use game_script::{
 use game_sim::{Blocks, Bodies, BodyState, Items, PrevSimPos, SimPos, SimVel};
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
+use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::tell::Lines;
 use super::world::{Looked, Seen};
@@ -174,7 +175,7 @@ pub(super) fn run_scripts(
         Emoting<'_, '_>,
     ),
     world_limits: Res<'_, WorldLimits>,
-    settings: Res<'_, ScriptSettings>,
+    (settings, judged): (Res<'_, ScriptSettings>, Res<'_, Judged>),
     tick: Res<'_, game_sim::Tick>,
     clock: Res<'_, WorldClock>,
     mut registry: Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
@@ -184,7 +185,12 @@ pub(super) fn run_scripts(
     if let Some(missed) = trouble.due(tick.0, settings.warn_interval_ticks) {
         warn_of(&missed);
     }
-    let host = scripts.0.get_mut().unwrap_or_else(PoisonError::into_inner);
+    let mut host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let lost = std::mem::take(&mut judged.0.lock().unwrap_or_else(PoisonError::into_inner).lost);
+    if lost {
+        inventories.halt_saves("the script runtime lost the world lent to it");
+        return;
+    }
     // The names scripts read blocks by: copied once, the world's blocks never change.
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
@@ -203,7 +209,7 @@ pub(super) fn run_scripts(
     }
     // A player's own emotes wait for a script's word while one decides them.
     asked_of.4.scripts_decide(host.hears(Hook::EmotesAsked));
-    if host.waiting() == 0 && !host.has_due(clock.ticks()) {
+    if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
         return;
     }
 
@@ -258,6 +264,8 @@ pub(super) fn run_scripts(
                 Some("too many commands in this tick".to_owned())
             } else {
                 match &asked.command {
+                    // A decision takes its own before they come here.
+                    Command::BlocksRefuse(_) => Some("only while an edit is decided".to_owned()),
                     Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
                         Some(to) => frame
                             .set_block(&mut ctx, &boxes, block_pos(set.at), to)
@@ -510,6 +518,7 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         count: None,
     };
     let what = match command {
+        Command::BlocksRefuse(_) => "blocks.refuse",
         Command::BlocksSet(set) => {
             (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
             "blocks.set"

@@ -1,14 +1,19 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, CommandsTypedEvent, EmotesAskedEvent,
-    Hook, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, TimersFiredEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
+    BlocksUsingEvent, CommandsTypedEvent, EmotesAskedEvent, Hook, PlayersJoinedEvent,
+    PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent,
+    TimersFiredEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// Asked before the edit, through [`ScriptHost::decide`](crate::ScriptHost::decide) alone.
+    BlocksBreaking(BlocksBreakingEvent),
+    BlocksPlacing(BlocksPlacingEvent),
+    BlocksUsing(BlocksUsingEvent),
     BlocksBroken(BlocksBrokenEvent),
     BlocksPlaced(BlocksPlacedEvent),
     BlocksUsed(BlocksUsedEvent),
@@ -31,6 +36,9 @@ impl Event {
     #[must_use]
     pub fn hook(&self) -> Hook {
         match self {
+            Self::BlocksBreaking(_) => Hook::BlocksBreaking,
+            Self::BlocksPlacing(_) => Hook::BlocksPlacing,
+            Self::BlocksUsing(_) => Hook::BlocksUsing,
             Self::BlocksBroken(_) => Hook::BlocksBroken,
             Self::BlocksPlaced(_) => Hook::BlocksPlaced,
             Self::BlocksUsed(_) => Hook::BlocksUsed,

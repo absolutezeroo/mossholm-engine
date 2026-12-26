@@ -8,5 +8,6 @@ wasmtime::component::bindgen!({
     imports: { default: trappable },
 });
 
-// The world names the events, the commands and the hooks itself: a position is only a field.
-pub use mossholm_script::api::types::Pos;
+// The world names the events, the commands and the hooks itself: a position is only a field, and
+// the server makes one command of its own, a line to a player.
+pub use mossholm_script::api::types::{PlayersTellCommand, Pos};

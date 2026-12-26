@@ -406,3 +406,28 @@ fn a_script_hears_its_command_and_answers_the_player() {
     net.step_until(|net| !notices(net).is_empty());
     assert_eq!(notices(&net), [("hello you two".to_owned(), 8)]);
 }
+
+/// Asked before the edit: the block stays and the player is told why. The other, allowed,
+/// breaks.
+#[test]
+fn a_script_refuses_a_break_before_it_is_made() {
+    let (mut net, [first, second]) = with_script(
+        r#"local kept
+        blocks.on_breaking(function(event)
+            kept = kept or event.at.x
+            if event.at.x == kept then blocks.refuse("kept") end
+        end)"#,
+    );
+    let before = server_block(&net, first).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| {
+        let received = net.client.world().resource::<Received>();
+        (received.messages.iter()).any(|message| {
+            matches!(message, WorldToClient::Notice { text, .. } if text.as_str() == "kept")
+        })
+    });
+    assert_eq!(server_block(&net, first), Some(before));
+    assert_eq!(told(&net, first), Vec::<BlockId>::new());
+    send_break(&mut net, 1, second);
+    net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
+}

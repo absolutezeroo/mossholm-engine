@@ -5,6 +5,7 @@
 //!
 //! Nothing here exists when no pack has a script.
 
+mod judge;
 mod log;
 mod reload;
 mod run;
@@ -20,7 +21,7 @@ pub(crate) use reload::{Modding, Unable};
 
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
@@ -31,13 +32,14 @@ use game_script::{
     ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
 };
 
-use crate::edit::{Deed, FrameEdits, apply_edit_requests, settle_edits};
+use crate::edit::{Deed, EditJudge, FrameEdits, apply_edit_requests, settle_edits};
 use crate::emotes::EmoteAsked;
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenUsed};
 use crate::session::SessionPlayer;
+use judge::{Judged, ScriptJudge};
 use world::Looked;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -102,9 +104,10 @@ fn allowed_experimental(allowed: bool) -> Vec<&'static str> {
 }
 
 /// The loaded scripts. A `Store` of wasmtime may be sent to another thread but not shared, as a
-/// resource must be: the `Mutex` is only ever reached through `get_mut`, so never locked.
+/// resource must be, hence the `Mutex`. It is shared with the judge of the edits, which is asked
+/// from within another system: the schedule keeps the two apart, so it is never waited on.
 #[derive(Resource)]
-pub(crate) struct Scripts(Mutex<ScriptHost<Looked>>);
+pub(crate) struct Scripts(Arc<Mutex<ScriptHost<Looked>>>);
 
 /// The pack of the script `name`, which begins with it.
 fn pack_of(name: &str) -> &str {
@@ -203,7 +206,31 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             Err(error) => warn!(%error, "script left out"),
         }
     }
-    app.insert_resource(ModCommands(host.commands()))
+    let commands = host.commands();
+    let host = Arc::new(Mutex::new(host));
+    let judged = Judged::default();
+    let judge = ScriptJudge {
+        host: Arc::clone(&host),
+        view: judged.clone(),
+    };
+    app.insert_resource(EditJudge(Some(Box::new(judge))))
+        .insert_resource(judged)
+        .add_systems(
+            Update,
+            judge::look
+                // Every request of the frame read and queued first.
+                .after(crate::intents::read_intents)
+                .before(apply_edit_requests)
+                .in_set(ServerSet::Intents)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            FixedLast,
+            judge::look
+                .before(apply_edit_requests)
+                .run_if(crate::shutdown::running),
+        );
+    app.insert_resource(ModCommands(commands))
         .init_resource::<tell::Lines>()
         .add_systems(
             Update,
@@ -213,7 +240,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .before(settle_edits)
                 .in_set(ServerSet::Intents),
         )
-        .insert_resource(Scripts(Mutex::new(host)))
+        .insert_resource(Scripts(host))
         .init_resource::<Heard>()
         .add_observer(came)
         .add_observer(went)

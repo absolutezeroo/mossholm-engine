@@ -54,6 +54,15 @@ pub struct Asked {
     pub of_a_refusal: bool,
 }
 
+/// A script refused what a player is about to do.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Refused {
+    /// Which one.
+    pub script: String,
+    /// What it says to the player, empty for nothing.
+    pub why: String,
+}
+
 /// What one script cost since it was last asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ScriptStats {
@@ -114,6 +123,12 @@ pub struct ScriptHost<W: 'static> {
     /// Events pushed so far: the next one's place.
     pushed: u64,
     dropped: u64,
+    /// What the decisions made since the last run left for it: the commands they asked, their
+    /// lines and failures, and whether there was one at all (what they kept is taken there).
+    deferred: Vec<Asked>,
+    said: Tick,
+    /// Steps the decisions spent since the last run.
+    deciding: u64,
 }
 
 /// The engine: exceptions, which Luau needs, and no other proposal a guest does without.
@@ -201,6 +216,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             kept: BTreeMap::new(),
             pushed: 0,
             dropped: 0,
+            deferred: Vec::new(),
+            said: Tick::default(),
+            deciding: 0,
         })
     }
 
@@ -306,6 +324,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
         }
         self.kept.append(&mut old.kept);
+        self.deferred.append(&mut old.deferred);
         for mut hearing in old.scripts.drain(..) {
             // The events of its timers are queued again from the timers themselves.
             hearing.timers.unqueue();
@@ -352,6 +371,92 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn hears(&self, hook: Hook) -> bool {
         (self.scripts.iter())
             .any(|hearing| !hearing.script.stopped && hearing.script.hears.contains(&hook))
+    }
+
+    /// Whether a script decides `hook`, one that failed included: [`Self::decide`] refuses for
+    /// it.
+    #[must_use]
+    pub fn decides(&self, hook: Hook) -> bool {
+        (self.scripts.iter()).any(|hearing| hearing.script.hears.contains(&hook))
+    }
+
+    /// Whether [`Self::run_each`] has something to do for the decisions made since it last ran.
+    #[must_use]
+    pub fn decided(&self) -> bool {
+        self.deciding > 0 || !self.deferred.is_empty()
+    }
+
+    /// Has `asked` made by the next run, before any event.
+    pub fn defer(&mut self, asked: Asked) {
+        self.deferred.push(asked);
+    }
+
+    /// Asks every script that decides `event`, now and in load order, until one refuses. One
+    /// that failed, now or before, refuses; so does a tick whose decisions spent its steps.
+    /// What else they ask is made by the next [`Self::run_each`]. `None` for the world only if
+    /// a fault of the engine lost it.
+    pub fn decide(&mut self, world: W, event: &Event) -> (Option<W>, Option<Refused>) {
+        let hook = event.hook();
+        let mut world = Some(world);
+        for hearing in &mut self.scripts {
+            let script = &mut hearing.script;
+            if !script.hears.contains(&hook) {
+                continue;
+            }
+            let refused = |why: String| Refused {
+                script: script.name.clone(),
+                why,
+            };
+            if script.stopped || self.deciding >= self.limits.tick_steps {
+                return (world, Some(refused(String::new())));
+            }
+            let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
+                return (world, Some(refused(String::new())));
+            };
+            let Some(lent) = world.take() else {
+                return (world, Some(refused(String::new())));
+            };
+            let timers = &mut hearing.timers;
+            let (answer, lines, steps, back) = script.call(&self.limits, event, lent, pack, timers);
+            world = back;
+            // At least one: a decision is work the next run answers for.
+            self.deciding = self.deciding.saturating_add(steps.max(1));
+            hearing.events = hearing.events.saturating_add(1);
+            hearing.steps = hearing.steps.saturating_add(steps);
+            let name = &script.name;
+            (self.said.lines).extend(lines.into_iter().map(|line| (name.clone(), line)));
+            match answer {
+                Ok(commands) => {
+                    let mut why = None;
+                    for command in commands {
+                        match command {
+                            Command::BlocksRefuse(refuse) => why = Some(refuse.why),
+                            command => self.deferred.push(Asked {
+                                script: name.clone(),
+                                command,
+                                of_a_refusal: false,
+                            }),
+                        }
+                    }
+                    if let Some(why) = why {
+                        let script = name.clone();
+                        return (world, Some(Refused { script, why }));
+                    }
+                }
+                Err(why) => {
+                    self.said.failures.push(Failure {
+                        script: name.clone(),
+                        why,
+                    });
+                    script.stopped = true;
+                    hearing.queue.clear();
+                    let script = script.name.clone();
+                    let why = String::new();
+                    return (world, Some(Refused { script, why }));
+                }
+            }
+        }
+        (world, None)
     }
 
     /// The `/name` commands the scripts added, each with its script, in load order.
@@ -457,10 +562,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
         mut make: impl FnMut(W, Vec<Asked>) -> (W, Vec<(String, Event)>),
     ) -> (Option<W>, Tick) {
         self.queue_due(world.ticks());
-        let mut tick = Tick {
-            dropped: std::mem::take(&mut self.dropped),
-            ..Tick::default()
-        };
+        let mut tick = std::mem::take(&mut self.said);
+        tick.dropped = std::mem::take(&mut self.dropped);
+        self.deciding = 0;
         for hearing in &mut self.scripts {
             hearing.spent = 0;
         }
@@ -475,6 +579,16 @@ impl<W: ScriptWorld> ScriptHost<W> {
             .count();
         let share = self.limits.tick_steps / u64::try_from(waiting.max(1)).unwrap_or(u64::MAX);
         let mut world = Some(world);
+        // What was asked while the edits were decided, before anything else is run.
+        if !self.deferred.is_empty()
+            && let Some(lent) = world.take()
+        {
+            let (back, told) = make(lent, std::mem::take(&mut self.deferred));
+            world = Some(back);
+            for (script, event) in told {
+                self.tell(&script, event);
+            }
+        }
         while tick.steps < self.limits.tick_steps {
             let Some(index) = self.next(share) else {
                 break;

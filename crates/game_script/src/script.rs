@@ -78,6 +78,7 @@ fn bounded(command: &Command) -> bool {
     let name = |name: &String| name.len() <= MAX_NAME;
     match command {
         Command::BlocksSet(set) => name(&set.block),
+        Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
@@ -426,6 +427,9 @@ impl<W: ScriptWorld> Script<W> {
         let store = &mut self.store;
         let exports = &self.exports;
         match event {
+            Event::BlocksBreaking(event) => exports.call_blocks_breaking(store, event),
+            Event::BlocksPlacing(event) => exports.call_blocks_placing(store, event),
+            Event::BlocksUsing(event) => exports.call_blocks_using(store, event),
             Event::BlocksBroken(event) => exports.call_blocks_broken(store, event),
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),

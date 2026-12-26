@@ -55,6 +55,9 @@ pub fn watch_scripts(app: &mut App, content: &Path, packs: &[String]) {
     .add_systems(
         Update,
         finish
+            // Between two ticks' worth of work, the edits it judges included.
+            .before(super::judge::look)
+            .before(crate::edit::apply_edit_requests)
             .before(super::run::run_scripts)
             .in_set(crate::schedule::ServerSet::Intents),
     );
@@ -112,7 +115,7 @@ impl Modding<'_> {
         let (Some(scripts), Some(heard)) = (&mut self.scripts, &mut self.heard) else {
             return Err(Unable::NoScripts);
         };
-        let host = (scripts.0.get_mut()).unwrap_or_else(PoisonError::into_inner);
+        let host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
         if !host.listens(script, Hook::CommandsTyped) {
             return Err(Unable::Stopped);
         }
@@ -129,7 +132,7 @@ impl Modding<'_> {
         let Some(scripts) = &mut self.scripts else {
             return Err(Unable::NoScripts);
         };
-        let host = (scripts.0.get_mut()).unwrap_or_else(PoisonError::into_inner);
+        let mut host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
         let mut total = Profile::default();
         for ScriptStats {
             script,
@@ -227,8 +230,8 @@ fn finish(
             Err(why) => warn!(script = %script, "script left out: {why}"),
         }
     }
-    let old = (scripts.0.get_mut()).unwrap_or_else(PoisonError::into_inner);
-    host.take_over(old);
+    let mut old = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+    host.take_over(&mut old);
     mods.0 = host.commands();
     *old = host;
     info!("the scripts are loaded again");

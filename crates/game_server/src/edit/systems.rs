@@ -19,8 +19,8 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 use super::check::broken;
 use super::stock::Purse;
 use super::{
-    Deed, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
-    HeldEdits, HeldRequest, Requester, edit_rights,
+    Deed, EditContext, EditDecisionSink, EditJudge, EditLimiter, Editor, FlowContext, FrameEdits,
+    HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
@@ -34,16 +34,18 @@ use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits};
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<FrameEdits>().add_systems(
-        Update,
-        (apply_edit_requests, settle_edits, send_edit_results)
+    app.init_resource::<FrameEdits>()
+        .init_resource::<EditJudge>()
+        .add_systems(
+            Update,
+            (apply_edit_requests, settle_edits, send_edit_results)
             .chain()
             .in_set(ServerSet::Intents)
             // Every request of the frame read and queued first.
             .after(crate::intents::read_intents)
             // Off while stopping: the world being saved stops changing.
             .run_if(crate::shutdown::running),
-    );
+        );
     app.add_systems(
         FixedLast,
         apply_edit_requests
@@ -151,7 +153,8 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
-    areas: Option<Res<'_, Areas>>,
+    // Who may keep an edit from being made: one parameter, a system taking so many.
+    (areas, mut judge): (Option<Res<'_, Areas>>, ResMut<'_, EditJudge>),
 ) {
     let LoadedChunks {
         mut world,
@@ -226,6 +229,7 @@ pub(crate) fn apply_edit_requests(
                 asked_at,
                 stocked: places.is_none_or(|block| purse.holds(player, block)),
                 areas: areas.as_deref(),
+                judge: judge.0.as_deref_mut(),
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);

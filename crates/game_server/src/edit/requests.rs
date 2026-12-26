@@ -1,13 +1,14 @@
 //! A request taken into a frame: checked and applied, each cell it changed recorded.
 
 use bevy::prelude::*;
-use game_protocol::Edit;
+use game_protocol::{Edit, PlayerId};
 use game_sim::{Applied, try_edit_by};
 use game_voxel::{BlockId, BlockPos, Cell};
 
 use super::check::check;
 use super::decisions::{EditDecision, ObservedEdit};
-use super::{EditContext, EditRejection, FrameEdits, Requester};
+use super::judge::{Ask, Doing, Judge};
+use super::{EditContext, EditRejection, FrameEdits, Requester, check::broken};
 use crate::mechanisms::EditRecord;
 use crate::world::ChunkMessages;
 
@@ -31,6 +32,7 @@ impl FrameEdits {
             asked_at,
             stocked,
             areas,
+            judge,
             limiter,
         } = from;
         // What the server reads when it decides, only when asked for.
@@ -70,16 +72,25 @@ impl FrameEdits {
                 } else {
                     let actor = editor.map(|editor| editor.aabb());
                     let made_at = limiter.made_at(asked_at, ctx.now);
-                    try_edit_by(
-                        ctx.world,
-                        ctx.registry,
-                        edit,
-                        ctx.players,
-                        actor.as_ref(),
-                        &mut limiter.cooldown,
-                        made_at,
-                    )
-                    .map_err(EditRejection::from)
+                    // Not asked about what the cooldown refuses anyway.
+                    let judged = judge
+                        .zip(player)
+                        .filter(|_| limiter.cooldown.is_ready(made_at))
+                        .is_none_or(|(judge, player)| allowed(ctx, judge, player, edit, cell));
+                    if judged {
+                        try_edit_by(
+                            ctx.world,
+                            ctx.registry,
+                            edit,
+                            ctx.players,
+                            actor.as_ref(),
+                            &mut limiter.cooldown,
+                            made_at,
+                        )
+                        .map_err(EditRejection::from)
+                    } else {
+                        Err(EditRejection::Forbidden)
+                    }
                 };
                 (result, cell)
             }
@@ -187,4 +198,34 @@ impl FrameEdits {
             }
         }
     }
+}
+
+/// Asks `judge` about `edit` of `player`, which changes `cell` first. An edit of no block is left
+/// to the rules.
+fn allowed(
+    ctx: &mut EditContext<'_>,
+    judge: &mut dyn Judge,
+    player: PlayerId,
+    edit: Edit,
+    cell: BlockPos,
+) -> bool {
+    let asked = match edit {
+        Edit::Break { .. } | Edit::BreakPart { .. } => {
+            broken(ctx, edit).map(|(_, block)| (Doing::Breaking, edit.targeted(), block))
+        }
+        Edit::Place { block, .. } => Some((Doing::Placing, cell, block)),
+        Edit::Interact { .. } => {
+            let held = ctx.world.cell(edit.targeted());
+            held.map(|held| (Doing::Using, edit.targeted(), held.first))
+        }
+    };
+    asked.is_none_or(|(doing, at, block)| {
+        let ask = Ask {
+            player,
+            doing,
+            at,
+            block,
+        };
+        judge.allows(ctx.world, &ask)
+    })
 }

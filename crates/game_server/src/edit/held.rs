@@ -84,6 +84,12 @@ impl HeldEdits {
         room
     }
 
+    /// Whether an edit waits, due or not.
+    pub(crate) fn has_edit(&self) -> bool {
+        let edits = |held: &HeldEdit| matches!(held.request, HeldRequest::Edit { .. });
+        self.0.iter().any(edits)
+    }
+
     /// The next request to apply once the server has simulated `now`, if its turn has come.
     pub(super) fn take_due(&mut self, now: Tick) -> Option<HeldEdit> {
         let next = self.0.front()?;

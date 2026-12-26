@@ -214,7 +214,7 @@ with S3, when a pack can declare a script.
 Not in 0.1, each to decide before it is added:
 
 - **Refusing an action** (protected areas need it): a hook before the edit, in the tick, which a
-  busy server cannot defer. The first one to decide.
+  busy server cannot defer. Built later: "Refusing an action" below.
 - **A message to a player**: no message of the protocol carries free text to a player.
 - **Time passing** (timers, a hook each tick), bounded by ADR 0029.
 - **Commands a mod adds** (`/home`).
@@ -534,6 +534,29 @@ Written 2026-12-26, not yet built or tested.
   order, and the server refuses a request for another. Sent when the list changes, once a
   cooldown at most. It lasts until the player leaves or is offered another list, a reload of
   the scripts included: a mod offers it again in `players.on_joined`.
+
+### Refusing an action
+
+Written 2026-12-26, not yet built or tested.
+
+`blocks.on_breaking`, `on_placing`, `on_using`, asked before the edit; `blocks.refuse(why)`
+there refuses it. Areas stay the way to protect places: they cost no script and cover nothing
+more. Cases, each settled:
+
+- **A script that fails** (error, too long, past its steps): refuses, and keeps refusing what it
+  was asked about until `/scripts reload`. A bug so locks what it watched: nothing is opened by
+  failing.
+- **One that does not load**: decides nothing; the log says so.
+- **Cost**: only for an edit the server's checks and cooldown would take, at most
+  `script_tick_steps` of decisions a tick, past which edits are refused.
+- **Several scripts**: in load order, the first refusal ends the asking.
+- **What else the handler asks** (a line, a give): made after the frame's edits, whatever the
+  answer. What it keeps in `storage` stays, even if the server's own rules then refuse.
+- **What is asked**: a player's break (the block or the part that would go), placement (the cell
+  it would go to) and use. Of a block of two cells, the one aimed at. Not asked: what then
+  falls, collapses, flows or is pushed, and what scripts set.
+- **The client** predicts the edit and takes it back, as for any refusal; `why` reaches it as a
+  `players.tell` line.
 
 ### S7: for the modder
 

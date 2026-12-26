@@ -58,6 +58,7 @@ use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, ItemTypeId};
 mod check;
 mod decisions;
 mod held;
+mod judge;
 mod limiter;
 mod mining;
 mod outcome;
@@ -71,6 +72,7 @@ pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
+pub(crate) use judge::{Ask, Doing, EditJudge, Judge};
 
 use crate::mechanisms::EditRecord;
 #[cfg(test)]
@@ -133,6 +135,8 @@ pub(crate) struct Requester<'a> {
     pub stocked: bool,
     /// The areas mods protect, when a server has any.
     pub areas: Option<&'a Areas>,
+    /// Who may refuse an edit the rules would take, when a server has one.
+    pub judge: Option<&'a mut (dyn Judge + 'static)>,
     pub limiter: &'a mut EditLimiter,
 }
 

@@ -3,9 +3,10 @@
 //! loads them, without a world; what each script adds; then the scenarios of `<pack>/tests/`.
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
-//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Wait` in seconds) and of `Asks`: what the scripts asked since
-//! the last one, by name, in order. The world it plays in is empty: no block is read, and a
-//! player holds nothing.
+//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Wait` in seconds), of what a player tries
+//! (`Breaking`, `Placing`, `Using`, each with whether it is `refused`) and of `Asks`: what the
+//! scripts asked since the last one, by name, in order. The world it plays in is empty: no block
+//! is read, and a player holds nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,9 +16,10 @@ use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, CommandsTypedEvent,
-    EmotesAskedEvent, Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos,
-    ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
+    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, Guest, Limits,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    ScriptWorld,
 };
 use serde::Deserialize;
 
@@ -43,6 +45,25 @@ enum Step {
         player: u32,
         at: (i32, i32, i32),
         block: String,
+    },
+    /// A player tries to break a block: asked before, and checked.
+    Breaking {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
+    },
+    Placing {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
+    },
+    Using {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
     },
     Typed {
         player: u32,
@@ -122,6 +143,7 @@ impl ScriptWorld for Played {
 /// The name a script asks a command by.
 fn name(command: &Command) -> &'static str {
     match command {
+        Command::BlocksRefuse(_) => "blocks.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",
@@ -153,6 +175,24 @@ fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Play
             .map_err(|error| anyhow!("{}: {error}", script.name))?;
     }
     Ok(host)
+}
+
+/// Asks the scripts about what a player tries: the world back, or why the step failed.
+fn decide(
+    host: &mut ScriptHost<Played>,
+    world: Played,
+    event: &Event,
+    refused: bool,
+) -> anyhow::Result<Played> {
+    let (world, answer) = host.decide(world, event);
+    let world = world.context("the runtime failed")?;
+    if answer.is_some() != refused {
+        match answer {
+            Some(by) => bail!("refused by {} ({:?}), wanted allowed", by.script, by.why),
+            None => bail!("allowed, wanted refused"),
+        }
+    }
+    Ok(world)
 }
 
 /// Runs the scripts until they heard everything, and adds what they asked to `asked`.
@@ -240,6 +280,42 @@ fn play(
                 world.players.insert(player);
                 let at = at(cell);
                 host.push(Event::BlocksUsed(BlocksUsedEvent { player, at, block }));
+            }
+            Step::Breaking {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksBreaking(BlocksBreakingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Placing {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksPlacing(BlocksPlacingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Using {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksUsing(BlocksUsingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
             }
             Step::Typed {
                 player,
