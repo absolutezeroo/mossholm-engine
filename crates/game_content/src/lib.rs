@@ -7,7 +7,8 @@
 //! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023), the rules of its emotes
-//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its skies (`skies/<name>.ron`,
+//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`gauges/<name>.ron`,
+//! [`gauges::load_gauges`], ADR 0086), its skies (`skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
@@ -42,6 +43,7 @@ mod content_hash;
 pub mod describe;
 pub mod emotes;
 pub mod families;
+pub mod gauges;
 pub mod item_looks;
 pub mod items;
 pub mod lang;
@@ -341,6 +343,9 @@ pub enum ContentError {
     /// An emote that cannot be (ADR 0074); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Emote { at: String, message: String },
+    /// A gauge that cannot be (ADR 0086); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Gauge { at: String, message: String },
     /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Script { at: String, message: String },

@@ -1,0 +1,302 @@
+//! Gauges (ADR 0086): what measures a body, and what makes it go up or down. `gauges/<name>.ron`
+//! ([`GaugeRules`]) is the gauge `pack:name`.
+//!
+//! The rules are the server's alone. What a client needs to show a gauge, its name and its bounds
+//! ([`GaugeTable`]), is in the content hash and in the registry snapshot; both sides number the
+//! gauges by their place in it.
+//!
+//! An author writes decimals; a value is held in thousandths, and a rate in thousandths a second,
+//! so that the simulation counts with integers alone (INV-05).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Deserializer, Serialize};
+
+mod load;
+
+#[cfg(test)]
+mod tests;
+
+pub use load::{GaugeSource, load_gauges};
+
+/// The most gauges a set of packs may have: each player may hold them all.
+pub const MAX_GAUGES: usize = 64;
+/// The most bytes one gauge file may have, checked before it is parsed.
+pub const MAX_GAUGE_FILE_BYTES: usize = 16 * 1024;
+/// The most bytes of a gauge's name, `pack:name`.
+pub const MAX_GAUGE_NAME_BYTES: usize = 64;
+/// The furthest a bound may be from 0, in thousandths: a million.
+pub const MAX_GAUGE_VALUE: i32 = 1_000_000_000;
+/// The most changes a gauge may list.
+pub const MAX_GAUGE_CHANGES: usize = 32;
+/// The most tests a gauge's changes may hold in all, those inside another counted.
+pub const MAX_GAUGE_TESTS: usize = 128;
+/// How many tests may stand inside one another.
+pub const MAX_TEST_DEPTH: usize = 8;
+
+/// Contents of a `gauges/<name>.ron` file.
+///
+/// ```ron
+/// // content/mymod/gauges/breath.ron: 15 seconds under, back in 4
+/// (
+///     max: 15,
+///     changes: [
+///         (each_s: -1, when: breathless),
+///         (each_s: 4, when: not(breathless)),
+///     ],
+/// )
+/// ```
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GaugeRules {
+    /// Its lowest value; 0 without it.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub min: i32,
+    /// Its highest value.
+    #[serde(deserialize_with = "thousandths")]
+    pub max: i32,
+    /// What a new player has of it; its highest value without it.
+    #[serde(default, deserialize_with = "thousandths_or_none")]
+    pub start: Option<i32>,
+    /// What makes it go up or down as time passes. Those that hold at once add up.
+    #[serde(default)]
+    pub changes: Vec<GaugeChange>,
+    /// Whether it goes down for a player who builds without paying for blocks; it does not without
+    /// this.
+    #[serde(default)]
+    pub drains_free_builders: bool,
+    /// Which players are told of it.
+    #[serde(default)]
+    pub shown_to: ShownTo,
+}
+
+/// A change of a gauge as time passes.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GaugeChange {
+    /// How much it goes up in a second, or down under 0.
+    #[serde(deserialize_with = "thousandths")]
+    pub each_s: i32,
+    /// When it does; always without it.
+    #[serde(default)]
+    pub when: Option<GaugeTest>,
+}
+
+/// Which players are told of a gauge.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShownTo {
+    /// The player it measures.
+    #[default]
+    Owner,
+    /// That player, and those who see them.
+    Everyone,
+    /// Nobody: only the server knows.
+    Nobody,
+}
+
+/// What a change of a gauge may ask of the player it measures.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum GaugeTest {
+    /// The player moves over the ground, sprinting or not.
+    Walking,
+    /// The player sprints, on the ground, in the air or in a fluid.
+    Sprinting,
+    /// The player sneaks.
+    Sneaking,
+    /// The player swims.
+    Swimming,
+    /// The player flies.
+    Flying,
+    /// The player stands where they are.
+    Still,
+    /// The body is in a fluid.
+    InFluid,
+    /// The eyes are in a fluid that cannot be breathed.
+    Breathless,
+    /// Another gauge is at this value or above, or under it.
+    Gauge {
+        /// Its name, `pack:name`: this pack's, or one it depends on.
+        name: String,
+        /// It is at this value or above.
+        #[serde(default, deserialize_with = "thousandths_or_none")]
+        at_least: Option<i32>,
+        /// It is under this value.
+        #[serde(default, deserialize_with = "thousandths_or_none")]
+        under: Option<i32>,
+    },
+    /// Every one of these holds.
+    All(Vec<GaugeTest>),
+    /// One of these holds at least.
+    Any(Vec<GaugeTest>),
+    /// This does not hold.
+    Not(Box<GaugeTest>),
+}
+
+impl GaugeRules {
+    /// What a new player has of it.
+    #[must_use]
+    pub fn first(&self) -> i32 {
+        self.start.unwrap_or(self.max)
+    }
+
+    #[must_use]
+    pub const fn bounds(&self) -> GaugeBounds {
+        GaugeBounds {
+            min: self.min,
+            max: self.max,
+        }
+    }
+}
+
+impl GaugeTest {
+    /// Calls `visit` on this test and on each one inside it, with how deep it stands (1 for this
+    /// one). Goes no deeper than one past [`MAX_TEST_DEPTH`], whatever the file holds.
+    pub(crate) fn walk<'a>(&'a self, depth: usize, visit: &mut impl FnMut(&'a Self, usize)) {
+        visit(self, depth);
+        if depth > MAX_TEST_DEPTH {
+            return;
+        }
+        match self {
+            Self::All(tests) | Self::Any(tests) => {
+                for test in tests {
+                    test.walk(depth + 1, visit);
+                }
+            }
+            Self::Not(test) => test.walk(depth + 1, visit),
+            Self::Walking
+            | Self::Sprinting
+            | Self::Sneaking
+            | Self::Swimming
+            | Self::Flying
+            | Self::Still
+            | Self::InFluid
+            | Self::Breathless
+            | Self::Gauge { .. } => {}
+        }
+    }
+}
+
+/// The gauges of a set of packs with their rules, by name.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct PackGauges(BTreeMap<String, GaugeRules>);
+
+impl PackGauges {
+    /// Each with its name, sorted by it: the order [`GaugeTable`] numbers them in.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &GaugeRules)> {
+        self.0.iter().map(|(name, rules)| (name.as_str(), rules))
+    }
+
+    /// What the clients know of them.
+    #[must_use]
+    pub fn table(&self) -> GaugeTable {
+        GaugeTable(
+            self.iter()
+                .map(|(name, rules)| (name.to_owned(), rules.bounds()))
+                .collect(),
+        )
+    }
+}
+
+/// The bounds of a gauge, in thousandths.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct GaugeBounds {
+    pub min: i32,
+    pub max: i32,
+}
+
+impl GaugeBounds {
+    /// Whether they may be a gauge's: in order, apart, and within [`MAX_GAUGE_VALUE`].
+    #[must_use]
+    pub const fn valid(self) -> bool {
+        self.min < self.max && self.min >= -MAX_GAUGE_VALUE && self.max <= MAX_GAUGE_VALUE
+    }
+}
+
+/// The gauges both sides know: a gauge's number is its place here.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct GaugeTable(Vec<(String, GaugeBounds)>);
+
+/// Why a list of gauges is none (a snapshot's, from a server that may be hostile).
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum GaugeTableError {
+    #[error("{0} gauges, at most {MAX_GAUGES}")]
+    TooMany(usize),
+    #[error("`{0}` is no name of a gauge")]
+    Name(String),
+    #[error("gauge `{0}` is not after the one before it")]
+    Order(String),
+    #[error("gauge `{0}`: its bounds cannot be")]
+    Bounds(String),
+}
+
+impl GaugeTable {
+    /// These gauges if they are sorted, each named once and with bounds that can be.
+    pub fn new(gauges: Vec<(String, GaugeBounds)>) -> Result<Self, GaugeTableError> {
+        if gauges.len() > MAX_GAUGES {
+            return Err(GaugeTableError::TooMany(gauges.len()));
+        }
+        let mut before: Option<&str> = None;
+        for (name, bounds) in &gauges {
+            if !game_voxel::registry::is_valid_name(name) || name.len() > MAX_GAUGE_NAME_BYTES {
+                return Err(GaugeTableError::Name(name.clone()));
+            }
+            if before.is_some_and(|before| before >= name.as_str()) {
+                return Err(GaugeTableError::Order(name.clone()));
+            }
+            if !bounds.valid() {
+                return Err(GaugeTableError::Bounds(name.clone()));
+            }
+            before = Some(name);
+        }
+        Ok(Self(gauges))
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, GaugeBounds)> {
+        self.0.iter().map(|(name, bounds)| (name.as_str(), *bounds))
+    }
+
+    /// The number of the gauge `name`.
+    #[must_use]
+    pub fn number(&self, name: &str) -> Option<usize> {
+        self.0
+            .binary_search_by(|(other, _)| other.as_str().cmp(name))
+            .ok()
+    }
+
+    /// The name and the bounds of the gauge of this number.
+    #[must_use]
+    pub fn get(&self, number: usize) -> Option<(&str, GaugeBounds)> {
+        self.0
+            .get(number)
+            .map(|(name, bounds)| (name.as_str(), *bounds))
+    }
+}
+
+/// `value` in thousandths. A number past what a gauge may hold, an infinity or a NaN is refused
+/// here, before it is made an integer.
+fn in_thousandths<E: serde::de::Error>(value: f64) -> Result<i32, E> {
+    let scaled = (value * 1000.0).round();
+    if scaled.abs() <= f64::from(MAX_GAUGE_VALUE) {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number of at most `MAX_GAUGE_VALUE`, which a NaN is not"
+        )]
+        Ok(scaled as i32)
+    } else {
+        Err(E::custom(format!(
+            "{value} is far out of what a gauge may hold"
+        )))
+    }
+}
+
+fn thousandths<'de, D: Deserializer<'de>>(from: D) -> Result<i32, D::Error> {
+    in_thousandths(f64::deserialize(from)?)
+}
+
+fn thousandths_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i32>, D::Error> {
+    Option::<f64>::deserialize(from)?
+        .map(in_thousandths)
+        .transpose()
+}

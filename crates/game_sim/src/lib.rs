@@ -8,6 +8,7 @@ mod ambiguity;
 mod appearance;
 mod day;
 mod edit;
+mod gauges;
 mod mining;
 mod physics;
 mod placement;
@@ -31,6 +32,7 @@ pub use edit::{
     writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
+pub use gauges::{Doing, Flow, Gauges, GaugesHeld};
 pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
