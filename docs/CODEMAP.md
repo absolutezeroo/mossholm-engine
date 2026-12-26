@@ -639,7 +639,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `lang`, `pack`, `screens`, `screens::definition`, `screens::look`
   - used by: `blocks::packs`, `snapshot::decode`, `game_client::content`
 - **`screens::look`** `crates/game_content/src/screens/look.rs`: `assets/screens/<name>.ron`: how a screen looks: `Element`s nested in one another.
-  - used by: `screens::load`, `game_client::screens::state`, `game_client::screens::view`
+  - used by: `screens::load`, `game_client::screens::slots`, `game_client::screens::state`, `game_client::screens::view`
 - **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts on bones, and the default look.
   - uses: `(crate root)`
   - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `game_sim::appearance`, `game_bots::session`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`, `game_server::appearance`, `game_server::startup`
@@ -1477,7 +1477,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::screens`, `game_content::screens::definition`, `game_protocol::ui`, `content`, `input`, `input::action`, `net::inventory`, `screens`, `screens::state`, `screens::view`
   - used by: `screens`
 - **`screens::slots`** `crates/game_client/src/screens/slots.rs`: What the slots of the open screen hold: the player's inventory as the server told it (`net::inventory`).
-  - uses: `game_voxel::item`, `game_sim::world`, `net::inventory`, `screens`, `screens::view`, `ui::theme`
+  - uses: `game_voxel::item`, `game_content::screens::look`, `game_sim::world`, `net::inventory`, `screens`, `screens::view`, `ui::theme`
   - used by: `character::held::icons`, `screens`, `screens::pick`
 - **`screens::state`** `crates/game_client/src/screens/state.rs`: What an open screen shows: `ScreenState`, which only `ScreenOp`s change.
   - uses: `game_content::screens`, `game_content::screens::definition`, `game_content::screens::look`

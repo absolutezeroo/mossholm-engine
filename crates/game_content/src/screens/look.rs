@@ -6,6 +6,7 @@ use serde::Deserialize;
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScreenLook {
+    /// The outermost element of the screen, which holds all the others.
     pub root: Element,
     /// The colour over the world behind the screen, `RRGGBB` or `RRGGBBAA`.
     #[serde(default)]
@@ -116,8 +117,11 @@ pub struct SlotLook {
     pub side: Option<u16>,
     /// A texture behind the slot: `stem` of this pack, or `pack:stem`.
     pub image: Option<String>,
+    /// The colour that fills the slot.
     pub background: Option<String>,
+    /// The colour of the slot's border.
     pub border: Option<String>,
+    /// How wide the border is.
     pub border_width: Option<u16>,
     /// The border of the slot whose stack is picked up.
     pub picked: Option<String>,
@@ -125,6 +129,7 @@ pub struct SlotLook {
     pub item_inset: Option<u16>,
     /// The height of the count (and of the name of an item without a picture).
     pub count_size: Option<u16>,
+    /// The colour of the count.
     pub count_color: Option<String>,
     /// Where the count is, from the slot's top left corner.
     pub count_at: Option<Offset>,
@@ -132,6 +137,7 @@ pub struct SlotLook {
     pub name_chars: Option<u16>,
     /// The bar of what is left of a worn tool.
     pub wear_color: Option<String>,
+    /// How thick the bar is.
     pub wear_height: Option<u16>,
     /// The side of the slot the bar runs along.
     pub wear_edge: Option<Direction>,
