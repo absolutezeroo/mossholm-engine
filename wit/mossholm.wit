@@ -103,6 +103,15 @@ interface types {
         emotes-play(emotes-play-command),
         emotes-offer(emotes-offer-command),
     }
+    /// What a script can hear.
+    enum hook {
+        blocks-broken,
+        blocks-placed,
+        blocks-used,
+        players-joined,
+        players-left,
+        emotes-asked,
+    }
 }
 
 /// The blocks of the world.
@@ -122,12 +131,16 @@ interface players {
 }
 
 world mod {
-    use types.{command, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, emotes-asked-event};
+    use types.{command, hook, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, emotes-asked-event};
     import blocks;
     import players;
 
-    /// Loads one script, which registers its handlers.
-    export load: func(source: string) -> result<_, string>;
+    /// A line of the server's log: what `print` writes.
+    import log: func(message: string);
+
+    /// Runs one script, which registers its handlers: what it hears. `name` is its own
+    /// name in messages, `allowed` the modules it may use.
+    export load: func(name: string, source: string, allowed: list<string>) -> result<list<hook>, string>;
     export blocks-broken: func(event: blocks-broken-event) -> result<list<command>, string>;
     export blocks-placed: func(event: blocks-placed-event) -> result<list<command>, string>;
     export blocks-used: func(event: blocks-used-event) -> result<list<command>, string>;

@@ -85,7 +85,18 @@ pub(super) fn write() -> String {
             let _ = writeln!(variant, "        {case}({case}-command),");
         }
     }
-    let _ = write!(out, "    variant command {{\n{variant}    }}\n}}\n");
+    let _ = write!(out, "    variant command {{\n{variant}    }}\n");
+    let hooks: Vec<String> = (API.iter())
+        .flat_map(|module| {
+            let name = |event: &super::Event| format!("{}-{}", module.name, kebab(event.name));
+            module.events.iter().map(name)
+        })
+        .collect();
+    let _ = write!(
+        out,
+        "    /// What a script can hear.\n    enum hook {{\n        {},\n    }}\n}}\n",
+        hooks.join(",\n        ")
+    );
 
     for module in API.iter().filter(|module| !module.reads.is_empty()) {
         let types: Vec<Type> = (module.reads.iter())
@@ -116,14 +127,24 @@ pub(super) fn write() -> String {
 
     let _ = write!(
         out,
-        "\nworld mod {{\n    use types.{{command, {}}};\n",
+        "\nworld mod {{\n    use types.{{command, hook, {}}};\n",
         taken.join(", ")
     );
     for module in API.iter().filter(|module| !module.reads.is_empty()) {
         let _ = writeln!(out, "    import {};", module.name);
     }
-    out.push_str("\n    /// Loads one script, which registers its handlers.\n");
-    out.push_str("    export load: func(source: string) -> result<_, string>;\n");
+    out.push_str(
+        "\n    /// A line of the server's log: what `print` writes.\n    \
+         import log: func(message: string);\n",
+    );
+    out.push_str(
+        "\n    /// Runs one script, which registers its handlers: what it hears. `name` is its own\n    \
+         /// name in messages, `allowed` the modules it may use.\n",
+    );
+    out.push_str(
+        "    export load: func(name: string, source: string, allowed: list<string>) \
+         -> result<list<hook>, string>;\n",
+    );
     for module in API {
         for event in module.events {
             let name = format!("{}-{}", module.name, kebab(event.name));

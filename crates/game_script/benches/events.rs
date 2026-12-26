@@ -1,0 +1,69 @@
+//! What running scripts costs a server.
+
+#![expect(clippy::expect_used, reason = "a benchmark stops on a broken setup")]
+
+use game_script::{BlocksBrokenEvent, Event, Guest, Limits, Pos, ScriptHost, ScriptWorld};
+
+struct Nowhere;
+
+impl ScriptWorld for Nowhere {
+    fn block(&self, _: (i32, i32, i32)) -> Option<String> {
+        None
+    }
+
+    fn position(&self, _: u32) -> Option<(i32, i32, i32)> {
+        None
+    }
+
+    fn held(&self, _: u32) -> Option<String> {
+        None
+    }
+}
+
+fn main() {
+    divan::main();
+}
+
+/// One hundred players break a block in the same tick, one script hearing each.
+#[divan::bench]
+fn a_hundred_events(bencher: divan::Bencher<'_, '_>) {
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host: ScriptHost<Nowhere> =
+        ScriptHost::new(&guest, Limits::default(), &[]).expect("the guest loads");
+    let source = "blocks.on_broken(function(event) items.give(event.player, 'ns:item', 1) end)";
+    host.load("ns:bench", source).expect("loads");
+    bencher.bench_local(|| {
+        for player in 1..=100 {
+            host.push(Event::BlocksBroken(BlocksBrokenEvent {
+                player,
+                at: Pos { x: 0, y: 0, z: 0 },
+                block: "ns:block".to_owned(),
+            }));
+        }
+        let (_, tick) = host.run(Nowhere);
+        assert!(
+            tick.failures.is_empty() && tick.waiting == 0,
+            "{:?}",
+            tick.failures
+        );
+    });
+}
+
+/// Compiling the guest, once a server's run.
+#[divan::bench(sample_count = 3, sample_size = 1)]
+fn the_guest_compiled() -> Guest {
+    Guest::compile().expect("the guest compiles")
+}
+
+/// Loading one script, with the VM it runs in.
+#[divan::bench]
+fn a_script_loaded(bencher: divan::Bencher<'_, '_>) {
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host: ScriptHost<Nowhere> =
+        ScriptHost::new(&guest, Limits::default(), &[]).expect("the guest loads");
+    bencher.bench_local(|| {
+        host.clear();
+        host.load("ns:bench", "blocks.on_broken(function() end)")
+            .expect("loads");
+    });
+}

@@ -1,0 +1,12 @@
+//! The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which
+//! `cargo xtask script-api` writes from the API's one description.
+
+wasmtime::component::bindgen!({
+    path: "../../wit",
+    world: "mod",
+    // A read past its cap stops the script.
+    imports: { default: trappable },
+});
+
+// The world names the events, the commands and the hooks itself: a position is only a field.
+pub use mossholm_script::api::types::Pos;

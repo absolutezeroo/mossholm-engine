@@ -10,6 +10,7 @@
 -- When the server is busy, a handler runs on a later tick. Events keep their order.
 -- Every script hearing an event gets it, in the order the packs are loaded.
 -- A script that fails, or takes too long, is stopped until the next reload. The server goes on.
+-- `print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.
 
 --- A block's cell.
 export type Pos = { x: number, y: number, z: number }

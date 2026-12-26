@@ -230,6 +230,24 @@
       "owner": "game_sim::physics::swim",
       "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Fluid"}},
       "why": "The same swimming: the fluid of every cell of the body, the one above it and the current are read too. 2.09 to 2.16 ms median on 2026-12-23 (i7-10700, Linux)."
+    },
+    {
+      "id": "script-hundred-hooks",
+      "unit": "us",
+      "budget": 300,
+      "suite": "gate",
+      "owner": "game_script::host",
+      "source": {"divan": {"package": "game_script", "bench": "events", "function": "a_hundred_events"}},
+      "why": "All the hooks of a tick at 20,000 calls a second (667 a tick) cost at most 2 ms (docs/specs/scripting.md): 300 us for a hundred. Block hooks that give one item. 228 us median on 2026-12-26 (i7-10700, Linux)."
+    },
+    {
+      "id": "script-load",
+      "unit": "us",
+      "budget": 1000,
+      "suite": "gate",
+      "owner": "game_script::script",
+      "source": {"divan": {"package": "game_script", "bench": "events", "function": "a_script_loaded"}},
+      "why": "One small script loaded with its VM: what a reload costs per mod, off the tick. 219 us median on 2026-12-26 (i7-10700, Linux)."
     }
   ]
 }

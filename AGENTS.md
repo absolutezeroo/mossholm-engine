@@ -35,6 +35,7 @@ Show the command you ran and its output before saying "it passes".
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | What each file of a pack may hold (`docs/pack-reference/`, generated from the types `game_content` reads; a new kind of file, or a function that reads a field, is listed in `crates/xtask/src/pack_reference.rs`) | `cargo xtask pack-reference` (check: `--check`, in `cargo xtask ci`) |
 | What a mod's script sees and may ask (`wit/`, `docs/script-api/`, written from `game_content::script_api`) | `cargo xtask script-api` (check: `--check`, in `cargo xtask ci`) |
+| The script runtime's guest (`crates/game_script/guest/mossholm.wasm`, committed; after a change of its sources, of `wit/` or of the Luau release; needs wasi-sdk in `target/tools/` or `WASI_SDK_PATH`) | `cargo xtask script-guest` |
 | Licenses / CVEs | `cargo deny check` |
 | The game as an archive for this system (executables of the `dist` profile, packs, every licence; published nowhere) | `cargo xtask dist` (`--check`, in `cargo xtask ci`: only judges what would go in; `--private`: licences not settled or changes not committed, never to share) |
 | Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, pack-reference, perf budgets, families --check, grow --check, protocol-check, dist --check), then a reminder of the long tests |
@@ -66,6 +67,7 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game_protocol` | messages, `PROTOCOL_VERSION`, codec | `game_voxel` | Bevy, I/O |
 | `game_content` | packs, manifests, validation, id assignment, content hash | `game_voxel` | Bevy, I/O |
 | `game_worldgen` | world generation, pure and seeded (ADR 0015) | `game_voxel`, `game_content` | Bevy, I/O; only `game_server` uses it |
+| `game_script` | runs mods' Luau scripts in a Wasm sandbox with limits (ADR 0050) | `game_content` | Bevy, I/O; never in `game_client` or `game_sim` |
 | `game_sim` | deterministic `FixedUpdate` simulation | `game_voxel`, `game_protocol`, `game_content` | networking, rendering, wall clock |
 | `game_net` | registration of channels/messages/replication | `game_protocol`, `game_sim` | rendering |
 | `game_persistence` | SQL, migrations, the world's journal, players (items later) | `game_protocol`, `game_voxel` | Bevy |

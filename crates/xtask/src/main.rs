@@ -34,6 +34,8 @@
 //! - `cargo xtask script-api [--check]`: writes `wit/mossholm.wit` and `docs/script-api/`, what
 //!   a mod's script sees and may ask, from `game_content::script_api` (or checks them)
 //!   ([`script_api`]).
+//! - `cargo xtask script-guest`: builds `crates/game_script/guest/mossholm.wasm`, the script
+//!   runtime's guest, with wasi-sdk ([`script_guest`]).
 //! - `cargo xtask fly-bench <game executable> [options]`: a fixed flight through streamed
 //!   terrain over the game's debug channel, then frame time percentiles, distance, chunks and
 //!   rendering diagnostics; `--compare a.jsonl b.jsonl` puts runs side by side
@@ -93,6 +95,7 @@ mod perf;
 mod profile;
 mod protocol_check;
 mod script_api;
+mod script_guest;
 mod sync_skills;
 mod target_gc;
 mod world_check;
@@ -219,6 +222,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
     ("game_voxel", &[]),
     ("game_protocol", &["game_voxel"]),
     ("game_content", &["game_voxel"]),
+    ("game_script", &["game_content"]),
     ("game_worldgen", &["game_voxel", "game_content"]),
     ("game_sim", &["game_voxel", "game_protocol", "game_content"]),
     ("game_net", &["game_protocol", "game_sim"]),
@@ -319,6 +323,7 @@ fn main() -> ExitCode {
         Some("pack-reference") => pack_reference::run(args.iter().any(|a| a == "--check")),
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("script-api") => script_api::run(args.iter().any(|a| a == "--check")),
+        Some("script-guest") => script_guest::script_guest(),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
         Some("bench-world") => bench_world::run(args.get(1..).unwrap_or_default()),
         Some("load-test") => load_test::run(args.get(1..).unwrap_or_default()),
@@ -352,7 +357,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  dist [options]         the game as an archive for this system, or what it would hold (see below)\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n                 [--pins | --pin]  each format's golden bytes against its version, without a base (or pin them)\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  pack-reference [--check]  write (or check) docs/pack-reference/: what each file of a pack may hold\n  script-api [--check]   write (or check) wit/ and docs/script-api/ from the script API's description\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  bench-world [scene]    the world fly-bench --world flies over (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n  profile [capture] [options]  a capture of the profiler: its summary, or questions (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  dist [options]         the game as an archive for this system, or what it would hold (see below)\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n                 [--pins | --pin]  each format's golden bytes against its version, without a base (or pin them)\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  pack-reference [--check]  write (or check) docs/pack-reference/: what each file of a pack may hold\n  script-api [--check]   write (or check) wit/ and docs/script-api/ from the script API's description\n  script-guest           build the script runtime's guest again (needs wasi-sdk)\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  bench-world [scene]    the world fly-bench --world flies over (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n  profile [capture] [options]  a capture of the profiler: its summary, or questions (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         bench_world::USAGE,
         menu_check::USAGE,

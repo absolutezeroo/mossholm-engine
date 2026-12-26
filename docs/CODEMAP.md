@@ -19,6 +19,7 @@ In dependency order: each crate depends only on crates above it.
 | [`game_profiler_bevy`](#game_profiler_bevy) | `game_profiler` | Every system of a Bevy app timed by `game_profiler`, in the ordinary build (ADR 0077). |
 | [`game_protocol`](#game_protocol) | `game_voxel` | Client <-> server network protocol: message types and versioning. |
 | [`game_persistence`](#game_persistence) | `game_protocol`, `game_voxel` | Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09). |
+| [`game_script`](#game_script) | `game_content` | Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`guest/mossholm.wasm`), run by wasmtime behind the contract of `wit/mossholm.wit`, one instance a script, within `Limits`. |
 | [`game_sim`](#game_sim) | `game_content`, `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
 | [`game_worldgen`](#game_worldgen) | `game_content`, `game_voxel` | Procedural world generation: a pure function of (seed, settings, block registry, chunk position). |
 | [`game_net`](#game_net) | `game_protocol`, `game_sim` | Networking glue shared by client and server: channels, messages, replicated components, inputs. |
@@ -234,8 +235,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `script_api`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 29 more
+  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
+  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 30 more
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps), that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `fly_bench`, `fly_bench::options`, `fly_bench::ready`
@@ -377,6 +378,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
+- **`script_guest`** `crates/xtask/src/script_guest.rs`: `cargo xtask script-guest`: builds the script runtime's guest again, after a change of its C++ sources, of `wit/mossholm.wit` or of the Luau release (`tools/script_guest`).
+  - uses: `(crate root)`
+  - used by: `(crate root)`
 - **`sync_skills`** `crates/xtask/src/sync_skills.rs`: `cargo xtask sync-skills`: `.claude/skills` made, or checked to be, the copy of `.agents/skills`.
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
@@ -682,10 +686,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `screens::load`, `game_client::looks`, `game_client::menu::block_bar`
 - **`script_api`** `crates/game_content/src/script_api.rs`: What a mod's script sees and may ask (ADR 0050, "one source for the API"): the description of the script API, from which `files` writes the WIT package the runtime is built on, the definition file a modder's editor reads, and the reference.
   - uses: `script_api::luau`, `script_api::reference`, `script_api::wit`
-  - used by: `script_api::description`, `script_api::luau`, `script_api::reference`, `script_api::wit`
+  - used by: `script_api::description`, `script_api::luau`, `script_api::reference`, `script_api::wit`, `game_script::host`
 - **`script_api::description`** `crates/game_content/src/script_api/description.rs`: The modules of the script API: the one place that says what a script sees and may ask.
   - uses: `script_api`
-  - used by: `script_api::luau`, `script_api::reference`, `script_api::wit`
+  - used by: `script_api::luau`, `script_api::reference`, `script_api::wit`, `game_script::host`
 - **`script_api::luau`** `crates/game_content/src/script_api/luau.rs`: The definition file luau-lsp reads, for completion and type errors in a modder's editor.
   - uses: `script_api`, `script_api::description`
   - used by: `script_api`, `script_api::reference`
@@ -964,6 +968,24 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`writer::load::player`** `crates/game_persistence/src/writer/load/player.rs`: Player loads (step S4c-3 of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design"): an identity's player, session and saved state, read on the chunk readers' queue (the reader lane), never on the writer, so a join never waits behind queued writes.
   - uses: `game_protocol::player`, `error`, `item`, `permission`, `player`, `writer::load`
   - used by: `writer::load`, `writer::load::manual`, `game_server::session::join`, `game_server::session::join::steps`, `game_server::world::database`
+
+## game_script
+
+Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`guest/mossholm.wasm`), run by wasmtime behind the contract of `wit/mossholm.wit`, one instance a script, within `Limits`.
+
+- **`(crate root)`** `crates/game_script/src/lib.rs`
+- **`bindings`** `crates/game_script/src/bindings.rs`: The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which `cargo xtask script-api` writes from the API's one description.
+  - used by: `event`, `host`, `script`
+- **`event`** `crates/game_script/src/event.rs`: What happens in a server, as the scripts hear it.
+  - uses: `bindings`
+  - used by: `host`, `script`
+- **`host`** `crates/game_script/src/host.rs`: Every script of a server: loading them, queueing what happens and running, each tick, what the tick's budget of steps holds.
+  - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `limits`, `script`
+- **`limits`** `crates/game_script/src/limits.rs`: What a script may spend.
+  - used by: `host`, `script`
+- **`script`** `crates/game_script/src/script.rs`: One script: its instance, what it holds and what it asked while a call ran.
+  - uses: `bindings`, `event`, `limits`
+  - used by: `host`
 
 ## game_sim
 

@@ -5,8 +5,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# cargo-fuzz targets (nightly toolchain) and throwaway spikes live outside the workspace.
-exclude = ["fuzz", "spikes"]
+# cargo-fuzz targets (nightly toolchain), throwaway spikes and the build of the script runtime's
+# guest (`cargo xtask script-guest`) live outside the workspace.
+exclude = ["fuzz", "spikes", "tools/script_guest"]
 
 [workspace.package]
 version = "0.0.0"
@@ -132,6 +133,9 @@ blake3 = "1.8.9"
 
 # --- Errors / logging ---
 thiserror = "2"                   # VERIFY
+# The mods' runtime (ADR 0050): the long-term line 48, patched within days of an advisory.
+# `gc-drc` frees what Luau throws.
+wasmtime = { version = "~48.0.12", default-features = false, features = ["component-model", "cranelift", "gc", "gc-drc", "runtime", "std"] }
 anyhow = "1"                      # VERIFY
 # Logging: `bevy::log` re-exports `tracing` and its subscriber (LogPlugin); a Bevy-free crate
 # that logs (game_persistence) uses `tracing` itself. 0.1.44, already in Cargo.lock.

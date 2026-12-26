@@ -17,7 +17,7 @@ pub use description::API;
 pub const VERSION: &str = "0.1.0";
 
 /// What holds for every script, as the reference and the definition file say it.
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 9] = [
     "Scripts run on the server only: a player's computer never receives them.",
     "An event says what has happened. No handler can cancel it.",
     "A command is asked, not done: the server runs a handler's commands after it returns, in \
@@ -27,6 +27,7 @@ pub const RULES: [&str; 8] = [
     "When the server is busy, a handler runs on a later tick. Events keep their order.",
     "Every script hearing an event gets it, in the order the packs are loaded.",
     "A script that fails, or takes too long, is stopped until the next reload. The server goes on.",
+    "`print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.",
 ];
 
 /// The kind of a value a script gets or gives.

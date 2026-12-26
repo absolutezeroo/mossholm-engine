@@ -122,3 +122,23 @@ through its C library). A mod is loaded and reloaded off the tick. S3 repeats th
 
 **Called into question if** the load test shows the block hooks of 1,000 players over their
 budget, or a flaw of the exception proposal cannot be patched within days.
+
+## Amendment (2026-12-26): the runtime's crate and its committed guest (step S2)
+
+Proposed; the owner approved on 2026-12-26 adding wasmtime and committing the built guest.
+
+**Decided.**
+
+- The runtime is its own crate, `game_script`, server side, without Bevy: it loads sources,
+  takes events and gives back commands, so a test or a tool runs scripts without a server.
+- The guest is **committed built** (`crates/game_script/guest/mossholm.wasm`), with the hash of
+  what it was built of: nobody needs a C++ toolchain to build the game. `cargo xtask
+  script-guest` builds it again (`tools/script_guest`, wasi-sdk) and a test fails on a stale one.
+  The alternative, building it in a `build.rs`, would have made every clone and the CI install
+  wasi-sdk.
+- The contract gains `load`'s answer (what the script hears, so that a mod that listens to
+  nothing is never called), the modules it may use, and `log`, which `print` writes to.
+
+**Consequences.** The repository carries a binary that changes with each Luau release; its
+licences are beside it (`guest/LICENSES`, taken into the game's archive). The guest is trusted
+for nothing: the host holds the limits itself.

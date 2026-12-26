@@ -33,7 +33,8 @@ epoch backstop covers a new accounting bug), or drop (a) and measure (b) alone.
 
 `spikes/scripting/`, a Cargo workspace of its own, listed in the root `exclude` as `fuzz` is:
 no ordinary build, test or CI run compiles wasmtime. Its dependencies are pinned to exact
-versions and checked with `cargo deny --manifest-path`. It is deleted once S2 has the runtime.
+versions and checked with `cargo deny --manifest-path`. It was deleted with S2 (2026-12-26):
+its sources are in git, at commit `1bc631d8`.
 
 ## The hooks measured
 
@@ -184,15 +185,6 @@ the exception proposal.
 To settle at S2 whichever is chosen: the guest of (a) asks for 16 WASI interfaces through its C
 library, which the harness stubs or traps; the server's guest should not need them.
 
-To run it again, from `spikes/scripting/`:
-
-```sh
-cargo run --release --no-default-features --features bindgen --bin bindgen -- wit/hooks.wit <out>
-sh guest/build.sh <wasi-sdk> <luau0-src>/luau <out>
-cargo run --release --bin spike_scripting -- m1 <out>/core.wasm
-cargo run --release --bin spike_scripting -- measure <out>/component.wasm
-```
-
 ## S1: the description of the API
 
 Written 2026-12-26 in `game_content::script_api` (`src/script_api/description.rs` says what a
@@ -216,7 +208,7 @@ order; several scripts each hear an event, in pack order; a player who left can 
 a late event, and a command naming them is refused; giving more than fits gives what fits.
 
 The opt-in of experimental modules is `script_api::refusals`; the `server.ron` setting comes
-with S2, when a pack can declare a script.
+with S3, when a pack can declare a script.
 
 Not in 0.1, each to decide before it is added:
 
@@ -228,3 +220,56 @@ Not in 0.1, each to decide before it is added:
 - **The mod's saved state** (S3) and **screens** (S6).
 - Who is online, a player's name, what an inventory or a container holds, moving a player, the
   hour and the weather, sounds.
+
+## S2: the runtime and its limits
+
+Built in `crates/game_script` (ADR 0050, amendment "step S2"). The server does not load scripts
+yet: S3 wires it, with the packs' declaration of a script and the `server.ron` settings (the
+limits below, the experimental modules allowed).
+
+What a script may spend (`game_script::Limits`):
+
+| Limit | Default | Past it |
+|---|---|---|
+| Memory of a script | 16 MiB | the script is stopped |
+| Steps to load | 200 million | it does not load |
+| Steps for one event | 2 million | the script is stopped |
+| Steps a tick starts events in | 10 million | the rest waits, in order |
+| Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the script is stopped |
+| Questions about the world, per event | 256 | the script is stopped |
+| Commands per event | 64 | the script is stopped |
+| Bytes of one answer | 64 KiB | the script is stopped |
+| Events waiting | 4096 | the newest are dropped and counted |
+| `print` | 16 lines an event, 1024 bytes each | ignored |
+
+The event's own limit does not shrink when the tick is busy: a script never fails because of
+another. A stopped script stays stopped until a reload; the others go on.
+
+The cases, each a test of `src/tests.rs`: endless loop, loop catching its errors, one very long
+library call, memory bomb, deep recursion (Lua's and the C side's), endless questions, huge
+answer, flood of `print`, values out of bounds (positions, names, counts, lists), `error` of
+something that is not a message, the sandbox (no `io`, `os`, `require`, `load`; libraries and
+modules read-only), the world touched while loading, an experimental module not allowed, a busy
+tick, a full queue, one script failing beside another.
+
+**Measured** (2026-12-26, i7-10700, Linux): an event whose handler gives an item costs 2.3 us,
+so the 667 calls of a tick at 20,000 a second cost about 1.5 ms, under the 2 ms; a small script
+loads in 0.2 ms; the guest compiles once in 1.9 s. Watched in `perf/budgets.json`
+(`script-hundred-hooks`, `script-load`). Screen hooks have no budget before S6, which makes
+them.
+
+What reaches the log is text on one line: a byte that is not becomes `?`, a control character a
+space. The host checks the bounds itself (names, commands, lines), whatever the guest does. The
+guest has 1 MiB of stack.
+
+Not covered yet:
+
+- **A share per mod.** The queue and the tick's steps are one for all, first come first served:
+  a costly script delays the others' events, and can fill the queue so that theirs are dropped.
+  S3 gives each mod its share, **before the server loads any**.
+- A limit on the log across events (S3).
+- The same stopping point on Windows, screen hooks (S6).
+
+The guest is built by `cargo xtask script-guest` (`tools/script_guest`): wasi-sdk 35 compiles
+Luau and `guest/`, and the component asks its host for no WASI interface (the C library's system
+calls are answered inside it, `guest/no_wasi.c`).
