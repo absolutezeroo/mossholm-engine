@@ -21,6 +21,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    the colour stays the same where their holes close, nothing jumps. Compare with `fill_holes_from: 0`
    in the options (Meshing). Beyond the full chunks too: the far leaves are a little darker than before.
 
+6c. **Hidden land skipped.** At view distance 32, walk between hills and turn fast, dig out of a cave, fly low
+   over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still
+   there. Compare with "Skip what is hidden" off in the options (Video).
+
 ## Blocks (15 minutes)
 
 7. **Mining.** Hold the button and go from block to block; with and without the right tool; the

@@ -96,6 +96,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - The card's memory is taken in blocks the size of the largest mesh slab, and slabs are trimmed
   to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
   is used and by what.
+- A mesh its shader draws outside its `Aabb` goes missing behind a hill (`terrain::covered`): give it
+  bounds that hold all it may reach, or `NoFrustumCulling`.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
   `FrameLightBuffer`, `MovingTables` and `ModelCorners` are written in place, never through a material, never
   resized.

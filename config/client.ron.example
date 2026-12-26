@@ -292,6 +292,9 @@
         // Blocks with parts that turn, swing or slide. Off, each part is still, and where its
         // block's state puts it at once.
         // animated_blocks: true,
+        // Leaves out what hides behind hills and walls: the same picture for less work of the
+        // graphics card. Off only to look for a fault.
+        // skip_covered: true,
         // What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         // use gives way to "auto"; F3 shows the one in use.
         // renderer: "auto",

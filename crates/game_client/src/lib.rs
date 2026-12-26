@@ -294,6 +294,7 @@ fn assemble(
     .add_plugins((
         terrain::material::plugin,
         terrain::culling::plugin,
+        terrain::covered::plugin,
         terrain::sight::plugin,
         terrain::slabs::plugin,
         terrain::fall::view_plugin,

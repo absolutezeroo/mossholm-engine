@@ -404,6 +404,12 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// Leaves out what hides behind hills and walls: the same picture for less work of the
+        /// graphics card. Off only to look for a fault.
+        skip_covered: bool = Any => {
+            page: Page::Video,
+            level: Level::Advanced,
+        },
         /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         /// use gives way to "auto"; F3 shows the one in use.
         renderer: Renderer = Any => {

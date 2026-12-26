@@ -90,6 +90,8 @@ pub struct VideoSettings {
     pub animated_textures: bool,
     /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
     pub animated_blocks: bool,
+    /// What hides behind the land is not drawn (`terrain::covered`).
+    pub skip_covered: bool,
     pub renderer: Renderer,
     /// Memory, in MiB, the game may take from the graphics card before the view distance is
     /// lowered (`video::memory`).
@@ -113,6 +115,7 @@ impl Default for VideoSettings {
             anti_aliasing: AntiAliasing::default(),
             animated_textures: true,
             animated_blocks: true,
+            skip_covered: true,
             renderer: Renderer::default(),
             memory_limit_mib: 3_072,
             memory_notice_s: 20,

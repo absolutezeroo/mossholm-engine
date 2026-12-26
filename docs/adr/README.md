@@ -91,3 +91,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0082 | [A character is assembled from what the world's packs bring, and stays a look](0082-a-character-is-assembled-from-what-the-world-s-packs-bring.md) | Proposed (2026-12-26) |
 | 0083 | [Particles are effects described by packs, and simulated on the client's processor](0083-particles-are-effects-of-packs-the-client-simulates.md) | Proposed (2026-12-26) |
 | 0084 | [Sounds are described by packs, started by what the client sees, and heard through the world's own blocks](0084-sounds-are-described-by-packs-and-the-client-works-out-how-t.md) | Proposed (2026-12-26) |
+| 0085 | [The card skips what the land hides, by cutting the opaque pass in two](0085-the-card-skips-what-the-land-hides-by-cutting-the-opaque-pas.md) | Proposed (2026-12-26) |
