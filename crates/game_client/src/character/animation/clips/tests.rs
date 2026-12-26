@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use bevy::gltf::{GltfPlugin, GltfSkin};
-use bevy::image::ImagePlugin;
+use bevy::image::{CompressedImageFormats, ImageLoader, ImagePlugin};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
@@ -57,7 +57,9 @@ fn loading(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     .init_asset::<SkinnedMeshInverseBindposes>()
     .init_asset::<AnimationClip>()
     .init_asset::<AnimationGraph>()
-    .init_asset::<StandardMaterial>();
+    .init_asset::<StandardMaterial>()
+    // The renderer's to register: until then, an image is waited for, even one that is not there.
+    .register_asset_loader(ImageLoader::new(CompressedImageFormats::NONE));
     app.finish();
     app.cleanup();
     let model = app.world().resource::<AssetServer>().load(model);

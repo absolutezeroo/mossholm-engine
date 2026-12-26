@@ -118,10 +118,16 @@ fn channels_are_bounded_unique_and_distinct_from_fixed_ramps() {
     });
     assert_eq!(
         errors,
-        [ContentError::OutOfRange {
-            at: "channels".into(),
-            expected: "at most 16 channels"
-        }]
+        [
+            ContentError::OutOfRange {
+                at: "channels".into(),
+                expected: "at most 16 channels"
+            },
+            ContentError::InvalidLook {
+                at: "defaults".into(),
+                error: LookError::TooManyColors(17)
+            }
+        ]
     );
     let at_cap = errors_after(|d| {
         for i in 0..14 {

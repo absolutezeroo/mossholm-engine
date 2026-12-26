@@ -35,7 +35,8 @@ pub struct LookParams {
     pub layers: BTreeMap<String, String>,
     #[serde(default)]
     pub colors: BTreeMap<String, u8>,
-    #[serde(default)]
+    /// Not written when there are none: a scenario without any keeps its key.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub parts: BTreeSet<String>,
 }
 
