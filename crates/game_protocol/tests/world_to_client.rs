@@ -5,7 +5,7 @@ mod wire;
 
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
-    ChunkPayload, DayTime, EffectName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
+    ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
     MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
     MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt,
     WeatherNow, WeatherSpell, WorldToClient,
