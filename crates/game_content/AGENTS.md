@@ -144,4 +144,5 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Particles: effects, what blocks give (ADR 0083) | `src/particles.rs`, `src/particles/` | Particles |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
+| The script API: what a mod sees and may ask (ADR 0050) | `src/script_api.rs`, `src/script_api/` | Script API |
 | Layered configuration | `src/config.rs`, `src/config/` | Configuration helpers |

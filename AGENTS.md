@@ -34,6 +34,7 @@ Show the command you ran and its output before saying "it passes".
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | What each file of a pack may hold (`docs/pack-reference/`, generated from the types `game_content` reads; a new kind of file, or a function that reads a field, is listed in `crates/xtask/src/pack_reference.rs`) | `cargo xtask pack-reference` (check: `--check`, in `cargo xtask ci`) |
+| What a mod's script sees and may ask (`wit/`, `docs/script-api/`, written from `game_content::script_api`) | `cargo xtask script-api` (check: `--check`, in `cargo xtask ci`) |
 | Licenses / CVEs | `cargo deny check` |
 | The game as an archive for this system (executables of the `dist` profile, packs, every licence; published nowhere) | `cargo xtask dist` (`--check`, in `cargo xtask ci`: only judges what would go in; `--private`: licences not settled or changes not committed, never to share) |
 | Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, pack-reference, perf budgets, families --check, grow --check, protocol-check, dist --check), then a reminder of the long tests |

@@ -371,3 +371,7 @@ the registry snapshot, and a screen's number is its place among them. A pack may
 `inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
 own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
 at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.
+
+## Script API
+
+`script_api/description.rs` is the only place that says what a script sees and may ask. `script_api::files` writes `wit/mossholm.wit`, `docs/script-api/mossholm.d.luau` and `docs/script-api/README.md` from it; `cargo xtask script-api --check` (in `cargo xtask ci`) fails on a stale one. A new event, read or command is one entry there, then the command, and `VERSION`'s minor number. `refusals` says why a script may not have a module it asks for. The WIT was last read by `wit-parser` 0.264 through the spike's `bindgen` on 2026-12-26; nothing in the workspace reads it until the runtime does.

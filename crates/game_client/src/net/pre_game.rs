@@ -26,7 +26,6 @@
 //! why: lightyear 0.31.0 cannot disconnect a single client from the server side (#1812).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use bevy::prelude::*;
@@ -41,7 +40,7 @@ use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 use super::connection::ConnectionSettings;
 use super::inventory::ServerScreens;
 use super::server_files::apply::{self, ServerFiles};
-use super::server_files::{Fetch, FetchError, Store};
+use super::server_files::{Fetch, FetchError, SessionFolder, Store};
 use crate::app_state::AppState;
 use crate::player::control::LocalPlayer;
 use crate::skies::looks::WorldPacks;
@@ -93,7 +92,7 @@ enum Files {
     Planning(Task<Box<Fetch>>, Option<Store>),
     Parts(Box<Fetch>, Store),
     /// The session folder is being written, on the I/O pool.
-    Building(Task<Result<Option<PathBuf>, FetchError>>),
+    Building(Task<Result<Option<SessionFolder>, FetchError>>),
 }
 
 /// The bytes of the server's files received, of those asked, while they come.
@@ -246,7 +245,7 @@ fn answer_pre_game(
                     if let Some(folder) = folder {
                         // Applied before the next frame: the snapshot, whose looks these
                         // files are, cannot come sooner.
-                        commands.queue(move |world: &mut World| draw_from(world, &folder));
+                        commands.queue(move |world: &mut World| draw_from(world, folder));
                     }
                     requested.asked = true;
                     sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
@@ -426,7 +425,7 @@ fn cache_budget(settings: &ConnectionSettings) -> u64 {
 enum Step {
     Ask(PreGameToServer),
     /// Every file is here: the folder to draw from, when it is not the program's.
-    Ready(Option<PathBuf>),
+    Ready(Option<SessionFolder>),
 }
 
 /// Takes a `Manifest` or an `AssetPart`: `false` for one `files` does not expect.
@@ -463,7 +462,12 @@ fn take_files(
                 bytes,
             },
         ) => {
-            fetch.part(&store, file, offset, bytes.as_bytes())?;
+            if let Some((entry, contents)) = fetch.part(file, offset, bytes.as_bytes())? {
+                let store = store.clone();
+                IoTaskPool::get()
+                    .spawn(async move { store.keep(entry, &contents) })
+                    .detach();
+            }
             *files = Files::Parts(fetch, store);
             Ok(true)
         }
@@ -554,7 +558,7 @@ fn fail_files(
 }
 
 /// [`apply::apply`], a failure ending the connection.
-fn draw_from(world: &mut World, folder: &std::path::Path) {
+fn draw_from(world: &mut World, folder: SessionFolder) {
     let Err(error) = apply::apply(world, folder) else {
         return;
     };

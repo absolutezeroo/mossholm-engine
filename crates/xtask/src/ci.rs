@@ -8,7 +8,7 @@ use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
     Result, cargo, cargo_in_target, codemap, dist, engine_names, env_check, families, grow,
-    pack_reference, perf, protocol_check,
+    pack_reference, perf, protocol_check, script_api,
 };
 
 pub(super) fn ci() -> Result<()> {
@@ -125,6 +125,8 @@ pub(super) fn ci() -> Result<()> {
     codemap::run(true)?;
     // What a pack may hold is told as the types that read it say.
     pack_reference::run(true)?;
+    // What a script may ask is told as the one description of the script API says.
+    script_api::run(true)?;
     // The performance budgets are valid and name existing benches.
     perf::check_budgets()?;
     // The pack's generated block files are exactly its families' expansion.

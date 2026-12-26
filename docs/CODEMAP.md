@@ -234,13 +234,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 28 more
+  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `script_api`, `sync_skills`, `target_gc`, `world_check`, `world_report`
+  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 29 more
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps), that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `fly_bench`, `fly_bench::options`, `fly_bench::ready`
 - **`ci`** `crates/xtask/src/ci.rs`: `cargo xtask ci`: every check of the CI, run here in its order; a step whose tool is missing is said at the end, and fails.
-  - uses: `(crate root)`, `codemap`, `config_template`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `grow`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `sync_skills`
+  - uses: `(crate root)`, `codemap`, `config_template`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `grow`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `script_api`, `sync_skills`
   - used by: `(crate root)`, `dist`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
@@ -374,6 +374,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`protocol_check::pins`** `crates/xtask/src/protocol_check/pins.rs`: The formats that leave the program, each version of them pinned to its bytes (audit 2, QUALITE-03).
   - uses: `(crate root)`, `env_check`, `perf::machine`, `protocol_check`
   - used by: `ci`, `protocol_check`
+- **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).
+  - uses: `(crate root)`
+  - used by: `(crate root)`, `ci`
 - **`sync_skills`** `crates/xtask/src/sync_skills.rs`: `cargo xtask sync-skills`: `.claude/skills` made, or checked to be, the copy of `.agents/skills`.
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
@@ -677,6 +680,21 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`screens::menu`** `crates/game_content/src/screens/menu.rs`: The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's (`ScreenLook`), filled by what the engine gives that menu (`MenuSpec`): its actions (`Do`), the conditions its elements may be shown on, and the engine's elements.
   - uses: `(crate root)`, `pack`, `screens`, `screens::definition`, `screens::load`, `screens::look`
   - used by: `screens::load`, `game_client::looks`, `game_client::menu::block_bar`
+- **`script_api`** `crates/game_content/src/script_api.rs`: What a mod's script sees and may ask (ADR 0050, "one source for the API"): the description of the script API, from which `files` writes the WIT package the runtime is built on, the definition file a modder's editor reads, and the reference.
+  - uses: `script_api::luau`, `script_api::reference`, `script_api::wit`
+  - used by: `script_api::description`, `script_api::luau`, `script_api::reference`, `script_api::wit`
+- **`script_api::description`** `crates/game_content/src/script_api/description.rs`: The modules of the script API: the one place that says what a script sees and may ask.
+  - uses: `script_api`
+  - used by: `script_api::luau`, `script_api::reference`, `script_api::wit`
+- **`script_api::luau`** `crates/game_content/src/script_api/luau.rs`: The definition file luau-lsp reads, for completion and type errors in a modder's editor.
+  - uses: `script_api`, `script_api::description`
+  - used by: `script_api`, `script_api::reference`
+- **`script_api::reference`** `crates/game_content/src/script_api/reference.rs`: The reference a modder reads.
+  - uses: `script_api`, `script_api::description`, `script_api::luau`
+  - used by: `script_api`
+- **`script_api::wit`** `crates/game_content/src/script_api/wit.rs`: The WIT package: the contract between the server and the guest that runs the scripts.
+  - uses: `script_api`, `script_api::description`
+  - used by: `script_api`
 - **`skies`** `crates/game_content/src/skies.rs`: Skies (ADR 0080, ADR 0081): how long a day is and how its hours pass, which biomes vary, which weather may follow which.
   - used by: `skies::load`, `skies::looks::load`, `skies::rules`, `skies::slots`, `snapshot::decode`
 - **`skies::draw`** `crates/game_content/src/skies/draw.rs`: A draw that tells nothing of the secret it is made with.
@@ -1524,9 +1542,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character`, `character::reload`, `console`, `debug::remote::menu`, `emotes`, `menu::block_bar`, `menu::crosshair`, `menu::loading`, `menu::pause`, `net`, `screens::preview`, `screens::view`
 - **`net::server_files`** `crates/game_client/src/net/server_files.rs`: The files a server sends (ADR 0012, amendment of 2026-12-26): which of them this client lacks, their parts put back together and checked, the cache they are kept in by hash, and the folder a session then reads its packs from (`apply`).
   - uses: `game_content::assets`, `game_protocol::pre_game::assets`
-  - used by: `net::pre_game`
+  - used by: `net::pre_game`, `net::server_files::apply`
 - **`net::server_files::apply`** `crates/game_client/src/net/server_files/apply.rs`: Makes the client draw from another content folder: a server's, for the session (`super::Fetch::session_folder`), then the program's again when the session ends.
-  - uses: `app_state`, `character`, `content`, `player::camera`, `screens`, `session`, `terrain`, `terrain::material`, `texts`
+  - uses: `app_state`, `character`, `content`, `net::server_files`, `player::camera`, `screens`, `session`, `terrain`, `terrain::material`, `texts`
   - used by: `(crate root)`, `net::pre_game`
 - **`net::silence`** `crates/game_client/src/net/silence.rs`: How long the server has not answered.
   - uses: `net::connection`, `schedule`, `session`

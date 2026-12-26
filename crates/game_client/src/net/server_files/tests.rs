@@ -78,9 +78,11 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
     // The language file differs, and `same` is asked once for its two paths.
     assert_eq!(fetch.request(), Some(AssetSet::of([0, 1])));
     assert_eq!(fetch.progress(), (0, 9));
-    fetch.part(&store, 0, 0, b"wor").unwrap();
-    fetch.part(&store, 0, 3, b"ds").unwrap();
-    fetch.part(&store, 1, 0, b"same").unwrap();
+    assert!(fetch.part(0, 0, b"wor").unwrap().is_none());
+    for (file, offset, bytes) in [(0, 3, &b"ds"[..]), (1, 0, b"same")] {
+        let (entry, contents) = fetch.part(file, offset, bytes).unwrap().unwrap();
+        store.keep(entry, &contents);
+    }
     assert!(fetch.is_done());
     assert_eq!(fetch.progress(), (9, 9));
 
@@ -88,14 +90,20 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
         .session_folder(&content.0, Some(&store))
         .unwrap()
         .unwrap();
+    let folder_path = folder.path().to_path_buf();
     for (path, contents) in SERVER {
-        assert_eq!(fs::read_to_string(folder.join(path)).unwrap(), contents);
+        assert_eq!(
+            fs::read_to_string(folder_path.join(path)).unwrap(),
+            contents
+        );
     }
     assert_eq!(
-        fs::read_to_string(folder.join("ns/models/a.glb")).unwrap(),
+        fs::read_to_string(folder_path.join("ns/models/a.glb")).unwrap(),
         "a model"
     );
-    assert!(!folder.join("ns/assets/blocks/mine.ron").exists());
+    assert!(!folder_path.join("ns/assets/blocks/mine.ron").exists());
+    drop(folder);
+    assert!(!folder_path.exists(), "removed once nothing holds it");
 
     // Kept for the next time.
     assert!(
@@ -120,11 +128,32 @@ fn a_part_that_was_not_asked_or_does_not_hold_is_refused_and_nothing_is_kept() {
         (9, 0, b"x"),
     ] {
         assert!(
-            fresh().part(&store, file, offset, bytes).is_err(),
+            fresh().part(file, offset, bytes).is_err(),
             "{file} {offset} {bytes:?}"
         );
     }
     assert!(!cache.0.join("files").exists());
+}
+
+#[test]
+fn the_folder_is_built_of_what_came_even_when_nothing_is_cached() {
+    let content = Folder::new();
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let mut fetch = Fetch::new(manifest(), &content.0, Some(&store));
+    for (file, bytes) in [(0, &b"words"[..]), (1, b"same"), (3, b"pack")] {
+        fetch.part(file, 0, bytes).unwrap().unwrap();
+    }
+    let folder = fetch
+        .session_folder(&content.0, Some(&store))
+        .unwrap()
+        .unwrap();
+    for (path, contents) in SERVER {
+        assert_eq!(
+            fs::read_to_string(folder.path().join(path)).unwrap(),
+            contents
+        );
+    }
 }
 
 #[test]
@@ -151,6 +180,20 @@ fn pruning_keeps_the_files_in_use_and_the_budget() {
     store.prune(0, &manifest());
     assert!(!store.file(old).exists());
     assert!(store.file(used).exists());
+}
+
+#[test]
+fn a_tiny_file_costs_a_block_of_the_budget() {
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let entries = [b"a", b"b", b"c"].map(|contents| {
+        let entry = AssetEntry::of(contents).unwrap();
+        store.put(entry, contents).unwrap();
+        entry
+    });
+    store.prune(2 * LEAST_FILE_COST, &AssetManifest::default());
+    let kept = entries.iter().filter(|entry| store.file(**entry).exists());
+    assert_eq!(kept.count(), 2);
 }
 
 #[test]

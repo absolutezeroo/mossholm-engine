@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::Context as _;
 use bevy::log::warn;
@@ -20,7 +21,7 @@ use game_content::{
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
     skies::{
         SkyPack,
-        looks::{IMAGES, SkyLook, image_problem},
+        looks::{IMAGES, MAX_PICTURE_BYTES, SkyLook, image_problem},
     },
     skins::{
         MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
@@ -95,7 +96,7 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
 #[derive(Default)]
 pub struct DrawnLook {
     pub look: SkyLook,
-    pub images: BTreeMap<String, DecodedTexture>,
+    pub images: BTreeMap<String, Arc<DecodedTexture>>,
 }
 
 /// What the skies of every pack look like (ADR 0080), by `pack:name`. A pack without the folder has
@@ -124,13 +125,17 @@ pub fn load_sky_looks(
             files,
         })
         .collect();
+    let mut pictures = SkyPictures::default();
     game_content::skies::looks::load_sky_looks(&packs)
         .context("loading what the skies look like")?
         .into_iter()
         .map(|(name, look)| {
             let images = (look.images())
                 .map(|(image, squares)| {
-                    Ok((image.to_owned(), sky_image(content_dir, image, squares)?))
+                    Ok((
+                        image.to_owned(),
+                        pictures.read(content_dir, image, squares)?,
+                    ))
                 })
                 .collect::<anyhow::Result<_>>()
                 .with_context(|| format!("the sky `{name}`"))?;
@@ -139,15 +144,46 @@ pub fn load_sky_looks(
         .collect()
 }
 
-/// The image `name` of a sky, `squares` of them side by side: its size is checked before it is decoded.
-fn sky_image(content_dir: &Path, name: &str, squares: u16) -> anyhow::Result<DecodedTexture> {
-    let path = texture_path(content_dir, IMAGES, name)?;
-    let (width, height) =
-        image::image_dimensions(&path).with_context(|| format!("reading {}", path.display()))?;
-    if let Some(problem) = image_problem(width, height, squares) {
-        anyhow::bail!("{}: {problem}", path.display());
+/// The pictures of the skies read so far: many looks may name the same one.
+#[derive(Default)]
+struct SkyPictures {
+    read: BTreeMap<String, Arc<DecodedTexture>>,
+    bytes: u64,
+}
+
+impl SkyPictures {
+    /// The image `name`, `squares` of them side by side: its size, and that of every picture
+    /// together, is checked before it is decoded.
+    fn read(
+        &mut self,
+        content_dir: &Path,
+        name: &str,
+        squares: u16,
+    ) -> anyhow::Result<Arc<DecodedTexture>> {
+        let path = texture_path(content_dir, IMAGES, name)?;
+        let known = self.read.get(name);
+        let (width, height) = match known {
+            Some(picture) => (picture.width, picture.height),
+            None => image::image_dimensions(&path)
+                .with_context(|| format!("reading {}", path.display()))?,
+        };
+        if let Some(problem) = image_problem(width, height, squares) {
+            anyhow::bail!("{}: {problem}", path.display());
+        }
+        if let Some(picture) = known {
+            return Ok(Arc::clone(picture));
+        }
+        self.bytes = (u64::from(width) * u64::from(height) * 4).saturating_add(self.bytes);
+        if self.bytes > MAX_PICTURE_BYTES {
+            anyhow::bail!(
+                "{}: the pictures of the skies hold more than {MAX_PICTURE_BYTES} bytes together",
+                path.display()
+            );
+        }
+        let picture = Arc::new(decode_png(name, &path)?);
+        self.read.insert(name.to_owned(), Arc::clone(&picture));
+        Ok(picture)
     }
-    decode_png(name, &path)
 }
 
 /// The particles of a set of packs, and the pictures they show, by name.
@@ -392,12 +428,30 @@ fn character_of(
 fn manifests(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
     pack_folders(content_dir)?
         .into_iter()
-        .map(|id| {
-            let path = content_dir.join(&id).join("pack.ron");
-            game_content::pack::parse_manifest(&read_file(&path)?)
-                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))
-        })
+        .map(|id| manifest_of(content_dir, &id))
         .collect()
+}
+
+/// The manifest of the pack in the folder `id`, refused unless it keeps every rule and names that
+/// folder: its id and what it names are joined to paths, and it may be a server's.
+fn manifest_of(content_dir: &Path, id: &str) -> anyhow::Result<PackManifest> {
+    let dir = content_dir.join(id);
+    let path = dir.join("pack.ron");
+    let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+        .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+    let mut errors = Vec::new();
+    manifest.check(&mut errors);
+    if manifest.id != id {
+        errors.push(game_content::ContentError::PackFolder {
+            dir: dir.display().to_string(),
+            id: manifest.id.clone(),
+        });
+    }
+    if errors.is_empty() {
+        return Ok(manifest);
+    }
+    Err(game_content::LoadError::Invalid(errors))
+        .with_context(|| format!("reading {}", path.display()))
 }
 
 /// The files of the folder `folder` of each of `manifests`, none for a pack without it, beside the
@@ -1138,6 +1192,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let core = dir.join(ENGINE_PACK_ID);
+        std::fs::create_dir_all(&core).unwrap();
         for folder in files {
             std::fs::create_dir_all(core.join(folder)).unwrap();
         }
@@ -1163,6 +1218,53 @@ mod tests {
         };
         let error = format!("{error:#}");
         assert!(error.contains("at most"), "{error}");
+    }
+
+    #[test]
+    fn a_manifest_that_names_a_path_or_another_folder_is_refused() {
+        let dir = engine_folder("manifest", &[]);
+        assert!(manifests(&dir).is_ok());
+        let path = dir.join(ENGINE_PACK_ID).join("pack.ron");
+        for (fields, says) in [
+            (r#"id: "../other""#.to_owned(), "../other"),
+            (r#"id: "other""#.to_owned(), "other"),
+            (
+                format!(r#"id: "{ENGINE_PACK_ID}", game: true, player_character: "../../x""#),
+                "player_character",
+            ),
+        ] {
+            let manifest = format!(r#"({fields}, version: "1.0.0", api_version: 1)"#);
+            std::fs::write(&path, manifest).unwrap();
+            let error = manifests(&dir).expect_err(says);
+            assert!(format!("{error:#}").contains(says), "{error:#}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_sky_picture_is_decoded_once_and_all_of_them_are_bounded() {
+        let dir = engine_folder("sky", &[IMAGES]);
+        let folder = dir.join(ENGINE_PACK_ID).join(IMAGES);
+        for name in ["one", "two"] {
+            image::RgbaImage::new(2, 2)
+                .save(folder.join(format!("{name}.png")))
+                .unwrap();
+        }
+        let mut pictures = SkyPictures::default();
+        let one = format!("{ENGINE_PACK_ID}:one");
+        let first = pictures.read(&dir, &one, 1).unwrap();
+        let again = pictures.read(&dir, &one, 1).unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        assert_eq!(pictures.bytes, 16);
+        // Its size is judged for each use of it.
+        assert!(pictures.read(&dir, &one, 2).is_err());
+        pictures.bytes = MAX_PICTURE_BYTES;
+        assert!(
+            pictures
+                .read(&dir, &format!("{ENGINE_PACK_ID}:two"), 1)
+                .is_err()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
