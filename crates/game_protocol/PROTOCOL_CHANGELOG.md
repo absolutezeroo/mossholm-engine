@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v31 — 2026-12-26
+
+- No byte differs from v30. The golden of the registry snapshot had stayed at v27's bytes while the code wrote v29's (the ramps); it is brought up to date after v30 was pushed, and golden bytes never change at an unchanged version.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `14`, a `00` after each shape: v29's change); `PROTOCOL_VERSION` 31: the LAN token request's and announcement's version byte becomes `1f` (`tests/lan_golden.rs`).
+
 ## v30 — 2026-12-26
 
 - Placing costs the block in a world without cheats (ADR 0024, step I4). A replicated component with no field, not predicted, registered last (id 10): `PaysForBlocks`, on each player of such a world; its client shows the first places of the inventory as the block bar and sends `ClientIntent::Slot(SlotAction::SelectHotbar)` (v22) with the place picked.
