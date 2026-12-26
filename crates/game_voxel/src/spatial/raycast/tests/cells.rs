@@ -231,3 +231,37 @@ proptest! {
         }
     }
 }
+
+/// A ramp rising from nothing to a block towards +X, in the origin cell.
+fn ramp_world(block: BlockPos) -> RayCell<'static> {
+    let ramp = crate::shape::Shape::rising(Face::PosX, 0, 16).unwrap();
+    if (block.x, block.y, block.z) == (0, 0, 0) {
+        RayCell::Ramp(ramp.ramp().unwrap())
+    } else {
+        RayCell::Empty
+    }
+}
+
+#[test]
+fn a_ramp_is_hit_on_its_incline() {
+    let cast = |from: [f32; 3], to: [f32; 3]| raycast_cells(from, to, 8.0, ramp_world);
+    // From above, a quarter along: a quarter high, on its top.
+    let hit = cast([0.25, 2.0, 0.5], [0.0, -1.0, 0.0]).unwrap();
+    assert_eq!(hit.face, Some(Face::PosY));
+    assert!((hit.point[1] - 0.25).abs() < 1e-5, "{hit:?}");
+    // From its low side, level: the incline, as far in as the ray is high.
+    let hit = cast([-1.0, 0.75, 0.5], [1.0, 0.0, 0.0]).unwrap();
+    assert_eq!(hit.face, Some(Face::PosY));
+    assert!((hit.point[0] - 0.75).abs() < 1e-5, "{hit:?}");
+    // From its high side: that side.
+    let hit = cast([2.0, 0.75, 0.5], [-1.0, 0.0, 0.0]).unwrap();
+    assert_eq!(hit.face, Some(Face::PosX));
+    // From beside: its flank under the incline, nothing over it.
+    let hit = cast([0.75, 0.5, -1.0], [0.0, 0.0, 1.0]).unwrap();
+    assert_eq!(hit.face, Some(Face::NegZ));
+    assert_eq!(cast([0.25, 0.5, -1.0], [0.0, 0.0, 1.0]), None);
+    // Along the incline, over it: never met. From inside: no face.
+    assert_eq!(cast([-0.5, 0.0, 0.5], [1.0, 1.0, 0.0]), None);
+    let hit = cast([0.75, 0.25, 0.5], [0.0, 1.0, 0.0]).unwrap();
+    assert_eq!((hit.face, hit.distance), (None, 0.0));
+}

@@ -6,6 +6,7 @@ use serde::Deserialize;
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScreenLook {
+    /// The outermost element of the screen, which holds all the others.
     pub root: Element,
     /// The colour over the world behind the screen, `RRGGBB` or `RRGGBBAA`.
     #[serde(default)]
@@ -22,7 +23,9 @@ pub struct Element {
     /// Needed only by what refers to it.
     #[serde(default)]
     pub name: Option<String>,
+    /// What it is, with what that kind needs.
     pub kind: ElementKind,
+    /// Its place, its size and how it lays out its children.
     #[serde(default)]
     pub layout: Layout,
     /// A texture behind the element: `stem` of this pack, or `pack:stem`.
@@ -40,6 +43,7 @@ pub struct Element {
     /// Shown when the screen opens (a click may change it).
     #[serde(default = "shown")]
     pub visible: bool,
+    /// The elements inside it, drawn over it in this order.
     #[serde(default)]
     pub children: Vec<Element>,
 }
@@ -59,6 +63,7 @@ pub enum ElementKind {
         /// A key of the language files (ADR 0073).
         #[serde(default)]
         text: Option<String>,
+        /// The name of one of the screen's values, a number or a text, shown as it changes.
         #[serde(default)]
         value: Option<String>,
         /// Its height in look pixels.
@@ -70,10 +75,14 @@ pub enum ElementKind {
     },
     /// A texture, the whole of it or the part a number reveals.
     Image {
+        /// `stem` of this pack, or `pack:stem`.
         texture: String,
+        /// Shows only a part of it, as far as a number goes; the image then needs a width and a
+        /// height in pixels.
         #[serde(default)]
         fill: Option<Fill>,
     },
+    /// What a player clicks; `on_click` says what it does.
     Button {
         on_click: Vec<Click>,
         #[serde(default)]
@@ -137,8 +146,11 @@ pub struct SlotLook {
     pub side: Option<u16>,
     /// A texture behind the slot: `stem` of this pack, or `pack:stem`.
     pub image: Option<String>,
+    /// The colour that fills the slot.
     pub background: Option<String>,
+    /// The colour of the slot's border.
     pub border: Option<String>,
+    /// How wide the border is.
     pub border_width: Option<u16>,
     /// The border of the slot whose stack is picked up.
     pub picked: Option<String>,
@@ -146,6 +158,7 @@ pub struct SlotLook {
     pub item_inset: Option<u16>,
     /// The height of the count (and of the name of an item without a picture).
     pub count_size: Option<u16>,
+    /// The colour of the count.
     pub count_color: Option<String>,
     /// Where the count is, from the slot's top left corner.
     pub count_at: Option<Offset>,
@@ -153,6 +166,7 @@ pub struct SlotLook {
     pub name_chars: Option<u16>,
     /// The bar of what is left of a worn tool.
     pub wear_color: Option<String>,
+    /// How thick the bar is.
     pub wear_height: Option<u16>,
     /// The side of the slot the bar runs along.
     pub wear_edge: Option<Direction>,
@@ -187,7 +201,10 @@ impl SlotLook {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fill {
+    /// The name of one of the screen's values, a number: at its `min` nothing shows, at its `max`
+    /// all of it.
     pub value: String,
+    /// The way the image is revealed as the number grows.
     pub toward: Direction,
 }
 
@@ -229,12 +246,18 @@ pub struct ButtonTextures {
 pub struct Layout {
     /// Placed here from its parent's top left corner; without it, in its parent's flow.
     pub at: Option<Offset>,
+    /// How wide it is, `Px(90)` or `Percent(50)` of its parent; without it, as wide as what it
+    /// holds.
     pub width: Option<Length>,
+    /// How high it is, written as `width`; without it, as high as what it holds.
     pub height: Option<Length>,
     /// The direction its children flow in (a row without it).
     pub direction: Option<Flow>,
+    /// The space between two children.
     pub gap: u16,
+    /// The space kept free inside its four sides.
     pub padding: u16,
+    /// Its children are in its middle, both ways; without it, they start from its top left corner.
     pub center: bool,
     /// The corner `at` is measured from, inward.
     pub from: Corner,
@@ -270,7 +293,9 @@ pub enum Flow {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Offset {
+    /// To the right.
     pub x: i16,
+    /// Downwards.
     pub y: i16,
 }
 

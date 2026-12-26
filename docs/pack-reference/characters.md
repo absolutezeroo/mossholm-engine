@@ -67,8 +67,8 @@ An image on its shape's layout, drawn over the layers of earlier categories.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `category` | text | refused |  |
-| `shape` | text | refused |  |
+| `category` | text | refused | The category it belongs to, one the character lists: a look wears one layer of each at most. |
+| `shape` | text | refused | The body shape its image is laid out for: only a look of that shape wears it. |
 | `image` | text | refused | PNG relative to the pack directory, encoded as `docs/specs/characters.md` says. |
 
 ## GeometryPart
@@ -87,6 +87,6 @@ A character's look: a shape, a layer per category and a palette entry per channe
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `shape` | text | refused |  |
+| `shape` | text | refused | The body shape, one the character defines. |
 | `layers` | map from text to text | refused | Category -> layer id. |
 | `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. |

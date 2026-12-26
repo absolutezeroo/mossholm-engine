@@ -182,7 +182,10 @@ pub enum Component {
     /// default, written or not) or `area([(u0, v0, u1, v1)])` as in `support`. Per type (root
     /// list only).
     RequiresSupport {
+        /// The side its support is on, in the block's own frame: it turns with each state.
         side: SupportSide,
+        /// The part of that side the neighbour must offer: `full` (without it too), or `area([(u0,
+        /// v0, u1, v1)])` as in `support`.
         #[serde(default)]
         area: Option<SupportSpec>,
         /// The blocks it may stand on (`on: ["ns:block", "ns:other"]`, full names,

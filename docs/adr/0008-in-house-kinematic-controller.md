@@ -141,6 +141,35 @@ constants every caller reads: they are the values of the engine's own body
 reader asks of the `Bodies` resource. Their values, and how the ordinary player moves, are
 unchanged (`tests/golden_trajectory.rs`, `tests/golden_movement_rules.rs`).
 
+## Amendment (2026-12-25): ramps; status Proposed
+
+Asked by the owner on 2026-12-25 (audit 2, COMPOSANTS-13), after `reports/Block signals slopes and
+models.md`. The shape itself is in ADR 0034's amendment of the same day.
+
+- **A ramp is a height, not a plane with a normal.** A box rests on it at the height under its
+  highest contact corner, `low + ceil(t * rise / 4096)`, `t` being how far along the rise that corner
+  is; a move up it stops at `floor((y - low) * 4096 / rise)`. The two agree exactly, in integers, so a
+  body resting on a ramp is never found inside it (proptest). The per-axis sweep is unchanged: a ramp
+  is one more thing that shortens a move along an axis.
+- **Climbing** (`climb`, beside `step_up`): a move stopped sideways beside a ramp is made again from
+  the height of each ramp on its way, as much higher as it goes up that ramp (the steepest rises a
+  block in a block), and from each top of a box or a ramp a step may reach; the farthest is kept, the lowest of
+  equals, then set down on what is under it. A body walks up a ramp as fast as on the flat, counted
+  along the floor, whatever its step height. A ceiling shortens the climb where it refuses a step. With nothing under it once
+  past a ramp, the body falls on from where its fall had brought it; the edge guard refuses that.
+- **From the air** a ramp also takes the body that comes to it, else each jump up a slope would end
+  against it. What still rises goes on rising, and what falls on a bouncy ramp bounces; never on the
+  tick it jumps, nor while climbing, swimming, flying or without collisions.
+- **Going down**, the ground snap reaches as far as the body went sideways, on the same tick.
+- **Nothing slides.** A body at rest on a ramp stays there: its friction is its block's surface.
+- **What does not change:** with no ramp in the swept region the old path runs, `step_up` included:
+  the recorded trajectories are the same.
+- **Cost** (ADR 0029): a list that stays empty without ramps; near one, a few sweeps on the ticks a
+  body is stopped by it.
+
+Rejected: small steps in the place of a ramp (one shape of 16 boxes a cell, and a view that shakes);
+a general convex collider (normals and rounding, hard to keep equal on every machine).
+
 ## Open points and references
 
 - Contradictory `MoveInput` combinations (FORWARD + BACK, LEFT + RIGHT, SPRINT + CROUCH): rule to set and test in `step_player`. Proposal: opposite axes cancel out, CROUCH takes precedence over SPRINT. Bit 7 is masked (`MoveInput::ALL_BUTTONS`) before any edge computation.

@@ -76,8 +76,10 @@ pub enum FieldNode {
         period: f32,
         /// 1 to 16.
         octaves: u32,
+        /// How much each octave counts against the one before, 0 to 2.
         #[serde(default = "half")]
         gain: f32,
+        /// How much finer each octave is than the one before, 1 to 4.
         #[serde(default = "two")]
         lacunarity: f32,
         /// How each octave is folded.
@@ -115,6 +117,7 @@ pub enum FieldNode {
     /// climate distance of `fade` from it: what a biome adds to the land, without a seam. The
     /// climate itself may not read it.
     Biome {
+        /// The biome's full name.
         name: String,
         /// 0.01 to 4, in climate units.
         fade: f32,
@@ -169,7 +172,9 @@ fn two() -> f32 {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClimateFields {
+    /// Compared to the biomes' own `temperature`.
     pub temperature: FieldNode,
+    /// Compared to the biomes' own `humidity`.
     pub humidity: FieldNode,
     /// Rough (low) to flat (high) in the shipped pack.
     pub erosion: FieldNode,

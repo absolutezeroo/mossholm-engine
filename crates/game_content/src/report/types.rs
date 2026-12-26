@@ -198,10 +198,16 @@ pub(super) fn keep_longest(best: &mut String, name: &str) {
     }
 }
 
-/// A shape for the digest: its box count, then each box's corners.
+/// A shape for the digest: its box count (a ramp's: its byte, over any count), then each box's
+/// corners.
 fn write_shape(shape: &Shape, out: &mut Vec<u8>) {
     // At most `MAX_BOXES_PER_SHAPE` (8) boxes: one byte, the same on every platform.
-    out.push(u8::try_from(shape.boxes().len()).unwrap_or(u8::MAX));
+    let count = u8::try_from(shape.boxes().len()).unwrap_or(u8::MAX);
+    out.push(match shape.ramp_code() {
+        0 => count,
+        // At most 64.
+        ramp => 0x80 | ramp,
+    });
     for one in shape.boxes() {
         out.extend_from_slice(&one.min);
         out.extend_from_slice(&one.max);

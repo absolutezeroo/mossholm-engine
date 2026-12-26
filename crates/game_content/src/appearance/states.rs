@@ -18,17 +18,24 @@ use crate::{ContentError, blocks::Condition, parse_hex_color};
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrawnStates {
+    /// The states drawn this way: each property named has the value, or one of the values, given.
     pub when: BTreeMap<String, Condition>,
+    /// The textures of these states.
     #[serde(default)]
     pub textures: Option<Textures>,
+    /// The textures of each part of a tapered stack in these states.
     #[serde(default)]
     pub parts: Option<Parts>,
+    /// The faces coloured in these states, and their colour.
     #[serde(default)]
     pub tint: Option<Tint>,
+    /// The texture drawn over the faces' own in these states.
     #[serde(default)]
     pub overlay: Option<Overlay>,
+    /// The faces turned at random in these states.
     #[serde(default)]
     pub random_rotation: Option<Vec<FaceName>>,
+    /// Whether these states are drawn blended with what lies behind them.
     #[serde(default)]
     pub translucent: Option<bool>,
     /// `without: [overlay]`: what the block has and these states do not.

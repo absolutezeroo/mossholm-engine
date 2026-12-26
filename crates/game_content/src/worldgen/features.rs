@@ -282,6 +282,7 @@ impl ClimateFit {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Groves {
+    /// One value for each block column: features gather where it is high.
     pub noise: NoiseSettings,
     /// At or below this noise value, no feature.
     pub low: f32,

@@ -203,9 +203,9 @@ fn the_preimage_layout_is_pinned() {
         b"core:stone",
         &[0b11, 1, 2, 3],
         &[0, 0],
-        // The shape tables (B3-1a): the empty and full shapes; no footprint; air's set and the
+        // The shape tables (B3-1a): the empty and full shapes, each ending with its ramp's byte; no footprint; air's set and the
         // stone's (a full cube, every face offered, every face hidden).
-        &[2, 0, 1, 0, 0, 0, 16, 16, 16],
+        &[2, 0, 0, 1, 0, 0, 0, 16, 16, 16, 0],
         &[0],
         // Each set ends with what it needs to stand (B3-5a): nothing here.
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -215,7 +215,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 19);
+    assert_eq!(CONTENT_HASH_VERSION, 20);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -265,7 +265,7 @@ fn the_preimage_layout_is_pinned() {
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
-        &[3, 0, 1, 0, 0, 0, 16, 16, 16, 1, 0, 0, 0, 16, 8, 16],
+        &[3, 0, 0, 1, 0, 0, 0, 16, 16, 16, 0, 1, 0, 0, 0, 16, 8, 16, 0],
         &[
             1, 0, 0, 0, 0, 0, 0, 0, 0x80, 3, 0x80, 3, 0, 0, 0, 0, 0, 0, 0,
         ],
