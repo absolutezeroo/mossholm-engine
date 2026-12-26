@@ -28,6 +28,9 @@
 //! - `cargo xtask codemap [--check]`: writes `docs/CODEMAP.md` and `target/codemap/index.html`,
 //!   the modules of every crate and what uses what, read from the sources (or checks that the
 //!   committed Markdown is up to date) ([`codemap`]).
+//! - `cargo xtask pack-reference [--check]`: writes `docs/pack-reference/`, what each file of a
+//!   pack may hold, read from the types of `game_content` (or checks that the committed pages are up
+//!   to date) ([`pack_reference`]).
 //! - `cargo xtask fly-bench <game executable> [options]`: a fixed flight through streamed
 //!   terrain over the game's debug channel, then frame time percentiles, distance, chunks and
 //!   rendering diagnostics; `--compare a.jsonl b.jsonl` puts runs side by side
@@ -79,6 +82,7 @@ mod load_test;
 mod long_tests;
 mod menu_check;
 mod mossmeta;
+mod pack_reference;
 mod perf;
 mod profile;
 mod protocol_check;
@@ -299,6 +303,7 @@ fn main() -> ExitCode {
         Some("sync-skills") => sync_skills(args.iter().any(|a| a == "--check")),
         Some("protocol-check") => protocol_check::run(args.get(1..).unwrap_or_default()),
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
+        Some("pack-reference") => pack_reference::run(args.iter().any(|a| a == "--check")),
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
         Some("load-test") => load_test::run(args.get(1..).unwrap_or_default()),
@@ -332,7 +337,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  dist [options]         the game as an archive for this system, or what it would hold (see below)\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n                 [--pins | --pin]  each format's golden bytes against its version, without a base (or pin them)\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n  profile [capture] [options]  a capture of the profiler: its summary, or questions (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  dist [options]         the game as an archive for this system, or what it would hold (see below)\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n                 [--pins | --pin]  each format's golden bytes against its version, without a base (or pin them)\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  pack-reference [--check]  write (or check) docs/pack-reference/: what each file of a pack may hold\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n  profile [capture] [options]  a capture of the profiler: its summary, or questions (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
         target_gc::USAGE,

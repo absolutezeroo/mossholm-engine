@@ -33,10 +33,12 @@ mod intents;
 mod inventory;
 mod lan;
 pub mod log_writer;
+mod mechanisms;
 mod metrics;
 mod player_interest;
 mod rate;
 mod roles;
+mod round_robin;
 mod schedule;
 mod screens;
 mod session;
@@ -61,9 +63,7 @@ pub use config::{
     env, load_dedicated, load_integrated, process_env,
 };
 pub use edit::{
-    BlockUpdates, ChunkOwes, CollapseRules, ContentRules, EDIT_REFILL_TICKS, EditLimiter,
-    EditLimits, EditRejection, FallRules, FlowRules, FlowUpdates, MAX_EDIT_REQUESTS_PER_FRAME,
-    PushRules, RevertRules,
+    EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -76,6 +76,10 @@ pub use inventory::{
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
+};
+pub use mechanisms::{
+    BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
+    PushRules, RevertRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,

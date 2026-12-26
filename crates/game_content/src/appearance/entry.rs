@@ -7,6 +7,7 @@ use game_voxel::{BlockId, BlockRegistry, Face, FluidLook, Joins, MAX_OFFSET, Off
 use serde::Deserialize;
 
 use super::layers::Layers;
+use super::model::Model;
 use super::moving::MovingPart;
 use super::playing::{BlockAnimation, BlockGlow};
 use super::states::{Drawing, DrawnStates};
@@ -92,7 +93,16 @@ pub struct AppearanceEntry {
     /// goes; at most [`MAX_MOVING_PARTS`](game_voxel::MAX_MOVING_PARTS).
     #[serde(default)]
     pub moving: Vec<MovingPart>,
-    /// `body: false`: its `shape` is not drawn, its `moving` parts are all there is to see of it.
+    /// `model: cross(planes: 2)`: free sheets and boxes drawn beside its `shape` ([`Model`], ADR
+    /// 0076).
+    #[serde(default)]
+    pub model: Option<Model>,
+    /// `until: 8`: how many chunks away the `model` is still drawn. The models of a chunk go
+    /// together, as far as the farthest of them says; one that says nothing is drawn everywhere.
+    #[serde(default)]
+    pub until: Option<u16>,
+    /// `body: false`: its `shape` is not drawn, its `moving` parts or its `model` are all there is
+    /// to see of it.
     /// For a block that hides none of its neighbours' faces.
     #[serde(default = "drawn")]
     pub body: bool,
@@ -318,12 +328,18 @@ impl AppearanceEntry {
     }
 
     /// The name of every texture it draws alone (an overlay is composed over its base): its
-    /// faces' and its fluid's flow.
+    /// faces', its model's and its fluid's flow.
     pub(super) fn played_textures(&self) -> impl Iterator<Item = &str> {
         let flow = self.fluid.iter().filter_map(|fluid| fluid.flow.as_deref());
         self.all_textures()
             .flat_map(Textures::slots)
             .map(|(_, name, _)| name)
+            .chain(
+                self.model
+                    .iter()
+                    .flat_map(Model::written)
+                    .map(String::as_str),
+            )
             .chain(flow)
     }
 }
@@ -378,7 +394,7 @@ pub struct Tint {
     pub color: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FaceName {
     #[serde(alias = "front")]
@@ -394,6 +410,15 @@ pub enum FaceName {
 }
 
 impl FaceName {
+    pub(super) const ALL: [Self; 6] = [
+        Self::North,
+        Self::South,
+        Self::East,
+        Self::West,
+        Self::Up,
+        Self::Down,
+    ];
+
     pub fn face(self) -> Face {
         match self {
             Self::North => Face::NegZ,

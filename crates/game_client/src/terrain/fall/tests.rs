@@ -229,3 +229,20 @@ struct ShownInTheFrame(usize);
 fn count_shown(meshes: Res<'_, Assets<Mesh>>, mut shown: ResMut<'_, ShownInTheFrame>) {
     shown.0 = meshes.len();
 }
+
+/// A block that is its model alone falls with the others, and is a piece of its own when alone.
+#[test]
+fn a_model_falls_with_its_block() {
+    let registry = game_content::test_support::shipped_registry();
+    let appearances = looks(&registry);
+    let web = registry.id_of("mossholm_survival:cobweb").unwrap();
+    let cells = [(BlockPos::new(3, 4, 5), Cell::single(web))];
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    let [piece] = &pieces[..] else {
+        panic!("one piece: {}", pieces.len());
+    };
+    assert!(piece.opaque.is_empty() && piece.cutout.is_empty());
+    assert_eq!(piece.models.quads, 2);
+    let meshed = pieces.into_iter().next().unwrap().meshed(&appearances);
+    assert!(meshed.models.is_some() && meshed.cutout.is_none());
+}

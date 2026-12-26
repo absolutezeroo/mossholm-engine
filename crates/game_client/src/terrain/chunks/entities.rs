@@ -50,6 +50,17 @@ pub enum Bucket {
     /// Faces of translucent fluids (ADR 0047) and blocks, drawn with
     /// [`TranslucentMaterial`](super::TranslucentMaterial).
     Translucent,
+    /// The free models of the blocks' looks (ADR 0076), drawn with
+    /// [`CutoutMaterial`](super::CutoutMaterial).
+    Models,
+}
+
+impl Bucket {
+    /// Whether a mesh of it stands for the chunk's land, which the far view then leaves out: not
+    /// models, which stop being drawn before the chunk does.
+    fn is_land(self) -> bool {
+        self != Self::Models
+    }
 }
 
 /// Mesh entity of each chunk and bucket that has visible faces, with the running totals of their sizes
@@ -63,7 +74,7 @@ pub struct ChunkEntities {
     /// its `ChunkEntity::slot`): a per-frame diagnostic walks one slice of it, never all.
     pub(super) order: Vec<((ChunkPos, Bucket), Entity)>,
     pub(super) totals: MeshSize,
-    /// Chunk mesh entities per chunk column (x, z): the far view's drawn mask
+    /// Chunk mesh entities, but for the models', per chunk column (x, z): the far view's drawn mask
     /// (`terrain::far::mask`) hides far tiles where a column has any.
     columns: HashMap<(i32, i32), u32>,
     /// Changes when a column gains its first entity or loses its last one.
@@ -178,6 +189,9 @@ impl ChunkEntities {
             },
         );
         self.totals.add(size);
+        if !bucket.is_land() {
+            return;
+        }
         let count = self.columns.entry((pos.x, pos.z)).or_default();
         *count += 1;
         if *count == 1 {
@@ -190,7 +204,9 @@ impl ChunkEntities {
         let removed = self.map.remove(&key)?;
         self.totals.subtract(removed.size);
         let column = (key.0.x, key.0.z);
-        if let Some(count) = self.columns.get_mut(&column) {
+        if key.1.is_land()
+            && let Some(count) = self.columns.get_mut(&column)
+        {
             *count = count.saturating_sub(1);
             if *count == 0 {
                 self.columns.remove(&column);

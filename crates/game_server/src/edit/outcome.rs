@@ -7,10 +7,11 @@ use game_sim::{Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos};
 
 use super::FrameEdits;
-#[cfg(test)]
-use super::refresh_cached_payload;
+use crate::mechanisms::EditRecord;
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkSaves, EditRecord, StaleChunks};
+#[cfg(test)]
+use crate::world::refresh_cached_payload;
+use crate::world::{ChunkMessages, ChunkSaves, StaleChunks};
 
 impl FrameEdits {
     /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its
@@ -69,13 +70,14 @@ impl FrameEdits {
         &self,
         surface: &mut crate::far::ServerSurface,
         world: &VoxelWorld,
+        registry: &BlockRegistry,
         sky: &crate::world::ServerSky,
         now: game_sim::Tick,
     ) {
         let changed = self.records.iter().map(|record| record.pos);
         // And those time changed before their chunk came, which no record says.
         let arrived = self.aged.arrived().iter().copied();
-        surface.cells_changed(world, sky, changed.chain(arrived), now);
+        surface.cells_changed(world, registry, sky, changed.chain(arrived), now);
     }
 
     /// The changes of the frame for a client with `stream`: those in chunks it holds (has

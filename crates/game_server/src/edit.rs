@@ -47,9 +47,10 @@
 
 use std::collections::BTreeSet;
 
+use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
-use game_sim::{Tick, VoxelWorld};
+use game_sim::Tick;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
 mod check;
@@ -67,7 +68,11 @@ pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
 
-use crate::world::{ChunkMessages, EditRecord, changed_chunk_payload, layer_payload};
+use crate::mechanisms::EditRecord;
+#[cfg(test)]
+use crate::world::{ChunkMessages, changed_chunk_payload};
+#[cfg(test)]
+use game_sim::VoxelWorld;
 
 pub(crate) use check::edit_rights;
 pub use check::{EditContext, EditRejection, Editor};
@@ -78,41 +83,6 @@ pub use limiter::{
     EditLimits, INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
     MINING_TOLERANCE_RANGE, MINING_TOLERANCE_TICKS,
 };
-
-/// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
-/// (`world::CurrentBytes`, when a client or a checkpoint needs a changed chunk's bytes), so they
-/// get the edited chunk. `false` if the chunk has no cached message or could not be encoded.
-pub(crate) fn refresh_cached_payload(
-    messages: &mut ChunkMessages,
-    world: &VoxelWorld,
-    pos: ChunkPos,
-) -> bool {
-    let Some(chunk) = world.chunk(pos) else {
-        return false;
-    };
-    let Some(WorldToClient::ChunkData {
-        payload,
-        parts,
-        fluids,
-        ..
-    }) = messages.0.get_mut(&pos)
-    else {
-        return false;
-    };
-    match (
-        changed_chunk_payload(chunk),
-        layer_payload(world.second_layer(pos)),
-        layer_payload(world.fluid_layer(pos)),
-    ) {
-        (Ok(fresh), Ok(fresh_parts), Ok(fresh_fluids)) => {
-            *payload = fresh;
-            *parts = fresh_parts;
-            *fluids = fresh_fluids;
-            true
-        }
-        _ => false,
-    }
-}
 
 /// Test helper: an edit's frame on chunk `pos` in one call, its cached `ChunkData`'s revision
 /// bumped and its payload re-encoded from `world` (the server does it in two steps,
@@ -142,6 +112,7 @@ pub(crate) fn bump_cached_chunk(
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
         .init_resource::<BlockUpdates>()
+        .init_resource::<MechanismLimits>()
         .add_plugins(systems::plugin);
 }
 
@@ -207,19 +178,6 @@ pub(crate) struct FrameEdits {
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::ColumnMask>,
-}
-
-/// What settling one frame may do.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct SettleBudget {
-    /// Queued cells judged (`block_updates_per_tick`).
-    pub updates: usize,
-    /// Cells owed by chunks that loaded, judged after them (`support_catch_up_per_tick`).
-    pub catch_up: usize,
-    /// What each fall may do.
-    pub falls: FallLimits,
-    /// Ticks before a push a player is in the way of is tried again (`push_retry_ticks`).
-    pub push_retry_ticks: u32,
 }
 
 /// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its
@@ -293,83 +251,14 @@ impl FrameEdits {
     }
 }
 
-mod around;
-mod collapse;
-mod falls;
-mod flow;
-mod marks;
-mod pushes;
-mod responses;
-mod rules;
-mod scheduled;
-mod signals;
-mod spreads;
-mod timed;
-mod updates;
+mod frame;
 
-pub use collapse::CollapseRules;
-use falls::Fallen;
-pub use falls::{
-    DEFAULT_FALL_MAX_COLUMN_CELLS, DEFAULT_FALL_MAX_DISTANCE, DEFAULT_FALL_RETRY_TICKS, FallLimits,
-    FallRules, FallUpdates, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE, MAX_FALL_RETRY_TICKS,
-};
-pub(crate) use flow::FlowContext;
-pub use flow::{
-    DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
-    DEFAULT_FLUID_UPDATES_PER_TICK, DEFAULT_MAX_WAITING_FLUID_BORDERS, FlowBudget, FlowRules,
-    FlowUpdates, Layers, MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
-    MAX_WAITING_FLUID_BORDERS,
-};
-
-pub use pushes::{DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, PushRules, PushUpdates};
-use responses::Answered;
-pub use responses::{
-    DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,
-    MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
-};
-pub use rules::ContentRules;
-pub use scheduled::{
-    DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
-    DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
-    MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, RevertRules,
-    ScheduleLimits, ScheduledChanges,
-};
-
-use signals::Signalled;
-pub use signals::{
-    DEFAULT_SIGNAL_CELLS_PER_TICK, DEFAULT_SIGNAL_NETWORK_MAX_CELLS, MAX_SIGNAL_CELLS_PER_TICK,
-    MAX_SIGNAL_NETWORK_MAX_CELLS, SignalLimits, SignalRules, SignalUpdates,
-};
-pub use spreads::{
-    DEFAULT_MAX_SPREADS_PER_CHUNK, DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
-    DEFAULT_SPREAD_CHANGES_PER_TICK, DEFAULT_SPREAD_CHECKS_PER_TICK, MAX_SPREAD_CHANGES_PER_TICK,
-    MAX_SPREAD_CHECKS_PER_TICK, MAX_SPREADS_PER_CHUNK, SpreadLimits, SpreadRules, SpreadUpdates,
-};
-
-/// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
-pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
-
-use timed::Aged;
-pub(crate) use timed::TimedRows;
-pub use timed::{
-    DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_TIMED_CHANGES_PER_TICK,
-    DEFAULT_TIMED_CHECKS_PER_TICK, DEFAULT_TIMED_MAX_UNLOADED_TICKS,
-    DEFAULT_TIMED_RECORDS_PER_CHUNK, MAX_TIMED_CHANGES_PER_TICK, MAX_TIMED_CHECKS_PER_TICK,
-    MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedArrival, TimedLimits,
-    TimedRules, TimedUpdates, TimedWorld,
-};
-pub(crate) use updates::ArrivesIn;
-pub use updates::{
-    BlockCounters, BlockUpdates, ChunkOwes, DEFAULT_BLOCK_UPDATES_PER_TICK,
-    DEFAULT_SUPPORT_CATCH_UP_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK, MAX_SUPPORT_CATCH_UP_PER_TICK,
-    MIN_BLOCK_UPDATES_PER_TICK,
-};
-#[cfg(test)]
-pub(crate) use updates::{MAX_QUEUED_BLOCK_UPDATES, Support, support_of, unsupported};
+pub(crate) use frame::FlowContext;
+use frame::{Aged, Answered, Fallen, Signalled};
 
 #[cfg(test)]
 mod parts_tests;
 #[cfg(test)]
-mod test_game;
+pub(crate) mod test_game;
 #[cfg(test)]
 mod tests;

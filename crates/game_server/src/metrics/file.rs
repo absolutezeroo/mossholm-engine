@@ -41,7 +41,7 @@ use super::ServerMetrics;
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::{TickEnd, end_tick};
 use crate::config::ServerConfig;
-use crate::edit::BlockCounters;
+use crate::mechanisms::BlockCounters;
 use crate::streaming::ChunkStream;
 
 /// Version of the rows' format: a reader refuses another one.

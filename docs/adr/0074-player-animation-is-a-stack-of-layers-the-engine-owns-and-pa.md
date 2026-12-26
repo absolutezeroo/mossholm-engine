@@ -95,3 +95,11 @@ No field is parsed before it acts: the format opens once the layers work in code
 - **`PlayerEmote` says when it started and whether moving ends it**, so that a late arrival joins in step and its own player sees it end at once.
 - **A wheel picks it**: held key, mouse movement, let go. The player walks on meanwhile.
 - **No capability is asked yet**: every player may play every emote of the server's packs, half a second apart (`emote_cooldown_ticks`).
+
+## Amendment (2026-12-25, step 14, pending the owner's approval)
+
+- **First person shows the player's own body**, the one the others see, without its head (the owner's choice: legs and feet, not a hand alone). There is no second model and no second camera.
+- **The body is put under the eyes, never the eyes on a bone**: the neck stands a little under half a block behind them, so that the chest does not hide the feet. Seen from its own eyes only, a player's feet are thus nearly half a block behind where they really are.
+- **A raised arm is held from the eyes** by a clip of its own (`first_person` of `mine`, `use` and `hold`), as long as the one the others see and with the same contact.
+- **That arm is drawn smaller and nearer by as much**: the same picture, but no wall hides it. The camera's near plane comes from 0.1 to 0.04 blocks for it.
+- **Comfort**: the view does not move with the steps unless asked (`orbit_camera.view_bob`, 0 by default); what is carried does a little (`animation.hand_motion`, 0.3). `orbit_camera.first_person_body` hides the body.

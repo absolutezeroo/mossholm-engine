@@ -11,7 +11,7 @@ use game_voxel::{
 };
 
 use super::ChunkCells;
-use crate::edit::{ChunkOwes, ContentRules, Layers, TimedArrival};
+use crate::mechanisms::{ChunkOwes, ContentRules, Layers, TimedArrival};
 use crate::world::sky::{SkyFacts, predicted_layers};
 use crate::world::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
 
@@ -166,7 +166,7 @@ impl SavedBlocks {
     /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
     /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
     /// changed since the world was made (`judging_generated`). With them, generated or saved, the blocks
-    /// that push and are not where they want to be ([`PushRules::scan`](crate::edit::PushRules)).
+    /// that push and are not where they want to be ([`PushRules::scan`](crate::mechanisms::PushRules)).
     pub(crate) fn scan(&self, cells: &ChunkCells, generated: bool) -> SupportScan {
         match self {
             Self::Any => SupportScan::default(),
@@ -205,7 +205,7 @@ pub(crate) enum ChunkOrigin {
 
 impl SavedBlocks {
     /// All that the chunk `pos` owes as it comes, `timed` being what time did of it ([`Self::age`]):
-    /// what [`BlockUpdates::chunk_arrived`](crate::edit::BlockUpdates) takes.
+    /// what [`BlockUpdates::chunk_arrived`](crate::mechanisms::BlockUpdates) takes.
     pub(crate) fn owes(
         &self,
         pos: ChunkPos,
@@ -241,7 +241,7 @@ impl SavedBlocks {
     }
 
     /// The checks the saved chunk `cells` owes ([`Self::scan`]), with its blocks that fall and
-    /// hang in the air ([`FallRules::scan`](crate::edit::FallRules)) when it was `edited` since it was generated: what
+    /// hang in the air ([`FallRules::scan`](crate::mechanisms::FallRules)) when it was `edited` since it was generated: what
     /// the generator left hanging stays until something near it changes.
     pub(super) fn owed_checks(&self, cells: &ChunkCells, edited: bool) -> SupportScan {
         let mut scan = self.scan(cells, false);
@@ -261,7 +261,7 @@ impl SavedBlocks {
         scan
     }
 
-    /// What time did of the chunk `pos` before it came ([`TimedRules::arrive`](crate::edit::TimedRules)), `stored` being what
+    /// What time did of the chunk `pos` before it came ([`TimedRules::arrive`](crate::mechanisms::TimedRules)), `stored` being what
     /// was kept of its cells, done: its cells follow, and its `ChunkData` when they are others. With
     /// the columns that stopped the sky before, when they may not be the ones that do now.
     pub(crate) fn age(
@@ -302,7 +302,7 @@ impl SavedBlocks {
         Ok((arrival, was))
     }
 
-    /// The cells owed a change back ([`RevertRules::scan`](crate::edit::RevertRules)), generated or saved: one rule.
+    /// The cells owed a change back ([`RevertRules::scan`](crate::mechanisms::RevertRules)), generated or saved: one rule.
     pub(crate) fn owed_reverts(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
@@ -310,7 +310,7 @@ impl SavedBlocks {
         }
     }
 
-    /// The cells that answer their chunk's coming ([`ResponseRules::scan`](crate::edit::ResponseRules)), generated or saved.
+    /// The cells that answer their chunk's coming ([`ResponseRules::scan`](crate::mechanisms::ResponseRules)), generated or saved.
     pub(crate) fn answers(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
@@ -318,7 +318,7 @@ impl SavedBlocks {
         }
     }
 
-    /// The cells of the saved chunk `cells` that may wait to be taken ([`SpreadRules::scan`](crate::edit::SpreadRules)) when it
+    /// The cells of the saved chunk `cells` that may wait to be taken ([`SpreadRules::scan`](crate::mechanisms::SpreadRules)) when it
     /// was `edited` since it was generated: what the generator left bare stays so until something near
     /// it changes.
     pub(crate) fn bare(&self, cells: &ChunkCells, edited: bool) -> Vec<LocalPos> {
@@ -329,7 +329,7 @@ impl SavedBlocks {
     }
 
     /// The cells of the chunk `pos` that carry or read a signal and may be wrong
-    /// ([`SignalRules::scan`](crate::edit::SignalRules)), generated or saved.
+    /// ([`SignalRules::scan`](crate::mechanisms::SignalRules)), generated or saved.
     pub(crate) fn signals(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
@@ -341,7 +341,7 @@ impl SavedBlocks {
     }
 
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
-    /// ([`FlowRules::scan`](crate::edit::FlowRules)); a generated chunk is asked only when its fluid is
+    /// ([`FlowRules::scan`](crate::mechanisms::FlowRules)); a generated chunk is asked only when its fluid is
     /// distrusted ([`Self::distrusting_fluid`]).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {

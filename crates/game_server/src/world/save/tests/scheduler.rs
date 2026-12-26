@@ -1,6 +1,7 @@
 //! The checkpoint scheduler: its classes, their order, its budget, and the chunks waiting to
 //! unload.
 
+use crate::mechanisms::EditRecord;
 use std::collections::BTreeSet;
 
 use game_persistence::{ChunkKey, DbSettings, RequestId, StoredChunk, WorldDb};

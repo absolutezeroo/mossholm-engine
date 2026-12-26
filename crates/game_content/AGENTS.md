@@ -9,6 +9,10 @@ This file holds the crate's **rules**. How each module works, and the tests that
 its `//!` doc and in [`DESIGN.md`](DESIGN.md): read the section of the module you change first
 (it is not loaded automatically), and update it in the same commit when the behaviour changes.
 
+A type read from RON is documented for whoever writes a pack: its docs are the pages of
+`docs/pack-reference/` (`cargo xtask pack-reference`, checked by `cargo xtask ci`). Every field says what it
+does, in words that need no knowledge of the code.
+
 Commands: `cargo xtask content-report [--content DIR] [--out FILE] [--against FILE]` (every
 pack of the content folder, with the server's start-up checks), `cargo xtask families` and
 `cargo xtask grow` (both with `--check`, in `cargo xtask ci`), `cargo xtask deps-check`,
