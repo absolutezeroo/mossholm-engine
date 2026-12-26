@@ -67,7 +67,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `light`, `mesher`, `shape`, `spatial::coords`, `spatial::raycast`, `tiles`
-  - used by: `appearance::model`, `appearance::moving`, `appearance::offset`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::census`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh` and 25 more
+  - used by: `appearance::model`, `appearance::moving`, `appearance::offset`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::boxes`, `mesher::greedy::census`, `mesher::greedy::fluid`, `mesher::joins` and 26 more
 - **`appearance::model`** `crates/game_voxel/src/appearance/model.rs`: A look drawn from a free model (ADR 0076): quads anywhere in the cell and a little out of it, turned by any angle, each with its own part of an image.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `registry::signal`, `spatial::raycast`
   - used by: `mesher::models`, `game_content::appearance::model::placed`, `game_client::character::held::shape`, `game_client::terrain::models`, `game_client::terrain::models::table`, `game_client::terrain::vertex::model`
@@ -135,7 +135,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `light`, `light::region`, `light::world`, `light::world::cells`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `cell`, `chunk::storage`, `light`, `light::hood`, `light::region`, `light::world::cells`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `appearance`, `mesher::boxes`, `mesher::buried`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::greedy::census`, `mesher::joins`, `mesher::models`, `mesher::moving`, `mesher::naive` and 9 more
+  - used by: `appearance`, `mesher::boxes`, `mesher::buried`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::greedy::boxes`, `mesher::greedy::census`, `mesher::joins`, `mesher::models`, `mesher::moving` and 10 more
 - **`mesher::boxes`** `crates/game_voxel/src/mesher/boxes.rs`: Draws the blocks that are not whole cells: the faces of the boxes of their selection shape, those a neighbour or the branch itself hides left out.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::joins`, `mesher::mesh`, `registry`, `shape`, `spatial::raycast`
   - used by: `mesher::cost`, `mesher::fluid`, `mesher::greedy`, `mesher::naive`
@@ -152,8 +152,11 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `chunk::storage`, `mesher`, `mesher::fluid`, `registry`, `registry::state`, `shape`, `spatial::raycast`
   - used by: `mesher::greedy::fluid`
 - **`mesher::greedy`** `crates/game_voxel/src/mesher/greedy.rs`: Binary greedy mesher: the visible surface of `mesh_naive`, drawn with merged quads.
-  - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `registry`, `shape`
-  - used by: `mesher::buried`, `mesher::greedy::census`, `mesher::greedy::fluid`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
+  - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::greedy::boxes`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `registry`, `shape`
+  - used by: `mesher::buried`, `mesher::greedy::boxes`, `mesher::greedy::census`, `mesher::greedy::fluid`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
+- **`mesher::greedy::boxes`** `crates/game_voxel/src/mesher/greedy/boxes.rs`: Merges the faces of the blocks drawn as boxes: a straight stem of six cells is four long faces and its ends, not twenty-four; a floor of half cells is one top.
+  - uses: `appearance`, `mesher`, `mesher::greedy`, `mesher::mesh`, `registry`
+  - used by: `mesher::greedy`
 - **`mesher::greedy::census`** `crates/game_voxel/src/mesher/greedy/census.rs`: What the mesh of a chunk is made of: which block draws how many triangles, how many it would draw were nothing merged, and what keeps its faces from merging.
   - uses: `appearance`, `chunk::storage`, `mesher`, `mesher::greedy`, `registry`
   - used by: `game_client::debug::triangles::report`, `game_client::terrain::chunks::count`
@@ -165,7 +168,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::naive`
 - **`mesher::mesh`** `crates/game_voxel/src/mesher/mesh.rs`: The mesh of a chunk as plain vertex arrays, and its parts by how they are drawn: opaque, with holes, blended.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher::models`, `mesher::moving`, `registry`
-  - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::models`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
+  - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::boxes`, `mesher::models`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
 - **`mesher::models`** `crates/game_voxel/src/mesher/models.rs`: The cells whose look has a free model (ADR 0076): both meshers list them beside the mesh, with how each stands and which of its sides its neighbours cover, and the client draws their quads in a mesh of their own.
   - uses: `appearance`, `appearance::model`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::mesh`, `mesher::moving`, `registry`, `registry::signal`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `mesher::mesh`, `mesher::naive`, `game_client::terrain::fall`, `game_client::terrain::models`
@@ -188,7 +191,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::motion`, `game_sim::physics::player`, `game_sim::physics::swim`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `fluid`, `registry::state::entry`, `spatial::raycast`
-  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 199 more
+  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 200 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `cell`, `chunk::storage`, `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::state`, `spatial::raycast`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.

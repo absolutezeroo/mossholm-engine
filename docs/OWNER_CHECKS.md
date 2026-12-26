@@ -23,6 +23,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    The trees more than 8 chunks away keep their trunks and every branch that shows: only those inside
    whole leaves are gone. Then "See-through blocks" off (options, Video): leaves whole up to the player,
    no hole between chunks, trees still right when one is cut or dug into; F3+T before and after.
+   Trunks, branches, slabs, stairs and fences look as before from near and far: their faces now merge.
 
 6c. **Hidden land skipped.** At view distance 32, walk between hills and turn fast, dig out of a cave, fly low
    over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still

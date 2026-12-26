@@ -21,9 +21,9 @@ pub struct Made {
     pub drawn: u64,
     /// What it would be, were no face merged with the next.
     pub unmerged: u64,
-    /// Of what is drawn: the faces of full cubes, the only ones that merge.
+    /// Of what is drawn: the faces of full cubes, whose merging is told below.
     pub cubes: u64,
-    /// The boxes of the shapes and the surfaces of the fluids.
+    /// The boxes of the shapes, merged, and the surfaces of the fluids.
     pub shapes: u64,
     /// The free models.
     pub models: u64,

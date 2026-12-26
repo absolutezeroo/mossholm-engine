@@ -238,7 +238,6 @@ fn corner_variants_go_through_the_snapshot() {
 fn stairs_are_drawn_as_their_corner() {
     use game_voxel::{
         BlockPos, ChunkPos,
-        appearance::BlockAppearances,
         mesher::{PaddedChunk, mesh_greedy, mesh_naive},
     };
     let registry = load("stairs", STAIRS).unwrap();
@@ -273,7 +272,7 @@ fn stairs_are_drawn_as_their_corner() {
         tops.sort_by(|a, b| a.partial_cmp(b).unwrap());
         tops
     };
-    let appearances = BlockAppearances::default();
+    let appearances = looks_apart(&registry);
     let straight = mesh_naive(&sample(false), &registry, &appearances);
     assert!(
         tops(&straight).iter().any(|p| p[0] == 5.0),

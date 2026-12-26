@@ -51,3 +51,16 @@ fn even_light_keeps_flat_ground_one_quad() {
     assert_eq!(up, 4, "one quad on top");
     assert!(mesh.light.iter().all(|light| *light == [51, 119, 187, 255]));
 }
+
+/// A box's faces have one light each, their cell's: they merge as far as it goes.
+#[test]
+fn a_limb_merges_as_far_as_its_light() {
+    let limb: Vec<_> = (4..8).map(|x| ([x, 10, 10], coral(3))).collect();
+    let quads_lit = |east: u8| {
+        let light = |p: BlockPos| [if p.x < 6 { 5 } else { east }, 0, 0, 0];
+        let padded = sample_blocks(ORIGIN, &limb).with_light(ORIGIN, light);
+        quads(&mesh_greedy(&padded, &registry(), &appearances()))
+    };
+    assert_eq!(quads_lit(5), 4 + 2);
+    assert_eq!(quads_lit(9), 2 * 4 + 2);
+}

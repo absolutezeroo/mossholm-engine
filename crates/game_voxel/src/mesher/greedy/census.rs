@@ -45,7 +45,7 @@ pub struct BlockTriangles {
     pub drawn: u64,
     /// Of those, its free model's.
     pub model: u64,
-    /// Its cube's faces, the only ones that merge.
+    /// How its cube's faces merge; those of boxes do too, and are only counted once drawn.
     pub merging: Merging,
 }
 
