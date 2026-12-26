@@ -4,10 +4,10 @@
 mod wire;
 
 use game_protocol::{
-    BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
-    DayTime, EffectName, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName,
-    SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
+    BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
+    ChunkPayload, DayTime, EffectName, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesStarted, PayloadTooLarge,
+    SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 use proptest::prelude::*;
@@ -184,6 +184,10 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         weather().prop_map(WorldToClient::Weather),
         particles().prop_map(WorldToClient::Particles),
         sound().prop_map(WorldToClient::Sound),
+        (".{0,64}", any::<u8>()).prop_map(|(text, seconds)| WorldToClient::Notice {
+            text: BoundedText::new(&text).expect("64 characters are at most 256 bytes"),
+            seconds,
+        }),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -754,6 +758,13 @@ fn golden_wire_format() {
                     z: 0,
                 }),
             }),
+        ),
+        (
+            "the notice hi for 8 seconds",
+            WorldToClient::Notice {
+                text: BoundedText::new("hi").unwrap(),
+                seconds: 8,
+            },
         ),
     ];
     let dump: String = cases

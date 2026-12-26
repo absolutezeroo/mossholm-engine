@@ -2,7 +2,11 @@
 
 use std::sync::LazyLock;
 
+use game_content::blocks::ScriptParam;
+
 use super::*;
+
+mod storage;
 
 /// Compiled once a test process: it takes seconds.
 static GUEST: LazyLock<Guest> = LazyLock::new(|| Guest::compile().expect("the guest compiles"));
@@ -22,6 +26,40 @@ impl ScriptWorld for Flat {
 
     fn held(&self, player: u32) -> Option<String> {
         (player == 7).then(|| "ns:item".to_owned())
+    }
+
+    fn count(&self, player: u32, item: &str) -> u32 {
+        if player == 7 && item == "ns:item" {
+            5
+        } else {
+            0
+        }
+    }
+
+    fn players(&self) -> Vec<u32> {
+        vec![7, 9]
+    }
+
+    fn screen(&self, player: u32) -> Option<String> {
+        (player == 7).then(|| "ns:screen".to_owned())
+    }
+
+    fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
+        if script != "ns:test" || block != "ns:block" {
+            return None;
+        }
+        let list = ScriptParam::List(vec![ScriptParam::Int(2), ScriptParam::Bool(true)]);
+        let fields = [("list", list), ("name", ScriptParam::Text("a".to_owned()))];
+        let fields = fields.map(|(key, value)| (key.to_owned(), value));
+        Some(ScriptParam::Map(fields.into()))
+    }
+
+    fn ticks(&self) -> u64 {
+        1234 * 30
+    }
+
+    fn tick_rate(&self) -> u32 {
+        30
     }
 }
 
@@ -102,13 +140,80 @@ fn an_event_is_read_and_answered_in_order() {
     host.push(broken(7));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
-    let asked: Vec<&Command> = tick.commands.iter().map(|(_, command)| command).collect();
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
     assert_eq!(asked.len(), 5, "{asked:?}");
     assert!(matches!(asked[0], Command::BlocksSet(set) if set.block == "ns:other"));
     assert!(matches!(asked[1], Command::ItemsGive(give) if give.count == 3 && give.player == 7));
     assert!(matches!(asked[2], Command::ParticlesEmit(emit) if emit.at.y == 2));
     assert!(matches!(asked[3], Command::EmotesPlay(play) if play.emote == "ns:wave"));
     assert!(matches!(asked[4], Command::EmotesOffer(offer) if offer.emotes.len() == 2));
+}
+
+#[test]
+fn a_screen_is_opened_filled_and_heard() {
+    let mut host = loaded(
+        r#"
+        screens.on_pressed(function(event)
+            assert(event.screen == "ns:screen" and event.action == "buy")
+            assert(screens.shown(event.player) == "ns:screen")
+            assert(screens.shown(99) == nil)
+            screens.open(event.player, "ns:other")
+            screens.set_number(event.player, "ns:other", "price", -3)
+            screens.set_flag(event.player, "ns:other", "ready", true)
+            screens.set_text(event.player, "ns:other", "label", "hello")
+            screens.set_item(event.player, "ns:other", "shown", "ns:item", 2)
+            screens.set_item(event.player, "ns:other", "shown", nil)
+        end)
+        screens.on_closed(function(event)
+            screens.close(event.player, event.screen)
+        end)
+        "#,
+    );
+    host.push(Event::ScreensPressed(ScreensPressedEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+        action: "buy".to_owned(),
+    }));
+    host.push(Event::ScreensClosed(ScreensClosedEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert_eq!(asked.len(), 7, "{asked:?}");
+    assert!(matches!(asked[0], Command::ScreensOpen(open) if open.screen == "ns:other"));
+    assert!(matches!(asked[1], Command::ScreensSetNumber(set) if set.number == -3));
+    assert!(matches!(asked[2], Command::ScreensSetFlag(set) if set.flag));
+    assert!(matches!(asked[3], Command::ScreensSetText(set) if set.text == "hello"));
+    assert!(matches!(asked[4], Command::ScreensSetItem(set) if set.count == 2));
+    assert!(matches!(asked[5], Command::ScreensSetItem(set) if set.item.is_none()));
+    assert!(matches!(asked[6], Command::ScreensClose(close) if close.screen == "ns:screen"));
+}
+
+#[test]
+fn new_scripts_take_over_what_is_kept_and_what_waits() {
+    let source = r#"
+        blocks.on_broken(function(event)
+            local seen = (storage.get("seen") or 0) + 1
+            storage.set("seen", seen)
+            print(seen)
+        end)
+    "#;
+    let mut old = loaded(source);
+    old.push(broken(7));
+    run(&mut old);
+    old.push(broken(7));
+    let mut new = loaded(source);
+    new.take_over(&mut old);
+    assert_eq!(old.waiting(), 0);
+    let tick = run(&mut new);
+    assert_eq!(tick.lines, [("ns:test".to_owned(), "2".to_owned())]);
+    let stats = new.take_stats();
+    assert_eq!(stats.len(), 1);
+    assert_eq!((stats[0].events, stats[0].stopped), (1, false));
+    assert!(stats[0].steps > 0);
+    assert_eq!(new.take_stats()[0].events, 0);
 }
 
 #[test]
@@ -148,7 +253,7 @@ fn scripts_hear_an_event_in_the_order_loaded() {
     let who: Vec<&str> = tick
         .commands
         .iter()
-        .map(|(name, _)| name.as_str())
+        .map(|asked| asked.script.as_str())
         .collect();
     assert_eq!(who, ["ns:first", "ns:second"]);
 }
@@ -493,4 +598,229 @@ fn the_guest_is_built_of_the_sources_beside_it() {
         .count();
     // The contract, the tool that builds and the guest itself.
     assert_eq!(files, sources + 3, "a source file is not listed");
+}
+
+#[test]
+fn a_script_reads_who_is_there_what_they_hold_and_the_time() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            local all = players.all()
+            print(#all, all[1], all[2])
+            print(items.count(event.player, "ns:item"), items.count(event.player, "ns:other"))
+            print(items.count(99, "ns:item"), time.now())
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["2\t7\t9", "5\t0", "0\t1234"]);
+}
+
+#[test]
+fn a_refusal_is_told_to_the_script_that_asked_alone() {
+    let mut host = host(Limits::default());
+    let source = r#"server.on_refused(function(event)
+        print(event.command, event.why, event.player, event.name, event.count, event.at)
+        items.give(event.player, event.name, event.count)
+    end)"#;
+    host.load("ns:asker", source).expect("loads");
+    host.load("ns:other", source).expect("loads");
+    host.tell(
+        "ns:asker",
+        Event::ServerRefused(ServerRefusedEvent {
+            command: "items.take".to_owned(),
+            why: "no".to_owned(),
+            player: Some(7),
+            at: None,
+            name: Some("ns:item".to_owned()),
+            count: Some(2),
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<(&str, &str)> = (tick.lines.iter())
+        .map(|(script, line)| (script.as_str(), line.as_str()))
+        .collect();
+    assert_eq!(lines, [("ns:asker", "items.take\tno\t7\tns:item\t2\tnil")]);
+    let [asked] = tick.commands.as_slice() else {
+        panic!("{:?}", tick.commands);
+    };
+    assert!(asked.of_a_refusal, "its refusal would be told to nobody");
+}
+
+#[test]
+fn a_timer_is_heard_once_when_due_by_the_script_that_started_it() {
+    let mut host = host(Limits::default());
+    let source = r#"blocks.on_broken(function(event)
+        print(timers.start("cook", 0, { player = event.player }), timers.left("cook"))
+        print(timers.start("later", 60), timers.stop("never"))
+    end)
+    timers.on_fired(function(event)
+        print("fired", event.name, event.value.player, timers.left(event.name))
+    end)"#;
+    host.load("ns:asker", source).expect("loads");
+    host.load(
+        "ns:other",
+        "timers.on_fired(function() print('not mine') end)",
+    )
+    .expect("loads");
+    host.push(broken(7));
+    let started = run(&mut host);
+    assert_eq!(started.failures, []);
+    let lines: Vec<&str> = started
+        .lines
+        .iter()
+        .map(|(_, line)| line.as_str())
+        .collect();
+    // Never within the tick that starts it: one tick away.
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].starts_with("true\t0.03"), "{lines:?}");
+    assert_eq!(lines[1], "true\tfalse");
+    assert_eq!(started.changes.len(), 2);
+    // `Flat` stands still at one tick: nothing is due in it.
+    assert!(!host.has_due(1234 * 30));
+    assert!(host.has_due(1234 * 30 + 1));
+}
+
+#[test]
+fn a_saved_timer_that_is_due_is_heard_and_gone() {
+    let mut host = host(Limits::default());
+    let mut saved = 10_u64.to_le_bytes().to_vec();
+    // No value: the eight bytes of the tick alone.
+    host.restore_timer("ns:test\u{1f}cook", &saved);
+    saved.clear();
+    host.restore_timer("ns:test\u{1f}damaged", &saved);
+    host.restore_timer("no separator", &10_u64.to_le_bytes());
+    host.load(
+        "ns:test",
+        "timers.on_fired(function(event) print(event.name, event.value) end)",
+    )
+    .expect("loads");
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["cook\tnil"]);
+    let [change] = tick.changes.as_slice() else {
+        panic!("{:?}", tick.changes);
+    };
+    assert_eq!(
+        (change.key.as_str(), &change.value),
+        ("ns:test\u{1f}cook", &None)
+    );
+    assert_eq!(run(&mut host).lines, []);
+}
+
+#[test]
+fn a_timer_of_a_handler_that_fails_is_not_started() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function() timers.start("t", 1) error("no") end)
+        timers.on_fired(function() end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 1);
+    assert_eq!(tick.changes, []);
+    assert!(!host.has_due(u64::MAX));
+}
+
+#[test]
+fn a_script_has_so_many_timers_and_waits_only_so_long() {
+    let limits = Limits {
+        timers: 2,
+        ..Limits::default()
+    };
+    let mut host = host(limits);
+    let source = r#"blocks.on_broken(function()
+        print(timers.start("a", 1), timers.start("b", 1), timers.start("c", 1))
+        print(timers.start("a", 2), timers.start("b", 1, string.rep("x", 2000)))
+    end)"#;
+    host.load("ns:test", source).expect("loads");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["true\ttrue\tfalse", "true\tfalse"]);
+    for seconds in ["-1", "0/0", "1e12", "math.huge"] {
+        let why = failure_of(&format!("timers.start('t', {seconds})"));
+        assert!(why.contains("a timer waits"), "{seconds}: {why}");
+    }
+}
+
+#[test]
+fn an_event_queued_for_a_timer_started_again_is_not_heard() {
+    let limits = Limits::default();
+    let mut timers = crate::timers::Timers::default();
+    assert!(timers.start(&limits, "x".to_owned(), 1, Some(vec![1])));
+    assert!(timers.pop_due(1).is_some());
+    assert!(timers.start(&limits, "x".to_owned(), 2, Some(vec![2])));
+    assert!(timers.pop_due(2).is_some());
+    assert!(!timers.fire("x"), "the event of the first start");
+    assert!(timers.fire("x"), "the event of the second");
+    assert!(!timers.fire("x"));
+}
+
+#[test]
+fn a_script_adds_its_commands_as_it_loads_and_tells_players() {
+    let mut host = loaded(
+        r#"
+        commands.add("hello")
+        commands.add("hello")
+        commands.on_typed(function(event)
+            players.tell(event.player, event.name .. " " .. event.args)
+            players.tell(event.player, "bye", 3)
+            commands.add("late")
+        end)
+        "#,
+    );
+    assert_eq!(
+        host.commands(),
+        [("ns:test".to_owned(), "hello".to_owned())]
+    );
+    assert!(host.listens("ns:test", Hook::CommandsTyped));
+    assert!(!host.listens("ns:other", Hook::CommandsTyped));
+    host.tell(
+        "ns:test",
+        Event::CommandsTyped(CommandsTypedEvent {
+            player: 7,
+            name: "hello".to_owned(),
+            args: "there".to_owned(),
+            admin: false,
+        }),
+    );
+    let tick = run(&mut host);
+    // A command added once loaded stops the script: nothing it asked is done.
+    assert_eq!(tick.failures.len(), 1, "{:?}", tick.failures);
+    assert!(!host.listens("ns:test", Hook::CommandsTyped));
+}
+
+#[test]
+fn a_commands_name_and_their_number_are_bounded() {
+    for name in ["", "Up", "a b", "ns:x", &"a".repeat(33)] {
+        let mut host = host(Limits::default());
+        let source = format!(r#"commands.add("{name}")"#);
+        assert!(host.load("ns:test", &source).is_err(), "{name:?}");
+    }
+    let mut host = host(Limits::default());
+    let source = "for i = 1, 17 do commands.add('c' .. i) end";
+    assert!(host.load("ns:test", source).is_err());
+}
+
+#[test]
+fn a_script_reads_its_blocks_params_as_the_file_wrote_them() {
+    let mut host = loaded(
+        r#"
+        blocks.on_broken(function(event)
+            local params = blocks.params(event.block)
+            assert(params.name == "a" and #params.list == 2)
+            assert(params.list[1] == 2 and params.list[2] == true)
+            assert(blocks.params("ns:other") == nil)
+            blocks.set(event.at, "mossholm:air")
+        end)
+        "#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(tick.commands.len(), 1);
 }

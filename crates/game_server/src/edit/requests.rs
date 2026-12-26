@@ -30,6 +30,7 @@ impl FrameEdits {
             editor,
             asked_at,
             stocked,
+            areas,
             limiter,
         } = from;
         // What the server reads when it decides, only when asked for.
@@ -50,8 +51,14 @@ impl FrameEdits {
                 let uncached = chunks.into_iter().find(|&chunk| {
                     ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none()
                 });
+                let player = editor.map(|editor| editor.player);
+                let used = matches!(edit, Edit::Interact { .. });
+                // Refused as a missing right: after the reach, like any refusal of a cell.
+                let kept_out = areas.is_some_and(|areas| areas.forbids(player, cell, used));
                 let result = if self.not_saving {
                     Err(EditRejection::NotSaving)
+                } else if kept_out {
+                    Err(EditRejection::Forbidden)
                 } else if !stocked && matches!(edit, Edit::Place { .. }) {
                     Err(EditRejection::NotHeld(cell))
                 } else if let Some(chunk) = uncached {
@@ -93,6 +100,10 @@ impl FrameEdits {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
                 for change in applied.cells() {
+                    // A press that changes nothing: nothing to save nor to tell.
+                    if change.old == change.new && change.old_fluid == change.new_fluid {
+                        continue;
+                    }
                     // First: the edit is in `world`, the chunk must not unload before it is saved.
                     ctx.residency
                         .mark_modified_by(change.pos.chunk(), editor.map(|editor| editor.player));

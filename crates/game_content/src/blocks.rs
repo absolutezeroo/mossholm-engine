@@ -36,8 +36,8 @@ pub use components::{
     MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
     MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, Permutation, Placed, PushReaction,
     Pushed, PusherRule, PusherState, Pushes, Responds, Response, ResponseAction, ResponseChange,
-    ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, Shown,
-    SignalCarried, SignalCarries, SignalCompared, SignalCompares, SignalDelay, SignalGiven,
+    ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, ScriptedBlock,
+    Shown, SignalCarried, SignalCarries, SignalCompared, SignalCompares, SignalDelay, SignalGiven,
     SignalGives, SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads,
     Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, scope,
 };

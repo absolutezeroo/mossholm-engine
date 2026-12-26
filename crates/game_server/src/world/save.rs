@@ -45,7 +45,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
-use game_persistence::{ColumnKey, JournalEdit, MetaChange, SkyRow, SurfaceWrite, TickBatch};
+use game_persistence::{
+    ColumnKey, JournalEdit, MetaChange, ModSpace, SkyRow, SurfaceWrite, TickBatch,
+};
 use game_protocol::PlayerId;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::ChunkPos;
@@ -132,6 +134,8 @@ pub struct ChunkSaves {
     first_saves: FirstSaves,
     /// What the world keeps beside its clock, changed and not sent yet: each key's latest.
     meta: Vec<MetaChange>,
+    /// What mods changed of what they keep (ADR 0050), not sent yet: each key's latest.
+    mod_data: BTreeMap<(String, ModSpace, String), Option<Vec<u8>>>,
     /// What of the world's clock is not saved.
     clock: ClockSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
@@ -166,6 +170,7 @@ impl ChunkSaves {
                 || !self.released.is_empty()
                 || !self.due.is_empty()
                 || !self.meta.is_empty()
+                || !self.mod_data.is_empty()
                 || self.players.has_pending()
                 || self.clock.is_due())
     }

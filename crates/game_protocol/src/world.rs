@@ -21,6 +21,9 @@ use crate::command::BoundedList;
 /// rejected before allocating.
 pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_COMPRESSED_CHUNK_LEN;
 
+/// Bytes of a line a mod tells a player ([`WorldToClient::Notice`]).
+pub const MAX_NOTICE_BYTES: usize = 256;
+
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
 /// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
 /// its chunk, and sees the `BlockChanged` of its own edit before the edit's `EditAck`.
@@ -178,6 +181,13 @@ pub enum WorldToClient {
     /// [`Self::Particles`], and as little needed: a client may ignore it, and does when none of its packs
     /// has the sound. Decoding checks the name's form; the place may be any.
     Sound(SoundStarted),
+    /// A line a mod tells this player (ADR 0050, protocol v42), shown over the game for that
+    /// many seconds. The client shows it as plain text and may drop it; decoding checks the
+    /// length alone.
+    Notice {
+        text: crate::BoundedText<MAX_NOTICE_BYTES>,
+        seconds: u8,
+    },
 }
 
 /// See [`WorldToClient::Particles`].

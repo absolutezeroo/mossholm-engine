@@ -26,7 +26,7 @@ use game_persistence::{PlayerSave, PlayerSnapshot};
 use game_sim::{MoveState, PlayerInput, SimPos, Tick};
 
 use super::join::{JoinLimits, SessionPlayer};
-use super::placement::Placing;
+use super::placement::{Placing, Teleported};
 use crate::world::ChunkSaves;
 
 #[cfg(test)]
@@ -89,7 +89,7 @@ pub(crate) fn save_on_leave(
             &MoveState,
             &mut LastSaved,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
 ) {
@@ -122,7 +122,7 @@ pub(crate) fn save_players_on_interval(
             &MoveState,
             &mut LastSaved,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     tick: Res<'_, Tick>,
     limits: Res<'_, JoinLimits>,
@@ -155,7 +155,7 @@ pub(crate) fn save_players_on_stop(
             &MoveState,
             &mut LastSaved,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
 ) {

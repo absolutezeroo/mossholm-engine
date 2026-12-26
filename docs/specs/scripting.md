@@ -324,4 +324,208 @@ and escaped.
 
 ### Left for later
 
-The persisted state of a mod, emotes, a way to refuse an action.
+The persisted state of a mod (step S3b), emotes, a way to refuse an action.
+
+## Step S3b: what a mod keeps
+
+`storage.get(key)` and `storage.set(key, value)`, saved with the world. One store a pack, shared
+by its scripts and seen by no other: the server takes the pack from the script's name, a script
+cannot name another. A value is a number, a string, a boolean or a table of them; the guest
+writes it as bytes, which the server keeps without reading them. The first byte is the format:
+a saved world outlives the code that wrote it.
+
+Unlike a command, a change is made at once, so that a handler reads what it just kept and two
+events of one tick count twice. It stays only if every handler of the event ends well: an error,
+a timeout or a command past its bounds takes all of it back.
+
+What changed in a tick is saved in that tick's batch, with the blocks and items of the same
+events: after a crash, a flag "already given" and the item given are both there or both gone.
+All of it is read at start-up; nothing is read from the database while the world runs.
+
+### What may go wrong, and what then
+
+- A value that is none of the kinds (a function, a buffer), a table filed under something else
+  than strings and numbers, more than 16 tables inside one another (a table that holds itself
+  included), more than 16 KiB once written: an error in the handler, before anything is kept.
+- A key that is not 1 to 256 bytes of text: an error.
+- `set(key)` with no value: an error, `nil` being how a key is forgotten.
+- Storage used as the script loads: an error, as any read of the world.
+- No room (`script_storage_kib`, `script_storage_keys`) or too much set in the tick
+  (`script_storage_tick_kib`): `set` answers `false`, nothing changes. A pack past a bound that
+  was lowered keeps what it has and may only shrink.
+- A command of the same handler that the server refuses: what was kept stays, the script is not
+  told (a way to tell it is left for later).
+- A stored value that is damaged: an error in the handler that reads it. A row past the bounds
+  of the database: the world does not open (`DbError::Corrupt`).
+- A pack removed from the world's content: its values stay in the database and come back with
+  it. A pack renamed is another pack.
+- The saves have halted: a change lives in memory and is lost with the run, as the blocks are.
+- Every call counts among `script_reads`.
+
+### Left for later
+
+Listing the keys of a pack, telling a script its command was refused, a tool to see or clear
+what a pack keeps.
+
+## The rest of the engine
+
+The owner asked on 2026-12-26 for a script engine as complete as possible. In order; each step
+is one or a few commits, tested before the next.
+
+### S3c: what a script can already ask of the world, completed
+
+No protocol change. Written 2026-12-26.
+
+What the handlers of one event ask is made before any other event runs, so that a shop cannot
+be paid once for two prizes by two presses of the same tick. A handler's own reads still do
+not see its own commands.
+
+- `items.count(player, item) -> number`, `items.take(player, item, count)`: `take` is a command,
+  all of the count or nothing (a recipe half paid is a loss), judged by the item system.
+- `players.all() -> {Player}`: who is in the world now, at most `MAX_PLAYERS`.
+- `time.now() -> number`: the world's clock in seconds (ADR 0052), never the machine's.
+- A command the server refuses raises `server.on_refused` for the script that asked, with what
+  was asked and why, so that a mod can give back what it took. A refusal of a command asked
+  from `on_refused` raises none (no loop).
+
+Cases: taking from a player who left, more than held, stacks spread over slots, a tool with
+wear (the least worn last), an unknown item (refused), `take` then `give` in one handler with
+an inventory that is full only between the two (made in the order asked).
+
+### S3d: timers
+
+Written 2026-12-26, not yet built or tested.
+
+`timers.start(name, seconds, value?)`, `timers.stop(name)`, `timers.left(name) -> number?`,
+`timers.on_fired(handler)` with `event.name` and `event.value`. A timer belongs to the script
+that starts it. One a name: starting again replaces it. Its value is at most 1 KiB. Saved with the world, in the tick's
+batch, counted in the world's clock: it does not run while the server is down.
+
+Cases: a timer due at once (fires at the next tick, never inside the handler that starts it);
+stopped or restarted between its queueing and its run (not heard); a script that no longer
+listens, or a pack removed (kept in the database); a handler that fails (the timer is undone
+with the rest and fires again after a reload); more timers than `script_timers` a script
+(`start` answers `false`); thousands due in one tick (run within the budget, the rest wait,
+none lost); a crash between firing and the commit (fires again). Cost: the due ones only,
+from an ordered index, never a walk over every timer (INV-30).
+
+### S3e: protected areas
+
+Written 2026-12-26, not yet built or tested.
+
+`areas.protect(name, first, second, allowed, usable)` and `areas.release(name)`. Inside the box
+only the listed players break or place; `usable` leaves doors and levers to anyone. The server
+keeps and applies the areas, not the script: **the owner decided (2026-12-26) that a script that
+fails opens nothing**, and data does that without asking any script at each edit. A refusal is
+the one a missing right gives, which the client's prediction already undoes. Saved with the
+world (kind 2), enforced as long as the pack is there, whether its scripts load or not.
+
+Cases: two packs cover one cell (both must let it); a name already there (replaced); more than
+`script_areas` a pack; more than 64 players (refused to the script); a damaged saved area (left
+out, with an error); a player with no number (kept out).
+
+Not covered: the decision is by the one cell an edit changes (a block of two cells placed just
+under an area reaches into it); what the world does on its own (falls, flows, pushes, a
+collapse from outside) and what a script sets; no exception for operators.
+
+A handler deciding each edit (the first plan) is left out until a need that lists cannot meet.
+
+### S3f: talking with players
+
+Written 2026-12-26, not yet built or tested. Protocol 42 (`WorldToClient::Notice`).
+
+- `players.tell(player, text, seconds?)`: a line over the game, 1 to 60 seconds, plain text of at
+  most 256 bytes; 4 a player a tick. The client shows 4 at once.
+- `commands.add(name)` as the script loads, then `commands.on_typed`: `/name args`, run by
+  everyone, listed for completion, rate-limited as any command. The event says whether the
+  player may run `/scripts` (`admin`), for a mod to keep some of its commands to those.
+
+Cases: a name the engine or an earlier script has (left out, logged); a command of a script
+that failed or listens to nothing (answered so); the operator console (no player: refused); a
+reload (the commands are registered anew and told to every client); text with control
+characters or too long (refused to the script).
+
+Not there: a chat (lines are told, not kept), a capability a command that `server.ron` could
+give to a role, and translations of a mod's lines.
+
+### S3g: moving players
+
+Written 2026-12-26, not yet built or tested.
+
+`players.teleport(player, pos)`: the server puts the player's feet in the middle of the cell
+and places it as one who joins: it waits for the world there, lifts the player out of blocks,
+and sends it to the spawn point when there is no room. The client's prediction follows as for a
+correction. One who leaves before being placed is kept where it was sent. Not a cheat: the world's owner asked for it by installing the pack. Cases: into
+blocks, past the world's edge (refused), far from anything loaded, a player flying, one who
+left (refused).
+
+### S4: `script(id, params)` on blocks
+
+Written 2026-12-26, not yet built or tested.
+
+- A block's file says `script(id: "pack:name", params: ..)`; that script reads the params with
+  `blocks.params(block)`, nothing for another block or another script. Every script still hears
+  every block event: one script serves many blocks by asking which one it was.
+- `interact(action: use)`: a block that answers to a right click and stays as it is, so that a
+  mod's block can open a screen. It names no property and has no `revert`; a sneaking player
+  places against it (`sneaking`, as any press).
+
+Cases: a block without a script, or with another's (nothing); a script no pack has (said at
+start); a `use` with a player inside the block (no obstruction, nothing is put there); a `use` in
+a protected area (refused as any use); nothing is saved or broadcast for it.
+
+Not there: params of a permutation (the root list's alone are read), a saved value per cell (a
+block entity, roadmap B5), and a declared schema for params.
+
+### S5: reload and profiler
+
+Written 2026-12-26, not yet built or tested.
+
+`/scripts reload` reads the loaded packs' `scripts/` again and builds a new runtime off the tick,
+which then takes over between two runs: what the packs keep, their timers, the protected areas
+and the screens stay, and what waits to be heard goes to the script of the same name. A script
+that no longer loads is left out, its timers kept for the day it loads again. `/scripts profile`
+gives the events and steps since last asked, each script's in the server's log. Both ask the
+capability `mossholm.scripts` (admin).
+
+Cases: a second reload while one is under way (refused); files that cannot be read (the old
+scripts run on); a world started with no script (nothing to reload: restart once); a pack added
+to the folder since the start (not seen: the world's packs are fixed). What a script keeps in a
+local variable is lost, as at a restart.
+
+### S6: screens
+
+Written 2026-12-26, not yet built or tested. No protocol change: the messages existed.
+
+`screens.open(player, screen)`, `screens.close(player, screen)`, `screens.set_number`,
+`set_flag`, `set_text`, `set_item`, the read `screens.shown(player)`, and the events
+`screens.on_pressed` and `screens.on_closed`. A screen is a pack's `screens/<name>.ron` with its
+look; a script only says which opens and what its values are. A session keeps what its client
+is to be told and one system sends it, so what a player's request and a script do to the same
+screen keeps its order.
+
+Cases: a screen that does not exist, or a value it has not, or of another kind, or past its
+bounds (refused, told to `server.on_refused`); a value for a screen the player closed
+(refused); a player who left; two mods opening in one tick (the last wins, the first is never
+told); more than 128 messages for one player in a tick (refused); a screen with no look (the
+client closes it, `on_closed` hears it); a screen closed before it was drawn (the client also
+drops the one it replaced); a button pressed on a screen a script has just replaced (refused:
+its session is old).
+
+Not there: slots of a container of the screen's own (chests, furnaces: block entities, roadmap
+B5), and emotes, which need their own protocol step.
+
+### S7: for the modder
+
+Written 2026-12-26, not yet built or tested.
+
+- `cargo xtask mod-new <id>`: a mod in the content folder, with a block that a script answers for
+  (`use`, `script`, `blocks.params`, a `/<id>` command) and a test of it. Never writes over a
+  folder.
+- `cargo xtask mod-test <id>`: the mod's content and scripts loaded as the server loads them,
+  without a world, then the scenarios of `<id>/tests/*.ron`: what happens, and what the scripts
+  then ask. A content error, a script that does not load or stops, a command nobody adds or a
+  block naming a missing script fails it.
+
+Not there: a world in the scenarios (blocks and inventories are empty), the values asked (names
+alone are compared), and a type check of the scripts (`luau-lsp analyze`).

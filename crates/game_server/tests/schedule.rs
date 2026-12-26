@@ -19,7 +19,7 @@ fn server_app() -> App {
         name: "ns:test".to_owned(),
         source: "blocks.on_broken(function() end)".to_owned(),
     };
-    insert_scripts(&mut app, &[script]);
+    insert_scripts(&mut app, &[script], &[]);
     app.finish();
     app.cleanup();
     app

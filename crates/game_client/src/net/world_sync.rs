@@ -459,6 +459,14 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::Notice { text, seconds } => {
+                commands.queue(move |world: &mut World| {
+                    let now = world.get_resource::<Time>().map(Time::elapsed);
+                    if let Some(mut said) = world.get_resource_mut::<crate::session::ModNotices>() {
+                        said.add(text.as_str(), seconds, now.unwrap_or_default());
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

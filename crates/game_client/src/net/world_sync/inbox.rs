@@ -132,6 +132,7 @@ fn memory_of(message: &WorldToClient) -> usize {
         // Its name.
         WorldToClient::Particles(started) => started.effect.as_str().len(),
         WorldToClient::Sound(started) => started.sound.as_str().len(),
+        WorldToClient::Notice { text, .. } => text.as_str().len(),
     };
     size_of::<Received>() + pointed
 }

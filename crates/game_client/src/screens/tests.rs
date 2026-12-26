@@ -320,6 +320,27 @@ fn opened_by_the_server(app: &mut App, session: u16, screen: u16) {
 }
 
 #[test]
+fn a_screen_closed_before_it_is_drawn_takes_the_one_it_replaced() {
+    let screens = game_content::test_support::shipped().screens;
+    let screen = screens
+        .number_of("mossholm_survival:preview")
+        .expect("the shipped screen");
+    let mut app = app();
+    app.add_message::<ScreenTold>()
+        .add_message::<ScreenRequest>()
+        .insert_resource(ContentDir(crate::content::default_content_dir()))
+        .insert_resource(ServerScreens(screens))
+        .init_resource::<server::ServerScreen>()
+        .add_systems(Update, (server::follow_server, server::draw).chain());
+    opened_by_the_server(&mut app, 1, screen);
+    let session = 2;
+    app.world_mut()
+        .write_message(ScreenTold::Open { session, screen });
+    told(&mut app, ScreenTold::Close { session });
+    assert!(roots(&mut app).is_empty());
+}
+
+#[test]
 fn the_servers_screen_follows_its_session() {
     let screens = game_content::test_support::shipped().screens;
     let screen = screens

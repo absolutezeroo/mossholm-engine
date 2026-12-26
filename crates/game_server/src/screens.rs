@@ -1,10 +1,21 @@
 //! Screen sessions (ADR 0071): only the server opens a screen, a player has at most one, and
 //! what a client asks of it names its session, so that nothing asked of a closed screen is ever
 //! done. The requests themselves are queued and applied with the inventory's
-//! (`inventory::requests`), in the order asked.
+//! (`inventory::requests`), in the order asked. Whoever changes a session, a player's request
+//! or a mod's script, leaves here what the client is to be told, and [`send_screens`] sends it:
+//! one path, so the messages keep the order of the changes.
 
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
+use game_net::UiChannel;
+use game_protocol::{ScreenValue, UiToClient};
+use lightyear::prelude::{ControlledBy, MessageSender};
+
+use crate::streaming::ChunkStream;
+
+/// Messages one player is left to be told in a tick, past which values are refused: a screen
+/// has 64 values at most.
+const MAX_UNTOLD: usize = 128;
 
 /// The content's screens: their definitions, which clients get in the registry snapshot, and
 /// the one the game's players open as their inventory.
@@ -15,12 +26,24 @@ pub struct PackScreens {
     pub inventory: Option<u16>,
 }
 
-/// On a player: the screen it has open, and the numbers its sessions took.
+/// On a player: the screen it has open, the numbers its sessions took, and what its client is
+/// still to be told.
 #[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
 pub struct ScreenSession {
     /// The session and its screen's number.
     open: Option<(u16, u16)>,
     last: u16,
+    untold: Vec<UiToClient>,
+}
+
+/// What a player did on the screen it has open, for whoever listens.
+#[derive(Event, Clone, Copy, Debug)]
+pub(crate) struct ScreenUsed {
+    pub player: Entity,
+    /// The screen's number.
+    pub screen: u16,
+    /// The action asked, by its place in the definition; `None` when the player closed it.
+    pub action: Option<u8>,
 }
 
 impl ScreenSession {
@@ -29,6 +52,12 @@ impl ScreenSession {
         // Back to 1 after 65,535 openings: a request that old cannot still travel.
         self.last = self.last.checked_add(1).unwrap_or(1);
         self.open = Some((self.last, screen));
+        // What was still to be said of the screen before is moot: this one replaces it.
+        self.untold.clear();
+        self.untold.push(UiToClient::OpenScreen {
+            session: self.last,
+            screen,
+        });
         self.last
     }
 
@@ -37,13 +66,42 @@ impl ScreenSession {
         self.open.map(|(_, screen)| screen)
     }
 
-    /// Closes `session`; `false` if it is not the open one.
+    /// Closes `session`, as its client did; `false` if it is not the open one.
     pub(crate) fn close(&mut self, session: u16) -> bool {
         let open = self.screen(session).is_some();
         if open {
             self.open = None;
+            self.untold.clear();
         }
         open
+    }
+
+    /// Closes the open screen from here, telling its client; `false` if none is open.
+    pub(crate) fn dismiss(&mut self) -> bool {
+        let Some((session, _)) = self.open.take() else {
+            return false;
+        };
+        // After its opening, when that is still to be told: the client may be showing the
+        // screen it replaced, which only this closes.
+        self.untold.push(UiToClient::CloseScreen { session });
+        true
+    }
+
+    /// Tells the open screen that the value of that index is `now`; `false` if none is open,
+    /// or too much is told in this tick.
+    pub(crate) fn tell(&mut self, value: u8, now: ScreenValue) -> bool {
+        let Some((session, _)) = self.open else {
+            return false;
+        };
+        let room = self.untold.len() < MAX_UNTOLD;
+        if room {
+            self.untold.push(UiToClient::ScreenValue {
+                session,
+                value,
+                now,
+            });
+        }
+        room
     }
 
     /// The number of the screen open as `session`.
@@ -51,6 +109,28 @@ impl ScreenSession {
         self.open
             .filter(|(open, _)| *open == session)
             .map(|(_, screen)| screen)
+    }
+}
+
+/// Sends each player what became of its screen, but to a link cut off.
+pub(crate) fn send_screens(
+    mut players: Query<'_, '_, (&mut ScreenSession, &ControlledBy)>,
+    mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
+) {
+    for (mut session, controlled) in &mut players {
+        if session.untold.is_empty() {
+            continue;
+        }
+        let untold = std::mem::take(&mut session.untold);
+        let Ok((mut sender, stream)) = links.get_mut(controlled.owner) else {
+            continue;
+        };
+        if stream.is_some_and(ChunkStream::cut_off) {
+            continue;
+        }
+        for message in untold {
+            sender.send::<UiChannel>(message);
+        }
     }
 }
 
@@ -70,6 +150,39 @@ mod tests {
         assert!(session.close(second));
         assert!(!session.close(second));
         assert_eq!(session.screen(second), None);
+    }
+
+    #[test]
+    fn a_screen_replaced_is_told_of_no_more_and_one_dismissed_is_closed() {
+        let mut session = ScreenSession::default();
+        assert!(!session.dismiss());
+        assert!(!session.tell(0, ScreenValue::Flag(true)));
+        session.open(3);
+        assert!(session.tell(0, ScreenValue::Flag(true)));
+        let second = session.open(4);
+        let told = [UiToClient::OpenScreen {
+            session: second,
+            screen: 4,
+        }];
+        assert_eq!(session.untold, told);
+        assert!(session.dismiss());
+        assert_eq!(session.current(), None);
+        assert_eq!(
+            session.untold.last(),
+            Some(&UiToClient::CloseScreen { session: second })
+        );
+        assert!(!session.dismiss());
+    }
+
+    #[test]
+    fn values_past_a_ticks_share_are_refused() {
+        let mut session = ScreenSession::default();
+        session.open(3);
+        for _ in 1..MAX_UNTOLD {
+            assert!(session.tell(0, ScreenValue::Flag(true)));
+        }
+        assert!(!session.tell(0, ScreenValue::Flag(true)));
+        assert_eq!(session.untold.len(), MAX_UNTOLD);
     }
 
     #[test]

@@ -27,6 +27,7 @@ use game_voxel::registry::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
 use crate::database::{Database, OpenInfo, clock};
+use crate::mod_data::ModEntry;
 use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
@@ -246,6 +247,14 @@ impl DbClient {
         match self.call_blocking(Request::ReleaseTimed { at })? {
             Outcome::ReleasedTimed => Ok(()),
             other => Err(unexpected("ReleasedTimed", &other)),
+        }
+    }
+
+    /// All that mods keep, by pack and key (start-up).
+    pub fn mod_data_blocking(&mut self) -> Result<Vec<ModEntry>, DbError> {
+        match self.call_blocking(Request::ModData)? {
+            Outcome::ModData(entries) => Ok(entries),
+            other => Err(unexpected("ModData", &other)),
         }
     }
 

@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v42 — 2026-12-26
+
+- What a mod's script tells a player (ADR 0050, `players.tell`). New variant 19 of `WorldToClient`, `Notice { text, seconds }` on `WorldChannel`: a text of at most 256 bytes, checked at decode, then a raw byte. Sent to one player, at most 4 a tick; the client shows it as plain text over the game for that many seconds, at most 4 at once.
+- No client message: a mod's `/name` is a command like the others.
+- The registry snapshot may carry a block type's press with property 255 and no value (`interact(action: use)`): it answers to a press and changes nothing, so a client sends `Interact` for it and writes the state it had. The preimage's layout and the content hash of existing content are unchanged.
+- Goldens, for the owner's review: `world_to_client` (one line added); `PROTOCOL_VERSION` 42: the LAN token request's and announcement's version byte becomes `2a` (`tests/lan_golden.rs`).
+
 ## v41 — 2026-12-26
 
 - Sounds a rule or a command starts (ADR 0084). New variant 18 of `WorldToClient`, `Sound(SoundStarted)` on `WorldChannel`: `sound`, `pack:name`, then `at`, both as in variant 17 (`Particles`). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores a sound it has no pack for.

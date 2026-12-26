@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use game_persistence::{
-    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, MetaKey, PlayerLookup, SkyRow,
+    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, MetaKey, ModEntry, PlayerLookup, SkyRow,
     StoredPlayer, StoredTimed, SurfaceEntry, WorldDb,
 };
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
@@ -37,6 +37,8 @@ pub(super) struct Found {
     pub(super) timed: Vec<Option<StoredTimed>>,
     /// The world's clock, as a restarted server reads it.
     pub(super) clock: u64,
+    /// What mods keep, as a restarted server reads it.
+    pub(super) mod_data: Vec<ModEntry>,
     /// Rows of `item`.
     pub(super) stacks: i64,
 }
@@ -93,6 +95,9 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
             && (beside.is_some() || clock == 0),
         "seed {seed}: the clock at {clock} beside {beside:?}"
     );
+    let mod_data = client
+        .mod_data_blocking()
+        .unwrap_or_else(|e| panic!("seed {seed}: what the mods keep does not load: {e}"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -239,6 +244,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
         surface_rows,
         timed,
         clock,
+        mod_data,
         stacks,
     }
 }

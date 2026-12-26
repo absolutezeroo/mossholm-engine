@@ -12,7 +12,7 @@ use std::time::Duration;
 use sqlx::{Sqlite, Transaction};
 use tokio::time::{Instant, sleep};
 
-use super::{Database, chunks, clock, items, permissions, players, rollback};
+use super::{Database, chunks, clock, items, mod_data, permissions, players, rollback};
 use crate::chunk::SavedChunk;
 use crate::{DbError, TickBatch, failpoints};
 
@@ -91,6 +91,7 @@ impl Database {
         items::check(batch)?;
         permissions::check(batch)?;
         clock::check(batch)?;
+        mod_data::check(batch)?;
         let now_ms = now_ms();
         let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         match self.write_tick(&mut tx, batch, now_ms).await {
@@ -134,6 +135,8 @@ impl Database {
         // In the transaction of the blocks they came from (INV-24), their owners already there.
         items::write(tx, &batch.items, now_ms).await?;
         failpoints::point(failpoints::TICK_ITEMS_WRITTEN);
+        // What the scripts noted of the same events: kept or lost with them.
+        mod_data::write(tx, batch).await?;
         // The players at the end of the tick, in the world state this transaction holds.
         players::write_saves(tx, &batch.player_saves, now_ms).await?;
         // Roles and grants after them: each cites a player whose row exists by now.

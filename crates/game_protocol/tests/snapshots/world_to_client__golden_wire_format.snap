@@ -23,3 +23,4 @@ particles a:b in the block 1 2 -3: 11 03 61 3a 62 00 02 04 05
 particles a:b at 1.5 2 0: 11 03 61 3a 62 01 80 60 80 80 01 00
 the sound a:b in the block 1 2 -3: 12 03 61 3a 62 00 02 04 05
 the sound a:b at 1.5 2 0: 12 03 61 3a 62 01 80 60 80 80 01 00
+the notice hi for 8 seconds: 13 02 68 69 08

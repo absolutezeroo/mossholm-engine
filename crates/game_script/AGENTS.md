@@ -6,6 +6,8 @@ side only, no Bevy, no I/O: it takes sources and events and gives back commands.
 - **A script is hostile.** Nothing it can do may panic, hang or fill the server: every new way in
   (an event, a read, a command, a setting of the engine) comes with its hostile test in
   `src/tests.rs`. The host holds every bound itself, whatever the guest already checks.
+- **What a pack keeps is a persisted format** (`guest/mossholm.cpp`): what a byte means never
+  changes; a new way of writing is a new format number, the old ones still read.
 - **It judges nothing and touches no world.** A command is a wish: the server judges it as it
   judges a client's intent (INV-02, INV-17).
 - **Nothing of it runs on the client**, nor in `game_sim` (`cargo xtask deps-check`).

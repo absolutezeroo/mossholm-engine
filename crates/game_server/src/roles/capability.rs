@@ -44,6 +44,10 @@ pub const PARTICLES: &str = "mossholm.particles";
 /// The capability to have players hear sounds (ADR 0084): `/sound`. As little a cheat.
 pub const SOUNDS: &str = "mossholm.sounds";
 
+/// The capability to load the packs' scripts again and see what they cost: `/scripts`
+/// (ADR 0050). What a script does is the server owner's choice: no cheat.
+pub const SCRIPTS: &str = "mossholm.scripts";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -95,6 +99,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (WEATHER, "Choose the weather", "admin", true),
     (PARTICLES, "Start particles", "admin", false),
     (SOUNDS, "Start sounds", "admin", false),
+    (SCRIPTS, "Load the mods' scripts again", "admin", false),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

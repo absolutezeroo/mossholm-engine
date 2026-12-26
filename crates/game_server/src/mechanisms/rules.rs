@@ -2,9 +2,11 @@
 //! ([`ServerRules`]) to what follows it, the chunks that arrive (`world::SavedBlocks`) and the
 //! frames' changes ([`BlockUpdates::follow`](super::BlockUpdates)).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use game_content::blocks::ServerRules;
+use bevy::prelude::Resource;
+use game_content::blocks::{ScriptedBlock, ServerRules};
 use game_voxel::BlockRegistry;
 
 use super::{
@@ -12,11 +14,17 @@ use super::{
     SpreadRules, TimedRules, TimedWorld,
 };
 
+/// Each block type's `script` component, by type name: what the scripts read of blocks.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct BlockScripts(pub(crate) Arc<BTreeMap<String, ScriptedBlock>>);
+
 /// Every block mechanism's rules on a world's ids; none of them does anything by default. Whoever
 /// hands them on takes the struct apart without `..`, so that a mechanism more does not compile until
 /// each of them says what it does of it.
 #[derive(Clone, Debug, Default)]
 pub struct ContentRules {
+    /// What the mods' scripts read of blocks: no mechanism, kept here to come with the rest.
+    pub scripted: BlockScripts,
     /// Structures that fall when they lose the ground (ADR 0045); its counters are the world's
     /// resource's, never read here.
     pub collapse: CollapseRules,
@@ -54,6 +62,7 @@ impl ContentRules {
             timed,
             spreads,
             signals,
+            scripted,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
@@ -69,6 +78,7 @@ impl ContentRules {
             timed: Arc::new(timed),
             spreads: Arc::new(spreads),
             signals: Arc::new(SignalRules::new(signals, registry)),
+            scripted: BlockScripts(Arc::new(scripted.clone())),
         }
     }
 }

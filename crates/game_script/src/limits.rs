@@ -22,6 +22,14 @@ pub struct Limits {
     pub answer_bytes: usize,
     /// Events waiting for one script, past which its newest are dropped and counted.
     pub waiting: usize,
+    /// Bytes of the keys and values one pack keeps.
+    pub storage_bytes: usize,
+    /// Keys one pack keeps.
+    pub storage_keys: usize,
+    /// Bytes one pack may set in a tick: what the server writes to disk for it.
+    pub storage_tick_bytes: usize,
+    /// Timers one script has at once.
+    pub timers: usize,
 }
 
 impl Limits {
@@ -35,6 +43,10 @@ impl Limits {
         reads: 256,
         answer_bytes: 64 * 1024,
         waiting: 4096,
+        storage_bytes: 1024 * 1024,
+        storage_keys: 4096,
+        storage_tick_bytes: 64 * 1024,
+        timers: 1024,
     };
 }
 
@@ -47,5 +59,5 @@ impl Default for Limits {
 /// How often the engine's clock moves, in milliseconds: what `call_ms` is counted in.
 pub(crate) const CLOCK_MS: u64 = 5;
 
-/// What one question about the world costs of a tick's steps.
+/// What one question about the world, or call of the storage, costs of a tick's steps.
 pub(crate) const READ_STEPS: u64 = 1000;

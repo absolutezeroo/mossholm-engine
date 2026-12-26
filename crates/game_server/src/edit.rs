@@ -49,6 +49,7 @@
 use std::collections::BTreeSet;
 
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
+use crate::protected::Areas;
 use bevy::prelude::*;
 use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
 use game_sim::{Applied, Tick};
@@ -130,6 +131,8 @@ pub(crate) struct Requester<'a> {
     pub asked_at: Tick,
     /// Whether its player may pay for what a placement puts down ([`stock`]).
     pub stocked: bool,
+    /// The areas mods protect, when a server has any.
+    pub areas: Option<&'a Areas>,
     pub limiter: &'a mut EditLimiter,
 }
 

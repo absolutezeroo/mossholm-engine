@@ -2,6 +2,7 @@
 
 #![expect(clippy::expect_used, reason = "a benchmark stops on a broken setup")]
 
+use game_content::blocks::ScriptParam;
 use game_script::{BlocksBrokenEvent, Event, Guest, Limits, Pos, ScriptHost, ScriptWorld};
 
 struct Nowhere;
@@ -17,6 +18,30 @@ impl ScriptWorld for Nowhere {
 
     fn held(&self, _: u32) -> Option<String> {
         None
+    }
+
+    fn count(&self, _: u32, _: &str) -> u32 {
+        0
+    }
+
+    fn players(&self) -> Vec<u32> {
+        Vec::new()
+    }
+
+    fn screen(&self, _: u32) -> Option<String> {
+        None
+    }
+
+    fn params(&self, _: &str, _: &str) -> Option<ScriptParam> {
+        None
+    }
+
+    fn ticks(&self) -> u64 {
+        0
+    }
+
+    fn tick_rate(&self) -> u32 {
+        30
     }
 }
 

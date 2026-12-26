@@ -280,10 +280,14 @@ impl BlockRegistry {
     }
 
     /// The state a press on `face` turns `id` into (ADR 0041, the `interact` component): one
-    /// property changed, the others kept. `None` when the press changes nothing.
+    /// property changed, the others kept; `id` itself for a press that changes nothing
+    /// ([`Interact::NO_PROPERTY`]). `None` when the block does not answer here.
     #[must_use]
     pub fn pressed(&self, id: BlockId, face: Face) -> Option<BlockId> {
         let interact = self.interact_on(id, face)?;
+        if interact.property == Interact::NO_PROPERTY {
+            return Some(id);
+        }
         let property = PropertyId(interact.property);
         let to = *interact.next.get(usize::from(self.value(id, property)?))?;
         self.with_property(id, property, to?.into())

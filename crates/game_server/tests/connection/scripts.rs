@@ -1,11 +1,18 @@
 //! A mod's script, end to end: what a client does is heard by it, and what it asks reaches the
 //! client.
 
-use game_protocol::WorldToClient;
-use game_server::{Inventory, PackScript, ScriptSettings, insert_scripts};
-use game_voxel::{BlockId, BlockPos};
+use std::path::Path;
 
-use crate::support::{Net, Received, send_break, server_block};
+use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
+use game_net::IntentChannel;
+use game_persistence::{DbSettings, ModEntry, WorldDb};
+use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
+use game_server::{Inventory, PackScreens, PackScript, ScriptSettings, insert_scripts};
+use game_voxel::{BlockId, BlockPos};
+use lightyear::prelude::MessageSender;
+
+use crate::commands::send_command;
+use crate::support::{Net, NetOptions, Received, TempDir, send_break, server_block};
 
 /// A connected player, a server running `source`, and two blocks beside the player: nothing
 /// stands in them once broken.
@@ -16,7 +23,7 @@ fn with_script(source: &str) -> (Net, [BlockPos; 2]) {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
     };
-    insert_scripts(&mut net.server, &[script]);
+    insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
     let under = feet.0.block();
     let cells = [1, -1].map(|east| BlockPos::new(under.x + east, under.y - 1, under.z));
@@ -96,6 +103,199 @@ fn a_script_gives_items_and_reads_what_is_held() {
     assert_eq!(holds(&mut net, &item), 1);
 }
 
+/// The first break gives two items. The second asks to take three, more than held: nothing is
+/// taken, the refusal is heard, and its handler puts the block back. The third takes both.
+#[test]
+fn a_script_takes_all_or_nothing_and_hears_why_not() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local where
+        blocks.on_broken(function(event)
+            where = event
+            local held = items.count(event.player, "{item}")
+            if held == 0 then
+                items.give(event.player, "{item}", 2)
+            elseif storage.get("asked") then
+                items.take(event.player, "{item}", held)
+            else
+                storage.set("asked", true)
+                items.take(event.player, "{item}", held + 1)
+            end
+        end)
+        server.on_refused(function(event)
+            if event.command == "items.take" and event.count == 3 then
+                blocks.set(where.at, where.block)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let before = server_block(&net, second).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 2);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| told(net, second) == [BlockId::AIR, before]);
+    assert_eq!(holds(&mut net, &item), 2, "nothing was taken");
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 2, second);
+    net.step_until(|net| holds(net, &item) == 0);
+}
+
+#[test]
+fn a_scripts_timer_puts_back_what_a_player_broke() {
+    let (mut net, [cell, _]) = with_script(
+        r#"blocks.on_broken(function(event)
+            timers.start("back", 1, { at = event.at, block = event.block })
+        end)
+        timers.on_fired(function(event)
+            blocks.set(event.value.at, event.value.block)
+        end)"#,
+    );
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell) == [BlockId::AIR, before]);
+    assert_eq!(server_block(&net, cell), Some(before));
+}
+
+#[test]
+fn a_script_moves_a_player() {
+    let (mut net, [cell, _]) = with_script(
+        r#"blocks.on_broken(function(event)
+            local at = event.at
+            players.teleport(event.player, { x = at.x, y = at.y + 1, z = at.z })
+        end)"#,
+    );
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| {
+        let (_, feet) = net.server_players()[0];
+        let stands = feet.0.block();
+        (stands.x, stands.z) == (cell.x, cell.z)
+    });
+}
+
+/// Two breaks arriving together: the second handler counts what the first one's command gave.
+#[test]
+fn a_handler_sees_what_was_given_before_it_ran() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"blocks.on_broken(function(event)
+            if items.count(event.player, "{item}") == 0 then
+                items.give(event.player, "{item}", 1)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    send_break(&mut net, 1, second);
+    net.step_until(|net| {
+        [first, second]
+            .iter()
+            .all(|&cell| server_block(net, cell) == Some(BlockId::AIR))
+    });
+    assert_eq!(holds(&mut net, &item), 1);
+}
+
+/// The first break protects both cells for nobody: the second is refused.
+#[test]
+fn a_protected_area_keeps_a_player_out() {
+    let (mut net, [first, second]) = with_script(
+        r#"blocks.on_broken(function(event)
+            local at = event.at
+            areas.protect("here", { x = at.x - 2, y = at.y, z = at.z },
+                { x = at.x + 2, y = at.y, z = at.z }, {}, false)
+        end)"#,
+    );
+    let before = server_block(&net, second).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| server_block(net, first) == Some(BlockId::AIR));
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    for _ in 0..30 {
+        net.step();
+    }
+    assert_eq!(server_block(&net, second), Some(before));
+}
+
+/// Breaking a block opens a screen with a price; pressing its button breaks the other one.
+#[test]
+fn a_script_opens_a_screen_and_hears_its_button() {
+    let (mut net, [first, second]) = with_script(
+        r#"
+        blocks.on_broken(function(event)
+            storage.set("at", event.at)
+            screens.open(event.player, "ns:shop")
+            screens.set_number(event.player, "ns:shop", "price", 7)
+            screens.set_number(event.player, "ns:shop", "price", 101)
+        end)
+        screens.on_pressed(function(event)
+            assert(event.screen == "ns:shop" and event.action == "buy")
+            assert(screens.shown(event.player) == "ns:shop")
+            local at = storage.get("at")
+            blocks.set({ x = at.x - 2, y = at.y, z = at.z }, "mossholm:air")
+        end)
+        "#,
+    );
+    let price = ValueDef {
+        name: "price".to_owned(),
+        kind: ValueKind::Number { min: 0, max: 100 },
+    };
+    let shop = ScreenDef {
+        values: vec![price],
+        actions: vec!["buy".to_owned()],
+        ..ScreenDef::default()
+    };
+    net.server.insert_resource(PackScreens {
+        defs: ScreenDefs::new([("ns:shop".to_owned(), shop)].into()),
+        inventory: None,
+    });
+    send_break(&mut net, 0, first);
+    let screens = |net: &Net| -> Vec<UiToClient> {
+        let ui = &net.client.world().resource::<Received>().ui;
+        ui.iter()
+            .filter(|message| !matches!(message, UiToClient::Slots { .. }))
+            .cloned()
+            .collect()
+    };
+    net.step_until(|net| screens(net).len() >= 2);
+    for _ in 0..10 {
+        net.step();
+    }
+    // The price past its bounds is not told.
+    let opened = [
+        UiToClient::OpenScreen {
+            session: 1,
+            screen: 0,
+        },
+        UiToClient::ScreenValue {
+            session: 1,
+            value: 0,
+            now: ScreenValue::Number(7),
+        },
+    ];
+    assert_eq!(screens(&net), opened);
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+        .unwrap()
+        .send::<IntentChannel>(ClientIntent::ScreenAction {
+            session: 1,
+            action: 0,
+        });
+    net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
+}
+
 #[test]
 fn commands_past_the_ticks_share_are_refused() {
     let mut net = Net::new();
@@ -111,7 +311,7 @@ fn commands_past_the_ticks_share_are_refused() {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
     };
-    insert_scripts(&mut net.server, &[script]);
+    insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
     let under = feet.0.block();
     let cell = BlockPos::new(under.x + 1, under.y - 1, under.z);
@@ -124,4 +324,85 @@ fn commands_past_the_ticks_share_are_refused() {
         Some(before),
         "the second was refused"
     );
+}
+
+/// Breaks the block `east` of the player in the world at `path`, on a server running `source`
+/// with what the world kept for it: what that cell then holds.
+fn run_on_disk(path: &Path, source: &str, east: i32) -> (Vec<ModEntry>, BlockId) {
+    let mut db = WorldDb::open(path, DbSettings::default()).unwrap();
+    let kept = db.client.mod_data_blocking().unwrap();
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
+    net.own_player();
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: source.to_owned(),
+    };
+    insert_scripts(&mut net.server, &[script], &kept);
+    let (_, feet) = net.server_players()[0];
+    let under = feet.0.block();
+    let cell = BlockPos::new(under.x + east, under.y - 1, under.z);
+    net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell).contains(&BlockId::AIR));
+    for _ in 0..3 {
+        net.step();
+    }
+    let held = server_block(&net, cell).expect("loaded");
+    assert!(held == BlockId::AIR || held == before);
+    drop(net);
+    writer.shutdown().unwrap();
+    (kept, held)
+}
+
+/// The script counts what is broken and puts back from the second on: the count of one run is
+/// there in the next.
+#[test]
+fn what_a_script_keeps_is_there_after_a_restart() {
+    let source = r#"blocks.on_broken(function(event)
+        local seen = storage.get("seen") or { broken = 0 }
+        seen.broken += 1
+        storage.set("seen", seen)
+        if seen.broken == 2 then
+            blocks.set(event.at, event.block)
+        end
+    end)"#;
+    let temp = TempDir::new("script_storage");
+    let path = temp.path().join("world.sqlite");
+    let (kept, first) = run_on_disk(&path, source, 1);
+    assert_eq!(kept, []);
+    assert_eq!(first, BlockId::AIR);
+    let (kept, second) = run_on_disk(&path, source, -1);
+    let [entry] = kept.as_slice() else {
+        panic!("{kept:?}");
+    };
+    assert_eq!((entry.pack.as_str(), entry.key.as_str()), ("ns", "seen"));
+    assert_ne!(second, BlockId::AIR, "the second broken is put back");
+}
+
+/// A script's `/name` is typed: it hears it, and answers the player.
+#[test]
+fn a_script_hears_its_command_and_answers_the_player() {
+    let (mut net, _) = with_script(
+        r#"
+        commands.add("hello")
+        commands.on_typed(function(event)
+            players.tell(event.player, "hello " .. event.args .. (event.admin and " !" or ""))
+        end)
+        "#,
+    );
+    send_command(&mut net, 1, "hello you two");
+    let notices = |net: &Net| -> Vec<(String, u8)> {
+        let received = net.client.world().resource::<Received>();
+        (received.messages.iter())
+            .filter_map(|message| match message {
+                WorldToClient::Notice { text, seconds } => {
+                    Some((text.as_str().to_owned(), *seconds))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    net.step_until(|net| !notices(net).is_empty());
+    assert_eq!(notices(&net), [("hello you two".to_owned(), 8)]);
 }

@@ -183,13 +183,13 @@ pub(super) fn follow_server(
                 }
             }
             ScreenTold::Close { session } => {
-                let Some(open) = opened.0.take_if(|open| open.session == *session) else {
+                if opened.0.take_if(|open| open.session == *session).is_none() {
                     continue;
-                };
-                for (entity, root, _) in &roots {
-                    if open.drew(root) {
-                        commands.entity(entity).despawn();
-                    }
+                }
+                // Every screen drawn: one closed before it was drawn still has the screen it
+                // replaces under the player's eyes, and only this takes it away.
+                for (entity, ..) in &roots {
+                    commands.entity(entity).despawn();
                 }
             }
         }

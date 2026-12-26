@@ -9,6 +9,7 @@ use game_voxel::registry::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::meta::{MetaChange, MetaKey};
+use crate::mod_data::ModEntry;
 use crate::{DbError, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
@@ -87,6 +88,8 @@ pub enum Request {
     /// ([`crate::TimedRecord`]) that the last run left loaded, stopped or killed, is out of the loaded
     /// world since then. At start-up, before anything is loaded. [`Outcome::ReleasedTimed`].
     ReleaseTimed { at: u64 },
+    /// Reads all that mods keep (start-up): [`Outcome::ModData`].
+    ModData,
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
@@ -95,6 +98,7 @@ pub enum Request {
 /// What a request did, when it succeeded.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Outcome {
+    ModData(Vec<ModEntry>),
     BlockNames(Vec<BlockNameRow>),
     Recorded,
     Meta(Option<String>),
@@ -115,6 +119,7 @@ impl Outcome {
     pub(crate) const fn name(&self) -> &'static str {
         match self {
             Self::BlockNames(_) => "BlockNames",
+            Self::ModData(_) => "ModData",
             Self::Recorded => "Recorded",
             Self::Meta(_) => "Meta",
             Self::MetaSet => "MetaSet",

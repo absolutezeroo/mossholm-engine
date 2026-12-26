@@ -26,6 +26,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::mechanisms::{BlockUpdates, Bounded, CollapseRules, MechanismLimits};
+use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
@@ -144,6 +145,7 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
+    areas: Option<Res<'_, Areas>>,
 ) {
     let LoadedChunks {
         mut world,
@@ -217,6 +219,7 @@ pub(crate) fn apply_edit_requests(
                 editor,
                 asked_at,
                 stocked: places.is_none_or(|block| purse.holds(player, block)),
+                areas: areas.as_deref(),
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);

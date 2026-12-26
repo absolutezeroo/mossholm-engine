@@ -134,3 +134,7 @@ Open questions for the owner:
 - A replayed `seq` is dropped unanswered where the intents are read, and counted with the other dropped requests.
 - `cooldown_ms` (in the plan's parameter list) is not built: only the server would know it, so each refused press would flicker on the client that predicted it. A `revert` gives the pause between two presses, and the press rate bounds a player.
 - The first user is the survival pack's `stone_button`.
+
+## Amendment, 2026-12-26 (Proposed): `use`, a press that changes nothing
+
+A mod's block opens a screen on a right click without a state to change (ADR 0050). The action `use` compiles to the press table with property 255 and no value: the client predicts the state it had, the server accepts it, saves and tells nothing, and the scripts hear it. It names no `property` and has no `revert`. The snapshot's layout does not change.

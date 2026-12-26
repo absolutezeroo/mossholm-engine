@@ -1,26 +1,35 @@
 //! A tick of the scripts: what happened is queued for them, they run within their budget, then
 //! each command they asked is judged as a player's action would be, and made or refused.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU16;
 use std::sync::{Arc, PoisonError};
 
 use bevy::ecs::system::SystemParam;
 use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
-use game_protocol::{EffectName, ParticlesStarted, PlayerId, StartsAt};
+use game_content::screens::{ScreenDef, ValueKind};
+use game_persistence::{ModSpace, ModWrite};
+use game_protocol::{BoundedText, EffectName, ParticlesStarted, PlayerId, ScreenValue, StartsAt};
 use game_script::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Pos, Tick,
+    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Pos, ServerRefusedEvent,
+    Space, Tick,
 };
-use game_sim::{Blocks, Bodies, BodyState, Items, SimPos};
-use game_voxel::{Aabb, BlockPos};
+use game_sim::{Blocks, Bodies, BodyState, Items, PrevSimPos, SimPos, SimVel};
+use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
 use super::log::{Missed, Trouble};
+use super::tell::Lines;
 use super::world::{Looked, Seen};
-use super::{Happened, Heard, ScriptSettings, Scripts};
+use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::ParticlesAsked;
 use crate::inventory::{ItemSystem, SelectedSlot};
-use crate::session::{SessionPlayer, Sessions};
-use crate::world::{LoadedChunks, WorldLimits};
+use crate::mechanisms::BlockScripts;
+use crate::protected::{Area, Areas};
+use crate::screens::{PackScreens, ScreenSession};
+use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
+use crate::world::{LoadedChunks, WorldClock, WorldLimits};
 
 /// The players of the world, as scripts see them and as blocks would close on them.
 #[derive(SystemParam)]
@@ -34,22 +43,30 @@ pub(super) struct Present<'w, 's> {
             &'static SimPos,
             Option<&'static BodyState>,
             Option<&'static SelectedSlot>,
+            Option<&'static mut ScreenSession>,
         ),
     >,
+    screens: Res<'w, PackScreens>,
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
 }
 
 impl Present<'_, '_> {
-    fn seen(&self, items: &ItemSystem<'_, '_>) -> std::collections::BTreeMap<u32, Seen> {
+    /// Each player as scripts see it, with its inventory moved out: [`give_back`].
+    fn seen(&self, items: &mut ItemSystem<'_, '_>) -> BTreeMap<u32, Seen> {
         self.players
             .iter()
-            .map(|(entity, session, at, _, slot)| {
+            .map(|(entity, session, at, _, slot, screen)| {
                 let feet = at.0.block();
-                let held = slot.and_then(|slot| items.name_in(entity, slot.0));
+                let shown = screen.and_then(ScreenSession::current);
                 let seen = Seen {
+                    screen: shown
+                        .and_then(|screen| self.screens.defs.get(screen))
+                        .map(|(name, _)| name.to_owned()),
+                    entity,
                     feet: (feet.x, feet.y, feet.z),
-                    held: held.map(str::to_owned),
+                    slot: slot.map(|slot| slot.0),
+                    inventory: items.lend(entity),
                 };
                 (session.player.get(), seen)
             })
@@ -59,12 +76,67 @@ impl Present<'_, '_> {
     fn boxes(&self) -> Vec<Aabb> {
         self.players
             .iter()
-            .map(|(_, _, at, body, _)| self.bodies.of(body).aabb(at.0))
+            .map(|(_, _, at, body, _, _)| self.bodies.of(body).aabb(at.0))
             .collect()
+    }
+
+    /// Whether the player `entity` is within the world with its feet in the middle of `cell`.
+    fn has_room(&self, entity: Entity, cell: BlockPos) -> bool {
+        self.players.get(entity).is_ok_and(|(_, _, _, body, _, _)| {
+            any_in_world(self.bodies.motion(body), feet_of(cell))
+        })
     }
 
     fn entity(&self, player: u32) -> Option<Entity> {
         self.sessions.entity_of(PlayerId::new(player)?)
+    }
+
+    /// Does `ask` with the screen named `name` and the session of the player `player`.
+    fn with_screen(
+        &mut self,
+        player: u32,
+        name: &str,
+        ask: impl FnOnce(u16, &ScreenDef, &mut ScreenSession) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let number = self.screens.defs.number_of(name);
+        let Some((number, (_, definition))) =
+            number.and_then(|number| Some((number, self.screens.defs.get(number)?)))
+        else {
+            return Err(format!("no screen {name:?}"));
+        };
+        let entity = self.entity(player).ok_or("the player left")?;
+        let Ok((.., Some(mut session))) = self.players.get_mut(entity) else {
+            return Err("the player has no screens".to_owned());
+        };
+        ask(number, definition, &mut session)
+    }
+
+    /// Sets the value `name` of the screen `screen`, which the player has open: `make` gives
+    /// it from the value's kind, `None` for one of another kind or past its bounds.
+    fn set_value(
+        &mut self,
+        player: u32,
+        screen: &str,
+        name: &str,
+        make: impl FnOnce(ValueKind) -> Option<ScreenValue>,
+    ) -> Result<(), String> {
+        self.with_screen(player, screen, |number, definition, session| {
+            if session.current() != Some(number) {
+                return Err("the player does not have that screen open".to_owned());
+            }
+            let found = (definition.values.iter())
+                .position(|value| value.name == name)
+                .and_then(|at| Some((u8::try_from(at).ok()?, definition.values.get(at)?.kind)));
+            let Some((at, kind)) = found else {
+                return Err(format!("the screen has no value {name:?}"));
+            };
+            let now = make(kind).ok_or("the value is not of its kind or past its bounds")?;
+            if session.tell(at, now) {
+                Ok(())
+            } else {
+                Err("too many values in this tick".to_owned())
+            }
+        })
     }
 }
 
@@ -74,15 +146,22 @@ pub(super) fn run_scripts(
     mut frame: ResMut<'_, FrameEdits>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
-    items: Option<Res<'_, Items>>,
-    present: Present<'_, '_>,
+    (items, scripted): (Option<Res<'_, Items>>, Option<Res<'_, BlockScripts>>),
+    mut present: Present<'_, '_>,
     mut inventories: ItemSystem<'_, '_>,
-    mut particles: ResMut<'_, ParticlesAsked>,
+    // Those that are only asked of, as one parameter: a system takes so many.
+    mut asked_of: (
+        ResMut<'_, ParticlesAsked>,
+        ResMut<'_, Areas>,
+        ResMut<'_, Lines>,
+    ),
     world_limits: Res<'_, WorldLimits>,
     settings: Res<'_, ScriptSettings>,
     tick: Res<'_, game_sim::Tick>,
+    clock: Res<'_, WorldClock>,
     mut registry: Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
     mut trouble: Local<'_, Trouble>,
+    mut commands: Commands<'_, '_>,
 ) {
     if let Some(missed) = trouble.due(tick.0, settings.warn_interval_ticks) {
         warn_of(&missed);
@@ -95,12 +174,16 @@ pub(super) fn run_scripts(
         let event = match happened {
             Happened::Did(deed) => event(registry, deed),
             Happened::Came(event) => Some(event),
+            Happened::Told(script, event) => {
+                host.tell(&script, event);
+                None
+            }
         };
         if let Some(event) = event {
             host.push(event);
         }
     }
-    if host.waiting() == 0 {
+    if host.waiting() == 0 && !host.has_due(clock.ticks()) {
         return;
     }
 
@@ -110,80 +193,346 @@ pub(super) fn run_scripts(
         mut residency,
     } = chunks;
     // Read first: nothing runs between the world's leaving and its coming back.
-    let players = present.seen(&inventories);
+    let players = present.seen(&mut inventories);
     let looked = Looked {
         // Lent without copying a chunk: a change would be seen by nothing else.
         world: std::mem::take(world.bypass_change_detection()),
         blocks: Arc::clone(registry),
         players,
+        now: clock.ticks(),
+        scripted: scripted.as_deref().cloned().unwrap_or_default(),
     };
-    let (back, ran) = host.run(looked);
+    let boxes = present.boxes();
+    let mut made = 0_usize;
+    // What the handlers of one event ask is made before the next runs: none decides on an
+    // inventory or a cell that is about to change.
+    let (back, mut ran) = host.run_each(looked, |mut looked, batch| {
+        // The world goes back while the commands are made, and the inventories they touch.
+        *world.bypass_change_detection() = std::mem::take(&mut looked.world);
+        let touched: BTreeSet<u32> = (batch.iter())
+            .filter_map(|asked| match &asked.command {
+                Command::ItemsGive(give) => Some(give.player),
+                Command::ItemsTake(take) => Some(take.player),
+                _ => None,
+            })
+            .collect();
+        for player in &touched {
+            if let Some(seen) = looked.players.get_mut(player)
+                && let Some(inventory) = seen.inventory.take()
+            {
+                inventories.give_back(seen.entity, inventory);
+            }
+        }
+        let mut told = Vec::new();
+        let mut ctx = FlowContext {
+            world: &mut world,
+            registry: &blocks,
+            residency: &mut residency,
+            caps: world_limits.modified_caps(),
+            messages: &mut messages,
+            now: tick.0,
+        };
+        for asked in batch {
+            made += 1;
+            let refused: Option<String> = if made > settings.commands_per_tick {
+                Some("too many commands in this tick".to_owned())
+            } else {
+                match &asked.command {
+                    Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
+                        Some(to) => frame
+                            .set_block(&mut ctx, &boxes, block_pos(set.at), to)
+                            .err()
+                            .map(|why| why.to_string()),
+                        // Quoted and escaped: a script's text starts no line of the log.
+                        None => Some(format!("no block {:?}", set.block)),
+                    },
+                    Command::ItemsGive(give) => {
+                        let kind = items.as_deref().and_then(|items| items.id_of(&give.item));
+                        match (kind, present.entity(give.player)) {
+                            (None, _) => Some(format!("no item {:?}", give.item)),
+                            (_, None) => Some("the player left".to_owned()),
+                            (Some(kind), Some(entity)) => inventories
+                                .give(entity, kind, give.count)
+                                .err()
+                                .map(|why| format!("the items are not given: {why:?}")),
+                        }
+                    }
+                    Command::ItemsTake(take) => {
+                        let kind = items.as_deref().and_then(|items| items.id_of(&take.item));
+                        match (kind, present.entity(take.player)) {
+                            (None, _) => Some(format!("no item {:?}", take.item)),
+                            (_, None) => Some("the player left".to_owned()),
+                            (Some(kind), Some(entity)) => inventories
+                                .take(entity, kind, take.count)
+                                .err()
+                                .map(str::to_owned),
+                        }
+                    }
+                    Command::PlayersTeleport(to) => {
+                        let cell = block_pos(to.at);
+                        match present.entity(to.player) {
+                            _ if !cell.is_in_world() => {
+                                Some("the cell is past the world's edge".to_owned())
+                            }
+                            None => Some("the player left".to_owned()),
+                            Some(entity) if !present.has_room(entity, cell) => {
+                                Some("that is past the world's edge for a player".to_owned())
+                            }
+                            Some(entity) => {
+                                commands.entity(entity).insert(put_at(cell, *tick));
+                                // Where later handlers find the player.
+                                if let Some(seen) = looked.players.get_mut(&to.player) {
+                                    seen.feet = (cell.x, cell.y, cell.z);
+                                }
+                                None
+                            }
+                        }
+                    }
+                    Command::PlayersTell(tell) => match present.entity(tell.player) {
+                        None => Some("the player left".to_owned()),
+                        Some(entity) => (asked_of.2.tell(entity, &tell.text, tell.seconds))
+                            .err()
+                            .map(str::to_owned),
+                    },
+                    Command::ScreensOpen(open) => {
+                        let done =
+                            present.with_screen(open.player, &open.screen, |number, _, on| {
+                                on.open(number);
+                                Ok(())
+                            });
+                        if done.is_ok()
+                            && let Some(seen) = looked.players.get_mut(&open.player)
+                        {
+                            seen.screen = Some(open.screen.clone());
+                        }
+                        done.err()
+                    }
+                    Command::ScreensClose(close) => {
+                        let done =
+                            present.with_screen(close.player, &close.screen, |number, _, on| {
+                                if on.current() != Some(number) {
+                                    return Err(
+                                        "the player does not have that screen open".to_owned()
+                                    );
+                                }
+                                on.dismiss();
+                                Ok(())
+                            });
+                        if done.is_ok()
+                            && let Some(seen) = looked.players.get_mut(&close.player)
+                        {
+                            seen.screen = None;
+                        }
+                        done.err()
+                    }
+                    Command::ScreensSetNumber(set) => present
+                        .set_value(set.player, &set.screen, &set.name, |kind| match kind {
+                            ValueKind::Number { min, max } => (min..=max)
+                                .contains(&set.number)
+                                .then_some(ScreenValue::Number(set.number)),
+                            _ => None,
+                        })
+                        .err(),
+                    Command::ScreensSetFlag(set) => present
+                        .set_value(set.player, &set.screen, &set.name, |kind| {
+                            (kind == ValueKind::Flag).then_some(ScreenValue::Flag(set.flag))
+                        })
+                        .err(),
+                    Command::ScreensSetText(set) => present
+                        .set_value(set.player, &set.screen, &set.name, |kind| match kind {
+                            ValueKind::Text { max_length }
+                                if set.text.chars().count() <= usize::from(max_length) =>
+                            {
+                                BoundedText::new(&set.text).map(ScreenValue::Text)
+                            }
+                            _ => None,
+                        })
+                        .err(),
+                    Command::ScreensSetItem(set) => {
+                        let shown = set.item.as_ref().map(|name| {
+                            let kind = items.as_deref().and_then(|items| items.id_of(name));
+                            let count = u16::try_from(set.count).ok().and_then(NonZeroU16::new);
+                            kind.zip(count)
+                        });
+                        match shown {
+                            Some(None) => Some("no such item, or no count of it".to_owned()),
+                            shown => present
+                                .set_value(set.player, &set.screen, &set.name, |kind| {
+                                    (kind == ValueKind::Item)
+                                        .then_some(ScreenValue::Item(shown.flatten()))
+                                })
+                                .err(),
+                        }
+                    }
+                    Command::AreasProtect(area) => {
+                        let pack = pack_of(&asked.script);
+                        let (first, second) = (block_pos(area.first), block_pos(area.second));
+                        let new = Area::new(first, second, &area.allowed, area.usable);
+                        let saved = new.encode();
+                        if asked_of.1.protect(settings.areas, pack, &area.name, new) {
+                            inventories.record_mod_data([area_write(
+                                pack,
+                                &area.name,
+                                Some(saved),
+                            )]);
+                            None
+                        } else {
+                            Some("the mod protects as many areas as it may".to_owned())
+                        }
+                    }
+                    Command::AreasRelease(area) => {
+                        let pack = pack_of(&asked.script);
+                        if asked_of.1.release(pack, &area.name) {
+                            inventories.record_mod_data([area_write(pack, &area.name, None)]);
+                            None
+                        } else {
+                            Some(format!("no area {:?}", area.name))
+                        }
+                    }
+                    Command::ParticlesEmit(emit) => {
+                        let at = block_pos(emit.at);
+                        match EffectName::new(&emit.effect) {
+                            None => Some("no effect name".to_owned()),
+                            Some(_) if !at.is_in_world() => {
+                                Some("the cell is past the world's edge".to_owned())
+                            }
+                            Some(effect) => {
+                                let at = StartsAt::Block(at);
+                                (!asked_of.0.ask(ParticlesStarted { effect, at }))
+                                    .then(|| "too many particles in this tick".to_owned())
+                            }
+                        }
+                    }
+                    Command::EmotesPlay(_) | Command::EmotesOffer(_) => {
+                        Some("emotes are not there yet".to_owned())
+                    }
+                }
+            };
+            if let Some(why) = refused {
+                debug!(script = %asked.script, "command refused: {why}");
+                // A handler of refusals is told of none of its own, or it could loop for ever.
+                if !asked.of_a_refusal {
+                    let heard = refusal(&asked.command, why.clone());
+                    told.push((asked.script.clone(), Event::ServerRefused(heard)));
+                }
+                trouble.refuse(asked.script, why);
+            }
+        }
+        for player in &touched {
+            if let Some(seen) = looked.players.get_mut(player) {
+                seen.inventory = inventories.lend(seen.entity);
+            }
+        }
+        looked.world = std::mem::take(world.bypass_change_detection());
+        (looked, told)
+    });
     let Some(looked) = back else {
         // Only a fault of the engine: what is left in memory is not the world.
         inventories.halt_saves("the script runtime lost the world lent to it");
         return;
     };
     *world.bypass_change_detection() = looked.world;
-
-    report(&ran, settings.log_lines_per_tick, &mut trouble);
-
-    let boxes = present.boxes();
-    let mut ctx = FlowContext {
-        world: &mut world,
-        registry: &blocks,
-        residency: &mut residency,
-        caps: world_limits.modified_caps(),
-        messages: &mut messages,
-        now: tick.0,
-    };
-    for (index, (script, command)) in ran.commands.into_iter().enumerate() {
-        let refused: Option<String> = if index >= settings.commands_per_tick {
-            Some("too many commands in this tick".to_owned())
-        } else {
-            match command {
-                Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
-                    Some(to) => frame
-                        .set_block(&mut ctx, &boxes, block_pos(set.at), to)
-                        .err()
-                        .map(|why| why.to_string()),
-                    // Quoted and escaped: a script's text starts no line of the log.
-                    None => Some(format!("no block {:?}", set.block)),
-                },
-                Command::ItemsGive(give) => {
-                    let kind = items.as_deref().and_then(|items| items.id_of(&give.item));
-                    match (kind, present.entity(give.player)) {
-                        (None, _) => Some(format!("no item {:?}", give.item)),
-                        (_, None) => Some("the player left".to_owned()),
-                        (Some(kind), Some(entity)) => inventories
-                            .give(entity, kind, give.count)
-                            .err()
-                            .map(|why| format!("the items are not given: {why:?}")),
-                    }
-                }
-                Command::ParticlesEmit(emit) => {
-                    let at = block_pos(emit.at);
-                    match EffectName::new(&emit.effect) {
-                        None => Some("no effect name".to_owned()),
-                        Some(_) if !at.is_in_world() => {
-                            Some("the cell is past the world's edge".to_owned())
-                        }
-                        Some(effect) => {
-                            let at = StartsAt::Block(at);
-                            (!particles.ask(ParticlesStarted { effect, at }))
-                                .then(|| "too many particles in this tick".to_owned())
-                        }
-                    }
-                }
-                Command::EmotesPlay(_) | Command::EmotesOffer(_) => {
-                    Some("emotes are not there yet".to_owned())
-                }
-            }
-        };
-        if let Some(why) = refused {
-            debug!(script = %script, "command refused: {why}");
-            trouble.refuse(script, why);
+    for seen in looked.players.into_values() {
+        if let Some(inventory) = seen.inventory {
+            inventories.give_back(seen.entity, inventory);
         }
     }
+
+    // Saved in this tick's batch, with the blocks and items of the same events.
+    let noted = std::mem::take(&mut ran.changes);
+    inventories.record_mod_data(noted.into_iter().map(|change| ModWrite {
+        pack: change.pack,
+        space: match change.space {
+            Space::Storage => ModSpace::Storage,
+            Space::Timers => ModSpace::Timers,
+        },
+        key: change.key,
+        value: change.value,
+    }));
+
+    report(&ran, settings.log_lines_per_tick, &mut trouble);
+}
+
+/// What the script that asked `command` is told of its refusal.
+fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
+    let mut told = ServerRefusedEvent {
+        command: String::new(),
+        why,
+        player: None,
+        at: None,
+        name: None,
+        count: None,
+    };
+    let what = match command {
+        Command::BlocksSet(set) => {
+            (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
+            "blocks.set"
+        }
+        Command::PlayersTeleport(to) => {
+            (told.player, told.at) = (Some(to.player), Some(to.at));
+            "players.teleport"
+        }
+        Command::PlayersTell(tell) => {
+            told.player = Some(tell.player);
+            "players.tell"
+        }
+        Command::ScreensOpen(open) => {
+            (told.player, told.name) = (Some(open.player), Some(open.screen.clone()));
+            "screens.open"
+        }
+        Command::ScreensClose(close) => {
+            (told.player, told.name) = (Some(close.player), Some(close.screen.clone()));
+            "screens.close"
+        }
+        Command::ScreensSetNumber(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.set_number"
+        }
+        Command::ScreensSetFlag(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.set_flag"
+        }
+        Command::ScreensSetText(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.set_text"
+        }
+        Command::ScreensSetItem(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.set_item"
+        }
+        Command::AreasProtect(area) => {
+            told.name = Some(area.name.clone());
+            "areas.protect"
+        }
+        Command::AreasRelease(area) => {
+            told.name = Some(area.name.clone());
+            "areas.release"
+        }
+        Command::ItemsGive(give) => {
+            (told.player, told.count) = (Some(give.player), Some(give.count));
+            told.name = Some(give.item.clone());
+            "items.give"
+        }
+        Command::ItemsTake(take) => {
+            (told.player, told.count) = (Some(take.player), Some(take.count));
+            told.name = Some(take.item.clone());
+            "items.take"
+        }
+        Command::ParticlesEmit(emit) => {
+            (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
+            "particles.emit"
+        }
+        Command::EmotesPlay(play) => {
+            (told.player, told.name) = (Some(play.player), Some(play.emote.clone()));
+            "emotes.play"
+        }
+        Command::EmotesOffer(offer) => {
+            told.player = Some(offer.player);
+            "emotes.offer"
+        }
+    };
+    what.clone_into(&mut told.command);
+    told
 }
 
 /// Puts what the tick's scripts said in the server's log, `lines` of them at most.
@@ -210,6 +559,44 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
+}
+
+/// What moves a player to `cell`, its feet in the middle of it: placed there as one who joins
+/// is, once the world around is loaded ([`crate::session::Placing`]).
+fn put_at(
+    cell: BlockPos,
+    since: game_sim::Tick,
+) -> (SimPos, PrevSimPos, SimVel, Placing, Teleported) {
+    let feet = feet_of(cell);
+    let mark = Placing {
+        since,
+        noclip: false,
+        at_spawn: false,
+    };
+    (
+        SimPos(feet),
+        PrevSimPos(feet),
+        SimVel(SubBlockPos::new(0, 0, 0)),
+        mark,
+        Teleported,
+    )
+}
+
+/// The saved row of the area `name` of `pack`, `None` once released.
+fn area_write(pack: &str, name: &str, value: Option<Vec<u8>>) -> ModWrite {
+    ModWrite {
+        pack: pack.to_owned(),
+        space: ModSpace::Areas,
+        key: name.to_owned(),
+        value,
+    }
+}
+
+/// The middle of the floor of `cell`.
+fn feet_of(cell: BlockPos) -> SubBlockPos {
+    let corner = SubBlockPos::from_block(cell);
+    let half = SubBlockPos::from_block(BlockPos::new(1, 0, 0)).x / 2;
+    SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
 }
 
 fn block_pos(at: Pos) -> BlockPos {
