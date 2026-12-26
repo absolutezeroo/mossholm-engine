@@ -44,8 +44,9 @@ A block holds data only if its file says so: `components: [keeps_data]`. Any ite
 
 - **Each mod has its own compartment** in a stack or a block. It reads and writes that one alone,
   so no mod breaks another's by mistake. Sharing goes through step 3's calls between mods.
-- **Data is of each item, not of the stack.** Splitting copies it to both halves. A thing that
-  holds contents (a disk, a tank) therefore declares `max: 1`; the script API's docs say so.
+- **Data is of each item, not of the stack.** Splitting copies it to both halves. A thing whose data
+  is an amount (a tank, a mana tablet) therefore declares `max: 1`; the script API's docs say so.
+  Items kept inside an item are another thing (below).
 - **What destroys by name only takes stacks without data**: `items.take`, `containers.take`, and
   paying for a block from another slot than the one in hand. `count` counts the same stacks, so
   what is counted can be taken. A stack with data is destroyed by naming its slot.
@@ -103,6 +104,39 @@ it full. Or the data is emptied and the gift then fails for want of room.
   slot, only plain stacks pay. Placed free, it starts empty. A block that does not keep data is
   never paid with a stack that has some.
 
+## A stack that holds stacks (a disk, a backpack)
+
+Items kept inside an item are not data: a script writing `{ "ns:item" = 500 }` could forge or
+double them, and could not keep what another mod wrote on them. The engine holds them, as a chest
+does: each is a real stack of the world, owned by the stack that holds it.
+
+The item's file says what it holds: `holds: (slots: 63, per_slot: 4096)`. A mod moves stacks in
+and out, never writes them:
+
+```lua
+items.inside(player, slot) -> {Stack}?                     -- and containers.inside(at, slot)
+items.put_inside(player, slot, from_slot, count)           -- from the player into it
+items.take_inside(player, slot, inner_slot, count)         -- from it to the player
+containers.put_inside(at, slot, from_slot, count)          -- between two slots of one container
+containers.take_inside(at, slot, inner_slot, count)
+```
+
+- They are moves: the same operations as between two slots, in the tick's transaction, so nothing
+  is made or lost. A stack keeps its data, its wear and its own id inside.
+- A holder stacks to 1. A stack inside may pass its item's usual stack, up to `per_slot` (65535 at
+  most), and comes out in stacks of the usual size.
+- A holder that is not empty goes in no other holder, so nothing holds itself.
+- A holder that is not empty is destroyed by nothing: `take`, placing, consuming and wear leave it.
+- It follows the disk everywhere: inventory, chest, restart. Its inside is read with what holds
+  the disk (the player, the container), so a script reads it at once.
+- Bounds: `slots` of one holder (1024 at most), and the stacks inside all the holders of one
+  inventory or container together (`server.ron`); past it a put is refused.
+- The item type losing `holds` in an update keeps its stacks, unreachable until it says so again.
+- A screen shows them as it shows any item (`screens.set_item`), a page at a time; searching
+  among thousands comes with step 4's screens.
+- Saved as `item.owner_kind` 2, `owner_id` the holder's id: no column, and a migration so that an
+  older build refuses the world, as for containers.
+
 ## Bounds (INV-30)
 
 `server.ron`, each under a ceiling in code: bytes of one stack's compartments together (16 KiB),
@@ -121,7 +155,7 @@ never sent to the client with its data. Nothing walks the world.
   its data is unconfirmed. A row that cannot be read leaves the block without data, logs it, and
   is not written over before the mod writes.
 
-## What the player sees (1d)
+## What the player sees (1e)
 
 The client is never sent the data. A mod chooses what shows:
 
@@ -136,9 +170,10 @@ gains a short number that differs when data differs, for its drag preview. A pro
 ## Order of work
 
 1. **1a** data on stacks: persistence, merge rules, API, the transaction.
-2. **1b** data on blocks.
-3. **1c** from a block to an item and back (placing from the stack in hand).
-4. **1d** labels and bars.
+2. **1b** stacks inside a stack.
+3. **1c** data on blocks.
+4. **1d** from a block to an item and back (placing from the stack in hand).
+5. **1e** labels and bars.
 
 Each builds and is tested alone. 1a changes what a tick commits: its kill tests are extended
 (`persistence-change`), and the `reviewer` pass is run before it is merged.
@@ -146,7 +181,8 @@ Each builds and is tested alone. 1a changes what a tick commits: its kill tests 
 ## Tests
 
 Conservation over random sequences of slot actions, script gives and takes with data (no stack
-gains or loses data, none is created); two handlers taking from one disk in one tick; a gift with
+gains or loses data, none is created), stacks inside holders included; a holder never destroyed or
+put in another while full; two handlers taking from one disk in one tick; a gift with
 no room drops the data write; split and merge of equal and unequal data; equal tables built in two
 orders merge; each bound; a block's data gone with each way a block changes; unload and reload;
 a world saved before the migration still opens.
