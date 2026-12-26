@@ -11,12 +11,14 @@
 //!   pixel.
 //! - The graphics API: `renderer`, read at start-up.
 //! - A renderer that failed (a lost card, its memory full): `failure`.
+//! - What a frame held on the card, given back behind the next one: `give_back`.
 //! - The memory the game takes from the card, and the view lowered before it is full: `memory`.
 //! - The window's size and place, when it covers no whole screen: `placement`.
 //! - Frame cap: `bevy_framepace` 0.23.0. The author withdrew 0.23.1 "pending a macOS
 //!   investigation" (pull request 83 of its repository), not for a security reason.
 
 pub mod failure;
+mod give_back;
 mod memory;
 pub mod placement;
 pub mod renderer;
@@ -249,7 +251,7 @@ pub fn plugin(app: &mut App) {
     if app.get_sub_app(RenderApp).is_some() {
         app.add_plugins(FramepacePlugin);
     }
-    app.add_plugins((failure::plugin, memory::plugin));
+    app.add_plugins((failure::plugin, give_back::plugin, memory::plugin));
     app.add_systems(Startup, renderer::warn_of_another).add_systems(
         Update,
         (

@@ -22,6 +22,7 @@
 //!   the run: a build reading the database before the batch commits still sees them.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
@@ -34,6 +35,7 @@ use game_voxel::{
     far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey},
 };
 use game_work::Kind;
+use tokio::sync::Semaphore;
 
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
@@ -87,7 +89,13 @@ pub struct ServerSurface {
     pub revisions_bumped: u64,
     /// The far view's own pool, built at its first task. Last field: the tasks above are
     /// dropped (cancelled) first, then the pool's `Drop` joins its threads.
-    pool: Option<TaskPool>,
+    pool: Option<FarPool>,
+}
+
+/// The far view's pool, and a permit for each of its threads (`build.rs`).
+struct FarPool {
+    tasks: TaskPool,
+    turns: Arc<Semaphore>,
 }
 
 /// One chunk column's edited block columns: this run's tops, and its stored row.
@@ -181,7 +189,7 @@ impl ServerSurface {
 
     /// Threads of the far view's pool, once built (at its first task).
     pub fn threads(&self) -> Option<usize> {
-        self.pool.as_ref().map(TaskPool::thread_num)
+        self.pool.as_ref().map(|pool| pool.tasks.thread_num())
     }
 
     /// Starts building `key` at its current revision on the far view's pool (built with
@@ -197,8 +205,9 @@ impl ServerSurface {
     ) {
         let revision = self.revision(key);
         let run = self.run_entries(key);
-        let work = build_tile(key, revision, TileGenerator::clone(generator), loads, run);
-        let pool = far_pool(&mut self.pool, threads);
+        let FarPool { tasks: pool, turns } = far_pool(&mut self.pool, threads);
+        let generator = TileGenerator::clone(generator);
+        let work = build_tile(key, revision, generator, loads, run, Arc::clone(turns));
         let work = THREADS.track(work);
         let task = pool.spawn(places.0.run(Kind::FarTiles, pool.thread_num(), work));
         self.builds.insert(key, task);
@@ -419,6 +428,7 @@ impl ServerSurface {
                     let (x, z) = column;
                     Row::Loading(
                         far_pool(pool, threads)
+                            .tasks
                             .spawn(async move { loads.load_surface((x, z), (x, z)).await }),
                     )
                 }),
@@ -550,7 +560,7 @@ mod tests;
 
 /// The far view's pool in `slot`, built with `threads` threads (named [`FAR_THREAD_NAME`]) at
 /// the first call. Its own, never the chunk generation pool (`DEFAULT_FAR_BUILD_THREADS`).
-fn far_pool(slot: &mut Option<TaskPool>, threads: usize) -> &TaskPool {
+fn far_pool(slot: &mut Option<FarPool>, threads: usize) -> &FarPool {
     slot.get_or_insert_with(|| {
         let pool = TaskPoolBuilder::new()
             .num_threads(threads)
@@ -558,6 +568,9 @@ fn far_pool(slot: &mut Option<TaskPool>, threads: usize) -> &TaskPool {
             .build();
         info!(threads = pool.thread_num(), "far view pool started");
         THREADS.set_threads(pool.thread_num());
-        pool
+        FarPool {
+            turns: Arc::new(Semaphore::new(pool.thread_num())),
+            tasks: pool,
+        }
     })
 }

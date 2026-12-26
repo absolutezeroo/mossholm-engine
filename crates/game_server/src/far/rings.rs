@@ -7,6 +7,11 @@
 //! disc exactly once, near columns by fine tiles and far ones by coarse tiles, and the
 //! nearest level also covers the full chunks' disc (holes in the streaming show land).
 //!
+//! A level that would only ever lie under the full chunks the player sees is left out: the next one
+//! covers its place ([`level_shows`]). With the largest view distances level 1 is, whose tiles cost
+//! the server ten times the others. All of a level goes or none of it: tiles made coarser as the
+//! chunks reach them would be built and sent once more.
+//!
 //! Distances are in chunk columns, from the centre's column to the nearest column of a tile
 //! (squared, exact integers); the order is nearest first, then the level, then the key.
 
@@ -16,6 +21,18 @@ use game_voxel::far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey};
 /// whose nearest chunk column is nearer than `SPLIT_DISTANCES[L]` is replaced by its four
 /// children (the owner's rings, ADR 0046: level 1 to 24 chunks, 2 to 48, 3 to 96, 4 beyond).
 pub const SPLIT_DISTANCES: [i64; MAX_TILE_LEVEL as usize + 1] = [0, 0, 24, 48, 96];
+
+/// Whether some of the tiles that splitting level `level` gives can be seen past the full chunks,
+/// drawn out to `drawn` chunks around the player. The farthest chunk column of a split tile lies
+/// under its split distance plus the tile's diagonal, here 3/2 of its side for √2.
+fn level_shows(level: u8, drawn: i32) -> bool {
+    let split = SPLIT_DISTANCES
+        .get(usize::from(level))
+        .copied()
+        .unwrap_or(0);
+    let across = (1_i64 << level) - 1;
+    i64::from(drawn) < split + (across * 3 + 1) / 2
+}
 
 /// The most tiles [`desired_tiles`] gives: about 1,300 at the protocol's largest radius (128
 /// chunks), so a bound well above it (tested).
@@ -72,12 +89,13 @@ pub fn parent(key: TileKey) -> Option<TileKey> {
     )
 }
 
-/// The tiles of a far view of `radius` chunks around chunk column `centre`: every chunk column
+/// The tiles of a far view of `radius` chunks around chunk column `centre`, where the full chunks
+/// are drawn out to `drawn` chunks: every chunk column
 /// within the radius (`dx² + dz² <= radius²`) covered by exactly one tile, no tile without
 /// such a column, nearest first (squared distance of the nearest column, then level, then
 /// key). Empty for radius 0. At most [`MAX_DESIRED_TILES`].
 #[must_use]
-pub fn desired_tiles(centre: (i32, i32), radius: u8) -> Vec<TileKey> {
+pub fn desired_tiles(centre: (i32, i32), radius: u8, drawn: i32) -> Vec<TileKey> {
     if radius == 0 {
         return Vec::new();
     }
@@ -105,7 +123,10 @@ pub fn desired_tiles(centre: (i32, i32), radius: u8) -> Vec<TileKey> {
             .get(usize::from(key.level()))
             .copied()
             .unwrap_or(0);
-        if key.level() > MIN_TILE_LEVEL && distance < split * split {
+        if key.level() > MIN_TILE_LEVEL
+            && distance < split * split
+            && level_shows(key.level(), drawn)
+        {
             stack.extend(
                 children(key).filter(|&child| nearest_distance_squared(child, centre) <= within),
             );

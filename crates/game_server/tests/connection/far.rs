@@ -105,7 +105,7 @@ fn a_far_view_streams_the_generators_tiles_nearest_first() {
     net.step_until(|net| !net.far_answers().is_empty());
     assert_eq!(net.far_answers(), [10]);
     net.step_until_or(|net| net.holds_far_view(), Net::describe_far);
-    let desired = desired_tiles((home.x, home.z), 10);
+    let desired = desired_tiles((home.x, home.z), 10, net.stream().drawn_radius());
     assert_eq!(net.tiles().desired(), desired.as_slice());
     let sent: Vec<TileKey> = net
         .far()
@@ -211,7 +211,7 @@ fn a_hostile_far_view_client_is_clamped_counted_and_throttled() {
     let tiles = net.tiles();
     assert!(tiles.excess_acks + tiles.dropped_acks >= 40);
     assert!(net.stream().throttled(), "the link's budget is throttled");
-    let chosen = desired_tiles((home.x, home.z), 16);
+    let chosen = desired_tiles((home.x, home.z), 16, net.stream().drawn_radius());
     for message in &net.far().messages {
         if let FarToClient::Tile { key, .. } = message {
             assert!(chosen.contains(&key.key()), "{key:?} was not the server's");

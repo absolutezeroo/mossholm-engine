@@ -396,6 +396,11 @@ impl ChunkStream {
         self.chunks.interest().radius()
     }
 
+    /// How far, in chunks, this link's client can draw the chunks it is sent.
+    pub fn drawn_radius(&self) -> i32 {
+        self.chunks.interest().drawn().radius()
+    }
+
     /// Records a `SetViewDistance { chunks }`. Constant work whatever the client sends: the
     /// value is clamped to `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX` (counted when it was out
     /// of range: never an error, a larger request means "as far as allowed") and replaces

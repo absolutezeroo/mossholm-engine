@@ -184,6 +184,23 @@ fn tiles_do_not_depend_on_what_was_built_before() {
     }
 }
 
+/// Made in parts, a tile is the same, and its features are all drawn before its end.
+#[test]
+fn a_tile_prepared_in_parts_is_the_same() {
+    let key = TileKey::new(1, 1, -1).unwrap();
+    let (whole, parts) = (generator(), generator());
+    let count = (0..).take_while(|&part| parts.prepare_exact_tile(key, part));
+    // The chunk columns the features reach it from, then its own.
+    assert_eq!(count.count(), 16 + 4);
+    let before = parts.work();
+    let tile = parts.surface_tile(key, TilePath::Exact);
+    assert_eq!(tile, whole.surface_tile(key, TilePath::Exact));
+    let after = parts.work();
+    assert!(before.feature_views > 0);
+    assert_eq!(before.feature_views, after.feature_views);
+    assert_eq!(before.feature_anchor_draws, after.feature_anchor_draws);
+}
+
 /// A tile of 16 blocks per sample widens the courses it reads: a narrow one would blink.
 #[test]
 fn an_estimated_tile_widens_the_courses() {

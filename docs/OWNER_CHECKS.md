@@ -44,6 +44,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    in a cave and at night: the dark is lifted, the day does not change, no seam where the full chunks end. "Interface
    size" at 50 %, 150 % and more: menus, inventory, a mod's screen and the gauges, the pointer on the right slot; F3.
    F3+T before and after "Smooth lighting": how many triangles go.
+6h. **Land still loading, at 32 chunks.** Enter a world, then fly fast: what stands in for chunks not there yet is coarser
+   than before (4 blocks a sample, was 2). Past the chunks nothing changes. At 12 chunks nothing changes at all.
 
 ## Blocks (15 minutes)
 

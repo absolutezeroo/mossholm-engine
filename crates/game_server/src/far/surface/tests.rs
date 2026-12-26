@@ -243,6 +243,29 @@ fn a_build_that_panics_fails_its_tile_only() {
     assert!(matches!(surface.lookup(good, None), TileReady::Ready(0, _)));
 }
 
+/// Two tiles in three parts on one thread: the second begins once the first is ended, though the
+/// thread is given back between two parts.
+#[test]
+fn a_tile_begun_is_ended_before_the_next_one() {
+    let made = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&made);
+    let generator = TileGenerator::from_fn(flat).in_parts(move |key, part| {
+        seen.lock().unwrap().push(key);
+        part < 2
+    });
+    let mut surface = ServerSurface::default();
+    for x in 0..2 {
+        let key = TileKey::new(1, x, 0).unwrap();
+        surface.start_build(key, 1, &WorkPlaces::default(), &generator, None);
+    }
+    finish_builds(&mut surface, Tick(0));
+    let mut made = made.lock().unwrap().clone();
+    assert_eq!(made.len(), 6);
+    made.dedup();
+    assert_eq!(made.len(), 2, "{made:?}");
+    assert_eq!(surface.built, 2);
+}
+
 #[test]
 fn a_frame_below_the_top_changes_no_surface() {
     let mut world = VoxelWorld::default();
