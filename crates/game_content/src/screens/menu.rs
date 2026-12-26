@@ -68,7 +68,7 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 14] = [
+pub const MENUS: [MenuSpec; 15] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -441,6 +441,22 @@ pub const MENUS: [MenuSpec; 14] = [
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/emote_wheel.ron"),
     },
+    // The command console, over the game while it is open.
+    MenuSpec {
+        name: "console",
+        actions: &[],
+        required: &["value:log", "field:line"],
+        answers: &[],
+        values: &["log"],
+        widgets: &["field:line"],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/console.ron"),
+    },
 ];
 
 /// The `pack:stem` ids of a pack's screen textures, for [`check_menu`].
@@ -595,7 +611,7 @@ fn offers(element: &Element, case: &[&str], required: &str) -> bool {
 /// `field:name`, `switch:name` or `cycler:name` for a widget.
 fn widget_name(element: &Element) -> Option<String> {
     let (kind, of) = match &element.kind {
-        ElementKind::TextField { of } => ("field", of),
+        ElementKind::TextField { of, .. } => ("field", of),
         ElementKind::Switch { of } => ("switch", of),
         ElementKind::Cycler { of } => ("cycler", of),
         ElementKind::Tabs { of } => ("tabs", of),

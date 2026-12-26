@@ -21,8 +21,8 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, MenuValue, Menus, Parts, Widget, show_value};
 use super::solo::SoloRequest;
+use crate::looks::{self, Facts, Item, MenuValue, Menus, Parts, Widget, show_value};
 use crate::texts::{Said, Texts};
 use crate::ui::theme::UiTheme;
 use packs::{GameChooser, PackSwitch};
@@ -206,10 +206,10 @@ fn draw(
         backdrop: parts.theme.backdrop,
     };
     match column {
-        Some(column) => look::refill(commands, column, "create", parts, facts),
+        Some(column) => looks::refill(commands, column, "create", parts, facts),
         None => {
             let despawn = DespawnOnExit(MenuScreen::CreateWorld);
-            look::spawn(commands, "create", despawn, parts, facts);
+            looks::spawn(commands, "create", despawn, parts, facts);
         }
     }
 }

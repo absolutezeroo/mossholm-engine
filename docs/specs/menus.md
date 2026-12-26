@@ -21,7 +21,7 @@ menus as much as the screens of mods. A pack changes it without engine code.
    column), create (**written**, with text fields, switches and cyclers), multiplayer (**written**) and
    the options (**written**, with tabs, the widgets of settings and row templates).
 4. **Over the game**: the block bar, the crosshair, the emote wheel and the notices
-   (**written**), then the console, each a look file. F3 and F4 are developer tools and stay code.
+   (**written**), and the console (**written**), each a look file. F3 and F4 are developer tools and stay code.
 
 ## What stays code
 

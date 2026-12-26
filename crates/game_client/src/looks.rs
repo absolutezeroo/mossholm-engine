@@ -1,6 +1,7 @@
-//! The menus as looks of packs (ADR 0079): [`Menus`] holds each menu's look, the engine pack's
-//! built into the program until [`install`] reads the content folder; [`spawn`] builds one
-//! under a menu's root, what its conditions hide never built.
+//! What the engine draws as looks of packs (ADR 0079), the menus and what is over the game:
+//! [`Menus`] holds each one's look, the engine pack's built into the program until [`install`]
+//! reads the content folder; [`spawn`] builds one under a root, what its conditions hide never
+//! built.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -547,8 +548,8 @@ impl Builder<'_> {
                 self.scroll(parent, element, node);
                 return None;
             }
-            ElementKind::TextField { of } => {
-                self.text_field(parent, node, of, within);
+            ElementKind::TextField { of, size } => {
+                self.text_field(parent, node, element, (of, *size), within);
                 return None;
             }
             ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
@@ -783,7 +784,8 @@ impl Builder<'_> {
         &self,
         parent: &mut ChildSpawnerCommands<'_>,
         mut node: Node,
-        of: &str,
+        element: &Element,
+        (of, size): (&str, Option<u16>),
         within: Within<'_>,
     ) {
         let theme = self.parts.theme;
@@ -797,8 +799,14 @@ impl Builder<'_> {
             node.width = px(theme.button_width * 1.6);
         }
         node.border = UiRect::all(px(theme.button_border));
-        node.padding = UiRect::all(px(theme.gap * 0.6));
+        if element.layout.padding == 0 {
+            node.padding = UiRect::all(px(theme.gap * 0.6));
+        }
         node.border_radius = BorderRadius::all(px(theme.button_radius * 0.5));
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, theme, &mut node, 1.0));
         entity.insert((
             node,
             TextInput,
@@ -811,13 +819,16 @@ impl Builder<'_> {
             },
             TextCursorStyle::default(),
             TextFont {
-                font_size: FontSize::Px(theme.button_font_size),
+                font_size: FontSize::Px(size.map_or(theme.button_font_size, f32::from)),
                 ..default()
             },
             TextColor(theme.text),
             BackgroundColor(theme.field),
             BorderColor::all(theme.button_border_color),
         ));
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
     }
 
     /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it.

@@ -81,7 +81,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     it), share a key and "Keep here", and go through the rows with Up and Down.
     **Over the game** (`crosshair.ron`, `notices.ron`, `emote_wheel.ron`): the crosshair in the
     middle, and the emote wheel (its key held): the hint, the emotes around it, the one pointed
-    at lit.
+    at lit. **Console** (`console.ron`): open with T and `/`, send commands, the log fills from
+    the bottom and cuts at the top; Tab, Up and Down as before.
 
 ## Stopping (5 minutes)
 

@@ -5,10 +5,10 @@ use bevy::prelude::*;
 
 use game_content::screens::ElementKind;
 
-use super::super::look::Menus;
 use super::Crosshair;
 use crate::ClientPhase;
 use crate::app_state::AppState;
+use crate::looks::Menus;
 use crate::menu::Pause;
 
 fn app() -> App {

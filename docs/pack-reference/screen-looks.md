@@ -47,11 +47,12 @@ shows changes. A menu's only, one in a menu. Its `width` is the least width of t
 ### `TextField`
 
 A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
-the field's.
+the field's, its `padding` the room inside (the theme's without).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `of` | text | refused | The name of the field, among those the menu has. |
+| `size` | whole number, 0 to 65535 | allowed | How high its letters are; the theme's buttons' without. |
 
 ### `Switch`
 
@@ -293,6 +294,8 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `margin` | [Margin](#margin) | allowed | Room kept around it. |
 | `max_width` | [Length](#length) | allowed | The widest it may be, written as `width`. |
 | `grow` | `true` or `false` | allowed | It takes the room its siblings leave, and gives it back when there is less. |
+| `end` | `true` or `false` | allowed | Its children are at its far end: the bottom in a column, the right in a row. |
+| `clip` | `true` or `false` | allowed | What does not fit in it is cut, and it gives back the room its parent has not. |
 
 ## Length
 
@@ -333,7 +336,7 @@ Written `Percent(…)`, with whole number, 0 to 255.
 
 A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
 by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
-`button_border`.
+`button_border`, `console_background`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

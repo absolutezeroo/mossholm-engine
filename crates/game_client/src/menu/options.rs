@@ -28,11 +28,11 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
-use super::look::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use super::{MenuScreen, Pause};
 use crate::input::Keymap;
 use crate::input::action::ActionList;
 use crate::input::label::KeyLabels;
+use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;
 use crate::settings::{
@@ -282,7 +282,7 @@ fn spawn_screen(
         widget: &widget,
         ..Facts::quiet(theme.backdrop)
     };
-    if let Some(root) = look::spawn(&mut commands, "options", OptionsRoot, parts, facts) {
+    if let Some(root) = looks::spawn(&mut commands, "options", OptionsRoot, parts, facts) {
         commands.entity(root).insert(RowNavigation);
     }
 }
@@ -382,7 +382,7 @@ fn spawn_rows(
                 ..Item::default()
             };
             let facts = Facts::quiet(sources.theme.backdrop);
-            look::row(
+            looks::row(
                 commands,
                 list,
                 ("options", "section"),

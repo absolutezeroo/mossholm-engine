@@ -17,12 +17,12 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::super::look::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
 use super::{OptionsOpen, OptionsScreen, change, say_line};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
 use crate::input::trigger::{RESERVED, Trigger};
 use crate::input::{KeyBindings, Keymap};
+use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
 use crate::schedule::ClientSet;
 use crate::settings::fields::{FieldType as _, Page};
 use crate::settings::{Save, SettingKey};
@@ -136,7 +136,7 @@ pub(super) fn spawn_page(
             act,
             ..Facts::quiet(parts.theme.backdrop)
         };
-        look::row(commands, list, ("options", of), item, parts, facts);
+        looks::row(commands, list, ("options", of), item, parts, facts);
     };
     let any_changed = actions
         .0
@@ -341,7 +341,7 @@ fn ask(world: &mut World, action: usize, slot: usize) {
         ..Facts::quiet(theme.loading_backdrop.with_alpha(0.92))
     };
     let over = (CaptureScreen, GlobalZIndex(1));
-    look::spawn(&mut world.commands(), "key_capture", over, parts, facts);
+    looks::spawn(&mut world.commands(), "key_capture", over, parts, facts);
     world.flush();
 }
 

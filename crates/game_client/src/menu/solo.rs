@@ -17,7 +17,7 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, MenuScroll, Menus, Parts};
+use crate::looks::{self, Facts, Item, MenuScroll, Menus, Parts};
 use crate::texts::{Said, Texts};
 use crate::ui::theme::UiTheme;
 
@@ -397,10 +397,10 @@ fn draw(
         backdrop: parts.theme.backdrop,
     };
     match column {
-        Some(column) => look::refill(commands, column, "solo", parts, facts),
+        Some(column) => looks::refill(commands, column, "solo", parts, facts),
         None => {
             let despawn = DespawnOnExit(MenuScreen::Solo);
-            look::spawn(commands, "solo", despawn, parts, facts);
+            looks::spawn(commands, "solo", despawn, parts, facts);
         }
     }
 }

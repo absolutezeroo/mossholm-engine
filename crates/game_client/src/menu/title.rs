@@ -2,14 +2,14 @@
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
 //! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options
 //! (`MenuScreen::Options`), Quit, and in a corner the version of the program. Where each is and
-//! how it looks is the menu look `title` (`super::look`).
+//! how it looks is the menu look `title` (`crate::looks`).
 
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
-use super::look::{self, Facts, Item, Menus, Parts};
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -31,18 +31,6 @@ pub enum TitleAction {
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(MenuScreen::Main), spawn_title)
         .add_observer(on_activate);
-}
-
-/// A text line in the theme.
-pub(super) fn text(value: impl Into<String>, size: f32, colour: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-        TextColor(colour),
-    )
 }
 
 fn spawn_title(
@@ -83,7 +71,7 @@ fn spawn_title(
         focus: true,
         backdrop: theme.backdrop,
     };
-    look::spawn(
+    looks::spawn(
         &mut commands,
         "title",
         DespawnOnExit(MenuScreen::Main),

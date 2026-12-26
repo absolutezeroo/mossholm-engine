@@ -12,8 +12,8 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::look::{self, Facts, Item, Menus, Parts};
 use crate::app_state::AppState;
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::silence::ServerSilence;
 use crate::net::view_distance::ViewLimit;
 use crate::session::{LocalWorld, SavesStopped};
@@ -129,7 +129,7 @@ fn show_notices(
     };
     // Behind every other screen (the pause menu, the console, the debug overlay).
     let despawn = DespawnOnExit(AppState::Session);
-    if let Some(root) = look::spawn_over_game(&mut commands, "notices", despawn, parts, facts) {
+    if let Some(root) = looks::spawn_over_game(&mut commands, "notices", despawn, parts, facts) {
         commands.entity(root).insert(Notices(said));
     }
 }

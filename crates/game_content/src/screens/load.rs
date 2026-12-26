@@ -233,6 +233,7 @@ const THEME_COLORS: [&str; 7] = [
     "button_hovered",
     "focus",
     "button_border",
+    "console_background",
 ];
 
 /// One look checked against its definition, or a menu's against what the engine gives it.
@@ -367,7 +368,10 @@ impl<'a> LookCheck<'a> {
                     self.error("only a menu has the engine's elements".to_owned());
                 }
             }
-            ElementKind::TextField { of } => self.widget("field", of),
+            ElementKind::TextField { of, size } => {
+                self.widget("field", of);
+                self.text_size(*size);
+            }
             ElementKind::Switch { of } => self.widget("switch", of),
             ElementKind::Cycler { of } => self.widget("cycler", of),
             ElementKind::Tabs { of } => self.widget("tabs", of),
@@ -528,9 +532,16 @@ impl<'a> LookCheck<'a> {
         };
         if matches!(
             element.kind,
-            ElementKind::Button { .. } | ElementKind::Slot { .. }
+            ElementKind::Button { .. }
+                | ElementKind::Slot { .. }
+                | ElementKind::Scroll
+                | ElementKind::Switch { .. }
+                | ElementKind::Cycler { .. }
+                | ElementKind::Tabs { .. }
+                | ElementKind::Setting { .. }
+                | ElementKind::Template { .. }
         ) {
-            self.error("a button and a slot have their own frame".to_owned());
+            self.error("a frame goes on a box, not on what draws its own".to_owned());
         }
         for color in [&frame.background, &frame.border] {
             self.text_color(color.as_deref());

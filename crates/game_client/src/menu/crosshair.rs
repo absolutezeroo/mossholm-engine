@@ -1,6 +1,6 @@
 //! The crosshair: an image at the centre of the screen, where the aiming ray goes in both
 //! views (`aim`: the ray goes from the camera through the screen centre). It is the `crosshair`
-//! look of the packs ([`super::look`]), the engine pack's a texture, `crosshair` (15 × 15 pixel
+//! look of the packs ([`crate::looks`]), the engine pack's a texture, `crosshair` (15 × 15 pixel
 //! art drawn twice its size without smoothing), so a texture pack replaces it by giving
 //! `assets/textures/gui/crosshair.png`. Shown in game while the player's controls are on
 //! (`input_gate`): hidden by the pause menu, the console, a text field and the F4 free camera,
@@ -8,8 +8,8 @@
 
 use bevy::prelude::*;
 
-use super::look::{self, Facts, Menus, Parts};
 use crate::ClientPhase;
+use crate::looks::{self, Facts, Menus, Parts};
 use crate::player::input_gate::PlayerControls;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -54,7 +54,7 @@ fn spawn_crosshair(
     };
     let despawn = (Crosshair, DespawnOnExit(ClientPhase::InGame));
     let facts = Facts::quiet(Color::NONE);
-    look::spawn_over_game(&mut commands, "crosshair", despawn, parts, facts);
+    looks::spawn_over_game(&mut commands, "crosshair", despawn, parts, facts);
 }
 
 /// Shows the crosshair only while the player's controls are on.

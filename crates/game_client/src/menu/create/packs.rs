@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::ValueChange;
 
 use super::Choices;
-use crate::menu::look::{MenuScroll, Menus, Parts};
+use crate::looks::{MenuScroll, Menus, Parts};
 use crate::texts::Texts;
 use crate::ui::switch::show_switch;
 use crate::ui::theme::UiTheme;

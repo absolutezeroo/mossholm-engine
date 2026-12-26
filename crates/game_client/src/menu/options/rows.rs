@@ -15,8 +15,8 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
-use super::super::look::{self, Facts, Item, MenuValue, Parts, Widget as LookWidget};
 use super::{OptionsScreen, change, say_line};
+use crate::looks::{self, Facts, Item, MenuValue, Parts, Widget as LookWidget};
 use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, ViewLimit};
 use crate::schedule::ClientSet;
@@ -492,7 +492,7 @@ pub(super) fn spawn_row(
         widget: &widget,
         ..Facts::quiet(parts.theme.backdrop)
     };
-    let row = look::row(commands, list, ("options", "setting"), &item, parts, facts);
+    let row = looks::row(commands, list, ("options", "setting"), &item, parts, facts);
     let (Some(row), Some(widget), Some(reset)) = (row, made_widget.get(), made_reset.get()) else {
         // A checked look has both.
         return;

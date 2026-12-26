@@ -26,6 +26,7 @@ pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Co
         Some("button_hovered") => theme.button_hovered,
         Some("focus") => theme.focus,
         Some("button_border") => theme.button_border_color,
+        Some("console_background") => theme.console_background,
         code => colour(code, or),
     }
 }
@@ -68,6 +69,13 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
     } else {
         (JustifyContent::Default, AlignItems::Start)
     };
+    let justify_content = if layout.end {
+        JustifyContent::FlexEnd
+    } else {
+        justify_content
+    };
+    // Gives back the room it is short of.
+    let shrinks = layout.grow || layout.clip;
     let (mut left, mut right, mut top, mut bottom) = (Val::Auto, Val::Auto, Val::Auto, Val::Auto);
     if let Some(at) = layout.at {
         let (x, y) = (
@@ -110,10 +118,15 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
         justify_content,
         align_items,
         flex_grow: if layout.grow { 1.0 } else { 0.0 },
-        flex_shrink: if layout.grow { 1.0 } else { 0.0 },
+        flex_shrink: if shrinks { 1.0 } else { 0.0 },
         // A flex item is otherwise no smaller than its content: it could not give room back.
-        min_width: if layout.grow { px(0) } else { Val::Auto },
-        min_height: if layout.grow { px(0) } else { Val::Auto },
+        min_width: if shrinks { px(0) } else { Val::Auto },
+        min_height: if shrinks { px(0) } else { Val::Auto },
+        overflow: if layout.clip {
+            Overflow::clip()
+        } else {
+            Overflow::visible()
+        },
         ..default()
     }
 }

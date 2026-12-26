@@ -15,8 +15,8 @@ use bevy::prelude::*;
 use game_sim::SimPos;
 
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, Menus, Parts, Status};
 use crate::ClientPhase;
+use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
@@ -114,7 +114,7 @@ fn open_loading(
         backdrop: theme.loading_backdrop,
     };
     let despawn = DespawnOnExit(AppState::Session);
-    if let Some(screen) = look::spawn(&mut commands, "loading", despawn, parts, facts) {
+    if let Some(screen) = looks::spawn(&mut commands, "loading", despawn, parts, facts) {
         commands.entity(screen).insert(LoadingScreen::default());
     }
 }

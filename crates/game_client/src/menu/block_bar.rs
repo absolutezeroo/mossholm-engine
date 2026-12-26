@@ -1,4 +1,4 @@
-//! The block bar on screen: the `block_bar` look of the packs ([`super::look`]), each of its
+//! The block bar on screen: the `block_bar` look of the packs ([`crate::looks`]), each of its
 //! places filled with what the bar holds there ([`Hotbar`]). The bar is shown a page at a time,
 //! the page of the place picked.
 
@@ -6,8 +6,8 @@ use bevy::prelude::*;
 use game_content::screens::BLOCK_BAR_PLACES;
 use game_sim::{Blocks, Items};
 
-use super::look::{self, Facts, MenuSlot, Menus, Parts};
 use crate::ClientPhase;
+use crate::looks::{self, Facts, MenuSlot, Menus, Parts};
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
 use crate::schedule::ClientSet;
@@ -45,7 +45,7 @@ fn spawn(
     };
     let despawn = DespawnOnExit(ClientPhase::InGame);
     let facts = Facts::quiet(Color::NONE);
-    look::spawn_over_game(&mut commands, "block_bar", despawn, parts, facts);
+    looks::spawn_over_game(&mut commands, "block_bar", despawn, parts, facts);
 }
 
 /// The place of the bar that the slot `index` shows while `selected` is picked: the page of the

@@ -57,7 +57,7 @@ const fn shown() -> bool {
 
 /// A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
 /// by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
-/// `button_border`.
+/// `button_border`, `console_background`.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Frame {
@@ -81,10 +81,13 @@ pub enum ElementKind {
     /// shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
     Scroll,
     /// A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
-    /// the field's.
+    /// the field's, its `padding` the room inside (the theme's without).
     TextField {
         /// The name of the field, among those the menu has.
         of: String,
+        /// How high its letters are; the theme's buttons' without.
+        #[serde(default)]
+        size: Option<u16>,
     },
     /// An on or off switch of the kit. A menu's only.
     Switch {
@@ -321,6 +324,10 @@ pub struct Layout {
     pub max_width: Option<Length>,
     /// It takes the room its siblings leave, and gives it back when there is less.
     pub grow: bool,
+    /// Its children are at its far end: the bottom in a column, the right in a row.
+    pub end: bool,
+    /// What does not fit in it is cut, and it gives back the room its parent has not.
+    pub clip: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]

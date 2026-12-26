@@ -38,8 +38,8 @@ use lightyear::prelude::Authentication;
 use super::MenuScreen;
 use super::create::UiField;
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget, show_value};
 use crate::app_state::AppState;
+use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget, show_value};
 use crate::net::connection::{
     ConnectionSettings, ServerConnection, ServerTarget, Transport, authentication,
 };
@@ -276,10 +276,10 @@ fn draw(
         backdrop: parts.theme.backdrop,
     };
     match column {
-        Some(column) => look::refill(commands, column, "multiplayer", parts, facts),
+        Some(column) => looks::refill(commands, column, "multiplayer", parts, facts),
         None => {
             let despawn = DespawnOnExit(MenuScreen::Multiplayer);
-            look::spawn(commands, "multiplayer", despawn, parts, facts);
+            looks::spawn(commands, "multiplayer", despawn, parts, facts);
         }
     }
 }

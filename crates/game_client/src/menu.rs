@@ -30,7 +30,6 @@ mod crosshair;
 mod escape;
 mod keep_display;
 mod loading;
-pub(crate) mod look;
 mod multiplayer;
 mod notices;
 mod options;
@@ -44,7 +43,6 @@ pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
 pub(crate) use escape::EscapePresses;
 /// While it is up the player's controls are off (`crate::player::input_gate`).
 pub(crate) use loading::LoadingScreen;
-pub(crate) use look::install as install_looks;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
 pub(crate) use options::SettingRow;
@@ -74,7 +72,7 @@ pub enum MenuScreen {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<crate::texts::Texts>()
-        .init_resource::<look::Menus>()
+        .init_resource::<crate::looks::Menus>()
         .add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))

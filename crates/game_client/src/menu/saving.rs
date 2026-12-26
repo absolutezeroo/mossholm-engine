@@ -6,8 +6,8 @@
 
 use bevy::prelude::*;
 
-use super::look::{self, Facts, Menus, Parts, Status};
 use crate::app_state::AppState;
+use crate::looks::{self, Facts, Menus, Parts, Status};
 use crate::session::LeavingWork;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -69,7 +69,7 @@ fn open_leaving(
         backdrop: theme.loading_backdrop,
     };
     let despawn = DespawnOnExit(AppState::Leaving);
-    look::spawn(&mut commands, "saving", despawn, parts, facts);
+    looks::spawn(&mut commands, "saving", despawn, parts, facts);
 }
 
 /// "Saving world..." until the work is done (the client entities go first, the work last).

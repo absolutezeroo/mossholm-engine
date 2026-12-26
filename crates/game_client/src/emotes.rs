@@ -23,7 +23,7 @@ use game_protocol::EmoteName;
 use crate::ClientPhase;
 use crate::character::CharacterKit;
 use crate::input::{Actions, action};
-use crate::menu::look::{self, Facts, Item, Menus, Parts};
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::emotes::AskEmote;
 use crate::player::control::LocalPlayer;
 use crate::player::input_gate::{MouseTaken, PlayerControls};
@@ -270,7 +270,7 @@ fn draw(
                 ..Item::default()
             };
             let facts = Facts::quiet(theme.backdrop);
-            look::row(
+            looks::row(
                 &mut commands,
                 point,
                 ("emote_wheel", of),

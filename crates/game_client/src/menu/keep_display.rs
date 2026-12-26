@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, Menus, Parts, Status};
+use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
@@ -122,7 +122,7 @@ fn follow_display(
         backdrop: theme.backdrop,
     };
     // Over every screen: no state's exit takes it.
-    if let Some(question) = look::spawn(&mut commands, "keep_display", (), parts, facts) {
+    if let Some(question) = looks::spawn(&mut commands, "keep_display", (), parts, facts) {
         commands
             .entity(question)
             .insert((GlobalZIndex(1), Question { left: WAIT }));
