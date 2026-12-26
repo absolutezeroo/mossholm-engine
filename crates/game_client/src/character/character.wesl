@@ -10,13 +10,13 @@
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
+    pbr_functions::alpha_discard,
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
 import game_client::shading::frame_light::FrameLight;
-import game_client::shading::lighting::{ShadingLook, shade_lit};
+import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
 
 // `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
@@ -66,6 +66,6 @@ fn fragment(
         out.color = pbr_input.material.base_color;
     }
     // Fog and alpha premultiplication (the camera has no tonemapping, ADR 0044).
-    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    out.color = with_fog(pbr_input, out.color, frame_light);
     return out;
 }

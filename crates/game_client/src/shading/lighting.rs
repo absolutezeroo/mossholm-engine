@@ -1,6 +1,6 @@
 //! The shading shared by the terrain and the characters (ADR 0044): `lighting.wesl`, a WESL
 //! module every lit material shader imports
-//! (`import game_client::shading::lighting::{ShadingLook, shade_lit};`), so the
+//! (`import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};`), so the
 //! ground and the characters are lit alike. Its values are the [`ShadingLook`] uniform, built
 //! from [`ShadingSettings`] and bound at [`SHADING_LOOK_BINDING`] in every material
 //! (`TerrainExtension::shading`, `CharacterExtension::shading`, `SkinExtension::shading`),
@@ -9,8 +9,9 @@
 //!
 //! `shade_lit`: the albedo times a fixed brightness per face, the corner's AO and the voxel
 //! light (ADR 0042), the sky's part of it times what the hour makes of it
-//! ([`frame_light`](super::frame_light), ADR 0080). Fog stays Bevy's (`main_pass_post_lighting_processing`, called by each
-//! shader); the camera has no tonemapping.
+//! ([`frame_light`](super::frame_light), ADR 0080). `with_fog` ends each shader: the fog, of the
+//! sky's colour, over the range [`fog`](super::fog) gives the camera; the camera has no
+//! tonemapping.
 
 use bevy::{
     asset::embedded_asset, prelude::*, render::render_resource::ShaderType, shader::Shader,
@@ -204,7 +205,8 @@ mod tests {
 
     /// Every lit material shader imports the module, binds the uniform at
     /// [`SHADING_LOOK_BINDING`] and the frame light at `FRAME_LIGHT_BINDING`, and lights through
-    /// `shade_lit`, never Bevy's `apply_pbr_lighting` nor a cast shadow.
+    /// `shade_lit`, never Bevy's `apply_pbr_lighting` nor a cast shadow, then ends with
+    /// `with_fog`, the last thing done to its colour.
     #[test]
     fn every_material_lights_through_the_shared_function() {
         let binding =
@@ -221,15 +223,21 @@ mod tests {
             let source = source.replace("\r\n", "\n");
             for part in [
                 "import game_client::shading::frame_light::FrameLight;",
-                "import game_client::shading::lighting::{ShadingLook, shade_lit};",
+                "import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};",
                 binding.as_str(),
                 frame.as_str(),
                 "shade_lit(pbr_input, ",
                 "shading_look, frame_light);",
+                "out.color = with_fog(pbr_input, out.color, frame_light);",
             ] {
                 assert!(source.contains(part), "{name} must contain `{part}`");
             }
-            for forbidden in ["apply_pbr_lighting(", "fetch_directional_shadow("] {
+            // Bevy's fog has one colour, whatever the direction: land would stand out on the sky.
+            for forbidden in [
+                "apply_pbr_lighting(",
+                "fetch_directional_shadow(",
+                "main_pass_post_lighting_processing(",
+            ] {
                 assert!(
                     !source.contains(forbidden),
                     "{name} must not call `{forbidden}`"

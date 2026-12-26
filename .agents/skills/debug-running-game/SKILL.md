@@ -100,13 +100,14 @@ Sets the local player's noclip wish and requested fly speed level (-4 to 6, clam
 ### `game/sky`: set the sky
 
 ```sh
-rpc game/sky                                              # -> {"level":1.0,"tint":"#ffffff","darkness":0.04}
+rpc game/sky                                              # -> {"level":1.0,"tint":"#ffffff","zenith":...}
 rpc game/sky '{"level":0.12,"tint":"#a9bbff"}'            # a dark night
 rpc game/sky '{"level":0.12,"darkness":0.03}'             # the same, with darker caves
+rpc game/sky '{"level":0.6,"tint":"#ffd2a8","zenith":"#4c5cae","horizon":"#a58fc0","lit":"#ff9c6e","lit_yaw":90}'  # dusk
 rpc game/sky '{"reset":true}'                             # full day again
 ```
 
-`level` (0 to 1): what the light of an open sky is worth, in linear light; `tint`: its colour; `darkness` (0 to 1): the light left where neither the sky nor a block lights. What is not given stays as it is. It holds until the next call: use it to look at an hour, and to keep the sky still while comparing two builds or two screenshots.
+`level` (0 to 1): what the light of an open sky is worth, in linear light; `tint`: its colour; `zenith`, `horizon`, `lit`: the sky's colours high up, at the horizon, and at the horizon on the lit side (`horizon` alone sets `lit` too), which the fog takes; `lit_yaw`: that side in degrees, 0 north, 90 west; `horizon_degrees` (5 to 90): how high the zenith's colour is reached; `darkness` (0 to 1): the light left where neither the sky nor a block lights. What is not given stays as it is. The title keeps its own sky. It holds until the next call: use it to look at an hour, and to keep the sky still while comparing two builds or two screenshots.
 
 ### `game/telemetry`: time series
 

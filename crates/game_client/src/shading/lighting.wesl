@@ -10,11 +10,18 @@
 // each through Minecraft's level curve, the sky's then times what the hour makes of it, never
 // below `darkness`. No sun, no ambient light, no
 // cast shadow, no physically based lighting, no exposure: the result is a display colour in
-// linear light (the camera has no tonemapping); the caller applies the fog. Values are made
+// linear light (the camera has no tonemapping); the caller ends with `with_fog`. Values are made
 // safe on the Rust side (`ShadingLook::new`: no NaN).
 
-import bevy_pbr::render::pbr_types::PbrInput;
-import game_client::shading::frame_light::{FrameLight, HeldLight};
+import bevy_pbr::render::{
+    mesh_view_bindings as view_bindings,
+    mesh_view_types,
+    pbr_functions::main_pass_post_lighting_processing,
+    pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
+};
+import game_client::shading::frame_light::{
+    FrameLight, HeldLight, dithered, pixel_direction, sky_colour,
+};
 
 // `game_client::shading::lighting::ShadingLook` (same fields, same order: checked by a test).
 struct ShadingLook {
@@ -84,4 +91,36 @@ fn shade_lit(
     let shade = face_brightness(pbr_input.N, look) * ao_light(ao, look);
     let emissive = pbr_input.material.emissive.rgb * base.a;
     return vec4<f32>(base.rgb * shade * brightness + emissive, base.a);
+}
+
+// The end of every lit shader (ADR 0080): the fog over `color`, then what Bevy does last (the
+// alpha's premultiplication). The fog's range is the camera's `DistanceFog`, which
+// `game_client::shading::fog` fits to the view distance; its colour is the sky's in the direction
+// of the pixel, so that what the fog hides wholly takes the colour of the sky behind it. A pixel
+// no fog reaches is left as it is, without noise.
+fn with_fog(pbr_input: PbrInput, color: vec4<f32>, frame: FrameLight) -> vec4<f32> {
+    var rest = pbr_input;
+    var fogged = color;
+    @if(DISTANCE_FOG)
+    if ((pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT) != 0u
+        && view_bindings::fog.mode == mesh_view_types::FOG_MODE_LINEAR) {
+        let start = view_bindings::fog.be.x;
+        let end = view_bindings::fog.be.y;
+        let away = distance(view_bindings::view.world_position.xyz, pbr_input.world_position.xyz);
+        let hidden = 1.0 - clamp((end - away) / max(end - start, 1e-4), 0.0, 1.0);
+        if (hidden > 0.0) {
+            let position = pbr_input.frag_coord.xy;
+            let direction = pixel_direction(
+                position,
+                view_bindings::view.main_pass_viewport,
+                view_bindings::view.view_from_clip,
+                view_bindings::view.world_from_view,
+            );
+            let mixed = mix(color.rgb, sky_colour(direction, frame), hidden);
+            fogged = vec4<f32>(dithered(mixed, position, hidden), color.a);
+        }
+        // Done: Bevy's would add one colour over it.
+        rest.material.flags = rest.material.flags & ~STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
+    }
+    return main_pass_post_lighting_processing(rest, fogged);
 }

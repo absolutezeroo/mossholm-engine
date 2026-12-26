@@ -17,7 +17,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 |---|---|---|---|---|
 | 0 | ADR 0080, ADR 0081, the amendment of ADR 0019, this plan | The owner's answers to the open choices | | Written 2026-12-26 |
 | 1 | The frame light buffer; the sky's level and tint in `shade_lit`; `game/sky` sets them | A neutral light draws the same picture (GPU test). **Owner sees**: a night at six levels, with a cave mouth | Buffer resized; held light lost | Written 2026-12-26, neither built nor tested |
-| 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | |
+| 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | Written 2026-12-26, neither built, tested nor measured |
 | 3 | Pure day arithmetic: parts, hour, anchor (`game_sim`) | Property tests: continuous across parts, midnight, rate, new length of day | Overflow; wrap at midnight; rate 0 | |
 | 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | |
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | |
@@ -41,7 +41,7 @@ Settled only on a screen or by a measure.
 
 | Trial | Question | If it fails |
 |---|---|---|
-| The sky's triangle, after the cut-out terrain, in the main opaque pass | Right with 4× anti-aliasing, with fluids, with the camera without a window? | A pass of its own between the opaque and the transparent ones, with the same pipeline |
+| The sky's triangle, after the cut-out terrain, in the main opaque pass (the place of Bevy's own `Skybox`: what is written) | Right with 4× anti-aliasing, with fluids, with the camera without a window? | A pass of its own between the opaque and the transparent ones, with the same pipeline |
 | The shared function on every fogged pixel | Its cost at view 32 and far view 128; is a fogged surface exactly the sky's colour? | The fog's colour computed per vertex |
 | Clouds as boxes | Cost at 1,000 blocks; does the join with the flat layer show? | Larger cells, or the flat layer alone |
 | Strips at 5 and 10 blocks | Cost on an integrated graphics card | 5 blocks by default |

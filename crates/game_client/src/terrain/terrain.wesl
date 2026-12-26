@@ -1,5 +1,6 @@
 // Terrain shader (ADR 0022): the block texture array, lit by the shading shared with the
-// characters (`game_client::shading::lighting`, ADR 0044) and Bevy's fog. Skeleton:
+// characters (`game_client::shading::lighting`, ADR 0044), and the fog of the sky's colour
+// (ADR 0080). Skeleton:
 // Bevy 0.20.1 `assets/shaders/extended_material.wesl` (forward path only: the client does not
 // use the deferred renderer).
 //
@@ -28,13 +29,13 @@
 import bevy_pbr::render::{
     mesh_functions,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
+    pbr_functions::alpha_discard,
     forward_io::{VertexOutput, FragmentOutput},
     view_transformations::position_world_to_clip,
 };
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::frame_light::FrameLight;
-import game_client::shading::lighting::{ShadingLook, shade_lit};
+import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
 import game_client::terrain::block_uv::{
     FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn,
     texture_down, texture_right, turn,
@@ -417,7 +418,7 @@ fn fragment(
         out.color.rgb * (1.0 - glow.a) + glow.rgb,
         max(out.color.a, glow.a),
     );
-    // Fog (the camera has no tonemapping, ADR 0044).
-    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    // The fog, of the sky's colour (the camera has no tonemapping, ADR 0044).
+    out.color = with_fog(pbr_input, out.color, frame_light);
     return out;
 }

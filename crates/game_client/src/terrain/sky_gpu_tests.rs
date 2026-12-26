@@ -14,11 +14,11 @@ use bevy::prelude::*;
 use game_content::test_support::shipped_registry;
 use game_voxel::Face;
 
-use super::chunks::ChunkMaterial;
-use super::fluid_gpu_tests::{app, looks, picture};
+use super::chunks::{ChunkMaterial, TranslucentMaterial};
+use super::fluid_gpu_tests::{app, looks, picture, picture_with};
 use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
-use crate::shading::sky::SkyNow;
+use crate::shading::sky::{DrawnSky, SkyNow};
 use crate::shading::{ShadingLook, ShadingSettings};
 
 const SIDE: u32 = TEXTURE_SIZE;
@@ -131,8 +131,9 @@ fn full_day_is_the_light_of_before_and_night_dims_the_sky_alone() {
     let night = SkyNow {
         level: 0.2,
         tint: Color::srgb_u8(0xa9, 0xbb, 0xff),
+        ..SkyNow::default()
     };
-    app.insert_resource(night);
+    app.insert_resource(DrawnSky(night));
     let dark = picture(&mut app, "sky_light_night", size, above.clone());
     let tint = night.tint.to_linear();
     let tint = [tint.red, tint.green, tint.blue];
@@ -143,7 +144,111 @@ fn full_day_is_the_light_of_before_and_night_dims_the_sky_alone() {
     };
     assert_eq!(wrong(&dark, &hour), None, "at night");
 
-    app.insert_resource(SkyNow::default());
+    app.insert_resource(DrawnSky::default());
     let again = picture(&mut app, "sky_light_day_again", size, above);
     assert!(day == again, "the night left something behind");
+}
+
+/// Red, green and blue of the texel at `at`.
+fn texel(picture: &[u8], size: UVec2, at: UVec2) -> [u8; 3] {
+    let first = ((at.y * size.x + at.x) * 4) as usize;
+    [picture[first], picture[first + 1], picture[first + 2]]
+}
+
+/// The sky is drawn where its colours say, behind what is blended; and land the fog hides wholly
+/// is not seen against it, in any direction, above the horizon as below.
+#[test]
+#[ignore = "needs a GPU"]
+fn what_the_fog_hides_wholly_is_the_sky_behind_it() {
+    let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let textures = crate::content::load_block_textures(content).unwrap();
+    let layer = textures
+        .layer_of(&format!("mossholm_survival:{DRAWN}"))
+        .unwrap();
+    let mut app = app(looks(&shipped_registry()));
+    let dusk = SkyNow {
+        zenith: Color::srgb_u8(0x4c, 0x5c, 0xae),
+        horizon: Color::srgb_u8(0xa5, 0x8f, 0xc0),
+        lit: Color::srgb_u8(0xff, 0x9c, 0x6e),
+        lit_yaw: 90.0,
+        ..SkyNow::default()
+    };
+    app.insert_resource(DrawnSky(dusk));
+
+    let size = UVec2::new(160, 90);
+    let looking = |towards: Vec3, up: Vec3| {
+        (
+            Projection::Perspective(PerspectiveProjection::default()),
+            Transform::default().looking_to(towards, up),
+        )
+    };
+    let fog = |start: f32, end: f32| DistanceFog {
+        falloff: FogFalloff::Linear { start, end },
+        ..default()
+    };
+    let near = |drawn: [u8; 3], color: Color| {
+        let [r, g, b, _] = color.to_srgba().to_u8_array();
+        drawn
+            .iter()
+            .zip([r, g, b])
+            .all(|(drawn, wanted)| drawn.abs_diff(wanted) <= 3)
+    };
+
+    // Five squares of 100 blocks side by side, tipped up to face the camera: a wall across the
+    // horizon, 200 blocks to the north (the faces are at the top of their blocks).
+    let wall = Transform::from_xyz(-250.0, 50.0, -300.0)
+        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+        .with_scale(Vec3::splat(100.0));
+    let mesh = app
+        .world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .add(tops(layer));
+    let opaque = app.world().resource::<ChunkMaterial>().0.clone();
+    let blended = app.world().resource::<TranslucentMaterial>().0.clone();
+    let north = || looking(Vec3::NEG_Z, Vec3::Y);
+    let mut pictures = Vec::new();
+    for (name, material) in [("opaque", opaque), ("blended", blended)] {
+        let wall = app
+            .world_mut()
+            .spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material),
+                NoFrustumCulling,
+                wall,
+            ))
+            .id();
+        // Without fog first: nothing but the wall shows, so this waits for its shaders.
+        picture(&mut app, &format!("wall_{name}"), size, north());
+        let clear = format!("wall_{name}_clear");
+        let clear = picture_with(&mut app, &clear, size, north(), fog(5000.0, 9000.0));
+        let hidden = format!("wall_{name}_hidden");
+        let hidden = picture_with(&mut app, &hidden, size, north(), fog(20.0, 100.0));
+        pictures.push((name, clear, hidden));
+        app.world_mut().despawn(wall);
+    }
+    let sky = picture_with(&mut app, "sky_north", size, north(), fog(20.0, 100.0));
+    for (name, clear, hidden) in pictures {
+        // Above the horizon and below: a sky drawn last would cover what writes no depth.
+        for at in [UVec2::new(80, 40), UVec2::new(80, 50)] {
+            let (wall, behind) = (texel(&clear, size, at), texel(&sky, size, at));
+            assert_ne!(wall, behind, "{name} wall not seen at {at}");
+        }
+        let furthest = hidden.iter().zip(&sky).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(furthest <= Some(1), "{name}: {furthest:?} levels off");
+    }
+
+    // Each colour where it is said to be, the picture not upside down.
+    let middle = size / 2;
+    for (name, towards, up, wanted) in [
+        ("sky_up", Vec3::Y, Vec3::NEG_Z, dusk.zenith),
+        ("sky_lit", Vec3::NEG_X, Vec3::Y, dusk.lit),
+        ("sky_unlit", Vec3::X, Vec3::Y, dusk.horizon),
+    ] {
+        let drawn = picture_with(&mut app, name, size, looking(towards, up), fog(20.0, 100.0));
+        let drawn = texel(&drawn, size, middle);
+        assert!(near(drawn, wanted), "{name}: {drawn:?} for {wanted:?}");
+    }
+    let (top, bottom) = (UVec2::new(150, 0), UVec2::new(150, 89));
+    assert!(near(texel(&sky, size, bottom), dusk.horizon));
+    assert!(!near(texel(&sky, size, top), dusk.horizon));
 }

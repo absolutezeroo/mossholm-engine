@@ -12,16 +12,19 @@
 //! With a far view granted (ADR 0046), the far tiles draw the land beyond the full chunks: the
 //! fog is opaque at the far view's edge instead, its start scaled by the same fraction, and the
 //! border of the full chunks is a change of detail, not a fog wall ([`fog_range_with_far_view`]).
-
+//!
+//! The fog has the sky's colour in each direction (ADR 0080): the shaders ask `sky_colour`, never
+//! the camera's [`DistanceFog`], whose range alone they read. [`fit_fog`] says which sky the frame
+//! draws ([`DrawnSky`]): the present one in a session, the constant one on the title.
 //!
 //! An eye in a fluid (ADR 0047) sees that fluid's fog instead ([`eye_fluid`], its look the
-//! pack's): from the eye on, opaque at the look's distance, the sky (the clear colour) as well.
+//! pack's): from the eye on, opaque at the look's distance, the sky as well.
 
 use bevy::prelude::*;
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Face, appearance::FluidLook};
 
-use crate::SKY;
+use crate::app_state::AppState;
 use crate::coords::block_at;
 use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
@@ -29,6 +32,7 @@ use crate::settings::ViewDistance;
 use crate::terrain::chunks::Appearances;
 
 use super::finite_clamp;
+use super::sky::{DrawnSky, SkyNow};
 
 /// The fog tunables (INV-22): `Default` is the code default, the `fog` section of the client's
 /// `client.ron` (`crate::settings`) overrides it. Values are clamped where used
@@ -55,6 +59,8 @@ impl Default for FogSettings {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<FogSettings>()
+        .init_resource::<SkyNow>()
+        .init_resource::<DrawnSky>()
         .add_systems(PostUpdate, fit_fog);
 }
 
@@ -121,10 +127,11 @@ fn fluid_fog(look: FluidLook, end: f32) -> (Color, (f32, f32)) {
     )
 }
 
-/// Sets every camera's linear fog to [`fog_range_with_far_view`] of the effective view
-/// distance and the far view granted, the sky's colour; or to the fog of the fluid the camera
-/// is in, the clear colour with it. Writes only what differs, so an unchanged fog is never
-/// marked changed.
+/// Says which sky the frame draws, and sets every camera's linear fog to
+/// [`fog_range_with_far_view`] of the effective view distance and the far view granted; or both to
+/// the fog of the fluid the camera is in. The colour of the camera's fog and the clear colour,
+/// which show only where the shaders' own is not (a first frame, a camera without the sky), follow
+/// the horizon. Writes only what differs, so an unchanged fog is never marked changed.
 pub(crate) fn fit_fog(
     view: Res<'_, ViewDistance>,
     granted: Res<'_, GrantedViewDistance>,
@@ -135,7 +142,12 @@ pub(crate) fn fit_fog(
         Option<Res<'_, Blocks>>,
         Option<Res<'_, Appearances>>,
     ),
-    clear: Option<ResMut<'_, ClearColor>>,
+    (now, state, mut drawn, clear): (
+        Res<'_, SkyNow>,
+        Option<Res<'_, State<AppState>>>,
+        ResMut<'_, DrawnSky>,
+        Option<ResMut<'_, ClearColor>>,
+    ),
     mut fogs: Query<'_, '_, (&mut DistanceFog, Option<&Transform>)>,
 ) {
     let open = fog_range_with_far_view(
@@ -143,7 +155,11 @@ pub(crate) fn fit_fog(
         far.and_then(|far| far.0),
         &settings,
     );
-    let mut sky = SKY;
+    // The menus of the title are written over a sky of one known colour. An app without states
+    // plays.
+    let plays = state.is_none_or(|state| *state.get() == AppState::Session);
+    let open_sky = if plays { *now } else { SkyNow::default() };
+    let mut sky = open_sky;
     for (mut fog, eye) in &mut fogs {
         // The camera has no parent: its `Transform` is where it is this frame.
         let fluid = match (&world, &blocks, &looks, eye) {
@@ -152,9 +168,10 @@ pub(crate) fn fit_fog(
             }
             _ => None,
         };
-        let (color, (start, end)) = fluid.map_or((SKY, open), |look| fluid_fog(look, open.1));
+        let (color, (start, end)) =
+            fluid.map_or((open_sky.horizon, open), |look| fluid_fog(look, open.1));
         if fluid.is_some() {
-            sky = color;
+            sky = open_sky.all_around(color);
         }
         if fog.color != color {
             fog.color = color;
@@ -168,15 +185,28 @@ pub(crate) fn fit_fog(
         }
     }
     if let Some(mut clear) = clear
-        && clear.0 != sky
+        && clear.0 != sky.horizon
     {
-        clear.0 = sky;
+        clear.0 = sky.horizon;
     }
+    drawn.set_if_neq(DrawnSky(sky));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SKY;
+
+    /// A dusk no default looks like.
+    fn dusk() -> SkyNow {
+        SkyNow {
+            level: 0.6,
+            zenith: Color::srgb_u8(0x4c, 0x5c, 0xae),
+            horizon: Color::srgb_u8(0xa5, 0x8f, 0xc0),
+            lit: Color::srgb_u8(0xff, 0x9c, 0x6e),
+            ..SkyNow::default()
+        }
+    }
 
     #[test]
     fn the_fog_ends_where_the_drawn_world_may_end() {
@@ -231,9 +261,35 @@ mod tests {
         );
     }
 
-    /// An eye under a fluid's surface takes its fog and clear colour, one above it the sky's; a
-    /// cell under the same fluid is full to its top; leaving the world's session gives the sky
-    /// back.
+    /// The title keeps the constant sky its menus are written over, whatever the sky was in the
+    /// session; a session has the present one, from its first frame.
+    #[test]
+    fn the_title_keeps_the_constant_sky() {
+        let mut app = App::new();
+        app.init_resource::<ViewDistance>()
+            .init_resource::<GrantedViewDistance>()
+            .insert_resource(ClearColor(Color::BLACK))
+            .insert_resource(State::new(AppState::Title))
+            .add_plugins(plugin)
+            .insert_resource(dusk());
+        let camera = app.world_mut().spawn(DistanceFog::default()).id();
+        let mut drawn = |state: AppState| {
+            app.insert_resource(State::new(state));
+            app.update();
+            let fog = app.world().get::<DistanceFog>(camera).unwrap().color;
+            assert_eq!(fog, app.world().resource::<ClearColor>().0);
+            (app.world().resource::<DrawnSky>().0, fog)
+        };
+        let constant = (SkyNow::default(), SKY);
+        assert_eq!(drawn(AppState::Title), constant);
+        assert_eq!(drawn(AppState::Session), (dusk(), dusk().horizon));
+        assert_eq!(drawn(AppState::Leaving), constant);
+        assert_eq!(drawn(AppState::Title), constant);
+    }
+
+    /// An eye under a fluid's surface takes its fog and sees its colour all around, one above it
+    /// the sky; the light stays the sky's in both. A cell under the same fluid is full to its top;
+    /// leaving the fluid gives the sky back.
     #[test]
     fn an_eye_in_a_fluid_sees_its_fog() {
         let registry = crate::content::load_shipped_registry().expect("shipped content loads");
@@ -273,7 +329,8 @@ mod tests {
             .insert_resource(world)
             .insert_resource(Blocks(registry))
             .insert_resource(Appearances::new(looks))
-            .add_plugins(plugin);
+            .add_plugins(plugin)
+            .insert_resource(dusk());
         let camera = app.world_mut().spawn(DistanceFog::default()).id();
         let mut seen = |eye: Vec3| {
             app.world_mut()
@@ -285,10 +342,18 @@ mod tests {
             let FogFalloff::Linear { start, end } = fog.falloff else {
                 panic!("not linear");
             };
+            let drawn = app.world().resource::<DrawnSky>().0;
+            assert_eq!(drawn.horizon, fog.color);
+            assert_eq!(drawn.level, dusk().level);
+            if fog.color != dusk().horizon {
+                assert_eq!(drawn, dusk().all_around(fog.color));
+            } else {
+                assert_eq!(drawn, dusk());
+            }
             (fog.color, start, end)
         };
         let inside = (Color::srgb_u8(10, 20, 30), 0.0, 40.0);
-        let open = (SKY, 0.45 * 192.0, 192.0);
+        let open = (dusk().horizon, 0.45 * 192.0, 192.0);
         assert_eq!(seen(Vec3::new(1.5, 4.5, 1.5)), inside);
         assert_eq!(seen(Vec3::new(1.5, 3.99, 1.5)), inside, "a full cell");
         assert_eq!(seen(Vec3::new(1.5, 4.9, 1.5)), open, "over the surface");

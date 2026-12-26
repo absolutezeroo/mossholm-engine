@@ -11,8 +11,8 @@
 //! - [`frame_light`]: what every lit pixel of a frame shares, in one buffer written in place
 //!   (ADR 0080): the held light and the sky's;
 //! - [`held_light`]: the local player's held light (ADR 0042);
-//! - [`sky`]: what the light of the sky is worth now;
-//! - [`fog`]: the distance fog fitted to the view distance the server grants.
+//! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
+//! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
 
@@ -101,6 +101,7 @@ pub fn plugin(app: &mut App) {
         lighting::plugin,
         held_light::plugin,
         frame_light::plugin,
+        sky::triangle::plugin,
         fog::plugin,
     ));
 }

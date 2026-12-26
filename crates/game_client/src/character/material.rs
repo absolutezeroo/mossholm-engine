@@ -283,7 +283,7 @@ mod tests {
             "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)",
             "tag_light(get_tag(in.instance_index))",
             "const NO_OCCLUSION: f32 = 1.0;",
-            "main_pass_post_lighting_processing(pbr_input, out.color)",
+            "with_fog(pbr_input, out.color, frame_light)",
         ] {
             assert!(SOURCE.contains(part), "character.wesl lost `{part}`");
         }

@@ -59,6 +59,7 @@ pub(super) fn app(appearances: BlockAppearances) -> App {
     .insert_resource(super::far::mask::DrawnMask::new(1))
     .add_plugins((
         crate::shading::frame_light::plugin,
+        crate::shading::sky::triangle::plugin,
         crate::shading::lighting::plugin,
         super::far::mask::view_plugin,
         super::material::plugin,
@@ -77,15 +78,28 @@ pub(super) fn picture(
     size: UVec2,
     camera: (Projection, Transform),
 ) -> Vec<u8> {
+    picture_with(app, name, size, camera, ())
+}
+
+/// [`picture`] by a camera that also has `more`, in place of what it has of the same type.
+pub(super) fn picture_with(
+    app: &mut App,
+    name: &str,
+    size: UVec2,
+    camera: (Projection, Transform),
+    more: impl Bundle,
+) -> Vec<u8> {
     let image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
-    app.world_mut().spawn((
-        Camera3d::default(),
-        RenderTarget::Image(target.clone().into()),
-        Msaa::Off,
-        bevy::core_pipeline::tonemapping::Tonemapping::None,
-        camera,
-    ));
+    app.world_mut()
+        .spawn((
+            Camera3d::default(),
+            RenderTarget::Image(target.clone().into()),
+            Msaa::Off,
+            bevy::core_pipeline::tonemapping::Tonemapping::None,
+            camera,
+        ))
+        .insert(more);
     let shot = |app: &mut App| {
         let taken = Arc::new(Mutex::new(None));
         let slot = Arc::clone(&taken);

@@ -1,10 +1,18 @@
-//! What the sky is at this moment ([`SkyNow`], ADR 0080): what the light of an open sky is
-//! worth, read by [`frame_light`](super::frame_light) each frame. Nothing moves it by itself
-//! yet: it is full day until `game/sky` (the debug channel) says otherwise.
+//! What the sky is at this moment ([`SkyNow`], ADR 0080): the light of an open sky and the
+//! colours of the sky itself, which the fog takes too. Nothing moves it by itself yet: it is full
+//! day until `game/sky` (the debug channel) says otherwise.
+//!
+//! [`DrawnSky`] is what a frame draws of it, chosen by `fog::fit_fog`: the menus keep the constant
+//! sky they are written over, and an eye in a fluid sees that fluid's fog all around.
+//! [`frame_light`](super::frame_light) takes it to the shaders, and [`triangle`] draws it.
+
+pub mod triangle;
 
 use bevy::prelude::*;
 
-/// The sky of this frame. Out-of-range values are clamped where they are used
+use crate::SKY;
+
+/// The sky of this moment. Out-of-range values are clamped where they are used
 /// ([`FrameLight::new`](super::frame_light::FrameLight::new)).
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct SkyNow {
@@ -13,14 +21,46 @@ pub struct SkyNow {
     pub level: f32,
     /// The colour of that light.
     pub tint: Color,
+    /// The colour of the sky from [`Self::horizon_degrees`] up.
+    pub zenith: Color,
+    /// Its colour at the horizon, and below.
+    pub horizon: Color,
+    /// The horizon's colour on one side, the one light comes from at dawn and dusk.
+    pub lit: Color,
+    /// Which side: 0 is north (-Z), 90 west (-X), as the debug channel's cameras.
+    pub lit_yaw: f32,
+    /// How high above the horizon the zenith's colour is reached, in degrees (5 to 90).
+    pub horizon_degrees: f32,
 }
 
 impl Default for SkyNow {
-    /// Full day, white: the light that was drawn before the sky had an hour.
+    /// Full day, white, one colour all around: what was drawn before the sky had an hour.
     fn default() -> Self {
         Self {
             level: 1.0,
             tint: Color::WHITE,
+            zenith: SKY,
+            horizon: SKY,
+            lit: SKY,
+            lit_yaw: 270.0,
+            horizon_degrees: 35.0,
         }
     }
 }
+
+impl SkyNow {
+    /// The same light, `color` wherever one looks.
+    #[must_use]
+    pub fn all_around(self, color: Color) -> Self {
+        Self {
+            zenith: color,
+            horizon: color,
+            lit: color,
+            ..self
+        }
+    }
+}
+
+/// The sky this frame draws. Written by `fog::fit_fog` alone.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct DrawnSky(pub SkyNow);

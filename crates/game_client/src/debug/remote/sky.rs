@@ -1,17 +1,26 @@
 //! `game/sky`: sets what the sky is (ADR 0080), to look at an hour, and to hold the sky still
 //! while something is measured. Every parameter is optional, and what is not given stays as it
-//! is; without any, only answers. `level` (0 to 1): what the light of an open sky is worth, in
-//! linear light, 1 being full day; `tint`: the colour of that light, `"#rrggbb"`; `darkness`
-//! (0 to 1): the light left where neither the sky nor a block lights, `ShadingSettings`' own;
-//! `reset: true`: the sky and the darkness of the start, before what else is given.
+//! is; without any, only answers. Colours are written `"#rrggbb"`.
 //!
-//! Returns what is now set: `{level, tint, darkness}`.
+//! - `level` (0 to 1): what the light of an open sky is worth, in linear light, 1 being full day;
+//! - `tint`: the colour of that light;
+//! - `zenith`, `horizon`, `lit`: the sky's colours high up, at the horizon, and at the horizon on
+//!   the lit side (`horizon` alone sets `lit` too); the fog takes them;
+//! - `lit_yaw` (degrees): the lit side, 0 north (-Z), 90 west, as `game/look`;
+//! - `horizon_degrees` (5 to 90): how high the zenith's colour is reached;
+//! - `darkness` (0 to 1): the light left where neither the sky nor a block lights,
+//!   `ShadingSettings`' own;
+//! - `reset: true`: the sky and the darkness of the start, before what else is given.
+//!
+//! Returns what is now set, by the same names. The title keeps its constant sky: what is set there
+//! shows in the next session.
 
 use bevy::prelude::*;
 use bevy_remote::{BrpError, BrpResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::look::MAX_YAW_DEG;
 use super::{add_method, invalid_params, parse_params, to_result};
 use crate::shading::ShadingSettings;
 use crate::shading::sky::SkyNow;
@@ -29,6 +38,11 @@ pub struct Params {
     pub reset: bool,
     pub level: Option<f32>,
     pub tint: Option<String>,
+    pub zenith: Option<String>,
+    pub horizon: Option<String>,
+    pub lit: Option<String>,
+    pub lit_yaw: Option<f32>,
+    pub horizon_degrees: Option<f32>,
     pub darkness: Option<f32>,
 }
 
@@ -36,6 +50,10 @@ pub struct Params {
 pub enum SkyError {
     #[error("`{0}` must be within 0..=1")]
     Share(&'static str),
+    #[error("`lit_yaw` must be finite and within ±{MAX_YAW_DEG} degrees")]
+    Yaw,
+    #[error("`horizon_degrees` must be within 5..=90")]
+    Height,
     #[error("`{0}` must be a colour written \"#rrggbb\"")]
     Colour(&'static str),
     #[error("nothing is lit in this app")]
@@ -87,6 +105,29 @@ fn resolve(params: &Params, now: SkyNow, darkness: f32) -> Result<(SkyNow, f32),
     if let Some(tint) = &params.tint {
         sky.tint = colour("tint", tint)?;
     }
+    if let Some(zenith) = &params.zenith {
+        sky.zenith = colour("zenith", zenith)?;
+    }
+    if let Some(horizon) = &params.horizon {
+        sky.horizon = colour("horizon", horizon)?;
+        sky.lit = sky.horizon;
+    }
+    if let Some(lit) = &params.lit {
+        sky.lit = colour("lit", lit)?;
+    }
+    if let Some(yaw) = params.lit_yaw {
+        // `contains` is false for NaN.
+        if !(-MAX_YAW_DEG..=MAX_YAW_DEG).contains(&yaw) {
+            return Err(SkyError::Yaw);
+        }
+        sky.lit_yaw = yaw.rem_euclid(360.0);
+    }
+    if let Some(height) = params.horizon_degrees {
+        if !(5.0..=90.0).contains(&height) {
+            return Err(SkyError::Height);
+        }
+        sky.horizon_degrees = height;
+    }
     if let Some(least) = params.darkness {
         darkness = share("darkness", least)?;
     }
@@ -97,6 +138,11 @@ fn resolve(params: &Params, now: SkyNow, darkness: f32) -> Result<(SkyNow, f32),
 struct Answer {
     level: f32,
     tint: String,
+    zenith: String,
+    horizon: String,
+    lit: String,
+    lit_yaw: f32,
+    horizon_degrees: f32,
     darkness: f32,
 }
 
@@ -117,6 +163,11 @@ fn sky(
     to_result(&Answer {
         level: sky.level,
         tint: written(sky.tint),
+        zenith: written(sky.zenith),
+        horizon: written(sky.horizon),
+        lit: written(sky.lit),
+        lit_yaw: sky.lit_yaw,
+        horizon_degrees: sky.horizon_degrees,
         darkness,
     })
 }
@@ -150,6 +201,15 @@ mod tests {
         assert_eq!(answer["level"], json!(0.25), "kept");
         assert_eq!(answer["darkness"], json!(0.5));
 
+        let answer = call(json!({"zenith": "#0a1024", "horizon": "#18223f"}));
+        assert_eq!(answer["zenith"], json!("#0a1024"));
+        assert_eq!(answer["lit"], json!("#18223f"), "one horizon all around");
+        let answer = call(json!({"lit": "#ff9c6e", "lit_yaw": -90.0, "horizon_degrees": 20.0}));
+        assert_eq!(answer["horizon"], json!("#18223f"), "kept");
+        assert_eq!(answer["lit"], json!("#ff9c6e"));
+        assert_eq!(answer["lit_yaw"], json!(270.0));
+        assert_eq!(answer["horizon_degrees"], json!(20.0));
+
         // The start's, then what is given with it.
         call(json!({"reset": true, "level": 0.5}));
         let now = SkyNow {
@@ -177,6 +237,18 @@ mod tests {
             ..Params::default()
         };
         assert_eq!(resolve(&nan, now, 0.04), Err(SkyError::Share("darkness")));
+        for yaw in [1e9, -1e9] {
+            let error = of(json!({"lit_yaw": yaw})).unwrap_err();
+            assert_eq!(error, SkyError::Yaw);
+        }
+        for height in [4.9, 90.1] {
+            let error = of(json!({"horizon_degrees": height})).unwrap_err();
+            assert_eq!(error, SkyError::Height);
+        }
+        for name in ["zenith", "horizon", "lit"] {
+            let error = of(json!({name: "black"})).unwrap_err();
+            assert_eq!(error, SkyError::Colour(name));
+        }
         for tint in [
             "a9bbff",
             "#fff",
@@ -194,7 +266,7 @@ mod tests {
         let mut world = world();
         let id = world.register_system(sky);
         let error = world
-            .run_system_with(id, Some(json!({"level": 0.2, "tint": "blue"})))
+            .run_system_with(id, Some(json!({"level": 0.2, "zenith": "blue"})))
             .unwrap()
             .unwrap_err();
         assert_eq!(error.code, bevy_remote::error_codes::INVALID_PARAMS);

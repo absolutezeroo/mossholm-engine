@@ -196,7 +196,10 @@ fn asset_events_may_run_before<M>(writer: impl IntoSystemSet<M>) -> bool {
 #[test]
 fn the_buffers_written_in_post_update_are_uploaded_in_their_frame() {
     // Asking for an order is not in itself an error.
-    assert!(asset_events_may_run_before(crate::shading::fog::fit_fog));
+    fn unordered() {}
+    assert!(asset_events_may_run_before(unordered));
+    // Which sky the frame draws is chosen before the buffer is written.
+    assert!(!asset_events_may_run_before(crate::shading::fog::fit_fog));
     assert!(!asset_events_may_run_before(
         crate::shading::frame_light::write_frame_light
     ));

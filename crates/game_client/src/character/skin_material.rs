@@ -182,7 +182,7 @@ mod tests {
             "if texel.a == 0u".into(),
             "skin_texel(in.uv, tag >> 16u)".into(),
             "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)".into(),
-            "main_pass_post_lighting_processing(pbr_input, out.color)".into(),
+            "with_fog(pbr_input, out.color, frame_light)".into(),
             "@binding(112)".into(),
             "@binding(113)".into(),
             "@binding(114)".into(),
