@@ -155,6 +155,9 @@ pub const HOSTILE: [(&str, &str); 6] = [
     ),
 ];
 
+/// Those of `HOSTILE` that end by filling the memory when given the time.
+pub const FILLING: [&str; 2] = ["memory bomb", "huge result"];
+
 pub fn hostile(body: &str) -> String {
     format!("function block_broken(event)\n{body}\nend\n")
 }

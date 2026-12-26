@@ -175,10 +175,7 @@ impl Runtime for Wasm {
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|state| state);
-        let mut loaded_limits = limits;
         // Loading is not a hook: no time nor step budget.
-        loaded_limits.time_ms = None;
-        loaded_limits.steps = None;
         if self.meter.fuel {
             store.set_fuel(u64::MAX).map_err(error)?;
         }

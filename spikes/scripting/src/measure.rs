@@ -171,22 +171,23 @@ fn memory(bytes: &[u8], b: &Native) -> anyhow::Result<()> {
         micros(start.elapsed()) / 1000.0
     );
     println!(
-        "| Mods | Choice | start-up of all (ms) | own memory each (KiB) | resident each (KiB) |"
+        "| Mods | Choice | start-up of the new ones (ms) | own each (KiB) | resident each (KiB) |"
     );
     println!("|---|---|---|---|---|");
-    for count in [1_usize, 20, 50] {
-        for (name, runtime) in [("(a)", &a as &dyn Runtime), ("(b)", b as &dyn Runtime)] {
-            let before = resident();
+    // (b) first: it takes its memory from the heap, which would hide it if (a) had freed some.
+    for (name, runtime) in [("(b)", b as &dyn Runtime), ("(a)", &a as &dyn Runtime)] {
+        let before = resident();
+        // Kept and grown, so that no count reuses what an earlier one freed.
+        let mut mods = Vec::new();
+        for count in [1_usize, 20, 50] {
             let start = Instant::now();
-            let mods = (0..count)
-                .map(|_| {
-                    let mut instance = runtime.start(hooks::HOOKS, ORDINARY)?;
-                    instance
-                        .call(Call::sample(0))
-                        .map_err(|e| anyhow::anyhow!(e))?;
-                    Ok(instance)
-                })
-                .collect::<anyhow::Result<Vec<_>>>()?;
+            while mods.len() < count {
+                let mut instance = runtime.start(hooks::HOOKS, ORDINARY)?;
+                instance
+                    .call(Call::sample(0))
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                mods.push(instance);
+            }
             let took = start.elapsed();
             let own = mods.iter().map(|m| m.memory()).sum::<usize>() / count;
             let shared = resident().saturating_sub(before) / count;
@@ -202,13 +203,24 @@ fn memory(bytes: &[u8], b: &Native) -> anyhow::Result<()> {
 }
 
 fn hostile(a: &Wasm, b: &Native) {
-    println!("\n## M6: hostile scripts (5 ms, 32 MiB)\n");
-    println!("| Script | Choice | after (ms) | how it ended | host answers after |");
-    println!("|---|---|---|---|---|");
-    for (name, body) in hooks::HOSTILE {
+    println!("\n## M6: hostile scripts (32 MiB)\n");
+    println!("| Script | limit (ms) | Choice | after (ms) | how it ended | host answers after |");
+    println!("|---|---|---|---|---|---|");
+    // Those that fill the memory run a second time with time enough to reach its limit.
+    let scripts = hooks::HOSTILE.into_iter().map(|script| (script, 5)).chain(
+        hooks::HOSTILE
+            .into_iter()
+            .filter(|(name, _)| hooks::FILLING.contains(name))
+            .map(|script| (script, 1000)),
+    );
+    for ((name, body), time_ms) in scripts {
+        let limits = Limits {
+            time_ms: Some(time_ms),
+            ..HOSTILE
+        };
         for (choice, runtime) in [("(a)", a as &dyn Runtime), ("(b)", b as &dyn Runtime)] {
             let outcome = runtime
-                .start(&hooks::hostile(body), HOSTILE)
+                .start(&hooks::hostile(body), limits)
                 .map(|mut instance| {
                     let start = Instant::now();
                     let ended = instance.call(Call::sample(0));
@@ -224,11 +236,13 @@ fn hostile(a: &Wasm, b: &Native) {
                         Err(error) => error.lines().next().unwrap_or_default().replace('|', "/"),
                     };
                     println!(
-                        "| {name} | {choice} | {:.1} | {ended} | {alive} |",
+                        "| {name} | {time_ms} | {choice} | {:.1} | {ended} | {alive} |",
                         micros(took) / 1000.0
                     );
                 }
-                Err(error) => println!("| {name} | {choice} | - | not loaded: {error} | {alive} |"),
+                Err(error) => println!(
+                    "| {name} | {time_ms} | {choice} | - | not loaded: {error} | {alive} |"
+                ),
             }
         }
     }
