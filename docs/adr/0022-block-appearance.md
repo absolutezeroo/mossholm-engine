@@ -207,3 +207,11 @@ Chosen option: **1**.
 - Why: at 12 bytes a vertex the indices had become a third of the terrain's video memory, which filled an 8 GB card at view distance 32.
 - Cost: the two sizes live in different GPU buffers, so a pass draws the terrain in two batches at most. The image is the same.
 - Rejected: splitting the few larger meshes to keep one size (more entities for no memory).
+
+**Amendment (2026-12-26: holes closed from afar; status Proposed):** a look file may say `filled_afar: true`, on a whole cube with `render: cutout`. In the chunks 8 or more away from the player (`meshing.fill_holes_from` in `client.ron`, 0 for never), such a block is drawn as an opaque cube, its holes closed.
+
+- Why: at view distance 32 over the generated land, 93 % of the triangles left after culling were beyond 8 chunks, and half of all were leaves: every face seen through a hole, for texels under a pixel. Without the inner ones the count falls from 23.8 to about 12.7 million, by a count of the meshes; the frame time is still to be measured.
+- The pack says it, block by block: glass is a cutout too and has to stay open.
+- A closed hole is drawn at 0.41 of the brightness around it (`ShadingSettings::hole_light`), what the shade inside a canopy gives near. The far view's opaque leaves get the same.
+- A chunk's mesh never depends on how its neighbours are drawn: the blocks past its border keep their holes. A chunk that holds no such block is never meshed again for the distance.
+- Rejected: closing every cutout block (glass); a second mesh kept ready for each chunk (video memory); closing in the shader alone (the triangles, which are the cost, stay).

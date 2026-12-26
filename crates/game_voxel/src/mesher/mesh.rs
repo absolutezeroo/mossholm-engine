@@ -45,6 +45,9 @@ pub struct ChunkMesh {
     pub moving: Vec<MovingCell>,
     /// The cells whose look has a free model (ADR 0076): no quad here is one of a model's.
     pub models: ChunkModels,
+    /// Meshed as seen from afar ([`PaddedChunk::from_afar`](super::PaddedChunk::from_afar)): the
+    /// blocks whose holes are closed there are drawn with the opaque ones.
+    pub from_afar: bool,
 }
 
 impl ChunkMesh {
@@ -57,8 +60,9 @@ impl ChunkMesh {
     /// renumbered. Both meshers emit every quad as 4 vertices and 6 indices in order, each quad
     /// of one block (a greedy quad merges one look and one bucket only), so a quad goes where
     /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) and a block
-    /// whose look is (ADR 0022) to `translucent`, a cutout block (ADR 0022 stage D) to `cutout`,
-    /// any other to `opaque`. The cells with moving parts go apart, and so do those with a model.
+    /// whose look is (ADR 0022) to `translucent`, a cutout block (ADR 0022 stage D) to `cutout`
+    /// unless its holes are closed (`from_afar`), any other to `opaque`. The cells with moving
+    /// parts go apart, and so do those with a model.
     #[must_use]
     pub fn split_buckets(
         mut self,
@@ -76,6 +80,8 @@ impl ChunkMesh {
             };
             if blended {
                 2
+            } else if self.from_afar && appearances.is_filled_afar(block) {
+                0
             } else {
                 usize::from(registry.is(block, BlockFlags::CUTOUT))
             }
@@ -201,6 +207,7 @@ impl ChunkMesh {
             moved,
             moving: Vec::new(),
             models: ChunkModels::default(),
+            from_afar: self.from_afar,
         }
     }
 }

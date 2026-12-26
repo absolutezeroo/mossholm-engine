@@ -16,7 +16,7 @@ use super::playing::{BlockAnimation, BlockGlow, GlowTexture, OWN_SPEED, Replay, 
 use super::states::Drawing;
 use super::turned::{
     file_name_of, fine_turns, lying_looks, missing_tinted, oriented, part_variants, state_values,
-    takes_offset, takes_translucent,
+    takes_filled_afar, takes_offset, takes_translucent,
 };
 use super::{PackLooks, model, moving};
 use crate::texture_meta::TextureAnimation;
@@ -53,6 +53,9 @@ pub struct PackAppearances {
     /// The layers of the [`textures`](Self::textures) a translucent block or fluid draws: their
     /// alpha is how opaque a texel is, not where the texture has holes.
     pub blended: BTreeSet<u16>,
+    /// The layers of the [`textures`](Self::textures) whose holes are closed from afar
+    /// (`filled_afar`).
+    pub filled: BTreeSet<u16>,
     /// Each file's appearance, by block name (`ns:block`).
     pub(super) by_name: BTreeMap<String, Look>,
     /// The block tags the looks' `connect` names, with their members ([`PackLooks::tags`]).
@@ -78,6 +81,8 @@ pub(super) struct Look {
     pub(super) model: Option<model::Placed>,
     /// Whether its shape is drawn beside its moving parts and its model.
     pub(super) body: bool,
+    /// Whether its holes are closed from afar.
+    filled_afar: bool,
 }
 
 /// One look: the whole block's, and its parts' when it has `parts`.
@@ -101,6 +106,13 @@ impl Look {
         let moving = self.moving.iter().flat_map(|part| part.blended(&looks));
         let still = looks.iter().flat_map(|look| look.blended());
         still.chain(moving).collect()
+    }
+
+    /// The layers it draws with their holes closed from afar.
+    fn filled(&self) -> impl Iterator<Item = u16> {
+        self.all()
+            .filter(|_| self.filled_afar)
+            .flat_map(|look| look.whole.faces.map(|face| face.layer))
     }
 
     /// The look in the state whose values are `values`.
@@ -248,6 +260,7 @@ impl PackAppearances {
                     moving: moving::parts(entry, &layers),
                     model: model::placed(entry, &layers),
                     body: entry.body,
+                    filled_afar: entry.filled_afar,
                 };
                 (name.clone(), look)
             })
@@ -263,6 +276,7 @@ impl PackAppearances {
             .collect();
         Self {
             blended: by_name.values().flat_map(Look::blended).collect(),
+            filled: by_name.values().flat_map(Look::filled).collect(),
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
             overlaid: used
                 .overlaid
@@ -343,6 +357,20 @@ impl PackAppearances {
         registry
             .ids()
             .map(|id| takes_translucent(registry, id) && drawn(id))
+            .collect()
+    }
+
+    /// Which states have their holes closed from afar, from their block's file; never one that
+    /// [must not](takes_filled_afar), whatever its file says.
+    pub(super) fn filled_afar(&self, registry: &BlockRegistry) -> Vec<bool> {
+        registry
+            .ids()
+            .map(|id| {
+                self.by_name
+                    .get(file_name_of(registry, id))
+                    .is_some_and(|look| look.filled_afar && look.body)
+                    && takes_filled_afar(registry, id)
+            })
             .collect()
     }
 
@@ -446,6 +474,7 @@ impl PackAppearances {
                 .with_lying(lying)
                 .with_fluids(self.fluid_looks(registry))
                 .with_translucent(self.translucent(registry))
+                .with_filled_afar(self.filled_afar(registry))
                 .with_joins(tiled, joins)
                 .with_offsets(self.offsets(registry))
                 .with_turns(fine_turns(registry))

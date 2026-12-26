@@ -15,8 +15,10 @@
 //!   share: uploads ([`UploadPacing`]) and, for `net::world_sync`, arrivals
 //!   ([`ArrivalPacing`]);
 //! - `threads`: [`MeshThreads`], the pool the chunks are meshed on;
+//! - `afar`: [`SeenAfar`], the chunks drawn with the holes of their blocks closed;
 //! - `attempts`: [`MESHES`], the way of each mesh, for the profiler.
 
+mod afar;
 mod attempts;
 mod pacing;
 mod queue;
@@ -37,6 +39,7 @@ use game_voxel::{
     mesher::{Neighbourhood, mesh_known_empty},
 };
 
+pub use afar::SeenAfar;
 pub use attempts::{Ending, MESHES, Reason, thrown_away};
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
@@ -105,6 +108,10 @@ pub struct MeshingSettings {
     /// (`reports/Performance baseline.md`). The camera entering another chunk walks at once;
     /// a chunk that arrives in between shows until the next walk.
     pub sight_rewalk_ms: u32,
+    /// How many chunks from the player a chunk is drawn with the holes of its blocks closed, for
+    /// the blocks whose pack says so (`filled_afar`, `meshing::afar`); 0: nowhere. A chunk that
+    /// passes this distance is meshed again, its old mesh shown meanwhile.
+    pub fill_holes_from: u32,
     /// Light events (chunks stored, cells written, masks, departures) the light thread may
     /// have waiting before the frame stops applying world messages (`terrain::light`, ADR
     /// 0042 amendment of 2026-12-21): the inbox then waits, unacknowledged, so the server's
@@ -157,7 +164,9 @@ impl Default for MeshingSettings {
     /// 64 unloads per frame: a crossing's ~620 unloads at view distance 32 over ~10 frames.
     /// Slabs of 8 to 128 MiB growing ×2: the reasoning and the memory cost are in
     /// `terrain::slabs`. Cave culling walks at most every 250 ms while chunks stream in: a
-    /// chunk drawn a quarter of a second too long costs nothing visible. 256 light events
+    /// chunk drawn a quarter of a second too long costs nothing visible. Holes closed from 8
+    /// chunks on: a block is then under 6 pixels tall on a 1080p screen, and 93 % of a wooded
+    /// land's triangles lay farther at view distance 32, half of them leaves. 256 light events
     /// waiting: the server's whole window of chunks (at most 256), so streaming never waits
     /// on the light thread unless it falls a window behind (a chunk full of emitters costs
     /// ~20 ms there). 256 MiB of messages waiting: an honest server has at most 256 chunks
@@ -182,6 +191,7 @@ impl Default for MeshingSettings {
             mesh_slab_max_mib: 128,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
+            fill_holes_from: 8,
             max_light_backlog: 256,
             max_inbox_mib: 256,
             max_world_mib: 4_096,
@@ -327,6 +337,11 @@ pub fn run_meshing(
         chunks.queue.mesh_again(pos, Reason::MovingPart);
     }
 
+    // The chunks the player came near, or left behind, change their look.
+    for pos in chunks.afar.look_from(center, settings.fill_holes_from) {
+        chunks.queue.mesh_again(pos, Reason::Distance);
+    }
+
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
     if blocks.is_changed() {
         *registry = None;
@@ -364,7 +379,7 @@ pub fn run_meshing(
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
                 let light = light.around(pos);
-                let picture = Picture::of(pos, &chunks.drops, &chunks.moving);
+                let picture = Picture::of(pos, &chunks.drops, &chunks.moving, &chunks.afar);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = threads.spawn(&settings, async move {

@@ -147,7 +147,8 @@ impl ArrivalPacing {
     }
 }
 
-fn distance_sq(a: ChunkPos, b: ChunkPos) -> i64 {
+/// The square of the distance between two chunks, in chunks.
+pub(super) fn distance_sq(a: ChunkPos, b: ChunkPos) -> i64 {
     let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
     let (x, y, z) = (d(a.x, b.x), d(a.y, b.y), d(a.z, b.z));
     x * x + y * y + z * z

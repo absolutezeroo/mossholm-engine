@@ -25,7 +25,7 @@ use game_voxel::{
 use super::culling::{GpuCulling, fixed_bounds};
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
-use super::meshing::{BuiltMesh, MeshQueue, known_empty};
+use super::meshing::{BuiltMesh, MeshQueue, Reason, SeenAfar, known_empty};
 use super::models::ModelMesh;
 use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
@@ -85,11 +85,13 @@ pub fn plugin(app: &mut App) {
         .init_resource::<super::sight::ChunkSight>()
         .init_resource::<Drops>()
         .init_resource::<MovingParts>()
+        .init_resource::<SeenAfar>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028).
     crate::session::reset_on_leave::<ChunkEntities>(app);
     crate::session::reset_on_leave::<Drops>(app);
+    crate::session::reset_on_leave::<SeenAfar>(app);
     crate::session::reset_on_leave::<Appearances>(app);
 }
 
@@ -111,6 +113,8 @@ pub struct ChunkMeshes<'w, 's> {
     pub drops: ResMut<'w, Drops>,
     /// The blocks' parts on their way from a state to another (ADR 0059).
     pub moving: ResMut<'w, MovingParts>,
+    /// The chunks drawn with the holes of their blocks closed.
+    pub afar: ResMut<'w, SeenAfar>,
 }
 
 /// What the mesh of a chunk shows that its blocks do not say.
@@ -120,14 +124,17 @@ pub struct Picture {
     pub shown: Vec<ShownCell>,
     /// Moving parts held by a slot of their own.
     pub parts: LiveParts,
+    /// Seen from so far that the holes of some blocks are closed ([`SeenAfar`]).
+    pub afar: bool,
 }
 
 impl Picture {
     /// Of chunk `pos`, now.
-    pub fn of(pos: ChunkPos, drops: &Drops, moving: &MovingParts) -> Self {
+    pub fn of(pos: ChunkPos, drops: &Drops, moving: &MovingParts, afar: &SeenAfar) -> Self {
         Self {
             shown: drops.around(pos),
             parts: moving.live_in(pos),
+            afar: afar.is_afar(pos),
         }
     }
 }
@@ -179,6 +186,7 @@ impl ChunkMeshes<'_, '_> {
         // Borrowed like `world`: the scope ends before `apply` needs `self` again.
         let looks: &BlockAppearances = &self.appearances.0;
         let (drops, moving): (&Drops, &MovingParts) = (&self.drops, &self.moving);
+        let afar: &SeenAfar = &self.afar;
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -189,7 +197,7 @@ impl ChunkMeshes<'_, '_> {
                     let fluids =
                         Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
                     let light = light.around(pos);
-                    let picture = Picture::of(pos, drops, moving);
+                    let picture = Picture::of(pos, drops, moving, afar);
                     let mesh =
                         build_mesh(&hood, &layers, &fluids, &light, &picture, registry, looks);
                     (pos, mesh)
@@ -222,6 +230,9 @@ impl ChunkMeshes<'_, '_> {
         self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
+        if self.afar.show(pos, mesh.afar) {
+            self.queue.mesh_again(pos, Reason::Distance);
+        }
     }
 
     fn apply_models(&mut self, pos: ChunkPos, models: Option<ModelMesh>) {

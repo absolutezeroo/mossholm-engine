@@ -38,7 +38,10 @@ pub use greedy::mesh_greedy;
 pub use models::{ChunkModels, ModelCell};
 pub use moving::MovingCell;
 
+use std::sync::Arc;
+
 use crate::Cell;
+use crate::appearance::BlockAppearances;
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::light::{ChunkCells, Light, LightHood, MAX_LIGHT_LEVEL};
 use crate::registry::BlockRegistry;
@@ -83,6 +86,8 @@ pub struct PaddedChunk {
     /// The light of the same cells (ADR 0042), in the same order; empty: every cell fully lit
     /// (no light given, what every mesh was before light).
     light: Vec<Light>,
+    /// By block id, those whose holes are closed ([`Self::from_afar`]); empty for none.
+    filled: Arc<[bool]>,
 }
 
 impl PaddedChunk {
@@ -110,7 +115,36 @@ impl PaddedChunk {
             seconds: Vec::new(),
             fluids: Vec::new(),
             light: Vec::new(),
+            filled: Arc::default(),
         }
+    }
+
+    /// This chunk as it is seen from afar: the blocks `looks` closes the holes of there
+    /// ([`BlockAppearances::with_filled_afar`]) are opaque cubes, so a mass of them draws its
+    /// hull alone.
+    ///
+    /// But for those past the chunk's border, which hide nothing: the chunk beside may be drawn
+    /// with its holes, and what is behind them would be missing. So a chunk's mesh never depends
+    /// on how its neighbours are drawn.
+    #[must_use]
+    pub fn from_afar(mut self, looks: &BlockAppearances) -> Self {
+        self.filled = Arc::clone(looks.filled_afar());
+        self
+    }
+
+    /// Whether any block's holes are closed ([`Self::from_afar`]).
+    fn is_from_afar(&self) -> bool {
+        !self.filled.is_empty()
+    }
+
+    /// Whether the holes of `block`, at chunk-local `p`, are closed: it then hides all that
+    /// touches it.
+    #[inline]
+    fn is_filled(&self, block: BlockId, p: [i32; 3]) -> bool {
+        self.filled
+            .get(usize::from(block.0))
+            .is_some_and(|&filled| filled)
+            && p.iter().all(|c| (0..32).contains(c))
     }
 
     /// Adds the light of every cell of the sample (ADR 0042), read through `light_at` in the
@@ -591,12 +625,15 @@ pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
     registry.occluded_faces(block) == crate::shape::ALL_FACES
 }
 
-/// The faces of the cell at `p` that hide the neighbour face they touch: its block's, or a
-/// mixed cell's parts together (two halves filling the cell hide all six).
+/// The faces of the cell at `p` that hide the neighbour face they touch: its block's (all six
+/// when its holes are closed, [`PaddedChunk::from_afar`]), or a mixed cell's parts together (two
+/// halves filling the cell hide all six).
 pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i32; 3]) -> u8 {
     let cell = padded.cell(p);
     if cell.is_mixed() {
         registry.cell_occluded_faces(cell)
+    } else if padded.is_filled(cell.first, p) {
+        crate::shape::ALL_FACES
     } else {
         registry.occluded_faces(cell.first)
     }

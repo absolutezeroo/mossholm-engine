@@ -226,3 +226,32 @@ fn a_strip_holds_as_many_images_as_tiles() {
          pixels, found 32×96"
     );
 }
+
+/// Every number that shows a texture whose holes close from afar says so, whatever it shows: the
+/// texture's own, a replay's and its tiles'; the other textures' do not.
+#[test]
+fn every_number_of_a_filled_texture_says_so() {
+    use crate::terrain::animation::HOLES;
+    let mut pack = glowing_pack(100, None);
+    pack.tiled = tiled_pack(Tiling::Horizontal).tiled;
+    pack.tiled[0].layer = 2;
+    pack.tiled[0].first = Some(4);
+    pack.replays = vec![Replay {
+        layer: 1,
+        speed: 1000,
+        glows: false,
+    }];
+    let images = || vec![lamp(&[30]), strip_of(&[20, 21, 22, 23])];
+    let told = |filled: u16| {
+        let mut pack = pack.clone();
+        pack.filled.insert(filled);
+        let table = BlockTextures::new(pack, images(), Vec::new())
+            .unwrap()
+            .frame_table();
+        (0..9)
+            .filter(|&number: &usize| table.rows()[number][2] & HOLES != 0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(told(1), [1, 3], "itself and its replay");
+    assert_eq!(told(2), [2, 4, 5, 6, 7], "itself and its tiles");
+}

@@ -17,6 +17,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    From a height, over a forest and over a sea: the trees go on to the horizon, as thick as near, and
    the water keeps its colour where the full chunks end, a shallow sea its sand. From the ground, with
    a short view distance: the trees past the full chunks stand on their trunks, not on walls of leaves.
+6b. **Leaves closed from afar.** Over a forest, look at the leaves 8 chunks away, then fly towards them:
+   the colour stays the same where their holes close, nothing jumps. Compare with `fill_holes_from: 0`
+   in the options (Meshing). Beyond the full chunks too: the far leaves are a little darker than before.
 
 ## Blocks (15 minutes)
 

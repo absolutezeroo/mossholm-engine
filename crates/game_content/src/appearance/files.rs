@@ -7,7 +7,7 @@ use game_voxel::{AIR_NAME, BlockFlags, BlockRegistry};
 use super::check::{EntryAt, check_connect, check_entry, check_states};
 use super::entry::AppearanceEntry;
 use super::playing::GlowTexture;
-use super::turned::{file_name_of, takes_offset, takes_translucent};
+use super::turned::{file_name_of, takes_filled_afar, takes_offset, takes_translucent};
 use super::{PackLooks, model, moving};
 use crate::texture_meta::{
     GLOW_SUFFIX, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
@@ -291,6 +291,21 @@ fn read_entries<S: AsRef<str>>(
                         at: origin.at("translucent:", "translucent"),
                         expected: "`translucent` only on a block with `opaque: false` and without \
                                    `render: cutout`; a fluid says it in its `fluid`",
+                    });
+                }
+                if entry.filled_afar
+                    && (!entry.body
+                        || registry.is_some_and(|registry| {
+                            registry.ids().any(|id| {
+                                file_name_of(registry, id) == name
+                                    && !takes_filled_afar(registry, id)
+                            })
+                        }))
+                {
+                    errors.push(ContentError::OutOfRange {
+                        at: origin.at("filled_afar:", "filled_afar"),
+                        expected: "`filled_afar` only on a block with `render: cutout` that is a \
+                                   whole cube, without `body: false`",
                     });
                 }
                 if let Some(registry) = registry {

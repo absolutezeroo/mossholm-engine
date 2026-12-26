@@ -74,7 +74,10 @@ pub fn mesh_greedy(
 ) -> ChunkMesh {
     let columns = Columns::new(padded, registry, appearances);
     let mut slices = Slices::new();
-    let mut mesh = ChunkMesh::default();
+    let mut mesh = ChunkMesh {
+        from_afar: padded.is_from_afar(),
+        ..ChunkMesh::default()
+    };
     // One light over every open cell (open air, a sealed cave, no light sampled): the corners
     // take it without reading a cell.
     let uniform = padded.uniform_light(|c| columns.is_opaque(c));
@@ -185,6 +188,7 @@ impl Columns {
         let mut last: Option<(BlockId, Asked)> = None;
         // No second layer in the 27 chunks (the rule): the loop reads none.
         let has_seconds = !padded.seconds.is_empty();
+        let from_afar = padded.is_from_afar();
         for (i, &block) in padded.blocks.iter().enumerate() {
             let second = if has_seconds {
                 padded.seconds.get(i).copied().unwrap_or(BlockId::AIR)
@@ -215,12 +219,15 @@ impl Columns {
                     }
                 }
             };
-            let Asked {
-                as_boxes, hidden, ..
-            } = asked;
+            let Asked { as_boxes, .. } = asked;
             let is_filled = block != BlockId::AIR && !as_boxes && !asked.alone;
             // `PaddedChunk` order: x fastest, then z, then y.
             let q = [i % SIDE, i / COLUMNS, i / SIDE % SIDE];
+            // Of its place too, so not in the run cache.
+            let closed = from_afar
+                && second == BlockId::AIR
+                && padded.is_filled(block, q.map(|c| c as i32 - 1));
+            let hidden = if closed { ALL_FACES } else { asked.hidden };
             if (as_boxes || asked.moves || asked.has_model)
                 && q.iter().all(|&c| (1..=SIZE).contains(&c))
             {

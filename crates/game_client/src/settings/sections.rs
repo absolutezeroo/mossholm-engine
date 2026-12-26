@@ -158,6 +158,9 @@ section! {
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
         sight_rewalk_ms: u32 = 0..=5_000,
+        /// Chunks away from the player from which blocks with holes are drawn closed, where the
+        /// packs say so: far fewer triangles; 0 never closes them.
+        fill_holes_from: u32 = 0..=64,
         /// Light events the light thread may have waiting before world messages wait too
         /// (chunks stay unacknowledged, so the server slows down; nothing is dropped).
         max_light_backlog: u32 = 1..=1_000_000 => {

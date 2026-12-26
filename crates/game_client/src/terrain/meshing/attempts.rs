@@ -11,7 +11,14 @@ use game_voxel::ChunkPos;
 pub static MESHES: Journey = Journey::new(
     "chunk mesh",
     &["neighbours", "turn", "thread", "mesh", "collect", "upload"],
-    &["arrival", "neighbour", "light", "server change", "moving part"],
+    &[
+        "arrival",
+        "neighbour",
+        "light",
+        "server change",
+        "moving part",
+        "distance",
+    ],
     &[
         "shown",
         "replaced",
@@ -42,6 +49,8 @@ pub enum Reason {
     ServerChange,
     /// A moving part it draws got where it went.
     MovingPart,
+    /// The player came near it, or went far from it.
+    Distance,
 }
 
 /// How a mesh ended: a place in [`MESHES`]' endings. All but the first and the last are work
@@ -184,11 +193,8 @@ mod tests {
             Some(&("never started", 0))
         );
         assert_eq!(Ending::NeverStarted as usize, 5);
-        assert_eq!(
-            MESHES.snapshot().reasons().last(),
-            Some(&("moving part", 0))
-        );
-        assert_eq!(Reason::MovingPart as usize, 4);
+        assert_eq!(MESHES.snapshot().reasons().last(), Some(&("distance", 0)));
+        assert_eq!(Reason::Distance as usize, 5);
     }
 
     #[test]
