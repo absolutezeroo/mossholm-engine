@@ -1,7 +1,8 @@
 # Scripting, step S0: choosing how Luau runs
 
 Status: **approved by the owner on 2026-12-26**; measured on Linux the same day (see Results).
-Neither choice passes the tick budget on the measured mix: the choice is back with the owner.
+Neither choice passed the tick budget on the measured mix; the owner chose (a) the same day, with
+screens budgeted apart (ADR 0050, amendment of 2026-12-26).
 
 ADR 0050 decides the language (Luau), the contract (WIT, "events in, validated commands out")
 and the budgets. It leaves one choice to a measured spike, S0:

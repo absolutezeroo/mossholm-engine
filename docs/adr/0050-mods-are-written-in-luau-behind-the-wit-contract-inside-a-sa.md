@@ -90,3 +90,35 @@ Chosen option: **2**.
 - The owner's open choices: the S0 thresholds (per-tick mod budget in µs, memory per mod); whether a TypeScript-to-Luau path is offered later.
 - Data-driven UI for mods (screens as pack layouts on ADR 0025's `Ui` channel) is a separate decision: roadmap step U0, its own ADR.
 - Research: `reports/Modding language and platform design.md` (sections "No shipped game lets modders pick any language through Wasm" and "Isolation and deterministic budgets argue for running Luau inside wasmtime"); earlier research `reports/Modular content and voxel mods.md`.
+
+## Amendment (2026-12-26): the Luau VM in Wasm under wasmtime (step S0)
+
+Accepted by the owner on 2026-12-26, on the measures of `docs/specs/scripting.md`.
+
+**Decided.**
+
+- Decision 2: the runtime is (a), the Luau VM compiled to Wasm and run by wasmtime 48.
+- Decision 3: the **exception-handling proposal is allowed**. Luau raises its errors as C++
+  exceptions, and no build of it for Wasm does without them. wasmtime takes its `gc` and `gc-drc`
+  features for it: the collector that frees exceptions, since the one that frees nothing peaked at
+  307 MB over ten million errors, against 64 MB. The other proposals listed stay unwanted; the
+  spike did not turn them off one by one, so S2 does and checks that the guest still loads. The
+  epoch backstop is what covers a new fuel-accounting bug in exceptions (CVE-2026-115390 was one).
+- The tick budget is counted on the hooks of the world (blocks first). **Screen hooks have a
+  budget of their own**: one that fills sixteen values costs 12 µs, five to ten times a block
+  hook, and a game opens far fewer screens than it breaks blocks.
+
+**Known when deciding.** On the mix measured, one call in three opening a screen, 667 calls a
+tick cost 3.7 ms in (a) and 4.1 ms in (b), over the 2 ms proposed for both: the condition above
+that calls this decision into question was met as written. With the two block hooks only, the
+same calls cost about 1.7 ms in (a), computed from the single calls and not measured. (b) reloads
+a large mod faster (12 ms against 42) and adds 1.8 MB to the server against 13 MB and a 2.2 MB
+guest; (a) keeps the two walls, and calls block hooks faster.
+
+**What follows.** S2 sets the budgets of both kinds of hook and puts their numbers in
+`perf/budgets.json`; its guest asks its host for no WASI interface (the spike's asks for 16
+through its C library). A mod is loaded and reloaded off the tick. S3 repeats the tick measure in
+`cargo xtask load-test`. The stopping point on Windows is still to be measured.
+
+**Called into question if** the load test shows the block hooks of 1,000 players over their
+budget, or a flaw of the exception proposal cannot be patched within days.
