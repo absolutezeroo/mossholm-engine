@@ -54,12 +54,8 @@ pub struct UiTheme {
     /// The outline of what the keyboard acts on.
     pub focus: Color,
     pub focus_width: f32,
-    /// The crosshair's side on screen, in pixels (`player::crosshair`: its look is the pack's
-    /// texture; 30 draws the 15-pixel image twice its size, each pixel a 2 × 2 square).
-    pub crosshair_size: f32,
-    /// The emotes around the crosshair (`crate::emotes`): how far, and how wide each is.
+    /// How far from the middle of the screen the emotes are (`crate::emotes`).
     pub wheel_radius: f32,
-    pub wheel_label_width: f32,
     /// The room left and right of a button's label.
     pub button_padding: f32,
     /// Between a focused widget and its outline.
@@ -125,9 +121,7 @@ impl Default for UiTheme {
             faint_text: Color::srgb(0.78, 0.8, 0.82),
             focus: Color::srgb(1.0, 0.86, 0.45),
             focus_width: 3.0,
-            crosshair_size: 30.0,
             wheel_radius: 170.0,
-            wheel_label_width: 150.0,
             button_padding: 7.0,
             focus_offset: 1.0,
             list_gap: 9.8,
@@ -191,9 +185,7 @@ pub struct ThemeFile {
     pub scrollbar_width: Option<f32>,
     pub gap: Option<f32>,
     pub focus_width: Option<f32>,
-    pub crosshair_size: Option<f32>,
     pub wheel_radius: Option<f32>,
-    pub wheel_label_width: Option<f32>,
     pub button_padding: Option<f32>,
     pub focus_offset: Option<f32>,
     pub list_gap: Option<f32>,
@@ -291,9 +283,7 @@ impl ThemeFile {
             scrollbar_width,
             gap,
             focus_width,
-            crosshair_size,
             wheel_radius,
-            wheel_label_width,
             button_padding,
             focus_offset,
             list_gap,

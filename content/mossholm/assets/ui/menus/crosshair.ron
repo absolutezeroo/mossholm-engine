@@ -1,0 +1,11 @@
+// The crosshair over the game, where the aiming ray goes: the middle of the screen (ADR 0079).
+// A pack after this one replaces it with its own `assets/ui/menus/crosshair.ron`, or only its
+// picture with `assets/textures/gui/crosshair.png` (15 x 15 pixel art). Lengths are logical
+// pixels. Hidden while the player's controls are off.
+(
+    root: (
+        kind: Panel,
+        layout: (center: true),
+        children: [(kind: Image(texture: "crosshair"), layout: (width: Px(30), height: Px(30)))],
+    ),
+)

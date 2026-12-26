@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use game_content::screens::{Corner, Flow, Layout, Length};
+use game_content::screens::{Corner, Flow, Frame, Layout, Length};
 
 use super::theme::UiTheme;
 
@@ -22,8 +22,33 @@ pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Co
         Some("text") => theme.text,
         Some("notice_text") => theme.notice_text,
         Some("faint_text") => theme.faint_text,
+        Some("backdrop") => theme.backdrop,
+        Some("button_hovered") => theme.button_hovered,
+        Some("focus") => theme.focus,
+        Some("button_border") => theme.button_border_color,
         code => colour(code, or),
     }
+}
+
+/// Gives `node` the border of `frame`, one of its pixels `scale` of the window's, and answers
+/// what paints it.
+pub(crate) fn framed(
+    frame: &Frame,
+    theme: &UiTheme,
+    node: &mut Node,
+    scale: f32,
+) -> (BackgroundColor, BorderColor) {
+    if frame.border.is_some() {
+        let width = frame.border_width.map_or(theme.button_border, f32::from);
+        node.border = UiRect::all(Val::Px(width * scale));
+    }
+    let radius = frame.radius.map_or(theme.button_radius, f32::from);
+    node.border_radius = BorderRadius::all(Val::Px(radius * scale));
+    let colour = |own: &Option<String>| text_colour(own.as_deref(), theme, Color::NONE);
+    (
+        BackgroundColor(colour(&frame.background)),
+        BorderColor::all(colour(&frame.border)),
+    )
 }
 
 /// `length`, one of its pixels `scale` of the window's.

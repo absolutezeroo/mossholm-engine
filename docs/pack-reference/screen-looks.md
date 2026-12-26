@@ -25,6 +25,7 @@ One element and those inside it.
 | `layout` | [Layout](#layout) | allowed | Its place, its size and how it lays out its children. |
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
+| `frame` | [Frame](#frame) | allowed | The box painted behind it. Not on a button nor a slot, which have their own. |
 | `visible_if` | text | allowed | Shown only while this flag is true. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `visible` | `true` or `false` | `true` | Shown when the screen opens (a click may change it). |
@@ -183,8 +184,9 @@ a slider, a list to go through or a text field, as the setting is. In a menu onl
 
 ### `Template`
 
-How the engine shows each of its things of this kind: its one child is built for each, in
-the `Scroll` it stands in. In a menu only.
+How the engine shows each of its things of this kind: its one child is built for each,
+where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
+menu only.
 
 | Field | Value | Left out |
 |---|---|---|
@@ -326,3 +328,16 @@ Written `Percent(…)`, with whole number, 0 to 255.
 | `right` | whole number, 0 to 65535 | allowed | To its right. |
 | `bottom` | whole number, 0 to 65535 | allowed | Below it. |
 | `left` | whole number, 0 to 65535 | allowed | To its left. |
+
+## Frame
+
+A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
+by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
+`button_border`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `background` | text | allowed | What fills it; nothing without. |
+| `border` | text | allowed | The colour of its border; no border without. |
+| `border_width` | whole number, 0 to 65535 | allowed | How wide the border is; the theme's buttons' without. |
+| `radius` | whole number, 0 to 65535 | allowed | How round its corners are; the theme's buttons' without. |

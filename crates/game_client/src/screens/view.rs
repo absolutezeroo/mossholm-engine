@@ -17,7 +17,7 @@ use super::{ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
-use crate::ui::look::{colour, image, length, node, picture, text_colour};
+use crate::ui::look::{colour, framed, image, length, node, picture, text_colour};
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -176,6 +176,10 @@ impl Skin<'_> {
             let style = self.slot_look(slot.as_ref());
             slot_grid(&mut node, columns, element.layout.gap, self.scale, &style);
         }
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, self.theme, &mut node, self.scale));
         let view = ViewElement {
             root: self.root,
             name: element.name.clone(),
@@ -195,6 +199,9 @@ impl Skin<'_> {
             }
             _ => parent.spawn((node, view)),
         };
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
         if let Some(texture) = &element.image {
             entity.insert(self.picture(texture, element.slice));
         }

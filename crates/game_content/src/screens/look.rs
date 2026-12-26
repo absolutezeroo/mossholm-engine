@@ -34,6 +34,9 @@ pub struct Element {
     /// Nine-slices the element's textures: the border kept unstretched, in texture pixels.
     #[serde(default)]
     pub slice: Option<u16>,
+    /// The box painted behind it. Not on a button nor a slot, which have their own.
+    #[serde(default)]
+    pub frame: Option<Frame>,
     /// Shown only while this flag is true.
     #[serde(default)]
     pub visible_if: Option<String>,
@@ -50,6 +53,22 @@ pub struct Element {
 
 const fn shown() -> bool {
     true
+}
+
+/// A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
+/// by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
+/// `button_border`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Frame {
+    /// What fills it; nothing without.
+    pub background: Option<String>,
+    /// The colour of its border; no border without.
+    pub border: Option<String>,
+    /// How wide the border is; the theme's buttons' without.
+    pub border_width: Option<u16>,
+    /// How round its corners are; the theme's buttons' without.
+    pub radius: Option<u16>,
 }
 
 /// The closed catalogue: a new element is added when a real screen needs it.
@@ -166,8 +185,9 @@ pub enum ElementKind {
     /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
     /// a slider, a list to go through or a text field, as the setting is. In a menu only.
     Setting { of: String },
-    /// How the engine shows each of its things of this kind: its one child is built for each, in
-    /// the `Scroll` it stands in. In a menu only.
+    /// How the engine shows each of its things of this kind: its one child is built for each,
+    /// where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
+    /// menu only.
     Template { of: String },
 }
 

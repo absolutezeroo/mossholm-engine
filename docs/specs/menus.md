@@ -20,8 +20,8 @@ menus as much as the screens of mods. A pack changes it without engine code.
    (**written**); then solo and its confirmations (**written**, with the lists and the scrolled
    column), create (**written**, with text fields, switches and cyclers), multiplayer (**written**) and
    the options (**written**, with tabs, the widgets of settings and row templates).
-4. **Over the game**: the block bar (**written**), the crosshair, the emote wheel, the console and
-   the notices, each a look file. F3 and F4 are developer tools and stay code.
+4. **Over the game**: the block bar, the crosshair, the emote wheel and the notices
+   (**written**), then the console, each a look file. F3 and F4 are developer tools and stay code.
 
 ## What stays code
 

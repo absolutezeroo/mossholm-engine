@@ -27,7 +27,7 @@ use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
-use crate::ui::look::{colour, image, node, picture, text_colour};
+use crate::ui::look::{colour, framed, image, node, picture, text_colour};
 use crate::ui::scroll::{spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
@@ -144,7 +144,7 @@ pub(crate) fn install(app: &mut App, content: &Path) {
 
 /// What a menu is built from.
 #[derive(Clone, Copy)]
-pub(super) struct Parts<'a> {
+pub(crate) struct Parts<'a> {
     pub menus: &'a Menus,
     pub theme: &'a UiTheme,
     pub texts: &'a Texts,
@@ -153,7 +153,7 @@ pub(super) struct Parts<'a> {
 }
 
 /// What this menu has now.
-pub(super) struct Facts<'a> {
+pub(crate) struct Facts<'a> {
     /// Whether the condition of a `visible_if` holds.
     pub holds: &'a dyn Fn(&str) -> bool,
     /// Whether this action is offered now, and if so what its button carries (disabled where it
@@ -177,7 +177,7 @@ pub(super) struct Facts<'a> {
 }
 
 /// How a widget of a menu starts.
-pub(super) enum Widget {
+pub(crate) enum Widget {
     TextField {
         initial: String,
         /// The most characters typed.
@@ -209,7 +209,7 @@ pub(super) enum Widget {
 
 impl Facts<'static> {
     /// Nothing but `backdrop`: what a menu without actions, values or widgets has.
-    pub(super) fn quiet(backdrop: Color) -> Self {
+    pub(crate) fn quiet(backdrop: Color) -> Self {
         Self {
             holds: &|_| false,
             act: &|_, _, _| false,
@@ -244,7 +244,7 @@ pub(super) fn show_value(
 
 /// One item of a list.
 #[derive(Default)]
-pub(super) struct Item {
+pub(crate) struct Item {
     /// What its buttons' names end with and tell it apart by; empty where it has no button.
     pub id: String,
     /// Its texts, by the names the menu declares.
@@ -258,7 +258,7 @@ pub(super) struct Item {
 pub(super) struct MenuScroll;
 
 /// A menu's `Status` element: its first words, and what marks it for the menu to follow.
-pub(super) struct Status<'a> {
+pub(crate) struct Status<'a> {
     pub words: String,
     pub mark: &'a dyn Fn(&mut EntityCommands<'_>),
 }
@@ -333,6 +333,7 @@ pub(super) fn spawn_over_game(
     name: &str,
     despawn: impl Bundle,
     parts: Parts<'_>,
+    facts: Facts<'_>,
 ) -> Option<Entity> {
     let Some(menu) = parts.menus.0.get(name) else {
         error!("no menu `{name}`");
@@ -346,10 +347,10 @@ pub(super) fn spawn_over_game(
     if root.height == Val::Auto {
         root.height = percent(100);
     }
-    let backdrop = colour(menu.look.backdrop.as_deref(), Color::NONE);
+    let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
     let mut builder = Builder {
         parts,
-        facts: Facts::quiet(backdrop),
+        facts,
         look: &menu.look,
         pack: &menu.pack,
         focused: false,
@@ -402,7 +403,8 @@ pub(super) fn refill(
 }
 
 /// Builds one row of the menu `name` under `list`, from its `Template` of `of`: the row's node.
-pub(super) fn row(
+/// A click goes through a row of a menu without actions.
+pub(crate) fn row(
     commands: &mut Commands<'_, '_>,
     list: Entity,
     (name, of): (&str, &str),
@@ -421,7 +423,9 @@ pub(super) fn row(
         look: &menu.look,
         pack: &menu.pack,
         focused: false,
-        over_game: false,
+        over_game: MENUS
+            .iter()
+            .any(|spec| spec.name == name && spec.actions.is_empty()),
     };
     let within = Within {
         item: Some(item),
@@ -625,7 +629,14 @@ impl Builder<'_> {
             }
             _ => None,
         };
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, theme, &mut node, 1.0));
         let mut entity = parent.spawn(node.clone());
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
         if let Some(name) = shows {
             entity.insert(MenuValue(name));
         }

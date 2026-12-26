@@ -26,10 +26,11 @@
 
 mod block_bar;
 mod create;
+mod crosshair;
 mod escape;
 mod keep_display;
 mod loading;
-mod look;
+pub(crate) mod look;
 mod multiplayer;
 mod notices;
 mod options;
@@ -79,5 +80,6 @@ pub fn plugin(app: &mut App) {
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
-        .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin));
+        .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin))
+        .add_plugins(crosshair::plugin);
 }

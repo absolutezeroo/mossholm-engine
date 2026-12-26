@@ -32,8 +32,11 @@ pub struct MenuSpec {
     /// The conditions and values that may be used outside the `Scroll`: they never change while
     /// the menu is open, or the menu updates them where they are.
     pub anywhere: &'static [&'static str],
-    /// What a `List` may show.
+    /// What a `List` or a `Template` may show.
     pub lists: &'static [ListSpec],
+    /// What changes is inside its one `Scroll`: the rest is built once, so that what is typed
+    /// or picked there stays. A menu without is built whole each time.
+    pub scrolls: bool,
     /// What `visible_if` may name.
     pub conditions: &'static [&'static str],
     /// The sets of conditions that may hold together.
@@ -65,7 +68,7 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 11] = [
+pub const MENUS: [MenuSpec; 14] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -75,6 +78,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &["solo"],
         cases: &[&[], &["solo"]],
         slots: &[],
@@ -89,6 +93,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],
         slots: &[],
@@ -103,6 +108,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -117,6 +123,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -131,6 +138,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -145,6 +153,7 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &[],
         cases: &[&[]],
         slots: &[("bar", BLOCK_BAR_PLACES)],
@@ -203,6 +212,7 @@ pub const MENUS: [MenuSpec; 11] = [
                 required: &["value:line"],
             },
         ],
+        scrolls: true,
         conditions: &[
             "error",
             "loading",
@@ -243,6 +253,7 @@ pub const MENUS: [MenuSpec; 11] = [
             widgets: &["switch:pack"],
             required: &["switch:pack"],
         }],
+        scrolls: true,
         conditions: &["games", "add-ons"],
         cases: &[&[], &["games"], &["add-ons"]],
         slots: &[],
@@ -271,6 +282,7 @@ pub const MENUS: [MenuSpec; 11] = [
             // A world to pick, and a host of another version told apart.
             required: &["lan-world", "value:other"],
         }],
+        scrolls: true,
         conditions: &["looking", "worlds", "lan-error"],
         cases: &[&["looking"], &["worlds"], &["lan-error"]],
         slots: &[],
@@ -327,6 +339,7 @@ pub const MENUS: [MenuSpec; 11] = [
                 required: &["reset-keys"],
             },
         ],
+        scrolls: true,
         conditions: &["advanced"],
         cases: &[&[], &["advanced"]],
         slots: &[],
@@ -342,10 +355,91 @@ pub const MENUS: [MenuSpec; 11] = [
         widgets: &[],
         anywhere: &[],
         lists: &[],
+        scrolls: false,
         conditions: &[],
         cases: &[&[]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/key_capture.ron"),
+    },
+    // The dot the aim goes through, over the game.
+    MenuSpec {
+        name: "crosshair",
+        actions: &[],
+        required: &[],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/crosshair.ron"),
+    },
+    // What the player is told over the game while it is true.
+    MenuSpec {
+        name: "notices",
+        actions: &[],
+        required: &["list:notices"],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[ListSpec {
+            name: "notices",
+            template: false,
+            values: &["notice"],
+            actions: &[],
+            widgets: &[],
+            required: &["value:notice"],
+        }],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/notices.ron"),
+    },
+    // The emotes around the centre: the engine places them, their templates say how.
+    MenuSpec {
+        name: "emote_wheel",
+        actions: &[],
+        required: &[],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[
+            ListSpec {
+                name: "hint",
+                template: true,
+                values: &["hint"],
+                actions: &[],
+                widgets: &[],
+                required: &["value:hint"],
+            },
+            ListSpec {
+                name: "emote",
+                template: true,
+                values: &["emote"],
+                actions: &[],
+                widgets: &[],
+                required: &["value:emote"],
+            },
+            ListSpec {
+                name: "picked",
+                template: true,
+                values: &["emote"],
+                actions: &[],
+                widgets: &[],
+                required: &["value:emote"],
+            },
+        ],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/emote_wheel.ron"),
     },
 ];
 
@@ -429,7 +523,7 @@ pub fn check_menu(
         }
     }
     // What the game shows anew is what it fills again: the rest is built once.
-    if !spec.lists.is_empty() {
+    if spec.scrolls {
         if count(&look.root, &|element| element.kind == ElementKind::Scroll) != 1 {
             errors.push(error_at(file, "one Scroll holds what changes".to_owned()));
         }
@@ -583,8 +677,9 @@ mod tests {
         let manifest =
             parse_manifest(r#"(id: "mossholm", version: "0.1.0", api_version: 1, depends: [])"#)
                 .expect("test manifest");
-        check_menu(spec, "menu.ron", src, &manifest, &BTreeSet::new())
-            .map_err(|error| error.to_string())
+        // The textures of the engine pack its built-in looks draw.
+        let textures = BTreeSet::from(["mossholm:crosshair".to_owned()]);
+        check_menu(spec, "menu.ron", src, &manifest, &textures).map_err(|error| error.to_string())
     }
 
     #[test]

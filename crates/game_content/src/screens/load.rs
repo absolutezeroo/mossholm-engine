@@ -225,7 +225,15 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
 }
 
 /// The theme's colours words may be drawn in, by the names of its fields.
-const THEME_TEXT_COLORS: [&str; 3] = ["text", "notice_text", "faint_text"];
+const THEME_COLORS: [&str; 7] = [
+    "text",
+    "notice_text",
+    "faint_text",
+    "backdrop",
+    "button_hovered",
+    "focus",
+    "button_border",
+];
 
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
@@ -330,6 +338,7 @@ impl<'a> LookCheck<'a> {
         }
         self.kind(&element.kind);
         self.drawing(element);
+        self.frame(element);
         if element.children.is_empty() {
             return;
         }
@@ -513,6 +522,24 @@ impl<'a> LookCheck<'a> {
         }
     }
 
+    fn frame(&mut self, element: &Element) {
+        let Some(frame) = &element.frame else {
+            return;
+        };
+        if matches!(
+            element.kind,
+            ElementKind::Button { .. } | ElementKind::Slot { .. }
+        ) {
+            self.error("a button and a slot have their own frame".to_owned());
+        }
+        for color in [&frame.background, &frame.border] {
+            self.text_color(color.as_deref());
+        }
+        if frame.border_width.is_some_and(|width| width > 16) {
+            self.error("border_width: expected at most 16".to_owned());
+        }
+    }
+
     /// A texture has no size of its own in a look, and a nine-slice needs a texture.
     fn drawing(&mut self, element: &Element) {
         let sizes = (element.layout.width, element.layout.height);
@@ -564,7 +591,7 @@ impl<'a> LookCheck<'a> {
 
     /// The colour of words: one of its own, or one of the theme's.
     fn text_color(&mut self, color: Option<&str>) {
-        if !color.is_some_and(|color| THEME_TEXT_COLORS.contains(&color)) {
+        if !color.is_some_and(|color| THEME_COLORS.contains(&color)) {
             self.color(color);
         }
     }

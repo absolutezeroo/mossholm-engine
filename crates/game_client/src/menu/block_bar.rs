@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use game_content::screens::BLOCK_BAR_PLACES;
 use game_sim::{Blocks, Items};
 
-use super::look::{self, MenuSlot, Menus, Parts};
+use super::look::{self, Facts, MenuSlot, Menus, Parts};
 use crate::ClientPhase;
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
@@ -44,7 +44,8 @@ fn spawn(
         server: server.as_deref(),
     };
     let despawn = DespawnOnExit(ClientPhase::InGame);
-    look::spawn_over_game(&mut commands, "block_bar", despawn, parts);
+    let facts = Facts::quiet(Color::NONE);
+    look::spawn_over_game(&mut commands, "block_bar", despawn, parts, facts);
 }
 
 /// The place of the bar that the slot `index` shows while `selected` is picked: the page of the

@@ -79,6 +79,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Controls first: the rows' sizes and alignment are close to the old ones but not to the
     pixel. Drag a slider, type a value out of range, change a key (the dimmed screen asking for
     it), share a key and "Keep here", and go through the rows with Up and Down.
+    **Over the game** (`crosshair.ron`, `notices.ron`, `emote_wheel.ron`): the crosshair in the
+    middle, and the emote wheel (its key held): the hint, the emotes around it, the one pointed
+    at lit.
 
 ## Stopping (5 minutes)
 

@@ -33,9 +33,7 @@
     scrollbar_width: 10.0,
     gap: 14.0,
     focus_width: 3.0,
-    crosshair_size: 30.0,
     wheel_radius: 170.0,
-    wheel_label_width: 150.0,
     // Inside the widgets: buttons, lists, sliders, tabs, text fields.
     button_padding: 7.0,
     focus_offset: 1.0,
