@@ -104,9 +104,10 @@ The version of the program.
 | `size` | whole number, 0 to 65535 | allowed |
 | `color` | text | allowed |
 
-### `LanStatus`
+### `Status`
 
-Where a world opened to the LAN is reached, or what stops it.
+What the menu has to report as it goes: what a loading waits for, a countdown, where a
+world opened to the LAN is reached.
 
 | Field | Value | Left out |
 |---|---|---|
