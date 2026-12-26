@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v29 — 2026-12-26
+
+- 28 is set aside for a change merged after this one.
+- Ramps (ADR 0008 and ADR 0034, amendments of 2026-12-25; `CONTENT_HASH_VERSION` 20): in the registry snapshot, each shape of the shape table ends, after its boxes, with one raw byte: 0 for boxes alone, else `1 + side + 4 * from`, the ramp its only box is cut to: `side` is the one it rises to (0 −X, 1 +X, 2 −Z, 3 +Z) and `from` the height of its low end in sixteenths (0 to 15), its high end being the box's top. The client refuses a byte whose shape the loader would refuse.
+- The simulation walks on ramps, which no earlier version has: no byte of a message changes, and a body beside no ramp moves as before.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `14`, a `00` after each shape), `golden/movement_rules.txt` (scenarios added, none changed); `PROTOCOL_VERSION` 29: the version byte in `lan_golden.rs` becomes `1d`.
+
 ## v27 — 2026-12-25
 
 - Emotes (ADR 0074). `ClientIntent::Emote { tick, emote }`, appended last (index 14), on the `Intent` channel: the last tick its client had simulated, which the server waits for (a second at most, as for an edit), and an option of an `EmoteName`, a text `pack:name` of at most `MAX_EMOTE_NAME_BYTES` = 64 bytes, checked at decode. None ends the one played. Not answered; the server refuses what it has no rule for, what comes too soon and what its player's movement would end.

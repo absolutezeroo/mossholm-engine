@@ -719,6 +719,16 @@ Written `boxes(…)`, with list of `(…)` of 6 × whole number, 0 to 255.
 Boxes `(min x, min y, min z, max x, max y, max z)` in sixteenths, at most
 `8`.
 
+### `ramp`
+
+A slope over the whole cell, from `from` sixteenths of a block at its front up to `to` at
+its back (`game_voxel::Ramp`).
+
+| Field | Value | Left out |
+|---|---|---|
+| `from` | whole number, 0 to 255 | refused |
+| `to` | whole number, 0 to 255 | refused |
+
 ## LocalFace
 
 A face of the block's local frame.

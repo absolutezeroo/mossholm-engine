@@ -2,7 +2,7 @@
 
 use game_voxel::{
     Box16, CornerShapes, Face, FaceSupport, Footprint, MAX_BOXES_PER_SHAPE, Need, SUPPORT_FULL,
-    SUPPORT_NONE, Shape, ShapeSet, StateShapes,
+    SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
 };
 
 use super::SnapshotError;
@@ -11,7 +11,8 @@ use super::decode::Reader;
 /// The shape tables as read, before the registry rebuilds its own (its re-encoding must then
 /// give back these exact bytes).
 pub(super) struct ReadTables {
-    shapes: Vec<Vec<Box16>>,
+    /// Each with its ramp's byte (`Shape::cut`).
+    shapes: Vec<(Vec<Box16>, u8)>,
     footprints: Vec<Footprint>,
     sets: Vec<ShapeSet>,
 }
@@ -24,12 +25,6 @@ impl ReadTables {
             .sets
             .get(usize::from(index))
             .ok_or(SnapshotError::BadShapeRef(index))?;
-        let boxes = |shape: u16| {
-            self.shapes
-                .get(usize::from(shape))
-                .cloned()
-                .ok_or(SnapshotError::BadShapeRef(shape))
-        };
         let mut support = [FaceSupport::None; 6];
         for (slot, reference) in support.iter_mut().zip(set.support) {
             *slot = self.support(reference)?;
@@ -46,8 +41,8 @@ impl ReadTables {
             }),
         };
         Ok(StateShapes {
-            collision: Shape::collision(boxes(set.collision)?).map_err(SnapshotError::BadShape)?,
-            selection: Shape::selection(boxes(set.selection)?).map_err(SnapshotError::BadShape)?,
+            collision: self.shape(set.collision, Shape::collision)?,
+            selection: self.shape(set.selection, Shape::selection)?,
             support,
             occludes: set.occludes,
             needs,
@@ -69,20 +64,29 @@ impl ReadTables {
         &self,
         state: [[u16; 2]; N],
     ) -> Result<[CornerShapes; N], SnapshotError> {
-        let boxes = |shape: u16| {
-            self.shapes
-                .get(usize::from(shape))
-                .cloned()
-                .ok_or(SnapshotError::BadShapeRef(shape))
-        };
         let mut variants: [CornerShapes; N] = std::array::from_fn(|_| CornerShapes::default());
         for (slot, [collision, selection]) in variants.iter_mut().zip(state) {
             *slot = CornerShapes {
-                collision: Shape::collision(boxes(collision)?).map_err(SnapshotError::BadShape)?,
-                selection: Shape::selection(boxes(selection)?).map_err(SnapshotError::BadShape)?,
+                collision: self.shape(collision, Shape::collision)?,
+                selection: self.shape(selection, Shape::selection)?,
             };
         }
         Ok(variants)
+    }
+
+    /// The shape at `index`, its boxes checked for its role by `made`.
+    fn shape(
+        &self,
+        index: u16,
+        made: fn(Vec<Box16>) -> Result<Shape, ShapeError>,
+    ) -> Result<Shape, SnapshotError> {
+        let (boxes, ramp) = self
+            .shapes
+            .get(usize::from(index))
+            .ok_or(SnapshotError::BadShapeRef(index))?;
+        made(boxes.clone())
+            .and_then(|shape| shape.cut(*ramp))
+            .map_err(SnapshotError::BadShape)
     }
 
     /// The support a set's reference names, if the tables hold it.
@@ -124,7 +128,7 @@ pub(super) fn read_shape_tables(
                 max: reader.take()?,
             });
         }
-        shapes.push(boxes);
+        shapes.push((boxes, reader.take()?));
     }
     // Six faces and a needed area per set, a set per id.
     let footprint_count = reader.len("footprints", ids.saturating_mul(7).min(addressable - 2))?;

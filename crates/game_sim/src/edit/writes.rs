@@ -10,6 +10,7 @@ use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, Face, Loss, Shape
 use super::trace::Obstruction;
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
+use crate::physics::collision::shape_meets;
 
 /// The cell `pos` once `writes` are made; `None` where it is not known.
 pub(super) fn cell_after(
@@ -261,14 +262,9 @@ fn shape_holds(
     pos: BlockPos,
     players: &[Aabb],
 ) -> bool {
-    registry
-        .collision_at(block, variant)
-        .boxes()
-        .iter()
-        .any(|one| {
-            let body = one.aabb_in(pos);
-            players.iter().any(|player| player.overlaps(body))
-        })
+    let shape = registry.collision_at(block, variant);
+    let mut players = players.iter();
+    players.any(|&player| shape_meets(&shape, pos, player))
 }
 
 /// [`neighbours_obstruct_after`] for one cell.

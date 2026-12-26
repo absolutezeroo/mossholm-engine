@@ -78,7 +78,7 @@ pub use registry::{
 pub use shape::{
     ALL_FACES, Box16, CONNECTION_FACES, CONNECTION_VARIANTS, CellTurn, Corner, CornerShapes,
     FaceSupport, Footprint, GRID, MAX_BOXES_PER_SHAPE, MAX_BRANCH_RADIUS, MAX_COLLISION_TOP, Need,
-    Shape, ShapeError, ShapeVariant, StateShapes, axis_face, branch_arm_face, branch_boxes,
+    Ramp, Shape, ShapeError, ShapeVariant, StateShapes, axis_face, branch_arm_face, branch_boxes,
     branch_core_axis, face_axis, plane_axes,
 };
 pub use spatial::coords::{

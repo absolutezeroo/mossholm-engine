@@ -38,7 +38,7 @@ use crate::screens::ScreenDefs;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 19;
+pub const CONTENT_HASH_VERSION: u8 = 20;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -347,7 +347,7 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
 }
 
 /// The shape tables (ADR 0034), as the registry built them: the shapes (each a
-/// list of boxes, six raw bytes per box: `min` then `max`), the footprints (16 rows, each a
+/// list of boxes, six raw bytes per box: `min` then `max`, then the byte of its ramp), the footprints (16 rows, each a
 /// `u16` varint) and the sets (collision, selection, six supports as varints, the occlusion
 /// byte, then the needed face byte and the needed area as a varint).
 fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
@@ -358,6 +358,7 @@ fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
             out.extend_from_slice(&one.min);
             out.extend_from_slice(&one.max);
         }
+        out.push(shape.ramp_code());
     }
     varint(tables.footprints().len(), out);
     for footprint in tables.footprints() {

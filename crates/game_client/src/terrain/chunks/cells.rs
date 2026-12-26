@@ -34,6 +34,8 @@ pub fn collision_cell<'r>(
         RayCell::Full
     } else if collision.is_empty() {
         RayCell::Empty
+    } else if let Some(ramp) = collision.ramp() {
+        RayCell::Ramp(ramp)
     } else {
         RayCell::Boxes(boxes_of(collision))
     }
@@ -74,6 +76,8 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
         RayCell::Full
     } else if selection.is_empty() {
         RayCell::Empty
+    } else if let Some(ramp) = selection.ramp() {
+        RayCell::Ramp(ramp)
     } else {
         RayCell::Boxes(boxes_of(selection))
     }

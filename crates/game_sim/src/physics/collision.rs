@@ -9,6 +9,12 @@ use game_voxel::{
 
 use crate::VoxelWorld;
 
+mod climb;
+mod incline;
+
+pub use climb::{climb, grade};
+use incline::Incline;
+
 /// Which cells stop a box moved by [`move_aabb`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Collide {
@@ -31,6 +37,17 @@ pub struct MoveResult {
     pub hit_z: bool,
     /// A cell needed for the sweep is in an unloaded chunk: nothing moved, nothing was hit.
     pub frozen: bool,
+    /// There is a ramp in the swept region: [`climb`] may bring the body farther, and it may have to
+    /// be set down on it.
+    pub ramp: bool,
+}
+
+/// What may stop a move.
+#[derive(Default)]
+struct Solids {
+    boxes: Vec<Aabb>,
+    /// Empty nearly everywhere.
+    ramps: Vec<Incline>,
 }
 
 /// Moves `aabb` by `delta` through `world`, one axis at a time: Y first, then the horizontal
@@ -43,7 +60,8 @@ pub struct MoveResult {
 ///
 /// Each block collides as the boxes of its state's collision shape (ADR 0034: a
 /// half-cell block as its half, a passable block not at all, a full cube with the cube's fast
-/// path; ids missing from `registry` are full cubes). A box rising past its cell (a connected
+/// path, a ramp as high as it is under the box, [`Incline`]; ids missing from `registry` are full
+/// cubes). A box rising past its cell (a connected
 /// block, up to [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region,
 /// within its reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
@@ -76,7 +94,7 @@ pub fn move_aabb(
     // A box rising from below can only stop a move going down or sideways: straight up, its
     // cells need not even be loaded.
     let reaches_below = delta.y < 0 || delta.x != 0 || delta.z != 0;
-    let mut solids: Vec<Aabb> = Vec::new();
+    let mut solids = Solids::default();
     if !collect(
         world,
         registry,
@@ -92,7 +110,10 @@ pub fn move_aabb(
         };
     }
 
-    let mut result = MoveResult::default();
+    let mut result = MoveResult {
+        ramp: !solids.ramps.is_empty(),
+        ..MoveResult::default()
+    };
     let mut current = aabb;
     let [first, second] = horizontal_order(delta);
     for axis in [Axis::Y, first, second] {
@@ -111,7 +132,7 @@ fn horizontal_order(delta: SubBlockPos) -> [Axis; 2] {
     }
 }
 
-/// Collects into `solids` the collision boxes of `region`'s cells (cells outside the world as
+/// Collects into `solids` the collision boxes and the ramps of `region`'s cells (cells outside the world as
 /// cubes) and, when `reaches_below`, those rising into it from the row under it; with
 /// `connected`, the boxes of connected blocks also go there. `false` when a cell is not
 /// loaded: nothing may be decided then. `cells()` has a fixed order, so the lists are
@@ -122,13 +143,13 @@ fn collect(
     region: Aabb,
     reaches_below: bool,
     collide: Collide,
-    solids: &mut Vec<Aabb>,
+    solids: &mut Solids,
     mut connected: Option<&mut Vec<Aabb>>,
 ) -> bool {
     for cell in region.cells() {
         // Outside the world first: its chunks are never loaded, so it would freeze forever.
         if !cell.is_in_world() {
-            solids.push(Aabb::block(cell));
+            solids.boxes.push(Aabb::block(cell));
             continue;
         }
         match world.block(cell) {
@@ -177,7 +198,8 @@ fn collect(
 /// its feet at the end, or when it passes over a connected or branching block (neither is
 /// ever a step).
 /// `None`: no step, or a cell the step reads is not loaded (the plain move stands: unknown is
-/// never air). Integers only; candidates in a fixed order.
+/// never air). Integers only; candidates in a fixed order. Beside a ramp, [`climb`] is asked
+/// instead.
 pub fn step_up(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -203,7 +225,7 @@ pub fn step_up(
             aabb.max.z + delta.z.max(0),
         ),
     };
-    let mut solids = Vec::new();
+    let mut solids = Solids::default();
     let mut connected = Vec::new();
     if !collect(
         world,
@@ -217,6 +239,7 @@ pub fn step_up(
         return None;
     }
     let mut rises: Vec<i32> = solids
+        .boxes
         .iter()
         .map(|solid| solid.max.y - feet)
         .filter(|rise| (1..=step_height).contains(rise))
@@ -226,24 +249,8 @@ pub fn step_up(
     let horizontal = |moved: SubBlockPos| {
         i64::from(moved.x) * i64::from(moved.x) + i64::from(moved.z) * i64::from(moved.z)
     };
-    let beside = |a: &Aabb, b: &Aabb| {
-        a.min.x < b.max.x && b.min.x < a.max.x && a.min.z < b.max.z && b.min.z < a.max.z
-    };
     let [first, second] = horizontal_order(delta);
     let flat = SubBlockPos::new(delta.x, 0, delta.z);
-    // The hull of two boxes: what a box moving straight from one to the other sweeps.
-    let hull = |a: &Aabb, b: &Aabb| Aabb {
-        min: SubBlockPos::new(
-            a.min.x.min(b.min.x),
-            a.min.y.min(b.min.y),
-            a.min.z.min(b.min.z),
-        ),
-        max: SubBlockPos::new(
-            a.max.x.max(b.max.x),
-            a.max.y.max(b.max.y),
-            a.max.z.max(b.max.z),
-        ),
-    };
     for rise in rises {
         let mut result = MoveResult::default();
         let mut current = aabb;
@@ -280,6 +287,7 @@ pub fn step_up(
             continue;
         }
         let supported = solids
+            .boxes
             .iter()
             .any(|one| one.max.y == current.min.y && beside(one, &current));
         if supported {
@@ -287,6 +295,27 @@ pub fn step_up(
         }
     }
     None
+}
+
+/// Whether one of two boxes is over some of the other.
+fn beside(a: &Aabb, b: &Aabb) -> bool {
+    a.min.x < b.max.x && b.min.x < a.max.x && a.min.z < b.max.z && b.min.z < a.max.z
+}
+
+/// The hull of two boxes: what a box moving straight from one to the other sweeps.
+fn hull(a: &Aabb, b: &Aabb) -> Aabb {
+    Aabb {
+        min: SubBlockPos::new(
+            a.min.x.min(b.min.x),
+            a.min.y.min(b.min.y),
+            a.min.z.min(b.min.z),
+        ),
+        max: SubBlockPos::new(
+            a.max.x.max(b.max.x),
+            a.max.y.max(b.max.y),
+            a.max.z.max(b.max.z),
+        ),
+    }
 }
 
 /// Whether `aabb` overlaps a block's collision box (strictly), a cell outside the world or an
@@ -321,16 +350,20 @@ pub fn block_collides(
     // A mixed cell collides with both its parts' boxes.
     std::iter::once(block)
         .chain(world.second(cell))
-        .any(|part| {
-            let shape = collision_in(world, registry, part, cell);
-            if shape.is_full() {
-                return Aabb::block(cell).overlaps(aabb);
-            }
-            shape
-                .boxes()
-                .iter()
-                .any(|one| one.aabb_in(cell).overlaps(aabb))
-        })
+        .any(|part| shape_meets(&collision_in(world, registry, part, cell), cell, aabb))
+}
+
+/// Whether something of `shape`, in `cell`, overlaps `aabb` strictly.
+#[must_use]
+pub fn shape_meets(shape: &Shape, cell: BlockPos, aabb: Aabb) -> bool {
+    if shape.is_full() {
+        return Aabb::block(cell).overlaps(aabb);
+    }
+    if let Some(ramp) = shape.ramp() {
+        return Incline::new(ramp, ramp.hull().aabb_in(cell)).holds(aabb);
+    }
+    let mut boxes = shape.boxes().iter();
+    boxes.any(|one| one.aabb_in(cell).overlaps(aabb))
 }
 
 /// The collision shape of `block` in `cell`: the corner it forms with its front and back
@@ -375,7 +408,7 @@ fn rising_reach(region: Aabb) -> impl Iterator<Item = BlockPos> {
         .filter(move |cell| cell.y < first_row && cell.is_in_world())
 }
 
-/// Pushes the collision boxes of `block` in `cell` (simulation units) onto `out`: the cell for
+/// Pushes the collision boxes of `block` in `cell` (simulation units) onto `out`, or its ramp: the cell for
 /// a full cube, nothing without collision, only the boxes rising past the cell when
 /// `rising_only`.
 fn push_boxes(
@@ -384,7 +417,7 @@ fn push_boxes(
     block: BlockId,
     cell: BlockPos,
     rising_only: bool,
-    out: &mut Vec<Aabb>,
+    out: &mut Solids,
     mut connected: Option<&mut Vec<Aabb>>,
 ) {
     // A mixed cell: both its parts' boxes.
@@ -392,7 +425,15 @@ fn push_boxes(
         let shape = collision_in(world, registry, part, cell);
         if shape.is_full() {
             if !rising_only {
-                out.push(Aabb::block(cell));
+                out.boxes.push(Aabb::block(cell));
+            }
+            continue;
+        }
+        if let Some(ramp) = shape.ramp() {
+            // Never past its cell.
+            if !rising_only {
+                let hull = ramp.hull().aabb_in(cell);
+                out.ramps.push(Incline::new(ramp, hull));
             }
             continue;
         }
@@ -405,11 +446,11 @@ fn push_boxes(
             // Never a step (ADR 0034 amendments): a connected block, a branching one.
             Some(list) if registry.connects_shapes(part) || registry.branch(part).is_some() => {
                 for one in boxes {
-                    out.push(one);
+                    out.boxes.push(one);
                     list.push(one);
                 }
             }
-            _ => out.extend(boxes),
+            _ => out.boxes.extend(boxes),
         }
     }
 }
@@ -417,14 +458,16 @@ fn push_boxes(
 /// Moves `current` along `axis` by `delta`'s component on it, clamped by `solids`, and
 /// records the move in `result`: the distance moved, and whether a block stopped it.
 fn sweep_axis(
-    solids: &[Aabb],
+    solids: &Solids,
     current: &mut Aabb,
     axis: Axis,
     delta: SubBlockPos,
     result: &mut MoveResult,
 ) {
     let wanted = axis.of(delta);
-    let moved = clamp_axis(solids, *current, axis, wanted);
+    let past_boxes = clamp_axis(&solids.boxes, *current, axis, wanted);
+    let ramps = solids.ramps.iter();
+    let moved = ramps.fold(past_boxes, |d, ramp| ramp.clamp(*current, axis, d));
     *current = current.translated(axis.vector(moved));
     let (component, hit) = match axis {
         Axis::X => (&mut result.moved.x, &mut result.hit_x),
@@ -435,7 +478,7 @@ fn sweep_axis(
     *hit = moved != wanted;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Axis {
     X,
     Y,

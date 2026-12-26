@@ -456,3 +456,42 @@ fn the_shape_table_is_bounded_by_what_the_types_declare() {
         })
     );
 }
+
+/// A ramp's byte that says no ramp of its box is refused, as the loader would refuse it.
+#[test]
+fn a_ramp_byte_is_checked() {
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "ramp.ron",
+                "(color: (1, 1, 1), components: [shape(collision: ramp(from: 4, to: 12))])",
+            ),
+        ],
+    )
+    .unwrap();
+    let canonical = preimage_of(&registry);
+    // Its box, then the byte: rising to +Z (3) from 4.
+    let shape = [1, 0, 0, 0, 16, 12, 16, 1 + 3 + 4 * 4];
+    let at = canonical
+        .windows(shape.len())
+        .position(|window| window == shape)
+        .unwrap()
+        + shape.len()
+        - 1;
+    let with = |byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        verify_cached(hash_preimage(&bytes), &bytes)
+    };
+    assert!(with(1 + 3 + 4 * 4).is_ok());
+    // From 12 to 12, from 15 to 12, and from past its cell.
+    for byte in [1 + 4 * 12, 4 + 4 * 15, 0xff] {
+        assert!(
+            matches!(with(byte), Err(SnapshotError::BadShape(_))),
+            "byte {byte}"
+        );
+    }
+}

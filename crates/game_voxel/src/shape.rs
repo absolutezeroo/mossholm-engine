@@ -10,8 +10,12 @@
 //!
 //! Shapes are authored in the block's **local frame** (front −Z, right +X, up +Y) and turned
 //! by the state's orientation when the content is compiled (`game_content`); here they are
-//! plain values. The registry deduplicates them into shared tables
+//! plain values. One shape is no box: a [`Ramp`]. The registry deduplicates them into shared tables
 //! (`registry/shapes.rs`), so a shape costs its boxes once whatever the number of states.
+
+mod ramp;
+
+pub use ramp::Ramp;
 
 use crate::spatial::fixed::{Aabb, SubBlockPos};
 use crate::spatial::raycast::Face;
@@ -118,9 +122,13 @@ impl Box16 {
 }
 
 /// A shape: up to [`MAX_BOXES_PER_SHAPE`] boxes, kept sorted and without duplicates, so two
-/// shapes covering the same boxes are equal (and share one table entry).
+/// shapes covering the same boxes are equal (and share one table entry); or a [`Ramp`], cut from
+/// its only box.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct Shape(Vec<Box16>);
+pub struct Shape {
+    boxes: Vec<Box16>,
+    ramp: Option<Ramp>,
+}
 
 /// Why a shape or a footprint cannot be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
@@ -129,16 +137,27 @@ pub enum ShapeError {
     TooManyBoxes,
     #[error("a box is empty or leaves its cell ({0:?})")]
     BadBox(Box16),
+    #[error(
+        "a ramp rises to a side of its cell, from 0 sixteenths at least to 16 at most (from {from} \
+         to {to})"
+    )]
+    BadRamp { from: u8, to: u8 },
+    #[error("a ramp is not put together with another shape")]
+    RampAlone,
 }
 
 impl Shape {
+    const fn of(boxes: Vec<Box16>) -> Self {
+        Self { boxes, ramp: None }
+    }
+
     /// No box: nothing stops, nothing is selected.
-    pub const EMPTY: Self = Self(Vec::new());
+    pub const EMPTY: Self = Self::of(Vec::new());
 
     /// The full cell.
     #[must_use]
     pub fn full() -> Self {
-        Self(vec![Box16::FULL])
+        Self::of(vec![Box16::FULL])
     }
 
     /// A collision shape of `boxes` (sorted, duplicates dropped); its boxes may rise to
@@ -161,21 +180,22 @@ impl Shape {
         }
         boxes.sort_unstable();
         boxes.dedup();
-        Ok(Self(boxes))
+        Ok(Self::of(boxes))
     }
 
+    /// Its boxes: of a ramp, the one it is cut from.
     pub fn boxes(&self) -> &[Box16] {
-        &self.0
+        &self.boxes
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.boxes.is_empty()
     }
 
     /// Whether the shape is exactly the full cell (the fast paths).
     #[must_use]
     pub fn is_full(&self) -> bool {
-        self.0 == [Box16::FULL]
+        self.ramp.is_none() && self.boxes == [Box16::FULL]
     }
 
     /// Whether the boxes fill the whole cell together, whatever their split (two halves of a
@@ -183,9 +203,12 @@ impl Shape {
     /// part inside.
     #[must_use]
     pub fn covers_cell(&self) -> bool {
+        if self.ramp.is_some() {
+            return false;
+        }
         // One `u16` row of x bits per (y, z).
         let mut rows = [0_u16; 256];
-        for one in &self.0 {
+        for one in &self.boxes {
             let (x0, x1) = (one.min[0], one.max[0].min(GRID));
             let mask = (((1_u32 << x1) - (1_u32 << x0)) & 0xFFFF) as u16;
             for y in one.min[1]..one.max[1].min(GRID) {
@@ -202,15 +225,18 @@ impl Shape {
     /// The boxes of both shapes as one shape of the same role (both collision or both
     /// selection: their boxes are valid for it), the full cube when they fill the cell
     /// together (a block's two halves make one cube, with its fast path); `TooManyBoxes` past
-    /// [`MAX_BOXES_PER_SHAPE`].
+    /// [`MAX_BOXES_PER_SHAPE`], and `RampAlone` with a ramp.
     pub fn union(&self, other: &Self) -> Result<Self, ShapeError> {
+        if self.ramp.or(other.ramp).is_some() {
+            return Err(ShapeError::RampAlone);
+        }
         // Each of `other`'s boxes without what the union already covers (no two
         // boxes of it overlap when `self`'s do not, so no face is drawn twice; two halves
         // never overlapped). A box rising past the cell (collision only, never drawn) is kept
         // whole: a part cut from it could lie wholly above the cell, which no collision box
         // may (review of B3-6a).
-        let mut boxes = self.0.clone();
-        for &one in &other.0 {
+        let mut boxes = self.boxes.clone();
+        for &one in &other.boxes {
             if one.max[1] > GRID {
                 boxes.push(one);
                 continue;
@@ -229,9 +255,9 @@ impl Shape {
         if boxes.len() > MAX_BOXES_PER_SHAPE {
             return Err(ShapeError::TooManyBoxes);
         }
-        let union = Self(boxes);
+        let union = Self::of(boxes);
         // A box rising past the cell keeps the union a collision shape, never a cube.
-        if union.covers_cell() && union.0.iter().all(|one| one.max[1] <= GRID) {
+        if union.covers_cell() && union.boxes.iter().all(|one| one.max[1] <= GRID) {
             Ok(Self::full())
         } else {
             Ok(union)
@@ -242,20 +268,28 @@ impl Shape {
 impl Shape {
     /// The common part of two shapes of one role (an outer corner is the
     /// straight shape and the same turned a quarter); `TooManyBoxes` past
-    /// [`MAX_BOXES_PER_SHAPE`].
+    /// [`MAX_BOXES_PER_SHAPE`], and `RampAlone` with a ramp.
     pub fn intersection(&self, other: &Self) -> Result<Self, ShapeError> {
+        if self.ramp.or(other.ramp).is_some() {
+            return Err(ShapeError::RampAlone);
+        }
         let mut boxes: Vec<Box16> = self
-            .0
+            .boxes
             .iter()
-            .flat_map(|&one| other.0.iter().filter_map(move |&two| one.intersection(two)))
+            .flat_map(|&one| {
+                other
+                    .boxes
+                    .iter()
+                    .filter_map(move |&two| one.intersection(two))
+            })
             .collect();
         boxes.sort_unstable();
         boxes.dedup();
         if boxes.len() > MAX_BOXES_PER_SHAPE {
             return Err(ShapeError::TooManyBoxes);
         }
-        let common = Self(boxes);
-        if common.covers_cell() && common.0.iter().all(|one| one.max[1] <= GRID) {
+        let common = Self::of(boxes);
+        if common.covers_cell() && common.boxes.iter().all(|one| one.max[1] <= GRID) {
             Ok(Self::full())
         } else {
             Ok(common)
@@ -556,10 +590,13 @@ impl Shape {
     /// ([`FaceSupport::of_footprint`]): the whole face is `Full`, none of it `None`.
     #[must_use]
     pub fn face_support(&self, face: Face) -> FaceSupport {
+        if let Some(ramp) = self.ramp {
+            return ramp.face_support(face);
+        }
         let (axis, positive) = face_axis(face);
         let (u, v) = plane_axes(axis);
         let mut rows = [0_u16; 16];
-        for one in &self.0 {
+        for one in &self.boxes {
             let touches = if positive {
                 one.min[axis] < GRID && one.max[axis] >= GRID
             } else {
@@ -579,18 +616,25 @@ impl Shape {
         FaceSupport::of_footprint(Footprint(rows))
     }
 
-    /// The shape turned by `turn` (a box rising past the cell may not leave the vertical:
+    /// The shape turned by `turn` (a box rising past the cell and a ramp may not leave the vertical:
     /// `None` then).
     #[must_use]
     pub fn turned(&self, turn: CellTurn) -> Option<Self> {
+        if let Some(ramp) = self.ramp {
+            let upright = turn.axes()[1] == (1, false);
+            let (from, to) = ramp.heights();
+            return Self::rising(turn.face(ramp.toward()), from, to)
+                .ok()
+                .filter(|_| upright);
+        }
         let boxes = self
-            .0
+            .boxes
             .iter()
             .map(|one| turn.apply(*one))
             .collect::<Option<Vec<_>>>()?;
-        let mut shape = Self(boxes);
-        shape.0.sort_unstable();
-        shape.0.dedup();
+        let mut shape = Self::of(boxes);
+        shape.boxes.sort_unstable();
+        shape.boxes.dedup();
         Some(shape)
     }
 }

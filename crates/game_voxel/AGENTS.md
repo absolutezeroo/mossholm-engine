@@ -63,6 +63,8 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 - A new flag joins `BlockFlags::KNOWN` and bumps `CONTENT_HASH_VERSION`.
 - Mechanisms are generic: the engine never names game content (branching blocks never name
   trees).
+- A `Ramp` keeps the box it is cut from: a reader of `Shape::boxes` that must be exact reads
+  `Shape::ramp` too.
 - `Shape::collision` and `Shape::selection` are the only constructors from boxes (an invalid shape
   cannot exist); shapes and supports stay in one form, so equal meanings are equal values. The
   registry's shape tables are interned in a deterministic order, so a client's registry from the

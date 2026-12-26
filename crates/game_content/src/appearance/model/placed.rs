@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockAppearance, BlockId, BlockRegistry, CellTurn, FaceFlags, FaceTexture, MODEL_NORMAL_UNITS,
-    MODEL_UNITS, ModelCorner, ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
+    BlockAppearance, BlockId, BlockRegistry, CellTurn, Face, FaceFlags, FaceTexture,
+    MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner, ModelFace, ModelLooks, ModelQuad, ModelState,
+    Offset, Ramp,
 };
 
-use super::{Corner, ModelElement};
+use super::{CORNERS, Corner, ModelElement, box_corner, image_place};
 use crate::Condition;
 use crate::appearance::layers::Layers;
 use crate::appearance::pack::Drawn;
@@ -96,6 +97,48 @@ impl ModelElement {
     }
 }
 
+/// A block shaped as `ramp`, which no box shows, not turned: it rises to its back.
+fn slope(ramp: Ramp) -> PlacedElement {
+    let (from, to) = ramp.heights();
+    let (from, to) = (f64::from(from), f64::from(to));
+    let hull = [[0.0; 3], [16.0, to, 16.0]];
+    let faces = Face::ALL
+        .into_iter()
+        // From the ground up, its front is a line.
+        .filter(|&face| face != Face::NegZ || from > 0.0)
+        .map(|face| PlacedFace {
+            face: face as usize,
+            corners: CORNERS.map(|corner| {
+                let mut at = box_corner(hull, face, corner);
+                let [_, height, depth] = &mut at;
+                if *height > 0.0 && *depth == 0.0 {
+                    *height = from;
+                }
+                (at, image_place(face, at))
+            }),
+            normal: if face == Face::PosY {
+                let length = 16.0_f64.hypot(to - from);
+                [0.0, 16.0 / length, (from - to) / length]
+            } else {
+                face.offset().map(f64::from)
+            },
+            own: true,
+            tinted: None,
+        });
+    PlacedElement {
+        when: BTreeMap::new(),
+        faces: faces.collect(),
+        paint: Drawn {
+            whole: BlockAppearance::MISSING,
+            parts: None,
+            fluid: None,
+            translucent: false,
+        },
+        both_sides: false,
+        shaded: true,
+    }
+}
+
 /// How a state turns its block's model: by quarters, then a little more about the vertical.
 struct Turned {
     turn: CellTurn,
@@ -149,7 +192,7 @@ impl Turned {
 }
 
 impl PackAppearances {
-    /// The model of each state's look, from its block's file.
+    /// The model of each state's look, from its block's file, and the slope of one shaped as a ramp.
     pub(in crate::appearance) fn models(&self, registry: &BlockRegistry) -> ModelLooks {
         ModelLooks::new(
             registry
@@ -162,10 +205,15 @@ impl PackAppearances {
     fn model_of(&self, registry: &BlockRegistry, id: BlockId) -> Option<ModelState> {
         let look = self.by_name.get(file_name_of(registry, id))?;
         // A server's block may be another than the one the file draws.
-        let model = look
-            .model
-            .as_ref()
-            .filter(|_| registry.fluid(id).is_none())?;
+        if registry.fluid(id).is_some() {
+            return None;
+        }
+        let model = look.model.as_ref();
+        let ramp = registry.selection(id).ramp().filter(|_| look.body);
+        let slope = ramp.map(slope);
+        if model.is_none() && slope.is_none() {
+            return None;
+        }
         let own = self.look_of(registry, id)?.whole;
         let values = state_values(registry, id);
         let sixteenths = if Offset::suits(registry, id) {
@@ -180,7 +228,8 @@ impl PackAppearances {
             sin,
         };
         let mut faces = Vec::new();
-        let elements = model.elements.iter();
+        let own_elements = model.map_or(&[][..], |model| &model.elements);
+        let elements = own_elements.iter().chain(&slope);
         for element in elements.filter(|element| meets(&element.when, &values)) {
             let paint = self.played(look, element.paint, &values).whole;
             faces.extend(element.faces.iter().map(|face| {
@@ -206,8 +255,11 @@ impl PackAppearances {
         }
         Some(ModelState {
             faces,
-            alone: !look.body && registry.occluded_faces(id) == 0,
-            until: model.until,
+            // A slope covers what it hides of its neighbours.
+            alone: slope.is_some() || (!look.body && registry.occluded_faces(id) == 0),
+            until: model
+                .filter(|_| slope.is_none())
+                .and_then(|model| model.until),
         })
     }
 }

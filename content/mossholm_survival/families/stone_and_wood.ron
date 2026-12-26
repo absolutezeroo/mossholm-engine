@@ -214,6 +214,18 @@
             ],
         ),
         (
+            name: "slope",
+            comment: [
+                "A slope (ADR 0008 and ADR 0034, amendments of 2026-12-25): one walks up it without a",
+                "jump, from its front to its back. The front faces the player who places it, so it",
+                "rises away from where it was placed. Its look is made from its shape.",
+            ],
+            components: [
+                "orientable(family: horizontal)",
+                "shape(collision: ramp(from: 0, to: 16))",
+            ],
+        ),
+        (
             name: "fence",
             comment: [
                 "A fence (ADR 0034 amendment of 2026-12-19): a post, and two rails toward each side",
@@ -247,23 +259,23 @@
     ],
     members: [
         ("acacia_log", ["slab"]),
-        ("acacia_planks", ["slab", "stairs", "fence"]),
+        ("acacia_planks", ["slab", "stairs", "slope", "fence"]),
         ("birch_log", ["slab"]),
-        ("birch_planks", ["slab", "stairs", "fence"]),
+        ("birch_planks", ["slab", "stairs", "slope", "fence"]),
         ("cherry_log", ["slab"]),
-        ("cherry_planks", ["slab", "stairs", "fence"]),
+        ("cherry_planks", ["slab", "stairs", "slope", "fence"]),
         ("dark_oak_log", ["slab"]),
-        ("dark_oak_planks", ["slab", "stairs", "fence"]),
+        ("dark_oak_planks", ["slab", "stairs", "slope", "fence"]),
         ("jungle_log", ["slab"]),
-        ("jungle_planks", ["slab", "stairs", "fence"]),
+        ("jungle_planks", ["slab", "stairs", "slope", "fence"]),
         ("mangrove_log", ["slab"]),
-        ("mangrove_planks", ["slab", "stairs", "fence"]),
+        ("mangrove_planks", ["slab", "stairs", "slope", "fence"]),
         ("spruce_log", ["slab"]),
-        ("spruce_planks", ["slab", "stairs", "fence"]),
-        ("cobblestone", ["slab", "stairs", "wall"]),
+        ("spruce_planks", ["slab", "stairs", "slope", "fence"]),
+        ("cobblestone", ["slab", "stairs", "slope", "wall"]),
         ("oak_log", ["slab"]),
-        ("oak_planks", ["slab", "stairs", "fence"]),
-        ("stone", ["slab", "stairs", "wall"]),
+        ("oak_planks", ["slab", "stairs", "slope", "fence"]),
+        ("stone", ["slab", "stairs", "slope", "wall"]),
     ],
     overrides: [
         (

@@ -161,7 +161,8 @@ pub(super) fn shape_table_len(tables: &ShapeTables) -> usize {
     let shapes: usize = tables
         .shapes()
         .iter()
-        .map(|shape| varint_len(shape.boxes().len()) + 6 * shape.boxes().len())
+        // Its boxes, then its ramp's byte.
+        .map(|shape| varint_len(shape.boxes().len()) + 6 * shape.boxes().len() + 1)
         .sum();
     let footprints: usize = tables
         .footprints()
