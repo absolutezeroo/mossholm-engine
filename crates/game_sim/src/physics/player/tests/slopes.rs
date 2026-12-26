@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use game_content::bodies::EdgeGuard;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
@@ -254,8 +255,8 @@ fn a_jump_up_a_slope_lands_on_it() {
     let world = hill(6);
     let mut s = standing_at(0, 0);
     let jump = input(0, MoveInput::FORWARD | MoveInput::JUMP);
-    play(&mut s, &world, jump, 120);
-    play(&mut s, &world, input(0, MoveInput::FORWARD), 60);
+    play(&mut s, &world, jump, 70);
+    play(&mut s, &world, input(0, MoveInput::FORWARD), 25);
     assert_eq!(s.pos.y, 6 * U);
     assert!(s.movement.on_ground);
 }
@@ -300,17 +301,28 @@ fn narrow_way(steps: i32) -> VoxelWorld {
     world
 }
 
-/// Who sneaks up a slope and to its side stays on it, and goes on up along its edge.
+/// Whose body guards its edges sneaks up a slope and to its side, stays on it, and goes on up along
+/// its edge.
 #[test]
 fn sneaking_never_leaves_a_slope_by_its_side() {
+    let body = BodyMotion {
+        walk: WalkMotion {
+            edge_guard: EdgeGuard::Sneaking,
+            ..BodyMotion::DEFAULT.walk
+        },
+        ..BodyMotion::DEFAULT
+    };
     let world = narrow_way(6);
     // A little to the left and to the right of straight up.
     for yaw in [1_u16 << 12, 0_u16.wrapping_sub(1 << 12)] {
         let mut s = standing_at(4 * U, 0);
         s.pos.x = U / 2;
         let sneak = input(yaw, MoveInput::FORWARD | MoveInput::SNEAK);
-        let states = play(&mut s, &world, sneak, 200);
-        assert!(states.iter().all(|s| s.movement.on_ground), "yaw {yaw}");
+        for _ in 0..200 {
+            step_player(&mut s, &body, sneak, &world, &REGISTRY);
+            assert!(!inside(&world, &s), "inside: {s:?}");
+            assert!(s.movement.on_ground, "yaw {yaw}: {s:?}");
+        }
         assert!(s.pos.y > 6 * U, "it went up along the edge: {s:?}");
     }
 }
@@ -368,16 +380,16 @@ fn a_bouncing_slope_bounces_who_comes_up_it() {
     }
 }
 
-/// A connected block is never a step, from a slope no more than from the ground: the one behind the
-/// top of a slope stops who comes up it a little lower.
+/// A connected block is never a step, from a slope no more than from a slab: the one behind the top
+/// of a gentle slope, half a block higher, stops who comes up it.
 #[test]
 fn a_fence_behind_a_slope_is_not_walked_over() {
     let mut world = floor_world();
-    row(&mut world, UP, 0, -2);
+    row(&mut world, "mossholm:low[facing=south]", 0, -2);
     row(&mut world, "mossholm:fence", 0, -3);
     let mut s = standing_at(0, 0);
     play(&mut s, &world, input(0, MoveInput::FORWARD), 90);
-    assert!(s.pos.y > U / 2, "up the slope: {s:?}");
+    assert_eq!(s.pos.y, U / 2, "up the slope: {s:?}");
     assert!(s.pos.z > -3 * U, "not over the fence: {s:?}");
 }
 

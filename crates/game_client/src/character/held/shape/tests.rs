@@ -101,7 +101,8 @@ fn the_rim_has_the_colour_of_its_pixels() {
     }
 }
 
-/// Every block a player can place is drawn, no larger than a cell, its middle in the hand.
+/// Every block a player can place is drawn, its middle in the hand: its shape no larger than a cell,
+/// a free model than two (what lies flat leaves its cell on every side).
 #[test]
 fn every_placeable_block_is_drawn_around_the_hand() {
     let textures = load_block_textures(&default_content_dir()).unwrap();
@@ -119,7 +120,8 @@ fn every_placeable_block_is_drawn_around_the_hand() {
         let low = positions.iter().copied().reduce(Vec3::min).unwrap();
         let high = positions.iter().copied().reduce(Vec3::max).unwrap();
         assert!((low + high).length() < 1e-5, "{name}");
-        assert!((high - low).max_element() <= 1.51, "{name}");
+        let most = if looks.models().has(block) { 2.0 } else { 1.51 };
+        assert!((high - low).max_element() <= most, "{name}");
         assert!(
             uvs(&shape.mesh)
                 .iter()

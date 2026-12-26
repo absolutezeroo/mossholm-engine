@@ -7,11 +7,15 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v32 — 2026-12-26
 
-- 31 is not in this history yet: it is set aside for another change, being written.
 - The packs of the world (ADR 0072, amendment of 2026-12-26). `PreGameToClient::Announce { content_hash, packs }`: after the hash, the ids of the packs the server's world plays with, in load order, the engine's first: a list of at most `MAX_WORLD_PACKS` = 256 texts of at most `MAX_PACK_ID_BYTES` = 64 bytes, both checked at decode. The client draws players with what those of its own packs bring, and leaves the ids it has no pack for. A server whose packs do not fit does not start.
 - A look may name a layer another pack adds to the character (ADR 0043, amendment of 2026-12-26): `LookName` also takes `:`, still 32 bytes at most. No byte of an earlier look changes; a v30 peer refuses such a name.
 - A look names the geometry parts it wears (ADR 0082). `Appearance` ends with a list of at most `MAX_LOOK_PARTS` = 6 `LookName`s, one byte `00` when there are none. A whole look is refused at decode past `MAX_APPEARANCE_BYTES` = 1180, so that its message stays under 1,200 bytes: a shape, 8 layers and 16 colours with the longest names always fit, and leave room for 2 parts with names as long.
 - Goldens, for the owner's review: `pre_game` (the announcement's line ends with a list of two ids); `appearance_golden.rs` and `wire_format` component bytes (the look now wears a part, `01 0c` then its name); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
+
+## v31 — 2026-12-26
+
+- No byte differs from v30. The golden of the registry snapshot had stayed at v27's bytes while the code wrote v29's (the ramps); it is brought up to date after v30 was pushed, and golden bytes never change at an unchanged version.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `14`, a `00` after each shape: v29's change); `PROTOCOL_VERSION` 31: the LAN token request's and announcement's version byte becomes `1f` (`tests/lan_golden.rs`).
 
 ## v30 — 2026-12-26
 
