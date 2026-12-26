@@ -1,0 +1,31 @@
+// Block `mossholm_survival:signal_counter`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Counts the signals that come to its front (ADR 0075), 0 to 15 and 0 again, and gives one by its back, away
+// from the player who placed it, as strong as the count. A signal by one of its sides sets it to 0.
+// With its count, what it reads and its four ways, it has all the states a block may.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_counter.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "cleared": bool, "count": int(0, 15), "held": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [(shows: "count", sides: [back], through: [back])],
+            reads: [
+                (
+                    when: { "cleared": false },
+                    remembers: "held", sides: [front],
+                    rises: [change(property: "count", action: cycle(wraps: true))],
+                ),
+                (
+                    remembers: "cleared", sides: [left, right],
+                    rises: [change(property: "count", action: set(value: "0"))],
+                ),
+            ],
+        ),
+    ],
+)

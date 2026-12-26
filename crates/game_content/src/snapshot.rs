@@ -132,8 +132,8 @@ pub(crate) struct ContentPreimage {
             // What mining it takes (ADR 0021): ticks, tool, tier, required, wrong-tool percent.
             Option<(u16, Option<String>, u8, bool, u16)>,
             // What it shows of signals (ADR 0075): each state's sides, whether it conducts them, points
-            // and climbs.
-            Option<(Vec<u8>, bool, bool, bool)>,
+            // and climbs, then the side each state lies on, or none.
+            Option<(Vec<u8>, bool, bool, bool, Vec<u8>)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -264,6 +264,11 @@ impl ContentPreimage {
                                     signal.conducts,
                                     signal.points,
                                     signal.climbs,
+                                    signal
+                                        .lies
+                                        .iter()
+                                        .map(|&side| side as u8)
+                                        .collect::<Vec<u8>>(),
                                 )
                             }),
                         ),
@@ -417,6 +422,8 @@ pub enum SnapshotError {
     TooFewValues(usize),
     #[error("the snapshot names needed face {0}, which is no face")]
     BadNeed(u8),
+    #[error("the snapshot names side {0} a wire lies on, which is no face")]
+    BadSide(u8),
     #[error("the snapshot holds an option tagged {0}, not 0 or 1")]
     BadOption(u8),
     #[error("the snapshot names shape table entry {0}, which it does not hold")]

@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v38 — 2026-12-26
+
+- Wires on walls and ceilings (ADR 0075, second amendment of 2026-12-26; `CONTENT_HASH_VERSION` 24): in the registry snapshot, what a block type shows of signals ends, after its three `bool`s, with a varint count, then a raw byte each (`Face as u8`): for each of its states the side it lies on, or none at all when it lies on the block under it in every one. The client refuses a count that is neither, and a byte that names no side.
+- A block type may have 256 states, 64 before (ADR 0033, amendment of 2026-12-26): the client takes a snapshot that holds one.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `18`); `PROTOCOL_VERSION` 38: the LAN token request's and announcement's version byte becomes `26` (`tests/lan_golden.rs`).
+
 ## v37 — 2026-12-26
 
 - The weather (ADR 0081). New variant 16 of `WorldToClient`, `Weather(WeatherNow)` on `WorldChannel`: `previous`, an option of a spell, `present`, a spell, `next`, an option of a spell; a spell is a raw byte, the place of its weather from 0 among those the rules of the world's sky list (in the registry snapshot since v35), and a varint `u64`, the world's clock when it begins. Sent to each client when its player enters the world, to all when a spell begins or when a person asks for another weather; never by a timer, and never in a world whose sky has no weather. The client goes from `present` to `next` by itself. Nothing tells the secret the weather is drawn with, nor what follows `next`.

@@ -1,0 +1,27 @@
+// Block `mossholm_survival:signal_crossing`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Lets two lines cross without a word to each other (ADR 0075): what comes to its front, the side of the
+// player who placed it, goes out by its back, and what comes from their left goes out to their right, each
+// at full strength a tenth of a second later, through a whole block there too.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_crossing.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "across": bool, "along": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [
+                (when: { "along": true }, level: 15, sides: [back], through: [back]),
+                (when: { "across": true }, level: 15, sides: [left], through: [left]),
+            ],
+            reads: [
+                (remembers: "along", sides: [front], after_ms: 100, stretches: true),
+                (remembers: "across", sides: [right], after_ms: 100, stretches: true),
+            ],
+        ),
+    ],
+)

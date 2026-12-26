@@ -2,11 +2,10 @@
 //! signal to. One rule for who draws it and for who works the signal out, so that a wire never looks
 //! joined to what it does not reach.
 
-use super::state::{BlockType, TypeEntry};
-use super::{BlockFlags, BlockRegistry};
+use super::{BlockFlags, BlockRegistry, BlockType};
 use crate::Cell;
 use crate::chunk::storage::BlockId;
-use crate::shape::{CONNECTION_FACES, FaceSupport};
+use crate::shape::{ALL_FACES, CONNECTION_FACES, FaceSupport};
 use crate::spatial::raycast::Face;
 
 /// What a block type with a part in signals shows of it: how strong a signal is, and what comes of it,
@@ -21,37 +20,36 @@ pub struct SignalShape {
     pub conducts: bool,
     /// Whether it is a wire: it goes to the blocks it is drawn towards.
     pub points: bool,
-    /// Whether it also joins one that climbs a block higher or lower, over the edge between them.
+    /// Whether it also goes over the edges of the blocks beside it, to one that climbs too.
     pub climbs: bool,
+    /// For each state, the side it lies on: a wire goes along that face of its cell. Empty: on the
+    /// block under it, in every state.
+    pub lies: Vec<Face>,
 }
 
-/// What one state shows of a signal.
-#[derive(Clone, Copy)]
-struct Shown {
-    joins: u8,
-    conducts: bool,
-    points: bool,
-    climbs: bool,
-}
-
-impl Shown {
-    fn joins(self, side: Face) -> bool {
-        self.joins & 1 << side as u8 != 0
+/// The four ways a wire that lies on `surface` goes, each across from the one two places farther: north,
+/// east, south and west on the ground.
+#[must_use]
+pub const fn ways_along(surface: Face) -> [Face; 4] {
+    match surface {
+        Face::NegY | Face::PosY => CONNECTION_FACES,
+        Face::NegZ | Face::PosZ => [Face::PosY, Face::PosX, Face::NegY, Face::NegX],
+        Face::NegX | Face::PosX => [Face::PosY, Face::PosZ, Face::NegY, Face::NegZ],
     }
 }
 
 /// How a wire goes to one of its sides.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
 pub enum Link {
     #[default]
     None,
-    /// Along the ground.
+    /// Along what it lies on.
     Level,
-    /// Along the ground, then up the block beside it.
+    /// Along what it lies on, then up the block beside it, away from there.
     Up,
 }
 
-/// How a wire goes to each of its four sides, in the order of [`CONNECTION_FACES`].
+/// How a wire goes each of its four ways, in the order of [`ways_along`] what it lies on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Links(pub [Link; 4]);
 
@@ -59,7 +57,7 @@ impl Links {
     /// How many there are.
     pub const COUNT: u8 = 81;
 
-    /// To every side along the ground: a wire alone.
+    /// Every way, level: a wire alone.
     pub const CROSS: Self = Self([Link::Level; 4]);
 
     /// Its number, below [`Links::COUNT`].
@@ -81,19 +79,18 @@ impl Links {
         })
     }
 
-    /// Whether it goes to `side`, one of the four.
+    /// Whether a wire that lies on `surface` goes to `side`.
     #[must_use]
-    pub fn goes(self, side: Face) -> bool {
-        let sides = CONNECTION_FACES.iter().zip(self.0);
-        sides
-            .into_iter()
-            .any(|(&face, link)| face == side && link != Link::None)
+    pub fn goes(self, surface: Face, side: Face) -> bool {
+        let ways = ways_along(surface).into_iter().zip(self.0);
+        ways.into_iter()
+            .any(|(way, link)| way == side && link != Link::None)
     }
 
     /// One that goes along a single line goes to both ends of it, and one that goes nowhere goes
     /// everywhere: a wire has no side by which it stops.
     fn carried_on(self) -> Self {
-        // North, east, south, west: the sides of a line are two apart.
+        // On the ground north, east, south and west: the ends of a line are two apart.
         let goes = self.0.map(|link| link != Link::None);
         let [north, east, south, west] = goes;
         let along = [east || west, north || south];
@@ -133,16 +130,197 @@ impl Default for LinkSet {
     }
 }
 
-impl TypeEntry {
-    fn shown_signal(&self, state: u16) -> Option<Shown> {
-        let shape = self.signal.as_ref()?;
-        Some(Shown {
-            joins: shape.joins.get(usize::from(state)).copied().unwrap_or(0),
-            conducts: shape.conducts,
-            points: shape.points,
-            climbs: shape.climbs,
+/// What one block shows of signals.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Shown {
+    joins: u8,
+    /// The sides it offers whole, which a wire goes up along.
+    walls: u8,
+    lies: Face,
+    conducts: bool,
+    points: bool,
+    climbs: bool,
+}
+
+impl Shown {
+    /// An id past the end: a whole block that is none of ours.
+    const UNKNOWN: Self = Self {
+        joins: 0,
+        walls: ALL_FACES,
+        lies: Face::NegY,
+        conducts: false,
+        points: false,
+        climbs: false,
+    };
+
+    fn joins(self, side: Face) -> bool {
+        self.joins & 1 << side as u8 != 0
+    }
+}
+
+/// A block another one joins.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Joined {
+    /// How far it is from that one's cell.
+    pub at: [i32; 3],
+    pub block: BlockId,
+    /// How a wire goes there.
+    pub link: Link,
+}
+
+/// What each block of a registry shows of signals, by id: all it takes to tell which blocks join, read
+/// for each wire drawn and each one a signal goes through.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct SignalTable {
+    of: Vec<Shown>,
+}
+
+impl SignalTable {
+    pub(super) fn of(registry: &BlockRegistry) -> Self {
+        Self {
+            of: registry.ids().map(|id| registry.shown_signal(id)).collect(),
+        }
+    }
+
+    fn shown(&self, id: BlockId) -> Shown {
+        let shown = self.of.get(usize::from(id.0));
+        shown.copied().unwrap_or(Shown::UNKNOWN)
+    }
+
+    /// Whether what `cell` holds conducts: a signal given into it reaches what is around it, and no wire
+    /// goes through it. Two halves together are a whole block.
+    #[must_use]
+    pub fn conducts(&self, cell: Option<Cell>) -> bool {
+        cell.is_some_and(|cell| cell.is_mixed() || self.shown(cell.first).conducts)
+    }
+
+    /// Whether `cell` offers `face` whole: a wire goes up along it.
+    fn is_wall(&self, cell: Option<Cell>, face: Face) -> bool {
+        cell.is_some_and(|cell| {
+            cell.is_mixed() || self.shown(cell.first).walls & 1 << face as u8 != 0
         })
     }
+
+    /// The side `block` lies on.
+    #[must_use]
+    pub fn surface(&self, block: BlockId) -> Face {
+        self.shown(block).lies
+    }
+
+    /// Whether signals and wires around a cell are the same whichever of `one` and `other` it holds.
+    #[must_use]
+    pub fn alike(&self, one: Cell, other: Cell) -> bool {
+        if one.is_mixed() || other.is_mixed() {
+            return one == other;
+        }
+        self.shown(one.first) == self.shown(other.first)
+    }
+
+    /// The blocks `block` joins by its side `by`, or over an edge that way, each told to `found`: two of
+    /// them join each other, or neither does. `above` and `beside`: the cells over it, away from what it
+    /// lies on, and across `by`. `at` tells the cell so many blocks from its own, `None` past the edge of
+    /// the world, and its error comes back.
+    ///
+    /// Two blocks join by the side between them when both go by it; two wires, when they lie on the same
+    /// side too. Those that climb also join:
+    /// - up the block beside, one that lies on that block's top, unless what is over this one conducts;
+    /// - down over the edge, one that lies under it the same way, or on the side of the block this one
+    ///   lies on, unless what is beside this one conducts;
+    /// - in the corner of a cell, where the block it lies on meets the one beside: from the ground, one on
+    ///   that wall right over it.
+    pub fn joined<E>(
+        &self,
+        block: BlockId,
+        by: Face,
+        [above, beside]: [Option<Cell>; 2],
+        at: impl Fn([i32; 3]) -> Result<Option<Cell>, E>,
+        mut found: impl FnMut(Joined),
+    ) -> Result<(), E> {
+        let own = self.shown(block);
+        if !own.joins(by) {
+            return Ok(());
+        }
+        let (lies, over, back) = (own.lies, own.lies.opposite(), by.opposite());
+        let along = by != lies && by != over;
+        let single = |cell: Option<Cell>| {
+            let cell = cell.filter(|cell| !cell.is_mixed())?;
+            Some((cell.first, self.shown(cell.first)))
+        };
+        let mut meets = |at, block, link| found(Joined { at, block, link });
+        if let Some((block, other)) = single(beside)
+            && other.joins(back)
+            && (!own.points || !other.points || along && other.lies == lies)
+        {
+            meets(by.offset(), block, Link::Level);
+        }
+        if !own.climbs || !along {
+            return Ok(());
+        }
+        // What climbs there, lies on `surface` and goes by `side`.
+        let climber = |cell, surface: Face, side: Face| {
+            let (block, other) = single(cell)?;
+            (other.climbs && other.lies == surface && other.joins(side)).then_some(block)
+        };
+        let wall = self.is_wall(beside, back);
+        if wall && let Some(block) = climber(above, by, lies) {
+            meets(over.offset(), block, Link::Up);
+        }
+        if let Some(block) = climber(beside, by, lies)
+            && self.is_wall(at(sum(by, lies))?, over)
+        {
+            meets(by.offset(), block, Link::Level);
+        }
+        if !self.conducts(above) {
+            let up = sum(by, over);
+            if let Some(block) = climber(at(up)?, lies, back) {
+                meets(up, block, if wall { Link::Up } else { Link::Level });
+            }
+        }
+        if !self.conducts(beside) {
+            let down = sum(by, lies);
+            let cell = at(down)?;
+            if let Some(block) = climber(cell, lies, back).or_else(|| climber(cell, back, over)) {
+                meets(down, block, Link::Level);
+            }
+        }
+        Ok(())
+    }
+
+    /// Where the wire `id` goes, from what is around it, which `at` tells as for
+    /// [`joined`](Self::joined); nowhere for a block that is no wire. It goes to what it joins, then as
+    /// [`Links::carried_on`] says.
+    pub fn links<E>(
+        &self,
+        id: BlockId,
+        at: impl Fn([i32; 3]) -> Result<Option<Cell>, E>,
+    ) -> Result<Links, E> {
+        let own = self.shown(id);
+        if !own.points {
+            return Ok(Links::default());
+        }
+        let ways = ways_along(own.lies);
+        let above = at(own.lies.opposite().offset())?;
+        let mut links = Links::default();
+        for (link, way) in links.0.iter_mut().zip(ways) {
+            if own.joins(way) {
+                let around = [above, at(way.offset())?];
+                self.joined(id, way, around, &at, |one| *link = one.link.max(*link))?;
+            }
+        }
+        let mut links = links.carried_on();
+        for (link, way) in links.0.iter_mut().zip(ways) {
+            if !own.joins(way) {
+                *link = Link::None;
+            }
+        }
+        Ok(links)
+    }
+}
+
+/// The cell one step both ways.
+fn sum(one: Face, other: Face) -> [i32; 3] {
+    let ([x, y, z], [dx, dy, dz]) = (one.offset(), other.offset());
+    [x + dx, y + dy, z + dz]
 }
 
 impl BlockRegistry {
@@ -152,98 +330,52 @@ impl BlockRegistry {
         self.entry(block)?.signal.as_ref()
     }
 
-    fn shown_signal(&self, id: BlockId) -> Option<Shown> {
-        let state = self.state_ref(id)?;
-        self.entry(state.block)?.shown_signal(state.index)
+    /// What each block shows of signals.
+    #[must_use]
+    pub const fn signal_table(&self) -> &SignalTable {
+        &self.signals
+    }
+
+    fn shown_signal(&self, id: BlockId) -> Shown {
+        let walls = Face::ALL.into_iter();
+        let walls = walls.filter(|&face| self.support_offered(id, face) == FaceSupport::Full);
+        let shown = Shown {
+            walls: walls.fold(0, |all, face| all | 1 << face as u8),
+            conducts: self.is(id, BlockFlags::OPAQUE)
+                && !self.is(id, BlockFlags::UNKNOWN)
+                && self.collision(id).is_full(),
+            ..Shown::UNKNOWN
+        };
+        let state = self.state_ref(id);
+        let part = state.and_then(|state| Some((state, self.entry(state.block)?)));
+        let part = part.and_then(|(state, entry)| Some((state.index, entry.signal.as_ref()?)));
+        let Some((state, signal)) = part else {
+            return shown;
+        };
+        let state = usize::from(state);
+        Shown {
+            joins: signal.joins.get(state).copied().unwrap_or(0),
+            lies: signal.lies.get(state).copied().unwrap_or(Face::NegY),
+            conducts: signal.conducts,
+            points: signal.points,
+            climbs: signal.climbs,
+            ..shown
+        }
     }
 
     /// Whether a signal given into `id` reaches what is around it.
     #[must_use]
     pub fn conducts_signal(&self, id: BlockId) -> bool {
-        self.shown_signal(id).map_or_else(
-            || {
-                self.is(id, BlockFlags::OPAQUE)
-                    && !self.is(id, BlockFlags::UNKNOWN)
-                    && self.collision(id).is_full()
-            },
-            |shown| shown.conducts,
-        )
+        self.signals.shown(id).conducts
     }
 
-    /// Whether what `cell` holds does; two halves together are a whole block.
-    #[must_use]
-    pub fn cell_conducts_signal(&self, cell: Cell) -> bool {
-        cell.is_mixed() || self.conducts_signal(cell.first)
-    }
-
-    /// Whether wires around a cell go the same ways whichever of `one` and `other` it holds.
-    #[must_use]
-    pub fn links_alike(&self, one: Cell, other: Cell) -> bool {
-        if one.is_mixed() || other.is_mixed() {
-            return one == other;
-        }
-        let of = |cell: Cell| {
-            let shown = self.shown_signal(cell.first);
-            // What else of it matters is to conduct, or not, and to be a wall.
-            (
-                shown.map_or((0, false), |shown| (shown.joins, shown.climbs)),
-                self.cell_conducts_signal(cell),
-                CONNECTION_FACES
-                    .map(|side| self.cell_support_offered(cell, side) == FaceSupport::Full),
-            )
-        };
-        of(one) == of(other)
-    }
-
-    /// Where the wire `id` goes, from what is around it: `at` tells the cell so many blocks from its
-    /// own, `None` past the edge of the world, and its error comes back. Nowhere for a block that is
-    /// no wire.
-    ///
-    /// It goes to the blocks that join by the side between them, up the block beside it to a wire
-    /// over that one unless a block over it cuts it, and down over the edge the same way; then as
-    /// [`Links::carried_on`] says.
+    /// [`SignalTable::links`] of this registry's wires.
     pub fn wire_links<E>(
         &self,
         id: BlockId,
         at: impl Fn([i32; 3]) -> Result<Option<Cell>, E>,
     ) -> Result<Links, E> {
-        let Some(own) = self.shown_signal(id).filter(|own| own.points) else {
-            return Ok(Links::default());
-        };
-        let single = |cell: Option<Cell>| {
-            let cell = cell.filter(|cell| !cell.is_mixed())?;
-            self.shown_signal(cell.first)
-        };
-        let conducts =
-            |cell: Option<Cell>| cell.is_some_and(|cell| self.cell_conducts_signal(cell));
-        let climbs_up = own.climbs && !conducts(at([0, 1, 0])?);
-        let mut links = Links::default();
-        for (link, &side) in links.0.iter_mut().zip(&CONNECTION_FACES) {
-            if !own.joins(side) {
-                continue;
-            }
-            let back = side.opposite();
-            let climber =
-                |cell| single(cell).is_some_and(|other| other.climbs && other.joins(back));
-            let [x, _, z] = side.offset();
-            let beside = at([x, 0, z])?;
-            if climbs_up && climber(at([x, 1, z])?) {
-                let wall = beside
-                    .is_some_and(|cell| self.cell_support_offered(cell, back) == FaceSupport::Full);
-                *link = if wall { Link::Up } else { Link::Level };
-            } else if single(beside).is_some_and(|other| other.joins(back))
-                || (own.climbs && !conducts(beside) && climber(at([x, -1, z])?))
-            {
-                *link = Link::Level;
-            }
-        }
-        let mut links = links.carried_on();
-        for (link, &side) in links.0.iter_mut().zip(&CONNECTION_FACES) {
-            if !own.joins(side) {
-                *link = Link::None;
-            }
-        }
-        Ok(links)
+        self.signals.links(id, at)
     }
 }
 

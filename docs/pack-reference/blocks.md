@@ -1064,6 +1064,15 @@ The cell across one of these sides changed: its block or its fluid.
 |---|---|---|
 | `sides` | list of [LocalFace](#localface) | allowed |
 
+### `signal_beside`
+
+How strong a signal is that the cell across one of these sides carries changed (ADR 0075), which
+`beside` does not tell.
+
+| Field | Value | Left out |
+|---|---|---|
+| `sides` | list of [LocalFace](#localface) | allowed |
+
 ### `told`
 
 A block across one of these sides told it `word`.
@@ -1273,8 +1282,9 @@ How a block carries a signal.
 | `shows` | text | refused | The property, an `int(0, 15)`, that says how strong it is there. |
 | `loss` | whole number, 0 to 255 | `1` | What coming from another carrier takes of it, 1 to `15`. What a block gives comes whole. |
 | `sides` | list of [LocalFace](#localface) | allowed | The sides it goes in and out by, the block's own; none named: all. |
-| `climbs` | `true` or `false` | allowed | Whether it also goes one block up and down, to another that climbs over the edge of the block beside it. A block that conducts, over the lower one, cuts it. |
-| `points` | `true` or `false` | allowed | Whether it gives what it carries only where it is drawn to go, and to the block under it: to blocks that read there, and through those that conduct. One that goes nowhere goes to its four sides, one that comes from a single side goes straight on. Without it, it gives to every block that reads by its `sides`, and through none. |
+| `climbs` | `true` or `false` | allowed | Whether it also goes one block up and down, to another that climbs over the edge of the block beside it. A block that conducts, over the lower one, cuts it. One that lies on a wall goes over its edges the same way, and from one wall to the next or to the ground. |
+| `lies` | [LocalFace](#localface) | `LocalFace::Down` | The side it lies on, the block's own: turned with its state, so that one block may lie on walls too. What `climbs` and `points` say of the ground is then said of the block there. |
+| `points` | `true` or `false` | allowed | Whether it gives what it carries only where it is drawn to go, and to the block it lies on: to blocks that read there, and through those that conduct. One that goes nowhere goes to its four sides, one that comes from a single side goes straight on. Without it, it gives to every block that reads by its `sides`, and through none. |
 
 ## SignalRead
 
@@ -1320,7 +1330,7 @@ How a block compares signals.
 | `shows` | text | refused | The property, an `int(0, 15)`, that says what comes of it. |
 | `sides` | list of [LocalFace](#localface) | refused | The sides the signal comes by, the block's own. |
 | `against` | list of [LocalFace](#localface) | refused | The sides those it is compared with come by, the block's own: the strongest is the one. There it hears only what carries a signal, and what gives one by a `through` side. |
-| `subtracts` | `true` or `false` | allowed | `false`: the signal comes out whole, or not at all when the other is stronger. `true`: it comes out less the other. |
+| `subtracts` | map from text to [Condition](#condition) | allowed | The states in which it comes out less the other, as a permutation says them. In every other one, and without it, the signal comes out whole, or not at all when the other is stronger. |
 | `after_ms` | whole number, 0 or more | allowed | How long after one of them changed it answers, `100` to `60000`; 0: at the next tick. |
 
 ## PermutationFile

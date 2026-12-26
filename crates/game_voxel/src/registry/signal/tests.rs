@@ -16,6 +16,22 @@ const LAMP: &str = "mossholm:lamp";
 /// Carries by its sides, without climbing nor pointing.
 const LINE: &str = "mossholm:line";
 
+/// Wires that lie on another side than the one under them.
+const ON_EAST: &str = "mossholm:wire_east";
+const ON_WEST: &str = "mossholm:wire_west";
+const ON_NORTH: &str = "mossholm:wire_north";
+const ON_SOUTH: &str = "mossholm:wire_south";
+const ON_TOP: &str = "mossholm:wire_top";
+
+fn wire_on(lies: Face) -> SignalShape {
+    SignalShape {
+        points: true,
+        climbs: true,
+        lies: vec![lies],
+        ..shape(ALL_FACES)
+    }
+}
+
 fn shape(joins: u8) -> SignalShape {
     SignalShape {
         joins: vec![joins],
@@ -67,18 +83,28 @@ fn registry() -> BlockRegistry {
             }),
         ),
         (LINE, BlockFlags::default(), Some(shape(ALL_FACES))),
+        (ON_EAST, BlockFlags::default(), Some(wire_on(Face::PosX))),
+        (ON_WEST, BlockFlags::default(), Some(wire_on(Face::NegX))),
+        (ON_NORTH, BlockFlags::default(), Some(wire_on(Face::NegZ))),
+        (ON_SOUTH, BlockFlags::default(), Some(wire_on(Face::PosZ))),
+        (ON_TOP, BlockFlags::default(), Some(wire_on(Face::PosY))),
     ])
     .unwrap()
 }
 
 /// How the wire goes north, east, south and west, among `around`.
 fn links(around: &[([i32; 3], &str)]) -> [Link; 4] {
+    links_of(WIRE, around)
+}
+
+/// How `wire` goes its four ways, among `around`.
+fn links_of(wire: &str, around: &[([i32; 3], &str)]) -> [Link; 4] {
     let registry = registry();
     let id = |name: &str| registry.id_of(name).unwrap();
     let cells: BTreeMap<[i32; 3], BlockId> =
         around.iter().map(|&(at, name)| (at, id(name))).collect();
     let at = |by| Ok::<_, Infallible>(cells.get(&by).copied().map(Cell::single));
-    let Ok(links) = registry.wire_links(id(WIRE), at);
+    let Ok(links) = registry.wire_links(id(wire), at);
     links.0
 }
 
@@ -127,6 +153,112 @@ fn a_wire_climbs_a_wall_unless_it_is_cut() {
     assert_eq!(links(&[(up, LINE), (down, GATE)]), [L; 4]);
 }
 
+/// Its ways on the wall to the east: up, south, down, north.
+#[test]
+fn a_wire_on_a_wall_goes_as_on_the_ground() {
+    let up = [0, 1, 0];
+    let of = |around: &[_]| links_of(ON_EAST, around);
+    assert_eq!(of(&[]), [L; 4]);
+    assert_eq!(of(&[(up, ON_EAST)]), [L, N, L, N]);
+    assert_eq!(of(&[(up, ON_EAST), (NORTH, ON_EAST)]), [L, N, N, L]);
+    // One that lies on another side goes past it.
+    assert_eq!(of(&[(up, WIRE), (NORTH, ON_WEST)]), [L; 4]);
+    // Over a block that stands out of the wall, unless what is before this one cuts it.
+    let out = [-1, 1, 0];
+    assert_eq!(of(&[(up, ROCK), (out, ON_EAST)]), [U, N, L, N]);
+    let cut = [(up, ROCK), (out, ON_EAST), ([-1, 0, 0], ROCK)];
+    assert_eq!(of(&cut), [L; 4]);
+    // What joins by its sides meets it whichever way it lies.
+    assert_eq!(of(&[(NORTH, GATE)]), [N, L, N, L]);
+}
+
+#[test]
+fn a_wire_goes_round_a_corner() {
+    let over = [0, 1, 0];
+    // From the ground up the wall beside, and back.
+    assert_eq!(links(&[(EAST, ROCK), (over, ON_EAST)]), [N, U, N, L]);
+    assert_eq!(links(&[(EAST, ROCK), (over, ON_WEST)]), [L; 4]);
+    let ground = [([0, -1, 0], WIRE), ([1, -1, 0], ROCK)];
+    assert_eq!(links_of(ON_EAST, &ground), [L, N, L, N]);
+    assert_eq!(links_of(ON_EAST, &ground[..1]), [L; 4], "no wall there");
+    // From a wall to the ceiling and to the next wall.
+    let ceiling = [(over, ROCK), ([-1, 0, 0], ON_TOP)];
+    assert_eq!(links_of(ON_EAST, &ceiling), [U, N, L, N]);
+    let wall = [(NORTH, ROCK), ([-1, 0, 0], ON_NORTH)];
+    assert_eq!(links_of(ON_EAST, &wall), [N, L, N, U]);
+    // From the top of a block down its side, unless something whole is there.
+    let side = [1, -1, 0];
+    assert_eq!(links(&[(side, ON_WEST)]), [N, L, N, L]);
+    assert_eq!(links(&[(side, ON_WEST), (EAST, ROCK)]), [L; 4]);
+    assert_eq!(links_of(ON_WEST, &[([-1, 1, 0], WIRE)]), [L, N, L, N]);
+}
+
+/// A signal would else go one way where it does not come back, and depend on where it is worked out
+/// from; and two that join are drawn towards each other.
+#[test]
+fn two_blocks_join_each_other_or_neither_does() {
+    let registry = registry();
+    let table = registry.signal_table();
+    let ids: Vec<BlockId> = registry.ids().collect();
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 32) as usize % below
+    };
+    let side = 0..4;
+    let mut joins = 0;
+    for _ in 0..400 {
+        let mut cells = BTreeMap::new();
+        for x in side.clone() {
+            for y in side.clone() {
+                for z in side.clone() {
+                    // Mostly wires and what they lie on.
+                    let id = match next(3) {
+                        0 => ids[next(ids.len())],
+                        1 => ids[ids.len() - 1 - next(5)],
+                        _ => registry.id_of(ROCK).unwrap(),
+                    };
+                    cells.insert([x, y, z], id);
+                }
+            }
+        }
+        let read = |at: [i32; 3]| cells.get(&at).copied().map(Cell::single);
+        let add = |[x, y, z]: [i32; 3], [dx, dy, dz]: [i32; 3]| [x + dx, y + dy, z + dz];
+        let mut found = std::collections::BTreeSet::new();
+        for (&at, &id) in &cells {
+            let from = |by| Ok::<_, Infallible>(read(add(at, by)));
+            let above = read(add(at, table.surface(id).opposite().offset()));
+            let Ok(links) = table.links(id, from);
+            for by in Face::ALL {
+                let beside = read(add(at, by.offset()));
+                let mut met = Vec::new();
+                let Ok(()) = table.joined(id, by, [above, beside], from, |one| met.push(one));
+                for one in met {
+                    let to = add(at, one.at);
+                    assert_eq!(read(to), Some(Cell::single(one.block)));
+                    found.insert((at, to));
+                    let ways = ways_along(table.surface(id));
+                    if registry
+                        .type_signal(registry.block_type(id).unwrap())
+                        .unwrap()
+                        .points
+                        && ways.contains(&by)
+                    {
+                        assert!(links.goes(table.surface(id), by), "{at:?} to {to:?}");
+                    }
+                }
+            }
+        }
+        for &(from, to) in &found {
+            assert!(found.contains(&(to, from)), "{from:?} to {to:?}");
+        }
+        joins += found.len();
+    }
+    assert!(joins > 1000, "{joins}");
+}
+
 #[test]
 fn only_a_wire_goes_anywhere_and_the_error_comes_back() {
     let registry = registry();
@@ -153,7 +285,8 @@ fn a_whole_opaque_block_conducts_unless_it_has_its_own_part() {
         first: glass,
         second: glass,
     };
-    assert!(registry.cell_conducts_signal(halves));
+    assert!(registry.signal_table().conducts(Some(halves)));
+    assert!(!registry.signal_table().conducts(None));
     assert!(!registry.conducts_signal(BlockId(999)));
 }
 
@@ -162,11 +295,11 @@ fn the_links_are_numbered_each_once() {
     let numbers: Vec<u8> = Links::all().map(Links::number).collect();
     assert_eq!(numbers, (0..Links::COUNT).collect::<Vec<_>>());
     assert_eq!(LinkSet::of(|_| true), LinkSet::EVERY);
-    let north = LinkSet::of(|links| links.goes(Face::NegZ));
+    let north = LinkSet::of(|links| links.goes(Face::NegY, Face::NegZ));
     for links in Links::all() {
         assert_eq!(north.holds(links), links.0[0] != N);
         assert!(LinkSet::EVERY.holds(links));
-        assert!(!links.goes(Face::PosY));
+        assert!(!links.goes(Face::NegY, Face::PosY));
     }
 }
 
@@ -183,4 +316,13 @@ fn a_type_says_its_sides_for_each_state() {
             "{signal:?}"
         );
     }
+    let two = SignalShape {
+        lies: vec![Face::NegY; 2],
+        ..shape(ALL_FACES)
+    };
+    let refused = with(&[(WIRE, BlockFlags::default(), Some(two))]);
+    assert!(matches!(
+        refused,
+        Err(RegistryError::Type(TypeError::BadSignal(_)))
+    ));
 }

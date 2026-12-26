@@ -81,10 +81,16 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `oak_leaves.png`
 - `oak_log_top.png`
 - `oak_planks.png`
+- `observer_back.png`
+- `observer_back_on.png`
+- `observer_front.png`
+- `observer_side.png`
+- `observer_top.png`
 - `obsidian.png`
 - `packed_ice.png`
 - `podzol_side.png`
 - `podzol_top.png`
+- `redstone_block.png`
 - `redstone_dust_dot.png`
 - `redstone_dust_line0.png`
 - `redstone_dust_line1.png`

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use bevy::log::error;
 use game_protocol::WorldToClient;
-use game_voxel::{BlockPos, ChunkPos, Face};
+use game_voxel::{BlockPos, ChunkPos, Face, registry::ways_along};
 
 use crate::edit::outcome::blocks_changed;
 use crate::edit::{FlowContext, FrameEdits};
@@ -61,6 +61,22 @@ enum Change {
     Any,
 }
 
+/// The ways to the cells over the edges of one, by which carriers that climb meet: two sides each. On the
+/// ground alone, those over and under what is beside it.
+fn edges(rules: &SignalRules) -> impl Iterator<Item = (Face, Face)> + use<> {
+    let leans = rules.leans;
+    let axis = |face: Face| face as usize / 2;
+    let (up, down) = (Face::PosY, Face::NegY);
+    let pairs = Face::ALL.into_iter().flat_map(|one| {
+        let others = Face::ALL.into_iter();
+        others.map(move |other| (one, other))
+    });
+    pairs.filter(move |&(one, other)| {
+        axis(one) < axis(other)
+            && (leans || [one, other].iter().any(|&way| way == up || way == down))
+    })
+}
+
 impl Follows<'_> {
     /// The cell `changed` changed, which comes from `generation` rules: the carriers around it are to
     /// be looked at, but for those `settled` says are right, and the readers that hear it judged.
@@ -76,10 +92,11 @@ impl Follows<'_> {
         for side in Face::ALL {
             let beside = side.neighbor(changed);
             self.look(ctx, beside, Some(side.opposite()), generation, &settled);
-            if self.rules.climbs && !matches!(side, Face::PosY | Face::NegY) {
-                for over in [Face::PosY, Face::NegY] {
-                    self.climb(ctx, over.neighbor(beside), generation, &settled);
-                }
+        }
+        if self.rules.climbs {
+            for (one, other) in edges(self.rules) {
+                let over = other.neighbor(one.neighbor(changed));
+                self.climb(ctx, over, generation, &settled);
             }
         }
         if !self.rules.goes_through() {
@@ -132,27 +149,24 @@ impl Follows<'_> {
         settled: &impl Fn(BlockPos) -> bool,
     ) {
         let rules = self.rules;
-        // What a wire is drawn from is beside it, over it, or over or under what is beside it.
-        let sides = [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ];
-        let around = sides.into_iter().flat_map(|side| {
-            let beside = side.neighbor(changed);
-            [
-                beside,
-                Face::PosY.neighbor(beside),
-                Face::NegY.neighbor(beside),
-            ]
-        });
-        for wire in around.chain([Face::NegY.neighbor(changed)]) {
+        // What a wire is drawn from is beside it, over it, or over an edge.
+        let beside = Face::ALL.map(|side| side.neighbor(changed));
+        let over = edges(rules).map(|(one, other)| other.neighbor(one.neighbor(changed)));
+        for wire in beside.into_iter().chain(over) {
             // One without a signal gives none wherever it goes; there may be one in a chunk not loaded,
             // which will come back as it was, strength and all, and tell no one.
-            let gives = cell_in(ctx.world, wire).map(|cell| {
-                let carrier = cell.and_then(|cell| rules.carrier(cell));
-                carrier.is_some_and(|carrier| carrier.points && carrier.has_signal())
-            });
-            if gives == Ok(false) {
-                continue;
-            }
-            for side in sides {
+            let ways = match cell_in(ctx.world, wire) {
+                Err(_) => &Face::ALL[..],
+                Ok(cell) => {
+                    let carrier = cell.and_then(|cell| rules.carrier(cell));
+                    let gives = carrier.filter(|one| one.points && one.has_signal());
+                    let Some(wire) = gives else {
+                        continue;
+                    };
+                    &ways_along(wire.lies)
+                }
+            };
+            for &side in ways {
                 let beside = side.neighbor(wire);
                 if !self.carries(ctx, beside) {
                     self.look(ctx, beside, Some(side.opposite()), generation, settled);
@@ -402,7 +416,10 @@ impl FrameEdits {
         cost += writes.len() * LOOKS_A_WRITE;
         for write in &writes {
             // Its shape stays the same: it closes on no one.
+            let start = self.records.len();
             self.change(ctx, &[], write.at, write.was, write.to);
+            self.answered
+                .made(start..self.records.len(), write.generation);
         }
         follows.signals.written = follows.signals.written.saturating_add(writes.len() as u64);
         for write in writes {

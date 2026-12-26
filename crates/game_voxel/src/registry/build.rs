@@ -8,8 +8,8 @@ use super::state::{
 };
 use super::state_key::StateKey;
 use super::{
-    BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, RegistryError, is_air_name,
-    is_valid_name,
+    BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, RegistryError, SignalTable,
+    is_air_name, is_valid_name,
 };
 use crate::chunk::storage::BlockId;
 use crate::fluid::FluidState;
@@ -78,6 +78,7 @@ impl BlockRegistry {
             tags: Vec::new(),
             tag_members: Vec::new(),
             motion_reach: None,
+            signals: SignalTable::default(),
         };
         // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
         for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
@@ -154,6 +155,8 @@ impl BlockRegistry {
         }
         self.shape_tables = tables;
         self.shape_set_of = sets;
+        // It tells the blocks that conduct and those that are walls by their shapes.
+        self.signals = SignalTable::of(self);
         Ok(())
     }
 

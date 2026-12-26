@@ -118,7 +118,7 @@ impl<'a> Asked<'a> {
                             .to_owned(),
                     );
                 }
-                ResponseEvent::Beside { sides } => {
+                ResponseEvent::Beside { sides } | ResponseEvent::SignalBeside { sides } => {
                     problems.extend(side_problems("sides", sides));
                 }
                 ResponseEvent::Told { word, from } => {

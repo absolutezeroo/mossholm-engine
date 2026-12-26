@@ -1,0 +1,26 @@
+// Block `mossholm_survival:signal_toggle`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Turned on and off in turn by each signal that comes to its front (ADR 0075), and by a press: while it is
+// on it gives one by its back, away from the player who placed it, through a whole block there too.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_toggle.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "held": bool, "on": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        interact(property: "on", action: toggle),
+        signal(
+            gives: [(when: { "on": true }, level: 15, sides: [back], through: [back])],
+            reads: [
+                (
+                    remembers: "held", sides: [front],
+                    rises: [change(property: "on", action: toggle)],
+                ),
+            ],
+        ),
+    ],
+)

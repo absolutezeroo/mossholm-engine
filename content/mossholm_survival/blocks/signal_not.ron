@@ -1,0 +1,21 @@
+// Block `mossholm_survival:signal_not`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Gives a signal by its back, away from the player who placed it, unless one comes by its front (ADR 0075),
+// a tenth of a second later: at full strength, through a whole block there too. Flat, what a torch on a
+// block does.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_not.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "held": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [(when: { "held": false }, level: 15, sides: [back], through: [back])],
+            reads: [(remembers: "held", sides: [front], after_ms: 100, stretches: true)],
+        ),
+    ],
+)

@@ -1,0 +1,32 @@
+// Block `mossholm_survival:signal_pulse`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Makes a short signal of a long one (ADR 0075): as one comes to its front, it gives one by its back, away
+// from the player who placed it, for a tenth of a second, however long the first lasts.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_pulse.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "held": bool, "on": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [(when: { "on": true }, level: 15, sides: [back], through: [back])],
+            reads: [
+                (
+                    remembers: "held", sides: [front],
+                    rises: [change(property: "on", action: set(value: "true"))],
+                ),
+            ],
+        ),
+        responds(rules: [
+            (
+                on: [after(ms: 100)],
+                when: { "on": true },
+                do: [change(property: "on", action: set(value: "false"))],
+            ),
+        ]),
+    ],
+)

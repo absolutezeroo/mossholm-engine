@@ -142,7 +142,7 @@ impl SignalRules {
                 next += 1;
                 continue;
             };
-            let fed = match self.look(carrier, at, &mut met, &read) {
+            let fed = match self.look((block, carrier), at, &mut met, &read) {
                 Ok(fed) => fed,
                 Err(chunk) => return (Network::Waits(chunk), next),
             };

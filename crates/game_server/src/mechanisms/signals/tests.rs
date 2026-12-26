@@ -44,7 +44,7 @@ macro_rules! weigher {
     };
 }
 
-const BLOCKS: [(&str, &str); 24] = [
+const BLOCKS: [(&str, &str); 26] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         // Its own signal comes back to it a while later, the other way round.
@@ -123,6 +123,14 @@ const BLOCKS: [(&str, &str); 24] = [
     ),
     ("rock.ron", "(color: (1, 1, 1))"),
     (
+        // On whatever is behind it: `facing=up`, on the ground.
+        "sheet.ron",
+        carrier!(
+            ", lies: back, climbs: true, points: true",
+            ", orientable(family: facing)"
+        ),
+    ),
+    (
         "strict.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
             signal(reads: [(remembers: \"on\", at_least: 10)])])",
@@ -133,7 +141,7 @@ const BLOCKS: [(&str, &str); 24] = [
         "(color: (1, 1, 1), components: [
             signal(gives: [(level: 9, through: [up, down, front, back, left, right])])])",
     ),
-    ("subtract.ron", weigher!(", subtracts: true")),
+    ("subtract.ron", weigher!(", subtracts: { \"facing\": \"north\" }")),
     (
         "switch.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
@@ -143,6 +151,13 @@ const BLOCKS: [(&str, &str); 24] = [
     (
         "up.ron",
         "(color: (1, 1, 1), components: [signal(gives: [(level: 15, sides: [up])])])",
+    ),
+    (
+        // Answers how strong a signal is to its west, and that alone.
+        "watch.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            responds(rules: [(on: [signal_beside(sides: [left])],
+                do: [change(property: \"on\", action: toggle)])])])",
     ),
     ("weak.ron", "(color: (1, 1, 1), components: [signal(gives: [(level: 5)])])"),
     ("wire.ron", carrier!("", "")),
@@ -155,7 +170,14 @@ const OFF: &str = "switch[on=false]";
 
 /// One chunk and those its edges touch, all of air.
 fn game() -> Game {
-    let mut game = Game::of(&BLOCKS);
+    game_of(&BLOCKS)
+}
+
+fn game_of(files: &[(&str, &str)]) -> Game {
+    with_chunks(Game::of(files))
+}
+
+fn with_chunks(mut game: Game) -> Game {
     for x in -1..=2 {
         for (y, z) in [
             (-1, -1),
@@ -365,6 +387,312 @@ fn a_wire_gives_where_it_points() {
     game.tick(&[(at(5, 5, 5), OFF)]);
     game.settle();
     assert_eq!(shown(&game), ([false; 3], [false; 3]));
+}
+
+/// From the ground up a wall, over its top, down the other side, and under a ceiling: 1 less at each step,
+/// and dark again in one tick.
+#[test]
+fn a_wire_goes_up_a_wall_and_under_a_ceiling() {
+    let mut game = game();
+    // A wall two wide from the ground to a ceiling that stops over the wires.
+    game.fill(4..9, 4..5, 5..6, "rock");
+    game.fill(9..10, 4..8, 5..6, "rock");
+    let up = |x, y| (at(x, y, 5), "sheet[facing=up]");
+    let path = [
+        up(7, 5),
+        up(8, 5),
+        (at(8, 6, 5), "sheet[facing=west]"),
+        (at(8, 7, 5), "sheet[facing=west]"),
+        up(9, 8),
+        (at(10, 7, 5), "sheet[facing=east]"),
+        (at(10, 6, 5), "sheet[facing=east]"),
+    ];
+    for (pos, name) in path {
+        game.set(pos, name);
+    }
+    // Beside the last, and past one it does not point to.
+    let lamps = [at(10, 5, 5), at(10, 7, 6)];
+    for pos in lamps {
+        game.set(pos, "lamp");
+    }
+    let shown = |game: &Game| path.map(|(pos, _)| power(game, pos));
+    game.tick(&[(at(6, 5, 5), ON)]);
+    assert_eq!(shown(&game), [15, 14, 13, 12, 11, 10, 9]);
+    game.settle();
+    assert_eq!(lamps.map(|pos| on(&game, pos)), [true, false]);
+    // What fills the corner of the top cuts it there.
+    game.tick(&[(at(10, 8, 5), "rock")]);
+    assert_eq!(shown(&game), [15, 14, 13, 12, 11, 0, 0]);
+    game.tick(&[(at(10, 8, 5), "air")]);
+    assert_eq!(shown(&game), [15, 14, 13, 12, 11, 10, 9]);
+    game.tick(&[(at(6, 5, 5), OFF)]);
+    assert_eq!(shown(&game), [0; 7]);
+    game.settle();
+
+    // From a wall to the ceiling over it.
+    let mut game = self::game();
+    game.fill(9..10, 4..8, 5..6, "rock");
+    game.fill(6..9, 8..9, 5..6, "rock");
+    let path = [
+        (at(8, 6, 5), "sheet[facing=west]"),
+        (at(7, 7, 5), "sheet[facing=down]"),
+        (at(6, 7, 5), "sheet[facing=down]"),
+    ];
+    for (pos, name) in path {
+        game.set(pos, name);
+    }
+    game.set(at(8, 7, 5), "sheet[facing=west]");
+    game.tick(&[(at(8, 5, 5), ON)]);
+    assert_eq!(power(&game, at(8, 7, 5)), 14);
+    // The one in the corner lies on the wall, or on the ceiling.
+    assert_eq!(path.map(|(pos, _)| power(&game, pos)), [15, 13, 12]);
+    game.tick(&[(at(8, 7, 5), "sheet[facing=down]")]);
+    assert_eq!(path.map(|(pos, _)| power(&game, pos)), [15, 13, 12]);
+}
+
+/// How strong a signal is changes no block for the others: only what asks for it is told, once a change.
+#[test]
+fn a_strength_is_told_to_what_asks_for_it() {
+    let mut game = game();
+    line(&mut game, at(6, 5, 5), 4, "wire");
+    let (watch, away) = (at(10, 5, 5), at(8, 6, 5));
+    game.set(watch, "watch");
+    game.set(away, "watch");
+    let shown = |game: &Game| [watch, away].map(|pos| on(game, pos));
+    for (source, expected) in [
+        (ON, true),
+        ("weak", false),
+        ("weak", false),
+        ("air", true),
+        ("rock", true),
+    ] {
+        game.tick(&[(at(5, 5, 5), source)]);
+        game.settle();
+        assert_eq!(shown(&game), [expected, false], "{source}");
+    }
+    // One that loses its line to another block of the same strength is told nothing.
+    game.tick(&[(at(6, 6, 5), "rock")]);
+    game.settle();
+    assert_eq!(shown(&game), [true, false]);
+}
+
+/// The blocks the shipped game makes of signals, facing north: in by the north, out by the south.
+mod shipped {
+    use super::*;
+
+    const AT: BlockPos = BlockPos::new(8, 5, 8);
+    const IN: BlockPos = BlockPos::new(8, 5, 7);
+    const OUT: BlockPos = BlockPos::new(8, 5, 9);
+    /// Of the player who stands to the north and looks at it.
+    const LEFT: BlockPos = BlockPos::new(9, 5, 8);
+    const RIGHT: BlockPos = BlockPos::new(7, 5, 8);
+
+    fn full(name: &str) -> String {
+        format!("mossholm_survival:{name}")
+    }
+
+    /// `name` on a floor, with a wire where it gives.
+    fn game(name: &str) -> Game {
+        let mut game = with_chunks(Game::with(game_content::test_support::shipped()));
+        game.fill(2..15, 4..5, 2..15, &full("stone"));
+        game.set(AT, &full(&format!("{name}[facing=north]")));
+        game.set(OUT, &full("copper_wire"));
+        // As the chunk comes: a gate that gives at rest does.
+        let blocks = game.unload(HERE);
+        game.load(HERE, blocks);
+        game.settle();
+        game
+    }
+
+    /// Signals come to these cells, or go.
+    fn put(game: &mut Game, cells: &[(BlockPos, bool)]) {
+        let lit = full("signal_block");
+        let writes: Vec<(BlockPos, &str)> = cells
+            .iter()
+            .map(|&(pos, on)| (pos, if on { lit.as_str() } else { "air" }))
+            .collect();
+        game.tick(&writes);
+    }
+
+    #[test]
+    fn a_gate_gives_by_its_table() {
+        // Of none, the left, the right and both.
+        for (name, table) in [
+            ("signal_and", [false, false, false, true]),
+            ("signal_or", [false, true, true, true]),
+            ("signal_xor", [false, true, true, false]),
+            ("signal_nand", [true, true, true, false]),
+            ("signal_nor", [true, false, false, false]),
+            ("signal_xnor", [true, false, false, true]),
+        ] {
+            let mut game = game(name);
+            for (left, right) in [
+                (false, false),
+                (true, false),
+                (true, true),
+                (false, true),
+                (false, false),
+            ] {
+                put(&mut game, &[(LEFT, left), (RIGHT, right)]);
+                game.settle();
+                let given = table[usize::from(left) + 2 * usize::from(right)];
+                let expected = if given { 15 } else { 0 };
+                assert_eq!(power(&game, OUT), expected, "{name} {left} {right}");
+            }
+        }
+        let mut game = game("signal_not");
+        assert_eq!(power(&game, OUT), 15);
+        put(&mut game, &[(IN, true)]);
+        game.settle();
+        assert_eq!(power(&game, OUT), 0);
+    }
+
+    #[test]
+    fn a_latch_keeps_the_last_side() {
+        let mut game = game("signal_latch");
+        let mut shown = Vec::new();
+        for cells in [
+            [(LEFT, true), (RIGHT, false)],
+            [(LEFT, false), (RIGHT, false)],
+            [(LEFT, false), (RIGHT, true)],
+            [(LEFT, false), (RIGHT, false)],
+        ] {
+            put(&mut game, &cells);
+            game.settle();
+            shown.push(power(&game, OUT));
+        }
+        assert_eq!(shown, [15, 15, 0, 0]);
+    }
+
+    #[test]
+    fn a_toggle_a_pulse_and_a_counter_answer_each_signal_once() {
+        let mut toggle = game("signal_toggle");
+        let mut pulse = game("signal_pulse");
+        let mut counter = game("signal_counter");
+        for turn in 1..=17_u16 {
+            for game in [&mut toggle, &mut pulse, &mut counter] {
+                put(game, &[(IN, true)]);
+            }
+            let mut lit = 0;
+            for _ in 0..30 {
+                pulse.tick(&[]);
+                lit += u32::from(power(&pulse, OUT) > 0);
+            }
+            assert!((1..=4).contains(&lit), "a tenth of a second: {lit} ticks");
+            for game in [&mut toggle, &mut counter] {
+                game.settle();
+            }
+            assert_eq!(power(&toggle, OUT) > 0, turn % 2 == 1, "{turn}");
+            assert_eq!(power(&counter, OUT), turn % 16, "{turn}");
+            for game in [&mut toggle, &mut pulse, &mut counter] {
+                put(game, &[(IN, false)]);
+                game.settle();
+            }
+        }
+        put(&mut counter, &[(LEFT, true)]);
+        counter.settle();
+        assert_eq!(power(&counter, OUT), 0);
+    }
+
+    #[test]
+    fn a_clock_beats_while_it_is_told_to() {
+        let mut game = game("signal_clock");
+        let beats = |game: &mut Game, ticks: u32| {
+            let mut last = power(game, OUT);
+            let mut beats = 0;
+            for _ in 0..ticks {
+                game.tick(&[]);
+                let now = power(game, OUT);
+                beats += u32::from(now > 0 && last == 0);
+                last = now;
+            }
+            beats
+        };
+        assert_eq!(beats(&mut game, 100), 0);
+        put(&mut game, &[(IN, true)]);
+        // Half a second each, 30 ticks a second.
+        let ten_seconds = beats(&mut game, 300);
+        assert!((18..=21).contains(&ten_seconds), "{ten_seconds}");
+        put(&mut game, &[(IN, false)]);
+        // The beat it was at ends: what waits its time is no work to settle.
+        game.ticks(10);
+        game.settle();
+        assert_eq!(power(&game, OUT), 0);
+    }
+
+    #[test]
+    fn chance_gives_about_one_time_in_two() {
+        let mut game = game("signal_random");
+        let mut given = 0;
+        for _ in 0..200 {
+            put(&mut game, &[(IN, true)]);
+            game.settle();
+            given += u32::from(power(&game, OUT) > 0);
+            put(&mut game, &[(IN, false)]);
+            game.settle();
+            assert_eq!(power(&game, OUT), 0);
+        }
+        assert!((60..=140).contains(&given), "{given}");
+    }
+
+    #[test]
+    fn two_lines_cross_without_a_word() {
+        for (along, across) in [(true, false), (false, true), (true, true), (false, false)] {
+            let mut game = game("signal_crossing");
+            game.set(RIGHT, &full("copper_wire"));
+            put(&mut game, &[(IN, along), (LEFT, across)]);
+            game.settle();
+            let shown = [OUT, RIGHT].map(|pos| power(&game, pos) > 0);
+            assert_eq!(shown, [along, across]);
+        }
+    }
+
+    /// An observer tells of a block that changed and of a strength alone, once each, and is still again.
+    #[test]
+    fn an_observer_tells_what_changed_behind_it() {
+        let mut game = game("signal_observer");
+        // Its back is to the south: what it watches; it gives to the north.
+        game.set(IN, &full("copper_wire"));
+        let source = BlockPos::new(8, 5, 10);
+        let mut lit = |writes: &[(BlockPos, &str)]| {
+            game.tick(writes);
+            let mut lit = 0;
+            for _ in 0..30 {
+                game.tick(&[]);
+                lit += u32::from(power(&game, IN) > 0);
+            }
+            game.settle();
+            lit
+        };
+        assert_eq!(lit(&[]), 0);
+        let (block, stone) = (full("signal_block"), full("stone"));
+        for writes in [
+            [(source, block.as_str())],
+            [(source, "air")],
+            [(OUT, stone.as_str())],
+        ] {
+            let lit = lit(&writes);
+            assert!((1..=6).contains(&lit), "{writes:?}: {lit} ticks");
+        }
+    }
+
+    /// Weighed or taken away by the same block, as a press has it.
+    #[test]
+    fn a_comparator_is_set_by_a_press() {
+        let mut game = game("signal_comparator");
+        // 15 comes to the front, 13 along a line to a side.
+        for x in 9..=11 {
+            game.set(at(x, 5, 8), &full("copper_wire"));
+        }
+        put(&mut game, &[(IN, true), (BlockPos::new(12, 5, 8), true)]);
+        game.settle();
+        assert_eq!(power(&game, LEFT), 13);
+        assert_eq!(power(&game, OUT), 15);
+        game.presses.push(AT);
+        game.tick(&[]);
+        game.settle();
+        assert_eq!(power(&game, OUT), 2);
+    }
 }
 
 /// What is given through a block reaches all that is around it, wires too, and goes into no second one.
@@ -1080,11 +1408,39 @@ fn switching_measured() {
 }
 
 /// The blocks a drawn world is made of, by their weight in it.
-const DRAWN: [&str; 16] = [
-    "air", "air", "rock", "rock", "wire", "climb", "lossy", "dust", "dust", "dust", ON, OFF,
-    "weak", "strong", "lamp", "bulb",
+const DRAWN: [&str; 22] = [
+    "air",
+    "air",
+    "air",
+    "rock",
+    "rock",
+    "rock",
+    "wire",
+    "climb",
+    "lossy",
+    "dust",
+    "dust",
+    ON,
+    OFF,
+    "weak",
+    "strong",
+    "lamp",
+    "bulb",
+    SHEETS[0].0,
+    SHEETS[1].0,
+    SHEETS[2].0,
+    SHEETS[3].0,
+    SHEETS[4].0,
 ];
-const CARRIERS: [&str; 4] = ["wire", "climb", "lossy", "dust"];
+/// Wires on walls and ceilings, and the side each lies on.
+const SHEETS: [(&str, Way); 5] = [
+    ("sheet[facing=east]", [-1, 0, 0]),
+    ("sheet[facing=west]", [1, 0, 0]),
+    ("sheet[facing=north]", [0, 0, 1]),
+    ("sheet[facing=south]", [0, 0, -1]),
+    ("sheet[facing=down]", [0, 1, 0]),
+];
+const CARRIERS: [&str; 5] = ["wire", "climb", "lossy", "dust", "sheet"];
 /// How far a drawn world goes, over the border of two chunks along X.
 const WIDE: i32 = 7;
 const HIGH: i32 = 3;
@@ -1099,64 +1455,190 @@ fn drawn(index: usize) -> BlockPos {
     )
 }
 
+/// A step, or a side: which way, and how far.
+type Way = [i32; 3];
+
+fn step(pos: BlockPos, by: Way) -> BlockPos {
+    at(pos.x + by[0], pos.y + by[1], pos.z + by[2])
+}
+
+fn back(way: Way) -> Way {
+    way.map(|along| -along)
+}
+
+const SIX: [Way; 6] = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+];
+
+/// The drawn world by the names of its blocks, for what is worked out apart from what it judges.
+struct Named {
+    names: BTreeMap<BlockPos, String>,
+    /// The side each carrier lies on.
+    lies: BTreeMap<BlockPos, Way>,
+    lit: BTreeMap<BlockPos, bool>,
+}
+
+impl Named {
+    fn of(game: &Game) -> Self {
+        let cells = usize::try_from(WIDE * HIGH * DEEP).unwrap();
+        let names: BTreeMap<BlockPos, String> = (0..cells)
+            .map(|index| (drawn(index), game.name(drawn(index))))
+            .collect();
+        let facing = |id: BlockId| {
+            let block = game.registry.block_type(id).unwrap();
+            let property = game.registry.property_id(block, "facing").unwrap();
+            game.registry.value(id, property)
+        };
+        let lies = names.iter().map(|(&pos, name)| {
+            let lies = SHEETS.into_iter().find(|&(state, _)| {
+                name == "sheet" && game.world.block(pos).map(facing) == Some(facing(game.id(state)))
+            });
+            (pos, lies.map_or([0, -1, 0], |(_, lies)| lies))
+        });
+        let lit = names.iter().filter(|(_, name)| *name == "switch");
+        let lit = lit.map(|(&pos, _)| (pos, game.value(pos, "on") == 1));
+        Self {
+            lies: lies.collect(),
+            lit: lit.collect(),
+            names,
+        }
+    }
+
+    fn is(&self, pos: BlockPos, among: &[&str]) -> bool {
+        let name = self.names.get(&pos).map_or("air", String::as_str);
+        among.contains(&name)
+    }
+
+    fn carries(&self, pos: BlockPos) -> bool {
+        self.is(pos, &CARRIERS)
+    }
+
+    fn points(&self, pos: BlockPos) -> bool {
+        self.is(pos, &["dust", "sheet"])
+    }
+
+    fn climbs(&self, pos: BlockPos) -> bool {
+        self.is(pos, &["climb", "dust", "sheet"])
+    }
+
+    fn conducts(&self, pos: BlockPos) -> bool {
+        self.is(pos, &["rock", "bulb"])
+    }
+
+    fn gives(&self, pos: BlockPos) -> i32 {
+        match self.names.get(&pos).map_or("air", String::as_str) {
+            "switch" if self.lit[&pos] => 15,
+            "weak" => 5,
+            "strong" => 9,
+            _ => 0,
+        }
+    }
+
+    /// What a block that conducts has of those that give through it.
+    fn led(&self, pos: BlockPos) -> i32 {
+        let given = SIX
+            .into_iter()
+            .any(|by| self.is(step(pos, by), &["strong"]));
+        if given && self.conducts(pos) { 9 } else { 0 }
+    }
+
+    /// The ways by which `one` and `other` join, `one` seen as the lower or the first of the two.
+    fn half(&self, one: BlockPos, other: BlockPos) -> Vec<(Way, Way)> {
+        let mut found = Vec::new();
+        if !self.carries(one) || !self.carries(other) {
+            return found;
+        }
+        let (lies, there) = (self.lies[&one], self.lies[&other]);
+        for by in SIX {
+            let beside = step(one, by);
+            let flat = by != lies && by != back(lies);
+            let over_a_side = !self.points(one) || !self.points(other);
+            if other == beside && (over_a_side || flat && there == lies) {
+                found.push((by, back(by)));
+            }
+            if !flat || !self.climbs(one) || !self.climbs(other) {
+                continue;
+            }
+            let above = step(one, back(lies));
+            // Up the block beside, onto it.
+            if other == step(beside, back(lies)) && there == lies && !self.conducts(above) {
+                found.push((by, back(by)));
+            }
+            // Both on one block, on two of its sides.
+            if other == step(beside, lies) && there == back(by) && !self.conducts(beside) {
+                found.push((by, back(lies)));
+            }
+            // In a corner, onto the wall over it.
+            let wall = !self.carries(beside) && !self.is(beside, &["air"]);
+            if other == above && there == by && wall {
+                found.push((by, lies));
+            }
+        }
+        found
+    }
+
+    /// The carriers `pos` joins, and by which of its sides.
+    fn joined(&self, pos: BlockPos) -> Vec<(Way, BlockPos)> {
+        let near = |of: i32| of - 1..=of + 1;
+        let cells = near(pos.x).flat_map(|x| near(pos.y).map(move |y| (x, y)));
+        let cells = cells.flat_map(|(x, y)| near(pos.z).map(move |z| at(x, y, z)));
+        cells
+            .filter(|&other| other != pos)
+            .flat_map(|other| {
+                let from = self.half(pos, other).into_iter().map(|(by, _)| by);
+                let to = self.half(other, pos).into_iter().map(|(_, by)| by);
+                from.chain(to).map(move |by| (by, other))
+            })
+            .collect()
+    }
+
+    /// Whether the wire at `wire` is drawn to its side `by`: to what it meets or gives to it, straight on,
+    /// or everywhere.
+    fn goes(&self, wire: BlockPos, by: Way) -> bool {
+        let lies = self.lies[&wire];
+        if by == lies || by == back(lies) {
+            return by == lies;
+        }
+        let joined = self.joined(wire);
+        let met = |way: Way| {
+            joined.iter().any(|&(one, _)| one == way)
+                || self.is(step(wire, way), &["switch", "weak", "strong"])
+        };
+        let mut across = SIX
+            .into_iter()
+            .filter(|&way| ![by, back(by), lies, back(lies)].contains(&way));
+        met(by) || !across.any(met)
+    }
+}
+
 /// How strong each carrier of the drawn world is to be: each takes the strongest of what is beside it
 /// until none takes more; and whether each reader is lit. Written apart from what it judges, from the
 /// names of the blocks.
 fn oracle(game: &Game) -> (BTreeMap<BlockPos, i32>, BTreeMap<BlockPos, bool>) {
-    let cells = usize::try_from(WIDE * HIGH * DEEP).unwrap();
-    let names: BTreeMap<BlockPos, String> = (0..cells)
-        .map(|index| (drawn(index), game.name(drawn(index))))
-        .collect();
-    let name = |pos: BlockPos| names.get(&pos).map_or("air", String::as_str);
-    let carries = |pos: BlockPos| CARRIERS.contains(&name(pos));
-    let conducts = |pos: BlockPos| ["rock", "bulb"].contains(&name(pos));
-    let climbs = |pos: BlockPos| ["climb", "dust"].contains(&name(pos));
-    let gives = |pos: BlockPos| match name(pos) {
-        "switch" if game.value(pos, "on") == 1 => 15,
-        "weak" => 5,
-        "strong" => 9,
-        _ => 0,
-    };
-    let step = |pos: BlockPos, [x, y, z]: [i32; 3]| at(pos.x + x, pos.y + y, pos.z + z);
-    let sides = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
-    let six = |pos: BlockPos| {
-        let beside = sides.into_iter().chain([[0, 1, 0], [0, -1, 0]]);
-        beside.map(move |by| at(pos.x + by[0], pos.y + by[1], pos.z + by[2]))
-    };
-    // What a block that conducts has of those that give through it.
-    let led = |pos: BlockPos| {
-        let given = conducts(pos) && six(pos).any(|beside| name(beside) == "strong");
-        if given { 9 } else { 0 }
-    };
-    let mut levels: BTreeMap<BlockPos, i32> = names
+    let named = Named::of(game);
+    let mut levels: BTreeMap<BlockPos, i32> = named
+        .names
         .keys()
-        .filter(|&&pos| carries(pos))
+        .filter(|&&pos| named.carries(pos))
         .map(|&pos| (pos, 0))
         .collect();
+    let joined: BTreeMap<BlockPos, Vec<(Way, BlockPos)>> =
+        levels.keys().map(|&pos| (pos, named.joined(pos))).collect();
     loop {
         let mut next = levels.clone();
         for (&pos, level) in &mut next {
-            let loss = if name(pos) == "lossy" { 4 } else { 1 };
-            let mut beside: Vec<BlockPos> = sides.map(|side| step(pos, side)).into();
-            beside.extend([step(pos, [0, 1, 0]), step(pos, [0, -1, 0])]);
-            for other in beside {
-                let from = levels.get(&other).map_or(0, |level| level - loss);
-                *level = (*level).max(gives(other)).max(led(other)).max(from);
+            let loss = if named.is(pos, &["lossy"]) { 4 } else { 1 };
+            for by in SIX {
+                let beside = step(pos, by);
+                *level = (*level).max(named.gives(beside)).max(named.led(beside));
             }
-            for [x, _, z] in sides {
-                if !climbs(pos) {
-                    break;
-                }
-                let over_edges = [
-                    ([x, 1, z], [0, 1, 0]), // above the lower one, this one
-                    ([x, -1, z], [x, 0, z]),
-                ];
-                for (to, open) in over_edges {
-                    let other = step(pos, to);
-                    if !conducts(step(pos, open)) && climbs(other) {
-                        *level = (*level).max(levels[&other] - 1);
-                    }
-                }
+            for (_, other) in &joined[&pos] {
+                *level = (*level).max(levels[other] - loss);
             }
         }
         if next == levels {
@@ -1164,40 +1646,25 @@ fn oracle(game: &Game) -> (BTreeMap<BlockPos, i32>, BTreeMap<BlockPos, bool>) {
         }
         levels = next;
     }
-    // Where a wire that points goes: to what it meets or gives to it, straight on, or everywhere.
-    let goes = |wire: BlockPos, [x, _, z]: [i32; 3]| {
-        let met = |[x, _, z]: [i32; 3]| {
-            let beside = step(wire, [x, 0, z]);
-            let up = climbs(step(wire, [x, 1, z])) && !conducts(step(wire, [0, 1, 0]));
-            let down = climbs(step(wire, [x, -1, z])) && !conducts(beside);
-            let gives = ["switch", "weak", "strong"].contains(&name(beside));
-            carries(beside) || gives || up || down
-        };
-        let across = met([z, 0, x]) || met([-z, 0, -x]);
-        met([x, 0, z]) || !across
-    };
-    let carried = |from: BlockPos, to: BlockPos, into: bool| {
-        let by = [to.x - from.x, to.y - from.y, to.z - from.z];
-        let there = match (name(from), by) {
-            ("dust", [0, up, 0]) => up == -1,
-            ("dust", by) => goes(from, by),
-            _ => !into && carries(from),
-        };
-        if there {
-            levels.get(&from).copied().unwrap_or(0)
+    let carried = |from: BlockPos, by: Way, into: bool| {
+        let there = if named.points(from) {
+            named.goes(from, by)
         } else {
-            0
-        }
+            !into && named.carries(from)
+        };
+        let level = levels.get(&from).copied();
+        level.filter(|_| there).unwrap_or(0)
     };
-    let lit = names
-        .keys()
-        .copied()
-        .filter(|&pos| ["lamp", "bulb"].contains(&name(pos)));
-    let lit = lit.map(|pos| {
-        let comes = six(pos).any(|beside| {
-            let through =
-                conducts(beside) && six(beside).any(|from| carried(from, beside, true) > 0);
-            gives(beside) > 0 || led(beside) > 0 || carried(beside, pos, false) > 0 || through
+    let lamps = named.names.keys().copied();
+    let lamps = lamps.filter(|&pos| named.is(pos, &["lamp", "bulb"]));
+    let lit = lamps.map(|pos| {
+        let comes = SIX.into_iter().any(|by| {
+            let beside = step(pos, by);
+            let mut into = SIX.into_iter();
+            let through = named.conducts(beside)
+                && into.any(|from| carried(step(beside, from), back(from), true) > 0);
+            let given = named.gives(beside) > 0 || named.led(beside) > 0;
+            given || carried(beside, back(by), false) > 0 || through
         });
         (pos, comes)
     });
@@ -1206,7 +1673,7 @@ fn oracle(game: &Game) -> (BTreeMap<BlockPos, i32>, BTreeMap<BlockPos, bool>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(96))]
+    #![proptest_config(ProptestConfig::with_cases(160))]
 
     /// Whatever is set, removed and switched, together or one tick after the other, with little budget
     /// or much, and a chunk away for a while: once calm every carrier is as strong as its sources make
@@ -1220,11 +1687,21 @@ proptest! {
         ),
         per_tick in prop::sample::select(vec![1_usize, 20, 8192]),
         away in prop::option::of((0..6_usize, 6..12_usize)),
+        leans in any::<bool>(),
     ) {
-        let mut game = game();
+        // Without one on a wall, less is looked at around each change.
+        let files: Vec<(&str, &str)> = BLOCKS
+            .into_iter()
+            .filter(|(name, _)| leans || *name != "sheet.ron")
+            .collect();
+        let drawn_as = |block: usize| match DRAWN[block] {
+            name if !leans && name.starts_with("sheet") => "dust",
+            name => name,
+        };
+        let mut game = game_of(&files);
         game.signals.per_tick = per_tick;
         for (index, &block) in world.iter().enumerate() {
-            game.set(drawn(index), DRAWN[block]);
+            game.set(drawn(index), drawn_as(block));
         }
         // What was set behind its back is found as the chunks come.
         for chunk in [HERE, EAST] {
@@ -1254,7 +1731,7 @@ proptest! {
             }
             let writes: Vec<(BlockPos, &str)> = writes
                 .iter()
-                .map(|&(index, block)| (drawn(index), DRAWN[block]))
+                .map(|&(index, block)| (drawn(index), drawn_as(block)))
                 .filter(|(pos, _)| kept.is_none() || pos.chunk() == HERE)
                 .collect();
             let frame = game.tick(&writes);

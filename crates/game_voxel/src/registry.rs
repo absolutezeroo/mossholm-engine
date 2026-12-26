@@ -25,7 +25,7 @@ pub use multi_cell::{MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART};
 pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
-pub use signal::{Link, LinkSet, Links, SignalShape};
+pub use signal::{Joined, Link, LinkSet, Links, SignalShape, SignalTable, ways_along};
 pub use state::{
     BlockTagDef, BlockType, BlockTypeDef, Branching, Loss, MAX_JOINS, MAX_STATES_PER_BLOCK,
     PropertyDef, PropertyId, Remains, RowState, TypeError, ValueAlias,
@@ -209,6 +209,8 @@ pub struct BlockRegistry {
     /// How far the lifts reach in each direction, `None` when no state moves bodies
     /// ([`BlockRegistry::motion_reach`]).
     motion_reach: Option<[u8; 6]>,
+    /// Per id: what it shows of signals ([`BlockRegistry::signal_table`]).
+    signals: SignalTable,
 }
 
 impl BlockRegistry {

@@ -1,0 +1,26 @@
+// Appearance of `mossholm_survival:signal_observer` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md). Its face is where it watches.
+(
+    textures: faces(
+        front: "observer_back",
+        back: "observer_front",
+        up: "observer_top",
+        down: "observer_top",
+        left: "observer_side",
+        right: "observer_side",
+    ),
+    states: [
+        (
+            when: { "on": true },
+            textures: faces(
+                front: "observer_back_on",
+                back: "observer_front",
+                up: "observer_top",
+                down: "observer_top",
+                left: "observer_side",
+                right: "observer_side",
+            ),
+        ),
+    ],
+)

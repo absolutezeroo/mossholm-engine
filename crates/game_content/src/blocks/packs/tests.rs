@@ -733,7 +733,7 @@ fn every_mistake_of_a_block_says_where_it_is_written() {
         ),
         (
             "states.ron",
-            "(\n    color: (1, 2, 3),\n\n    properties: { \"age\": int(0, 99) },\n)",
+            "(\n    color: (1, 2, 3),\n\n    properties: { \"age\": int(0, 99), \"wet\": bool, \"lit\": bool },\n)",
         ),
     ];
     let told: Vec<String> = invalid(load_packs(&[
@@ -749,7 +749,7 @@ fn every_mistake_of_a_block_says_where_it_is_written() {
         "default.ron:4:16: block `mods:default`: default of `lit`",
         "property.ron:4:9: block `mods:property`: property `age`",
         "reserved.ron:3:5: properties: `facing` is reserved",
-        "states.ron:4:5: block `mods:states` has 100 states",
+        "states.ron:4:5: block `mods:states` has 400 states",
     ] {
         let expected = format!("content/mods/blocks/{expected}");
         assert!(
