@@ -9,7 +9,7 @@ use game_voxel::{
     mesher::{PaddedChunk, mesh_greedy},
 };
 
-use super::{ORIGIN, cube, registry, speck, stone};
+use super::{ORIGIN, cube, registry, some_mesh, speck, stone};
 use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
 use crate::terrain::culling::GpuCulling;
 use crate::terrain::meshing::*;
