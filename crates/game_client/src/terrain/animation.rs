@@ -10,6 +10,7 @@
 //! - layer row: the image of a still layer, its first slot's row, its number of slots (0: still)
 //!   with [`SCATTERED`], and where it is, in slots, as `f32` bits; or, with [`RANDOM`] or
 //!   [`REPEAT`], its first tile's row, its number of tiles and the picture's width in tiles;
+//!   Each with [`HOLES`] where the texture's holes are drawn closed from afar;
 //! - slot row: the image, the next one, and the fade between them at the slot's start and end,
 //!   as `f32` bits (0 the image, 1 the next one).
 //!
@@ -39,6 +40,10 @@ pub const RANDOM: u32 = 1 << 30;
 /// Set in a layer row's slot count when its slots are the tiles of one picture, laid row by
 /// row over the blocks; the row's last value is the picture's width in tiles.
 pub const REPEAT: u32 = 1 << 29;
+
+/// Set in a layer row's slot count when the holes of its texture, drawn among the opaque faces,
+/// are closed ones, in the shade (`filled_afar`).
+pub const HOLES: u32 = 1 << 28;
 
 /// Set in an image's word when its glow is multiplied by the block's tint.
 pub const TINTED_GLOW: u32 = 1 << 31;
@@ -168,6 +173,14 @@ impl FrameTable {
             row[1] = start;
             row[2] = count | way;
             row[3] = width.map_or(1, |width| u32::from(width.max(1)));
+        }
+    }
+
+    /// The holes of what layer number `layer` shows may be drawn closed. Said last: what the number
+    /// shows would write over it.
+    pub fn close_holes(&mut self, layer: u16) {
+        if let Some(row) = self.rows.get_mut(usize::from(layer)) {
+            row[2] |= HOLES;
         }
     }
 
@@ -372,7 +385,8 @@ mod tests {
             "const FRAMES_SCATTERED: u32 = 0x80000000u;".to_owned(),
             format!("const FRAMES_RANDOM: u32 = {RANDOM:#x}u;"),
             format!("const FRAMES_REPEAT: u32 = {REPEAT:#x}u;"),
-            format!("const FRAMES_SLOTS: u32 = {:#x}u;", REPEAT - 1),
+            format!("const FRAMES_HOLES: u32 = {HOLES:#x}u;"),
+            format!("const FRAMES_SLOTS: u32 = {:#x}u;", HOLES - 1),
             format!("const TINTED_GLOW: u32 = {TINTED_GLOW:#x}u;"),
             "let look = texture_frames[layer];".to_owned(),
         ] {

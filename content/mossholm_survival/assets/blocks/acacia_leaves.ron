@@ -7,6 +7,8 @@
     // acacia_leaves.png is greyscale: this default tint colours it until biome tint (ADR 0019).
     tint: (faces: [up, down, north, south, east, west], color: "#8fa23a"),
     random_rotation: [up, down, north, south, east, west],
+    // Far away a canopy is drawn by its outside alone.
+    filled_afar: true,
     // A leaf that falls now and then, where nothing is under it.
     particles: (given_off: [
         (effect: "falling_leaf", per_s: 0.006, from: bottom),

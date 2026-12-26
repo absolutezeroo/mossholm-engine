@@ -11,7 +11,7 @@ changes.
 - [Chunk storage and encoding](#chunk-storage-and-encoding): Index order in a chunk, Storage, Encoding, Compression
 - [Cells of two parts and chunk scans](#cells-of-two-parts-and-chunk-scans): Cells of two parts, Removing missing content, Owed support checks, Face connectivity
 - [Block registry and shapes](#block-registry-and-shapes): Block properties, Shapes, Branching blocks
-- [Appearance and meshing](#appearance-and-meshing): Appearance, Meshing, Leaves cull their own kind, Mixed cells in the meshers, Light in the meshes, Greedy meshing, Sampling and shortcuts
+- [Appearance and meshing](#appearance-and-meshing): Appearance, Meshing, Leaves cull their own kind, Holes closed from afar, Mixed cells in the meshers, Light in the meshes, Greedy meshing, Sampling and shortcuts
 - [Light](#light)
 - [Far view](#far-view)
 
@@ -114,6 +114,10 @@ changes.
 ### Leaves cull their own kind
 
 **Leaves cull their own kind** (forests step F1c, ADR 0022 amendment of 2026-12-21): `culled_by_its_kind` hides a cutout block's face when the next two cells along its normal hold the same block (a canopy keeps its hull and one inner layer); a cell past the padded sample is never the block, so a face whose second cell lies beyond a chunk border is drawn. Both meshers ask it of every face they would draw (the greedy one in `fill`), so the unit-face proof holds; leaves are in the random terrains' palette. Test `a_canopy_draws_its_hull_and_one_inner_layer` (a closed 32 × 32 × 8 canopy: 6,144 faces against 49,152, 12 greedy quads).
+
+### Holes closed from afar
+
+**Holes closed from afar** (ADR 0022 amendment of 2026-12-26): `BlockAppearances::with_filled_afar` names the cutout cubes whose holes are closed in a chunk seen from afar, and `PaddedChunk::from_afar` samples such a chunk. A filled cell inside the chunk is an opaque cube: it hides what it touches, darkens the corners beside it, and `split_buckets` puts its faces in the opaque bucket. A filled cell of the one-block border keeps its holes and hides nothing, so a mesh never depends on how its neighbour is drawn and no gap opens between a chunk drawn whole and one drawn closed. `changes_afar` says from a chunk's palette whether its mesh differs with the distance: only those are meshed again. Tests: `a_canopy_seen_from_afar_is_its_hull_alone`, `a_chunk_seen_from_afar_is_closed_at_its_border`, and the unit-face proof of every random terrain, near and from afar.
 
 ### Mixed cells in the meshers
 

@@ -279,6 +279,8 @@
         "mossholm.setting.meshing.sight_rewalk_ms": "Sight rewalk ms",
         "mossholm.setting.meshing.sight_rewalk_ms.doc": "Shortest time between two walks of cave culling when only chunks changed, in ms (the camera entering another chunk walks at once).",
         "mossholm.setting.meshing.sight_rewalk_ms.unit": "ms",
+        "mossholm.setting.meshing.fill_holes_from": "Fill holes from",
+        "mossholm.setting.meshing.fill_holes_from.doc": "Chunks away from the player from which blocks with holes are drawn closed, where the packs say so: far fewer triangles; 0 never closes them.",
         "mossholm.setting.meshing.max_light_backlog": "Max light backlog",
         "mossholm.setting.meshing.max_light_backlog.doc": "Light events the light thread may have waiting before world messages wait too (chunks stay unacknowledged, so the server slows down; nothing is dropped).",
         "mossholm.setting.meshing.max_inbox_mib": "Max inbox mib",

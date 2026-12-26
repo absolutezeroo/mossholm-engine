@@ -68,6 +68,7 @@ fn some_mesh() -> BuiltMesh {
         translucent: None,
         models: None,
         sight: None,
+        afar: None,
         parts: 0,
         built: [0; 2],
     }

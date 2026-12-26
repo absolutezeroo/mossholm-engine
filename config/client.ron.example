@@ -119,6 +119,10 @@
         // (the camera entering another chunk walks at once).
         // Range: 0 to 5000.
         // sight_rewalk_ms: 250,
+        // Chunks away from the player from which blocks with holes are drawn closed, where the
+        // packs say so: far fewer triangles; 0 never closes them.
+        // Range: 0 to 64.
+        // fill_holes_from: 8,
         // Light events the light thread may have waiting before world messages wait too
         // (chunks stay unacknowledged, so the server slows down; nothing is dropped).
         // Range: 1 to 1000000.

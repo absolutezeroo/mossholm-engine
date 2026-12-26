@@ -173,6 +173,7 @@ pub fn load_appearances<S: AsRef<str>>(
     let (tiled, joins) = pack.joins(registry);
     let offsets = pack.offsets(registry);
     let translucent = pack.translucent(registry);
+    let filled_afar = pack.filled_afar(registry);
     let moving = pack.moving(registry);
     if moving.is_crowded() {
         return Err(LoadError::Invalid(vec![ContentError::OutOfRange {
@@ -199,6 +200,7 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_lying(lying)
             .with_fluids(fluids)
             .with_translucent(translucent)
+            .with_filled_afar(filled_afar)
             .with_joins(tiled, joins)
             .with_offsets(offsets)
             .with_turns(fine_turns(registry))
@@ -308,6 +310,9 @@ mod animation_tests;
 
 #[cfg(test)]
 mod connect_tests;
+
+#[cfg(test)]
+mod filled_tests;
 
 #[cfg(test)]
 mod fluid_tests;

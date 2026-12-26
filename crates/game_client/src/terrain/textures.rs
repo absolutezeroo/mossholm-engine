@@ -13,7 +13,7 @@ mod array;
 mod mips;
 mod strips;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::resource::Resource;
 use game_content::{
@@ -110,6 +110,8 @@ pub struct BlockTextures {
     animations: Vec<Animation>,
     /// The pack's replays, kept here: `pack` is moved out before the materials are made.
     replays: Vec<Replay>,
+    /// The layers whose holes are closed from afar, likewise.
+    filled: BTreeSet<u16>,
     /// The pack's textures with tiles, each with the mip 0 of its tiles after the first (which
     /// is its layer in `layers`).
     tiled: Vec<(TiledTexture, Vec<Vec<u8>>)>,
@@ -265,6 +267,7 @@ impl BlockTextures {
         if errors.is_empty() {
             Ok(Self {
                 replays: pack.replays.clone(),
+                filled: pack.filled.clone(),
                 pack,
                 files: LookFiles::default(),
                 layers,

@@ -39,6 +39,8 @@ struct ShadingLook {
     darkness: f32,
     // What shows through a fluid of the far view where its bottom is not known (a grey, linear).
     far_bottom: f32,
+    // How bright a hole drawn closed is, against the texels around it.
+    hole_light: f32,
 }
 
 // Light factor of a voxel corner with ambient occlusion `ao` (0 fully occluded, 1 open).

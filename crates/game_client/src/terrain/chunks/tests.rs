@@ -184,6 +184,7 @@ fn sixteenths_go_through_the_packed_vertex_exactly() {
         moved: Vec::new(),
         moving: Vec::new(),
         models: game_voxel::mesher::ChunkModels::default(),
+        from_afar: false,
     };
     let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
     let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
@@ -240,6 +241,7 @@ fn a_look_away_from_its_place_is_drawn_there() {
         moved: vec![(1, Away::By([-3, 2, -8]))],
         moving: Vec::new(),
         models: game_voxel::mesher::ChunkModels::default(),
+        from_afar: false,
     };
     let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX) else {
@@ -285,6 +287,7 @@ fn the_bounds_hold_a_turned_look() {
         )],
         moving: Vec::new(),
         models: game_voxel::mesher::ChunkModels::default(),
+        from_afar: false,
     };
     let mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let bounds = mesh.final_aabb.expect("bounds");
@@ -318,6 +321,7 @@ fn vertices_carry_their_face_layer_flags_tint_ao_and_light() {
         moved: Vec::new(),
         moving: Vec::new(),
         models: game_voxel::mesher::ChunkModels::default(),
+        from_afar: false,
     };
     // Block 1 white as air, block 9 of the second tint.
     let mut looks = vec![BlockAppearance::MISSING; 10];

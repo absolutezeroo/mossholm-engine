@@ -74,6 +74,13 @@ pub struct AppearanceEntry {
     /// such blocks unless `connect` says `inner_faces: true`. A fluid says it in `fluid`.
     #[serde(default)]
     pub translucent: bool,
+    /// `filled_afar: true`: its holes are closed in the chunks far from the player
+    /// (`meshing.fill_holes_from` of the client's settings), each painted as its texture's own
+    /// colour in the shade. A thick mass of such blocks is then drawn by its outside alone. On a
+    /// block that is `render: cutout` and a whole cube, whose holes are not there to look through:
+    /// what stands behind it is hidden.
+    #[serde(default)]
+    pub filled_afar: bool,
     /// `animation: (speed: 0.5, states: [(when: {"active": false}, speed: 0)])`: how fast this
     /// block plays the animations of its textures (their `.mossmeta` files, ADR 0022 stage C).
     #[serde(default)]

@@ -155,6 +155,22 @@ impl BlockTextures {
                 }
             }
         }
+        // Every number of a texture whose holes are closed from afar: its own, its replays', its
+        // tiles'.
+        for &layer in &self.filled {
+            let replays = replays().filter(|(_, replay)| replay.layer == layer);
+            let tiles = self
+                .tiled
+                .iter()
+                .filter(|(tiled, _)| tiled.layer == layer)
+                .flat_map(|(tiled, _)| tiled.numbers());
+            for number in std::iter::once(layer)
+                .chain(replays.map(|(number, _)| number))
+                .chain(tiles)
+            {
+                table.close_holes(number);
+            }
+        }
         table
     }
 

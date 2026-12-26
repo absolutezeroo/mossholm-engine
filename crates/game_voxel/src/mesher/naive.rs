@@ -35,7 +35,10 @@ pub fn mesh_naive(
     appearances: &BlockAppearances,
 ) -> ChunkMesh {
     let opaque = |p: [i32; 3]| hidden_faces(registry, padded, p) == crate::shape::ALL_FACES;
-    let mut mesh = ChunkMesh::default();
+    let mut mesh = ChunkMesh {
+        from_afar: padded.is_from_afar(),
+        ..ChunkMesh::default()
+    };
     for local in LocalPos::all() {
         let p = [local.x(), local.y(), local.z()].map(i32::from);
         let cell = padded.cell(p);

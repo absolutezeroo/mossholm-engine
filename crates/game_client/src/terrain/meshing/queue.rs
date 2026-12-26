@@ -35,6 +35,8 @@ pub struct BuiltMesh {
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
     pub sight: Option<game_voxel::chunk::FaceConnectivity>,
+    /// Whether the holes of its blocks are closed (`super::afar`); `None`: it has none to close.
+    pub afar: Option<bool>,
     /// When the moving parts it names were read (`super::super::moving::passages`).
     pub parts: u64,
     /// When the work began and ended (`game_profiler::now`); zeros when there was none.
@@ -49,6 +51,7 @@ impl BuiltMesh {
         translucent: None,
         models: None,
         sight: None,
+        afar: None,
         parts: 0,
         built: [0; 2],
     };
@@ -299,9 +302,10 @@ impl MeshQueue {
         }
     }
 
-    /// The light `pos`'s mesh reads changed (ADR 0042), or a moving part it names got where it
-    /// went (ADR 0059): a loaded chunk is meshed again, asynchronously, its old mesh shown
-    /// meanwhile (the owner's choice of 2026-12-20).
+    /// The light `pos`'s mesh reads changed (ADR 0042), a moving part it names got where it
+    /// went (ADR 0059), or it is seen from nearer or farther (`super::afar`): a loaded chunk is
+    /// meshed again, asynchronously, its old mesh shown meanwhile (the owner's choice of
+    /// 2026-12-20).
     pub fn mesh_again(&mut self, pos: ChunkPos, reason: Reason) {
         if self.missing.contains_key(&pos) {
             self.attempts.wanted(pos, reason);

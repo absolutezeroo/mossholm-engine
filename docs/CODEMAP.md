@@ -67,7 +67,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `light`, `mesher`, `shape`, `spatial::coords`, `spatial::raycast`, `tiles`
-  - used by: `appearance::model`, `appearance::moving`, `appearance::offset`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `mesher::naive` and 22 more
+  - used by: `appearance::model`, `appearance::moving`, `appearance::offset`, `mesher`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving` and 23 more
 - **`appearance::model`** `crates/game_voxel/src/appearance/model.rs`: A look drawn from a free model (ADR 0076): quads anywhere in the cell and a little out of it, turned by any angle, each with its own part of an image.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `registry::signal`, `spatial::raycast`
   - used by: `mesher::models`, `game_content::appearance::model::placed`, `game_client::character::held::shape`, `game_client::terrain::models`, `game_client::terrain::models::table`, `game_client::terrain::vertex::model`
@@ -134,7 +134,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`light::world::window`** `crates/game_voxel/src/light/world/window.rs`: The increase's working set (the remedy ADR 0042's amendment named for the worst arrival, a chunk made only of emitters: 67 ms when every cell went through the chunk map): the chunks a spread reaches, each copied once into a plain array of levels with its cells beside it, slots found from a cell's neighbour by index arithmetic (a chunk's six face neighbours remembered), and every changed chunk written back once at the end.
   - uses: `light`, `light::region`, `light::world`, `light::world::cells`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
-  - uses: `cell`, `chunk::storage`, `light`, `light::hood`, `light::region`, `light::world::cells`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
+  - uses: `appearance`, `cell`, `chunk::storage`, `light`, `light::hood`, `light::region`, `light::world::cells`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `appearance`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::joins`, `mesher::models`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_content::appearance::model` and 7 more
 - **`mesher::boxes`** `crates/game_voxel/src/mesher/boxes.rs`: Draws the blocks that are not whole cells: the faces of the boxes of their selection shape, those a neighbour or the branch itself hides left out.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::joins`, `mesher::mesh`, `registry`, `shape`, `spatial::raycast`
@@ -217,7 +217,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 203 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 204 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_protocol::world`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::collision::climb` and 33 more
@@ -1901,7 +1901,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::appearance`, `game_content::texture_meta`, `video`
   - used by: `terrain::material`, `terrain::textures::array`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
-  - uses: `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
+  - uses: `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::afar`, `terrain::meshing::attempts`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
   - used by: `(crate root)`, `character::held`, `character::held::icons`, `net::pre_game`, `net::world_sync`, `particles`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain`, `terrain::chunks::build` and 8 more
 - **`terrain::chunks::build`** `crates/game_client/src/terrain/chunks/build.rs`: A chunk's mesh built from the world, and turned into Bevy's.
   - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving::quads`, `terrain::vertex`
@@ -1959,12 +1959,15 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the mesh threads, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_profiler::measure`, `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::sight`, `terrain::slabs`
   - used by: `(crate root)`, `debug::capture`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::far::meshing`, `terrain::light`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::meshing::threads` and 3 more
+- **`terrain::meshing::afar`** `crates/game_client/src/terrain/meshing/afar.rs`: `SeenAfar`: which chunks are drawn as seen from afar (ADR 0022 amendment of 2026-12-26), the holes of their blocks closed where the packs say so (`filled_afar`): a mass of such blocks far away costs its outside alone, not every face seen through its holes.
+  - uses: `game_voxel::spatial::coords`, `terrain::meshing::pacing`
+  - used by: `terrain::chunks`
 - **`terrain::meshing::attempts`** `crates/game_client/src/terrain/meshing/attempts.rs`: The way of each mesh, from the moment a chunk needs one to the moment it is on screen or given up (`MESHES`, a `Journey` of `game_profiler`): how long it waited for its neighbours, for its turn and for a thread, how long the work took, and which meshes were made for nothing.
   - uses: `game_profiler::clock`, `game_profiler::journey`, `game_voxel::spatial::coords`
-  - used by: `debug::diagnostics`, `terrain::light`, `terrain::meshing::queue`
+  - used by: `debug::diagnostics`, `terrain::chunks`, `terrain::light`, `terrain::meshing::queue`
 - **`terrain::meshing::pacing`** `crates/game_client/src/terrain/meshing/pacing.rs`: The order and the per-frame budgets of the main thread's share of the chunk pipeline: `ViewPoint` ranks chunks to mesh and to upload, `UploadPacing` bounds the uploads of a frame and `ArrivalPacing` the world messages `net::world_sync` applies.
   - uses: `game_voxel::spatial::coords`, `terrain::meshing`
-  - used by: `net::world_sync`, `terrain::meshing::queue`
+  - used by: `net::world_sync`, `terrain::meshing::afar`, `terrain::meshing::queue`
 - **`terrain::meshing::queue`** `crates/game_client/src/terrain/meshing/queue.rs`: `MeshQueue`: the chunks waiting for a mesh, being meshed, or meshed and waiting for upload, with the per-chunk counters of missing neighbours and the ready heap.
   - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::attempts`, `terrain::meshing::pacing`, `terrain::models`
   - used by: `debug::diagnostics`, `debug::profiler`, `debug::status`, `terrain::chunks`, `terrain::chunks::build`, `terrain::far::meshing`

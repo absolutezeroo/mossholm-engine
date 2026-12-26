@@ -200,7 +200,19 @@ fn assert_same_surface(chunk: ChunkPos, blocks: &[([i32; 3], BlockId)]) -> (Chun
         &unit_faces(&naive, &appearances),
     );
     assert!(quads(&greedy) <= quads(&naive));
+    assert_same_from_afar(padded, &registry, appearances);
     (naive, greedy)
+}
+
+/// The two meshers agree on `padded` seen from afar too, the leaves' holes closed.
+fn assert_same_from_afar(padded: PaddedChunk, registry: &BlockRegistry, looks: BlockAppearances) {
+    let last = usize::from(LEAVES.0);
+    let looks = looks.with_filled_afar((0..=last).map(|id| id == last).collect());
+    let padded = padded.from_afar(&looks);
+    let naive = mesh_naive(&padded, registry, &looks);
+    let greedy = mesh_greedy(&padded, registry, &looks);
+    assert_same_faces(&unit_faces(&greedy, &looks), &unit_faces(&naive, &looks));
+    assert!(quads(&greedy) <= quads(&naive));
 }
 
 /// Equal sorted face lists, with a short report of the differences instead of two dumps
@@ -412,6 +424,7 @@ fn assert_same_lit_surface(
         &unit_faces(&naive, &appearances),
     );
     assert!(quads(&greedy) <= quads(&naive));
+    assert_same_from_afar(padded, &registry, appearances);
     (naive, greedy)
 }
 

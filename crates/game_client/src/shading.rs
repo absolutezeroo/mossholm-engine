@@ -58,6 +58,9 @@ pub struct ShadingSettings {
     /// bottom (an edited column): a grey in linear light, 0 to 1. The default lies
     /// between what a dark and a light bottom show near.
     pub far_bottom: f32,
+    /// How bright a hole is that is drawn closed, against the texels around it (a cutout block
+    /// seen from afar, `filled_afar`): what is seen through one near is the shade inside.
+    pub hole_light: f32,
 }
 
 impl Default for ShadingSettings {
@@ -74,6 +77,8 @@ impl Default for ShadingSettings {
             block_light: 1.0,
             darkness: 0.03,
             far_bottom: 0.17,
+            // The light curve at the sky's level inside a mass of such blocks, 11 of 15.
+            hole_light: 0.41,
         }
     }
 }

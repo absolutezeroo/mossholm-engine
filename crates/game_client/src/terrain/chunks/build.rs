@@ -40,11 +40,18 @@ pub fn build_mesh(
     let _scope = MESH_CHUNK.scope_of([x, y, z]);
     let began = now();
     // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
-    let padded = PaddedChunk::from_neighbourhood(hood)
+    let mut padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
         .with_fluids(fluids)
         .with_light_hood(light)
         .showing(hood.center(), &picture.shown);
+    // Its own blocks alone say whether it changes with the distance: its neighbours' never close.
+    let changes_afar = hood
+        .chunk(hood.center())
+        .is_some_and(|blocks| appearances.changes_afar(blocks));
+    if changes_afar && picture.afar {
+        padded = padded.from_afar(appearances);
+    }
     let ChunkBuckets {
         opaque,
         cutout,
@@ -74,6 +81,7 @@ pub fn build_mesh(
         translucent: mesh_of(translucent, MovingRender::Translucent),
         models: ModelMesh::new(&models, appearances),
         sight: Some(sight),
+        afar: changes_afar.then_some(picture.afar),
         parts: picture.parts.turn(),
         built: [began, now()],
     }

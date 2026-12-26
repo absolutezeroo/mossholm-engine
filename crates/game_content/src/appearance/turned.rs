@@ -77,6 +77,12 @@ pub(super) fn takes_translucent(registry: &BlockRegistry, id: BlockId) -> bool {
     !otherwise.into_iter().any(|flag| registry.is(id, flag)) && registry.occluded_faces(id) == 0
 }
 
+/// Whether the holes of `id` may be closed from afar (`filled_afar`): it has some, and fills its
+/// cell once they are.
+pub(super) fn takes_filled_afar(registry: &BlockRegistry, id: BlockId) -> bool {
+    registry.is(id, BlockFlags::CUTOUT) && registry.selection(id).is_full()
+}
+
 /// The looks of branching state `id` lying along x and along z (ADR 0022
 /// amendment of 2026-12-21): its own look turned as a block's `axis` turns it (`axis=x`,
 /// `axis=z`), so the mesher draws each box of a branch with its look along the box's long

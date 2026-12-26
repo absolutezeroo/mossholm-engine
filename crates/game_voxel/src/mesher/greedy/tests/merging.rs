@@ -254,3 +254,61 @@ fn a_translucent_face_never_merges_with_an_opaque_one() {
         );
     }
 }
+
+/// The looks of the tests, the holes of the leaves closed from afar.
+fn closing() -> BlockAppearances {
+    let last = usize::from(LEAVES.0);
+    appearances().with_filled_afar((0..=last).map(|id| id == last).collect())
+}
+
+/// Seen from afar (ADR 0022 amendment of 2026-12-26), a canopy inside its chunk is its hull alone,
+/// among the opaque faces, and hides what it touches.
+#[test]
+fn a_canopy_seen_from_afar_is_its_hull_alone() {
+    let (registry, looks) = (registry(), closing());
+    let mut blocks: Vec<_> = cuboid([4, 10, 4], [28, 18, 28])
+        .map(|p| (p, LEAVES))
+        .collect();
+    // A stem up to it.
+    blocks.extend(stone_at(cuboid([15, 4, 15], [16, 10, 16])));
+    let near = mesh_greedy(&sample_blocks(ORIGIN, &blocks), &registry, &looks);
+    let split = near.clone().split_buckets(&registry, &looks);
+    assert!(!split.cutout.is_empty(), "near, it has its holes");
+    let padded = sample_blocks(ORIGIN, &blocks).from_afar(&looks);
+    let naive = mesh_naive(&padded, &registry, &looks);
+    let far = mesh_greedy(&padded, &registry, &looks);
+    assert_same_faces(&unit_faces(&far, &looks), &unit_faces(&naive, &looks));
+    let count = |mesh: &ChunkMesh, block| mesh.blocks.iter().filter(|&&b| b == block).count() / 4;
+    // Two faces of 24 × 24 and four of 24 × 8, less the one on the stem, whose own top is hidden.
+    assert_eq!(count(&naive, LEAVES), 2 * 24 * 24 + 4 * 24 * 8 - 1);
+    assert_eq!(count(&naive, STONE), 6 * 4 + 1);
+    assert!(quads(&far) < quads(&near));
+    let split = far.clone().split_buckets(&registry, &looks);
+    assert!(split.cutout.is_empty());
+    assert_eq!(split.opaque, far);
+}
+
+/// The chunk beside may be drawn with its holes, through which the border is seen: from afar a
+/// chunk still draws every face that looks at such a block past its border.
+#[test]
+fn a_chunk_seen_from_afar_is_closed_at_its_border() {
+    let (registry, looks) = (registry(), closing());
+    let mut blocks: Vec<_> = (28..36).map(|x| ([x, 5, 5], LEAVES)).collect();
+    blocks.extend((28..32).map(|x| ([x, 8, 5], STONE)));
+    blocks.extend((32..36).map(|x| ([x, 8, 5], LEAVES)));
+    let toward = |chunk: ChunkPos, normal: [f32; 3]| {
+        let mesh = mesh_naive(
+            &sample_blocks(chunk, &blocks).from_afar(&looks),
+            &registry,
+            &looks,
+        );
+        let at = mesh.normals.iter().zip(&mesh.positions).step_by(4);
+        at.filter(|(n, _)| **n == normal)
+            .map(|(_, p)| p[0])
+            .collect::<Vec<_>>()
+    };
+    let west = toward(ORIGIN, [1.0, 0.0, 0.0]);
+    assert_eq!(west, [32.0, 32.0], "the leaves' and the stone's");
+    // The stone past the border hides the leaves against it, as it does near.
+    assert_eq!(toward(ChunkPos::new(1, 0, 0), [-1.0, 0.0, 0.0]), [0.0]);
+}

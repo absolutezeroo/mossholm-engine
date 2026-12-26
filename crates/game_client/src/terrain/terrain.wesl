@@ -32,6 +32,10 @@ import bevy_pbr::render::{
     mesh_functions,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::alpha_discard,
+    pbr_types::{
+        STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE,
+        STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS,
+    },
     forward_io::{VertexOutput, FragmentOutput},
     view_transformations::position_world_to_clip,
 };
@@ -131,7 +135,9 @@ const FRAMES_SCATTERED: u32 = 0x80000000u;
 // The slots are tiles, one a block (`animation::RANDOM`, `animation::REPEAT`).
 const FRAMES_RANDOM: u32 = 0x40000000u;
 const FRAMES_REPEAT: u32 = 0x20000000u;
-const FRAMES_SLOTS: u32 = 0x1fffffffu;
+// The holes of its texture, among the opaque faces, are closed ones (`animation::HOLES`).
+const FRAMES_HOLES: u32 = 0x10000000u;
+const FRAMES_SLOTS: u32 = 0xfffffffu;
 // An image's word: the image in the low bits, its glow above them (0: none), and whether the
 // glow takes the block's tint (`animation::with_glow`).
 const IMAGE_BITS: u32 = 0xffffu;
@@ -493,6 +499,13 @@ fn fragment(
         albedo = vec4(mix(bottom, albedo.rgb, over), 1.0);
         pbr_input.N = vec3<f32>(0.0, 1.0, 0.0);
         light = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    // A hole drawn whole (a cutout block seen from afar, whose faces are among the opaque ones): the
+    // mips spread the colour around it over it, and near it would show the shade inside.
+    let alpha_mode = pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
+    if ((look.z & FRAMES_HOLES) != 0u
+        && alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE) {
+        albedo = vec4(albedo.rgb * mix(shading_look.hole_light, 1.0, albedo.a), 1.0);
     }
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,

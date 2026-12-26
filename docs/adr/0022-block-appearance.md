@@ -207,3 +207,12 @@ Chosen option: **1**.
 - Why: at 12 bytes a vertex the indices had become a third of the terrain's video memory, which filled an 8 GB card at view distance 32.
 - Cost: the two sizes live in different GPU buffers, so a pass draws the terrain in two batches at most. The image is the same.
 - Rejected: splitting the few larger meshes to keep one size (more entities for no memory).
+
+**Amendment (2026-12-26: holes closed from afar; status Proposed):** a look file may say `filled_afar: true`, on a whole cube with `render: cutout`. In the chunks 8 or more away from the player (`meshing.fill_holes_from` in `client.ron`, 0 for never), such a block is drawn as an opaque cube, its holes closed.
+
+- Why: at view distance 32 over the generated land, 93 % of the triangles left after culling were beyond 8 chunks, and half of all were leaves: every face seen through a hole, for texels under a pixel.
+- Measured on 2026-12-26, one build, two flights over the scene `land`, `fill_holes_from` 0 then 8 (RTX 3060 Ti). First 15 s, both at view distance 32: triangles drawn 26.9 to 21.5 million (-20 %), opaque pass 7.8 to 6.2 ms, frame 10.5 to 8.6 ms, frames over 12 ms 86 to 6. From 28 to 57 s, both at 26 (the memory limit had lowered it): frame 9.7 to 8.3 ms, p99 14.0 to 11.5 ms. About a tenth less video memory at the same distance. The hulls of small canopies, and their faces on the chunks' borders, are what is left.
+- The pack says it, block by block: glass is a cutout too and has to stay open.
+- A closed hole is drawn at 0.41 of the brightness around it (`ShadingSettings::hole_light`), what the shade inside a canopy gives near. The far view's opaque leaves get the same.
+- A chunk's mesh never depends on how its neighbours are drawn: the blocks past its border keep their holes. A chunk that holds no such block is never meshed again for the distance.
+- Rejected: closing every cutout block (glass); a second mesh kept ready for each chunk (video memory); closing in the shader alone (the triangles, which are the cost, stay).

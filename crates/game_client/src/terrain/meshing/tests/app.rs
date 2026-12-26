@@ -502,3 +502,71 @@ fn a_buried_chunk_loses_its_mesh_without_a_task() {
             .is_none()
     );
 }
+
+/// Seen from afar, the holes of a chunk's blocks are closed, and open again when the player comes
+/// back; a chunk that holds no such block is left alone.
+#[test]
+fn holes_close_and_open_with_the_distance() {
+    let registry = registry();
+    let leaves = registry
+        .ids()
+        .find(|&id| {
+            registry
+                .name(id)
+                .is_some_and(|name| name.starts_with("mossholm_survival:oak_leaves"))
+        })
+        .expect("the shipped pack has oak leaves");
+    let mut world = cube(ORIGIN, 2, &speck(&registry));
+    let mut canopy = ChunkStorage::default();
+    for local in LocalPos::all().filter(|p| (8..24).contains(&p.y())) {
+        canopy.set(local, leaves);
+    }
+    world.insert_chunk(ORIGIN, canopy);
+    let mut app = headless_app(&registry, world);
+    let filled = registry.ids().map(|id| id == leaves).collect();
+    app.insert_resource(Appearances::new(
+        game_voxel::appearance::BlockAppearances::default().with_filled_afar(filled),
+    ));
+    app.world_mut()
+        .resource_mut::<MeshingSettings>()
+        .fill_holes_from = 4;
+    let middle = |chunk: i32| (chunk * 32 + 16) * game_voxel::SUB_BLOCK_UNITS;
+    let at = |x: i32| {
+        SimPos(game_voxel::SubBlockPos::new(
+            middle(x),
+            middle(0),
+            middle(0),
+        ))
+    };
+    let player = app.world_mut().spawn((LocalPlayer, at(0))).id();
+    load_all(&mut app);
+    update_until_idle(&mut app);
+    let closed = |app: &App| shown_mesh(app, ORIGIN).is_some();
+    assert!(
+        !closed(&app),
+        "near, its leaves are among the faces with holes"
+    );
+    // The mesh of the chunk beside is taken away: only meshing it again would put one back.
+    let beside = ChunkPos::new(1, 0, 0);
+    let handle = app
+        .world()
+        .resource::<ChunkEntities>()
+        .handle(beside)
+        .cloned()
+        .expect("a mesh");
+    app.world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .remove(&handle);
+
+    // One chunk past the distance before the holes close, and at it they stay so.
+    for (x, expected) in [(4, false), (5, true), (4, true), (3, false)] {
+        *app.world_mut().get_mut::<SimPos>(player).expect("a player") = at(x);
+        app.update();
+        update_until_idle(&mut app);
+        assert_eq!(closed(&app), expected, "{x} chunks away");
+    }
+    assert!(
+        shown_mesh(&app, beside).is_none(),
+        "the chunk beside is left alone"
+    );
+}

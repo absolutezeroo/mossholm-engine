@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::chunk::storage::BlockId;
+use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::light::MAX_LIGHT_LEVEL;
 use crate::mesher::texture_axes;
 use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};
@@ -246,6 +246,9 @@ pub struct BlockAppearances {
     fluids: Vec<Option<FluidLook>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state is: the blocks drawn blended.
     translucent: Vec<bool>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state is: the blocks with holes
+    /// drawn without them from afar. Shared with the samples meshed so.
+    filled_afar: Arc<[bool]>,
     /// Indexed by layer number, and empty when no texture is tiled.
     tiled: Vec<Option<Tiled>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state joins others: a type's
@@ -379,6 +382,42 @@ impl BlockAppearances {
             .get(usize::from(id.0))
             .copied()
             .unwrap_or_default()
+    }
+
+    /// These appearances with the holes of `BlockId(i)` closed when its chunk is seen from afar
+    /// (`PaddedChunk::from_afar`), where `filled[i]`: only of a cutout block drawn as a cube.
+    #[must_use]
+    pub fn with_filled_afar(mut self, filled: Vec<bool>) -> Self {
+        self.filled_afar = if filled.contains(&true) {
+            filled.into()
+        } else {
+            Arc::default()
+        };
+        self
+    }
+
+    /// Whether the holes of `id` are closed from afar ([`Self::with_filled_afar`]).
+    #[inline]
+    pub fn is_filled_afar(&self, id: BlockId) -> bool {
+        self.filled_afar
+            .get(usize::from(id.0))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// [`Self::is_filled_afar`] of every block, by id; empty when none is.
+    pub(crate) const fn filled_afar(&self) -> &Arc<[bool]> {
+        &self.filled_afar
+    }
+
+    /// Whether `blocks`, a chunk's, may hold one whose holes are closed from afar: its mesh then
+    /// depends on how far it is seen from. Reads its palette alone; `true` for a chunk of so many
+    /// blocks that it has none.
+    pub fn changes_afar(&self, blocks: &ChunkStorage) -> bool {
+        !self.filled_afar.is_empty()
+            && blocks
+                .palette()
+                .is_none_or(|palette| palette.iter().any(|&id| self.is_filled_afar(id)))
     }
 
     /// These appearances with `offsets[i]`, when given, how the look of `BlockId(i)` stands in
