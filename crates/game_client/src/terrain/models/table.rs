@@ -86,6 +86,7 @@ mod tests {
     use game_voxel::appearance::{
         FaceTexture, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner, ModelFace, ModelQuad, ModelState,
     };
+    use game_voxel::registry::LinkSet;
 
     use super::*;
 
@@ -102,6 +103,7 @@ mod tests {
             quad: quad(away),
             texture: FaceTexture::default(),
             both_sides: false,
+            linked: LinkSet::EVERY,
         };
         let looks = ModelLooks::new(vec![
             None,

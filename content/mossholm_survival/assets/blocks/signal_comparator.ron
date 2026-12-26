@@ -1,0 +1,47 @@
+// Appearance of `mossholm_survival:signal_comparator` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md).
+//
+// A plate whose arrow points to the side the signal goes out by (`model`, ADR 0076). The two torches at
+// its front are lit while it gives one; the small one at its back is always out: it tells this block
+// from the other that weighs signals.
+(
+    textures: top_bottom_side(top: "comparator", bottom: "smooth_stone", side: "smooth_stone"),
+    states: [
+        (
+            when: { "power": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+            textures: top_bottom_side(top: "comparator_on", bottom: "smooth_stone", side: "smooth_stone"),
+        ),
+    ],
+    body: false,
+    model: elements([
+        (
+            from: (0, 0, 0), to: (16, 2, 16),
+            faces: { up: (uv: (16, 16, 0, 0)), down: (), front: (), back: (), left: (), right: () },
+        ),
+        (
+            when: { "power": 0 },
+            from: (4, 2, 3), to: (6, 7, 5), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "power": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+            from: (4, 2, 3), to: (6, 7, 5), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "power": 0 },
+            from: (10, 2, 3), to: (12, 7, 5), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "power": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+            from: (10, 2, 3), to: (12, 7, 5), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            from: (7, 2, 12), to: (9, 4, 14), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+    ]),
+)

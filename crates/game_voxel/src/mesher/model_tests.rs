@@ -7,7 +7,7 @@ use crate::appearance::{
     BlockAppearance, BlockAppearances, FaceTexture, MAX_CHUNK_MODEL_QUADS, MODEL_NORMAL_UNITS,
     ModelCorner, ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
 };
-use crate::registry::BlockFlags;
+use crate::registry::{BlockFlags, LinkSet};
 
 const STONE: BlockId = BlockId(1);
 /// Two crossed sheets and nothing else.
@@ -38,6 +38,7 @@ fn face(corners: [[i16; 3]; 4], both_sides: bool) -> ModelFace {
         quad: quad(corners),
         texture: FaceTexture::default(),
         both_sides,
+        linked: LinkSet::EVERY,
     }
 }
 
@@ -136,7 +137,12 @@ fn both_meshers_list_the_same_models() {
         }
         let quads = cells
             .iter()
-            .map(|of| looks.models().faces(of.block, of.moved, of.hidden).count())
+            .map(|of| {
+                let faces = looks
+                    .models()
+                    .faces(of.block, of.moved, of.hidden, of.links);
+                faces.count()
+            })
             .sum::<usize>();
         assert_eq!(naive.models.quads, quads);
         assert_eq!(naive.models.left_out, None);

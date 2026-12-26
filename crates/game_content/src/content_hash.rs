@@ -18,8 +18,10 @@
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
 //! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
 //! after the items, and which one players have; version 19 (ADR 0071) the screen definitions in
-//! name order, after the bodies; version 23 (ADR 0080 and 0081) the skies' rules in name order,
-//! after the screens, and which one worlds have. Aliases are never hashed nor sent (a registry and its
+//! name order, after the bodies; version 20 (ADR 0034's amendment of 2026-12-25) the ramp of each
+//! shape; version 22 (ADR 0075) what each block type shows of signals, last of the type (21 was
+//! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
+//! which one worlds have. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -343,6 +345,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         write_multi_cell(registry.type_multi_cell(number), out);
         // ADR 0021 (version 17): what mining it takes.
         write_mining(registry.type_mining(number), out);
+        // ADR 0075 (version 22): what it shows of the signals it has a part in.
+        write_signal(registry.type_signal(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -495,6 +499,19 @@ pub(crate) fn write_mining(mining: Option<&game_voxel::mining::Mining>, out: &mu
     }
     out.extend_from_slice(&[mining.tier, u8::from(mining.requires_tool)]);
     varint(usize::from(mining.wrong_tool), out);
+}
+
+/// What a type shows of signals (ADR 0075): an option of the sides wires join each state by (a varint
+/// count, then a byte a state) and whether it conducts them, points and climbs (three `bool`s).
+pub(crate) fn write_signal(signal: Option<&game_voxel::registry::SignalShape>, out: &mut Vec<u8>) {
+    let Some(signal) = signal else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    varint(signal.joins.len(), out);
+    out.extend_from_slice(&signal.joins);
+    out.extend([signal.conducts, signal.points, signal.climbs].map(u8::from));
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry

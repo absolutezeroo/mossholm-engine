@@ -151,7 +151,9 @@ fn a_block_that_is_a_model_is_held_as_it() {
     for block in alone {
         let name = blocks.name(block).unwrap();
         let shape = of_block(&blocks, &looks, &textures.pixels(), block).unwrap();
-        let faces = looks.models().faces(block, Moved::default(), 0);
+        let faces = looks
+            .models()
+            .faces(block, Moved::default(), 0, Links::CROSS);
         let quads: usize = faces.map(|face| 1 + usize::from(face.both_sides)).sum();
         assert_eq!(positions(&shape.mesh).len(), 4 * quads, "{name}");
     }

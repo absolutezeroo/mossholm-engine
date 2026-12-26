@@ -27,11 +27,12 @@
         // A signal beside either cell opens it when it comes and closes it when it goes (`powered`
         // remembers which), so a press by hand holds in between. Also: `at_least: 1`, how strong it
         // must be; `sides`, where it comes from; `after_ms: 0`, how long it must last to be answered.
-        signal(reads: (
+        // A list: a block may answer several, each remembered in a `bool` of its own.
+        signal(reads: [(
             remembers: "powered",
             rises: [change(property: "open", action: set(value: "true"))],
             falls: [change(property: "open", action: set(value: "false"))],
-        )),
+        )]),
         shape(collision: boxes([(0, 0, 0, 16, 16, 3)])),
     ],
     permutations: [

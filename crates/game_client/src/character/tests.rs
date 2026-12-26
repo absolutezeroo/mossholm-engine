@@ -24,6 +24,7 @@ impl Packs {
             format!("{GAME_PACK_ID}/pack.ron"),
             format!("{GAME_PACK_ID}/characters"),
             format!("{GAME_PACK_ID}/skins"),
+            format!("{GAME_PACK_ID}/models/player"),
             format!("{GAME_PACK_ID}/assets/animations"),
         ] {
             copy(&default_content_dir().join(&file), &packs.0.join(&file));

@@ -17,6 +17,7 @@
         shape(collision: empty, selection: boxes([(5, 4, 10, 11, 12, 16)])),
         requires_support(side: behind, area: area([(5, 4, 11, 12)])),
         interact(property: "pressed", action: toggle),
-        signal(gives: [(when: { "pressed": true }, level: 15)]),
+        // `through`: also to all that is around the block it hangs on, when that one is whole.
+        signal(gives: [(when: { "pressed": true }, level: 15, through: [back])]),
     ],
 )

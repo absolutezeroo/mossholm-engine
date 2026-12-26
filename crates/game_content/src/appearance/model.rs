@@ -9,7 +9,11 @@ mod placed;
 
 use std::collections::BTreeMap;
 
-use game_voxel::Face;
+use game_voxel::{
+    Face,
+    registry::{Link, LinkSet, Links},
+    shape::CONNECTION_FACES,
+};
 use serde::Deserialize;
 
 use super::FaceName;
@@ -75,6 +79,12 @@ pub struct ModelElement {
     /// The states that have it (as a permutation's condition); every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
+    /// Of a block whose signal `points` (ADR 0075): where it goes when this is drawn, as any of these
+    /// says; without it, always. Each names some of its four sides, `front`, `back`, `left` and `right`,
+    /// and what is so there: `none`, `level` (along the ground), `up` (then up the block beside it) or
+    /// `any` (`level` or `up`).
+    #[serde(default)]
+    pub linked: Vec<BTreeMap<FaceName, LinkedSide>>,
     /// Its lowest corner, before it is turned.
     pub from: [f64; 3],
     /// Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet.
@@ -101,6 +111,31 @@ pub struct ModelElement {
     /// light falls on more from one side than from the other.
     #[serde(default = "yes")]
     pub shaded: bool,
+}
+
+/// How a wire goes to one of its sides, as [`ModelElement::linked`] asks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkedSide {
+    /// It does not.
+    None,
+    /// Along the ground, no farther.
+    Level,
+    /// Along the ground, then up the block beside it.
+    Up,
+    /// `level` or `up`.
+    Any,
+}
+
+impl LinkedSide {
+    fn is(self, link: Link) -> bool {
+        match self {
+            Self::None => link == Link::None,
+            Self::Level => link == Link::Level,
+            Self::Up => link == Link::Up,
+            Self::Any => link != Link::None,
+        }
+    }
 }
 
 /// A face of a [`ModelElement`]; each value is optional.
@@ -163,6 +198,7 @@ impl Model {
                 (0..planes)
                     .map(|plane| ModelElement {
                         when: BTreeMap::new(),
+                        linked: Vec::new(),
                         from: [left, 0.0, 8.0],
                         to: [right, height, 8.0],
                         turn: [0.0, 45.0 + apart * f64::from(plane), 0.0],
@@ -255,6 +291,21 @@ fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
 }
 
 impl ModelElement {
+    /// Where its block goes when it is drawn.
+    fn links(&self) -> LinkSet {
+        if self.linked.is_empty() {
+            return LinkSet::EVERY;
+        }
+        let is = |links: Links, side: FaceName, asked: LinkedSide| {
+            let mut sides = CONNECTION_FACES.iter().zip(links.0);
+            sides.any(|(&face, link)| face == side.face() && asked.is(link))
+        };
+        LinkSet::of(|links| {
+            let mut any = self.linked.iter();
+            any.any(|all| all.iter().all(|(&side, &asked)| is(links, side, asked)))
+        })
+    }
+
     /// The axis it is flat along, if it is.
     fn flat(&self) -> Option<usize> {
         (0..3).find(|&axis| self.from[axis] == self.to[axis])

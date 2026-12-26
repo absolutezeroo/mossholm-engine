@@ -29,9 +29,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 10. **Leave and come back.** Quit the world near those blocks and open it again: nothing lost, nothing
     stuck.
 11. **Light.** Coloured lamps, a torch in hand, a deep hole at noon.
-11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
-    end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
-    its arms join, and that its brightness tells its strength.
+11b. **Signal** (ADR 0075, amended on 2026-12-26 to be close to Minecraft's). `copper_wire`: a dot where it
+    turns, lines, corners, crosses, up and down steps, its colour with its strength. Then through a block:
+    a lever on a wall and a lamp behind it, a wire that points at a door's wall. A `signal_torch` on a
+    floor, a wall and a ceiling, put out by its block. A `signal_repeater`: its four delays, and held by
+    another at its side. A `signal_comparator` and a `signal_subtractor`: tell them apart. A `signal_lamp`.
 11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
     away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and

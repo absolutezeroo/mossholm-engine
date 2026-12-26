@@ -499,11 +499,13 @@ fn each_world_plays_with_its_own_game_and_packs() {
     let worlds_dir = worlds.0.join("worlds");
     let solo = || {
         let dir = worlds_dir.display().to_string();
+        let packs = content.display().to_string();
         crate::solo::SoloWorld {
             config: Box::new(move || {
                 let env = |name: &str| match name {
                     "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
                     "VOXEL_WORLDS_DIR" => Some(dir.clone()),
+                    "VOXEL_CONTENT_DIR" => Some(packs.clone()),
                     _ => None,
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)

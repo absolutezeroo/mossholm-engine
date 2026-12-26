@@ -241,9 +241,9 @@ fn the_preimage_layout_is_pinned() {
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
         // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056), mined
-        // at once (ADR 0021).
+        // at once (ADR 0021), with no part in signals (ADR 0075).
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
         ],
         b"core:lamp",
         &[1, 3],
@@ -261,9 +261,10 @@ fn the_preimage_layout_is_pinned() {
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
         // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not
-        // pressed, dampening nothing, leaving nothing, of one cell, mined at once.
+        // pressed, dampening nothing, leaving nothing, of one cell, mined at once, with no part in
+        // signals.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -340,6 +341,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1 // leaving nothing (ADR 0033)
         + 1 // of one cell (ADR 0056)
         + 1 // mined at once (ADR 0023)
+        + 1 // without a part in signals (ADR 0075)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));

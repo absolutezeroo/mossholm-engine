@@ -131,6 +131,9 @@ pub(crate) struct ContentPreimage {
             Option<(Vec<[i8; 3]>, Vec<u8>, bool)>,
             // What mining it takes (ADR 0021): ticks, tool, tier, required, wrong-tool percent.
             Option<(u16, Option<String>, u8, bool, u16)>,
+            // What it shows of signals (ADR 0075): each state's sides, whether it conducts them, points
+            // and climbs.
+            Option<(Vec<u8>, bool, bool, bool)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -253,6 +256,14 @@ impl ContentPreimage {
                                     mining.tier,
                                     mining.requires_tool,
                                     mining.wrong_tool,
+                                )
+                            }),
+                            registry.type_signal(number).map(|signal| {
+                                (
+                                    signal.joins.clone(),
+                                    signal.conducts,
+                                    signal.points,
+                                    signal.climbs,
                                 )
                             }),
                         ),

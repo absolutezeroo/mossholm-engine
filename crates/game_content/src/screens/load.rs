@@ -225,7 +225,7 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
 }
 
 /// The theme's colours words may be drawn in, by the names of its fields.
-const THEME_COLORS: [&str; 7] = [
+const THEME_COLORS: [&str; 8] = [
     "text",
     "notice_text",
     "faint_text",

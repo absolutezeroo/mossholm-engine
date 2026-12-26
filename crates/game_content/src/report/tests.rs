@@ -197,7 +197,7 @@ block types: 3
 item types: 0
 bodies: 0
 skies: 0
-preimage: 285 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2)
+preimage: 288 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -207,7 +207,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 56 bytes
+  preimage: 57 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -219,7 +219,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 123 bytes
+  preimage: 124 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -231,7 +231,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 60 bytes
+  preimage: 61 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -617,8 +617,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 285,
-                new: 291,
+                old: 288,
+                new: 294,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -650,8 +650,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 285,
-                new: 304,
+                old: 288,
+                new: 307,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -742,8 +742,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 285,
-                new: 286,
+                old: 288,
+                new: 289,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

@@ -18,10 +18,16 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v35 — 2026-12-26
 
-- v34 and content versions 21 and 22 are taken by another branch, and are not in this history yet.
+- Content version 21 is used by no version.
 - Skies (ADR 0080, ADR 0081; `CONTENT_HASH_VERSION` 23): the registry snapshot's preimage ends, after the screens, with a list of the skies' rules in name order, then an option (one byte, then a varint) of the place of the one worlds have. A sky: its name; its parts of the day (at most 8: name, the hour it begins at in thousandths, the seconds it lasts); the hour a world begins at in thousandths; the days of its cycle (a raw byte); its biomes (at most 255: name, what falls there 0 warm, 1 cold, 2 nothing, an option of the height it falls cold from); an option of its first weather's place; its weathers (at most 64: name, the least and the most seconds it lasts, the seconds it takes to come, how much falls in thousandths, then the weathers it comes after, each its place and a weight). Checked by the client as a pack's file is, each list's length before it is allocated.
 - `WorldToClient::DayTime`, appended last (index 15), on the `World` channel (ADR 0080): the server's tick, the world's clock then (a `u64`), the number of the day, the ticks since it began, the rate of the hours in 1/65,536 (`0` stands still), and whether the clock runs. Sent when a player enters the world, when a command moves the hour and when the clock stops or starts; at most 32 bytes. The client computes the hour from it and from the parts of the sky's day; it bounds the rate and the ticks itself.
 - Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `17`, two `00` at the end: no sky, none for worlds); `PROTOCOL_VERSION` 35: the LAN token request's and announcement's version byte becomes `23` (`tests/lan_golden.rs`).
+
+## v34 — 2026-12-26
+
+- `CONTENT_HASH_VERSION` 21 is not used here: it is set aside for a change that comes after this one.
+- Where a wire goes (ADR 0075, amendment of 2026-12-26; `CONTENT_HASH_VERSION` 22): in the registry snapshot, each block type ends, after what mining it takes, with an option of what it shows of signals: `00`, or `01`, then for each of its states (a varint count, the type's own) one byte of the sides by which a wire is drawn to it (a bit each, `1 << Face`), then three `bool`s: it conducts, it is a wire that points, it climbs. The client works out from it how each wire is drawn; how strong a signal is stays the server's. It refuses a count that is not the type's, or a side that is none.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `16`, a `00` after each type); `PROTOCOL_VERSION` 34: the LAN token request's and announcement's version byte becomes `22` (`tests/lan_golden.rs`).
 
 ## v33 — 2026-12-26
 

@@ -8,6 +8,7 @@ use game_voxel::{
         BlockAppearance, FaceFlags, FaceTexture, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner,
         ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
     },
+    registry::LinkSet,
     shape::{CellTurn, Ramp},
 };
 
@@ -32,6 +33,7 @@ impl Eq for Placed {}
 #[derive(Clone, PartialEq, Debug)]
 struct PlacedElement {
     when: BTreeMap<String, Condition>,
+    linked: LinkSet,
     faces: Vec<PlacedFace>,
     /// What its faces show, by the way they face before it is turned.
     paint: Drawn,
@@ -87,6 +89,7 @@ impl ModelElement {
         }
         PlacedElement {
             when: self.when.clone(),
+            linked: self.links(),
             faces,
             paint: Drawn {
                 whole,
@@ -130,6 +133,7 @@ fn slope(ramp: Ramp) -> PlacedElement {
         });
     PlacedElement {
         when: BTreeMap::new(),
+        linked: LinkSet::EVERY,
         faces: faces.collect(),
         paint: Drawn {
             whole: BlockAppearance::MISSING,
@@ -253,6 +257,7 @@ impl PackAppearances {
                         },
                     },
                     both_sides: element.both_sides,
+                    linked: element.linked,
                 }
             }));
         }

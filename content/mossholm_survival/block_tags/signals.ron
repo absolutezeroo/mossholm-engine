@@ -1,4 +1,4 @@
-// Block tag `mossholm_survival:signals` (ADR 0040): what a wire is drawn towards. Only its look: what a
-// signal does is each block's own `signal` (ADR 0075), in this tag or not. A block of another pack
-// joins with `tags: [...]` in its file.
-(description: "Blocks that give, carry or read a signal: a wire draws an arm towards each.")
+// Block tag `mossholm_survival:signals` (ADR 0040): the blocks with a part in signals (ADR 0075), for the
+// rules that look for one. What each does, and where a wire is drawn to it, is its own `signal`, in this
+// tag or not. A block of another pack joins with `tags: [...]` in its file.
+(description: "Blocks that give, carry, read or compare a signal.")

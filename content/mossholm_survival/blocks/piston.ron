@@ -15,12 +15,12 @@
         // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
         // press by hand holds in between. Not on its front: it would push the signal away, draw back
         // without it, and start again for ever.
-        signal(reads: (
+        signal(reads: [(
             remembers: "powered",
             sides: [back, left, right, up, down],
             rises: [change(property: "on", action: set(value: "true"))],
             falls: [change(property: "on", action: set(value: "false"))],
-        )),
+        )]),
         // `extended` (0, at rest, to `reach`) is made for it. Every value but `when` is optional:
         // `direction: front`, the side it pushes to; `reach`, up to 8 cells, but `extended` counts in
         // the 64 states a block may have: 1 at most here, 4 without `powered` (ADR 0057); above 1, a

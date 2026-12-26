@@ -4,6 +4,7 @@ use bevy::mesh::{Indices, VertexAttributeValues};
 use game_voxel::{
     BlockId, LocalPos,
     appearance::{BlockAppearance, FaceTexture, ModelFace, ModelLooks, ModelQuad, ModelState},
+    registry::{LinkSet, Links},
 };
 
 use super::*;
@@ -34,6 +35,7 @@ fn looks() -> BlockAppearances {
                 quad: quad(),
                 texture: FaceTexture::default(),
                 both_sides,
+                linked: LinkSet::EVERY,
             }],
             alone: true,
             until,
@@ -57,6 +59,7 @@ fn models(cells: &[(BlockId, Moved)]) -> ChunkModels {
                 light: [255; 4],
                 moved,
                 hidden: 0,
+                links: Links::default(),
             })
             .collect(),
         quads: cells.len(),

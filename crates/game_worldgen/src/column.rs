@@ -319,8 +319,9 @@ impl ColumnSampler {
         let edge = courses.map_or(f32::INFINITY, |courses| {
             courses.land(x, z, height as f32, 0.0).edge
         });
+        // Just inside: at the very edge, the rule of its banks covers it as well as that of its bed.
         let edge = if filled.is_some() {
-            edge.min(0.0)
+            edge.min(-f32::EPSILON)
         } else {
             edge
         };

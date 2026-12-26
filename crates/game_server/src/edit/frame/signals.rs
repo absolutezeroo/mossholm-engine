@@ -17,7 +17,9 @@ use crate::mechanisms::BlockUpdates;
 use crate::mechanisms::EditRecord;
 use crate::mechanisms::responses::{Event, ResponseUpdates, whole};
 use crate::mechanisms::signals::network::{Known, Network};
-use crate::mechanisms::signals::{Met, SignalLimits, SignalRules, SignalUpdates, bit, cell_in};
+use crate::mechanisms::signals::{
+    Met, SignalLimits, SignalRules, SignalUpdates, WAYS, Waits, Way, cell_in,
+};
 
 /// How many carriers looked at one written weighs more: it is a row to save, a cell to send and to draw.
 const LOOKS_A_WRITE: usize = 16;
@@ -38,21 +40,36 @@ struct Follows<'a> {
     responses: &'a mut ResponseUpdates,
     max_chain: u16,
     now: u32,
-    /// Whether each chunk may hold a carrier or a reader: most changes are far from any, and cost no
-    /// cell read.
+    /// Whether each chunk may hold a carrier or a reader: most changes are far from any, and only have
+    /// the blocks beside them asked whether they conduct.
     taking: BTreeMap<ChunkPos, bool>,
     /// The chunks with a carrier beside something that changed.
     near: BTreeSet<ChunkPos>,
+    /// The answers that take their time, each once whatever changed around it: judged when every
+    /// strength of the tick is written, or one that is going would be taken for one that came.
+    timed: BTreeMap<(BlockPos, Way), Waits>,
+}
+
+/// What a change is to the wires around it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    /// Only how strong a signal it carries: no wire goes elsewhere, and no carrier hears it through a
+    /// block.
+    Strength,
+    /// Wires go where they did.
+    LinkedAlike,
+    Any,
 }
 
 impl Follows<'_> {
     /// The cell `changed` changed, which comes from `generation` rules: the carriers around it are to
-    /// be looked at, but for those `settled` says are right, and the readers beside it judged.
+    /// be looked at, but for those `settled` says are right, and the readers that hear it judged.
     fn follow(
         &mut self,
         ctx: &FlowContext<'_>,
         changed: BlockPos,
         generation: u16,
+        change: Change,
         settled: impl Fn(BlockPos) -> bool,
     ) {
         self.look(ctx, changed, None, generation, &settled);
@@ -64,6 +81,84 @@ impl Follows<'_> {
                     self.climb(ctx, over.neighbor(beside), generation, &settled);
                 }
             }
+        }
+        if !self.rules.goes_through() {
+            return;
+        }
+        let all = change != Change::Strength;
+        self.through(ctx, changed, generation, all, &settled);
+        if self.rules.points && change == Change::Any {
+            self.redrawn(ctx, changed, generation, &settled);
+        }
+    }
+
+    /// Something changed at `at` that the blocks beside it may conduct: what hears it through them is
+    /// to be looked at, but for the carriers when not `all`. One in a chunk not loaded may: what hears
+    /// it then waits for that chunk.
+    fn through(
+        &mut self,
+        ctx: &FlowContext<'_>,
+        at: BlockPos,
+        generation: u16,
+        all: bool,
+        settled: &impl Fn(BlockPos) -> bool,
+    ) {
+        for side in Face::ALL {
+            let block = side.neighbor(at);
+            if cell_in(ctx.world, block).is_ok_and(|cell| !self.rules.conducts(cell)) {
+                continue;
+            }
+            for out in Face::ALL.into_iter().filter(|&out| out != side.opposite()) {
+                let beyond = out.neighbor(block);
+                if self.may_take(ctx, beyond) && (all || !self.carries(ctx, beyond)) {
+                    self.look(ctx, beyond, Some(out.opposite()), generation, settled);
+                }
+            }
+        }
+    }
+
+    fn carries(&self, ctx: &FlowContext<'_>, at: BlockPos) -> bool {
+        let carrier = |cell| self.rules.carrier(cell).is_some();
+        ctx.world.cell(at).is_some_and(carrier)
+    }
+
+    /// The wires that `changed` may have drawn otherwise give where they did not, or no longer: what
+    /// hears them there is to be judged.
+    fn redrawn(
+        &mut self,
+        ctx: &FlowContext<'_>,
+        changed: BlockPos,
+        generation: u16,
+        settled: &impl Fn(BlockPos) -> bool,
+    ) {
+        let rules = self.rules;
+        // What a wire is drawn from is beside it, over it, or over or under what is beside it.
+        let sides = [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ];
+        let around = sides.into_iter().flat_map(|side| {
+            let beside = side.neighbor(changed);
+            [
+                beside,
+                Face::PosY.neighbor(beside),
+                Face::NegY.neighbor(beside),
+            ]
+        });
+        for wire in around.chain([Face::NegY.neighbor(changed)]) {
+            // One without a signal gives none wherever it goes; there may be one in a chunk not loaded,
+            // which will come back as it was, strength and all, and tell no one.
+            let gives = cell_in(ctx.world, wire).map(|cell| {
+                let carrier = cell.and_then(|cell| rules.carrier(cell));
+                carrier.is_some_and(|carrier| carrier.points && carrier.has_signal())
+            });
+            if gives == Ok(false) {
+                continue;
+            }
+            for side in sides {
+                let beside = side.neighbor(wire);
+                if !self.carries(ctx, beside) {
+                    self.look(ctx, beside, Some(side.opposite()), generation, settled);
+                }
+            }
+            self.through(ctx, wire, generation, false, settled);
         }
     }
 
@@ -87,6 +182,12 @@ impl Follows<'_> {
         generation: u16,
         settled: &impl Fn(BlockPos) -> bool,
     ) {
+        if side.is_none() {
+            // Gone, another, held or set otherwise: what came to the one before is not its.
+            for way in WAYS {
+                self.responses.forget(at, Event::Pulse(way));
+            }
+        }
         if !self.may_take(ctx, at) {
             return;
         }
@@ -103,27 +204,31 @@ impl Follows<'_> {
             }
             return;
         }
-        let Some(reader) = part.reads.as_ref() else {
-            return;
-        };
-        if side.is_some_and(|side| reader.sides & bit(side) == 0) {
-            return;
-        }
-        let (at, event) = whole(ctx.world, ctx.registry, block, at, Event::Signal);
-        if reader.after == 0 {
-            if self.responses.goes_on(at, generation, self.max_chain) {
+        for waits in part.ways(side) {
+            let (at, event) = whole(ctx.world, ctx.registry, block, at, Event::Signal(waits.way));
+            if waits.after > 0 {
+                self.timed.insert((at, waits.way), waits);
+            } else if self.responses.goes_on(at, generation, self.max_chain) {
                 let due = self.now.saturating_add(1);
                 self.responses.add(at, event, generation, due);
             }
-        } else if let Ok(coming) = rules.coming(ctx.world, ctx.registry, at)
-            && coming.is_none_or(|one| one.comes == one.reader.remembers)
-        {
-            // What made it wait did not last.
-            self.responses.forget(at, event);
-        } else {
+        }
+    }
+
+    /// The answers that take their time begin to wait, or no longer do.
+    fn begin(&mut self, ctx: &FlowContext<'_>) {
+        for ((at, way), waits) in std::mem::take(&mut self.timed) {
             // What waits begins a chain anew, as what waits in its state does.
-            let due = self.now.saturating_add(reader.after);
-            self.responses.add(at, event, 0, due);
+            let due = self.now.saturating_add(waits.after);
+            let event = Event::Signal(way);
+            match self.rules.answer(ctx.world, ctx.registry, at, way) {
+                Ok(answer) if answer.as_ref().is_none_or(|answer| answer.to.is_none()) => {
+                    // What made it wait did not last. A pulse is answered all the same.
+                    self.responses.forget(at, event);
+                }
+                Ok(_) if waits.stretches => self.responses.add(at, Event::Pulse(way), 0, due),
+                _ => self.responses.add(at, event, 0, due),
+            }
         }
     }
 
@@ -170,18 +275,27 @@ impl FrameEdits {
             now: ctx.now,
             taking: BTreeMap::new(),
             near: BTreeSet::new(),
+            timed: BTreeMap::new(),
         };
         for (index, record) in self.records.iter().enumerate() {
             if !self.answered.is_fluid_alone(index) {
-                follows.follow(ctx, record.pos, self.answered.generation(index), |_| false);
+                let generation = self.answered.generation(index);
+                let alike = self.answered.is_linked_alike(index);
+                let change = if alike {
+                    Change::LinkedAlike
+                } else {
+                    Change::Any
+                };
+                follows.follow(ctx, record.pos, generation, change, |_| false);
             }
         }
         // Those time changed before their chunk came: no record says them.
         for &pos in self.aged.arrived() {
-            follows.follow(ctx, pos, 0, |_| false);
+            follows.follow(ctx, pos, 0, Change::Any, |_| false);
         }
         follows.signals.wake(&follows.near);
         if self.not_saving {
+            follows.begin(ctx);
             return;
         }
         let start = self.records.len();
@@ -202,6 +316,7 @@ impl FrameEdits {
                 left = left.saturating_sub(cost.max(1));
             }
         }
+        follows.begin(ctx);
         let records = self.records.get(start..).unwrap_or_default();
         self.signalled = Signalled {
             records: start..self.records.len(),
@@ -292,7 +407,7 @@ impl FrameEdits {
         follows.signals.written = follows.signals.written.saturating_add(writes.len() as u64);
         for write in writes {
             let settled = |other| settled.contains(&other);
-            follows.follow(ctx, write.at, write.generation, settled);
+            follows.follow(ctx, write.at, write.generation, Change::Strength, settled);
         }
         cost
     }

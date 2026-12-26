@@ -54,7 +54,8 @@ full format):
 
 ## Anatomy
 
-What the bones of a character are for: what the game turns by itself, over the clips. What is left out is not turned: a character without a `head` looks ahead with its whole body.
+What the bones of a character are for: what the game turns by itself, over the clips. What is left
+out is not turned: a character without a `head` looks ahead with its whole body.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -89,7 +90,8 @@ An image on its shape's layout, drawn over the layers of earlier categories.
 
 ## GeometryPart
 
-A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the body. It is only seen: it gives its wearer nothing.
+A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the
+body. It is only seen: it gives its wearer nothing.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -97,7 +99,26 @@ A model hung from a bone or an attach point, for what no skin layer can draw: wh
 | `model` | text | refused | glb relative to the pack directory. Its origin comes on what it hangs from, its front towards −Z, a block being one unit. |
 | `attach` | text | refused | The bone or attach point of the character it hangs from, and moves with. |
 | `hides` | list of text | allowed | Overlays of the shape or layer categories hidden while it is worn. |
-| `plays` | map from [BodySlot](animations.md#bodyslot) to [PartClip](#partclip) | allowed | What it plays for each movement of its wearer's body, by the same names as in `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last; without it, the part is held as its model is. |
+| `plays` | map from [BodySlot](#bodyslot) to [PartClip](#partclip) | allowed | What it plays for each movement of its wearer's body, by the same names as in `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last; without it, the part is held as its model is. |
+
+## BodySlot
+
+A movement of a character's whole body. The engine says which one it is in; one clip each.
+
+| Written | What it is |
+|---|---|
+| `idle` | Standing. |
+| `walk` |  |
+| `run` |  |
+| `jump_start` | Leaves the ground upward, once. |
+| `fall` | In the air, on its way down or long since it left the ground. |
+| `land` | Reaches the ground and stays there, once. |
+| `swim` | Goes forward in a fluid, or lies where it is too low to stand. |
+| `tread` | Stays in place in a fluid. |
+| `sneak` | Goes, sneaking. |
+| `sneak_idle` | Stands, sneaking. |
+| `fly` |  |
+| `climb` |  |
 
 ## PartClip
 
@@ -111,7 +132,8 @@ A clip of a part's own model: it turns and moves that model's nodes, never the b
 
 ## Look
 
-A character's look: a shape, a layer per category, a palette entry per channel, and the geometry parts it wears.
+A character's look: a shape, a layer per category, a palette entry per channel, and the geometry
+parts it wears.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

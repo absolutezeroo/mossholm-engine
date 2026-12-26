@@ -11,6 +11,7 @@ use crate::light::{Dampening, Emission};
 use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::registry::multi_cell::{PART, Parts};
+use crate::registry::signal::SignalShape;
 use crate::registry::{
     BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part,
 };
@@ -87,6 +88,7 @@ pub(in crate::registry) struct TypeEntry {
     pub(in crate::registry) interact: Option<Interact>,
     pub(in crate::registry) remains: Option<Remains>,
     pub(in crate::registry) mining: Option<Mining>,
+    pub(in crate::registry) signal: Option<SignalShape>,
     pub(in crate::registry) parts: Option<Parts>,
 }
 
@@ -338,6 +340,12 @@ impl TypeEntry {
         if def.mining.as_ref().is_some_and(|mining| !mining.is_valid()) {
             return Err(TypeError::BadMining(name));
         }
+        if let Some(signal) = &def.signal
+            && (signal.joins.len() != count
+                || signal.joins.iter().any(|&sides| sides & !ALL_FACES != 0))
+        {
+            return Err(TypeError::BadSignal(name));
+        }
         let parts = match def.multi_cell {
             None => None,
             Some(declared) => {
@@ -422,6 +430,7 @@ impl TypeEntry {
             interact: def.interact,
             remains: def.remains,
             mining: def.mining,
+            signal: def.signal,
             parts,
         })
     }
@@ -460,6 +469,7 @@ impl TypeEntry {
             remains: self.remains.clone(),
             multi_cell: self.parts.as_ref().map(|parts| parts.declared.clone()),
             mining: self.mining.clone(),
+            signal: self.signal.clone(),
         }
     }
 

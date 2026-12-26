@@ -5,15 +5,19 @@ use std::collections::BTreeMap;
 use game_voxel::{
     BlockId, Face,
     appearance::{FaceFlags, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelQuad, Moved, NumberedFace},
+    registry::Links,
 };
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
 
+/// Where a corner lies, or shows of its image.
+type ModelCornerAt = Vec<i16>;
+
 const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
 
 /// Air, then blocks that turn six ways and open or not: `mossholm:gate`, see-through, and
-/// `mossholm:whole`, opaque.
+/// `mossholm:whole`, opaque; and `mossholm:wire`, which goes where its signal does.
 fn registry() -> BlockRegistry {
     let turned = "properties: { \"open\": bool }, components: [orientable(family: facing)]";
     let gate = format!("(color: (1, 2, 3), opaque: false, {turned})");
@@ -22,6 +26,11 @@ fn registry() -> BlockRegistry {
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
         ("gate.ron", gate.as_str()),
         ("whole.ron", whole.as_str()),
+        (
+            "wire.ron",
+            r#"(color: (1, 2, 3), opaque: false, properties: { "power": int(0, 15) }, components: [
+                signal(carries: (shows: "power", climbs: true, points: true))])"#,
+        ),
     ];
     crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
@@ -32,8 +41,12 @@ fn load(block: &str, more: &str) -> Result<BlockAppearances, Vec<String>> {
         let more = if name == block { more } else { "" };
         format!("(\n    textures: all(\"plain\"),\n    {more}\n)")
     };
-    let (gate, whole) = (of("gate"), of("whole"));
-    let files = [("gate.ron", gate.as_str()), ("whole.ron", whole.as_str())];
+    let [gate, whole, wire] = ["gate", "whole", "wire"].map(of);
+    let files = [
+        ("gate.ron", gate.as_str()),
+        ("whole.ron", whole.as_str()),
+        ("wire.ron", wire.as_str()),
+    ];
     let looks = PackLooks {
         dir: ENGINE_DIR,
         id: ENGINE_PACK_ID,
@@ -61,7 +74,7 @@ fn state(facing: &str, open: bool) -> BlockId {
 }
 
 fn faces(looks: &BlockAppearances, id: BlockId) -> Vec<NumberedFace> {
-    let faces = looks.models().faces(id, Moved::default(), 0);
+    let faces = looks.models().faces(id, Moved::default(), 0, Links::CROSS);
     faces.copied().collect()
 }
 
@@ -378,6 +391,60 @@ fn a_model_that_cannot_be_drawn_is_refused() {
 }
 
 /// The corners are where the check found them, with the few units the rounding takes.
+/// A part is drawn where the wire goes as one of what it says.
+#[test]
+fn an_element_is_drawn_where_its_wire_goes() {
+    use game_voxel::registry::Link::{Level, None, Up};
+    let part = "from: (0, 1, 0), to: (16, 1, 16), faces: { up: () }";
+    let wire = |linked: &str| {
+        load(
+            "wire",
+            &format!("body: false, model: elements([(linked: [{linked}], {part})]),"),
+        )
+    };
+    let id = registry().id_of("mossholm:wire[power=3]").unwrap();
+    // North, east, south, west: front, right, back, left.
+    let cases = [
+        (
+            "{ front: any }",
+            vec![[Level, None, None, None], [Up, Up, None, None]],
+            [None, Up, Up, Up],
+        ),
+        (
+            "{ right: up }",
+            vec![[None, Up, None, None]],
+            [Up, Level, Up, Up],
+        ),
+        (
+            "{ back: level, left: none }",
+            vec![[Up, Up, Level, None]],
+            [Up, Up, Level, Up],
+        ),
+        (
+            "{ back: up }, { left: any }",
+            vec![[None, None, Up, None], [None, None, None, Level]],
+            [Up, Up, Level, None],
+        ),
+    ];
+    for (linked, drawn, not) in cases {
+        let looks = wire(linked).unwrap();
+        let count = |links| {
+            looks
+                .models()
+                .faces(id, Moved::default(), 0, Links(links))
+                .count()
+        };
+        assert!(drawn.into_iter().all(|links| count(links) == 1), "{linked}");
+        assert_eq!(count(not), 0, "{linked}");
+    }
+    for linked in ["{}", "{ up: any }"] {
+        let errors = wire(linked).unwrap_err();
+        assert!(errors[0].contains("each names some of"), "{errors:?}");
+    }
+    let errors = element(&format!("linked: [{{ front: any }}], {part}")).unwrap_err();
+    assert!(errors[0].contains("whose `signal` `points`"), "{errors:?}");
+}
+
 #[test]
 fn a_model_stays_near_its_cell() {
     let looks = element("from: (-8, -8, -8), to: (24, 24, 24)").unwrap();
@@ -414,6 +481,100 @@ fn the_shipped_plants_are_sheets() {
         assert_eq!(drawn.len(), sheets, "{name}");
         assert!(drawn.iter().all(|face| face.both_sides), "{name}");
         assert!(quads(looks, id).iter().all(|quad| quad.normal == UP));
+    }
+}
+
+/// The signal blocks of the game are drawn the way their signal goes: a wire's lines to the sides it goes
+/// to, a torch off what holds it, a repeater's arrow and torches to the side it gives by.
+#[test]
+fn the_shipped_signal_blocks_are_drawn_as_they_work() {
+    use game_voxel::registry::Link::{self, Level, None, Up};
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let models = resolved.blocks.models();
+    let corners = |state: &str, links: [Link; 4]| -> Vec<Vec<[ModelCornerAt; 2]>> {
+        let id = registry
+            .id_of(&format!("mossholm_survival:{state}"))
+            .unwrap();
+        let faces = models.faces(id, Moved::default(), 0, Links(links));
+        let quads = faces.map(|face| models.quads()[usize::from(face.quad)]);
+        let corners = quads.map(|quad| quad.corners.map(|corner| (corner.at, corner.uv)));
+        corners
+            .map(|quad| quad.map(|(at, uv)| [at.to_vec(), uv.to_vec()]).to_vec())
+            .collect()
+    };
+    let half = MODEL_UNITS / 2;
+    // North, east, south, west.
+    let ends = [(2, 0), (0, MODEL_UNITS), (2, MODEL_UNITS), (0, 0)];
+    for (side, (axis, end)) in ends.into_iter().enumerate() {
+        let mut links = [None; 4];
+        links[side] = Level;
+        let line = corners("copper_wire[power=7]", links);
+        assert_eq!(line.len(), 1, "one line to side {side}");
+        for [at, _] in &line[0] {
+            assert!(at[axis] == half || at[axis] == end, "side {side}: {at:?}");
+            assert!(at[1] < 16);
+        }
+        links[side] = Up;
+        let wall = corners("copper_wire[power=7]", links).pop().unwrap();
+        for [at, _] in &wall {
+            assert!((at[axis] - end).abs() < 8, "side {side}: {at:?}");
+        }
+        // Up to the wire over it.
+        assert!(wall.iter().any(|[at, _]| at[1] == MODEL_UNITS));
+    }
+    // Two lines of a corner, and its dot.
+    assert_eq!(
+        corners("copper_wire[power=0]", [Level, Level, None, None]).len(),
+        3
+    );
+    assert_eq!(
+        corners("copper_wire[power=0]", [Level, None, Level, None]).len(),
+        2
+    );
+
+    // The two ends of the stick, by its narrow faces: the top one shows its glow.
+    let ends = |mount: &str| {
+        let state = format!("signal_torch[facing=north,mount={mount},powered=false]");
+        let middle = |quad: &Vec<[ModelCornerAt; 2]>| {
+            [0, 1, 2].map(|axis| quad.iter().map(|[at, _]| at[axis]).sum::<i16>() / 4)
+        };
+        let quads = corners(&state, Links::CROSS.0);
+        let small = |quad: &&Vec<[ModelCornerAt; 2]>| {
+            let along = |axis: usize| quad.iter().map(move |[_, uv]| uv[axis]);
+            along(0).max().unwrap() - along(0).min().unwrap() < MODEL_UNITS / 4
+        };
+        let mut ends = quads.iter().filter(small);
+        let by = |quad: &Vec<[ModelCornerAt; 2]>| quad.iter().map(|[_, uv]| uv[1]).max().unwrap();
+        let (a, b) = (ends.next().unwrap(), ends.next().unwrap());
+        let (glow, foot) = if by(a) < by(b) { (a, b) } else { (b, a) };
+        (middle(foot), middle(glow))
+    };
+    let (foot, glow) = ends("below");
+    assert_eq!((foot, glow), ([half, 0, half], [half, 160, half]));
+    let (foot, glow) = ends("above");
+    assert_eq!((foot, glow), ([half, MODEL_UNITS, half], [half, 96, half]));
+    // On the wall to its south, out and up.
+    let (foot, glow) = ends("behind");
+    assert!(
+        foot[2] > 250 && glow[2] < 215 && glow[1] > foot[1] + 100,
+        "{foot:?} {glow:?}"
+    );
+
+    // The images' arrows point to their top: to the south, the back of one that faces north.
+    for name in ["signal_repeater", "signal_comparator", "signal_subtractor"] {
+        let state = match name {
+            "signal_repeater" => "[delay=1,facing=north,locked=false,on=false]",
+            _ => "[facing=north,power=0]",
+        };
+        let quads = corners(&format!("{name}{state}"), Links::CROSS.0);
+        let top = quads.iter().find(|quad| {
+            let level = quad.iter().all(|[at, _]| at[1] == 32);
+            level && quad.iter().any(|[at, _]| at[0] == 0)
+        });
+        for [at, uv] in top.unwrap() {
+            assert_eq!(uv[1] == 0, at[2] == MODEL_UNITS, "{name} {at:?} {uv:?}");
+        }
     }
 }
 

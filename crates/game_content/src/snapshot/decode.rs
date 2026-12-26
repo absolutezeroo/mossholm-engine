@@ -8,7 +8,7 @@ use game_voxel::{
     motion::{Carry, Drag, Lift, Motion},
     registry::{
         BlockDef, BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_BLOCK_NAME_LEN, MAX_JOINS,
-        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState,
+        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState, SignalShape,
     },
     shape::CONNECTION_VARIANTS,
     surface::{Climb, Surface},
@@ -437,6 +437,24 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
             }),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0075: what it shows of signals (the registry checks the sides, one set per state).
+        let signal = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let count = reader.len("states of a signal", MAX_STATES_PER_BLOCK)?;
+                let mut joins = Vec::with_capacity(count);
+                for _ in 0..count {
+                    joins.push(reader.take()?);
+                }
+                Some(SignalShape {
+                    joins,
+                    conducts: reader.take()?,
+                    points: reader.take()?,
+                    climbs: reader.take()?,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -464,6 +482,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
             remains,
             multi_cell,
             mining,
+            signal,
             ..BlockTypeDef::default()
         });
     }

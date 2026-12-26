@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bevy::log::warn;
 use game_voxel::{BlockId, BlockPos, ChunkPos, LocalPos};
 
-use super::SignalRules;
+use super::{SignalRules, Waits};
 use crate::mechanisms::Mechanism;
 use crate::round_robin::round_robin;
 
@@ -300,13 +300,13 @@ impl SignalUpdates {
 
     /// `chunk` entered the world: its carriers among `owed` ([`super::SignalRules::scan`]) and those
     /// that waited for it are to be looked at. The cells of its readers among them, whose turn is the
-    /// caller's to give, and how many ticks each waits before it answers. `at`: what stands there.
+    /// caller's to give, with each answer they have to give. `at`: what stands there.
     pub(crate) fn integrated(
         &mut self,
         chunk: ChunkPos,
         owed: &[LocalPos],
         at: impl Fn(BlockPos) -> Option<BlockId>,
-    ) -> Vec<(BlockPos, u32)> {
+    ) -> Vec<(BlockPos, Waits)> {
         for waiting in self.awaited.remove(&chunk).unwrap_or_default() {
             self.unpark(waiting, |awaited| awaited == Some(chunk));
         }
@@ -318,8 +318,8 @@ impl SignalUpdates {
             };
             if part.carries.is_some() {
                 self.add(pos, 0);
-            } else if let Some(reader) = &part.reads {
-                readers.push((pos, reader.after));
+            } else {
+                readers.extend(part.ways(None).map(|waits| (pos, waits)));
             }
         }
         readers

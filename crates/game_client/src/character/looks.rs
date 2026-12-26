@@ -178,7 +178,7 @@ pub fn declared_look(
     }
     let slot = |id: &String| def.parts.get(id).map(|part| part.slot.as_str());
     let taken: BTreeSet<_> = settings.parts.iter().filter_map(slot).collect();
-    let free = |id: &&String| slot(*id).is_none_or(|slot| !taken.contains(slot));
+    let free = |id: &&String| slot(id).is_none_or(|slot| !taken.contains(slot));
     let mut parts = settings.parts.clone();
     let room = MAX_LOOK_PARTS.saturating_sub(parts.len());
     parts.extend(def.defaults.parts.iter().filter(free).take(room).cloned());
