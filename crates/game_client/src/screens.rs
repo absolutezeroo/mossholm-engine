@@ -6,6 +6,7 @@
 //!   preview standing for the server, later a mod's script.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
+//! - `pick`: the clicks on the slots, asked of the server as slot actions.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
 //!   and shows them with made-up values.
@@ -13,6 +14,7 @@
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
+mod pick;
 mod preview;
 mod server;
 mod slots;
@@ -20,6 +22,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod view;
+
+pub(crate) use slots::ItemIcons;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -60,20 +64,25 @@ pub(crate) struct ScreenView;
 pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
     crate::session::reset_on_leave::<server::ServerScreen>(app);
+    crate::session::reset_on_leave::<ItemIcons>(app);
     app.init_resource::<crate::texts::Texts>()
         .init_resource::<server::ServerScreen>()
+        .init_resource::<pick::Picked>()
+        .init_resource::<ItemIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()
         .add_message::<crate::net::inventory::ScreenRequest>()
         .add_message::<ScreenAction>()
         .add_observer(view::click)
         .add_observer(view::close)
+        .add_observer(pick::click_slot)
         .add_systems(
             Update,
             (
                 view::rescale,
                 view::sync.in_set(ScreenView),
                 slots::fill_slots.in_set(ScreenView),
+                pick::mark_picked,
                 view::picture_buttons,
             )
                 .chain()

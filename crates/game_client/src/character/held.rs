@@ -7,6 +7,7 @@
 //! first held, and shared by every hand ([`Drawn`]); what the packs' files or the world's content
 //! change builds them all again. Lit as the character is (`super::material`, `super::light`).
 
+mod icons;
 mod shape;
 
 use bevy::platform::collections::{HashMap, HashSet};
@@ -72,7 +73,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<ItemLooks>()
         .add_systems(
             Update,
-            (forget_items, hold_items)
+            (forget_items, hold_items, icons::draw_icons)
                 .chain()
                 .in_set(crate::schedule::ClientSet::Scene)
                 .after(super::reload::take_again)

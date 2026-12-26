@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, Face,
-    appearance::{BlockAppearances, FaceFlags, FaceTexture},
+    appearance::{BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved},
     mesher::texture_axes,
 };
 
@@ -52,14 +52,21 @@ impl Faces {
         self.positions.extend(corners.map(|at| at.to_array()));
         self.uvs.extend(uvs.map(|at| at.to_array()));
         self.normals.extend([normal.to_array(); 4]);
-        let [a, b, c, _] = corners;
-        let facing = (b - a).cross(c - a).dot(normal) > 0.0;
-        let order = if facing {
-            [0, 1, 2, 0, 2, 3]
+        let [a, b, c, d] = corners;
+        // Of its diagonals: right where two corners are one.
+        let facing = (c - a).cross(d - b).dot(normal) > 0.0;
+        let halves = if facing {
+            [[0, 1, 2], [0, 2, 3]]
         } else {
-            [0, 2, 1, 0, 3, 2]
+            [[0, 2, 1], [0, 3, 2]]
         };
-        self.indices.extend(order.map(|corner| first + corner));
+        // Where two corners are one, one of the halves is a line.
+        let is_seen = |half: &[u32; 3]| {
+            let [a, b, c] = half.map(|corner| corners[corner as usize]);
+            (b - a).cross(c - a) != Vec3::ZERO
+        };
+        let halves = halves.into_iter().filter(is_seen).flatten();
+        self.indices.extend(halves.map(|corner| first + corner));
     }
 
     fn mesh(self) -> Mesh {
@@ -74,7 +81,7 @@ impl Faces {
     }
 }
 
-fn image(width: u32, height: u32, rgba: Vec<u8>) -> Image {
+pub fn image(width: u32, height: u32, rgba: Vec<u8>) -> Image {
     let size = Extent3d {
         width,
         height,
@@ -183,8 +190,9 @@ pub fn of_picture(picture: &ItemPicture) -> Shape {
     }
 }
 
-/// `block` as large as in the world, its middle at the origin; `None` for one of no shape. Its boxes
-/// are those the crosshair takes, its images those of its default look, still and without glow.
+/// `block` as large as in the world, its middle at the origin; `None` for one of no shape. It is its
+/// free model, and the boxes the crosshair takes unless the model is all there is to see; its images
+/// are those of its default look, still and without glow.
 pub fn of_block(
     blocks: &BlockRegistry,
     looks: &BlockAppearances,
@@ -192,13 +200,33 @@ pub fn of_block(
     block: BlockId,
 ) -> Option<Shape> {
     let shapes = blocks.state_shapes(block)?;
-    let boxes = shapes.selection.boxes();
+    let models = looks.models();
+    let boxes = if models.is_alone(block) {
+        &[][..]
+    } else {
+        shapes.selection.boxes()
+    };
+    let model: Vec<(&ModelQuad, FaceTexture, bool)> = models
+        .faces(block, Moved::default(), 0)
+        .filter_map(|face| {
+            let quad = models.quads().get(usize::from(face.quad))?;
+            Some((quad, face.texture, face.both_sides))
+        })
+        .collect();
     let corner = |vertex: [u8; 3]| Vec3::from(vertex.map(f32::from)) / 16.0;
-    let low = (boxes.iter().map(|one| corner(one.min))).reduce(Vec3::min)?;
-    let high = (boxes.iter().map(|one| corner(one.max))).reduce(Vec3::max)?;
+    let place = |at: [i16; 3]| Vec3::from(at.map(f32::from)) / f32::from(MODEL_UNITS);
+    let ends = || {
+        let of_boxes = boxes
+            .iter()
+            .flat_map(|one| [corner(one.min), corner(one.max)]);
+        let of_model = model.iter().flat_map(|(quad, ..)| quad.corners);
+        of_boxes.chain(of_model.map(|corner| place(corner.at)))
+    };
+    let (low, high) = (ends().reduce(Vec3::min)?, ends().reduce(Vec3::max)?);
     let middle = (low + high) / 2.0;
 
-    let cutout = blocks.is(block, BlockFlags::CUTOUT);
+    // As the terrain draws a free model.
+    let cutout = blocks.is(block, BlockFlags::CUTOUT) || !model.is_empty();
     let alpha = if looks.is_translucent(block) {
         AlphaMode::Blend
     } else if cutout {
@@ -207,18 +235,31 @@ pub fn of_block(
         AlphaMode::Opaque
     };
     let look = looks.get(block);
-    // The images of the six faces side by side.
+    // The images side by side: the six faces', then those the model shows, each once.
+    let mut images: Vec<FaceTexture> = Face::ALL.map(|face| look.face(face)).to_vec();
+    let model: Vec<(&ModelQuad, usize, bool)> = model
+        .into_iter()
+        .map(|(quad, texture, both_sides)| {
+            let known = images.iter().position(|&one| one == texture);
+            let number = known.unwrap_or_else(|| {
+                images.push(texture);
+                images.len() - 1
+            });
+            (quad, number, both_sides)
+        })
+        .collect();
+    // Where `at`, a place in the image `number`, is in the whole: a little inside its own.
+    let read = |number: usize, at: Vec2| {
+        let inset = 0.5 - INSET / TEXTURE_SIZE as f32;
+        let at = (at - 0.5).clamp(Vec2::splat(-inset), Vec2::splat(inset)) + 0.5;
+        Vec2::new((at.x + number as f32) / images.len() as f32, at.y)
+    };
     let side = TEXTURE_SIZE as usize;
-    let mut rgba = vec![0; side * Face::ALL.len() * side * 4];
-    for face in Face::ALL {
-        let baked = bake(
-            look.face(face),
-            look.tint,
-            pixels,
-            alpha == AlphaMode::Opaque,
-        );
+    let mut rgba = vec![0; side * images.len() * side * 4];
+    for (number, &texture) in images.iter().enumerate() {
+        let baked = bake(texture, look.tint, pixels, alpha == AlphaMode::Opaque);
         for (y, row) in baked.chunks_exact(side * 4).enumerate() {
-            let start = (y * Face::ALL.len() + face as usize) * side * 4;
+            let start = (y * images.len() + number) * side * 4;
             if let Some(to) = rgba.get_mut(start..start + row.len()) {
                 to.copy_from_slice(row);
             }
@@ -245,21 +286,43 @@ pub fn of_block(
                 for _ in 0..turns {
                     at = Vec2::new(at.y, -at.x);
                 }
-                let inset = 0.5 - INSET / TEXTURE_SIZE as f32;
-                let at = at.clamp(Vec2::splat(-inset), Vec2::splat(inset)) + 0.5;
-                Vec2::new(
-                    (at.x + f32::from(face as u8)) / Face::ALL.len() as f32,
-                    at.y,
-                )
+                read(face as usize, at + 0.5)
             });
             faces.push(corners.map(|corner| corner - middle), uvs, normal);
         }
     }
+    for (quad, number, both_sides) in model {
+        let corners = quad.corners.map(|corner| place(corner.at) - middle);
+        let uvs = quad.corners.map(|corner| {
+            let at = Vec2::from(corner.uv.map(f32::from));
+            read(number, at / f32::from(MODEL_UNITS))
+        });
+        let normal = Vec3::from(quad.across().map(|along| along as f32)).normalize_or_zero();
+        faces.push(corners, uvs, normal);
+        if both_sides {
+            faces.push(corners, uvs, -normal);
+        }
+    }
     Some(Shape {
         mesh: faces.mesh(),
-        image: image(TEXTURE_SIZE * Face::ALL.len() as u32, TEXTURE_SIZE, rgba),
+        image: image(TEXTURE_SIZE * images.len() as u32, TEXTURE_SIZE, rgba),
         alpha,
     })
+}
+
+/// The side of `block` towards +Z, flat: the picture of the item that places it.
+pub fn face_image(
+    blocks: &BlockRegistry,
+    looks: &BlockAppearances,
+    pixels: &BlockPixels,
+    block: BlockId,
+) -> Option<Image> {
+    let opaque = !looks.is_translucent(block) && !blocks.is(block, BlockFlags::CUTOUT);
+    let look = looks.get(block);
+    let baked = bake(look.face(Face::PosZ), look.tint, pixels, opaque);
+    let side = TEXTURE_SIZE as usize;
+    let rgba = baked.get(..side * side * 4)?.to_vec();
+    Some(image(TEXTURE_SIZE, TEXTURE_SIZE, rgba))
 }
 
 fn direction(face: Face) -> Vec3 {
