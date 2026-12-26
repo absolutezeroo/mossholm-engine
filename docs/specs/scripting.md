@@ -1,6 +1,6 @@
 # Scripting, step S0: choosing how Luau runs
 
-Status: **plan, awaiting the owner's approval**. No code before it.
+Status: **approved by the owner on 2026-12-26**; M1 measured, the rest waits (see Results).
 
 ADR 0050 decides the language (Luau), the contract (WIT, "events in, validated commands out")
 and the budgets. It leaves one choice to a measured spike, S0:
@@ -95,3 +95,38 @@ the reference), S2 (the runtime and its limits), S3 (commands judged by the serv
 saved), then C5 (the server sends looks and textures to players) and S6 (scripts fill screens
 and receive their clicks). Emotes are added to S1's list: which emotes a player is offered,
 and when one plays; the wheel then gets its list from the server, a protocol change.
+
+## Results
+
+### M1, 2026-12-26 (Linux x86-64, wasi-sdk 35, wasmtime 48.0.12, Luau 748)
+
+The Luau VM and compiler build into a Wasm guest of 2.2 MB, which runs a script under wasmtime.
+
+- **The exception-handling proposal is required.** With it off, wasmtime refuses the module.
+  `LUA_USE_LONGJMP` changes nothing: `setjmp`/`longjmp` is lowered to the same proposal. There
+  is no way around it short of patching Luau.
+- wasmtime needs its `gc` feature for it, and the collector matters: ten million errors caught
+  peak the process at 64 MB with the reference-counting one (`gc-drc`), at 307 MB with the null
+  one, which never frees. So `gc-drc`.
+- One error raised and caught costs about 1.2 µs.
+- The guest imports nine WASI functions. It runs with three of them answered by the host (a
+  clock that never moves, an empty environment) and the rest trapping: no real WASI. Luau seeds
+  `math.random` from the clock, so a fixed clock also makes it reproducible.
+
+**The choice this opens** (ADR 0050 disables the proposal): allow exceptions for (a), with the
+epoch backstop for a fuel-accounting bug, or drop (a). Recommended: allow it and measure (a)
+beside (b), since the choice can still go to (b) on the numbers. It is taken with the ADR's
+amendment.
+
+### M2 to M9: not measured
+
+The owner asked on 2026-12-26 that the agent compile nothing. These need builds and runs:
+they wait for the owner to run them, or to lift that.
+
+To run M1 again:
+
+```sh
+cd spikes/scripting
+sh guest/build.sh <wasi-sdk> <luau0-src>/luau guest.wasm
+cargo run --release -- guest.wasm
+```
