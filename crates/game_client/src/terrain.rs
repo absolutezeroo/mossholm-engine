@@ -19,6 +19,7 @@ pub mod blended_jobs;
 pub mod chunks;
 pub mod covered;
 pub mod culling;
+pub mod facing;
 pub mod fall;
 pub mod far;
 #[cfg(test)]

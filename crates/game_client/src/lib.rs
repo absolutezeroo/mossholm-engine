@@ -296,6 +296,7 @@ fn assemble(
         terrain::material::plugin,
         terrain::culling::plugin,
         terrain::covered::plugin,
+        terrain::facing::plugin,
         terrain::blended_jobs::plugin,
         terrain::sight::plugin,
         terrain::slabs::plugin,

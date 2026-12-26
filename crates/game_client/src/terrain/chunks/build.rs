@@ -16,6 +16,7 @@ use game_voxel::{
 };
 
 use super::Picture;
+use crate::terrain::facing::order::{Runs, arrange};
 use crate::terrain::meshing::{BuiltMesh, Holes};
 use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
@@ -87,17 +88,33 @@ pub fn build_mesh(
     }
     let mesh_of = |mesh: ChunkMesh, render: MovingRender| {
         let parts = PartQuads::new(&moving, render, &picture.parts, appearances);
-        bucket_mesh(mesh, parts, appearances)
+        packed(mesh, parts, appearances)
+    };
+    // What is blended keeps its order.
+    let turned = |mesh: ChunkMesh, render: MovingRender| {
+        let Some(packed) = mesh_of(mesh, render) else {
+            return (None, None);
+        };
+        if picture.in_runs {
+            let (mesh, runs) = packed.in_runs();
+            (Some(mesh), Some(runs))
+        } else {
+            (Some(packed.mesh()), None)
+        }
     };
     // Which faces see each other through the chunk (cave culling), from its own two layers.
     let center = hood.center();
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
         game_voxel::chunk::face_connectivity(blocks, layers.chunk(center), registry)
     });
+    let (opaque, opaque_runs) = turned(opaque, MovingRender::Opaque);
+    let (cutout, cutout_runs) = turned(cutout, MovingRender::Cutout);
     BuiltMesh {
-        opaque: mesh_of(opaque, MovingRender::Opaque),
-        cutout: mesh_of(cutout, MovingRender::Cutout),
-        translucent: mesh_of(translucent, MovingRender::Translucent),
+        opaque,
+        opaque_runs,
+        cutout,
+        cutout_runs,
+        translucent: mesh_of(translucent, MovingRender::Translucent).map(Packed::mesh),
         models: ModelMesh::new(&models, appearances),
         sight: Some(sight),
         holes,
@@ -117,6 +134,30 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
 
 /// [`to_bevy_mesh`] with the faces of the moving `parts` drawn with it (ADR 0059).
 pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) -> Option<Mesh> {
+    packed(mesh, parts, looks).map(Packed::mesh)
+}
+
+/// A mesh in the terrain's layout, before it is Bevy's.
+struct Packed {
+    vertices: Vec<[u32; 3]>,
+    indices: Vec<u32>,
+    aabb: Option<Aabb3d>,
+}
+
+impl Packed {
+    fn mesh(self) -> Mesh {
+        packed_mesh(self.vertices, self.indices, self.aabb)
+    }
+
+    /// Its faces grouped by the way they look, some twice (`terrain::facing`).
+    fn in_runs(mut self) -> (Mesh, Runs) {
+        let (indices, runs) = arrange(&self.indices, &self.vertices);
+        self.indices = indices;
+        (self.mesh(), runs)
+    }
+}
+
+fn packed(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) -> Option<Packed> {
     if mesh.is_empty() && parts.vertices.is_empty() {
         return None;
     }
@@ -170,7 +211,11 @@ pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) 
         quads.chain(mesh.indices).collect()
     };
     vertices.extend(parts.vertices);
-    Some(packed_mesh(vertices, indices, aabb))
+    Some(Packed {
+        vertices,
+        indices,
+        aabb,
+    })
 }
 
 /// The Bevy mesh of packed `vertices`, all of them inside `aabb`.

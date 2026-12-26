@@ -19,6 +19,7 @@ use super::afar::Holes;
 use super::attempts::{Attempts, Ending, Reason};
 use super::pacing::{ViewPoint, next_upload_estimate};
 use super::{known_empty, neighbours};
+use crate::terrain::facing::order::Runs;
 use crate::terrain::models::ModelMesh;
 
 /// A chunk's Bevy meshes, built off the main thread, one per render bucket (ADR 0022 stage D):
@@ -26,8 +27,11 @@ use crate::terrain::models::ModelMesh;
 #[derive(Default)]
 pub struct BuiltMesh {
     pub opaque: Option<Mesh>,
+    /// Where the runs of its indices end, if they are in runs (`terrain::facing`).
+    pub opaque_runs: Option<Runs>,
     /// Faces of cutout blocks (leaves): drawn with the cutout material.
     pub cutout: Option<Mesh>,
+    pub cutout_runs: Option<Runs>,
     /// Faces of translucent fluids (ADR 0047) and blocks, in blending order: drawn with the translucent
     /// material.
     pub translucent: Option<Mesh>,
@@ -48,7 +52,9 @@ impl BuiltMesh {
     /// No visible face at all, and no connectivity: the chunk left.
     pub const NONE: Self = Self {
         opaque: None,
+        opaque_runs: None,
         cutout: None,
+        cutout_runs: None,
         translucent: None,
         models: None,
         sight: None,

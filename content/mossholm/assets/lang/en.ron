@@ -416,6 +416,8 @@
         "mossholm.setting.video.animated_blocks.doc": "Blocks with parts that turn, swing or slide. Off, each part is still, and where its block's state puts it at once.",
         "mossholm.setting.video.skip_covered": "Skip what is hidden",
         "mossholm.setting.video.skip_covered.doc": "Leaves out what hides behind hills and walls: the same picture for less work of the graphics card. Off only to look for a fault.",
+        "mossholm.setting.video.skip_turned": "Skip what faces away",
+        "mossholm.setting.video.skip_turned.doc": "Leaves out the sides of the land that face away from you: the same picture for less work of the graphics card, and a little more of its memory. Off only to look for a fault.",
         "mossholm.setting.video.renderer": "Graphics API",
         "mossholm.setting.video.renderer.doc": "What draws the game: \"auto\", \"vulkan\" or \"dx12\" (Windows). One this machine cannot use gives way to \"auto\"; F3 shows the one in use.",
         "mossholm.setting.video.renderer.choice.auto": "Automatic",

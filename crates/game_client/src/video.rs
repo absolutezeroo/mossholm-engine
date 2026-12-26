@@ -92,6 +92,8 @@ pub struct VideoSettings {
     pub animated_blocks: bool,
     /// What hides behind the land is not drawn (`terrain::covered`).
     pub skip_covered: bool,
+    /// The faces of the land that look away are not sent to the card (`terrain::facing`).
+    pub skip_turned: bool,
     pub renderer: Renderer,
     /// Memory, in MiB, the game may take from the graphics card before the view distance is
     /// lowered (`video::memory`).
@@ -116,6 +118,7 @@ impl Default for VideoSettings {
             animated_textures: true,
             animated_blocks: true,
             skip_covered: true,
+            skip_turned: true,
             renderer: Renderer::default(),
             memory_limit_mib: 3_072,
             memory_notice_s: 20,

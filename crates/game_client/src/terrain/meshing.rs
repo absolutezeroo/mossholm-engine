@@ -383,7 +383,10 @@ pub fn run_meshing(
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
                 let light = light.around(pos);
-                let picture = Picture::of(pos, &chunks.drops, &chunks.moving, &chunks.afar);
+                let picture = Picture {
+                    in_runs: chunks.in_runs(),
+                    ..Picture::of(pos, &chunks.drops, &chunks.moving, &chunks.afar)
+                };
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = threads.spawn(&settings, async move {

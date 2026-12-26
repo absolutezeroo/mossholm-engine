@@ -32,6 +32,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 6d. **Where the triangles go.** F3+T: the panel fits at the bottom right and its numbers are plausible; F3+Y: the
    chunks are coloured, a forest warmer than a plain, and the colours go when it is pressed again.
 
+6e. **Sides turned away.** At view distance 32, walk and fly through a forest and a cave, go over chunk borders
+   slowly, look straight down and up, break and place blocks beside you: no side ever missing, no flicker as you
+   cross. Slopes, water edges and doors too. Compare with "Skip what faces away" off (options, Video; restart).
+
 ## Blocks (15 minutes)
 
 7. **Mining.** Hold the button and go from block to block; with and without the right tool; the
