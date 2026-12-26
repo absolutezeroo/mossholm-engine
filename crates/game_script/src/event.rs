@@ -5,7 +5,7 @@ use crate::bindings::{
     BlocksUsingEvent, CommandsTypedEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent,
     HarmsDiedEvent, HarmsRespawnedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent,
     ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
-    StatusesStartedEvent, TimersFiredEvent,
+    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -37,6 +37,8 @@ pub enum Event {
     HarmsDealt(HarmsDealtEvent),
     HarmsDied(HarmsDiedEvent),
     HarmsRespawned(HarmsRespawnedEvent),
+    TimePart(TimePartEvent),
+    WeatherChanged(WeatherChangedEvent),
 }
 
 impl Event {
@@ -63,6 +65,8 @@ impl Event {
             Self::HarmsDealt(_) => Hook::HarmsDealt,
             Self::HarmsDied(_) => Hook::HarmsDied,
             Self::HarmsRespawned(_) => Hook::HarmsRespawned,
+            Self::TimePart(_) => Hook::TimePart,
+            Self::WeatherChanged(_) => Hook::WeatherChanged,
         }
     }
 }

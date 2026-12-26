@@ -28,6 +28,7 @@ use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
+use super::sky::Sky;
 use super::tell::Lines;
 use super::world::{Looked, Seen, Vitals};
 use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
@@ -275,8 +276,8 @@ pub(super) fn run_scripts(
     ),
     world_limits: Res<'_, WorldLimits>,
     (settings, judged): (Res<'_, ScriptSettings>, Res<'_, Judged>),
-    tick: Res<'_, game_sim::Tick>,
-    clock: Res<'_, WorldClock>,
+    (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
+    mut sky: Sky<'_, '_>,
     // What scripts read by names, copied once: the world's blocks and gauges never change.
     (mut registry, mut gauge_names): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
@@ -310,6 +311,9 @@ pub(super) fn run_scripts(
             host.push(event);
         }
     }
+    for event in sky.news(clock.ticks()).into_iter().flatten() {
+        host.push(event);
+    }
     // A player's own emotes wait for a script's word while one decides them.
     asked_of.4.scripts_decide(host.hears(Hook::EmotesAsked));
     if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
@@ -332,6 +336,7 @@ pub(super) fn run_scripts(
         blocks: Arc::clone(registry),
         players,
         now: clock.ticks(),
+        sky: sky.view(clock.ticks()),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
@@ -505,6 +510,16 @@ pub(super) fn run_scripts(
                                 .err(),
                         }
                     }
+                    Command::TimeSet(set) => {
+                        sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
+                    }
+                    Command::TimeSetRate(set) => sky
+                        .set_rate(set.times, at_tick.0, inventories.saves())
+                        .err(),
+                    Command::WeatherSet(set) => sky
+                        .set_weather(&set.weather, set.seconds, at_tick.0, inventories.saves())
+                        .err(),
+                    Command::WeatherFree => sky.free_weather(at_tick.0, inventories.saves()).err(),
                     Command::GaugesAdd(add) => match thousandths(add.amount) {
                         None => Some("the amount is no number or past a million".to_owned()),
                         Some(amount) => present
@@ -616,6 +631,9 @@ pub(super) fn run_scripts(
                     },
                 }
             };
+            if changes_sky(&asked.command) {
+                looked.sky = sky.view(at_tick.0);
+            }
             if let Some(player) = changed_vitals(&asked.command)
                 && let Some(seen) = looked.players.get_mut(&player)
             {
@@ -714,6 +732,13 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
             "screens.set_item"
         }
+        Command::TimeSet(_) => "time.set",
+        Command::TimeSetRate(_) => "time.set_rate",
+        Command::WeatherSet(set) => {
+            told.name = Some(set.weather.clone());
+            "weather.set"
+        }
+        Command::WeatherFree => "weather.free",
         Command::GaugesAdd(add) => {
             (told.player, told.name) = (Some(add.player), Some(add.gauge.clone()));
             "gauges.add"
@@ -797,6 +822,16 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
+}
+
+fn changes_sky(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::TimeSet(_)
+            | Command::TimeSetRate(_)
+            | Command::WeatherSet(_)
+            | Command::WeatherFree
+    )
 }
 
 /// The player whose gauges or statuses `command` changes, its own handlers reading them after.

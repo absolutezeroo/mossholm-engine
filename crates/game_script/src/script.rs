@@ -8,6 +8,7 @@ use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
     blocks, commands, gauges, items, players, screens, statuses, storage, time, timers, types,
+    weather,
 };
 use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos};
 use crate::event::Event;
@@ -33,6 +34,14 @@ pub trait ScriptWorld: 'static {
     fn has_status(&self, player: u32, status: &str) -> bool;
     /// Seconds before it ends, `None` for one they do not have or one that does not end.
     fn status_left(&self, player: u32, status: &str) -> Option<f64>;
+    /// The hour of the sky, from 0 to under 24.
+    fn hour(&self) -> f64;
+    /// The day of the world, from 1.
+    fn day(&self) -> u32;
+    /// The weather there is, `pack:name`; `None` under a sky without one.
+    fn weather(&self) -> Option<String>;
+    /// Seconds before it ends, `None` for one that holds until asked otherwise.
+    fn weather_left(&self) -> Option<f64>;
     /// How many of `item` a player holds: none for one who left, or an item of no name.
     fn count(&self, player: u32, item: &str) -> u32;
     /// Who is in the world, by number.
@@ -118,6 +127,8 @@ fn bounded(command: &Command) -> bool {
         Command::StatusesGive(give) => name(&give.status),
         Command::StatusesTake(take) => name(&take.status),
         Command::HarmsDeal(deal) => name(&deal.harm),
+        Command::TimeSet(_) | Command::TimeSetRate(_) | Command::WeatherFree => true,
+        Command::WeatherSet(set) => name(&set.weather),
     }
 }
 
@@ -242,6 +253,24 @@ impl<W: ScriptWorld> time::Host for State<W> {
         let world = self.read()?;
         let seconds = world.ticks() / u64::from(world.tick_rate().max(1));
         Ok(u32::try_from(seconds).unwrap_or(u32::MAX))
+    }
+
+    fn hour(&mut self) -> wasmtime::Result<f64> {
+        Ok(self.read()?.hour())
+    }
+
+    fn day(&mut self) -> wasmtime::Result<u32> {
+        Ok(self.read()?.day())
+    }
+}
+
+impl<W: ScriptWorld> weather::Host for State<W> {
+    fn current(&mut self) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.weather())
+    }
+
+    fn left(&mut self) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.weather_left())
     }
 }
 
@@ -482,6 +511,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::HarmsDealt(event) => exports.call_harms_dealt(store, event),
             Event::HarmsDied(event) => exports.call_harms_died(store, event),
             Event::HarmsRespawned(event) => exports.call_harms_respawned(store, *event),
+            Event::TimePart(event) => exports.call_time_part(store, event),
+            Event::WeatherChanged(event) => exports.call_weather_changed(store, event),
         }
     }
 }

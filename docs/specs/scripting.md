@@ -554,6 +554,26 @@ in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
 - **`reached`** says the lowest or highest value alone; marks within a gauge are not built.
 - **Not there**: `consumed` items, a `harmless` flag on areas.
 
+### The hour and the weather
+
+Written 2026-12-26, not yet built or tested; API 0.5.0. `time.hour`, `time.day`, `time.set`,
+`time.set_rate`, `time.on_part`; `weather.current`, `weather.left`, `weather.set`,
+`weather.free`, `weather.on_changed`. Cases, each settled:
+
+- **As the commands**: what `/time` and `/weather` do, saved with the tick. No mark of cheating: a
+  mod's weather is its game's.
+- **Forward only**: the number of the day never falls; what grows and `time.now` are untouched.
+- **Refused**: an hour outside 0 to 24, a rate outside 0 to 100, a sky without a day or without
+  weathers, a weather's name not whole or unknown, under a second or past a week, a world that
+  can no longer be saved.
+- **Told**: by time passing or by a command. Not as the server starts (the first look takes note),
+  nor for what a script set; a spell of the same weather after another is no change. A sky that
+  runs fast may pass a part between two looks: the one there is, is told.
+- **Asked every tick**: a weather held for good asked again writes nothing, and `free` with
+  nothing asked writes nothing. A script that alternates weathers fills the 256 remembered, then
+  is refused, as `/weather set` is until old ones are forgotten; `/weather free` always works.
+- **Several skies**: the world has one sky and one weather, the same everywhere.
+
 ### Refusing an action
 
 Written 2026-12-26, not yet built or tested.

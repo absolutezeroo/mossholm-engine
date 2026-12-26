@@ -756,7 +756,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `skies::looks::load`
 - **`skies::rules`** `crates/game_content/src/skies/rules.rs`: The rules of a sky once its files are put together, in integers, as they travel in the snapshot; and what holds for them, whoever wrote them: a pack or a server that may be hostile.
   - uses: `game_voxel::registry`, `skies`
-  - used by: `blocks::packs`, `content_hash`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air`, `game_client::skies::falling`, `game_client::skies::layers` and 9 more
+  - used by: `blocks::packs`, `content_hash`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air`, `game_client::skies::falling`, `game_client::skies::layers` and 10 more
 - **`skies::slots`** `crates/game_content/src/skies/slots.rs`: What several packs may write of one sky: which file a name leads to, and who fills each slot.
   - uses: `game_voxel::registry`, `(crate root)`, `pack`, `skies`
   - used by: `blocks::packs`, `skies::load`, `skies::looks::load`, `test_support`, `game_client::content`
@@ -1059,10 +1059,10 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
 
 - **`(crate root)`** `crates/game_script/src/lib.rs`
 - **`bindings`** `crates/game_script/src/bindings.rs`: The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which `cargo xtask script-api` writes from the API's one description.
-  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
+  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
 - **`event`** `crates/game_script/src/event.rs`: What happens in a server, as the scripts hear it.
   - uses: `bindings`
-  - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
+  - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
 - **`host`** `crates/game_script/src/host.rs`: Every script of a server: loading them, queueing what happens and running, each tick, what the tick's budget of steps holds.
   - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `limits`, `script`, `storage`, `timers`
   - used by: `game_server::scripts`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
@@ -1087,14 +1087,14 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `day`, `edit`, `gauges`, `physics::derive`, `physics::motion`, `physics::movement`, `physics::statuses`, `physics::surface`, `physics::swim`, `timed`, `game_net`, `game_net::input` and 88 more
+  - used by: `day`, `edit`, `gauges`, `physics::derive`, `physics::motion`, `physics::movement`, `physics::statuses`, `physics::surface`, `physics::swim`, `timed`, `game_net`, `game_net::input` and 89 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`appearance`** `crates/game_sim/src/appearance.rs`: Players' looks by names (ADR 0043 amendment of 2026-12-21), shared by the server, which resolves what a client declares, and the client, which resolves what the server replicates against its own files: the wire's `Appearance` read as `game_content`'s `Look` and back.
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_protocol::command`
   - used by: `game_bots::session`, `game_client::character::looks`, `game_server::appearance`
 - **`day`** `crates/game_sim/src/day.rs`: What hour it is (ADR 0080): a pure function of the world's clock and of the record kept when the hour was last set (`DayAnchor`).
   - uses: `game_content::skies::rules`, `(crate root)`
-  - used by: `game_client::skies::hour`, `game_server::commands::time`, `game_server::skies::day`
+  - used by: `game_client::skies::hour`, `game_server::commands::time`, `game_server::scripts::sky`, `game_server::skies::day`
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `edit::resolve`, `edit::writes`, `world`
   - used by: `edit::resolve`, `edit::writes`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::control::editing`, `game_server::edit`, `game_server::edit::check`, `game_server::edit::frame::scheduled`, `game_server::edit::held` and 3 more
@@ -1165,7 +1165,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::skies::rules`
-  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim` and 122 more
+  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim` and 123 more
 
 ## game_worldgen
 
@@ -2622,7 +2622,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::script_api`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `game_sim::world`, `edit`, `edit::judge`, `edit::systems`, `emotes`, `gauges::harm`, `gauges::news`, `intents`, `inventory::system`, `mechanisms::rules`, `protected`, `schedule`, `screens`, `scripts::judge`, `scripts::run`, `scripts::tell`, `scripts::world`, `session::join`, `shutdown`
   - used by: `(crate root)`, `commands::scripts`, `config::settings`, `config::settings::limits`, `scripts::judge`, `scripts::reload`, `scripts::run`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::judge`** `crates/game_server/src/scripts/judge.rs`: The scripts as judges of the players' edits (`blocks.on_breaking`, `on_placing`, `on_using`, ADR 0050): asked within the edit, before it is made.
-  - uses: `game_voxel::registry`, `game_content::gauges`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit::held`, `edit::judge`, `gauges`, `inventory`, `inventory::requests`, `mechanisms::rules`, `screens`, `scripts`, `scripts::world`, `session::join`, `world::clock`
+  - uses: `game_voxel::registry`, `game_content::gauges`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit::held`, `edit::judge`, `gauges`, `inventory`, `inventory::requests`, `mechanisms::rules`, `screens`, `scripts`, `scripts::sky`, `scripts::world`, `session::join`, `skies::day`, `skies::weather`, `world::clock`
   - used by: `scripts`, `scripts::reload`, `scripts::run`
 - **`scripts::log`** `crates/game_server/src/scripts/log.rs`: What the scripts put in the server's log, bounded whatever they do: their lines, so many a tick; what they could not do, counted and said once an interval (never a warning per refusal, as a player could then fill the log through a mod).
   - used by: `scripts::run`
@@ -2630,13 +2630,16 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::pack`, `game_content::scripts`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `edit`, `edit::systems`, `schedule`, `scripts`, `scripts::judge`, `scripts::run`, `scripts::world`, `startup`
   - used by: `commands::scripts`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::run`** `crates/game_server/src/scripts/run.rs`: A tick of the scripts: what happened is queued for them, they run within their budget, then each command they asked is judged as a player's action would be, and made or refused.
-  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::judge`, `scripts::log`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
+  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::judge`, `scripts::log`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
   - used by: `scripts`, `scripts::reload`
+- **`scripts::sky`** `crates/game_server/src/scripts/sky.rs`: The hour and the weather as scripts read them, change them and are told of them.
+  - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `skies::day`, `skies::weather`, `world::save`
+  - used by: `scripts::judge`, `scripts::run`, `scripts::world`
 - **`scripts::tell`** `crates/game_server/src/scripts/tell.rs`: `players.tell` (ADR 0050): the lines the scripts have for players, sent to each one's link once the scripts have run.
   - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `streaming::stream`
   - used by: `scripts`, `scripts::run`
 - **`scripts::world`** `crates/game_server/src/scripts/world.rs`: The world as a script reads it: lent to the runtime for the length of a tick's calls, as it asks to own what it is given.
-  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components`, `game_content::gauges`, `game_script::script`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `gauges`, `inventory`, `mechanisms::rules`
+  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components`, `game_content::gauges`, `game_script::script`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `gauges`, `inventory`, `mechanisms::rules`, `scripts::sky`
   - used by: `scripts`, `scripts::judge`, `scripts::reload`, `scripts::run`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the movement abilities its rights give, `abilities.rs`, kept in step with them) and its chunk stream; a disconnected client loses its player.
   - uses: `commands`, `gauges::death`, `schedule`, `session::assets`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `world::clock`, `world::save`
@@ -2684,13 +2687,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`
 - **`skies::day`** `crates/game_server/src/skies/day.rs`: What the world's hour is computed from (`WorldDay`, ADR 0080): an anchor over the world's clock, so nothing is counted here, and time that stands still (a world paused, or empty) stops the hour with it.
   - uses: `game_content::skies::rules`, `game_persistence::meta`, `game_sim::day`, `world::save`
-  - used by: `commands::time`, `skies::told`, `world::database`
+  - used by: `commands::time`, `scripts::judge`, `scripts::sky`, `skies::told`, `world::database`
 - **`skies::told`** `crates/game_server/src/skies/told.rs`: The hour and the weather told to the clients.
   - uses: `game_protocol::world`, `game_sim`, `game_sim::world`, `game_net::protocol`, `session::join`, `session::presence`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
   - used by: `effects`, `gauges`, `skies`
 - **`skies::weather`** `crates/game_server/src/skies/weather.rs`: What weather it is (`WorldWeather`, ADR 0081), at any date of the world's clock: the one a person asked for then, else the one the world's own secret draws (`walk`).
   - uses: `game_content::skies::rules`, `game_protocol::world`, `game_persistence::meta`, `skies::weather::walk`, `world::save`
-  - used by: `commands::weather`, `skies::told`, `skies::weather::walk`, `world::database`
+  - used by: `commands::weather`, `scripts::judge`, `scripts::sky`, `skies::told`, `skies::weather::walk`, `world::database`
 - **`skies::weather::walk`** `crates/game_server/src/skies/weather/walk.rs`: The weather that nobody chose: running time cut into epochs, each a walk from the sky's first weather, drawn with the world's secret (ADR 0081).
   - uses: `game_content::skies::draw`, `game_content::skies::rules`, `game_sim`, `skies::weather`
   - used by: `skies::weather`
@@ -2783,7 +2786,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `world::spawn`
 - **`world::save`** `crates/game_server/src/world/save.rs`: Chunk saves, tick side (steps S4b-4 and S4b-6a of `reports/Chunk persistence S4b.md`; ADR 0006 amendment of 2026-12-10 "chunk persistence design"; ADR 0024's ordered stream).
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::chunk::sky`, `game_persistence::chunk::surface`, `game_persistence::meta`, `game_persistence::mod_data`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `mechanisms::timed::updates`, `schedule`, `shutdown`, `streaming::stream::systems`, `world`, `world::clock`, `world::database`, `world::limits`, `world::save::clock`, `world::save::confirm`, `world::save::first_save`, `world::save::journal`, `world::save::players`, `world::save::told`, `world::sky`, `world::stale`
-  - used by: `cheats`, `commands::permissions`, `commands::time`, `commands::weather`, `config::settings`, `edit::outcome`, `edit::systems`, `far::systems`, `inventory`, `inventory::system`, `session`, `session::join` and 14 more
+  - used by: `cheats`, `commands::permissions`, `commands::time`, `commands::weather`, `config::settings`, `edit::outcome`, `edit::systems`, `far::systems`, `inventory`, `inventory::system`, `scripts::sky`, `session` and 15 more
 - **`world::save::batch`** `crates/game_server/src/world/save/batch.rs`: A tick's batch: made with the checkpoints due, sent to the writer, and its answer.
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_protocol::world`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::blob`, `game_persistence::chunk::key`, `game_persistence::chunk::sky`, `game_persistence::chunk::surface`, `game_persistence::chunk::timed`, `game_persistence::error`, `game_persistence::mod_data`, `game_persistence::request`, `game_persistence::writer`, `world::save`, `world::save::players`, `world::save::record`, `world::save::schedule`, `world::stale`
   - used by: `world::missing_content::removal`, `world::prefill`, `world::save::schedule`, `world::scene`

@@ -162,6 +162,22 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn hour(&self) -> f64 {
+        12.0
+    }
+
+    fn day(&self) -> u32 {
+        1
+    }
+
+    fn weather(&self) -> Option<String> {
+        None
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         self.players.iter().copied().collect()
     }
@@ -206,6 +222,10 @@ fn name(command: &Command) -> &'static str {
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
+        Command::TimeSet(_) => "time.set",
+        Command::TimeSetRate(_) => "time.set_rate",
+        Command::WeatherSet(_) => "weather.set",
+        Command::WeatherFree => "weather.free",
         Command::GaugesAdd(_) => "gauges.add",
         Command::GaugesSet(_) => "gauges.set",
         Command::StatusesGive(_) => "statuses.give",

@@ -52,6 +52,22 @@ impl ScriptWorld for Flat {
         self.has_status(player, status).then_some(1.5)
     }
 
+    fn hour(&self) -> f64 {
+        18.5
+    }
+
+    fn day(&self) -> u32 {
+        3
+    }
+
+    fn weather(&self) -> Option<String> {
+        Some("ns:weather".to_owned())
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         vec![7, 9]
     }
@@ -1017,4 +1033,38 @@ fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
             "back\t7",
         ]
     );
+}
+
+#[test]
+fn a_script_reads_changes_and_hears_the_hour_and_the_weather() {
+    let mut host = loaded(
+        r#"time.on_part(function(e)
+            print("part", e.part, time.hour(), time.day(), weather.current(), weather.left())
+            time.set(6)
+            time.set_rate(0)
+            weather.set("ns:other")
+            weather.set("ns:other", 90)
+            weather.free()
+        end)
+        weather.on_changed(function(e) print("weather", e.weather) end)"#,
+    );
+    host.push(Event::TimePart(TimePartEvent {
+        part: "night".to_owned(),
+    }));
+    host.push(Event::WeatherChanged(WeatherChangedEvent {
+        weather: "ns:other".to_owned(),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        ["part\tnight\t18.5\t3\tns:weather\tnil", "weather\tns:other",]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::TimeSet(set) if set.hour == 6.0));
+    assert!(matches!(asked[1], Command::TimeSetRate(set) if set.times == 0.0));
+    assert!(matches!(asked[2], Command::WeatherSet(set) if set.seconds.is_none()));
+    assert!(matches!(asked[3], Command::WeatherSet(set) if set.seconds == Some(90.0)));
+    assert!(matches!(asked[4], Command::WeatherFree));
 }

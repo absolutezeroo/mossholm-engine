@@ -215,6 +215,11 @@ impl ItemSystem<'_, '_> {
         }
     }
 
+    /// The saves, which this holds: for what a script changes of the sky, in the same batch.
+    pub(crate) fn saves(&mut self) -> &mut ChunkSaves {
+        &mut self.saves
+    }
+
     /// Stops the saves, which this holds: what is in memory is no longer to be trusted.
     pub(crate) fn halt_saves(&mut self, why: &'static str) {
         self.saves.halt(why);

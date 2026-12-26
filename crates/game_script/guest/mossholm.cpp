@@ -518,6 +518,38 @@ int time_now(lua_State* L) {
     return 1;
 }
 
+int time_hour(lua_State* L) {
+    reading(L);
+    lua_pushnumber(L, mossholm_script_api_time_hour());
+    return 1;
+}
+
+int time_day(lua_State* L) {
+    reading(L);
+    lua_pushnumber(L, mossholm_script_api_time_day());
+    return 1;
+}
+
+int weather_current(lua_State* L) {
+    reading(L);
+    mod_string_t found;
+    if (mossholm_script_api_weather_current(&found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int weather_left(lua_State* L) {
+    reading(L);
+    double left = 0;
+    if (mossholm_script_api_weather_left(&left))
+        lua_pushnumber(L, left);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 int gauges_get(lua_State* L) {
     reading(L);
     uint32_t who = player(L, 1);
@@ -859,6 +891,36 @@ int statuses_take(lua_State* L) {
     return 0;
 }
 
+int time_set(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET);
+    out.val.time_set.hour = amount(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int time_set_rate(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET_RATE);
+    out.val.time_set_rate.times = amount(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int weather_set(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_WEATHER_SET);
+    bool timed = !lua_isnoneornil(L, 2);
+    out.val.weather_set.seconds.is_some = timed;
+    if (timed)
+        out.val.weather_set.seconds.val = amount(L, 2);
+    out.val.weather_set.weather = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int weather_free(lua_State* L) {
+    asked.push_back(command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_WEATHER_FREE));
+    return 0;
+}
+
 int harms_deal(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_HARMS_DEAL);
     out.val.harms_deal.amount = amount(L, 3);
@@ -934,7 +996,19 @@ const std::vector<Module>& modules() {
         {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
         {"particles", {}, {{"emit", particles_emit}}},
         {"sounds", {}, {{"play", sounds_play}}},
-        {"time", {}, {{"now", time_now}}},
+        {"time",
+         {{"on_part", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIME_PART}},
+         {{"now", time_now},
+          {"hour", time_hour},
+          {"day", time_day},
+          {"set", time_set},
+          {"set_rate", time_set_rate}}},
+        {"weather",
+         {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_WEATHER_CHANGED}},
+         {{"current", weather_current},
+          {"left", weather_left},
+          {"set", weather_set},
+          {"free", weather_free}}},
         {"timers",
          {{"on_fired", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIMERS_FIRED}},
          {{"start", timers_start}, {"stop", timers_stop}, {"left", timers_left}}},
@@ -1274,6 +1348,22 @@ extern "C" bool exports_mod_gauges_reached(mod_gauges_reached_event_t* e, mod_li
     lua_setfield(script, -2, "value");
     mossholm_script_api_types_gauges_reached_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GAUGES_REACHED, ret, err);
+}
+
+extern "C" bool exports_mod_time_part(mod_time_part_event_t* e, mod_list_command_t* ret,
+                                      mod_string_t* err) {
+    lua_createtable(script, 0, 1);
+    word("part", e->part);
+    mossholm_script_api_types_time_part_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIME_PART, ret, err);
+}
+
+extern "C" bool exports_mod_weather_changed(mod_weather_changed_event_t* e, mod_list_command_t* ret,
+                                            mod_string_t* err) {
+    lua_createtable(script, 0, 1);
+    word("weather", e->weather);
+    mossholm_script_api_types_weather_changed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_WEATHER_CHANGED, ret, err);
 }
 
 extern "C" bool exports_mod_statuses_started(mod_statuses_started_event_t* e,

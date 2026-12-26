@@ -21,7 +21,8 @@ pub use bindings::{
     BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, GaugesReachedEvent,
     HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, PlayersJoinedEvent,
     PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimersFiredEvent,
+    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

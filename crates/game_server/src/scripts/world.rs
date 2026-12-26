@@ -15,6 +15,8 @@ use crate::gauges::PlayerGauges;
 use crate::inventory::Inventory;
 use crate::mechanisms::BlockScripts;
 
+use super::sky::SkyView;
+
 /// A player as scripts see it.
 pub(super) struct Seen {
     pub entity: Entity,
@@ -86,6 +88,7 @@ pub(super) struct Looked {
     pub scripted: BlockScripts,
     /// The gauges' names and bounds, which [`Vitals`] are numbered by.
     pub gauge_names: Arc<GaugeTable>,
+    pub sky: SkyView,
 }
 
 impl ScriptWorld for Looked {
@@ -136,6 +139,22 @@ impl ScriptWorld for Looked {
 
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.players.get(&player)?.vitals.status(status)?.1
+    }
+
+    fn hour(&self) -> f64 {
+        self.sky.hour
+    }
+
+    fn day(&self) -> u32 {
+        self.sky.day
+    }
+
+    fn weather(&self) -> Option<String> {
+        self.sky.weather.clone()
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        self.sky.weather_left
     }
 
     fn players(&self) -> Vec<u32> {

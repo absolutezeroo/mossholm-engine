@@ -40,6 +40,22 @@ impl ScriptWorld for Nowhere {
         0
     }
 
+    fn hour(&self) -> f64 {
+        12.0
+    }
+
+    fn day(&self) -> u32 {
+        1
+    }
+
+    fn weather(&self) -> Option<String> {
+        None
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         Vec::new()
     }

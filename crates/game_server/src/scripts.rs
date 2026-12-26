@@ -9,6 +9,7 @@ mod judge;
 mod log;
 mod reload;
 mod run;
+mod sky;
 mod tell;
 #[cfg(test)]
 mod tests;
