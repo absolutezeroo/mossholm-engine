@@ -200,7 +200,7 @@ impl WorldWeather {
         // Asked for twice in a tick, the last one counts; and nothing ahead is left over.
         (kept.forced).retain(|held| {
             held.until.is_some_and(|until| {
-                held.from < until && clock.saturating_sub(until) <= self.remembered
+                held.from < until.min(clock) && clock.saturating_sub(until) <= self.remembered
             })
         });
         if let Some((weather, lasts)) = asked {

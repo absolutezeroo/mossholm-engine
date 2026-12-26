@@ -294,6 +294,21 @@ fn a_record_that_does_not_hold_begins_another_weather() {
     assert_eq!(none.record().unwrap(), None);
 }
 
+/// A record ahead of the world's clock, that no run of the game writes: what is asked for now takes
+/// its place, and is read back.
+#[test]
+fn what_was_asked_for_later_than_now_is_dropped() {
+    let rules = shipped();
+    let mut asked = weather(&rules);
+    force(&mut asked, "mossholm_survival:rain", 1_000, Some(1_000));
+    force(&mut asked, "mossholm_survival:storm", 50, None);
+    let text = asked.record().unwrap().unwrap();
+    let (again, unread) = WorldWeather::opened(Some(&text), Some(&rules), [1; 32], u64::MAX);
+    assert_eq!((&again, unread), (&asked, None));
+    let storm = named(&rules, "mossholm_survival:storm");
+    assert_eq!(again.at(&rules, 1_500).unwrap().weather, storm);
+}
+
 /// Neither a log nor an error says the secret.
 #[test]
 fn the_secret_is_not_said() {
