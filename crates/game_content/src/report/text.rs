@@ -32,17 +32,19 @@ impl ContentReport {
         let _ = writeln!(out, "block types: {}", self.types);
         let _ = writeln!(out, "item types: {}", self.items);
         let _ = writeln!(out, "bodies: {}", self.bodies.len());
+        let _ = writeln!(out, "skies: {}", self.skies.len());
         let _ = writeln!(
             out,
             "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
-             item table {}, body table {}, screen table {})",
+             item table {}, body table {}, screen table {}, sky table {})",
             self.preimage_bytes,
             self.shared_bytes,
             self.shape_table_bytes,
             self.tag_table_bytes,
             self.item_table_bytes,
             self.body_table_bytes,
-            self.screen_table_bytes
+            self.screen_table_bytes,
+            self.sky_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(
@@ -90,6 +92,15 @@ impl ContentReport {
                 out.push_str("  the engine's own in everything\n");
             }
             for (value, said) in &body.values {
+                let _ = writeln!(out, "  {value}: {said}");
+            }
+        }
+        for sky in &self.skies {
+            let _ = writeln!(out, "\nsky {}", sky.name);
+            if sky.world {
+                out.push_str("  the sky of worlds\n");
+            }
+            for (value, said) in &sky.values {
                 let _ = writeln!(out, "  {value}: {said}");
             }
         }

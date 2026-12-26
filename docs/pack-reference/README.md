@@ -15,6 +15,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
 | [`emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |
 | [`screens/<name>.ron`](screens.md) | A screen, on the server's side: what it binds. |
+| [`skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
 | [`worldgen.ron`](worldgen.md) | The land of a game pack. |
 | [`worldgen/<name>.ron`](worldgen-fragments.md) | What a pack adds to the land of another. |
 | [`client_settings.ron`](client-settings.md) | Settings a pack adds to the player's options. |

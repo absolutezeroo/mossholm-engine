@@ -188,6 +188,7 @@ fn run() -> Result<bool, String> {
                 &loaded.items,
                 &loaded.bodies,
                 &loaded.screens,
+                &loaded.skies,
             )
             .map(|built| {
                 format!(
@@ -589,8 +590,13 @@ fn check_fragments(
         .iter()
         .map(|(pack, file, text)| game_content::worldgen::FragmentSource { pack, file, text })
         .collect();
-    game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
+    let merged = game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
         .map_err(|e| e.to_string())?;
+    // The biomes the skies name are of this land.
+    let errors = game_content::skies::unknown_biomes(&loaded.skies, &[&merged, base]);
+    if !errors.is_empty() {
+        return Err(LoadError::Invalid(errors).to_string());
+    }
     Ok(match files.len() {
         0 => "ok".to_owned(),
         n => format!("ok, {n} fragment(s) merged"),

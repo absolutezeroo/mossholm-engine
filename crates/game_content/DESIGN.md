@@ -302,6 +302,30 @@ fills each slot and over what. Looks only: in neither the content hash nor the s
 hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
 a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
 
+## Skies
+
+`load_skies` (`src/skies.rs`, `src/skies/`, ADR 0080 and 0081) reads each pack's `skies/`: the rules of a
+sky, hashed and sent (`LoadedPacks::skies`, a `PackSkies` in name order with the place of the one the
+game pack names as `world_sky`). A file without `extends` is the sky `pack:stem`; one with it adds to a
+sky of its own pack or of one it depends on, and is no sky itself.
+
+**Slots** (`slots.rs`): the day, each biome, the first weather, each weather. Each remembers the pack
+and the line that filled it. A second filling is refused unless its pack depends on the first one's
+(through others too): it then replaces the whole entry. Packs are taken in the order of how many packs
+they need, so the order they are passed in never decides.
+
+**Rules** (`rules.rs`): integers only, hours in thousandths. The same functions judge a file, entry by
+entry with its place, and a snapshot (`SkyRules::problem`), so a server can say nothing a pack could not. A
+weather that no other says it comes `after` gives way to the first weather (`SkyRules::successors`):
+an add-on adds a weather without a word in the game's file. Every weather must be reached from the
+first.
+
+**Biomes** are checked where the land is known (`unknown_biomes`: the server's start and the content
+report): a name of neither the game's own land nor the packs' merged one is an error. At most 255: their
+places travel as one byte, 0 being a biome no sky lists.
+
+Tests: `src/skies/tests.rs`, `src/snapshot/tests.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR

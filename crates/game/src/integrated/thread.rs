@@ -225,6 +225,7 @@ fn run_world(
         world.items,
         &world.bodies,
         world.screens,
+        world.skies,
     )
     .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);

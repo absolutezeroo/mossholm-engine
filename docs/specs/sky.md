@@ -19,7 +19,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 1 | The frame light buffer; the sky's level and tint in `shade_lit`; `game/sky` sets them | A neutral light draws the same picture (GPU test). **Owner sees**: a night at six levels, with a cave mouth | Buffer resized; held light lost | Written 2026-12-26, neither built nor tested |
 | 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | Written 2026-12-26, neither built, tested nor measured |
 | 3 | Pure day arithmetic: parts, hour, anchor (`game_sim`) | Property tests: continuous across parts, midnight, rate, new length of day | Overflow; wrap at midnight; rate 0 | Written 2026-12-26, neither built nor tested |
-| 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | |
+| 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | Written 2026-12-26, neither built nor tested |
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | |
 | 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | |
 | 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | |
@@ -67,7 +67,7 @@ Decided by the owner on 2026-12-26: every recommendation below is taken. The fir
 
 ## Rules: `skies/<name>.ron`
 
-At most 64 KiB, 64 weathers, 256 biomes. Unknown fields are refused; every error is collected with its file and line. Without `extends` the file is a sky, named `pack:stem`; with it, each entry fills a slot of the sky it extends (ADR 0080, point 7). A slot is a weather, a biome, one disc, or one of `day`, `sky`, `light`, `fog`, `stars`, `clouds`.
+At most 64 KiB, 64 skies, 64 weathers, 255 biomes (their numbers travel as one byte, 0 for a biome not listed). Unknown fields are refused; every error is collected with its file and line. Without `extends` the file is a sky, named `pack:stem`; with it, each entry fills a slot of the sky it extends (ADR 0080, point 7). A slot is a weather, a biome, one disc, or one of `day`, `first_weather`, `sky`, `light`, `fog`, `stars`, `clouds`.
 
 | Field | Unit | Default | Bounds and checks |
 |---|---|---|---|
@@ -84,7 +84,9 @@ At most 64 KiB, 64 weathers, 256 biomes. Unknown fields are refused; every error
 | `weathers{name}.lasts_s` | (least, most) seconds | required | 60 to 7,200, in order |
 | `weathers{name}.comes_s` | seconds | 60 | 1 to 600, at most the least `lasts_s` |
 | `weathers{name}.precipitation` | share | 0 | 0 to 1 |
-| `weathers{name}.after` | weights by weather | empty | 1 to 1,000 each; every weather can be reached and has a successor |
+| `weathers{name}.after` | weights by weather | empty | 1 to 1,000 each; every weather can be reached from the first; one that no other comes after is followed by `first_weather`, so that an add-on can add one without touching the game's file |
+
+The game pack names the sky of its worlds in its `pack.ron` (`world_sky: "day"`); a sky no pack names is loaded and checked all the same. A biome must be one of the game's own land or of what the packs make of it: checked at the server's start and by `cargo xtask content-report`. The whole format, weathers included, entered the content hash at once at step 4 (version 21), so step 12 changes only the protocol.
 
 A part spreads its hours evenly over its real seconds: a pack makes the night longer without touching a colour.
 

@@ -157,6 +157,7 @@ mod tests {
                 item_files: &[],
                 body_files: &[],
                 screen_files: &[],
+                sky_files: &[],
             })
             .collect();
         Blocks(game_content::blocks::load_packs(&sources).unwrap().registry)

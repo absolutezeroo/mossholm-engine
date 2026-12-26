@@ -62,6 +62,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         item_files: &[],
         body_files: &[],
         screen_files: &[],
+        sky_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -72,6 +73,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         });
     }
     load_packs(&sources)
@@ -419,6 +421,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
@@ -428,6 +431,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             item_files: &crate::test_support::GAME_ITEM_FILES,
             body_files: &crate::test_support::GAME_BODY_FILES,
             screen_files: &crate::test_support::GAME_SCREEN_FILES,
+            sky_files: &crate::test_support::GAME_SKY_FILES,
         },
         PackSource {
             dir: "content/bog",
@@ -437,6 +441,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
     ])
     .unwrap()
@@ -481,14 +486,21 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
     assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
-        crate::snapshot::build_snapshot(&bare.registry, &bare.items, &bare.bodies, &bare.screens)
-            .unwrap()
-            .hash,
+        crate::snapshot::build_snapshot(
+            &bare.registry,
+            &bare.items,
+            &bare.bodies,
+            &bare.screens,
+            &bare.skies
+        )
+        .unwrap()
+        .hash,
         crate::snapshot::build_snapshot(
             &shipped.registry,
             &shipped.items,
             &shipped.bodies,
-            &shipped.screens
+            &shipped.screens,
+            &shipped.skies
         )
         .unwrap()
         .hash

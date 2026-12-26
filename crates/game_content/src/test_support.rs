@@ -60,6 +60,9 @@ pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bod
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
 
+/// `content/mossholm_survival/skies/` (ADR 0080).
+pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/skies"));
+
 /// The folder of the game pack's block textures.
 const GAME_TEXTURES: &str = "mossholm_survival/assets/textures/blocks";
 
@@ -137,6 +140,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
         crate::blocks::PackSource {
             dir: GAME_DIR,
@@ -146,6 +150,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             item_files: &GAME_ITEM_FILES,
             body_files: &GAME_BODY_FILES,
             screen_files: &GAME_SCREEN_FILES,
+            sky_files: &GAME_SKY_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -183,6 +188,7 @@ pub fn shipped_with<S: AsRef<str>>(
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
         crate::blocks::PackSource {
             dir: GAME_DIR,
@@ -192,6 +198,7 @@ pub fn shipped_with<S: AsRef<str>>(
             item_files: &GAME_ITEM_FILES,
             body_files: &GAME_BODY_FILES,
             screen_files: &GAME_SCREEN_FILES,
+            sky_files: &GAME_SKY_FILES,
         },
     ])
 }
@@ -270,6 +277,7 @@ mod tests {
             ("mossholm_survival/block_tags", &GAME_TAG_FILES),
             ("mossholm_survival/items", &GAME_ITEM_FILES),
             ("mossholm_survival/bodies", &GAME_BODY_FILES),
+            ("mossholm_survival/skies", &GAME_SKY_FILES),
             ("mossholm_survival/families", &GAME_FAMILY_FILES),
             (GAME_TEXTURES, &GAME_TEXTURE_META_FILES),
         ] {

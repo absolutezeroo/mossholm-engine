@@ -1,0 +1,57 @@
+// The day and the weather of a world of this game (ADR 0080, ADR 0081): the rules, which the server
+// and every client compute the hour from. What it all looks like is in `assets/skies/day.ron`.
+// Another pack adds to it with a file of its own: `(extends: "mossholm_survival:day", ...)`.
+(
+    // 30 minutes, 9 of them dark.
+    day: (
+        parts: [
+            (name: "dawn", from: 5.0, lasts_s: 180),
+            (name: "day", from: 7.5, lasts_s: 900),
+            (name: "dusk", from: 17.0, lasts_s: 180),
+            (name: "night", from: 19.5, lasts_s: 540),
+        ],
+        // A new world begins in the morning.
+        starts_at: 7.5,
+        // The moon's phases.
+        cycle_days: 8,
+    ),
+    // The other biomes are as `()`: rain falls there when it rains.
+    biomes: {
+        "core:desert": (precipitation: nothing),
+        "core:jungle": (),
+        "core:mountains": (cold_above: 180),
+        "core:snowy_taiga": (precipitation: cold),
+        "mossholm_survival:deep_frozen_sea": (precipitation: cold),
+        "mossholm_survival:frozen_sea": (precipitation: cold),
+    },
+    // It rains about a sixth of the time, never twice within 13 minutes.
+    first_weather: "mossholm_survival:clear",
+    weathers: {
+        "mossholm_survival:clear": (
+            lasts_s: (600, 1500),
+            comes_s: 75,
+            after: {
+                "mossholm_survival:overcast": 1,
+                "mossholm_survival:rain": 4,
+                "mossholm_survival:storm": 1,
+            },
+        ),
+        "mossholm_survival:overcast": (
+            lasts_s: (180, 420),
+            comes_s: 90,
+            after: {"mossholm_survival:clear": 1},
+        ),
+        "mossholm_survival:rain": (
+            lasts_s: (300, 600),
+            comes_s: 90,
+            precipitation: 0.7,
+            after: {"mossholm_survival:overcast": 2},
+        ),
+        "mossholm_survival:storm": (
+            lasts_s: (180, 360),
+            comes_s: 30,
+            precipitation: 1.0,
+            after: {"mossholm_survival:rain": 1},
+        ),
+    },
+)

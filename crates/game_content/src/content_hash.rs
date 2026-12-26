@@ -18,7 +18,8 @@
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
 //! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
 //! after the items, and which one players have; version 19 (ADR 0071) the screen definitions in
-//! name order, after the bodies. Aliases are never hashed nor sent (a registry and its
+//! name order, after the bodies; version 21 (ADR 0080 and 0081) the skies' rules in name order,
+//! after the screens, and which one worlds have. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -38,10 +39,11 @@ use game_voxel::{
 use crate::bodies::PackBodies;
 use crate::items::ItemRegistry;
 use crate::screens::ScreenDefs;
+use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 20;
+pub const CONTENT_HASH_VERSION: u8 = 21;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -53,7 +55,7 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items`, `bodies` and `screens`, in id order.
+/// The hash of the definitions of `registry`, `items`, `bodies`, `screens` and `skies`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -64,8 +66,9 @@ pub fn content_hash(
     items: &ItemRegistry,
     bodies: &PackBodies,
     screens: &ScreenDefs,
+    skies: &PackSkies,
 ) -> ContentHash {
-    hash_preimage(&encode_preimage(registry, items, bodies, screens))
+    hash_preimage(&encode_preimage(registry, items, bodies, screens, skies))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
@@ -75,13 +78,36 @@ pub fn encode_preimage(
     items: &ItemRegistry,
     bodies: &PackBodies,
     screens: &ScreenDefs,
+    skies: &PackSkies,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
     encode_items(items, &mut out);
     encode_bodies(bodies, &mut out);
     encode_screens(screens, &mut out);
+    encode_skies(skies, &mut out);
     out
+}
+
+/// ADR 0080 (version 21): the rules of the skies in name order, each its name then its fields as
+/// [`SkyRules`] lays them out, then an option of the number of the one worlds have.
+///
+/// [`SkyRules`]: crate::skies::SkyRules
+pub(crate) fn encode_skies(skies: &PackSkies, out: &mut Vec<u8>) {
+    varint(skies.iter().len(), out);
+    for (name, rules) in skies.iter() {
+        string(name, out);
+        // Names, numbers and options: nothing postcard may refuse, and what it left out the
+        // snapshot's own check would not read back.
+        out.extend(postcard::to_stdvec(rules).unwrap_or_default());
+    }
+    match skies.world_index() {
+        None => out.push(0),
+        Some(number) => {
+            out.push(1);
+            varint(usize::from(number), out);
+        }
+    }
 }
 
 /// ADR 0071 (version 19): the screen definitions in name order, each its name then its slot
@@ -676,13 +702,15 @@ mod tests {
             &ItemRegistry::default(),
             &PackBodies::default(),
             &ScreenDefs::default(),
+            &PackSkies::default(),
         );
         assert_eq!(
             content_hash(
                 &core(),
                 &ItemRegistry::default(),
                 &PackBodies::default(),
-                &ScreenDefs::default()
+                &ScreenDefs::default(),
+                &PackSkies::default()
             ),
             hash
         );
@@ -706,6 +734,7 @@ mod tests {
                 &ItemRegistry::default(),
                 &PackBodies::default(),
                 &ScreenDefs::default(),
+                &PackSkies::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

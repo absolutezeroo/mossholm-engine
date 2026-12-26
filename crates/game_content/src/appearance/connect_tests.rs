@@ -167,6 +167,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         item_files: &[],
         body_files: &[],
         screen_files: &[],
+        sky_files: &[],
     }];
     let loaded = crate::blocks::load_packs(&sources).unwrap();
     let registry = &loaded.registry;

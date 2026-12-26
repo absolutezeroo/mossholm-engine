@@ -28,6 +28,7 @@ use game_content::{
     bodies::PackBodies,
     items::ItemRegistry,
     screens::ScreenDefs,
+    skies::PackSkies,
     worldgen::WorldgenSettings,
 };
 use game_persistence::{
@@ -102,6 +103,8 @@ pub struct LoadedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
+    /// The content's skies (ADR 0080), as `items`.
+    pub skies: PackSkies,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::blocks::FluidRule>,
@@ -270,6 +273,7 @@ pub fn open_world_database(
         bodies,
         emotes,
         screens,
+        skies,
     } = world;
     refuse_lost_database(&dir)?;
     let path = dir.join(DATABASE_FILE);
@@ -303,7 +307,8 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash = game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs);
+    let content_hash =
+        game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs, &skies);
     let hash_text = content_hash.to_string();
     let content_change = match client
         .meta_blocking(MetaKey::ContentHash)
@@ -313,13 +318,14 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
-    // The blocks alone: what the generator writes follows no rule of the items, the bodies or the
-    // screens.
+    // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
+    // screens or the skies.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
         &PackBodies::default(),
         &ScreenDefs::default(),
+        &PackSkies::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -401,6 +407,7 @@ pub fn open_world_database(
             bodies,
             emotes,
             screens,
+            skies,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

@@ -210,6 +210,7 @@ fn corner_variants_go_through_the_snapshot() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =

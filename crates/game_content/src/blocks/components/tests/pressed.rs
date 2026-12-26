@@ -45,6 +45,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =
@@ -110,6 +111,7 @@ fn a_press_changes_one_property() {
         let registry = pressed_block(interact).unwrap();
         let built = crate::snapshot::build_snapshot(
             &registry,
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default(),
@@ -204,6 +206,7 @@ fn a_press_that_goes_back_answers_at_rest_only() {
             format!(r#"interact(property: "lit", action: toggle, revert: (after_ms: {after}))"#);
         crate::content_hash(
             &pressed_block(&interact).unwrap(),
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default(),

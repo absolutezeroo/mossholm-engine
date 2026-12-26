@@ -125,6 +125,7 @@ fn a_signal_is_no_part_of_what_clients_get() {
             &loaded.items,
             &loaded.bodies,
             &loaded.screens,
+            &loaded.skies,
         )
         .unwrap()
     };

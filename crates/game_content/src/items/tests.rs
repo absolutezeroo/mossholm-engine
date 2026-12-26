@@ -23,6 +23,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
         PackSource {
             dir: MOD_DIR,
@@ -32,6 +33,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             item_files: items,
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         },
     ])
 }
@@ -240,15 +242,23 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
             &loaded.registry,
             &loaded.items,
             &loaded.bodies,
-            &loaded.screens
+            &loaded.screens,
+            &loaded.skies
         ),
-        crate::content_hash(&other.registry, &other.items, &other.bodies, &other.screens)
+        crate::content_hash(
+            &other.registry,
+            &other.items,
+            &other.bodies,
+            &other.screens,
+            &other.skies
+        )
     );
     let built = crate::snapshot::build_snapshot(
         &loaded.registry,
         &loaded.items,
         &loaded.bodies,
         &loaded.screens,
+        &loaded.skies,
     )
     .unwrap();
     let verified =

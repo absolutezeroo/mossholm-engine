@@ -161,6 +161,7 @@ impl Game {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::{BodyReport, ContentReport, PropertyReport, TypeReport};
+use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport};
 
 /// One difference between two reports ([`compare_reports`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -37,6 +37,24 @@ pub enum Change {
     },
     /// The body players have; `None`: the engine's own.
     PlayersBodyChanged {
+        old: Option<String>,
+        new: Option<String>,
+    },
+    SkyAdded {
+        sky: String,
+    },
+    SkyRemoved {
+        sky: String,
+    },
+    /// A value of a sky's rules; `None`: it says nothing of it.
+    SkyChanged {
+        sky: String,
+        value: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
+    /// The sky worlds have; `None`: noon for ever.
+    WorldSkyChanged {
         old: Option<String>,
         new: Option<String>,
     },
@@ -246,6 +264,10 @@ impl Change {
             | Self::BodyRemoved { .. }
             | Self::BodyChanged { .. }
             | Self::PlayersBodyChanged { .. }
+            | Self::SkyAdded { .. }
+            | Self::SkyRemoved { .. }
+            | Self::SkyChanged { .. }
+            | Self::WorldSkyChanged { .. }
             | Self::LongestKey { .. }
             | Self::TypeAdded { .. }
             | Self::PropertyAdded { .. }
@@ -293,6 +315,21 @@ impl fmt::Display for Change {
             } => write!(f, "{body}: {value} {} -> {}", engines(old), engines(new)),
             Self::PlayersBodyChanged { old, new } => {
                 write!(f, "players' body: {} -> {}", engines(old), engines(new))
+            }
+            Self::SkyAdded { sky } => write!(f, "sky added: {sky}"),
+            Self::SkyRemoved { sky } => write!(f, "sky removed: {sky}"),
+            Self::SkyChanged {
+                sky,
+                value,
+                old,
+                new,
+            } => {
+                let said = |value: &Option<String>| value.clone().unwrap_or("nothing".to_owned());
+                write!(f, "{sky}: {value} {} -> {}", said(old), said(new))
+            }
+            Self::WorldSkyChanged { old, new } => {
+                let said = |sky: &Option<String>| sky.clone().unwrap_or("none".to_owned());
+                write!(f, "worlds' sky: {} -> {}", said(old), said(new))
             }
             Self::LongestKey { old, new } => write!(
                 f,
@@ -527,6 +564,33 @@ fn what_differs(old: &str, new: &str) -> (String, String) {
     (cut(&old), cut(&new))
 }
 
+/// What each name says, value by value.
+type Said = BTreeMap<String, BTreeMap<String, String>>;
+
+/// What changed from `old` to `new`, by name, value by value: `whole` tells of a name added
+/// (`true`) or gone, `value` of a value of one that stays.
+fn compare_said(
+    (old, new): (&Said, &Said),
+    whole: impl Fn(String, bool) -> Change,
+    value: impl Fn(String, String, Option<String>, Option<String>) -> Change,
+    changes: &mut Vec<Change>,
+) {
+    let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
+    for name in names {
+        let (Some(before), Some(after)) = (old.get(name), new.get(name)) else {
+            changes.push(whole(name.clone(), new.contains_key(name)));
+            continue;
+        };
+        let values: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+        for said in values {
+            let (old, new) = (before.get(said).cloned(), after.get(said).cloned());
+            if old != new {
+                changes.push(value(name.clone(), said.clone(), old, new));
+            }
+        }
+    }
+}
+
 /// What changed in the bodies: whose the players have, then each by name, value by value.
 fn compare_bodies(old: &[BodyReport], new: &[BodyReport], changes: &mut Vec<Change>) {
     let players = |bodies: &[BodyReport]| {
@@ -540,35 +604,59 @@ fn compare_bodies(old: &[BodyReport], new: &[BodyReport], changes: &mut Vec<Chan
             new: after,
         });
     }
-    let by_name = |bodies: &'_ [BodyReport]| -> BTreeMap<String, BTreeMap<String, String>> {
-        let values = |body: &BodyReport| body.values.iter().cloned().collect();
-        bodies
-            .iter()
-            .map(|body| (body.name.clone(), values(body)))
+    let said = |bodies: &[BodyReport]| -> Said {
+        (bodies.iter())
+            .map(|body| (body.name.clone(), body.values.iter().cloned().collect()))
             .collect()
     };
-    let (before, after) = (by_name(old), by_name(new));
-    let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
-    for name in names {
-        let body = name.clone();
-        match (before.get(name), after.get(name)) {
-            (None, _) => changes.push(Change::BodyAdded { body }),
-            (_, None) => changes.push(Change::BodyRemoved { body }),
-            (Some(old), Some(new)) => {
-                let values: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
-                for value in values {
-                    if old.get(value) != new.get(value) {
-                        changes.push(Change::BodyChanged {
-                            body: body.clone(),
-                            value: value.clone(),
-                            old: old.get(value).cloned(),
-                            new: new.get(value).cloned(),
-                        });
-                    }
-                }
-            }
-        }
+    compare_said(
+        (&said(old), &said(new)),
+        |body, added| match added {
+            true => Change::BodyAdded { body },
+            false => Change::BodyRemoved { body },
+        },
+        |body, value, old, new| Change::BodyChanged {
+            body,
+            value,
+            old,
+            new,
+        },
+        changes,
+    );
+}
+
+/// What changed in the skies, likewise: the one worlds have first.
+fn compare_skies(old: &[SkyReport], new: &[SkyReport], changes: &mut Vec<Change>) {
+    let world = |skies: &[SkyReport]| {
+        let own = skies.iter().find(|sky| sky.world);
+        own.map(|sky| sky.name.clone())
+    };
+    let (before, after) = (world(old), world(new));
+    if before != after {
+        changes.push(Change::WorldSkyChanged {
+            old: before,
+            new: after,
+        });
     }
+    let said = |skies: &[SkyReport]| -> Said {
+        (skies.iter())
+            .map(|sky| (sky.name.clone(), sky.values.iter().cloned().collect()))
+            .collect()
+    };
+    compare_said(
+        (&said(old), &said(new)),
+        |sky, added| match added {
+            true => Change::SkyAdded { sky },
+            false => Change::SkyRemoved { sky },
+        },
+        |sky, value, old, new| Change::SkyChanged {
+            sky,
+            value,
+            old,
+            new,
+        },
+        changes,
+    );
 }
 
 /// What changed from `old` to `new`: totals first, then each block type by name, each in a
@@ -593,6 +681,7 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
         changes.push(Change::ItemsChanged);
     }
     compare_bodies(&old.bodies, &new.bodies, &mut changes);
+    compare_skies(&old.skies, &new.skies, &mut changes);
     if old.longest_key != new.longest_key {
         changes.push(Change::LongestKey {
             old: old.longest_key.clone(),

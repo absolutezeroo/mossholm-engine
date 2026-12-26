@@ -109,6 +109,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =
@@ -141,6 +142,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     assert!(many.shape_tables().shapes().len() > 10 * many.len() + 2);
     let built = crate::snapshot::build_snapshot(
         &many,
+        &Default::default(),
         &Default::default(),
         &Default::default(),
         &Default::default(),

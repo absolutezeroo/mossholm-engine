@@ -135,6 +135,8 @@ pub struct PackWorldgen {
     pub emotes: game_content::emotes::PackEmotes,
     /// The loaded packs' screens (ADR 0071), as `items`.
     pub screens: PackScreens,
+    /// The loaded packs' skies (ADR 0080), as `items`.
+    pub skies: game_content::skies::PackSkies,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -205,6 +207,8 @@ pub struct OpenedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// Their screens (ADR 0071).
     pub screens: PackScreens,
+    /// Their skies (ADR 0080).
+    pub skies: game_content::skies::PackSkies,
 }
 
 /// Why a world could not be opened or created.
@@ -448,6 +452,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
+                skies: request.pack.skies.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -493,6 +498,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
+                skies: request.pack.skies.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

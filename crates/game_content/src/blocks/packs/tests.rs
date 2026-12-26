@@ -28,6 +28,7 @@ fn source<'a>(
         item_files: &[],
         body_files: &[],
         screen_files: &[],
+        sky_files: &[],
     }
 }
 
@@ -68,10 +69,12 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
             &engine.registry,
             &engine.items,
             &engine.bodies,
-            &engine.screens
+            &engine.screens,
+            &engine.skies
         ),
         content_hash(
             &alone,
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default()
@@ -148,6 +151,7 @@ fn a_small_pack_of_plants_names_its_grounds() {
         &loaded.items,
         &loaded.bodies,
         &loaded.screens,
+        &loaded.skies,
     )
     .unwrap();
     let id = |name: &str| loaded.registry.id_of(name).unwrap();

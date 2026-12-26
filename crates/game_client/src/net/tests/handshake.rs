@@ -187,8 +187,13 @@ fn a_tampered_snapshot_disconnects_the_client() {
     use lightyear::prelude::client::Disconnected;
 
     let mut net = Net::connected(|_| {});
-    let announced =
-        game_content::content_hash(&net.registry, &net.items, &net.bodies, &net.screens);
+    let announced = game_content::content_hash(
+        &net.registry,
+        &net.items,
+        &net.bodies,
+        &net.screens,
+        &net.skies,
+    );
     let air_only = BlockRegistry::new(vec![game_voxel::registry::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: game_voxel::BlockFlags::default(),
@@ -197,6 +202,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
     .unwrap();
     let other = game_content::snapshot::build_snapshot(
         &air_only,
+        &Default::default(),
         &Default::default(),
         &Default::default(),
         &Default::default(),
@@ -240,6 +246,7 @@ fn a_body_that_cannot_be_disconnects_the_client() {
         &net.items,
         &bodies,
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
@@ -277,6 +284,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     RegistrySnapshot {
@@ -289,6 +297,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
 fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
     let built = game_content::snapshot::build_snapshot(
         registry,
+        &Default::default(),
         &Default::default(),
         &Default::default(),
         &Default::default(),

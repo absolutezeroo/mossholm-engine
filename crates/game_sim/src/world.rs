@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
-use game_content::items::ItemRegistry;
+use game_content::{items::ItemRegistry, skies::PackSkies};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
 
 /// The block registry as a simulation resource: every block property the simulation reads
@@ -18,6 +18,11 @@ pub struct Blocks(pub BlockRegistry);
 /// The item types (ADR 0023), from the same source as [`Blocks`] and inserted with it.
 #[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
 pub struct Items(pub ItemRegistry);
+
+/// The rules of the skies (ADR 0080), from the same source as [`Blocks`] and inserted with it: the
+/// day's hours, on both sides.
+#[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
+pub struct Skies(pub PackSkies);
 
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///

@@ -61,6 +61,11 @@ pub struct PackManifest {
     /// `screens/` folder (`inventory` is `screens/inventory.ron`); none without.
     #[serde(default)]
     pub inventory_screen: Option<String>,
+    /// A game pack's sky for its worlds (ADR 0080): the stem of a file in its `skies/` folder (`day`
+    /// is `skies/day.ron`), which gives the day its length and names the weathers; without, it is
+    /// noon for ever under a plain sky.
+    #[serde(default)]
+    pub world_sky: Option<String>,
     /// The pack's name as players read it (its page in the options); its id in words without.
     #[serde(default)]
     pub title: Option<String>,
@@ -161,6 +166,14 @@ impl PackManifest {
             && !(self.game && is_valid_pack_id(name))
         {
             errors.push(ContentError::InventoryScreen {
+                pack: self.id.clone(),
+                name: name.clone(),
+            });
+        }
+        if let Some(name) = &self.world_sky
+            && !(self.game && is_valid_pack_id(name))
+        {
+            errors.push(ContentError::WorldSky {
                 pack: self.id.clone(),
                 name: name.clone(),
             });

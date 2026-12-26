@@ -58,6 +58,7 @@ struct Net {
     items: game_content::items::ItemRegistry,
     bodies: game_content::bodies::PackBodies,
     screens: game_content::screens::ScreenDefs,
+    skies: game_content::skies::PackSkies,
 }
 
 impl Net {
@@ -137,6 +138,7 @@ impl Net {
             items: shipped.items,
             bodies: shipped.bodies,
             screens: shipped.screens,
+            skies: shipped.skies,
         };
         net.step_until(|net| {
             net.client
@@ -163,6 +165,7 @@ impl Net {
             &self.items,
             &self.bodies,
             &self.screens,
+            &self.skies,
         )
         .unwrap();
         let content_hash = WireContentHash(built.hash.0);

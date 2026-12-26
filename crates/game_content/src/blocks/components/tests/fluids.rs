@@ -255,6 +255,7 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
             item_files: &[],
             body_files: &[],
             screen_files: &[],
+            sky_files: &[],
         }])
     };
     let washed = "floodable(by: Some([\"mossholm:flow\"]))";

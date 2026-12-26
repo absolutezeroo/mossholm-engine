@@ -85,7 +85,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 
 - Any change to what `content_hash` hashes bumps `CONTENT_HASH_VERSION`. The snapshot payload
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` (read
-  back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType` or `game_voxel`'s `registry.rs`
+  back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType`, `src/skies/rules.rs`' types or `game_voxel`'s `registry.rs`
   and `mining.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
   (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
@@ -140,6 +140,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | What characters play, by slot (ADR 0074) | `src/animations.rs`, `src/animations/` | Animations |
 | Emotes' rules (ADR 0074) | `src/emotes.rs` | Animations |
+| Skies: the day's length, biomes, weathers (ADR 0080, 0081) | `src/skies.rs`, `src/skies/` | Skies |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
 | Layered configuration | `src/config.rs`, `src/config/` | Configuration helpers |

@@ -114,6 +114,7 @@ impl Net {
             shipped.items,
             &Default::default(),
             screens,
+            shipped.skies,
         )
         .unwrap();
         let generator = WorldGenerator::with_fluids(
