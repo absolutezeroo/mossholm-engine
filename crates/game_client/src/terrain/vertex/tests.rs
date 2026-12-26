@@ -226,3 +226,69 @@ fn the_shader_face_table_is_the_meshers() {
         );
     }
 }
+
+/// What the fragment finds again of a face instead of being handed it: a point of a still face, from
+/// its tiling coordinates and its cell along the normal (`cell_along`, `still_place`), mirrored
+/// here. In the face's plane it is the point itself; along the normal, inside the cell the face
+/// bounds, also for a face inside its cell.
+#[test]
+fn a_point_of_a_face_is_found_from_its_tiling_coordinates() {
+    let float = |face: Face| face.offset().map(|c| c as f32);
+    let dot = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+    let cell = [3.0_f32, 0.0, 31.0];
+    for face in Face::ALL {
+        let normal = float(face);
+        let positive = normal.iter().sum::<f32>() > 0.0;
+        let (right, down) = texture_axes(face);
+        let (right, down) = (float(right), float(down));
+        for inside in [0.0_f32, 0.5] {
+            // On the cell's side the face looks to, or half a block inside.
+            let depth = if positive { 1.0 - inside } else { inside };
+            let position: [f32; 3] = std::array::from_fn(|axis| {
+                cell[axis] + if normal[axis] == 0.0 { 0.25 } else { depth }
+            });
+            let plane = dot(position, normal.map(f32::abs));
+            let along = if positive {
+                plane.ceil() - 1.0
+            } else {
+                plane.floor()
+            };
+            let uv = [dot(position, right), dot(position, down)];
+            let found: [f32; 3] = std::array::from_fn(|axis| {
+                right[axis] * uv[0] + down[axis] * uv[1] + normal[axis].abs() * (along + 0.5)
+            });
+            let expected: [f32; 3] = std::array::from_fn(|axis| {
+                if normal[axis] == 0.0 {
+                    position[axis]
+                } else {
+                    cell[axis] + 0.5
+                }
+            });
+            assert_eq!(found, expected, "{face:?}");
+        }
+    }
+    for line in [
+        "let plane = round(dot(position, abs(normal)) * 16.0) / 16.0;",
+        "return select(floor(plane), ceil(plane) - 1.0, dot(normal, vec3<f32>(1.0)) > 0.0);",
+        "return axes[1] * uv.x + axes[2] * uv.y + abs(axes[0]) * (along + 0.5);",
+    ] {
+        assert!(SHADER.contains(line), "vertex.wesl lost `{line}`");
+    }
+}
+
+/// The words `terrain.wesl` packs what is one for a whole face in: the layer's number, every bit of
+/// the flags, then the face.
+#[test]
+fn what_a_face_hands_on_fits_its_words() {
+    let shader = include_str!("../terrain.wesl");
+    // The flow's two bits are the highest of the flags.
+    let flags = u32::from(FaceFlags::FLOW_FINE_SHIFT) + 2;
+    for line in [
+        format!("const LOOK_FLAGS_SHIFT: u32 = {NUMBER_BITS}u;"),
+        format!("const LOOK_FLAGS_BITS: u32 = {flags}u;"),
+        format!("const LOOK_FACE_SHIFT: u32 = {}u;", NUMBER_BITS + flags),
+        format!("const TOP: u32 = {}u;", Face::PosY as u32),
+    ] {
+        assert!(shader.contains(&line), "terrain.wesl lost `{line}`");
+    }
+}

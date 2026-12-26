@@ -66,9 +66,9 @@ const MODEL_FARTHEST: f32 = 8.0;
 struct TerrainVertexData {
     // Chunk-local position, in blocks.
     position: vec3<f32>,
-    // Outward, as drawn; `still_normal`: as it would be in its place.
+    // Outward, as drawn; `face`: the face its look would be in its place, by `Face`'s index.
     normal: vec3<f32>,
-    still_normal: vec3<f32>,
+    face: u32,
     // Tiling coordinates in blocks: the position along the face's texture axes (the mesher's
     // UVs plus a whole number, which the `Repeat` sampler draws the same).
     uv: vec2<f32>,
@@ -101,6 +101,22 @@ fn face_axes(face: u32) -> array<vec3<f32>, 3> {
         // face 5: n (0, 0, 1), u (1, 0, 0), v (0, -1, 0)
         default: { return array(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), vec3(0.0, -1.0, 0.0)); }
     }
+}
+
+// The cell along `normal`, an axis, of a still face that looks that way with a corner at `position`:
+// the one it bounds from inside, its plane being taken to a sixteenth (`face_block`'s rule). The
+// same for every corner of a quad, also of a surface that leans: it never touches its cell's
+// bottom (`game_voxel`'s `LOWEST`).
+fn cell_along(position: vec3<f32>, normal: vec3<f32>) -> f32 {
+    let plane = round(dot(position, abs(normal)) * 16.0) / 16.0;
+    return select(floor(plane), ceil(plane) - 1.0, dot(normal, vec3<f32>(1.0)) > 0.0);
+}
+
+// Where a fragment of a still face is, from its tiling coordinates, which are its place along
+// the face's texture axes, and `cell_along`: the middle of that cell along the face's normal.
+fn still_place(face: u32, uv: vec2<f32>, along: f32) -> vec3<f32> {
+    let axes = face_axes(face);
+    return axes[1] * uv.x + axes[2] * uv.y + abs(axes[0]) * (along + 0.5);
 }
 
 // A look's turn about the vertical, counter-clockwise seen from above: its cosine and its sine,
@@ -139,7 +155,7 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     out.ao = select(f32(ao_bits) / 3.0, 1.0, flows || moves);
     let axes = face_axes(face);
     out.normal = axes[0];
-    out.still_normal = axes[0];
+    out.face = face;
     out.uv = vec2<f32>(dot(out.position, axes[1]), dot(out.position, axes[2]));
     out.flags = (packed.y >> FLAGS_SHIFT) & 31u;
     out.flags |= select(0u, FLAG_FLOWING | (ao_bits << FLAG_FLOW_FINE_SHIFT), flows);

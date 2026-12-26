@@ -5,20 +5,22 @@
 // use the deferred renderer).
 //
 // Vertex data (ADR 0022 amendment of 2026-12-21): one packed `Uint32x3`, 12 bytes
-// (`game_client::terrain::vertex`), unpacked by `vertex.wesl`; the vertex shader below hands
-// the fragment:
+// (`game_client::terrain::vertex`), unpacked by `vertex.wesl`. What a card spends on the terrain
+// is its vertices, and on each mostly the numbers it hands on: the vertex shader below hands the
+// fragment 14, what is one for a whole face packed in a few words (`Look`), and the fragment
+// finds the rest again:
 // - `uv`: tiling coordinates in blocks, wrapped by the `Repeat` sampler, never rotated by the
 //   mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
-// - `layer_flags`: (layer number, face flags), flat, the number being looked up in
-//   `texture_frames` for the image to show (an animated texture's changes with time); an overlaid layer (flag `OVERLAY`)
-//   carries its overlay's mask in alpha;
-// - `color`: rgb = the block's tint as sRGB (`tints`, converted to linear light here), a =
-//   ambient occlusion level, 0 (fully occluded) to 1 (open), turned into light by
-//   `shade_lit`'s AO curve (`ShadingSettings::ao_min`, `ao_exponent`);
+// - `place`: the position in the world, and the ambient occlusion level, 0 (fully occluded) to
+//   1 (open), turned into light by `shade_lit`'s AO curve (`ShadingSettings::ao_min`,
+//   `ao_exponent`);
 // - `light`: the smooth voxel light (ADR 0042);
-// - `in_place`, `still_normal`: where the fragment and its face would be were the look in its
-//   place (an `offset`, a fine turn, a moving part): what the block and the texture's turns are
-//   found from. The position and the normal themselves for nearly everything.
+// - `look`: its layer's number is looked up in `texture_frames` for the image to show (an
+//   animated texture's changes with time), an overlaid layer (flag `OVERLAY`) carrying its
+//   overlay's mask in alpha; its tint is converted to linear light here; its face and its cell
+//   along it give, with the `uv`, where the fragment would be were the look in its place (an
+//   `offset`, a fine turn, a moving part): what the block and the texture's turns are found from
+//   (`Standing`).
 //
 // The far view's variant (ADR 0046, `FAR_VIEW`, `game_client::terrain::far`): the same vertex
 // data on scaled tile meshes (one local unit = one sample of 2^level blocks, so a texture repeats
@@ -42,8 +44,8 @@ import game_client::terrain::block_uv::{
     flow_turn, texture_down, texture_right, turn,
 };
 import game_client::terrain::vertex::{
-    TerrainVertexData, is_model, is_part, model_vertex, part_corner, quarter_turned, tint_srgb,
-    unpack_vertex,
+    TerrainVertexData, cell_along, face_axes, is_model, is_part, model_vertex, part_corner,
+    quarter_turned, still_place, tint_srgb, unpack_vertex,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -174,22 +176,56 @@ struct TerrainVertex {
     @location(0) packed: vec3<u32>,
 };
 
-// What the fragment receives: the `VertexOutput` fields a chunk uses, at Bevy's locations, and
-// the terrain's own.
+// What the fragment receives. Each number here costs the card at every vertex of the land.
 struct TerrainVaryings {
     @builtin(position) position: vec4<f32>,
-    @location(0) world_position: vec4<f32>,
-    @location(1) world_normal: vec3<f32>,
+    // The position in the world, then the ambient occlusion level.
+    @location(0) place: vec4<f32>,
+    @location(1) light: vec4<f32>,
     @location(2) uv: vec2<f32>,
-    @location(3) @interpolate(flat) layer_flags: vec2<u32>,
-    // The world position the look would have in its place, and its face's normal there: the block
-    // of a fragment is found from them.
-    @location(4) in_place: vec3<f32>,
-    @location(5) color: vec4<f32>,
-    @location(6) @interpolate(flat) instance_index: u32,
-    @location(7) @interpolate(flat) still_normal: vec3<f32>,
-    @location(8) light: vec4<f32>,
+    // A `Look` (`packed_look`), then the instance.
+    @location(3) @interpolate(flat) look: vec4<u32>,
 };
+
+// What is one for a whole face.
+struct Look {
+    layer: u32,
+    flags: u32,
+    // The face it is in its place, by `Face`'s index, and its cell along it.
+    face: u32,
+    along: f32,
+    // As in the table of tints.
+    tint: u32,
+    // Outward, in the world, as drawn.
+    normal: vec3<f32>,
+};
+
+const LOOK_FLAGS_SHIFT: u32 = 12u;
+const LOOK_FLAGS_BITS: u32 = 8u;
+const LOOK_FACE_SHIFT: u32 = 20u;
+// The steps of a signed byte from 0 to 1.
+const SNORM_STEPS: f32 = 127.0;
+
+// An axis is exact in the signed bytes of its normal, and so is a cell of a chunk.
+fn packed_look(look: Look) -> vec3<u32> {
+    return vec3<u32>(
+        look.layer | (look.flags << LOOK_FLAGS_SHIFT) | (look.face << LOOK_FACE_SHIFT),
+        look.tint,
+        pack4x8snorm(vec4<f32>(look.normal, look.along / SNORM_STEPS)),
+    );
+}
+
+fn unpacked_look(words: vec3<u32>) -> Look {
+    let signed = unpack4x8snorm(words.z);
+    var look: Look;
+    look.layer = words.x & ((1u << LOOK_FLAGS_SHIFT) - 1u);
+    look.flags = (words.x >> LOOK_FLAGS_SHIFT) & ((1u << LOOK_FLAGS_BITS) - 1u);
+    look.face = words.x >> LOOK_FACE_SHIFT;
+    look.along = round(signed.w * SNORM_STEPS);
+    look.tint = words.y;
+    look.normal = normalize(signed.xyz);
+    return look;
+}
 
 // `v`, a direction, as `pose` turns and scales it.
 fn posed(pose: MovingPose, v: vec3<f32>) -> vec3<f32> {
@@ -235,6 +271,9 @@ fn signed_halves(word: u32) -> vec2<f32> {
     return vec2<f32>(f32((bits << 16u) >> 16u), f32(bits >> 16u));
 }
 
+// `Face::PosY`'s index: its texture axes are x and z.
+const TOP: u32 = 3u;
+
 // The vertex of a free model, put in its cell (`game_client::terrain::models::drawn_at`).
 fn place_model(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexData {
     var out = unpacked;
@@ -246,11 +285,12 @@ fn place_model(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexD
     let still = vec3<f32>(xy, zu.x) / MODEL_UNITS;
     let turned = quarter_turned(still - 0.5, vertex.quarter_turns) + 0.5;
     out.flags = vertex.flags;
-    out.uv = vec2<f32>(zu.y, vn.x) / MODEL_UNITS;
     // As a fragment of a sheet lying in the cell would be: what is chosen by the block's position
-    // is, wherever the corner stands.
-    out.position = vertex.cell + vec3<f32>(out.uv.x, 0.5, out.uv.y);
-    out.still_normal = vec3<f32>(0.0, 1.0, 0.0);
+    // is, wherever the corner stands. The whole blocks the cell adds to the image's coordinates
+    // are the same to the `Repeat` sampler.
+    out.uv = vec2<f32>(zu.y, vn.x) / MODEL_UNITS + vertex.cell.xz;
+    out.position = vec3<f32>(out.uv.x, vertex.cell.y + 0.5, out.uv.y);
+    out.face = TOP;
     out.moved = vertex.cell + turned + vertex.by - out.position;
     let normal = vec3<f32>(vn.y, signed_halves(entry.w)) / MODEL_NORMAL_UNITS;
     out.normal = quarter_turned(normal, vertex.quarter_turns);
@@ -268,41 +308,61 @@ fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
         data = place_model(vertex.packed, data);
     }
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
-    out.world_normal = mesh_functions::mesh_normal_local_to_world(
-        data.normal,
-        vertex.instance_index,
-    );
-    out.world_position = mesh_functions::mesh_position_local_to_world(
+    let world_position = mesh_functions::mesh_position_local_to_world(
         world_from_local,
         vec4<f32>(data.position + data.moved, 1.0),
-    );
-    out.position = position_world_to_clip(out.world_position.xyz);
-    out.uv = data.uv;
-    out.layer_flags = vec2<u32>(data.layer, data.flags);
-    out.in_place = mesh_functions::mesh_position_local_to_world(
-        world_from_local,
-        vec4<f32>(data.position, 1.0),
     ).xyz;
-    out.still_normal = mesh_functions::mesh_normal_local_to_world(
-        data.still_normal,
-        vertex.instance_index,
-    );
-    out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);
-    out.instance_index = vertex.instance_index;
+    out.position = position_world_to_clip(world_position);
+    out.place = vec4<f32>(world_position, data.ao);
     out.light = data.light;
+    out.uv = data.uv;
+    var look: Look;
+    look.layer = data.layer;
+    look.flags = data.flags;
+    look.face = data.face;
+    look.along = cell_along(data.position, face_axes(data.face)[0]);
+    look.tint = tints[data.tint];
+    look.normal = mesh_functions::mesh_normal_local_to_world(data.normal, vertex.instance_index);
+    out.look = vec4<u32>(packed_look(look), vertex.instance_index);
     return out;
 }
 
 // Bevy's `VertexOutput` from the terrain's, for `pbr_input_from_standard_material`: the
 // position and the normal (a packed chunk mesh gives Bevy no UV or colour attribute, so the
 // pipeline defines none: the fragment reads the terrain's own varyings).
-fn bevy_varyings(varyings: TerrainVaryings) -> VertexOutput {
+fn bevy_varyings(varyings: TerrainVaryings, look: Look) -> VertexOutput {
     var out: VertexOutput;
     out.position = varyings.position;
-    out.world_position = varyings.world_position;
-    out.world_normal = varyings.world_normal;
+    out.world_position = vec4<f32>(varyings.place.xyz, 1.0);
+    out.world_normal = look.normal;
     @if(VERTEX_OUTPUT_INSTANCE_INDEX)
-    out.instance_index = varyings.instance_index;
+    out.instance_index = varyings.look.w;
+    return out;
+}
+
+// Where a fragment and its face would be in the world were the look in its place.
+struct Standing {
+    place: vec3<f32>,
+    normal: vec3<f32>,
+};
+
+fn standing(varyings: TerrainVaryings, look: Look) -> Standing {
+    var out: Standing;
+    // Every look of the far view is in its place, on samples of several blocks.
+    @if(FAR_VIEW)
+    out.place = varyings.place.xyz;
+    @if(FAR_VIEW)
+    out.normal = look.normal;
+    @if(!FAR_VIEW)
+    out.place = mesh_functions::mesh_position_local_to_world(
+        mesh_functions::get_world_from_local(varyings.look.w),
+        vec4<f32>(still_place(look.face, varyings.uv, look.along), 1.0),
+    ).xyz;
+    @if(!FAR_VIEW)
+    out.normal = mesh_functions::mesh_normal_local_to_world(
+        face_axes(look.face)[0],
+        varyings.look.w,
+    );
     return out;
 }
 
@@ -333,11 +393,12 @@ fn fragment(
     varyings: TerrainVaryings,
     @builtin(front_facing) is_front: bool,
 ) -> FragmentOutput {
-    let in = bevy_varyings(varyings);
+    let face = unpacked_look(varyings.look.xyz);
+    let in = bevy_varyings(varyings, face);
     var pbr_input = pbr_input_from_standard_material(in, is_front);
 
-    let layer = varyings.layer_flags.x;
-    var flags = varyings.layer_flags.y;
+    let layer = face.layer;
+    var flags = face.flags;
     // The far view turns nothing at random: the bit says something else there.
     @if(FAR_VIEW)
     flags &= ~FLAG_SEEN_THROUGH;
@@ -360,8 +421,8 @@ fn fragment(
     // oriented block, `FLAG_TURNS_SHIFT`) plus, with `FLAG_RANDOM_ROTATION`, the block's
     // random ones. A face with no turn keeps its UV (`turns` = 0 turns nothing).
     let in_block = fract(varyings.uv);
-    let in_place = varyings.in_place;
-    let turns = face_turns(in_place, varyings.still_normal, in_block, flags);
+    let still = standing(varyings, face);
+    let turns = face_turns(still.place, still.normal, in_block, flags);
     let rotating = turns != 0u;
     var uv = select(varyings.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
     // A flow turns the whole texture, not each block's: cells flowing one way join up.
@@ -377,8 +438,8 @@ fn fragment(
     let slots = look.z & FRAMES_SLOTS;
     if ((look.z & (FRAMES_RANDOM | FRAMES_REPEAT)) != 0u) {
         // One of the texture's tiles, by the block's position.
-        let n = vec3<i32>(round(varyings.still_normal));
-        let block = face_block(in_place, n, in_block);
+        let n = vec3<i32>(round(still.normal));
+        let block = face_block(still.place, n, in_block);
         var tile = block_hash(block) % max(slots, 1u);
         if ((look.z & FRAMES_REPEAT) != 0u) {
             let width = i32(look.w);
@@ -392,11 +453,7 @@ fn fragment(
         let position = bitcast<f32>(look.w);
         var slot = u32(position);
         if ((look.z & FRAMES_SCATTERED) != 0u) {
-            let block = face_block(
-                in_place,
-                vec3<i32>(round(varyings.still_normal)),
-                in_block,
-            );
+            let block = face_block(still.place, vec3<i32>(round(still.normal)), in_block);
             slot += block_hash(block) & 0xffffu;
         }
         let row = texture_frames[look.y + slot % slots];
@@ -418,7 +475,7 @@ fn fragment(
     }
     // The tint arrives as its exact sRGB bytes: Bevy's conversion, the formula of
     // `Color::to_linear` that the client applied on the CPU before P6.
-    let tint = srgb_to_linear(varyings.color.rgb);
+    let tint = srgb_to_linear(tint_srgb(face.tint));
     if (flags & FLAG_OVERLAY) != 0u {
         // Mask 1 on the overlay (tinted), 0 on the base (untinted), fractional in the mips.
         albedo = vec4(albedo.rgb * mix(vec3(1.0), tint, albedo.a), 1.0);
@@ -430,7 +487,7 @@ fn fragment(
     // fluid of the full chunk before it, and as bright as a bottom, which looks up.
     var light = varyings.light;
     @if(FAR_VIEW)
-    if (varyings.layer_flags.y & FLAG_SEEN_THROUGH) != 0u {
+    if (face.flags & FLAG_SEEN_THROUGH) != 0u {
         let bottom = far_bottom(pack4x8unorm(light), varyings.uv, ddx, ddy);
         let over = select(0.0, albedo.a, in.world_normal.y > 0.5);
         albedo = vec4(mix(bottom, albedo.rgb, over), 1.0);
@@ -444,9 +501,9 @@ fn fragment(
     );
 
     var out: FragmentOutput;
-    // The face's brightness, the AO level (`color.a`) with the look's curve, and the voxel
+    // The face's brightness, the AO level (`place.w`) with the look's curve, and the voxel
     // light (ADR 0042): the sky's and the blocks' own, the brighter per channel.
-    out.color = shade_lit(pbr_input, varyings.color.a, light, shading_look, frame_light);
+    out.color = shade_lit(pbr_input, varyings.place.w, light, shading_look, frame_light);
     // What glows is drawn over it as it is, whatever the shade, the light and the occlusion.
     var glow = glow_at(image, uv, ddx_turned, ddy_turned, tint);
     if (fade > 0.0) {
