@@ -318,12 +318,7 @@ fn load_items_in_hand(
 
 /// Its size is read from its header, before anything is decoded.
 fn decode_item_picture(path: &Path) -> anyhow::Result<ItemPicture> {
-    let (width, height) = image::ImageReader::open(path)
-        .with_context(|| format!("reading {}", path.display()))?
-        .with_guessed_format()
-        .with_context(|| format!("reading {}", path.display()))?
-        .into_dimensions()
-        .with_context(|| format!("decoding {}", path.display()))?;
+    let (width, height) = image_size(path)?;
     anyhow::ensure!(
         width == height && (1..=MAX_ITEM_PICTURE_SIDE).contains(&width),
         "{}: {width} x {height}, expected a square of at most {MAX_ITEM_PICTURE_SIDE} a side",
@@ -572,22 +567,9 @@ fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result
         let file = content_dir
             .join(layer_pack(id).unwrap_or(pack))
             .join(&layer.image);
-        let decoded = std::fs::read(&file)
-            .with_context(|| format!("reading {}", file.display()))
-            .and_then(|bytes| {
-                let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-                    .with_context(|| format!("decoding {}", file.display()))?
-                    .into_rgba8();
-                let (w, h) = image.dimensions();
-                Ok(DecodedLayer {
-                    width: u16::try_from(w)
-                        .with_context(|| format!("{}: too wide", file.display()))?,
-                    height: u16::try_from(h)
-                        .with_context(|| format!("{}: too tall", file.display()))?,
-                    rgba: image.into_raw(),
-                })
-            });
-        match decoded {
+        // Each layer's shape is known: the file, or the wardrobe that added it, was checked.
+        let layout = def.shapes.get(&layer.shape).map(|shape| shape.layout);
+        match decode_layer(&file, layout.unwrap_or_default()) {
             Ok(decoded) => {
                 let pixels = game_content::skins::LayerPixels {
                     width: decoded.width,
@@ -618,6 +600,38 @@ fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result
         images,
         animations: CharacterAnimations::default(),
     })
+}
+
+/// The image `path`, whose size must be `layout`: its size is read from its header, before anything is
+/// decoded.
+fn decode_layer(path: &Path, layout: (u16, u16)) -> anyhow::Result<DecodedLayer> {
+    let (width, height) = image_size(path)?;
+    anyhow::ensure!(
+        (width, height) == (layout.0.into(), layout.1.into()),
+        "{}: {width} x {height}, expected {} x {}, the size of its shape's layout",
+        path.display(),
+        layout.0,
+        layout.1
+    );
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .with_context(|| format!("decoding {}", path.display()))?
+        .into_rgba8();
+    Ok(DecodedLayer {
+        width: layout.0,
+        height: layout.1,
+        rgba: image.into_raw(),
+    })
+}
+
+/// The width and the height an image's header says it has.
+fn image_size(path: &Path) -> anyhow::Result<(u32, u32)> {
+    image::ImageReader::open(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .with_guessed_format()
+        .with_context(|| format!("reading {}", path.display()))?
+        .into_dimensions()
+        .with_context(|| format!("decoding {}", path.display()))
 }
 
 /// The block appearances and textures of every pack of `content_dir` (`<pack>/assets/`, ADR
