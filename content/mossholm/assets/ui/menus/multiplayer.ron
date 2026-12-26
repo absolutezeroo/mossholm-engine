@@ -1,0 +1,53 @@
+// The multiplayer screen (ADR 0079). A pack after this one replaces the whole menu with its own
+// `assets/ui/menus/multiplayer.ron`. Lengths are pixels.
+//
+// Fields: "server-address" and "access-code" (both required). What the network says is inside the
+// Scroll. Conditions: looking (no world heard yet), worlds, lan-error (with its value
+// "lan-error", required then). The list "worlds" (required where "worlds" holds): an item is a
+// world, with the value "world" and the button "lan-world", or a host of another version, with
+// the value "other". Values: "error" (what Join is doing, or why it did nothing, required).
+// Actions: join and back (both required).
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(text: "mossholm.menu.multiplayer", size: 38)),
+            (kind: Text(text: "mossholm.join.worlds")),
+            (
+                kind: Scroll,
+                layout: (gap: 6, center: true),
+                children: [
+                    (kind: Text(value: "lan-error", color: "notice_text"), visible_if: "lan-error"),
+                    (kind: Text(text: "mossholm.join.looking"), visible_if: "looking"),
+                    (
+                        kind: List(of: "worlds"),
+                        visible_if: "worlds",
+                        layout: (direction: Column, gap: 6, center: true),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("lan-world")]),
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(value: "world"))],
+                            ),
+                            (kind: Text(value: "other", color: "notice_text")),
+                        ],
+                    ),
+                ],
+            ),
+            (kind: Text(text: "mossholm.join.address")),
+            (kind: TextField(of: "server-address"), layout: (width: Px(448))),
+            (kind: Text(text: "mossholm.join.code")),
+            (kind: TextField(of: "access-code"), layout: (width: Px(448))),
+            (kind: Text(value: "error", color: "notice_text"), layout: (max_width: Px(700))),
+            (
+                kind: Button(on_click: [Do("join")]),
+                children: [(kind: Text(text: "mossholm.join.join"))],
+            ),
+            (
+                kind: Button(on_click: [Do("back")]),
+                children: [(kind: Text(text: "mossholm.menu.back"))],
+            ),
+        ],
+    ),
+)

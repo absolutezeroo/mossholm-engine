@@ -6,12 +6,50 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use game_content::screens::{Corner, Flow, Layout, Length};
+use game_content::screens::{Corner, Flow, Frame, Layout, Length};
+
+use super::theme::UiTheme;
 
 /// `hex` as a colour, `or` without it.
 pub(crate) fn colour(hex: Option<&str>, or: Color) -> Color {
     hex.and_then(|hex| Srgba::hex(hex).ok())
         .map_or(or, Color::from)
+}
+
+/// The colour of words: the theme's one of that name, else `color` as a code, else `or`.
+pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Color {
+    match color {
+        Some("text") => theme.text,
+        Some("notice_text") => theme.notice_text,
+        Some("faint_text") => theme.faint_text,
+        Some("backdrop") => theme.backdrop,
+        Some("button_hovered") => theme.button_hovered,
+        Some("focus") => theme.focus,
+        Some("button_border") => theme.button_border_color,
+        Some("console_background") => theme.console_background,
+        code => colour(code, or),
+    }
+}
+
+/// Gives `node` the border of `frame`, one of its pixels `scale` of the window's, and answers
+/// what paints it.
+pub(crate) fn framed(
+    frame: &Frame,
+    theme: &UiTheme,
+    node: &mut Node,
+    scale: f32,
+) -> (BackgroundColor, BorderColor) {
+    if frame.border.is_some() {
+        let width = frame.border_width.map_or(theme.button_border, f32::from);
+        node.border = UiRect::all(Val::Px(width * scale));
+    }
+    let radius = frame.radius.map_or(theme.button_radius, f32::from);
+    node.border_radius = BorderRadius::all(Val::Px(radius * scale));
+    let colour = |own: &Option<String>| text_colour(own.as_deref(), theme, Color::NONE);
+    (
+        BackgroundColor(colour(&frame.background)),
+        BorderColor::all(colour(&frame.border)),
+    )
 }
 
 /// `length`, one of its pixels `scale` of the window's.
@@ -31,6 +69,13 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
     } else {
         (JustifyContent::Default, AlignItems::Start)
     };
+    let justify_content = if layout.end {
+        JustifyContent::FlexEnd
+    } else {
+        justify_content
+    };
+    // Gives back the room it is short of.
+    let shrinks = layout.grow || layout.clip;
     let (mut left, mut right, mut top, mut bottom) = (Val::Auto, Val::Auto, Val::Auto, Val::Auto);
     if let Some(at) = layout.at {
         let (x, y) = (
@@ -72,7 +117,16 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
         padding: UiRect::all(px(layout.padding)),
         justify_content,
         align_items,
-        flex_shrink: 0.0,
+        flex_grow: if layout.grow { 1.0 } else { 0.0 },
+        flex_shrink: if shrinks { 1.0 } else { 0.0 },
+        // A flex item is otherwise no smaller than its content: it could not give room back.
+        min_width: if shrinks { px(0) } else { Val::Auto },
+        min_height: if shrinks { px(0) } else { Val::Auto },
+        overflow: if layout.clip {
+            Overflow::clip()
+        } else {
+            Overflow::visible()
+        },
         ..default()
     }
 }

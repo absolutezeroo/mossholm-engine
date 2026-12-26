@@ -112,7 +112,7 @@ The owner's goal of 2026-12-26: a pack can add anything that is seen of a charac
 
 | Step | Content | Done when |
 |---|---|---|
-| MC1 | Parts of packs: `parts` in `wardrobes/`, `slot`; `Look::parts`, the wire's `Appearance::parts` (protocol 32), the `appearance.parts` setting; `character::parts` hangs each from its bone, hides what it hides, lights it | tests of `skins`, `appearance`, `character::parts`; a part worn in the real game (owner check) |
+| MC1 | Parts of packs: `parts` in `wardrobes/`, `slot`; `Look::parts`, the wire's `Appearance::parts` (protocol 33), the `appearance.parts` setting; `character::parts` hangs each from its bone, hides what it hides, lights it | tests of `skins`, `appearance`, `character::parts`; a part worn in the real game (owner check) |
 | MC2 | Parts that move: `plays`, a clip of the part's own model for each movement of the body (the slots of ADR 0074) | a pose follows the body's slot (test); the cost of 100 players with 3 moving parts measured |
 | MC3 | Categories, channels and palettes of packs: `categories`, `channels`, `palettes` in `wardrobes/`, `codes` in a layer; a look's row on the graphics card grows to 64 words | a layer of a pack's category in a pack's colour equals `composite_texel` (test) |
 | MC3b | Parts tinted by a look's colours: a shader of its own, written once the rest is built and seen | a part in a look's colour, in the real game |

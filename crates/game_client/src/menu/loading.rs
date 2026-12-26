@@ -15,8 +15,8 @@ use bevy::prelude::*;
 use game_sim::SimPos;
 
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Menus, Parts, Status};
 use crate::ClientPhase;
+use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
@@ -89,7 +89,7 @@ fn open_loading(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         if action != "cancel-loading" {
             return false;
         }
@@ -102,6 +102,9 @@ fn open_loading(
     let facts = Facts {
         holds: &|_| false,
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: None,
         status: Some(Status {
             words: texts.get(loading_text(None)),
@@ -111,7 +114,7 @@ fn open_loading(
         backdrop: theme.loading_backdrop,
     };
     let despawn = DespawnOnExit(AppState::Session);
-    if let Some(screen) = look::spawn(&mut commands, "loading", despawn, parts, facts) {
+    if let Some(screen) = looks::spawn(&mut commands, "loading", despawn, parts, facts) {
         commands.entity(screen).insert(LoadingScreen::default());
     }
 }

@@ -25,6 +25,7 @@ fn the_shipped_fluids_have_their_looks() {
         fog_color: [0x0f, 0x2f, 0x6b],
         fog_distance: 48,
         flow: layer("mossholm_survival:water_flow"),
+        sky_light: 12,
     };
     assert!(water.flow.is_some());
     let mut fluids = 0;

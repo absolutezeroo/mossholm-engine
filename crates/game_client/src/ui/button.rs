@@ -25,52 +25,8 @@ pub fn button(name: impl Into<String>, label: impl Into<String>, theme: &UiTheme
     sized_button(name.into(), label.into(), theme, theme.button_width)
 }
 
-/// A button narrower by default, for the actions of a list row.
-pub fn compact_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.compact_button_width)
-}
-
-/// A button wider by default, for a column of long and short labels.
-pub fn wide_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.wide_button_width)
-}
-
-/// A settings row's button.
-pub fn row_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    (
-        row_face(name.into(), label.into(), theme, theme.row_button_width),
-        Button,
-        TabIndex(0),
-    )
-}
-
-/// A settings row's wider button: a key's name, a few words.
-pub fn key_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    (
-        row_face(name.into(), label.into(), theme, theme.compact_button_width),
-        Button,
-        TabIndex(0),
-    )
-}
-
-/// The look of a settings row's button without its behaviour: the kit's other pressable
-/// widgets (switch, tab, a cycler's arrow) wear it. At least `min_width` wide.
+/// A small button's look without its behaviour: the kit's other pressable widgets (switch,
+/// tab, a cycler's arrow) wear it. At least `min_width` wide.
 pub(super) fn row_face(
     name: String,
     label: String,

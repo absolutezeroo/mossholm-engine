@@ -9,6 +9,8 @@
 //!   camera, nor mines, nor places. The cursor stays as it is: only the mouse's movement is read.
 //! - The pause menu or a screen opened over it closes it, as leaving the window does, and nothing is
 //!   played. The console's key does nothing meanwhile.
+//!
+//! How its pieces look is `assets/ui/menus/emote_wheel.ron` (ADR 0079); where they are is here.
 
 use std::f32::consts::TAU;
 
@@ -21,6 +23,7 @@ use game_protocol::EmoteName;
 use crate::ClientPhase;
 use crate::character::CharacterKit;
 use crate::input::{Actions, action};
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::emotes::AskEmote;
 use crate::player::control::LocalPlayer;
 use crate::player::input_gate::{MouseTaken, PlayerControls};
@@ -105,6 +108,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_message::<KeyboardFocusLost>()
         .init_resource::<Texts>()
         .init_resource::<UiTheme>()
+        .init_resource::<Menus>()
         .add_systems(
             Update,
             (
@@ -195,94 +199,86 @@ fn turn(
     }
 }
 
-/// Draws the page again when what is picked changes.
+/// Draws the page again when what is picked changes: the hint in the middle and the emotes
+/// around it, each as its template of the look says.
 fn draw(
     wheels: Query<'_, '_, (Entity, &EmoteWheel, &Picked), Changed<Picked>>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
     mut commands: Commands<'_, '_>,
 ) {
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
     for (root, wheel, picked) in &wheels {
         let page = wheel.page(picked.page);
-        let words = |value: String, size: f32, colour: Color| {
-            (
-                Text::new(value),
-                TextFont {
-                    font_size: FontSize::Px(size),
-                    ..default()
-                },
-                TextColor(colour),
-                TextLayout::justify(Justify::Center),
-                Pickable::IGNORE,
-            )
-        };
-        let radius = theme.wheel_radius;
-        let (width, height) = (theme.wheel_label_width, theme.row_height);
-        let Ok(mut root) = commands.get_entity(root) else {
+        if commands.get_entity(root).is_err() {
             continue;
+        }
+        commands.entity(root).despawn_children();
+        let hint = if wheel.pages() > 1 {
+            let (page, pages) = (picked.page + 1, wheel.pages());
+            texts.say("mossholm.emotes.page", &[&page, &pages])
+        } else {
+            texts.get("mossholm.emotes.hint")
         };
-        root.despawn_children().with_children(|root| {
-            root.spawn((
+        // The middle of the screen, of no size: each piece is centred on a point from it.
+        let centre = commands
+            .spawn((
                 Node {
-                    width: px(2.0 * radius + width),
-                    height: px(2.0 * radius + height),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
+                    width: px(0),
+                    height: px(0),
                     ..default()
                 },
                 Pickable::IGNORE,
+                ChildOf(root),
             ))
-            .with_children(|ring| {
-                let hint = if wheel.pages() > 1 {
-                    let (page, pages) = (picked.page + 1, wheel.pages());
-                    texts.say("mossholm.emotes.page", &[&page, &pages])
-                } else {
-                    texts.get("mossholm.emotes.hint")
-                };
-                ring.spawn((
+            .id();
+        let around = page.iter().enumerate().map(|(place, entry)| {
+            let of = if picked.place == Some(place) {
+                "picked"
+            } else {
+                "emote"
+            };
+            let at = way_to(place, page.len()) * theme.wheel_radius;
+            (at, of, ("emote", label(entry.as_ref(), &texts)))
+        });
+        for (at, of, value) in std::iter::once((Vec2::ZERO, "hint", ("hint", hint))).chain(around) {
+            let point = commands
+                .spawn((
                     Node {
-                        max_width: px(radius),
-                        padding: UiRect::all(px(theme.gap * 0.5)),
-                        border_radius: BorderRadius::all(px(theme.button_radius)),
+                        position_type: PositionType::Absolute,
+                        left: px(at.x),
+                        top: px(at.y),
+                        width: px(0),
+                        height: px(0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
                         ..default()
                     },
-                    BackgroundColor(theme.backdrop),
                     Pickable::IGNORE,
-                    children![words(hint, theme.small_font_size, theme.text)],
-                ));
-                for (place, entry) in page.iter().enumerate() {
-                    let at = way_to(place, page.len()) * radius;
-                    let on = picked.place == Some(place);
-                    let (ground, border) = if on {
-                        (theme.button_hovered, theme.focus)
-                    } else {
-                        (theme.backdrop, theme.button_border_color)
-                    };
-                    ring.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(radius + at.x),
-                            top: px(radius + at.y),
-                            width: px(width),
-                            height: px(height),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(theme.button_border)),
-                            border_radius: BorderRadius::all(px(theme.button_radius)),
-                            ..default()
-                        },
-                        BackgroundColor(ground),
-                        BorderColor::all(border),
-                        Pickable::IGNORE,
-                        children![words(
-                            label(entry.as_ref(), &texts),
-                            theme.row_font_size,
-                            theme.text
-                        )],
-                    ));
-                }
-            });
-        });
+                    ChildOf(centre),
+                ))
+                .id();
+            let item = Item {
+                values: vec![value],
+                ..Item::default()
+            };
+            let facts = Facts::quiet(theme.backdrop);
+            looks::row(
+                &mut commands,
+                point,
+                ("emote_wheel", of),
+                &item,
+                parts,
+                facts,
+            );
+        }
     }
 }
 

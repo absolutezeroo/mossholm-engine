@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Menus, Parts, Status};
+use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
@@ -96,7 +96,7 @@ fn follow_display(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
             "keep-display" => button.insert(Answer::Keep),
             "revert-display" => button.insert((Answer::Revert, EscapePresses::Overlay)),
@@ -110,6 +110,9 @@ fn follow_display(
     let facts = Facts {
         holds: &|_| false,
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: None,
         status: Some(Status {
             words: countdown(WAIT, &texts),
@@ -119,7 +122,7 @@ fn follow_display(
         backdrop: theme.backdrop,
     };
     // Over every screen: no state's exit takes it.
-    if let Some(question) = look::spawn(&mut commands, "keep_display", (), parts, facts) {
+    if let Some(question) = looks::spawn(&mut commands, "keep_display", (), parts, facts) {
         commands
             .entity(question)
             .insert((GlobalZIndex(1), Question { left: WAIT }));

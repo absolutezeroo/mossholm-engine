@@ -44,6 +44,8 @@ pub struct GenerationWork {
     pub breached_tops: u64,
     /// Far view samples taken from the 2D noises (`TilePath::Estimated`, ADR 0046).
     pub tile_estimates: u64,
+    /// Cells of the features' grids read for those samples, whatever they grow.
+    pub tile_anchors: u64,
     /// Far view tiles built by the exact path (`TilePath::Exact`).
     pub exact_tiles: u64,
 }
@@ -65,6 +67,7 @@ pub(crate) struct WorkCounters {
     pub entrance_draws: AtomicU64,
     pub breached_tops: AtomicU64,
     pub tile_estimates: AtomicU64,
+    pub tile_anchors: AtomicU64,
     pub exact_tiles: AtomicU64,
 }
 
@@ -91,6 +94,7 @@ impl WorkCounters {
             entrance_draws: read(&self.entrance_draws),
             breached_tops: read(&self.breached_tops),
             tile_estimates: read(&self.tile_estimates),
+            tile_anchors: read(&self.tile_anchors),
             exact_tiles: read(&self.exact_tiles),
         }
     }

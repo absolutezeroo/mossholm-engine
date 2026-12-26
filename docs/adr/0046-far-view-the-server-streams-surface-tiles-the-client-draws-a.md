@@ -67,8 +67,26 @@ A sample's top is its highest block with a collision box, or a fluid (`game_voxe
 - Pro: no server work.
 - Con: shows only where the player has been, stale without the server (Bobby); breaks INV-18's "the client sees what the server streams" for anything it did not stream.
 
+## Amendment (2026-12-25): features at every level, and fluids as they look near
+
+The owner found the distance wrong in two ways: everything that stands on the ground stopped at 24 chunks, where level 1 ends, and fluids changed colour where the full chunks end.
+
+- **Features beyond level 1.** The estimated path now shows them: for each sample it reads the features' grids around its block column (the hashes and choices of the generated ones) and looks the column up in what each program shows from above. "Bare ground beyond level 1" no longer holds, and the "per-biome cover proxy" of the open points is not needed. A tile stays a pure function of the seed; no chunk column is sampled and no cache filled. A sample is still one block column, never an average of its cell: the share of the ground covered is right at every level, and a level replaces another without anything moving.
+- **Accepted differences.** A feature may stand a few blocks too high or too low on a slope, and one that the world refuses on a steep place may show.
+- **Fluids.** What is drawn blended near is drawn opaque far away, over the block a tile tells under it (the amendment of 2026-12-26), else over one grey (`ShadingSettings::far_bottom`). At level 1 the surface lies where a source's does.
+
+## Amendment (2026-12-26): what lies under a tile's tops
+
+The owner asked for the second layer the open points kept: a shallow fluid lost its bottom where the full chunks end, and whatever hangs over the ground was drawn as a full column down to it.
+
+- **The data** (`TILE_FORMAT_VERSION` 2, `PROTOCOL_VERSION` 29): each sample may name a block under its top (`game_voxel::Under`): the one seen through a fluid, or the ground under a top that hangs, with how many cells high the top is and how much air lies below it. Nothing told: a full column, as before. A sample still tells nothing of a cave: only what the sky's light or an eye above the ground reaches.
+- **Fluids.** Every level tells the block of the bottom, not its depth: near, the sky's light under a fluid is the same at any depth (`sky_cap`), so the depth would change nothing. The far mesher writes the bottom's texture, tint and light where a fluid's top keeps its own light, always the open sky's: no vertex, no pass and no sorting more. What stands on the bottom is not shown.
+- **What hangs.** Level 1 alone tells it, from the generated chunks. Past 24 chunks a full column is not told from what it stands for, and the ground under it would cost vertices.
+- **Edits.** A sample whose top an edit changed tells nothing under it: a stored surface row holds the top alone. A build is a full column, a changed fluid lies over the grey. An edit lower than the top (a sea bottom dug, the space under a crown filled) changes no row: the tile goes on telling the ground as generated.
+- **Accepted differences.** What stands between a crown and the ground (a lower crown) is not shown at level 1. A thin stem that an edit leaves as the top of its column is shown as a full block of itself, not as its cover.
+
 ## Open points and references
 
-- A second surface layer (ground under covers, overhangs) after measurement; a per-biome cover proxy beyond level 1; far lights at night (dark in v1).
+- What an edited column holds under its top, if builds that hang look wrong; far lights at night (dark in v1).
 - Underground: hide the far view below a margin if measured cheaper.
 - `reports/Far field terrain LOD.md`; `research_notes/Far field terrain LOD/p0_measurements.md`; Distant Horizons and Voxy (ideas only, LGPL and all rights reserved), Veloren's LOD.

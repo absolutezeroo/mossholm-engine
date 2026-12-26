@@ -1,0 +1,42 @@
+// The emote wheel, up while its key is held (ADR 0079). A pack after this one replaces it with
+// its own `assets/ui/menus/emote_wheel.ron`. Lengths are logical pixels.
+//
+// The game places each piece: the hint in the middle, the emotes around it, as far as the
+// theme's `wheel_radius`. So each is a Template (all required):
+//   "hint": the line in the middle (value hint).
+//   "emote": an emote around it (value emote).
+//   "picked": the one the pointer is on (value emote).
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Template(of: "hint"),
+                children: [(
+                    kind: Panel,
+                    layout: (max_width: Px(170), padding: 7),
+                    frame: (background: "backdrop"),
+                    children: [(kind: Text(value: "hint", size: 15))],
+                )],
+            ),
+            (
+                kind: Template(of: "emote"),
+                children: [(
+                    kind: Panel,
+                    layout: (width: Px(150), height: Px(38), center: true),
+                    frame: (background: "backdrop", border: "button_border"),
+                    children: [(kind: Text(value: "emote", size: 20))],
+                )],
+            ),
+            (
+                kind: Template(of: "picked"),
+                children: [(
+                    kind: Panel,
+                    layout: (width: Px(150), height: Px(38), center: true),
+                    frame: (background: "button_hovered", border: "focus"),
+                    children: [(kind: Text(value: "emote", size: 20))],
+                )],
+            ),
+        ],
+    ),
+)

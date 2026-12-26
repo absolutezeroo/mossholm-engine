@@ -17,7 +17,7 @@ use super::{ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
-use crate::ui::look::{colour, image, length, node, picture};
+use crate::ui::look::{colour, framed, image, length, node, picture, text_colour};
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -71,7 +71,41 @@ pub struct SlotNode {
 
 /// How a slot looks: its element's look over the screen's.
 #[derive(Component, Debug)]
-pub(super) struct SlotStyle(pub SlotLook);
+pub(crate) struct SlotStyle(pub SlotLook);
+
+/// A slot's node and colours as `style` says, at `node`'s place, one look pixel `scale` of the
+/// window's: a screen's slot and one drawn over the game are built the same.
+pub(crate) fn slot_node(
+    theme: &UiTheme,
+    scale: f32,
+    mut node: Node,
+    style: &SlotLook,
+) -> (Node, BackgroundColor, BorderColor) {
+    let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
+    let side = px(style.side.unwrap_or(SCREEN_SLOT_SIDE));
+    if node.width == Val::Auto {
+        node.width = side;
+    }
+    if node.height == Val::Auto {
+        node.height = side;
+    }
+    node.border = UiRect::all(px(style.border_width.unwrap_or(1)));
+    let background = colour(style.background.as_deref(), theme.field);
+    let border = colour(style.border.as_deref(), theme.button_border_color);
+    (node, BackgroundColor(background), BorderColor::all(border))
+}
+
+/// Lays `node` out as a grid of slots `columns` wide, `gap` apart: as wide as that many, unless
+/// the look said how wide.
+pub(crate) fn slot_grid(node: &mut Node, columns: u16, gap: u16, scale: f32, style: &SlotLook) {
+    node.flex_wrap = FlexWrap::Wrap;
+    if node.width == Val::Auto {
+        let side = style.side.unwrap_or(SCREEN_SLOT_SIDE);
+        let gaps = gap.saturating_mul(columns.saturating_sub(1));
+        let width = side.saturating_mul(columns).saturating_add(gaps);
+        node.width = Val::Px(f32::from(width) * scale);
+    }
+}
 
 /// The largest whole number of window pixels a look pixel may take with the whole canvas in
 /// the window, at least 1.
@@ -111,17 +145,8 @@ impl Skin<'_> {
     }
 
     /// A slot's node and look, at `node`'s place.
-    fn slot(&self, mut node: Node, group: &str, index: u16, style: SlotLook) -> impl Bundle {
-        let side = self.px(style.side.unwrap_or(SCREEN_SLOT_SIDE));
-        if node.width == Val::Auto {
-            node.width = side;
-        }
-        if node.height == Val::Auto {
-            node.height = side;
-        }
-        node.border = UiRect::all(self.px(style.border_width.unwrap_or(1)));
-        let background = colour(style.background.as_deref(), self.theme.field);
-        let border = colour(style.border.as_deref(), self.theme.button_border_color);
+    fn slot(&self, node: Node, group: &str, index: u16, style: SlotLook) -> impl Bundle {
+        let (node, background, border) = slot_node(self.theme, self.scale, node, &style);
         (
             node,
             SlotNode {
@@ -129,8 +154,8 @@ impl Skin<'_> {
                 index,
             },
             SlotStyle(style),
-            BackgroundColor(background),
-            BorderColor::all(border),
+            background,
+            border,
         )
     }
 
@@ -148,14 +173,13 @@ impl Skin<'_> {
             columns, ref slot, ..
         } = element.kind
         {
-            node.flex_wrap = FlexWrap::Wrap;
-            if node.width == Val::Auto {
-                let side = self.slot_look(slot.as_ref()).side;
-                let side = side.unwrap_or(SCREEN_SLOT_SIDE);
-                let gaps = element.layout.gap.saturating_mul(columns.saturating_sub(1));
-                node.width = self.px(side.saturating_mul(columns).saturating_add(gaps));
-            }
+            let style = self.slot_look(slot.as_ref());
+            slot_grid(&mut node, columns, element.layout.gap, self.scale, &style);
         }
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, self.theme, &mut node, self.scale));
         let view = ViewElement {
             root: self.root,
             name: element.name.clone(),
@@ -175,6 +199,9 @@ impl Skin<'_> {
             }
             _ => parent.spawn((node, view)),
         };
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
         if let Some(texture) = &element.image {
             entity.insert(self.picture(texture, element.slice));
         }
@@ -185,7 +212,7 @@ impl Skin<'_> {
                 size,
                 color,
             } => {
-                let color = colour(color.as_deref(), self.theme.text);
+                let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let words = text.as_ref().map(|key| self.texts.get(key));
                 entity.insert((
@@ -247,7 +274,15 @@ impl Skin<'_> {
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
-            | ElementKind::Status { .. } => {}
+            | ElementKind::Status { .. }
+            | ElementKind::Scroll
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
+            | ElementKind::Tabs { .. }
+            | ElementKind::Setting { .. }
+            | ElementKind::Template { .. }
+            | ElementKind::List { .. } => {}
         }
         entity.with_children(|inner| {
             self.inside(inner, element);
@@ -336,7 +371,15 @@ impl Skin<'_> {
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
-            | ElementKind::Status { .. } => {}
+            | ElementKind::Status { .. }
+            | ElementKind::Scroll
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
+            | ElementKind::Tabs { .. }
+            | ElementKind::Setting { .. }
+            | ElementKind::Template { .. }
+            | ElementKind::List { .. } => {}
         }
     }
 }

@@ -3,9 +3,12 @@
 
 use bevy::prelude::*;
 
+use game_content::screens::ElementKind;
+
 use super::Crosshair;
 use crate::ClientPhase;
 use crate::app_state::AppState;
+use crate::looks::Menus;
 use crate::menu::Pause;
 
 fn app() -> App {
@@ -53,10 +56,9 @@ fn the_crosshair_is_centred_in_game_and_hidden_while_paused() {
     let (visibility, node) = &shown[0];
     assert_eq!(*visibility, Visibility::Inherited);
     assert_eq!(
-        (node.left, node.top),
-        (Val::Percent(50.0), Val::Percent(50.0))
+        (node.justify_content, node.align_items),
+        (JustifyContent::Center, AlignItems::Center)
     );
-    assert_eq!(node.margin.left, Val::Px(-node.width_px() / 2.0));
 
     app.world_mut()
         .resource_mut::<NextState<Pause>>()
@@ -73,20 +75,6 @@ fn the_crosshair_is_centred_in_game_and_hidden_while_paused() {
     assert!(crosshairs(&mut app).is_empty(), "gone with the game");
 }
 
-/// The width a crosshair node was given, in pixels.
-trait WidthPx {
-    fn width_px(&self) -> f32;
-}
-
-impl WidthPx for Node {
-    fn width_px(&self) -> f32 {
-        match self.width {
-            Val::Px(px) => px,
-            other => panic!("not in pixels: {other:?}"),
-        }
-    }
-}
-
 /// The shipped crosshair is the pack's 15 × 15 pixel art, with transparency around it (the
 /// texture a texture pack replaces).
 #[test]
@@ -101,8 +89,10 @@ fn the_shipped_crosshair_is_pixel_art_with_transparency() {
     assert_eq!(image.dimensions(), (15, 15));
     assert_eq!(image.get_pixel(0, 0)[3], 0, "transparent corners");
     assert!(image.get_pixel(7, 7)[3] > 200, "an opaque centre");
-    assert_eq!(
-        super::CROSSHAIR_TEXTURE,
-        "assets/textures/gui/crosshair.png"
-    );
+    let menus = Menus::default();
+    let look = &menus.0["crosshair"].look;
+    assert!(matches!(
+        &look.root.children[0].kind,
+        ElementKind::Image { texture, .. } if texture == "crosshair"
+    ));
 }

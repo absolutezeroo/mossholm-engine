@@ -10,7 +10,7 @@
         layout: (direction: Column, gap: 14),
         children: [
             (kind: Text(text: "mossholm.display.question", size: 38)),
-            (kind: Status(color: "ffc78c")),
+            (kind: Status(color: "notice_text")),
             (
                 kind: Button(on_click: [Do("keep-display")]),
                 children: [(kind: Text(text: "mossholm.display.keep"))],

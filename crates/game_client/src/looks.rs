@@ -1,0 +1,959 @@
+//! What the engine draws as looks of packs (ADR 0079), the menus and what is over the game:
+//! [`Menus`] holds each one's look, the engine pack's built into the program until [`install`]
+//! reads the content folder; [`spawn`] builds one under a root, what its conditions hide never
+//! built.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::Arc;
+
+use bevy::input_focus::AutoFocus;
+use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use bevy::text::{EditableText, TextCursorStyle};
+use bevy::ui::Checked;
+use bevy::ui_widgets::{Button, TextInput};
+use game_content::{
+    pack::PackManifest,
+    screens::{
+        Click, Element, ElementKind, Flow, MENUS, ScreenLook, SlotLook, check_menu,
+        menu_texture_ids,
+    },
+};
+
+use crate::content;
+use crate::screens::{SlotStyle, slot_grid, slot_node};
+use crate::texts::Texts;
+use crate::ui::button::UiButton;
+use crate::ui::cycler::cycler;
+use crate::ui::focus::UiRow;
+use crate::ui::look::{colour, framed, image, node, picture, text_colour};
+use crate::ui::scroll::{spawn_list, spawn_scroll};
+use crate::ui::slider::{UiSlider, slider};
+use crate::ui::switch::switch;
+use crate::ui::tabs::spawn_tabs;
+use crate::ui::text_field::text_field;
+use crate::ui::theme::UiTheme;
+
+/// One menu's look and the pack it is of, whose textures a bare name means.
+#[derive(Clone, Debug)]
+pub(crate) struct MenuLook {
+    pub pack: String,
+    pub look: Arc<ScreenLook>,
+}
+
+/// A slot of an engine's look (`MenuSpec::slots`): the place `index` of `group`. A screen's
+/// slots are not these (`crate::screens::SlotNode`).
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
+pub(super) struct MenuSlot {
+    pub group: String,
+    pub index: u16,
+}
+
+/// The look of every menu by its name ([`MENUS`]).
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct Menus(pub BTreeMap<&'static str, MenuLook>);
+
+impl Default for Menus {
+    fn default() -> Self {
+        let looks = MENUS.iter().filter_map(|spec| {
+            // Held by a test of `game_content`.
+            let look = ron::Options::default()
+                .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+                .from_str(spec.built_in)
+                .ok()?;
+            let look = MenuLook {
+                pack: game_content::pack::ENGINE_PACK_ID.to_owned(),
+                look: Arc::new(look),
+            };
+            Some((spec.name, look))
+        });
+        Self(looks.collect())
+    }
+}
+
+/// The menus of the packs of `content_dir`: the engine pack's looks first, a later pack's file
+/// replacing a menu whole. With them, what was refused.
+fn load(content_dir: &Path) -> (Menus, Vec<String>) {
+    let mut menus = Menus::default();
+    let mut errors = Vec::new();
+    let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    packs.sort_by_key(|id| id != game_content::pack::ENGINE_PACK_ID);
+    let mut read = Vec::with_capacity(packs.len());
+    let mut textures = BTreeSet::new();
+    for id in packs {
+        match pack(content_dir, &id) {
+            Ok((manifest, gui)) => {
+                textures.extend(menu_texture_ids(&manifest.id, &gui));
+                read.push((content_dir.join(&id), manifest));
+            }
+            Err(error) => errors.push(format!("{error:#}")),
+        }
+    }
+    for (dir, manifest) in &read {
+        for spec in &MENUS {
+            let path = dir.join(format!("assets/ui/menus/{}.ron", spec.name));
+            if !path.is_file() {
+                continue;
+            }
+            let file = path.display().to_string();
+            // Bounded as a language file is.
+            let checked = content::read_language_file(&path).and_then(|src| {
+                check_menu(spec, &file, &src, manifest, &textures).map_err(anyhow::Error::from)
+            });
+            match checked {
+                Ok(look) => {
+                    let look = MenuLook {
+                        pack: manifest.id.clone(),
+                        look: Arc::new(look),
+                    };
+                    menus.0.insert(spec.name, look);
+                }
+                Err(error) => errors.push(format!("{error:#}")),
+            }
+        }
+    }
+    (menus, errors)
+}
+
+/// A pack's manifest and the screen textures that may be drawn.
+fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<String>)> {
+    let dir = content_dir.join(id);
+    let path = dir.join("pack.ron");
+    let manifest = game_content::pack::parse_manifest(&content::read_file(&path)?)
+        .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+    let gui = dir.join("assets/textures/gui");
+    let mut textures = content::read_optional_folder(&gui, content::list_files)?;
+    textures.retain(|name| {
+        name.ends_with(".png") && content::check_screen_texture(&gui.join(name)).is_ok()
+    });
+    Ok((manifest, textures))
+}
+
+/// Gives the app the menus of the packs, before its first frame.
+pub(crate) fn install(app: &mut App, content: &Path) {
+    let (menus, errors) = load(content);
+    for error in &errors {
+        warn!("a menu is left as the engine has it: {error}");
+    }
+    app.insert_resource(menus);
+}
+
+/// What a menu is built from.
+#[derive(Clone, Copy)]
+pub(crate) struct Parts<'a> {
+    pub menus: &'a Menus,
+    pub theme: &'a UiTheme,
+    pub texts: &'a Texts,
+    /// Absent in headless apps: the textures are then empty handles.
+    pub server: Option<&'a AssetServer>,
+}
+
+/// What this menu has now.
+pub(crate) struct Facts<'a> {
+    /// Whether the condition of a `visible_if` holds.
+    pub holds: &'a dyn Fn(&str) -> bool,
+    /// Whether this action is offered now, and if so what its button carries (disabled where it
+    /// waits). The item is that of the list the button is in.
+    pub act: &'a dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> bool,
+    /// A text of the menu that a `Text` shows by name.
+    pub value: &'a dyn Fn(&str) -> Option<String>,
+    /// What the list of this name shows.
+    pub items: &'a dyn Fn(&str) -> Vec<Item>,
+    /// The widget of this name, and what marks it for the menu to read; `None` where it has none
+    /// now. The item is that of the list it is in.
+    pub widget: &'a dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> Option<Widget>,
+    /// Why the last session ended.
+    pub notice: Option<&'a str>,
+    /// The line the menu keeps up to date; `None` where it has none now.
+    pub status: Option<Status<'a>>,
+    /// Whether its first button takes the focus: not where Enter pressed twice would act on it.
+    pub focus: bool,
+    /// What is behind it, where the look says nothing.
+    pub backdrop: Color,
+}
+
+/// How a widget of a menu starts.
+pub(crate) enum Widget {
+    TextField {
+        initial: String,
+        /// The most characters typed.
+        max: usize,
+    },
+    Switch {
+        on: bool,
+        /// What it says.
+        word: String,
+    },
+    Cycler {
+        choices: Vec<String>,
+        selected: usize,
+    },
+    Slider {
+        range: UiSlider,
+        at: f64,
+        /// Where the default is, marked on the track.
+        mark: Option<f64>,
+    },
+    /// The text field of a row of settings.
+    RowField { value: String, disabled: bool },
+    Tabs {
+        /// Each with its button's name and its label.
+        tabs: Vec<(String, String)>,
+        selected: usize,
+    },
+}
+
+impl Facts<'static> {
+    /// Nothing but `backdrop`: what a menu without actions, values or widgets has.
+    pub(crate) fn quiet(backdrop: Color) -> Self {
+        Self {
+            holds: &|_| false,
+            act: &|_, _, _| false,
+            value: &|_| None,
+            items: &|_| Vec::new(),
+            widget: &|_, _, _| None,
+            notice: None,
+            status: None,
+            focus: false,
+            backdrop,
+        }
+    }
+}
+
+/// A `Text` showing the menu's value of this name, for the menu to update where it is.
+#[derive(Component)]
+pub(super) struct MenuValue(pub String);
+
+/// Updates the texts showing the menu's value `name`.
+pub(super) fn show_value(
+    values: &mut Query<'_, '_, (&MenuValue, &mut Text)>,
+    name: &str,
+    words: &str,
+) {
+    for (value, mut text) in values {
+        // Written only when it changes, so that change detection stays quiet.
+        if value.0 == name && text.0 != words {
+            words.clone_into(&mut text.0);
+        }
+    }
+}
+
+/// One item of a list.
+#[derive(Default)]
+pub(crate) struct Item {
+    /// What its buttons' names end with and tell it apart by; empty where it has no button.
+    pub id: String,
+    /// Its texts, by the names the menu declares.
+    pub values: Vec<(&'static str, String)>,
+    /// The buttons named otherwise than their action and the id: the action, then the name.
+    pub names: Vec<(&'static str, String)>,
+}
+
+/// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
+#[derive(Component)]
+pub(super) struct MenuScroll;
+
+/// A menu's `Status` element: its first words, and what marks it for the menu to follow.
+pub(crate) struct Status<'a> {
+    pub words: String,
+    pub mark: &'a dyn Fn(&mut EntityCommands<'_>),
+}
+
+struct Builder<'a> {
+    parts: Parts<'a>,
+    facts: Facts<'a>,
+    /// Its slots are as this look says.
+    look: &'a ScreenLook,
+    pack: &'a str,
+    /// The first button takes the focus.
+    focused: bool,
+    /// Drawn over the game: nothing of it is picked.
+    over_game: bool,
+}
+
+/// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
+/// for a name that is no menu's.
+pub(super) fn spawn(
+    commands: &mut Commands<'_, '_>,
+    name: &str,
+    despawn: impl Bundle,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let layout = &menu.look.root.layout;
+    let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: false,
+    };
+    let root = Node {
+        width: percent(100),
+        // Not `percent(100)`: Bevy lays a root out in a grid row that grows with it, so a
+        // list in it would never have to scroll.
+        height: vh(100),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        // In a window too small for the screen, its top stays in sight.
+        justify_content: JustifyContent::CenterSafe,
+        row_gap: px(layout.gap),
+        padding: UiRect::all(px(layout.padding)),
+        ..default()
+    };
+    let mut spawned = commands.spawn((
+        root,
+        BackgroundColor(backdrop),
+        TabGroup::default(),
+        despawn,
+    ));
+    spawned.with_children(|screen| {
+        for child in &menu.look.root.children {
+            builder.element(screen, child, Within::default());
+        }
+    });
+    Some(spawned.id())
+}
+
+/// Spawns the look `name` over the game, despawned as `despawn` says: the whole window, under
+/// every screen and menu, a click through it everywhere. Its root; `None` for a name that is no
+/// look's.
+pub(super) fn spawn_over_game(
+    commands: &mut Commands<'_, '_>,
+    name: &str,
+    despawn: impl Bundle,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let mut root = node(&menu.look.root.layout, 1.0);
+    root.position_type = PositionType::Absolute;
+    if root.width == Val::Auto {
+        root.width = percent(100);
+    }
+    if root.height == Val::Auto {
+        root.height = percent(100);
+    }
+    let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: true,
+    };
+    let mut spawned = commands.spawn((
+        root,
+        BackgroundColor(backdrop),
+        GlobalZIndex(-1),
+        Pickable::IGNORE,
+        despawn,
+    ));
+    spawned.with_children(|screen| {
+        for child in &menu.look.root.children {
+            builder.element(screen, child, Within::default());
+        }
+    });
+    Some(spawned.id())
+}
+
+/// Builds what changes of the menu `name` again, in its scrolled column `scroll`.
+pub(super) fn refill(
+    commands: &mut Commands<'_, '_>,
+    scroll: Entity,
+    name: &str,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return;
+    };
+    let Some(column) = scroll_of(&menu.look.root) else {
+        return;
+    };
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: false,
+    };
+    commands.entity(scroll).despawn_children();
+    commands.entity(scroll).with_children(|rows| {
+        for child in &column.children {
+            builder.element(rows, child, Within::default());
+        }
+    });
+}
+
+/// Builds one row of the menu `name` under `list`, from its `Template` of `of`: the row's node.
+/// A click goes through a row of a menu without actions.
+pub(crate) fn row(
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    (name, of): (&str, &str),
+    item: &Item,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let child = template_of(&menu.look.root, of)?.children.first()?;
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: MENUS
+            .iter()
+            .any(|spec| spec.name == name && spec.actions.is_empty()),
+    };
+    let within = Within {
+        item: Some(item),
+        row: true,
+        left: true,
+        ..Within::default()
+    };
+    let mut row = None;
+    commands.entity(list).with_children(|list| {
+        row = builder.element(list, child, within);
+    });
+    row
+}
+
+/// The `Template` of `of`, at `element` or inside it.
+fn template_of<'a>(element: &'a Element, of: &str) -> Option<&'a Element> {
+    if matches!(&element.kind, ElementKind::Template { of: its } if its == of) {
+        return Some(element);
+    }
+    element
+        .children
+        .iter()
+        .find_map(|child| template_of(child, of))
+}
+
+/// Whether `element` is one that takes the keyboard.
+fn takes_focus(element: &Element) -> bool {
+    matches!(
+        element.kind,
+        ElementKind::Button { .. }
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
+            | ElementKind::Setting { .. }
+    )
+}
+
+/// The `Scroll` of `element` or inside it.
+fn scroll_of(element: &Element) -> Option<&Element> {
+    if element.kind == ElementKind::Scroll {
+        return Some(element);
+    }
+    element.children.iter().find_map(scroll_of)
+}
+
+/// Where an element being built is.
+#[derive(Clone, Copy, Default)]
+struct Within<'a> {
+    button: bool,
+    /// The item of the list it is in.
+    item: Option<&'a Item>,
+    /// It is a row of that list: the keyboard on one of its buttons shows it whole.
+    row: bool,
+    /// Its words start at the left, as in a template's row.
+    left: bool,
+}
+
+impl Builder<'_> {
+    /// The place `index` of `group`, at `node`'s place, as `own` says over the look's slots.
+    fn slot(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        node: Node,
+        (group, index): (&str, u16),
+        own: Option<&SlotLook>,
+    ) {
+        let style = self.style(own);
+        let (node, background, border) = slot_node(self.parts.theme, 1.0, node, &style);
+        let texture = style.image.clone();
+        let mut entity = parent.spawn((
+            node,
+            MenuSlot {
+                group: group.to_owned(),
+                index,
+            },
+            SlotStyle(style),
+            background,
+            border,
+        ));
+        if let Some(texture) = texture {
+            entity.insert(picture(self.image(&texture), None, 1.0));
+        }
+        if self.over_game {
+            entity.insert(Pickable::IGNORE);
+        }
+    }
+
+    /// The look of a slot whose element says `own`.
+    fn style(&self, own: Option<&SlotLook>) -> SlotLook {
+        own.map_or_else(|| self.look.slot.clone(), |own| own.over(&self.look.slot))
+    }
+
+    fn element(
+        &mut self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        element: &Element,
+        within: Within<'_>,
+    ) -> Option<Entity> {
+        let in_button = within.button;
+        if element
+            .visible_if
+            .as_deref()
+            .is_some_and(|condition| !(self.facts.holds)(condition))
+        {
+            return None;
+        }
+        let theme = self.parts.theme;
+        let mut node = node(&element.layout, 1.0);
+        match &element.kind {
+            ElementKind::Slot { group, index, slot } => {
+                self.slot(parent, node, (group.as_str(), *index), slot.as_ref());
+                return None;
+            }
+            ElementKind::SlotGrid { columns, slot, .. } => {
+                let style = self.style(slot.as_ref());
+                slot_grid(&mut node, *columns, element.layout.gap, 1.0, &style);
+            }
+            ElementKind::Scroll => {
+                self.scroll(parent, element, node);
+                return None;
+            }
+            ElementKind::TextField { of, size } => {
+                self.text_field(parent, node, element, (of, *size), within);
+                return None;
+            }
+            ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
+                self.widget(parent, node, of, within);
+                return None;
+            }
+            // Named by its row alone: tools and tests find a setting by its name.
+            ElementKind::Setting { of } => {
+                self.widget(parent, node, of, within);
+                return None;
+            }
+            // The engine builds these, one for each of its things ([`row`]).
+            ElementKind::Template { .. } => return None,
+            _ => {}
+        }
+        // The menu's value it shows, if it shows one.
+        let mut shows = None;
+        // The words of the element, with the size and colour of what says nothing.
+        let words = match &element.kind {
+            ElementKind::Text {
+                text,
+                value,
+                size,
+                color,
+            } => {
+                let words = match value {
+                    // An item's text, else the menu's; nothing to show is not built.
+                    Some(name) => {
+                        let of_item = within.item.and_then(|item| {
+                            let found = item.values.iter().find(|(own, _)| own == name);
+                            found.map(|(_, value)| value.clone())
+                        });
+                        shows = Some(name.clone());
+                        Some(of_item.or_else(|| (self.facts.value)(name))?)
+                    }
+                    None => text.as_ref().map(|key| self.parts.texts.get(key)),
+                };
+                let own = if in_button {
+                    theme.button_font_size
+                } else {
+                    theme.notice_font_size
+                };
+                Some((words.unwrap_or_default(), *size, own, color, theme.text))
+            }
+            ElementKind::GameName { size, color } => Some((
+                crate::GAME_TITLE.to_owned(),
+                *size,
+                theme.title_font_size,
+                color,
+                theme.text,
+            )),
+            ElementKind::Notice { size, color } => {
+                let notice = self.facts.notice?;
+                Some((
+                    notice.to_owned(),
+                    *size,
+                    theme.notice_font_size,
+                    color,
+                    theme.notice_text,
+                ))
+            }
+            ElementKind::Version { size, color } => Some((
+                version(self.parts.texts),
+                *size,
+                theme.small_font_size,
+                color,
+                theme.faint_text,
+            )),
+            ElementKind::Status { size, color } => {
+                let status = self.facts.status.as_ref()?;
+                Some((
+                    status.words.clone(),
+                    *size,
+                    theme.notice_font_size,
+                    color,
+                    theme.text,
+                ))
+            }
+            _ => None,
+        };
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, theme, &mut node, 1.0));
+        let mut entity = parent.spawn(node.clone());
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
+        if let Some(name) = shows {
+            entity.insert(MenuValue(name));
+        }
+        // A row of the settings' list, or widgets side by side: Up and Down stop on it once.
+        let side_by_side = element.kind == ElementKind::Panel
+            && element.layout.direction != Some(Flow::Column)
+            && element.children.iter().any(takes_focus);
+        if within.row || side_by_side {
+            entity.insert(UiRow);
+        }
+        if let ElementKind::Button { on_click, .. } = &element.kind {
+            let action = on_click.iter().find_map(|click| match click {
+                Click::Do(action) => Some(action.as_str()),
+                _ => None,
+            });
+            let offered =
+                action.is_some_and(|action| (self.facts.act)(&mut entity, action, within.item));
+            if !offered {
+                entity.despawn();
+                return None;
+            }
+            let own = within.item.and_then(|item| {
+                let found = item.names.iter().find(|(of, _)| Some(*of) == action);
+                found.map(|(_, name)| name.clone())
+            });
+            let name = element.name.as_deref().or(action).unwrap_or_default();
+            let name = own.unwrap_or_else(|| match within.item.map(|item| item.id.as_str()) {
+                Some(id) if !id.is_empty() => format!("{name}:{id}"),
+                _ => name.to_owned(),
+            });
+            self.button(&mut entity, element, node, &name);
+        } else if let Some(texture) = &element.image {
+            entity.insert(picture(self.image(texture), element.slice, 1.0));
+        }
+        if let Some((words, size, own, color, its)) = words {
+            let size = size.map_or(own, f32::from);
+            entity.insert((
+                Text::new(words),
+                TextFont {
+                    font_size: FontSize::Px(size),
+                    ..default()
+                },
+                TextColor(text_colour(color.as_deref(), theme, its)),
+                TextLayout::justify(if within.left && !in_button {
+                    Justify::Left
+                } else {
+                    Justify::Center
+                }),
+            ));
+        }
+        match &element.kind {
+            ElementKind::Status { .. } => {
+                if let Some(status) = &self.facts.status {
+                    (status.mark)(&mut entity);
+                }
+            }
+            ElementKind::Image { texture, .. } => {
+                let picture = picture(self.image(texture), element.slice, 1.0);
+                entity.insert(picture);
+            }
+            _ => {}
+        }
+        if self.over_game {
+            entity.insert(Pickable::IGNORE);
+        }
+        let inside = Within {
+            button: in_button || matches!(element.kind, ElementKind::Button { .. }),
+            item: within.item,
+            row: false,
+            left: within.left,
+        };
+        entity.with_children(|children| {
+            if let ElementKind::List { of } = &element.kind {
+                for item in (self.facts.items)(of) {
+                    let row = Within {
+                        item: Some(&item),
+                        row: true,
+                        ..inside
+                    };
+                    for child in &element.children {
+                        self.element(children, child, row);
+                    }
+                }
+                return;
+            }
+            if let ElementKind::SlotGrid {
+                group,
+                first,
+                count,
+                slot,
+                ..
+            } = &element.kind
+            {
+                for index in places(group, *first, *count) {
+                    self.slot(
+                        children,
+                        Node::default(),
+                        (group.as_str(), index),
+                        slot.as_ref(),
+                    );
+                }
+            }
+            for child in &element.children {
+                self.element(children, child, inside);
+            }
+        });
+        Some(entity.id())
+    }
+
+    /// The kit's scrolled column, with the children of `element` in it. One that grows fills
+    /// what its parent leaves, its rows the theme's distance apart.
+    fn scroll(&mut self, parent: &mut ChildSpawnerCommands<'_>, element: &Element, node: Node) {
+        if element.layout.grow {
+            let column = spawn_scroll(parent, MenuScroll, self.parts.theme);
+            self.fill(parent, column, element);
+            return;
+        }
+        let rows = Node {
+            // The column is at least as wide as the look says, and as its rows.
+            min_width: node.width,
+            width: Val::Auto,
+            // Its rows are as wide as it, unless the look centres them.
+            align_items: if element.layout.center {
+                node.align_items
+            } else {
+                AlignItems::Default
+            },
+            ..node
+        };
+        let column = spawn_list(parent, MenuScroll, rows, self.parts.theme);
+        self.fill(parent, column, element);
+    }
+
+    fn fill(&mut self, parent: &mut ChildSpawnerCommands<'_>, column: Entity, element: &Element) {
+        parent.commands().entity(column).with_children(|rows| {
+            for child in &element.children {
+                self.element(rows, child, Within::default());
+            }
+        });
+    }
+
+    /// The text field of a form, at `node`'s place.
+    fn text_field(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        mut node: Node,
+        element: &Element,
+        (of, size): (&str, Option<u16>),
+        within: Within<'_>,
+    ) {
+        let theme = self.parts.theme;
+        let mut entity = parent.spawn_empty();
+        let widget = (self.facts.widget)(&mut entity, of, within.item);
+        let Some(Widget::TextField { initial, max }) = widget else {
+            entity.despawn();
+            return;
+        };
+        if node.width == Val::Auto {
+            node.width = px(theme.button_width * 1.6);
+        }
+        node.border = UiRect::all(px(theme.button_border));
+        if element.layout.padding == 0 {
+            node.padding = UiRect::all(px(theme.gap * 0.6));
+        }
+        node.border_radius = BorderRadius::all(px(theme.button_radius * 0.5));
+        let frame = element
+            .frame
+            .as_ref()
+            .map(|frame| framed(frame, theme, &mut node, 1.0));
+        entity.insert((
+            node,
+            TextInput,
+            // Clickable into: `PointerFocusPlugin` gives a click's focus only to a `TabIndex`
+            // entity, else the click clears the focus (Bevy 0.20.1).
+            TabIndex(0),
+            EditableText {
+                max_characters: Some(max),
+                ..EditableText::new(&initial)
+            },
+            TextCursorStyle::default(),
+            TextFont {
+                font_size: FontSize::Px(size.map_or(theme.button_font_size, f32::from)),
+                ..default()
+            },
+            TextColor(theme.text),
+            BackgroundColor(theme.field),
+            BorderColor::all(theme.button_border_color),
+        ));
+        if let Some(frame) = frame {
+            entity.insert(frame);
+        }
+    }
+
+    /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it.
+    fn widget(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        node: Node,
+        of: &str,
+        within: Within<'_>,
+    ) {
+        let theme = self.parts.theme;
+        // Named as a button of an item is; a setting by its own name, the item's.
+        let name = match within.item.map(|item| item.id.as_str()) {
+            Some(id) if !id.is_empty() && of == "value" => id.to_owned(),
+            Some(id) if !id.is_empty() => format!("{of}:{id}"),
+            _ => of.to_owned(),
+        };
+        let mut holder = parent.spawn(node);
+        if within.row {
+            holder.insert(UiRow);
+        }
+        let facts = &self.facts;
+        holder.with_children(|holder| {
+            let mut entity = holder.spawn_empty();
+            match (facts.widget)(&mut entity, of, within.item) {
+                Some(Widget::Switch { on, word }) => {
+                    entity.insert(switch(name, word, theme));
+                    if on {
+                        entity.insert(Checked);
+                    }
+                }
+                Some(Widget::Cycler { choices, selected }) => {
+                    entity.insert(cycler(&name, choices, selected, theme));
+                }
+                Some(Widget::Slider { range, at, mark }) => {
+                    entity.insert(slider(range, at, mark, theme));
+                }
+                Some(Widget::RowField { value, disabled }) => {
+                    entity.insert(text_field(value, disabled, theme));
+                }
+                // The strip is its own node, the kit's.
+                Some(Widget::Tabs { tabs, selected }) => {
+                    entity.despawn();
+                    let strip: Vec<(&str, &str)> = tabs
+                        .iter()
+                        .map(|(name, label)| (name.as_str(), label.as_str()))
+                        .collect();
+                    spawn_tabs(holder, &strip, selected, theme);
+                }
+                Some(Widget::TextField { .. }) | None => entity.despawn(),
+            }
+        });
+    }
+
+    /// The kit's button over `node`: at least the theme's size unless the look says one.
+    fn button(
+        &mut self,
+        entity: &mut EntityCommands<'_>,
+        element: &Element,
+        mut node: Node,
+        name: &str,
+    ) {
+        let theme = self.parts.theme;
+        let least = |length: Val, own: f32| match length {
+            Val::Auto => Val::Px(own),
+            said => said,
+        };
+        node.min_width = least(node.width, theme.button_width);
+        node.min_height = least(node.height, theme.button_height);
+        (node.width, node.height) = (Val::Auto, Val::Auto);
+        if node.max_width == Val::Auto {
+            node.max_width = percent(100);
+        }
+        node.padding = UiRect::axes(px(theme.button_padding), px(0));
+        node.border = UiRect::all(px(theme.button_border));
+        let radius = match node.min_height {
+            Val::Px(height) => theme.button_radius.min(height / 2.0),
+            _ => theme.button_radius,
+        };
+        node.border_radius = BorderRadius::all(px(radius));
+        node.justify_content = JustifyContent::Center;
+        node.align_items = AlignItems::Center;
+        entity.insert((
+            node,
+            Button,
+            TabIndex(0),
+            UiButton {
+                name: name.to_owned(),
+            },
+            Hovered::default(),
+            BorderColor::all(theme.button_border_color),
+            BackgroundColor(theme.button),
+        ));
+        if let Some(texture) = &element.image {
+            entity.insert(picture(self.image(texture), element.slice, 1.0));
+        }
+        if self.facts.focus && !self.focused {
+            self.focused = true;
+            entity.insert(AutoFocus);
+        }
+    }
+
+    fn image(&self, name: &str) -> Handle<Image> {
+        image(self.parts.server, self.pack, name)
+    }
+}
+
+/// The places of `group` a grid from `first` shows: `count` of them, all the rest without.
+fn places(group: &str, first: u16, count: Option<u16>) -> std::ops::Range<u16> {
+    let size = MENUS
+        .iter()
+        .flat_map(|spec| spec.slots)
+        .find(|(name, _)| *name == group)
+        .map_or(0, |(_, size)| *size);
+    let end = count.map_or(size, |count| first.saturating_add(count));
+    first..end.min(size)
+}
+
+/// The version of the program, a development build's said so.
+fn version(texts: &Texts) -> String {
+    match game_content::program_commit() {
+        Some(_) => game_content::program_version(),
+        None => texts.say(
+            "mossholm.menu.development_build",
+            &[&env!("CARGO_PKG_VERSION")],
+        ),
+    }
+}

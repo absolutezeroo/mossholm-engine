@@ -54,7 +54,7 @@ fn replies_are_matched_to_their_line_by_id_and_a_failure_marks_its_part() {
             Segment::new(Tone::Mark, "[two]"),
         ]
     );
-    // On screen, one text per line.
+    // On screen, every line.
     let world = app.world_mut();
     let shown = world
         .query_filtered::<(), With<ConsoleLogLine>>()

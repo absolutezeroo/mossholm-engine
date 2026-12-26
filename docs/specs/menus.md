@@ -17,9 +17,11 @@ menus as much as the screens of mods. A pack changes it without engine code.
    A menu's logic stays code; where and how each piece shows is the file's. The
    catalogue and the actions are a format packs depend on: ADR 0079. The title and the pause
    menu first (**written**); then loading, saving and the display's question
-   (**written**); then solo and its confirmations, create, multiplayer and the options.
-4. **Over the game**: the block bar, the crosshair, the emote wheel, the console and the notices,
-   each a look file. F3 and F4 are developer tools and stay code.
+   (**written**); then solo and its confirmations (**written**, with the lists and the scrolled
+   column), create (**written**, with text fields, switches and cyclers), multiplayer (**written**) and
+   the options (**written**, with tabs, the widgets of settings and row templates).
+4. **Over the game**: the block bar, the crosshair, the emote wheel and the notices
+   (**written**), and the console (**written**), each a look file. F3 and F4 are developer tools and stay code.
 
 ## What stays code
 

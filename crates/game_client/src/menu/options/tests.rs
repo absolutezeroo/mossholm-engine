@@ -99,13 +99,17 @@ fn shown(app: &mut App) -> Vec<String> {
 fn widget<C: Component>(app: &mut App, key: SettingKey) -> Entity {
     let reset = named(app, &format!("reset:{key}"));
     let row = app.world().get::<ChildOf>(reset).unwrap().parent();
-    let children: Vec<Entity> = app.world().get::<Children>(row).unwrap().to_vec();
-    children
-        .into_iter()
-        .find(|child| {
-            app.world().get::<C>(*child).is_some() && app.world().get::<OfRow>(*child).is_some()
-        })
-        .unwrap_or_else(|| panic!("no such widget for {key}"))
+    // The widget is in the node the look places it with.
+    let mut inside = vec![row];
+    while let Some(node) = inside.pop() {
+        if app.world().get::<C>(node).is_some() && app.world().get::<OfRow>(node).is_some() {
+            return node;
+        }
+        if let Some(children) = app.world().get::<Children>(node) {
+            inside.extend(children.iter());
+        }
+    }
+    panic!("no such widget for {key}")
 }
 
 fn field_text(app: &mut App, key: SettingKey) -> String {

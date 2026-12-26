@@ -24,10 +24,10 @@ pub use definition::{ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind};
 pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};
 pub use look::{
-    ButtonTextures, Click, Corner, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
-    Margin, Offset, ScreenLook, SlotLook,
+    ButtonTextures, Click, Corner, Direction, Element, ElementKind, Fill, Flow, Frame, Layout,
+    Length, Margin, Offset, ScreenLook, SlotLook,
 };
-pub use menu::{MENUS, MenuSpec, check_menu, menu_texture_ids};
+pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
 
 /// The most screens of a set of packs.
 pub const MAX_SCREENS: usize = 256;

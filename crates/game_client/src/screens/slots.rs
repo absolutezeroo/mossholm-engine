@@ -4,7 +4,7 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_content::screens::Direction;
+use game_content::screens::{Direction, SlotLook};
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
@@ -26,7 +26,92 @@ pub(crate) struct ItemIcons(pub HashMap<ItemTypeId, Option<Handle<Image>>>);
 
 /// What a slot shows of its stack, a child of the slot.
 #[derive(Component)]
-pub(super) struct SlotContent;
+pub(crate) struct SlotContent;
+
+/// What one slot shows.
+pub(crate) struct Shown<'a> {
+    /// The item's or the block's name, written when it has no picture.
+    pub name: &'a str,
+    pub count: u16,
+    pub icon: Option<&'a Handle<Image>>,
+    /// What is left of a worn tool, from 0 to 1; `None` for what is not worn.
+    pub left: Option<f32>,
+}
+
+/// Draws `shown` in a slot as `style` says, one look pixel `scale` of the window's.
+pub(crate) fn draw_stack(
+    slot: &mut ChildSpawnerCommands<'_>,
+    shown: &Shown<'_>,
+    style: &SlotLook,
+    scale: f32,
+    theme: &UiTheme,
+) {
+    let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
+    if let Some(icon) = shown.icon {
+        let inset = px(style.item_inset.unwrap_or(0));
+        slot.spawn((
+            SlotContent,
+            // A click on what is drawn is a click on the slot.
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                left: inset,
+                right: inset,
+                top: inset,
+                bottom: inset,
+                ..default()
+            },
+            ZIndex(-1),
+            children![(
+                Pickable::IGNORE,
+                ImageNode::new(icon.clone()),
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+            )],
+        ));
+    }
+    let chars = usize::from(style.name_chars.unwrap_or(LABEL_CHARS));
+    let words = label(shown.name, shown.count, shown.icon.is_some(), chars);
+    if !words.is_empty() {
+        let at = style.count_at;
+        slot.spawn((
+            SlotContent,
+            Pickable::IGNORE,
+            Text::new(words),
+            TextFont {
+                font_size: FontSize::Px(f32::from(style.count_size.unwrap_or(LABEL_SIZE)) * scale),
+                ..default()
+            },
+            TextColor(colour(style.count_color.as_deref(), theme.text)),
+            at.map_or_else(Node::default, |at| Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(f32::from(at.x) * scale),
+                top: Val::Px(f32::from(at.y) * scale),
+                ..default()
+            }),
+        ));
+    }
+    if let Some(left) = shown.left {
+        let edge = style.wear_edge.unwrap_or(Direction::Down);
+        let height = px(style.wear_height.unwrap_or(1));
+        slot.spawn((
+            SlotContent,
+            Pickable::IGNORE,
+            BackgroundColor(colour(style.wear_color.as_deref(), theme.text)),
+            wear_bar(edge, Val::Percent(100.0 * left), height),
+        ));
+    }
+}
+
+/// What is left, from 0 to 1, of a tool of `uses` uses worn by `wear`; `None` for what is not
+/// worn or cannot be.
+pub(crate) fn left(uses: Option<u16>, wear: u16) -> Option<f32> {
+    let uses = uses.filter(|_| wear > 0)?;
+    Some(f32::from(uses.saturating_sub(wear)) / f32::from(uses.max(1)))
+}
 
 /// Draws each slot's stack in it, when the inventory or its pictures change or the slots are
 /// built: the item's picture (else its name), how many when more than one, and what is left of
@@ -48,7 +133,6 @@ pub(super) fn fill_slots(
     if !changed && !slots.iter().any(|(_, slot, ..)| slot.is_added()) {
         return;
     }
-    let px = |pixels: u16| Val::Px(f32::from(pixels) * screen.scale);
     for (entity, slot, SlotStyle(style), children) in &slots {
         for &child in children.into_iter().flatten() {
             if drawn.contains(child) {
@@ -59,70 +143,14 @@ pub(super) fn fill_slots(
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(stack.kind));
-        let icon = icons.0.get(&stack.kind).and_then(Option::as_ref);
+        let shown = Shown {
+            name: item.map_or("?", |item| item.name.as_str()),
+            count: stack.count.get(),
+            icon: icons.0.get(&stack.kind).and_then(Option::as_ref),
+            left: left(item.and_then(|item| item.durability), stack.wear),
+        };
         commands.entity(entity).with_children(|slot| {
-            if let Some(icon) = icon {
-                let inset = px(style.item_inset.unwrap_or(0));
-                slot.spawn((
-                    SlotContent,
-                    // A click on what is drawn is a click on the slot.
-                    Pickable::IGNORE,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: inset,
-                        right: inset,
-                        top: inset,
-                        bottom: inset,
-                        ..default()
-                    },
-                    ZIndex(-1),
-                    children![(
-                        Pickable::IGNORE,
-                        ImageNode::new(icon.clone()),
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(100.0),
-                            ..default()
-                        },
-                    )],
-                ));
-            }
-            let name = item.map_or("?", |item| item.name.as_str());
-            let chars = usize::from(style.name_chars.unwrap_or(LABEL_CHARS));
-            let words = label(name, stack.count.get(), icon.is_some(), chars);
-            if !words.is_empty() {
-                let at = style.count_at;
-                slot.spawn((
-                    SlotContent,
-                    Pickable::IGNORE,
-                    Text::new(words),
-                    TextFont {
-                        font_size: FontSize::Px(
-                            f32::from(style.count_size.unwrap_or(LABEL_SIZE)) * screen.scale,
-                        ),
-                        ..default()
-                    },
-                    TextColor(colour(style.count_color.as_deref(), theme.text)),
-                    at.map_or_else(Node::default, |at| Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(f32::from(at.x) * screen.scale),
-                        top: Val::Px(f32::from(at.y) * screen.scale),
-                        ..default()
-                    }),
-                ));
-            }
-            let uses = item.and_then(|item| item.durability);
-            if let Some(uses) = uses.filter(|_| stack.wear > 0) {
-                let left = f32::from(uses.saturating_sub(stack.wear)) / f32::from(uses.max(1));
-                let edge = style.wear_edge.unwrap_or(Direction::Down);
-                let height = px(style.wear_height.unwrap_or(1));
-                slot.spawn((
-                    SlotContent,
-                    Pickable::IGNORE,
-                    BackgroundColor(colour(style.wear_color.as_deref(), theme.text)),
-                    wear_bar(edge, Val::Percent(100.0 * left), height),
-                ));
-            }
+            draw_stack(slot, &shown, style, screen.scale, &theme);
         });
     }
 }

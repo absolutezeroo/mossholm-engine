@@ -54,6 +54,8 @@ pub struct ShadingLook {
     pub block_light: f32,
     /// [`ShadingSettings::darkness`].
     pub darkness: f32,
+    /// [`ShadingSettings::far_bottom`].
+    pub far_bottom: f32,
 }
 
 impl ShadingLook {
@@ -68,6 +70,7 @@ impl ShadingLook {
             ao_exponent: finite_clamp(settings.ao_exponent, 0.1, 4.0),
             block_light: finite_clamp(settings.block_light, 0.0, MAX_FACTOR),
             darkness: finite_clamp(settings.darkness, 0.0, 1.0),
+            far_bottom: finite_clamp(settings.far_bottom, 0.0, 1.0),
         }
     }
 }
@@ -191,9 +194,10 @@ mod tests {
                 "ao_exponent: f32,",
                 "block_light: f32,",
                 "darkness: f32,",
+                "far_bottom: f32,",
             ]
         );
-        assert_eq!(ShadingLook::min_size().get(), 32);
+        assert_eq!(ShadingLook::min_size().get(), 36);
     }
 
     /// Every lit material shader imports the module, binds the uniform at
@@ -283,6 +287,7 @@ mod tests {
             ao_exponent: 0.0,
             block_light: f32::INFINITY,
             darkness: 2.0,
+            far_bottom: f32::NAN,
             ..ShadingSettings::default()
         };
         let look = ShadingLook::new(&bad);
@@ -293,6 +298,7 @@ mod tests {
         assert_eq!(look.ao_exponent, 0.1);
         assert_eq!(look.block_light, MAX_FACTOR);
         assert_eq!(look.darkness, 1.0);
+        assert_eq!(look.far_bottom, 0.0);
     }
 
     /// The material is written only when the look changes, then left alone.

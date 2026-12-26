@@ -14,6 +14,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
 6. **Far view.** Turn it up and fly fast: no hole, no seam that jumps out.
+   From a height, over a forest and over a sea: the trees go on to the horizon, as thick as near, and
+   the water keeps its colour where the full chunks end, a shallow sea its sand. From the ground, with
+   a short view distance: the trees past the full chunks stand on their trunks, not on walls of leaves.
 
 ## Blocks (15 minutes)
 
@@ -72,6 +75,25 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the console brown on cream, and the inventory a small book; every text is easy to read. A button's
     words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
     colour in its `assets/ui/theme.ron` too.
+    **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
+    framed, the item's picture in each; the wheel past the ninth turns the page where blocks are
+    free; in a world without cheats it shows the inventory's counts and follows a placement.
+    **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
+    name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
+    small window scroll, with New world and Back staying below; a long line wraps.
+    **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
+    typing, Enter and Escape; the cheats button says ON and OFF; with packs installed, their
+    switches, and with two games, the choice of the game.
+    **Multiplayer** (`assets/ui/menus/multiplayer.ron`): laid out as it was; a world opened to
+    the LAN appears, picking it fills the address and puts the keyboard on the code.
+    **Options** (`assets/ui/menus/options.ron`, `key_capture.ron`): every page, Video and
+    Controls first: the rows' sizes and alignment are close to the old ones but not to the
+    pixel. Drag a slider, type a value out of range, change a key (the dimmed screen asking for
+    it), share a key and "Keep here", and go through the rows with Up and Down.
+    **Over the game** (`crosshair.ron`, `notices.ron`, `emote_wheel.ron`): the crosshair in the
+    middle, and the emote wheel (its key held): the hint, the emotes around it, the one pointed
+    at lit. **Console** (`console.ron`): open with T and `/`, send commands, the log fills from
+    the bottom and cuts at the top; Tab, Up and Down as before.
 
 ## Stopping (5 minutes)
 

@@ -48,7 +48,7 @@ Points 1 to 5 come first, then 6, 7 and 8, each usable alone.
 
 - Positive: wings, tails, hats and horns need a model and a few lines; several packs dress one character; nothing seen can be used to cheat.
 - Negative: each part worn is one more model per player, with its own meshes and bones to pose; a part is made for the proportions of a shape, and may cut through another's; a player with no such pack sees no wings.
-- What changes: `SkinsDef::parts` gains `slot` and is drawn; `Look` and `game_protocol::Appearance` carry parts (protocol 32, not merged yet); `game_client::character::parts`.
+- What changes: `SkinsDef::parts` gains `slot` and is drawn; `Look` and `game_protocol::Appearance` carry parts (protocol 33, not merged yet); `game_client::character::parts`.
 
 ### Confirmation
 
