@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use super::offscreen::Offscreen;
 use super::{RemoteSettings, add_method, invalid_params, parse_params, to_result};
+use crate::debug::capture::unix_millis;
 
 pub const METHOD: &str = "game/screenshot";
 /// Longest name. Not a tunable: a file-name bound.
@@ -141,12 +142,6 @@ pub fn write_png(image: Image, tmp: &Path, target: &Path) -> Result<(), String> 
         .save_with_format(tmp, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     std::fs::rename(tmp, target).map_err(|e| e.to_string())
-}
-
-pub(super) fn unix_millis() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis())
 }
 
 #[cfg(test)]

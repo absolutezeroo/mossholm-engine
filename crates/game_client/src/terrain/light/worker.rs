@@ -33,7 +33,7 @@ const LIT: u8 = 0;
 const SENT_AGAIN: u8 = 1;
 const UNLOADED: u8 = 2;
 
-/// The light thread's work: every event waiting when it wakes.
+/// The light thread's work between two results it publishes.
 static BATCH: Measure = Measure::new("light.batch");
 
 /// Where the light runs: the game's windowed client on its own thread, everything headless
@@ -411,35 +411,81 @@ impl Drop for LightThread {
     }
 }
 
-/// The light thread's loop: every batch waiting is applied, then one result published.
+/// The light thread's loop: the batches are applied in order, and a result is published as soon as
+/// the frame has taken the one before, so that a flood of arrivals reaches the screen frame after
+/// frame instead of all at once when it ends.
 fn run(
-    mut engine: LightEngine,
+    engine: LightEngine,
     inbox: &Receiver<Batch>,
     outbox: &Sender<LightResult>,
     stop: &AtomicBool,
 ) {
+    let mut work = LightWork {
+        engine,
+        outbox,
+        applied: 0,
+        published: 0,
+        began: 0,
+    };
     while let Ok(first) = inbox.recv() {
-        let _scope = BATCH.scope();
-        let mut through = first.through;
+        work.began = now();
         let mut batch = Some(first);
-        while let Some(Batch {
-            events,
-            through: last,
-        }) = batch
-        {
+        while let Some(Batch { events, through }) = batch {
+            let divisible = may_be_cut(&events);
+            let mut left = events.len() as u64;
             for event in events {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
-                engine.apply(event);
+                work.engine.apply(event);
+                left -= 1;
+                work.applied = through - left;
+                if (divisible || left == 0) && outbox.is_empty() && !work.publish() {
+                    return;
+                }
             }
-            through = last;
             batch = inbox.try_recv().ok();
         }
-        if outbox.send(engine.finish(through)).is_err() {
+        // What was applied since the last result: no other event is waiting.
+        if !work.publish() {
             return;
         }
     }
+}
+
+/// What the light thread did, and has not published yet.
+struct LightWork<'a> {
+    engine: LightEngine,
+    outbox: &'a Sender<LightResult>,
+    /// The numbers of the last event applied, and of the last one published.
+    applied: u64,
+    published: u64,
+    /// When the work not published yet began, for the profiler.
+    began: u64,
+}
+
+impl LightWork<'_> {
+    /// Publishes what the events applied since the last result changed, if there are any. False
+    /// once nobody listens.
+    fn publish(&mut self) -> bool {
+        if self.applied == self.published {
+            return true;
+        }
+        self.published = self.applied;
+        let result = self.engine.finish(self.applied);
+        let ended = now();
+        BATCH.record(self.began, ended);
+        self.began = ended;
+        self.outbox.send(result).is_ok()
+    }
+}
+
+/// Whether light may be published between two of a frame's events. Not when it writes cells: the
+/// chunks one change shows on are shown in one frame, so its light is published whole.
+fn may_be_cut(events: &[LightEvent]) -> bool {
+    !events
+        .iter()
+        .any(|event| matches!(event, LightEvent::Cell { .. }))
 }
 
 #[cfg(test)]

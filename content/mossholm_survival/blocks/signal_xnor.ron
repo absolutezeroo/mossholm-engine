@@ -1,0 +1,27 @@
+// Block `mossholm_survival:signal_xnor`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Gives a signal by its back, away from the player who placed it, when both its sides have one, or neither
+// (ADR 0075), a tenth of a second later: at full strength, through a whole block there too. How strong
+// those that come are does not matter, and none comes by its front.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_xnor.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "left": bool, "right": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [
+                (when: { "left": true, "right": true }, level: 15, sides: [back], through: [back]),
+                (when: { "left": false, "right": false }, level: 15, sides: [back], through: [back]),
+            ],
+            reads: [
+                (remembers: "left", sides: [left], after_ms: 100, stretches: true),
+                (remembers: "right", sides: [right], after_ms: 100, stretches: true),
+            ],
+        ),
+    ],
+)

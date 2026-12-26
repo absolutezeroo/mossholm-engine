@@ -5,7 +5,7 @@
 //! server spawn the player and stream chunks.
 //!
 //! Before it asks for the snapshot, a client whose files differ from the server's asks for the
-//! list of those (`Announce` names its hash), then for the ones it lacks (protocol v38).
+//! list of those (`Announce` names its hash), then for the ones it lacks (protocol v39).
 //!
 //! The snapshot's bytes are opaque here: [`SnapshotPayload`] only bounds their length, before
 //! any allocation, like `EncodedChunk`. Decompressing and checking them is

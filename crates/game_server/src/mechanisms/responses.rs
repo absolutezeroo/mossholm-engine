@@ -53,6 +53,8 @@ pub(crate) enum Event {
     FluidChanged,
     /// The cell across this side changed.
     Beside(Face),
+    /// How strong a signal the cell across this side carries changed.
+    SignalBeside(Face),
     /// The block across `from` told it a word, by its number ([`ResponseRules::words`]).
     Told {
         word: u16,
@@ -82,6 +84,8 @@ pub struct ResponseRules {
     words: Vec<String>,
     /// Whether some rule answers a player's steps.
     steps: bool,
+    /// Whether some rule answers how strong a signal is beside it.
+    strengths: bool,
 }
 
 /// A type's rules.
@@ -113,6 +117,7 @@ struct Rule {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum On {
     Beside(Sides),
+    SignalBeside(Sides),
     Told {
         word: u16,
         from: Sides,
@@ -246,6 +251,8 @@ impl ResponseRules {
         Self {
             of,
             steps: types.iter().any(|answers| answers.steps),
+            strengths: (types.iter().flat_map(|answers| &answers.rules))
+                .any(Rule::answers_strengths),
             types,
             words,
         }
@@ -267,6 +274,11 @@ impl ResponseRules {
     /// Whether some block answers a player's steps.
     pub(crate) fn answers_steps(&self) -> bool {
         self.steps
+    }
+
+    /// Whether some block answers how strong a signal is beside it.
+    pub(crate) fn answers_strengths(&self) -> bool {
+        self.strengths
     }
 
     /// Whether `cell` holds a block that answers a player's steps, in this state or another: what a
@@ -425,6 +437,7 @@ impl Rule {
         let on = rule.on.iter().filter_map(|event| {
             Some(match event {
                 ResponseEvent::Beside { sides } => On::Beside(Sides::of(sides)),
+                ResponseEvent::SignalBeside { sides } => On::SignalBeside(Sides::of(sides)),
                 ResponseEvent::Told { word, from } => On::Told {
                     word: number(words, word)?,
                     from: Sides::of(from),
@@ -496,6 +509,11 @@ impl Rule {
         on.any(|on| matches!(on, On::Told { word: known, .. } if *known == word))
     }
 
+    /// Whether it names how strong a signal is beside its block.
+    fn answers_strengths(&self) -> bool {
+        self.on.iter().any(|on| matches!(on, On::SignalBeside(_)))
+    }
+
     /// Whether it names something a player's body does.
     fn answers_steps(&self) -> bool {
         self.on.iter().any(|on| {
@@ -509,7 +527,10 @@ impl Rule {
     /// Whether it names `event`, for a block turned by `turn`.
     fn answers(&self, event: Event, turn: CellTurn) -> bool {
         self.on.iter().any(|on| match (*on, event) {
-            (On::Beside(sides), Event::Beside(side)) => sides.turned(turn).any(|one| one == side),
+            (On::Beside(sides), Event::Beside(side))
+            | (On::SignalBeside(sides), Event::SignalBeside(side)) => {
+                sides.turned(turn).any(|one| one == side)
+            }
             (
                 On::Told { word, from },
                 Event::Told {

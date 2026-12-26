@@ -422,7 +422,7 @@ fn components_compile_into_per_state_flags() {
 /// The owner's audit, F04-A: one type using every B1 component at once (a trait of four
 /// facings, a half, a support, a group, a script, two permutations), checked on this type
 /// alone: its states, flags, default, the script's params per state, and the refusals around
-/// it (one more property past the 64 states, two permutations setting one kind, a per-type
+/// it (one more property past the 256 states, two permutations setting one kind, a per-type
 /// component in a permutation).
 #[test]
 fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
@@ -430,7 +430,7 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
         color: (85, 110, 125),
         solid: true,
         opaque: false,
-        properties: { "active": bool, "level": int(0, 3) },
+        properties: { "active": bool, "level": int(0, 15) },
         default: { "active": "false", "level": "0" },
         components: [
             orientable(family: horizontal),
@@ -458,11 +458,11 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
     let count = |flag: BlockFlags| states.iter().filter(|&&id| registry.is(id, flag)).count();
     assert_eq!(
         states.len(),
-        64,
-        "4 facings x 2 halves x 2 actives x 4 levels"
+        256,
+        "4 facings x 2 halves x 2 actives x 16 levels"
     );
-    assert_eq!(count(BlockFlags::REPLACEABLE), 32, "the inactive half");
-    assert_eq!(count(BlockFlags::SOLID), 64);
+    assert_eq!(count(BlockFlags::REPLACEABLE), 128, "the inactive half");
+    assert_eq!(count(BlockFlags::SOLID), 256);
     assert_eq!(count(BlockFlags::OPAQUE), 0);
     assert_eq!(count(BlockFlags::PLACEABLE), 1, "the default state only");
     assert_eq!(
@@ -476,9 +476,9 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
         Some(game_voxel::Face::NegY)
     );
     // Every state declares shapes; a slab collides, so all stay solid; its top is
-    // offered where the slab is flipped up (32) or the permutation names it (levels 2 and 3
+    // offered where the slab is flipped up (128) or the permutation names it (levels 2 and 3
     // of the bottom half: 16).
-    assert_eq!(registry.type_shape_sets(fixture).len(), 64);
+    assert_eq!(registry.type_shape_sets(fixture).len(), 256);
     let top_offered = states
         .iter()
         .filter(|&&id| {
@@ -486,7 +486,7 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
                 == game_voxel::shape::FaceSupport::Full
         })
         .count();
-    assert_eq!(top_offered, 48);
+    assert_eq!(top_offered, 144);
     assert_eq!(
         registry.connects_group(states[0]),
         Some("mossholm:fixture_group")
@@ -515,10 +515,10 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
             "{key}"
         );
     }
-    // One independent bool more: 128 states, refused without raising the cap.
+    // One independent bool more: 512 states, refused without raising the cap.
     let more = FIXTURE.replace(r#""active": bool,"#, r#""active": bool, "wet": bool,"#);
     let found = errors(&[block("fixture", &more)]);
-    assert_has(&found, "has 128 states (");
+    assert_has(&found, "has 512 states (");
     assert_has(&found, "wet 2");
     // Two active permutations setting the same component: refused where it is.
     let clash = FIXTURE.replace(

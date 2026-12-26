@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use game_voxel::{
     Face,
-    registry::{Link, LinkSet, Links},
-    shape::CONNECTION_FACES,
+    registry::{Link, LinkSet, Links, ways_along},
+    shape::CellTurn,
 };
 use serde::Deserialize;
 
@@ -80,9 +80,9 @@ pub struct ModelElement {
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
     /// Of a block whose signal `points` (ADR 0075): where it goes when this is drawn, as any of these
-    /// says; without it, always. Each names some of its four sides, `front`, `back`, `left` and `right`,
-    /// and what is so there: `none`, `level` (along the ground), `up` (then up the block beside it) or
-    /// `any` (`level` or `up`).
+    /// says; without it, always. Each names some of the four sides around the one it `lies` on (`front`,
+    /// `back`, `left` and `right`, on the ground), and what is so there: `none`, `level` (along what it
+    /// lies on), `up` (then up the block beside it) or `any` (`level` or `up`).
     #[serde(default)]
     pub linked: Vec<BTreeMap<FaceName, LinkedSide>>,
     /// Its lowest corner, before it is turned.
@@ -119,9 +119,9 @@ pub struct ModelElement {
 pub enum LinkedSide {
     /// It does not.
     None,
-    /// Along the ground, no farther.
+    /// Along what it lies on, no farther.
     Level,
-    /// Along the ground, then up the block beside it.
+    /// Along what it lies on, then up the block beside it.
     Up,
     /// `level` or `up`.
     Any,
@@ -281,6 +281,23 @@ fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, boo
     at
 }
 
+/// Where a block turned by `turn`, which then lies on `surface`, goes when what is `linked` so is drawn.
+fn links_of(linked: &[BTreeMap<FaceName, LinkedSide>], turn: CellTurn, surface: Face) -> LinkSet {
+    if linked.is_empty() {
+        return LinkSet::EVERY;
+    }
+    let ways = ways_along(surface);
+    let is = |links: Links, side: FaceName, asked: LinkedSide| {
+        let side = turn.face(side.face());
+        let mut ways = ways.iter().zip(links.0);
+        ways.any(|(&way, link)| way == side && asked.is(link))
+    };
+    LinkSet::of(|links| {
+        let mut any = linked.iter();
+        any.any(|all| all.iter().all(|(&side, &asked)| is(links, side, asked)))
+    })
+}
+
 /// The place of the image of `face` that is seen at `at`, the image filling the cell.
 fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
     let (right, down) = game_voxel::mesher::texture_axes(face);
@@ -291,21 +308,6 @@ fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
 }
 
 impl ModelElement {
-    /// Where its block goes when it is drawn.
-    fn links(&self) -> LinkSet {
-        if self.linked.is_empty() {
-            return LinkSet::EVERY;
-        }
-        let is = |links: Links, side: FaceName, asked: LinkedSide| {
-            let mut sides = CONNECTION_FACES.iter().zip(links.0);
-            sides.any(|(&face, link)| face == side.face() && asked.is(link))
-        };
-        LinkSet::of(|links| {
-            let mut any = self.linked.iter();
-            any.any(|all| all.iter().all(|(&side, &asked)| is(links, side, asked)))
-        })
-    }
-
     /// The axis it is flat along, if it is.
     fn flat(&self) -> Option<usize> {
         (0..3).find(|&axis| self.from[axis] == self.to[axis])

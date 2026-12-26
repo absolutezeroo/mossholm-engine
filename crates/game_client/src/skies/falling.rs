@@ -9,6 +9,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::skies::looks::changes::Falling;
 use game_content::skies::{Precipitation, SkyRules};
+use game_profiler::Measure;
 use game_sim::{Blocks, Skies, VoxelWorld};
 use game_voxel::BlockPos;
 
@@ -18,6 +19,10 @@ use super::cover::{Covers, SkyAbove};
 use crate::shading::sky::DrawnSky;
 use crate::shading::sky::falling::{FallingMaterial, FallsMaterial, Landing, Strip, mesh};
 use crate::shading::sky::options::SkySettings;
+
+/// What covers the columns around the camera, followed; then the strips built again and their mesh.
+static COVERS: Measure = Measure::new("rain.covers");
+static STRIPS: Measure = Measure::new("rain.strips");
 
 /// A thing that falls, but for how much of it is seen: `SkyObjects` says that.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -231,7 +236,10 @@ pub(crate) fn place(
         .to_array()
         .map(|part| part.clamp(-1e6, 1e6) as i32);
     let eye = BlockPos::new(x, y, z);
-    covers.follow(eye, reach + MARGIN, world, &land.above, &blocks.0);
+    {
+        let _scope = COVERS.scope();
+        covers.follow(eye, reach + MARGIN, world, &land.above, &blocks.0);
+    }
     let of = Built {
         eye,
         reach,
@@ -241,6 +249,7 @@ pub(crate) fn place(
     if built.as_ref() == Some(&of) {
         return;
     }
+    let _scope = STRIPS.scope();
     let how = |x, z, high| precipitation(rules, &land.maps, x, z, high);
     let (strips, landings) = strips(eye, reach, &now.0, &covers, how);
     let drawn = mesh(&strips, &landings, BLOCKS as f32);

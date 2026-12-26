@@ -155,11 +155,16 @@ rpc game/capture '{"action":"stop"}'     # -> files: {trace, summary}
 rpc game/capture '{"action":"status"}'   # -> "written": true once they are whole
 cargo xtask profile                      # the last capture's summary
 cargo xtask profile --query frames --query journeys
+cargo xtask profile --compare before.txt after.txt   # what changed between two captures
 ```
 
-In the ordinary `debug_remote` build. **Read the summary first**: the slowest frames and what ran in them, each scope's count and percentiles, how busy each pool of threads was and how long its tasks waited, each stage of a chunk's arrival and of its mesh, the meshes made for nothing, the cores each group of threads used (Linux). `--query` takes a name of `perf/queries/` or your own SQL (Perfetto's `trace_processor_shell` in `target/tools/` or in the `PATH`). `.pftrace` opens in `ui.perfetto.dev`. A capture keeps the last `remote.capture_events` events of each thread and says how many it lost. To see one more piece of work, put a `Measure` where it is done.
+At the keyboard, **F3+P** starts and stops the same capture and says on the screen where it was written.
 
-### `game/profile`: which systems cost the frame
+In the ordinary `debug_remote` build. **Read the summary first**: the slowest frames and what ran in them, each scope's count and percentiles, how busy each pool of threads was and how long its tasks waited, each stage of a chunk's arrival and of its mesh, the meshes made for nothing, the cores each group of threads used (Linux), the systems (`client`, `render`, `server`) and the passes of the graphics card that took the most time. In single player it holds the server too: its ticks, and each chunk's way to the world (`server chunk`). `--query` takes a name of `perf/queries/` or your own SQL (Perfetto's `trace_processor_shell` in `target/tools/` or in the `PATH`). `.pftrace` opens in `ui.perfetto.dev`. A capture keeps the last `remote.capture_events` events of each thread and says how many it lost. To see one more piece of work, put a `Measure` where it is done.
+
+### `game/profile`: what a system's own time does not show
+
+A capture times every system already. This needs another build, for commands applied, run conditions, observers and render nodes.
 
 ```sh
 rpc game/profile '{"action":"start"}'

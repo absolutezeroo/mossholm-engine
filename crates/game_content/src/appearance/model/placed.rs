@@ -8,16 +8,15 @@ use game_voxel::{
         BlockAppearance, FaceFlags, FaceTexture, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner,
         ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
     },
-    registry::LinkSet,
     shape::{CellTurn, Ramp},
 };
 
-use super::{CORNERS, Corner, ModelElement, box_corner, image_place};
+use super::{CORNERS, Corner, LinkedSide, ModelElement, box_corner, image_place, links_of};
 use crate::appearance::layers::Layers;
 use crate::appearance::pack::Drawn;
 use crate::appearance::playing::meets;
 use crate::appearance::turned::{file_name_of, state_values};
-use crate::appearance::{AppearanceEntry, PackAppearances};
+use crate::appearance::{AppearanceEntry, FaceName, PackAppearances};
 use crate::blocks::Condition;
 
 /// A checked [`Model`](super::Model), its textures as layers.
@@ -33,7 +32,8 @@ impl Eq for Placed {}
 #[derive(Clone, PartialEq, Debug)]
 struct PlacedElement {
     when: BTreeMap<String, Condition>,
-    linked: LinkSet,
+    /// As written: a set of its own for each way its block is turned.
+    linked: Vec<BTreeMap<FaceName, LinkedSide>>,
     faces: Vec<PlacedFace>,
     /// What its faces show, by the way they face before it is turned.
     paint: Drawn,
@@ -89,7 +89,7 @@ impl ModelElement {
         }
         PlacedElement {
             when: self.when.clone(),
-            linked: self.links(),
+            linked: self.linked.clone(),
             faces,
             paint: Drawn {
                 whole,
@@ -133,7 +133,7 @@ fn slope(ramp: Ramp) -> PlacedElement {
         });
     PlacedElement {
         when: BTreeMap::new(),
-        linked: LinkSet::EVERY,
+        linked: Vec::new(),
         faces: faces.collect(),
         paint: Drawn {
             whole: BlockAppearance::MISSING,
@@ -234,11 +234,13 @@ impl PackAppearances {
             cos,
             sin,
         };
+        let surface = registry.signal_table().surface(id);
         let mut faces = Vec::new();
         let own_elements = model.map_or(&[][..], |model| &model.elements);
         let elements = own_elements.iter().chain(&slope);
         for element in elements.filter(|element| meets(&element.when, &values)) {
             let paint = self.played(look, element.paint, &values).whole;
+            let linked = links_of(&element.linked, turned.turn, surface);
             faces.extend(element.faces.iter().map(|face| {
                 let shown = if face.own { own } else { paint };
                 let FaceTexture { layer, flags } = shown.faces[face.face];
@@ -257,7 +259,7 @@ impl PackAppearances {
                         },
                     },
                     both_sides: element.both_sides,
-                    linked: element.linked,
+                    linked,
                 }
             }));
         }

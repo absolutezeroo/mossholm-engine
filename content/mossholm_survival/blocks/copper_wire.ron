@@ -1,19 +1,24 @@
 // Block `mossholm_survival:copper_wire`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// Carries a signal along the ground (ADR 0075): it shows how strong it is, 1 less at each step from what
-// gives it, up to 15 blocks away. It joins the wires beside it, climbs a wall one block high and comes
-// down one, and gives its signal to the block it points to and to the one under it: through a whole
-// one, to all that is around it. Alone, it points everywhere. It stops nobody, and goes with the block it lies on.
+// Carries a signal along the ground, a wall or a ceiling (ADR 0075), whichever face it is placed on: it
+// shows how strong it is, 1 less at each step from what gives it, up to 15 blocks away. It joins the wires
+// beside it, climbs a wall one block high and comes down one, goes from the ground to a wire on a wall and
+// round the edges of a block, and gives its signal to the block it points to and to the one it lies on:
+// through a whole one, to all that is around it. Alone, it points everywhere. It stops nobody, and goes
+// with the block it lies on.
 // `color` is only the map colour; the in-game look is in assets/blocks/copper_wire.ron.
 (
     mining: (ticks: 1),
     color: (163, 92, 66),
     opaque: false,
     properties: { "power": int(0, 15) },
+    // Faces away from what it lies on: up, on the ground.
+    default: { "facing": "up" },
     tags: ["mossholm_survival:signals"],
     components: [
-        shape(collision: empty, selection: boxes([(0, 0, 0, 16, 1, 16)])),
-        requires_support(side: below),
+        orientable(family: facing),
+        shape(collision: empty, selection: boxes([(0, 0, 15, 16, 16, 16)])),
+        requires_support(side: behind),
         // `loss: 1`, what a step takes of it, and `sides`, where it goes in and out (all), may be said too.
-        signal(carries: (shows: "power", climbs: true, points: true)),
+        signal(carries: (shows: "power", lies: back, climbs: true, points: true)),
     ],
 )

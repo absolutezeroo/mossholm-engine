@@ -1,27 +1,29 @@
 // Block `mossholm_survival:signal_comparator`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // Weighs a signal against another (ADR 0075): what comes to its front, the side of the player who placed
-// it, goes out by its back a tenth of a second later, as strong as it came:
-// whole, or not at all when a signal of its sides is stronger.
-// A block of its own: facing four ways with sixteen strengths, it has all the states a block may.
-// `mossholm_survival:signal_subtractor` takes one from the other.
+// it, goes out by its back a tenth of a second later: whole, or not at all when a signal of its sides is
+// stronger. A press has it take that one from it instead (`subtracts`), and another sets it back.
 // `color` is only the map colour; the in-game look is in assets/blocks/signal_comparator.ron.
 (
     mining: (ticks: 10),
     color: (125, 125, 125),
     opaque: false,
-    properties: { "power": int(0, 15) },
+    properties: { "power": int(0, 15), "subtracts": bool },
+    // A block of its own at first.
+    aliases: ["mossholm_survival:signal_subtractor"],
     tags: ["mossholm_survival:signals"],
     components: [
         orientable(family: horizontal),
         requires_support(side: below),
         shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        interact(property: "subtracts", action: toggle),
         signal(
             gives: [(shows: "power", sides: [back], through: [back])],
             compares: (
                 shows: "power",
                 sides: [front],
                 against: [left, right],
-                subtracts: false,
+                // In which of its states it takes the one from the other.
+                subtracts: { "subtracts": true },
                 after_ms: 100,
             ),
         ),

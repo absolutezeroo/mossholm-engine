@@ -1,4 +1,4 @@
-//! The files a server sends (ADR 0012, "Binary assets"; protocol v38), as opaque bytes: each
+//! The files a server sends (ADR 0012, "Binary assets"; protocol v39), as opaque bytes: each
 //! is bounded here, before any allocation; what they hold is checked by
 //! `game_content::assets`.
 

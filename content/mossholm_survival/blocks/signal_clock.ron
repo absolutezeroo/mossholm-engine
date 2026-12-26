@@ -1,0 +1,54 @@
+// Block `mossholm_survival:signal_clock`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Beats while a signal comes to its front (ADR 0075): it gives one by its back, away from the player who
+// placed it, for a tenth of a second, at once and then every half second, second, two or five: a press
+// sets it. It stands still where nobody is near.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_clock.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "held": bool, "on": bool, "period": int(1, 4) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        interact(property: "period", action: cycle(values: ["1", "2", "3", "4"], wraps: true)),
+        signal(
+            gives: [(when: { "on": true }, level: 15, sides: [back], through: [back])],
+            reads: [
+                (
+                    remembers: "held", sides: [front],
+                    rises: [change(property: "on", action: set(value: "true"))],
+                ),
+            ],
+        ),
+        responds(rules: [
+            (
+                on: [after(ms: 100)],
+                when: { "on": true },
+                do: [change(property: "on", action: set(value: "false"))],
+            ),
+            (
+                on: [after(ms: 400)],
+                when: { "held": true, "on": false, "period": 1 },
+                do: [change(property: "on", action: set(value: "true"))],
+            ),
+            (
+                on: [after(ms: 900)],
+                when: { "held": true, "on": false, "period": 2 },
+                do: [change(property: "on", action: set(value: "true"))],
+            ),
+            (
+                on: [after(ms: 1900)],
+                when: { "held": true, "on": false, "period": 3 },
+                do: [change(property: "on", action: set(value: "true"))],
+            ),
+            (
+                on: [after(ms: 4900)],
+                when: { "held": true, "on": false, "period": 4 },
+                do: [change(property: "on", action: set(value: "true"))],
+            ),
+        ]),
+    ],
+)

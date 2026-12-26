@@ -33,6 +33,7 @@ game_sim.workspace = true
 game_net.workspace = true
 game_content.workspace = true
 game_profiler.workspace = true
+game_profiler_bevy.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 # The client settings file (`src/settings/`, ADR 0020): read as a generic `ron::Value` first, so

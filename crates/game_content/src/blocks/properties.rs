@@ -16,7 +16,7 @@
 //!
 //! Values in canonical order: `false, true` for a `bool`, ascending for an `int(min, max)`
 //! (inclusive), declared order for an `enum`. A property missing from `default` takes its
-//! first value. Names and values are `[a-z0-9_]+`, at most 16 properties and 64 states per
+//! first value. Names and values are `[a-z0-9_]+`, at most 16 properties and 256 states per
 //! block (the count is checked with `checked_mul` before anything is expanded).
 
 use game_voxel::registry::{
@@ -162,7 +162,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     if !errors.is_empty() {
         return Err(errors);
     }
-    // Checked above: at most 64 states, every value valid.
+    // Checked above: at most 256 states, every value valid.
     let mut definitions = Vec::with_capacity(properties.len());
     let mut default_numbers = Vec::with_capacity(properties.len());
     for (property, kind) in properties {

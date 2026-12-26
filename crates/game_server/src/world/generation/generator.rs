@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_profiler::Measure;
 use game_protocol::{BIOME_COLUMNS, ChunkBiomes, WorldToClient};
 use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::WorldGenerator;
@@ -11,6 +12,10 @@ use game_worldgen::WorldGenerator;
 use crate::world::acquire::ChunkCells;
 use crate::world::sky::ColumnTops;
 use crate::world::{ChunkPayloadError, chunk_data_at};
+
+/// A chunk's cells made, then its message: encoded and compressed.
+static GENERATE: Measure = Measure::new("world.generate");
+static ENCODE: Measure = Measure::new("world.encode");
 
 /// The function that generates a chunk: the world generator in the server, a stand-in in
 /// tests (one that blocks, to show that the tick does not). Cheap to clone (an `Arc`).
@@ -185,7 +190,12 @@ pub(crate) fn generate(
     pos: ChunkPos,
 ) -> Result<(ChunkCells, WorldToClient), GenerationError> {
     catch_unwind(AssertUnwindSafe(|| {
-        let chunk = generator.generate(pos);
+        let item = [pos.x, pos.y, pos.z];
+        let chunk = {
+            let _scope = GENERATE.scope_of(item);
+            generator.generate(pos)
+        };
+        let _scope = ENCODE.scope_of(item);
         chunk_data_at(pos, &chunk, ChunkRevision(0)).map(|message| (chunk, message))
     }))
     .map_err(|_| GenerationError::Panicked)

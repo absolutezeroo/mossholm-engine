@@ -208,7 +208,7 @@ impl TypeEntry {
         let mut strides = vec![0u16; def.properties.len()];
         let mut stride: u16 = 1;
         for (index, property) in def.properties.iter().enumerate().rev() {
-            // At most 64 states: every product fits in u16.
+            // At most 256 states: every product fits in u16.
             if let Some(slot) = strides.get_mut(index) {
                 *slot = stride;
             }
@@ -342,7 +342,8 @@ impl TypeEntry {
         }
         if let Some(signal) = &def.signal
             && (signal.joins.len() != count
-                || signal.joins.iter().any(|&sides| sides & !ALL_FACES != 0))
+                || signal.joins.iter().any(|&sides| sides & !ALL_FACES != 0)
+                || !(signal.lies.is_empty() || signal.lies.len() == count))
         {
             return Err(TypeError::BadSignal(name));
         }

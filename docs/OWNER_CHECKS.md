@@ -33,7 +33,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     turns, lines, corners, crosses, up and down steps, its colour with its strength. Then through a block:
     a lever on a wall and a lamp behind it, a wire that points at a door's wall. A `signal_torch` on a
     floor, a wall and a ceiling, put out by its block. A `signal_repeater`: its four delays, and held by
-    another at its side. A `signal_comparator` and a `signal_subtractor`: tell them apart. A `signal_lamp`.
+    another at its side. A `signal_comparator`: the small torch at its back tells its two ways, set by a press. A
+    `signal_lamp`. Then a wire up a wall, over its top and under a ceiling, in one line. The logic blocks:
+    read each one's name from its front (`signal_and`, `_or`, `_xor`, `_nand`, `_nor`, `_xnor`, `_not`,
+    `_latch`, `_toggle`, `_pulse`, `_clock`, `_counter`, `_random`, `_crossing`), its lamps with what comes
+    in and goes out. A `signal_observer` against a block that changes, a `signal_block`.
 11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
     away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and

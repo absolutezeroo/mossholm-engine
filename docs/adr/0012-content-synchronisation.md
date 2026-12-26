@@ -117,7 +117,7 @@ The client's `pre_game_timeout_ms` covers its whole entry, until its player is i
 
 Refuse-new stays (INV-28): a player back before the server noticed the loss of its last connection is refused, told to wait a few seconds, never given the running session.
 
-## Amendment (2026-12-26): a server sends its packs' files (protocol v38, step C5)
+## Amendment (2026-12-26): a server sends its packs' files (protocol v39, step C5)
 
 The owner's decision of 2026-12-26: a player who joins a server with packs it does not have gets their files without being asked, with a progress bar and a Cancel on the loading screen.
 

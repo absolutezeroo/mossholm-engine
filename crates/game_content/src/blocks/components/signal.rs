@@ -75,10 +75,15 @@ pub struct SignalCarried {
     #[serde(default)]
     pub sides: Vec<LocalFace>,
     /// Whether it also goes one block up and down, to another that climbs over the edge of the block
-    /// beside it. A block that conducts, over the lower one, cuts it.
+    /// beside it. A block that conducts, over the lower one, cuts it. One that lies on a wall goes over
+    /// its edges the same way, and from one wall to the next or to the ground.
     #[serde(default)]
     pub climbs: bool,
-    /// Whether it gives what it carries only where it is drawn to go, and to the block under it: to
+    /// The side it lies on, the block's own: turned with its state, so that one block may lie on walls
+    /// too. What `climbs` and `points` say of the ground is then said of the block there.
+    #[serde(default = "down")]
+    pub lies: LocalFace,
+    /// Whether it gives what it carries only where it is drawn to go, and to the block it lies on: to
     /// blocks that read there, and through those that conduct. One that goes nowhere goes to its four
     /// sides, one that comes from a single side goes straight on. Without it, it gives to every block
     /// that reads by its `sides`, and through none.
@@ -157,14 +162,19 @@ pub struct SignalCompared {
     /// The sides those it is compared with come by, the block's own: the strongest is the one. There it
     /// hears only what carries a signal, and what gives one by a `through` side.
     pub against: Vec<LocalFace>,
-    /// `false`: the signal comes out whole, or not at all when the other is stronger. `true`: it comes
-    /// out less the other.
+    /// The states in which it comes out less the other, as a permutation says them. In every other one,
+    /// and without it, the signal comes out whole, or not at all when the other is stronger.
     #[serde(default)]
-    pub subtracts: bool,
+    pub subtracts: Option<BTreeMap<String, Condition>>,
     /// How long after one of them changed it answers, [`MIN_REVERT_MS`] to [`MAX_SIGNAL_DELAY_MS`]; 0:
     /// at the next tick.
     #[serde(default)]
     pub after_ms: u32,
+}
+
+/// The default of `lies`.
+const fn down() -> LocalFace {
+    LocalFace::Down
 }
 
 /// The default of `loss` and of `at_least`.
@@ -205,6 +215,7 @@ pub struct SignalCarries {
     pub sides: Vec<LocalFace>,
     pub climbs: bool,
     pub points: bool,
+    pub lies: LocalFace,
     pub shown: Shown,
 }
 
@@ -237,7 +248,8 @@ pub struct SignalReads {
 pub struct SignalCompares {
     pub sides: Vec<LocalFace>,
     pub against: Vec<LocalFace>,
-    pub subtracts: bool,
+    /// Whether each state gives the one less the other.
+    pub subtracts: Vec<bool>,
     pub after_ms: u32,
     pub shown: Shown,
 }
@@ -311,7 +323,16 @@ pub(in crate::blocks) fn type_signal(
         let faces = faces.filter(|&side| own & 1 << side as u8 != 0);
         faces.fold(0, |all, side| all | 1 << turn.face(side) as u8)
     });
+    // Every other block is as those on the ground.
+    let lies = written
+        .carries
+        .filter(|carried| carried.lies != LocalFace::Down);
+    let lies = lies.map_or_else(Vec::new, |carried| {
+        let turns = turns_of(def).into_iter();
+        turns.map(|turn| turn.face(carried.lies.face())).collect()
+    });
     Some(SignalShape {
+        lies,
         joins: joins.collect(),
         conducts: written.conducts.unwrap_or(false),
         points: written.carries.is_some_and(|carried| carried.points),
@@ -402,6 +423,7 @@ fn rule_of(block: &BlockEntry, written: &Written<'_>, def: &BlockTypeDef) -> Sig
         sides: carried.sides.clone(),
         climbs: carried.climbs,
         points: carried.points,
+        lies: carried.lies,
         shown: shown(&carried.shows, def, &states),
     });
     let kinds = all_properties(block);
@@ -446,7 +468,13 @@ fn rule_of(block: &BlockEntry, written: &Written<'_>, def: &BlockTypeDef) -> Sig
     let compares = written.compares.map(|compared| SignalCompares {
         sides: compared.sides.clone(),
         against: compared.against.clone(),
-        subtracts: compared.subtracts,
+        subtracts: states
+            .iter()
+            .map(|values| {
+                let when = compared.subtracts.as_ref();
+                when.is_some_and(|when| holds(values, when))
+            })
+            .collect(),
         after_ms: compared.after_ms,
         shown: shown(&compared.shows, def, &states),
     });
@@ -509,7 +537,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         problems.extend(found.into_iter().map(|one| format!("`reads` {at}: {one}")));
     }
     if let Some(compared) = compares {
-        let found = compared_problems(block, compared);
+        let found = compared_problems(block, &asked, compared);
         problems.extend(found.into_iter().map(|one| format!("`compares`: {one}")));
     }
     problems.extend(shared_problems(reads, compares));
@@ -576,7 +604,11 @@ fn delay_problem(after_ms: u32) -> Option<String> {
     })
 }
 
-fn compared_problems(block: &BlockEntry, compared: &SignalCompared) -> Vec<String> {
+fn compared_problems(
+    block: &BlockEntry,
+    asked: &Asked<'_>,
+    compared: &SignalCompared,
+) -> Vec<String> {
     let mut problems = owned_problems(
         block,
         "shows",
@@ -595,6 +627,15 @@ fn compared_problems(block: &BlockEntry, compared: &SignalCompared) -> Vec<Strin
             "`{}` is among `sides` and `against`: it would be compared with itself",
             side.name()
         ));
+    }
+    if let Some(when) = &compared.subtracts {
+        problems.extend(asked.state_problems("subtracts", when));
+        if when.contains_key(&compared.shows) {
+            problems.push(format!(
+                "`subtracts` names `{}`, which says what came of it",
+                compared.shows
+            ));
+        }
     }
     problems.extend(delay_problem(compared.after_ms));
     if cells_of(block).is_some() {
@@ -659,13 +700,9 @@ fn carried_problems(block: &BlockEntry, carried: &SignalCarried) -> Vec<String> 
     );
     problems.extend(strength_problem("loss", carried.loss));
     problems.extend(side_problems("sides", &carried.sides));
-    let across = [
-        LocalFace::Front,
-        LocalFace::Back,
-        LocalFace::Left,
-        LocalFace::Right,
-    ];
-    if !carried.sides.is_empty() && !carried.sides.iter().any(|side| across.contains(side)) {
+    let ways = game_voxel::registry::ways_along(carried.lies.face());
+    let mut sides = carried.sides.iter();
+    if !carried.sides.is_empty() && !sides.any(|side| ways.contains(&side.face())) {
         if carried.climbs {
             problems.push("`climbs` without a side to climb by".to_owned());
         }

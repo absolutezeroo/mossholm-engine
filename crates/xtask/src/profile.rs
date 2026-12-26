@@ -1,5 +1,5 @@
 //! `cargo xtask profile`: a capture of the profiler read from a terminal (ADR 0077): its summary,
-//! and questions in SQL through Perfetto's `trace_processor_shell`. The questions asked most are files of
+//! two of them side by side ([`compare`]), and questions in SQL through Perfetto's `trace_processor_shell`. The questions asked most are files of
 //! `perf/queries/`, by name.
 //!
 //! `trace_processor_shell` is not part of the repository: it is looked for in `target/tools/`, then in the
@@ -12,10 +12,14 @@ use std::process::{Command, Stdio};
 
 use crate::{Result, workspace_root};
 
+mod compare;
+
 pub const USAGE: &str = "cargo xtask profile [<capture.pftrace>] [options]
   Prints the summary of a capture of the profiler (`game/capture`, or `cargo xtask fly-bench
   --capture`); without a file, of the last one in target/debug-captures. To see its timeline, open
   the file in https://ui.perfetto.dev (it is read in the browser, never sent).
+  --compare BEFORE AFTER  answers instead what changed between two captures, by their summaries
+                     (`.txt` or `.pftrace`; older ones are read too)
   --query NAME|SQL   answers instead a question of perf/queries/ (scopes, frames, threads,
                      journeys, again, queues) or one of yours; may be given several times. Needs
                      Perfetto's `trace_processor_shell` (https://github.com/google/perfetto/releases)
@@ -30,10 +34,21 @@ const TOOL: &str = "trace_processor_shell";
 struct Options {
     capture: Option<PathBuf>,
     queries: Vec<String>,
+    /// The capture before and the one after.
+    compare: Option<[PathBuf; 2]>,
 }
 
 pub fn run(args: &[String]) -> Result<()> {
     let options = parse_args(args)?;
+    if let Some([before, after]) = &options.compare {
+        let read = |capture: &Path| {
+            compare::Summary::read(&summary_of(capture)?)
+                .map_err(|e| format!("{}: {e}", capture.display()))
+        };
+        println!("before: {}\nafter:  {}", before.display(), after.display());
+        print!("{}", compare::Comparison(&read(before)?, &read(after)?));
+        return Ok(());
+    }
     let root = workspace_root();
     let capture = match options.capture {
         Some(capture) => capture,
@@ -86,6 +101,12 @@ fn parse_args(args: &[String]) -> Result<Options> {
                 .next()
                 .ok_or_else(|| format!("--query needs a name or some SQL\n\n{USAGE}"))?;
             options.queries.push(query.clone());
+        } else if arg == "--compare" {
+            let mut capture = || args.next().map(PathBuf::from);
+            let (Some(before), Some(after)) = (capture(), capture()) else {
+                return Err(format!("--compare needs two captures\n\n{USAGE}"));
+            };
+            options.compare = Some([before, after]);
         } else if arg.starts_with("--") {
             return Err(format!("unknown option {arg}\n\n{USAGE}"));
         } else if options.capture.replace(PathBuf::from(arg)).is_some() {
@@ -137,7 +158,15 @@ mod tests {
         assert_eq!(options.capture, Some(PathBuf::from("a.pftrace")));
         assert_eq!(options.queries, ["frames"]);
         assert_eq!(parse_args(&[]).unwrap(), Options::default());
-        for wrong in [&["--query"][..], &["--frames"], &["a", "b"]] {
+        let options = parse_args(&args(&["--compare", "a.txt", "b.txt"])).unwrap();
+        let both = ["a.txt", "b.txt"].map(PathBuf::from);
+        assert_eq!(options.compare, Some(both));
+        for wrong in [
+            &["--query"][..],
+            &["--compare", "a"],
+            &["--frames"],
+            &["a", "b"],
+        ] {
             assert!(parse_args(&args(wrong)).is_err(), "{wrong:?}");
         }
     }

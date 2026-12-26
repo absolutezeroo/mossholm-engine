@@ -5,12 +5,14 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
-use crate::record::{Event, Work};
+use crate::record::{Event, Kind, Work};
 use crate::{Capture, HistogramSnapshot, Measure};
 
 /// Slowest turns of a loop looked into, and scopes named in each.
 const SLOWEST: usize = 5;
-const NAMED: usize = 5;
+const NAMED: usize = 10;
+/// Systems named, those that took the most time.
+const SYSTEMS: usize = 40;
 
 /// A duration in ns, in the unit that suits it.
 struct Time(u64);
@@ -71,7 +73,7 @@ impl Capture {
         let mut names: BTreeMap<&'static str, u64> = BTreeMap::new();
         for (work, began, ended) in self.spans() {
             let shared = ended.min(to).saturating_sub(began.max(from));
-            if !work.is_turn && shared > 0 {
+            if work.kind != Kind::Turn && shared > 0 {
                 *names.entry(work.name).or_default() += shared;
             }
         }
@@ -114,11 +116,18 @@ impl Capture {
         Ok(())
     }
 
-    fn write_scopes(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    /// The measures of `kind`, the `most` that took the most time, under `title`.
+    fn write_scopes(
+        &self,
+        f: &mut Formatter<'_>,
+        kind: Kind,
+        title: &str,
+        most: usize,
+    ) -> fmt::Result {
         let mut scopes: Vec<&(&'static Measure, HistogramSnapshot)> = self
             .measures
             .iter()
-            .filter(|(measure, _)| !measure.is_turn())
+            .filter(|(measure, _)| measure.kind() == kind)
             .collect();
         if scopes.is_empty() {
             return Ok(());
@@ -126,9 +135,10 @@ impl Capture {
         scopes.sort_by_key(|(_, times)| std::cmp::Reverse(times.total()));
         writeln!(
             f,
-            "\n{:<28} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
-            "scopes (one may hold another)", "count", "total", "mean", "p50", "p99", "longest"
+            "\n{title:<29} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
+            "count", "total", "mean", "p50", "p99", "longest"
         )?;
+        let others = scopes.split_off(most.min(scopes.len()));
         for (measure, times) in scopes {
             writeln!(
                 f,
@@ -141,6 +151,10 @@ impl Capture {
                 Time(times.percentile(99.0)),
                 Time(times.percentile(100.0)),
             )?;
+        }
+        if !others.is_empty() {
+            let total = others.iter().map(|(_, times)| times.total()).sum();
+            writeln!(f, "({} others: {})", others.len(), Time(total))?;
         }
         Ok(())
     }
@@ -257,7 +271,9 @@ impl Display for Capture {
             )?;
         }
         self.write_loops(f)?;
-        self.write_scopes(f)?;
+        self.write_scopes(f, Kind::Scope, "scopes (one may hold another)", usize::MAX)?;
+        self.write_scopes(f, Kind::System, "systems", SYSTEMS)?;
+        self.write_scopes(f, Kind::Pass, "graphics card, by pass", usize::MAX)?;
         self.write_pools(f)?;
         self.write_journeys(f)?;
         self.write_threads(f)
@@ -332,6 +348,11 @@ mod tests {
             measures: vec![
                 (&FRAME, durations(&[5_000_000, 40_000_000])),
                 (&MESH, durations(&[2_000_000])),
+                (
+                    Measure::of_system("client report::system"),
+                    durations(&[3_000_000]),
+                ),
+                (Measure::of_pass("report pass"), durations(&[4_000_000])),
             ],
             pools: vec![PoolSnapshot {
                 threads: 2,
@@ -364,6 +385,8 @@ mod tests {
         assert_eq!(line("report frame:"), "report frame: 2 in 2.0 s");
         assert_eq!(line("40.00 ms"), "40.00 ms at 0.01 s: report.mesh 1.00 ms,");
         assert!(line("report.mesh").starts_with("report.mesh 1 "));
+        assert!(line("client report::system").starts_with("client report::system 1 3.00 ms"));
+        assert!(line("report pass").starts_with("report pass 1 4.00 ms"));
         assert!(line("report pool").starts_with("report pool 2 75% 50 100 4 0.5"));
         assert_eq!(line("ended as"), "ended as: used 1, lost 0,");
         assert!(line("wait ").starts_with("wait 1.00 ms"));

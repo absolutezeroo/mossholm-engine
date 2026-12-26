@@ -75,6 +75,12 @@ pub enum ResponseEvent {
         #[serde(default)]
         sides: Vec<LocalFace>,
     },
+    /// How strong a signal is that the cell across one of these sides carries changed (ADR 0075), which
+    /// `beside` does not tell.
+    SignalBeside {
+        #[serde(default)]
+        sides: Vec<LocalFace>,
+    },
     /// A block across one of these sides told it `word`.
     Told {
         word: String,

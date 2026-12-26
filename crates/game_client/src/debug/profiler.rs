@@ -1,11 +1,17 @@
 //! The client's frames for the profiler (`game_profiler`, ADR 0077): each frame, its parts (one per
 //! group of Bevy's main schedules, then what runs between two frames: the render thread's hand-over
-//! and the debug channel) and the lengths of the queues. The rest is measured where the work is
+//! and the debug channel), the systems of the client and of its render app, the passes of the graphics
+//! card and the lengths of the queues. The rest is measured where the work is
 //! done: `terrain::meshing`, `terrain::light`, `terrain::far`, `net::world_sync`.
 
+use std::collections::HashMap;
+use std::time::Instant;
+
 use bevy::app::MainScheduleOrder;
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
+use bevy::render::RenderApp;
 use game_profiler::{Measure, count, now};
 
 use super::DebugSettings;
@@ -58,8 +64,28 @@ impl FrameClock {
     }
 }
 
+/// Times the systems (`game_profiler_bevy`) of an app whose profiler is on when it starts. In
+/// `finish`: every plugin has added its systems, and the render app has not left for its thread.
+struct SystemTimes;
+
+impl Plugin for SystemTimes {
+    fn build(&self, _: &mut App) {}
+
+    fn finish(&self, app: &mut App) {
+        let settings = app.world().get_resource::<DebugSettings>();
+        if !settings.is_some_and(|settings| settings.profiler) {
+            return;
+        }
+        let mut timed = game_profiler_bevy::measure_systems(app.world_mut(), "client");
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            timed += game_profiler_bevy::measure_systems(render.world_mut(), "render");
+        }
+        debug!(timed, "systems timed by the profiler");
+    }
+}
+
 pub fn plugin(app: &mut App) {
-    app.init_resource::<FrameClock>();
+    app.init_resource::<FrameClock>().add_plugins(SystemTimes);
     for part in 0..PARTS.len() {
         app.add_systems(Begins(part), move |mut clock: ResMut<'_, FrameClock>| {
             clock.begin(part, now());
@@ -77,6 +103,7 @@ pub fn plugin(app: &mut App) {
         (
             switch.run_if(resource_changed::<DebugSettings>),
             count_queues,
+            tell_passes,
         )
             .in_set(crate::schedule::ClientSet::Debug),
     );
@@ -111,9 +138,87 @@ fn count_queues(
     }
 }
 
+/// The time of each pass on the graphics card ([`DebugSettings::gpu_timings`]), as Bevy learns it, a
+/// few frames late: how long each took, not when.
+fn tell_passes(
+    store: Option<Res<'_, DiagnosticsStore>>,
+    mut known: Local<'_, HashMap<String, (&'static Measure, Option<Instant>)>>,
+) {
+    let Some(store) = store.filter(|_| game_profiler::capture::running_for().is_some()) else {
+        return;
+    };
+    for diagnostic in store.iter() {
+        let path = diagnostic.path().as_str();
+        let Some(pass) = pass_of(path) else {
+            continue;
+        };
+        let Some(last) = diagnostic.measurement() else {
+            continue;
+        };
+        if !known.contains_key(path) {
+            known.insert(path.to_owned(), (Measure::of_pass(pass), None));
+        }
+        if let Some((measure, told)) = known.get_mut(path)
+            && *told != Some(last.time)
+        {
+            *told = Some(last.time);
+            // In milliseconds; one that is not a number becomes 0.
+            measure.lasted((last.value * 1e6) as u64);
+        }
+    }
+}
+
+/// The pass a diagnostic is the graphics card's time of.
+fn pass_of(path: &str) -> Option<&str> {
+    path.strip_prefix("render/")?.strip_suffix("/elapsed_gpu")
+}
+
 #[cfg(test)]
 mod tests {
+    use bevy::diagnostic::{Diagnostic, DiagnosticMeasurement, DiagnosticPath};
+
     use super::*;
+
+    #[test]
+    fn only_the_cards_times_are_passes() {
+        assert_eq!(
+            pass_of("render/main_opaque_pass_3d/elapsed_gpu"),
+            Some("main_opaque_pass_3d")
+        );
+        assert_eq!(pass_of("render/main_opaque_pass_3d/elapsed_cpu"), None);
+        assert_eq!(pass_of("client/frame_time"), None);
+    }
+
+    /// A measurement of the card is told once, however many frames it stays the last.
+    #[test]
+    fn a_pass_is_told_once_for_each_measurement() {
+        let path = DiagnosticPath::new("render/test_profiler_pass/elapsed_gpu");
+        let mut app = App::new();
+        let mut store = DiagnosticsStore::default();
+        store.add(Diagnostic::new(path.clone()));
+        app.insert_resource(store).add_systems(Update, tell_passes);
+        let measured = |app: &mut App, value: f64| {
+            let mut store = app.world_mut().resource_mut::<DiagnosticsStore>();
+            let time = Instant::now();
+            let measurement = DiagnosticMeasurement { time, value };
+            store.get_mut(&path).unwrap().add_measurement(measurement);
+        };
+        let times = || Measure::of_pass("test_profiler_pass").snapshot();
+        measured(&mut app, 2.0);
+        game_profiler::set_on(true);
+        // Another test of this process may hold the capture: it is only waited for.
+        let since = Instant::now();
+        while game_profiler::capture::start(16).is_err() {
+            assert!(since.elapsed().as_secs() < 10);
+            std::thread::yield_now();
+        }
+        app.update();
+        app.update();
+        measured(&mut app, 3.0);
+        app.update();
+        let _ = game_profiler::capture::stop();
+        assert_eq!((times().count(), times().total()), (2, 5_000_000));
+    }
 
     #[test]
     fn each_frame_is_measured_with_its_parts() {

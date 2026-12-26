@@ -374,7 +374,7 @@ fn a_press_is_bounded_and_checked() {
     assert_eq!(refused(0, 2), SnapshotError::BadOption(2));
     assert_eq!(refused(13, 3), SnapshotError::BadOption(3));
     assert!(matches!(
-        refused(2, 65),
+        refused(2, 0xff),
         SnapshotError::TooMany {
             what: "values a press goes from",
             ..
@@ -542,10 +542,11 @@ fn a_part_in_signals_is_bounded_and_checked() {
         registry.type_signal(wire).cloned()
     };
     assert_eq!(signal(verified.registry()), signal(&registry));
-    // There, sixteen states joined by all six sides, conducting nothing, pointing and climbing.
+    // There, sixteen states joined by all six sides, conducting nothing, pointing and climbing, on the
+    // ground in each.
     let mut part = vec![1, 16];
     part.extend([0x3f; 16]);
-    part.extend([0, 1, 1]);
+    part.extend([0, 1, 1, 0]);
     let at = canonical
         .windows(part.len())
         .position(|window| window == part)
@@ -557,7 +558,7 @@ fn a_part_in_signals_is_bounded_and_checked() {
     };
     assert_eq!(with(at, 2).unwrap_err(), SnapshotError::BadOption(2));
     assert!(matches!(
-        with(at + 1, 65),
+        with(at + 1, 0xff),
         Err(SnapshotError::TooMany {
             what: "states of a signal",
             ..
