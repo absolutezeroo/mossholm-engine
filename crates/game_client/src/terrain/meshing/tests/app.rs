@@ -429,6 +429,43 @@ fn chunk_entities_opt_out_of_cpu_culling_only_when_the_gpu_culls() {
     }
 }
 
+/// A chunk's entity is given its mesh's bounds with it, and those of the mesh an edit replaces it
+/// by, without Bevy looking for them: else the card culls it by the bounds it had before.
+#[test]
+fn a_chunks_bounds_are_its_meshs_also_after_an_edit() {
+    use bevy::camera::primitives::{Aabb, MeshAabb};
+    use bevy::camera::visibility::NoAutoAabb;
+
+    use crate::terrain::chunks::TerrainChunk;
+
+    let registry = registry();
+    // Only the centre chunk has its 26 neighbours: one mesh entity.
+    let mut app = headless_app(&registry, cube(ORIGIN, 1, &speck(&registry)));
+    load_all(&mut app);
+    update_until_idle(&mut app);
+    let bounds = |app: &mut App| {
+        let mut chunks = app
+            .world_mut()
+            .query_filtered::<&Aabb, (With<TerrainChunk>, With<NoAutoAabb>)>();
+        *chunks.single(app.world()).expect("one chunk, with bounds")
+    };
+    let before = bounds(&mut app);
+    let drawn = shown_mesh(&app, ORIGIN).and_then(|mesh| mesh.get_aabb());
+    assert_eq!(Some(before), drawn);
+
+    let edit = ORIGIN.block(LocalPos::new(20, 25, 9).expect("in the chunk"));
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .set_block(edit, stone(&registry));
+    app.world_mut()
+        .run_system_once_with(remesh_edit, edit)
+        .expect("the remesh system runs");
+    let after = bounds(&mut app);
+    let drawn = shown_mesh(&app, ORIGIN).and_then(|mesh| mesh.get_aabb());
+    assert_eq!(Some(after), drawn);
+    assert!(after.max().y >= 26.0 && before.max().y < 26.0, "{after:?}");
+}
+
 /// A chunk replaced by uniform stone inside uniform stone loses its mesh in one frame,
 /// with no task for it or for its 26 neighbours (all buried too).
 #[test]

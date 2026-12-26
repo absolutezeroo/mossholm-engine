@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
-use game_content::particles::{ClipParticles, PartParticles};
+use game_content::particles::ClipParticles;
 use game_net::PlayerEmote;
 use game_sim::{Blocks, SimVel, TICK_HZ};
 
@@ -42,18 +42,26 @@ pub(super) fn plugin(app: &mut App) {
 
 /// On a character's model: how long it has played what it plays, in seconds.
 #[derive(Component, Default, Debug)]
-struct Played {
+pub(super) struct Played {
     body: Option<(BodySlot, f32)>,
     /// By the tick it started at.
     emote: Option<(u32, f32)>,
+    /// What it plays in this frame: its sounds go by the same (`super::sounds`).
+    pub body_now: Option<(BodySlot, Moment)>,
+    pub emote_now: Option<(String, Moment)>,
+    pub moves: bool,
 }
 
-/// How many times `one` starts after `before` and until `now`, in seconds since what it goes with began;
-/// at most once.
-fn starts(one: &ClipParticles, before: Option<f32>, now: f32) -> bool {
+/// A frame of something that is played, in seconds since it began: the one before, `None` when it begins
+/// now, and this one.
+pub(super) type Moment = (Option<f32>, f32);
+
+/// Whether something said to start `at_s` seconds after what it goes with began, then every `every_s`,
+/// starts in this frame; at most once.
+pub(super) fn times(at_s: f32, every_s: Option<f32>, (before, now): Moment) -> bool {
     let times = |seconds: f32| {
-        let past = seconds - one.at_s;
-        match one.every_s {
+        let past = seconds - at_s;
+        match every_s {
             _ if past < 0.0 => 0.0,
             Some(every) => (past / every).floor() + 1.0,
             None => 1.0,
@@ -62,13 +70,13 @@ fn starts(one: &ClipParticles, before: Option<f32>, now: f32) -> bool {
     times(now) > before.map_or(0.0, times)
 }
 
+fn starts(one: &ClipParticles, moment: Moment) -> bool {
+    times(one.at_s, one.every_s, moment)
+}
+
 /// Goes on by `seconds` in what `key` names: how long it had been played, `None` when it begins now, and
 /// how long it has been.
-fn goes_on<K: PartialEq + Copy>(
-    held: &mut Option<(K, f32)>,
-    key: K,
-    seconds: f32,
-) -> (Option<f32>, f32) {
+fn goes_on<K: PartialEq + Copy>(held: &mut Option<(K, f32)>, key: K, seconds: f32) -> Moment {
     match held {
         Some((last, time)) if *last == key => {
             let before = *time;
@@ -84,7 +92,7 @@ fn goes_on<K: PartialEq + Copy>(
 
 /// What starts the effects of a character, and the names no pack here has, each told once.
 #[derive(SystemParam)]
-struct Giving<'w, 's> {
+pub(super) struct Giving<'w, 's> {
     looks: Res<'w, Looks>,
     starts: ResMut<'w, Starts>,
     bones: Query<'w, 's, &'static GlobalTransform>,
@@ -124,7 +132,7 @@ type Models<'w, 's> = Query<
     With<CharacterModel>,
 >;
 
-fn give_off(
+pub(super) fn give_off(
     time: Res<'_, Time>,
     skins: Res<'_, PlayerSkins>,
     mut models: Models<'_, '_>,
@@ -161,18 +169,20 @@ fn give_off(
             // Its feet.
             None => Some(model),
         };
-        let clip = |giving: &mut Giving<'_, '_>, all: &[ClipParticles], before, now| {
-            for one in all.iter().filter(|one| starts(one, before, now)) {
+        let clip = |giving: &mut Giving<'_, '_>, all: &[ClipParticles], moment| {
+            for one in all.iter().filter(|one| starts(one, moment)) {
                 if let Some(bone) = from(one.from.as_ref()) {
                     giving.start(&one.effect, bone, one.offset, speed);
                 }
             }
         };
 
+        played.body_now = None;
         if let Some(slot) = skins.animations.played(animator.current()) {
-            let (before, now) = goes_on(&mut played.body, slot, seconds);
+            let moment = goes_on(&mut played.body, slot, seconds);
+            played.body_now = Some((slot, moment));
             if let Some(filled) = skins.animations.body.get(&slot) {
-                clip(&mut giving, &filled.clip.particles, before, now);
+                clip(&mut giving, &filled.clip.particles, moment);
             }
         }
 
@@ -191,15 +201,19 @@ fn give_off(
                 (before, now) = (Some(elapsed), elapsed);
                 played.emote = Some((emote.since, elapsed));
             }
+            let moment = (before, now);
+            played.emote_now = Some((emote.emote.as_str().to_owned(), moment));
             let filled = skins.animations.emote.get(emote.emote.as_str());
             if let Some(filled) = filled {
-                clip(&mut giving, &filled.clip.particles, before, now);
+                clip(&mut giving, &filled.clip.particles, moment);
             }
         } else {
             played.emote = None;
+            played.emote_now = None;
         }
 
-        let moves = speed.length() > MOVES;
+        let is_moving = speed.length() > MOVES;
+        played.moves = is_moving;
         for part in worn.into_iter().flat_map(|worn| &worn.parts) {
             let Some(part) = skins.def.parts.get(part) else {
                 continue;
@@ -207,7 +221,11 @@ fn give_off(
             let Some(&bone) = bones.0.get(&part.attach) else {
                 continue;
             };
-            for one in part.particles.iter().filter(|one| gives(one, moves)) {
+            for one in part
+                .particles
+                .iter()
+                .filter(|one| moves(one.moving, is_moving))
+            {
                 for _ in 0..dice.whole(one.per_s * seconds.min(0.1)) {
                     giving.start(&one.effect, bone, one.offset, speed);
                 }
@@ -216,8 +234,9 @@ fn give_off(
     }
 }
 
-fn gives(one: &PartParticles, moves: bool) -> bool {
-    one.moving.is_none_or(|moving| moving == moves)
+/// Whether a part that asks for its wearer to be `moving`, or not, has it so.
+pub(super) fn moves(moving: Option<bool>, is_moving: bool) -> bool {
+    moving.is_none_or(|moving| moving == is_moving)
 }
 
 #[cfg(test)]
@@ -238,10 +257,7 @@ mod tests {
     fn count(one: &ClipParticles, seconds: f32) -> usize {
         let mut held = None;
         (0..(seconds * 16.0) as usize)
-            .filter(|_| {
-                let (before, now) = goes_on(&mut held, BodySlot::Walk, 1.0 / 16.0);
-                starts(one, before, now)
-            })
+            .filter(|_| starts(one, goes_on(&mut held, BodySlot::Walk, 1.0 / 16.0)))
             .count()
     }
 
@@ -266,13 +282,7 @@ mod tests {
 
     #[test]
     fn a_part_gives_when_its_wearer_does_as_it_says() {
-        let part = |moving| PartParticles {
-            effect: "a:b".to_owned(),
-            offset: (0.0, 0.0, 0.0),
-            per_s: 1.0,
-            moving,
-        };
-        assert!(gives(&part(None), true) && gives(&part(None), false));
-        assert!(gives(&part(Some(true)), true) && !gives(&part(Some(true)), false));
+        assert!(moves(None, true) && moves(None, false));
+        assert!(moves(Some(true), true) && !moves(Some(true), false));
     }
 }

@@ -1,0 +1,7 @@
+(
+    files: ["under_water"],
+    volume: 0.9,
+    category: places,
+    echoes: 0,
+    muffled: 0,
+)

@@ -1,0 +1,5 @@
+(
+    files: ["bubbles_1", "bubbles_2", "bubbles_3", "bubbles_4"],
+    volume: (0.4, 0.7),
+    pitch: (0.7, 1.1),
+)

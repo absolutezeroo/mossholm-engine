@@ -1,0 +1,14 @@
+// At night beside the water of the land.
+(
+    sound: "frogs",
+    every_s: (2, 10),
+    around: (8, 24),
+    hours: (19.5, 4),
+    hours_fade: 1,
+    not_biomes: ["core:desert", "core:snowy_taiga", "mossholm_survival:frozen_sea", "mossholm_survival:deep_frozen_sea"],
+    open: (least: 0.3, fade: 0.2),
+    near: [
+        (of: ["mossholm_survival:water"], least: 20, whole: 100),
+        (of: ["mossholm_survival:grass_block", "mossholm_survival:mud"], least: 20, whole: 100),
+    ],
+)

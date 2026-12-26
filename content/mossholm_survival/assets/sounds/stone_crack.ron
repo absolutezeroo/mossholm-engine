@@ -1,0 +1,6 @@
+(
+    files: ["stone_break_1", "stone_break_2", "stone_break_3"],
+    volume: 1.0,
+    pitch: (0.5, 0.65),
+    heard_from: 48,
+)

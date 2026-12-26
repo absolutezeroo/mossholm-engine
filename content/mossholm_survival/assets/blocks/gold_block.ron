@@ -1,1 +1,4 @@
-(textures: all("gold_block"))
+(
+    textures: all("gold_block"),
+    sounds: (set: "metal"),
+)

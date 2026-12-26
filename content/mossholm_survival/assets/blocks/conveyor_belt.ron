@@ -3,4 +3,8 @@
 // assets/textures/blocks/. Faithful's 32x textures for a mod (CREDITS.md).
 (
     textures: top_bottom_side(top: "conveyor_belt_top", bottom: "conveyor_belt_side", side: "conveyor_belt_side"),
+    sounds: (
+        set: "metal",
+        goes_on: [(sound: "belt", whole: 6)],
+    ),
 )

@@ -262,3 +262,62 @@ fn levels_agree_on_the_columns_they_share() {
         }
     }
 }
+
+/// The exact path reads features and fluids without the chunks they are in: the tile is the one the
+/// generated chunks give, over trees, seas, courses, shores and cave entrances.
+#[test]
+fn reading_no_chunk_gives_the_same_tile() {
+    let shipped = {
+        let registry = game_content::test_support::shipped_registry();
+        let settings = game_content::worldgen::load_worldgen(
+            include_str!("../../../../content/mossholm_survival/worldgen.ron"),
+            &registry,
+        )
+        .unwrap();
+        let fluids = game_content::test_support::shipped_fluids();
+        WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).unwrap()
+    };
+    let (wide, middles) = crate::courses::tests::wide();
+    let wide = WorldGenerator::new(SEED, &wide, &crate::tests::registry()).unwrap();
+    let side = 2 * TILE_SAMPLES as i32;
+    let spread = |step: i32| -> Vec<(i32, i32)> {
+        let line = move || (-3..=3).map(move |i| i * step);
+        line().flat_map(|z| line().map(move |x| (x, z))).collect()
+    };
+    let beside: Vec<_> = middles
+        .iter()
+        .take(12)
+        .map(|&(x, z)| (x.div_euclid(side), z.div_euclid(side)))
+        .collect();
+    let (mut wet, mut hanging, mut breached, mut flowing) = (0, 0, 0, 0);
+    for (name, generator, tiles) in [
+        ("frozen", &generator(), spread(3)),
+        ("courses", &wide, beside),
+        // Far apart: its seas, its rivers and its mountains.
+        ("shipped", &shipped, spread(131)),
+        ("shipped, near", &shipped, spread(1)),
+    ] {
+        for (x, z) in tiles {
+            let key = TileKey::new(1, x, z).unwrap();
+            let tile = generator.exact_tile_from(key, false);
+            let scanned = generator.exact_tile_from(key, true);
+            for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+                let (x, z) = key.sample_column(sx, sz);
+                let (top, under) = (tile.get(sx, sz), tile.under(sx, sz));
+                assert_eq!(
+                    (top, under),
+                    (scanned.get(sx, sz), scanned.under(sx, sz)),
+                    "{name}: ({x}, {z})"
+                );
+                let column = generator.column(x, z);
+                hanging += usize::from(under.ground(top).is_some());
+                breached += usize::from(generator.breached(x, z));
+                let held = generator.holds_fluid(column.course) && column.height < column.level;
+                wet += usize::from(held && !column.course);
+                flowing += usize::from(held && column.course);
+            }
+        }
+    }
+    println!("{wet} in a sea, {flowing} on a course, {hanging} hanging, {breached} breached");
+    assert!(wet > 0 && flowing > 0 && hanging > 0 && breached > 0);
+}

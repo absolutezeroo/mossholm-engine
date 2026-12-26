@@ -34,7 +34,7 @@ impl WorldGenerator {
 
     /// The sky and the feature tops of chunk column `(x, z)`, breached columns found in the
     /// generated chunks (cached per chunk column).
-    fn final_tops(&self, x: i32, z: i32) -> Arc<(Box<[i32]>, Box<[i32]>)> {
+    pub(crate) fn final_tops(&self, x: i32, z: i32) -> Arc<(Box<[i32]>, Box<[i32]>)> {
         self.tops.get(x, z, || {
             let chunk = ChunkPos::new(x, 0, z);
             let columns = self.column_data(chunk);

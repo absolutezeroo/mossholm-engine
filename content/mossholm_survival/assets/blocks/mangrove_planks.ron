@@ -2,4 +2,5 @@
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
 (
     textures: all("mangrove_planks"),
+    sounds: (set: "wood"),
 )

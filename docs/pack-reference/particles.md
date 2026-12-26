@@ -153,7 +153,7 @@ How a particle is turned.
 
 ## Between
 
-A number, `0.5`, or a pair of them, `(0.2, 0.8)`: each particle then has its own, drawn between the
+A number, `0.5`, or a pair of them, `(0.2, 0.8)`: what starts then has its own, drawn between the
 two.
 
 ## EffectPlace

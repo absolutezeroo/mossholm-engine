@@ -1,0 +1,7 @@
+(
+    files: ["splash_small_1", "splash_small_2", "splash_small_3"],
+    volume: (0.4, 0.55),
+    pitch: (0.92, 1.08),
+    heard_from: 20,
+    category: players,
+)

@@ -1,0 +1,12 @@
+(
+    files: [
+        "sand_step_1",
+        "sand_step_2",
+        "sand_step_3",
+        "sand_step_4",
+        "sand_step_5",
+        "sand_step_6",
+    ],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

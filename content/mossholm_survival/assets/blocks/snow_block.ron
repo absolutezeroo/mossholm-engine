@@ -3,4 +3,5 @@
 (
     textures: all("snow"),
     random_rotation: [up, down],
+    sounds: (set: "snow"),
 )

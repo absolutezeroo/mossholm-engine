@@ -1,0 +1,7 @@
+(
+    files: ["rain_on_roof"],
+    volume: 0.8,
+    category: weather,
+    echoes: 0,
+    muffled: 0,
+)

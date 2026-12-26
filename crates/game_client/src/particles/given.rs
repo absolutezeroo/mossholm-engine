@@ -1,111 +1,36 @@
-//! What blocks give off by themselves around the camera ([`Givers`]): the cells of the blocks that give
-//! some are listed a chunk at a time, again when the chunk changed, and each frame a few of them are
-//! drawn by lot. Whether something is over or under one is looked at then, not before: a change of the
-//! blocks around costs nothing.
+//! What blocks give off by themselves around the camera ([`Givers`]): each frame a few of the cells that
+//! hold one that gives some ([`Cells`]) are drawn by lot. Whether something is over or under one is looked
+//! at then, not before.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Weak};
-
-use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::particles::{Given, Need};
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face, LocalPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Face, LocalPos};
+use std::collections::BTreeMap;
 
 use super::Starts;
 use super::dice::Dice;
 use super::events::space_of;
 use super::looks::Looks;
 use super::pool::{Place, Start};
+use crate::cells::Cells;
 use crate::coords::{block_at, block_min};
 
-/// The chunks looked at around the camera's, each way: 32 blocks at least.
-const CHUNKS: i32 = 1;
 /// The most cells drawn in a frame.
 const MOST_DRAWN: f32 = 2048.0;
-
-/// The cells of a layer of a chunk that hold a block of the table, by block.
-#[derive(Default, Debug)]
-struct Layer {
-    /// What was read. Weak: what writes the chunk then makes another one of it, for the cost of a small
-    /// allocation, and it is seen here that it is not the same.
-    read: Option<Weak<ChunkStorage>>,
-    cells: Vec<(BlockId, Vec<LocalPos>)>,
-}
-
-impl Layer {
-    fn follows(&self, now: Option<&Arc<ChunkStorage>>) -> bool {
-        match (&self.read, now) {
-            (None, None) => true,
-            (Some(read), Some(now)) => std::ptr::eq(read.as_ptr(), Arc::as_ptr(now)),
-            _ => false,
-        }
-    }
-
-    fn read(&mut self, now: Option<&Arc<ChunkStorage>>, table: &BTreeMap<BlockId, Vec<Given>>) {
-        self.read = now.map(Arc::downgrade);
-        self.cells.clear();
-        let Some(now) = now else {
-            return;
-        };
-        let known = now.palette();
-        if known.is_some_and(|known| !known.iter().any(|block| table.contains_key(block))) {
-            return;
-        }
-        let mut cells: BTreeMap<BlockId, Vec<LocalPos>> = BTreeMap::new();
-        for local in LocalPos::all() {
-            let block = now.get(local);
-            if table.contains_key(&block) {
-                cells.entry(block).or_default().push(local);
-            }
-        }
-        self.cells = cells.into_iter().collect();
-    }
-}
 
 /// The blocks around that give something off.
 #[derive(Resource, Default)]
 pub(super) struct Givers {
     table: BTreeMap<BlockId, Vec<Given>>,
-    /// The blocks, then the fluids.
-    chunks: HashMap<ChunkPos, [Layer; 2]>,
-    /// The place around the camera looked at first: after the last one read, so that a chunk that
-    /// changes every frame does not keep the others waiting.
-    next: i32,
+    around: Cells,
     dice: Dice,
 }
 
 impl Givers {
-    /// Lists the chunks around `eye` again, one that changed at most.
     fn follow(&mut self, eye: BlockPos, world: &VoxelWorld) {
-        let center = eye.chunk();
-        let near = |pos: &ChunkPos| {
-            [pos.x - center.x, pos.y - center.y, pos.z - center.z]
-                .iter()
-                .all(|away| away.abs() <= CHUNKS)
-        };
-        self.chunks.retain(|pos, _| near(pos));
-        let side = 2 * CHUNKS + 1;
-        let places = side * side * side;
-        for step in 0..places {
-            let place = (self.next + step) % places;
-            let [x, y, z] = [place / (side * side), place / side % side, place % side];
-            let away = [x, y, z].map(|axis| axis - CHUNKS);
-            let pos = ChunkPos::new(center.x + away[0], center.y + away[1], center.z + away[2]);
-            let now = [world.shared_chunk(pos), world.fluid_layer(pos)];
-            let held = self.chunks.entry(pos).or_default();
-            let mut read = false;
-            for (layer, now) in held.iter_mut().zip(now) {
-                if !layer.follows(now) {
-                    layer.read(now, &self.table);
-                    read = true;
-                }
-            }
-            if read {
-                self.next = (place + 1) % places;
-                return;
-            }
-        }
+        let table = &self.table;
+        (self.around).follow(eye, world, |block| table.contains_key(&block));
     }
 
     /// Draws by lot what starts in `seconds`.
@@ -118,11 +43,7 @@ impl Givers {
         mut start: impl FnMut(Start),
     ) {
         let cells = || {
-            let layers = self.chunks.iter().flat_map(|(&pos, layers)| {
-                let cells = layers.iter().flat_map(|layer| &layer.cells);
-                cells.map(move |(block, cells)| (pos, *block, cells))
-            });
-            layers.flat_map(|(pos, block, cells)| {
+            (self.around.iter()).flat_map(|(pos, block, cells)| {
                 let given = self.table.get(&block).into_iter().flatten();
                 given.map(move |given| (pos, block, cells, given))
             })
@@ -191,7 +112,8 @@ fn place(
     })
 }
 
-fn met(need: &Need, pos: BlockPos, world: &VoxelWorld) -> bool {
+/// Whether what `need` asks for is around the block at `pos`.
+pub(crate) fn met(need: &Need, pos: BlockPos, world: &VoxelWorld) -> bool {
     let is_one = |pos: BlockPos| {
         let parts = world.cell(pos).into_iter().flat_map(|cell| cell.parts());
         parts
@@ -216,7 +138,7 @@ pub(super) fn give(
 ) {
     if looks.is_changed() || blocks.is_changed() {
         givers.table = looks.particles.given_off(&blocks.0);
-        givers.chunks.clear();
+        givers.around.clear();
     }
     if givers.table.is_empty() {
         return;
@@ -232,8 +154,10 @@ pub(super) fn give(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::sync::Arc;
 
     use game_content::particles::Effect;
+    use game_voxel::ChunkStorage;
 
     use super::*;
     use crate::particles::tests::{BLOCK, FLUID, OTHER, plain, registry};
@@ -312,31 +236,6 @@ mod tests {
         let place = placed(&given, &world()).unwrap();
         assert_eq!(place.low, Vec3::new(4.5, 4.75, 4.25));
         assert_eq!(place.high, place.low);
-    }
-
-    /// A chunk is listed again once it changed, whatever the way it was written.
-    #[test]
-    fn the_lists_follow_the_blocks() {
-        let mut world = world();
-        let mut givers = Givers {
-            table: BTreeMap::from([(BLOCK, vec![given(&plain())])]),
-            ..default()
-        };
-        let count = |givers: &mut Givers, world: &VoxelWorld| {
-            for _ in 0..30 {
-                givers.follow(UNDER, world);
-            }
-            let layers = givers.chunks.values().flatten();
-            let cells = layers.flat_map(|layer| &layer.cells);
-            cells.map(|(_, cells)| cells.len()).sum::<usize>()
-        };
-        assert_eq!(count(&mut givers, &world), 1);
-        world.set_block(BlockPos::new(9, 9, 9), BLOCK);
-        assert_eq!(count(&mut givers, &world), 2);
-        world.set_block(UNDER, BlockId::AIR);
-        assert_eq!(count(&mut givers, &world), 1);
-        world.remove_chunk(UNDER.chunk());
-        assert_eq!(count(&mut givers, &world), 0);
     }
 
     /// As many as the file says on average, from each block there is.

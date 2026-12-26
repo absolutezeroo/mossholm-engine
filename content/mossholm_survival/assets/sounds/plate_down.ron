@@ -1,0 +1,6 @@
+(
+    files: ["latch"],
+    volume: 0.5,
+    pitch: (0.75, 0.85),
+    heard_from: 12,
+)

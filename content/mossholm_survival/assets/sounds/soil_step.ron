@@ -1,0 +1,6 @@
+(
+    files: ["soil_step_1", "soil_step_2", "soil_step_3", "soil_step_4", "soil_step_5"],
+    volume: (0.5, 0.65),
+    pitch: (0.92, 1.08),
+    category: players,
+)

@@ -1,0 +1,7 @@
+(
+    files: ["leaves_stir_1", "leaves_stir_2", "leaves_stir_3", "leaves_stir_4"],
+    volume: (0.4, 0.8),
+    pitch: (0.8, 1.0),
+    heard_from: 20,
+    category: places,
+)

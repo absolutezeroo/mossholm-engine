@@ -1,6 +1,6 @@
 //! Particles (ADR 0083): what the packs' `assets/particles/` say, started by what the client sees.
 //!
-//! What happens starts effects ([`Starts`]): the blocks and the players ([`events`]), the blocks that
+//! What happens (`crate::happened`) starts effects ([`Starts`]): the blocks and the players ([`events`]), the blocks that
 //! give some off by themselves ([`given`]), the air around the camera ([`air`]), and the characters
 //! (`character::particles`). [`play`] starts them in the [`pool`], which moves them, and says what is
 //! drawn (`shading::particles`). All of it is only seen: nothing here changes the world, and nothing is
@@ -8,8 +8,8 @@
 
 pub(crate) mod air;
 mod dice;
-pub mod events;
-mod given;
+pub(crate) mod events;
+pub(crate) mod given;
 pub(crate) mod looks;
 pub mod options;
 pub(crate) mod paint;
@@ -27,11 +27,12 @@ use self::looks::Looks;
 use self::options::ParticleSettings;
 use self::paint::Paint;
 use self::pool::{Around, Land, Pool, Start};
+use crate::happened::Watches;
 use crate::net::ParticlesTold;
 use crate::schedule::ClientSet;
 use crate::shading::particles::ShownParticles;
 use crate::terrain::chunks::Appearances;
-use crate::terrain::light::{BlocksWritten, TerrainLight};
+use crate::terrain::light::TerrainLight;
 use crate::terrain::textures::BlockPixels;
 
 /// The most effects that start in a frame.
@@ -59,7 +60,6 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Looks>()
         .init_resource::<looks::Reading>()
         .init_resource::<ParticleSettings>()
-        .init_resource::<BlocksWritten>()
         .init_resource::<ParticlesTold>()
         .init_resource::<given::Givers>()
         .init_resource::<air::Air>()
@@ -77,20 +77,18 @@ pub(crate) fn plugin(app: &mut App) {
                 (
                     events::server_told,
                     events::blocks_changed,
-                    events::players_move
-                        // Another player is where this frame draws them.
-                        .after(crate::net::players::smoothing::draw_other_players),
+                    events::players_move,
                     given::give,
                     air::appear.after(crate::skies::hour::follow),
                 )
                     .chain()
+                    .after(Watches)
                     .in_set(StartsParticles),
                 play.after(StartsParticles),
             )
                 .run_if(resource_exists::<Blocks>)
                 .in_set(ClientSet::Scene),
         );
-    crate::session::reset_on_leave::<BlocksWritten>(app);
     crate::session::reset_on_leave::<ParticlesTold>(app);
     crate::session::reset_on_leave::<given::Givers>(app);
     crate::session::reset_on_leave::<air::Air>(app);

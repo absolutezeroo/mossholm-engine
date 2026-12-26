@@ -1,1 +1,4 @@
-(textures: all("iron_block"))
+(
+    textures: all("iron_block"),
+    sounds: (set: "metal"),
+)

@@ -11,7 +11,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Worlds on disk](#worlds-on-disk): World folder, World store, World database, A scene laid by hand, Missing content
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
 - [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
-- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Particles, Adding a block mechanism
+- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Particles and sounds, Adding a block mechanism
 - [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
 - [Far view](#far-view): Far view
@@ -247,9 +247,9 @@ Block updates (`src/mechanisms/updates.rs`, step B1-10b, ADR 0033 and ADR 0029):
 
 What a loss leaves (ADR 0033 amendment of 2026-12-23): `break_if_unsupported` writes what the block's type names for `Loss::Unsupported`, and a wash (`edit/frame/flow.rs` `left_by_wash`, `Write::Wash`) what it names for `Loss::Washed`: nothing where it would not stand or where a player is; where the cell that would hold it is not loaded, the block waits for that chunk (`park`) and the flow for its next try. A washed cell's fluid enters only when the remains hold fluids, else it goes round them; a reaction turning a block into a fluid is `Write::Turn`, which leaves nothing. What is left is judged like any change: it falls when it is one that falls (`BlockUpdates::left`), and what stood on the block asks the remains to hold it. A cut that leaves a block still brings its structure down (`collapse_from`), unless the remains hold it; a break whose remains would go back by themselves counts in the chunk's schedule (`RevertRules::owed_after`). The cells of a fall or a collapse leave nothing. Tests `updates/tests.rs` (`a_lost_support_leaves_another_block`, `nothing_is_left_where_it_cannot_be`, `what_is_left_waits_for_the_chunk_that_holds_it`), `falls/tests.rs` `what_a_lost_support_leaves_comes_down`, `edit/frame/flow/tests/washes.rs` (`a_washed_block_leaves_another`, `a_washed_block_never_closes_on_a_player`, `a_wash_waits_for_the_chunk_that_holds_what_is_left`, `a_block_turned_into_a_fluid_leaves_nothing`), `edit::tests::collapses::a_cut_that_leaves_a_block_is_a_cut`, `scheduled/tests.rs` `a_full_chunk_refuses_a_break_that_leaves_one_more`.
 
-### Particles
+### Particles and sounds
 
-A rule's `particles` and `/particle` put an effect's name and place in `ParticlesAsked` (`src/particles.rs`, ADR 0083): 256 a tick from the rules, 512 in all. In stage `Send`, after the tick's changes, each client within 5 chunks that holds the chunk is told 16 of them at most; the rest is lost. The server reads no effect: it does not know whether one exists.
+A rule's `particles` and `/particle` put an effect's name and place in `ParticlesAsked`, its `sounds` and `/sound` a sound's in `SoundsAsked` (`src/effects.rs`, ADR 0083 and ADR 0084). Of each: 256 a tick from the rules, 512 in all. In stage `Send`, after the tick's changes, each client within 5 chunks that holds the chunk is told 16 of them at most; the rest is lost. The server reads no effect and no sound: it does not know whether one exists.
 
 ### Adding a block mechanism
 

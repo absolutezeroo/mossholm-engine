@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::between::Between;
+use crate::between::Between;
 
 /// `assets/particles/<name>.ron`: the effect `pack:name`, all that is given off when it starts.
 ///

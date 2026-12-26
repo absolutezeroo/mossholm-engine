@@ -4,4 +4,5 @@
 // A row of them is one long shelf: its sides join the ones beside (bookshelf.mossmeta).
 (
     textures: top_bottom_side(top: "oak_planks", bottom: "oak_planks", side: "bookshelf"),
+    sounds: (set: "wood"),
 )

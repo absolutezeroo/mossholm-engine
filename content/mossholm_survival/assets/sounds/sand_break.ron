@@ -1,0 +1,6 @@
+(
+    files: ["sand_break_1", "sand_break_2", "sand_break_3"],
+    volume: (0.8, 1.0),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

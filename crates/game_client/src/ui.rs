@@ -30,6 +30,10 @@ pub mod theme;
 use bevy::input_focus::tab_navigation::TabNavigationPlugin;
 use bevy::prelude::*;
 
+/// Something the player asked for is refused: what says why triggers it.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct Refused;
+
 pub fn plugin(app: &mut App) {
     // `DefaultPlugins` registers the widgets and input focus, not Tab navigation.
     if !app.is_plugin_added::<TabNavigationPlugin>() {

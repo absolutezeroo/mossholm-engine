@@ -8,6 +8,7 @@ use game_voxel::BlockRegistry;
 use super::entry::{AppearanceEntry, Connect, ConnectWith, MAX_FLUID_FOG_DISTANCE, OffsetEntry};
 use super::files::TextureSet;
 use super::{model, moving, states};
+use crate::sounds::SoundsOfBlock;
 use crate::texture_meta::MAX_ANIMATION_SPEED;
 use crate::{
     ContentError,
@@ -46,7 +47,7 @@ pub(super) fn check_connect(
     }
 }
 
-/// Every condition of the entry's `states`, `animation`, `glow`, `moving`, `model` and `particles` names a
+/// Every condition of the entry's `states`, `animation`, `glow`, `moving`, `model`, `particles` and `sounds` names a
 /// property of the block and values it has.
 pub(super) fn check_states(
     origin: &EntryAt<'_>,
@@ -82,7 +83,8 @@ pub(super) fn check_states(
         .chain(entry.model.iter().flat_map(model::Model::conditions))
         .chain(
             (given.enumerate()).map(|(i, when)| (format!("particles.given_off[{i}].when"), when)),
-        );
+        )
+        .chain(entry.sounds.iter().flat_map(SoundsOfBlock::conditions));
     for (field, when) in conditions {
         for (property, Condition(values)) in when {
             let known = properties

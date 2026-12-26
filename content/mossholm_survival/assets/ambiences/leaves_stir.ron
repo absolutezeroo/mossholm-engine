@@ -1,0 +1,21 @@
+// The wind in the trees.
+(
+    sound: "leaves_stir",
+    every_s: (2, 9),
+    around: (5, 18),
+    open: (least: 0.15, fade: 0.15),
+    near: [(
+            of: [
+                "mossholm_survival:acacia_leaves",
+                "mossholm_survival:birch_leaves",
+                "mossholm_survival:cherry_leaves",
+                "mossholm_survival:dark_oak_leaves",
+                "mossholm_survival:jungle_leaves",
+                "mossholm_survival:mangrove_leaves",
+                "mossholm_survival:oak_leaves",
+                "mossholm_survival:spruce_leaves",
+            ],
+            least: 20,
+            whole: 250,
+        )],
+)

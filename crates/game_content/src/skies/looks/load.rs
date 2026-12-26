@@ -278,6 +278,15 @@ impl Checks<'_> {
         least
     }
 
+    /// The name of a sound, `pack:name`: whether a pack has it is seen where sounds are played.
+    fn sound(&mut self, name: String) -> Option<String> {
+        if is_valid_name(&name) {
+            return Some(name);
+        }
+        self.refuse(format!("`sound` is `{name}`, expected `pack:name`"));
+        None
+    }
+
     fn color(&mut self, name: &str, text: &str) -> Rgb {
         parse_hex_color(text).unwrap_or_else(|| {
             self.refuse(format!(

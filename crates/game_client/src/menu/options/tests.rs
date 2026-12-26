@@ -232,6 +232,8 @@ fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
     assert_eq!(shown(&mut app), keys(&|meta| meta.level == Level::Player));
     press(&mut app, "tab:video");
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Video));
+    press(&mut app, "tab:audio");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Audio));
     press(&mut app, "tab:controls");
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Controls));
 }

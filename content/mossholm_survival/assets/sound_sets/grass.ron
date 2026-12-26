@@ -1,0 +1,9 @@
+(
+    broken: ["grass_break"],
+    placed: ["grass_place"],
+    struck: ["grass_hit"],
+    stepped: ["grass_step"],
+    landed: ["grass_land"],
+    muffles: 1.0,
+    echoes: 0.25,
+)

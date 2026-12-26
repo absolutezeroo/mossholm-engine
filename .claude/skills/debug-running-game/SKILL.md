@@ -97,6 +97,15 @@ rpc game/fly '{"noclip":true,"speed":4}'   # -> {"noclip":true,"speed":4}
 
 Sets the local player's noclip wish and requested fly speed level (-4 to 6, clamped) as `/noclip` and the mouse wheel would; both stay wishes: the simulation noclips only while flying with the server's grant (a world that allows cheats) and caps the level at `max_fly_speed`. Without parameters it reports.
 
+### `game/sounds`: what is heard
+
+```sh
+rpc game/sounds   # -> {"card":false,"room":{"open":0.7,...},"now":[{"sound":...,"loud":...,"tones":...,"echo":[...]}],"recent":[...]}
+```
+
+For whoever cannot hear: each sound now, from where it is heard, how loud, the highest tones that walls leave (Hz), the
+three echoes. It works without a window, where no card is opened. `/sound pack:name [x y z]` starts one.
+
 ### `game/sky`: set the sky
 
 ```sh

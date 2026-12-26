@@ -16,7 +16,7 @@ use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
     FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
-    OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer, VideoLayer, WindowLayer,
+    OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer, SoundsLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -33,6 +33,7 @@ use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::SkySettings;
+use crate::sounds::options::SoundSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
@@ -220,6 +221,7 @@ sections! {
     fog: FogLayer => FogSettings;
     sky: SkyLayer => SkySettings;
     particles: ParticlesLayer => ParticleSettings;
+    sounds: SoundsLayer => SoundSettings;
     far_view: FarViewLayer => FarViewSettings;
     fall: FallLayer => FallSettings;
     connection: ConnectionLayer => ConnectionSettings;

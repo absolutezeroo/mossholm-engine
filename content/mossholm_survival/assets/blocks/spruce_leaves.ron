@@ -11,4 +11,5 @@
     particles: (given_off: [
         (effect: "falling_needle", per_s: 0.005, from: bottom),
     ]),
+    sounds: (set: "leaves"),
 )

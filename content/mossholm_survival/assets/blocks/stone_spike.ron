@@ -11,4 +11,5 @@
         middle: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_middle"),
         tip: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_tip"),
     ),
+    sounds: (set: "stone"),
 )

@@ -206,6 +206,8 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
         .add_plugins((
+            // After `MaterialPlugin`: it exchanges one of its systems.
+            super::respecialize::plugin,
             super::animation::plugin,
             super::moving::view_plugin,
             super::models::table::view_plugin,
@@ -415,7 +417,7 @@ mod tests {
     #[test]
     fn the_terrain_shades_with_the_shared_modules() {
         assert!(
-            SOURCE.contains("face_turns(in_place, varyings.still_normal, in_block, flags)"),
+            SOURCE.contains("face_turns(still.place, still.normal, in_block, flags)"),
             "the main pass turns through the shared function"
         );
         assert_eq!(
@@ -574,9 +576,10 @@ mod tests {
         let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");
         assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
         for part in [
-            "out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);",
+            "out.place = vec4<f32>(world_position, data.ao);",
+            "look.tint = tints[data.tint];",
             "var light = varyings.light;",
-            "shade_lit(pbr_input, varyings.color.a, light, shading_look, frame_light)",
+            "shade_lit(pbr_input, varyings.place.w, light, shading_look, frame_light)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }
@@ -593,7 +596,7 @@ mod tests {
     fn shader_converts_the_srgb_tint() {
         for part in [
             "import bevy_render::color_operations::srgb_to_linear;",
-            "srgb_to_linear(varyings.color.rgb)",
+            "srgb_to_linear(tint_srgb(face.tint))",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }

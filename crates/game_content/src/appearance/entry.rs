@@ -17,7 +17,9 @@ use super::moving::MovingPart;
 use super::playing::{BlockAnimation, BlockGlow};
 use super::states::{Drawing, DrawnStates};
 use super::turned::file_name_of;
-use crate::{blocks::BlockTag, parse_hex_color, particles::ParticlesOfBlock};
+use crate::{
+    blocks::BlockTag, parse_hex_color, particles::ParticlesOfBlock, sounds::SoundsOfBlock,
+};
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
@@ -117,6 +119,10 @@ pub struct AppearanceEntry {
     /// is broken, placed, struck, walked on or fallen on.
     #[serde(default)]
     pub particles: Option<ParticlesOfBlock>,
+    /// `sounds: (set: "hard", changed: [(when: {"open": true}, sound: "opens")])`: what it sounds like
+    /// ([`SoundsOfBlock`], ADR 0084). Without it, the engine pack's usual set.
+    #[serde(default)]
+    pub sounds: Option<SoundsOfBlock>,
 }
 
 pub(super) fn drawn() -> bool {

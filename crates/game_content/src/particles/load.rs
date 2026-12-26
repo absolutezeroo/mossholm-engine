@@ -1,12 +1,8 @@
 //! Reads and checks the particles of a set of packs, every error collected.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use game_voxel::registry::is_valid_name;
-
-use super::blocks::whole_name;
 use super::file::{AppearsFile, EmitterFile, ParticleFile};
 use super::{
     Appears, AtBlocks, AtFluids, Between, Blending, Effect, EffectPlace, Emitter, FramesPlayed,
@@ -15,6 +11,7 @@ use super::{
     Rgb,
 };
 use crate::appearance::AppearanceEntry;
+use crate::checks::{Checks, replaced};
 use crate::pack::{PackManifest, pack_set};
 use crate::{ContentError, LoadError, file_stem, line_of, parse_hex_color, parse_ron_with};
 
@@ -122,19 +119,12 @@ impl Load {
             pack,
             needs,
             errors: &mut self.errors,
+            problem,
         };
         let seen_from = checks.within("seen_from", read.seen_from, 4.0..=128.0);
         checks.count("emitters", read.emitters.len(), 1..=MAX_EMITTERS);
         checks.count("appears", read.appears.len(), 0..=MAX_APPEARS);
-        let replaces = read.replaces.and_then(|other| {
-            let whole = checks.name("replaces", &other)?;
-            if whole.split(':').next() == Some(pack) {
-                checks.refuse(format!(
-                    "`replaces: \"{other}\"`: an effect of this pack itself"
-                ));
-            }
-            Some(whole)
-        });
+        let replaces = read.replaces.and_then(|other| checks.replaces(&other));
         let emitters = (read.emitters.into_iter().enumerate())
             .map(|(i, emitter)| {
                 checks.at = format!("{file}: emitters[{i}]");
@@ -202,7 +192,9 @@ impl Load {
             return Err(LoadError::Invalid(self.errors));
         }
         self.check_names();
-        let taken = self.replaced();
+        let said = (self.effects.iter())
+            .map(|(name, read)| (name.as_str(), read.file.as_str(), read.replaces.as_deref()));
+        let taken = replaced(said, problem, &mut self.errors);
         self.check_cycles(&taken);
         let effects: BTreeMap<String, Arc<Effect>> = (self.effects.into_iter())
             .map(|(name, read)| (name, Arc::new(read.effect)))
@@ -258,36 +250,6 @@ impl Load {
         }
     }
 
-    /// Which effect is shown in place of each one replaced, the last of those that replace each other.
-    fn replaced(&mut self) -> BTreeMap<String, String> {
-        let mut by: BTreeMap<&str, &str> = BTreeMap::new();
-        for (name, read) in &self.effects {
-            let Some(replaced) = &read.replaces else {
-                continue;
-            };
-            if let Some(other) = by.insert(replaced, name) {
-                let other = self.effects.get(other).map_or("", |read| &read.file);
-                let message = format!("{other} replaces it too: only one effect may");
-                let at = format!("{}: replaces `{replaced}`", read.file);
-                self.errors.push(problem(&at, message));
-            }
-        }
-        // A pack only replaces an effect of one it depends on, so that the way always ends.
-        let last = |name: &str| {
-            let mut shown = name;
-            for _ in 0..by.len() {
-                let Some(next) = by.get(shown) else {
-                    break;
-                };
-                shown = next;
-            }
-            shown.to_owned()
-        };
-        by.keys()
-            .map(|name| ((*name).to_owned(), last(name)))
-            .collect()
-    }
-
     /// No effect starts itself, by itself or through others.
     fn check_cycles(&mut self, taken: &BTreeMap<String, String>) {
         let shown = |name: &str| taken.get(name).cloned().unwrap_or_else(|| name.to_owned());
@@ -326,54 +288,7 @@ impl Load {
     }
 }
 
-/// Where an entry is, and the errors found so far.
-struct Checks<'a> {
-    at: String,
-    pack: &'a str,
-    needs: &'a BTreeSet<String>,
-    errors: &'a mut Vec<ContentError>,
-}
-
 impl Checks<'_> {
-    fn refuse(&mut self, message: String) {
-        self.errors.push(problem(&self.at, message));
-    }
-
-    /// `value` if it is in `range`, else an error and the range's start.
-    fn within(&mut self, name: &str, value: f32, range: RangeInclusive<f32>) -> f32 {
-        // `contains` is false for NaN.
-        if range.contains(&value) {
-            return value;
-        }
-        let (least, most) = range.into_inner();
-        self.refuse(format!("`{name}` is {value}, expected {least} to {most}"));
-        least
-    }
-
-    fn span(&mut self, name: &str, span: Between, range: RangeInclusive<f32>) -> Between {
-        let least = self.within(name, span.least, range.clone());
-        let most = self.within(name, span.most, range);
-        if least > most {
-            self.refuse(format!(
-                "`{name}` is ({least}, {most}), expected the least first"
-            ));
-        }
-        Between::new(least, most)
-    }
-
-    fn vector(&mut self, name: &str, (x, y, z): (f32, f32, f32), most: f32) -> [f32; 3] {
-        [x, y, z].map(|part| self.within(name, part, -most..=most))
-    }
-
-    fn count(&mut self, name: &str, count: usize, range: RangeInclusive<usize>) {
-        if !range.contains(&count) {
-            let (least, most) = range.into_inner();
-            self.refuse(format!(
-                "`{name}`: {count} entries, expected {least} to {most}"
-            ));
-        }
-    }
-
     fn color(&mut self, name: &str, text: &str) -> Rgb {
         parse_hex_color(text).unwrap_or_else(|| {
             self.refuse(format!(
@@ -383,26 +298,11 @@ impl Checks<'_> {
         })
     }
 
-    fn name(&mut self, field: &str, name: &str) -> Option<String> {
-        whole_name(name, self.pack, self.needs)
-            .map_err(|message| self.refuse(format!("`{field}`: {message}")))
-            .ok()
-    }
-
     fn effects(&mut self, field: &str, names: &[String]) -> Vec<String> {
         self.count(field, names.len(), 0..=MAX_STARTED);
         (names.iter())
             .filter_map(|name| self.name(field, name))
             .collect()
-    }
-
-    /// Names of blocks, biomes or weathers: whatever packs have them.
-    fn names(&mut self, field: &str, names: Vec<String>) -> Vec<String> {
-        self.count(field, names.len(), 0..=64);
-        for name in names.iter().filter(|name| !is_valid_name(name)) {
-            self.refuse(format!("`{field}`: `{name}`, expected `pack:name`"));
-        }
-        names
     }
 
     fn over_life<T, U: Copy>(

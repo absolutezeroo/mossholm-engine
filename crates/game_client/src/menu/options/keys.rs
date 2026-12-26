@@ -348,6 +348,7 @@ fn ask(world: &mut World, action: usize, slot: usize) {
 /// Takes the next key or mouse button, and hides this frame's keys from everything else: the
 /// menus' Escape, the focused button's Enter, Tab.
 fn capture_key(
+    mut commands: Commands<'_, '_>,
     mut capture: ResMut<'_, Capture>,
     mut presses: ResMut<'_, Messages<KeyboardInput>>,
     mut keys: ResMut<'_, ButtonInput<KeyCode>>,
@@ -369,6 +370,7 @@ fn capture_key(
         Some(KeyCode::Delete) => Some(Answer::NoKey),
         Some(key) if RESERVED.contains(&key) => {
             capture.refused = true;
+            commands.trigger(crate::ui::Refused);
             None
         }
         // A key Bevy has no name for could not be written in the file.

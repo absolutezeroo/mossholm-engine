@@ -101,6 +101,7 @@ body. It is only seen: it gives its wearer nothing.
 | `hides` | list of text | allowed | Overlays of the shape or layer categories hidden while it is worn. |
 | `plays` | map from [BodySlot](#bodyslot) to [PartClip](#partclip) | allowed | What it plays for each movement of its wearer's body, by the same names as in `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last; without it, the part is held as its model is. |
 | `particles` | list of [PartParticles](#partparticles) | allowed | The particles it gives off: `[(effect: "mymod:glitter", per_s: 3, offset: (0, 0.4, 0))]`. |
+| `sounds` | list of [PartSounds](#partsounds) | allowed | The sounds it makes: `[(sound: "mymod:clink", per_s: 1.5, moving: true)]`. |
 
 ## BodySlot
 
@@ -140,6 +141,16 @@ Particles a worn part gives off.
 | `effect` | text | refused | The effect, `pack:name` of `assets/particles/<name>.ron`. |
 | `offset` | `(…)` of number, number, number | allowed | How far from what the part hangs from, in blocks along its own sides: -8 to 8 each. |
 | `per_s` | number | refused | How often it starts a second: above 0, to 20. |
+| `moving` | `true` or `false` | allowed | Only while its wearer moves (`true`), or stands still (`false`); always when left out. |
+
+## PartSounds
+
+A sound a worn part makes.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sound` | text | refused | The sound, `pack:name` of `assets/sounds/<name>.ron`. |
+| `per_s` | number | refused | How often a second: above 0, to 20. |
 | `moving` | `true` or `false` | allowed | Only while its wearer moves (`true`), or stands still (`false`); always when left out. |
 
 ## Look

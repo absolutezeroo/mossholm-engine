@@ -12,6 +12,7 @@
 //! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
 //! - `game/memory` ([`memory`]): what fills the graphics card.
 //! - `game/sky` ([`sky`]): what the sky is worth and its colour, held there.
+//! - `game/sounds` ([`sounds`]): what is heard, and why so loud.
 //! - `game/capture` ([`capture`]): the profiler's timeline and summary between two moments.
 //! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
@@ -42,6 +43,7 @@ pub mod offscreen;
 pub mod profile;
 pub mod screenshot;
 pub mod sky;
+pub mod sounds;
 pub mod status;
 pub mod telemetry;
 
@@ -105,6 +107,7 @@ pub fn methods_plugin(app: &mut App) {
         profile::plugin,
         capture::plugin,
         sky::plugin,
+        sounds::plugin,
     ));
 }
 
@@ -184,6 +187,7 @@ mod tests {
                 profile::METHOD,
                 capture::METHOD,
                 sky::METHOD,
+                sounds::METHOD,
             ])
             .map(str::to_owned)
             .collect();

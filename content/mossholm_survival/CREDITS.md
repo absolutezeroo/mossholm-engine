@@ -255,6 +255,40 @@ Not checked yet, although the source is now public: whether the mods' licences a
 remakes (Chisel's is the GPL, Immersive Engineering's asks for permission). To settle before the
 game is sold or given with anything sold.
 
+## Sounds
+
+Every recording of `assets/audio/` is made from recordings of [OpenGameArt](https://opengameart.org)
+released under **CC0 1.0** (<https://creativecommons.org/publicdomain/zero/1.0/>): no condition, no
+credit asked for. Their authors are thanked here all the same. Changed: cut, mixed, levelled, looped
+and written as Ogg Vorbis by `tools/sounds/build.py`, which says what each one is made of. Author and
+licence read on each page on 2026-12-26.
+
+- rubberduck, <https://opengameart.org/content/100-cc0-sfx-2>: `glass_break_*`, `glass_tap_*`, `gravel_step_*`, `metal_break_*`, `metal_hit_*`, `metal_step_*`, `mud_step_*`, `piston_in`, `piston_out`, `sand_break_*`, `stone_break_*`, `stone_hit_*`, `stone_place_*`, `switch_*`, `thunder_rolls`, `tree_crash_*`, `wood_break_*`, `wood_crack_*`, `wood_step_*`
+- qubodup, <https://opengameart.org/content/20-rustles-dry-leaves>: `grass_step_*`, `leaves_break_*`, `leaves_rustle_*`, `leaves_stir_*`, `tree_crash_*`, `vine_step_*`
+- rubberduck, <https://opengameart.org/content/30-cc0-sfx-loops>: `belt`, `blades`, `lava_churns`
+- rubberduck, <https://opengameart.org/content/40-cc0-water-splash-slime-sfx>: `bubbles_*`, `lava_pop_*`, `slime_*`, `water_runs`
+- rubberduck, <https://opengameart.org/content/80-cc0-rpg-sfx>: `gate_shut`, `gravel_break_*`, `metal_break_*`, `stone_break_*`, `stone_hit_*`, `stone_place_*`, `wood_break_*`, `wood_hit_*`, `wood_place_*`
+- Kresiek The Furry, <https://opengameart.org/content/amb-rain-loop-1>: `rain_on_roof`, `rain`
+- jasinski, <https://opengameart.org/content/beach-ocean-waves>: `wave_*`
+- Aj_, <https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds>: `cricket_*`, `frog`
+- StarNinjas, <https://opengameart.org/content/cave-in>: `rock_crash`
+- Wolfgang_, <https://opengameart.org/content/crickets-ambient-noise-loopable>: `crickets`
+- TinyWorlds, <https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud>: `gravel_step_*`, `mud_step_*`, `wood_step_*`
+- Independent.nu, <https://opengameart.org/content/dripping-water-loop>: `drip_*`
+- qubodup, <https://opengameart.org/content/fantozzis-footsteps-grasssand-stone>: `gravel_break_*`, `gravel_step_*`, `metal_step_*`, `sand_break_*`, `sand_step_*`, `snow_step_*`, `soil_break_*`, `soil_step_*`, `stone_step_*`
+- AntumDeluge, <https://opengameart.org/content/fire-crackling>: `flame`
+- pauliuw, <https://opengameart.org/content/forest-bird-sounds>: `bird_*`
+- Kenney, <https://opengameart.org/content/interface-sounds>: `crystal_chime_*`, `glass_tap_*`, `lamp_tick`
+- Kenney, <https://opengameart.org/content/50-rpg-sound-effects>: `cloth_*`, `door_close_*`, `door_open_*`, `gate_creak_*`, `gate_shut`, `grass_step_*`, `latch`, `soil_break_*`, `soil_step_*`, `wood_crack_*`, `wood_hit_*`
+- JaggedStone, <https://opengameart.org/content/loopable-dungeon-ambience>: `cave_drone`
+- Thimras, <https://opengameart.org/content/park-ambiences>: `water_falls`
+- WuxiaScrub, <https://opengameart.org/content/rain-long-thunder>: `thunder_far`, `thunder_near`
+- jcpmcdonald, <https://opengameart.org/content/skippy-fish-water-sound-collection>: `bubbles_*`
+- Rango Mango, <https://opengameart.org/content/solo-seagull-sound-effects>: `gull_*`
+- Tsorthan Grove, <https://opengameart.org/content/storm-arwen-2022>: `wind_soft`, `wind_strong`
+- gmason, <https://opengameart.org/content/underwater-or-space-engine-rumble>: `deep_rumble`, `under_water`
+- transitking, <https://opengameart.org/content/water-waves>: `wave_*`
+
 ## PrimitiveTools (purchased)
 
 A purchased pack of held tool models, not in this repository: its licence forbids redistribution

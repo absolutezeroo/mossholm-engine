@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use game_protocol::{ParticlesAt, ParticlesStarted, PlayerId};
+use game_protocol::{ParticlesStarted, PlayerId, SoundStarted, StartsAt};
 use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 
@@ -22,7 +22,8 @@ use crate::mechanisms::updates::Judges;
 use crate::mechanisms::{BlockUpdates, SignalRules};
 use crate::world::ServerSky;
 
-/// The most effects of particles the rules of a frame start: past them, the next ones do not.
+/// The most effects of particles the rules of a frame start, and the most sounds: past them, the next
+/// ones do not.
 const MAX_STARTED: usize = 256;
 
 /// What the frame knows of its records that they do not say.
@@ -226,8 +227,14 @@ impl FrameEdits {
         self.particles
             .extend(started.map(|effect| ParticlesStarted {
                 effect,
-                at: ParticlesAt::Block(run.at),
+                at: StartsAt::Block(run.at),
             }));
+        let room = MAX_STARTED.saturating_sub(self.sounds.len());
+        let started = run.sounds.into_iter().take(room);
+        self.sounds.extend(started.map(|sound| SoundStarted {
+            sound,
+            at: StartsAt::Block(run.at),
+        }));
         run.to
             .filter(|&to| ctx.registry.held_faces(to) != 0)
             .map(|_| run.at)

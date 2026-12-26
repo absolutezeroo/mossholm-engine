@@ -14,4 +14,5 @@
         tip: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_tip"),
     ),
     offset: (sideways: 2),
+    sounds: (set: "stone"),
 )

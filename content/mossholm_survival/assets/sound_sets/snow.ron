@@ -1,0 +1,10 @@
+// It swallows sounds: a cave of snow is dull.
+(
+    broken: ["snow_break"],
+    placed: ["snow_place"],
+    struck: ["snow_hit"],
+    stepped: ["snow_step"],
+    landed: ["snow_land"],
+    muffles: 1.1,
+    echoes: 0.05,
+)

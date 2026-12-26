@@ -8,4 +8,8 @@
         (effect: "hot_smoke", per_s: 0.05, from: top),
         (effect: "bubble", per_s: 1.5, from: top, needs: [(side: top, of: ["mossholm_survival:water"])]),
     ]),
+    sounds: (
+        set: "stone",
+        given_off: [(sound: "lava_pop", per_s: 0.01)],
+    ),
 )

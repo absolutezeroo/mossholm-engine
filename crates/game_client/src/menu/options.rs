@@ -47,8 +47,9 @@ use crate::video::screens::Screens;
 
 /// The game's own pages, in the tab strip's order: button name, key of the label. The packs' come
 /// before the last one.
-const PAGES: [(Page, &str, &str); 4] = [
+const PAGES: [(Page, &str, &str); 5] = [
     (Page::Video, "tab:video", "mossholm.options.page.video"),
+    (Page::Audio, "tab:audio", "mossholm.options.page.audio"),
     (
         Page::Controls,
         "tab:controls",
@@ -422,6 +423,9 @@ fn change(
         other => other.to_string(),
     });
     let after = own(world);
+    if outcome.is_err() {
+        world.trigger(crate::ui::Refused);
+    }
     let mut screen = world.resource_mut::<OptionsScreen>();
     screen.held = (save == Save::Later && outcome.is_ok()).then_some(key);
     if after != before && !screen.before.iter().any(|(changed, _)| *changed == key) {

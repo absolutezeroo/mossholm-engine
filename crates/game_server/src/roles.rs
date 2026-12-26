@@ -12,7 +12,7 @@ pub mod rules;
 
 pub use capability::{
     BODY, BUILD, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, GIVE, INTERACT, NOCLIP,
-    PARTICLES, TIME, WEATHER, valid_capability_name,
+    PARTICLES, SOUNDS, TIME, WEATHER, valid_capability_name,
 };
 #[cfg(test)]
 pub(crate) use capability::{

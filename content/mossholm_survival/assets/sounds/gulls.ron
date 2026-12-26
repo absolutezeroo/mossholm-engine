@@ -1,0 +1,7 @@
+(
+    files: ["gull_1", "gull_2", "gull_3", "gull_4", "gull_5", "gull_6"],
+    volume: (0.4, 0.8),
+    pitch: (0.9, 1.1),
+    heard_from: 64,
+    category: places,
+)

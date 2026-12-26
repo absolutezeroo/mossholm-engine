@@ -96,7 +96,13 @@ fn scattered(x: i32, z: i32) -> f32 {
 }
 
 /// How it falls on the column `(x, z)`, on what is `high`.
-fn precipitation(rules: &SkyRules, maps: &BiomeMaps, x: i32, z: i32, high: f32) -> Precipitation {
+pub(crate) fn precipitation(
+    rules: &SkyRules,
+    maps: &BiomeMaps,
+    x: i32,
+    z: i32,
+    high: f32,
+) -> Precipitation {
     let sky = maps.at(x, z).and_then(|biome| rules.biome(biome));
     let Some((_, sky)) = sky else {
         return Precipitation::default();

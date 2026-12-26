@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 23] = [
+const KINDS: [Kind; 26] = [
     kind(
         "pack",
         "pack.ron",
@@ -118,6 +118,24 @@ const KINDS: [Kind; 23] = [
         "assets/particles/<name>.ron",
         "ParticleFile",
         "An effect of particles, and where it appears by itself.",
+    ),
+    kind(
+        "sounds",
+        "assets/sounds/<name>.ron",
+        "SoundFile",
+        "A sound: its recordings, and how they are heard.",
+    ),
+    kind(
+        "sound-sets",
+        "assets/sound_sets/<name>.ron",
+        "SetFile",
+        "What a kind of block sounds like.",
+    ),
+    kind(
+        "ambiences",
+        "assets/ambiences/<name>.ron",
+        "AmbienceFile",
+        "A sound of a place, and what the place must be like.",
     ),
     kind(
         "worldgen",

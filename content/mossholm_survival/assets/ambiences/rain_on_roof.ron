@@ -1,0 +1,9 @@
+// Heard from under a roof.
+(
+    sound: "rain_on_roof",
+    falls: warm,
+    // Shut in, but not far under the land.
+    open: (most: 0.45, fade: 0.25),
+    under: (least: 1, most: 20, fade: 14),
+    fade_s: 3
+)

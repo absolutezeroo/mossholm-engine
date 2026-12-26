@@ -11,4 +11,5 @@
         left: "piston_arm_left",
         right: "piston_arm_right",
     ),
+    sounds: (set: "stone"),
 )

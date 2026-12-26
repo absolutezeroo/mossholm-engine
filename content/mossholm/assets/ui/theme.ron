@@ -52,4 +52,15 @@
     console_error: "ff9e8c",
     console_mark: "ff5c4c",
     console_background: "0d142499",
+    // Sounds: `pack:name`, of a pack's assets/sounds/, or "" for none.
+    sounds: (
+        press: "mossholm:ui_press",
+        toggle: "mossholm:ui_toggle",
+        slide: "mossholm:ui_slide",
+        // Another choice or tab, a stack picked up or put down.
+        choose: "mossholm:ui_choose",
+        open: "mossholm:ui_open",
+        close: "mossholm:ui_close",
+        refused: "mossholm:ui_refused",
+    ),
 )

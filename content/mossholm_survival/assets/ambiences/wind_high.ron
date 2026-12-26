@@ -1,0 +1,8 @@
+// The higher, the stronger.
+(
+    sound: "wind_strong",
+    volume: 0.7,
+    open: (least: 0.5, fade: 0.35),
+    height: (least: 130, fade: 70),
+    fade_s: 5
+)

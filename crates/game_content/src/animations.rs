@@ -19,6 +19,7 @@ use serde::Deserialize;
 
 use crate::{
     emotes::PackEmotes, items::ItemRegistry, pack::PackManifest, particles::ClipParticles,
+    sounds::ClipSounds,
 };
 
 mod load;
@@ -207,6 +208,10 @@ pub struct BodyClip {
     /// The particles that go with this movement: `[(effect: "mymod:trail", from: "back", every_s: 0.1)]`.
     #[serde(default)]
     pub particles: Vec<ClipParticles>,
+    /// The sounds that go with this movement: `[(sound: "mymod:flap", every_s: 0.5)]`. Its steps come with
+    /// the ground, not from here.
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
 }
 
 /// The clip of an arm that strikes once, or again and again: it mines, places or uses.
@@ -269,6 +274,9 @@ pub struct EmoteClip {
     /// As [`BodyClip::particles`].
     #[serde(default)]
     pub particles: Vec<ClipParticles>,
+    /// As [`BodyClip::sounds`].
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
 }
 
 /// What is in the hand a clip is for. The most precise one that fits is played.

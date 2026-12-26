@@ -678,6 +678,7 @@ impl Answer {
             to: self.to,
             tells: Vec::new(),
             particles: Vec::new(),
+            sounds: Vec::new(),
         })
     }
 }

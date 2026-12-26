@@ -26,6 +26,7 @@ use game_content::{
     skins::{
         MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
     },
+    sounds::{MAX_RECORDING_BYTES, RECORDINGS, SoundPack, Sounds},
     texture_meta::{MAX_ANIMATION_FRAMES, MAX_TILES, is_texture_meta},
 };
 use game_voxel::BlockRegistry;
@@ -245,6 +246,90 @@ fn particle_picture(content_dir: &Path, name: &str, images: u16) -> anyhow::Resu
         anyhow::bail!("{}: {problem}", path.display());
     }
     decode_png(name, &path)
+}
+
+/// The sounds of a set of packs, and their recordings, by name.
+#[derive(Default)]
+pub struct SoundLooks {
+    pub sounds: Sounds,
+    pub recordings: BTreeMap<String, Arc<[u8]>>,
+}
+
+/// The most bytes of all the recordings together: they stay in memory as they are written.
+const MAX_ALL_RECORDINGS: usize = 256 * 1024 * 1024;
+
+/// What every pack says of its sounds (ADR 0084), or those of `packs` alone. A pack without a folder has
+/// nothing in it.
+pub fn load_sound_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<SoundLooks> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let folder = |name: &str| read_optional_folder(&dir.join(name), read_block_files);
+            let sounds = folder("assets/sounds")?;
+            let sets = folder("assets/sound_sets")?;
+            let ambiences = folder("assets/ambiences")?;
+            let looks = folder("assets/blocks")?;
+            Ok((
+                dir.display().to_string(),
+                manifest,
+                [sounds, sets, ambiences, looks],
+            ))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(
+            |(dir, manifest, [sounds, sets, ambiences, block_looks])| SoundPack {
+                dir,
+                manifest,
+                sounds,
+                sets,
+                ambiences,
+                block_looks,
+            },
+        )
+        .collect();
+    let sounds = game_content::sounds::load_sounds(&packs).context("loading the sounds")?;
+    let mut all = 0;
+    let recordings = (sounds.recordings().into_iter())
+        .map(|name| {
+            let bytes = recording(content_dir, name)?;
+            all += bytes.len();
+            anyhow::ensure!(
+                all <= MAX_ALL_RECORDINGS,
+                "the recordings take more than {MAX_ALL_RECORDINGS} bytes together"
+            );
+            Ok((name.to_owned(), bytes))
+        })
+        .collect::<anyhow::Result<_>>()?;
+    Ok(SoundLooks { sounds, recordings })
+}
+
+/// The recording `pack:name`, as its file is written: its size is checked before it is read.
+fn recording(content_dir: &Path, name: &str) -> anyhow::Result<Arc<[u8]>> {
+    let (pack, file) = name
+        .split_once(':')
+        .with_context(|| format!("`{name}` is no `pack:name`"))?;
+    let path = content_dir
+        .join(pack)
+        .join(RECORDINGS)
+        .join(format!("{file}.ogg"));
+    let reading = || format!("reading {}", path.display());
+    let bytes = std::fs::metadata(&path).with_context(reading)?.len();
+    anyhow::ensure!(
+        bytes <= MAX_RECORDING_BYTES as u64,
+        "{}: {bytes} bytes, at most {MAX_RECORDING_BYTES}",
+        path.display()
+    );
+    Ok(std::fs::read(&path).with_context(reading)?.into())
 }
 
 /// Refuses a screen texture too large for one, from its header: before the asset server

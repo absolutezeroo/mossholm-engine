@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::MAX_STARTED;
 use crate::blocks::Condition;
+use crate::checks::whole_name;
 use crate::pack::ENGINE_PACK_ID;
 
 /// What happens to a block that starts particles.
@@ -192,27 +193,6 @@ impl BlockParticles {
     }
 }
 
-/// `name`, or `pack:name`, whole; why not if it is none, or of a pack that `pack` does not need.
-pub(super) fn whole_name(
-    name: &str,
-    pack: &str,
-    needs: &BTreeSet<String>,
-) -> Result<String, String> {
-    let whole = if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("{pack}:{name}")
-    };
-    if !is_valid_name(&whole) {
-        return Err(format!("`{name}`: expected `name` or `pack:name`"));
-    }
-    let of = whole.split(':').next().unwrap_or_default();
-    if of != ENGINE_PACK_ID && !needs.contains(of) {
-        return Err(format!("`{name}`: pack `{pack}` does not depend on `{of}`"));
-    }
-    Ok(whole)
-}
-
 impl ParticlesOfBlock {
     /// Checked: what is wrong is pushed in `errors`, each with the field it is in.
     pub(super) fn checked(
@@ -273,22 +253,24 @@ impl ParticlesOfBlock {
             {
                 refuse("`point`: expected -16 to 32 each".to_owned());
             }
-            if given.needs.len() > MAX_STARTED {
-                refuse(format!("`needs`: at most {MAX_STARTED}"));
-            }
-            for need in &given.needs {
-                if need.side == Side::Inside {
-                    refuse("`needs`: `side` is a side, not `inside`".to_owned());
-                }
-                if !(1..=8).contains(&need.within) {
-                    refuse(format!("`within` is {}, expected 1 to 8", need.within));
-                }
-                if need.of.is_empty() || !need.of.iter().all(|name| is_valid_name(name)) {
-                    refuse("`of`: expected the names of blocks, `pack:name`".to_owned());
-                }
-            }
+            need_problems(&given.needs).for_each(refuse);
             given_off.push(given);
         }
         BlockParticles { events, given_off }
     }
+}
+
+/// What is wrong with what a block needs around it.
+pub(crate) fn need_problems(needs: &[Neighbour]) -> impl Iterator<Item = String> {
+    let many = (needs.len() > MAX_STARTED).then(|| format!("`needs`: at most {MAX_STARTED}"));
+    let each = needs.iter().flat_map(|need| {
+        let inside = (need.side == Side::Inside)
+            .then(|| "`needs`: `side` is a side, not `inside`".to_owned());
+        let far = (!(1..=8).contains(&need.within))
+            .then(|| format!("`within` is {}, expected 1 to 8", need.within));
+        let unnamed = (need.of.is_empty() || !need.of.iter().all(|name| is_valid_name(name)))
+            .then(|| "`of`: expected the names of blocks, `pack:name`".to_owned());
+        [inside, far, unnamed]
+    });
+    each.chain([many]).flatten()
 }

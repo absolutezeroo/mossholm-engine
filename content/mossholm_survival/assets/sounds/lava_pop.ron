@@ -1,0 +1,6 @@
+(
+    files: ["lava_pop_1", "lava_pop_2"],
+    volume: (0.4, 0.7),
+    pitch: (0.7, 1.1),
+    heard_from: 20,
+)

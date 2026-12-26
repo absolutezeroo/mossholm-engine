@@ -30,6 +30,7 @@ use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
+use crate::sounds::options::{Echoes, SoundSettings};
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
@@ -508,16 +509,89 @@ section! {
             level: Level::Advanced,
             scale: Scale::Exponential,
         },
-        /// Blocks a player goes on the ground between two steps that give off particles.
+        /// Blocks a player goes on the ground between two steps that are seen and heard.
         step_blocks: f32 = 0.25..=8.0 => {
             level: Level::Advanced,
         },
-        /// How fast a player reaches the ground for it to give off particles, in blocks per second.
+        /// How fast a player reaches the ground for it to be seen and heard, in blocks per second.
         landing_speed: f32 = 1.0..=60.0 => {
             level: Level::Advanced,
         },
         /// Milliseconds between two strikes on a block being mined.
         struck_ms: u32 = 50..=2000 => {
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// What is heard: how loud, and how well the place one is in is taken into account.
+    "sounds": SoundsLayer => SoundSettings {
+        /// How loud everything is, all the others together.
+        master: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud blocks are.
+        blocks: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud players are: their steps, their strikes, their emotes.
+        players: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud creatures are.
+        creatures: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud the places one is in are: the wind, the birds, the depths.
+        places: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud the weather is.
+        weather: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud the menus are.
+        interface: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How loud the music is.
+        music: f32 = 0.0..=1.0 => {
+            page: Page::Audio,
+            level: Level::Player,
+            percent: true,
+        },
+        /// What a place gives back of a sound: "off", "reduced" (worked out less finely) or "full".
+        echoes: Echoes = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// What is between a sound and the ear muffles it.
+        walls: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Silent while the window is not in front.
+        only_in_front: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Sounds at once at most: the faintest give way.
+        most: usize = 8..=128 => {
             level: Level::Advanced,
         },
     }

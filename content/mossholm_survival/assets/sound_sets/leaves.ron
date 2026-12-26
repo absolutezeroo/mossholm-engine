@@ -1,0 +1,12 @@
+// They let nearly all of a sound through.
+(
+    broken: ["leaves_break"],
+    placed: ["leaves_place"],
+    struck: ["leaves_hit"],
+    stepped: ["leaves_step"],
+    landed: ["leaves_land"],
+    cracked: ["leaves_break"],
+    crashed: ["tree_crash"],
+    muffles: 0.12,
+    echoes: 0.1,
+)

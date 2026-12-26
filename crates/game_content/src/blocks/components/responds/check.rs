@@ -201,7 +201,12 @@ impl<'a> Asked<'a> {
                     problems.extend(word_problem(word));
                     problems.extend(side_problems("sides", sides));
                 }
-                ResponseAction::Particles { effect } => problems.extend(effect_problem(effect)),
+                ResponseAction::Particles { effect } => {
+                    problems.extend(shown_problem("particles", effect));
+                }
+                ResponseAction::Sounds { sound } => {
+                    problems.extend(shown_problem("sounds", sound));
+                }
             }
         }
         if turned > 1 || (turned == 1 && !changed.is_empty()) {
@@ -334,13 +339,12 @@ pub(in crate::blocks::components) fn side_problems(
         .collect()
 }
 
-/// What is wrong with the name of an effect: whether a pack has it is known to the clients alone, whose
+/// What is wrong with the name of an effect or of a sound: whether a pack has it is known to the clients alone, whose
 /// looks they are.
-fn effect_problem(effect: &str) -> Option<String> {
-    let whole =
-        game_voxel::registry::is_valid_name(effect) && effect.len() <= MAX_EFFECT_NAME_BYTES;
+fn shown_problem(field: &str, name: &str) -> Option<String> {
+    let whole = is_valid_name(name) && name.len() <= MAX_EFFECT_NAME_BYTES;
     (!whole).then(|| {
-        format!("`particles` names `{effect}`: `pack:name`, at most {MAX_EFFECT_NAME_BYTES} bytes")
+        format!("`{field}` names `{name}`: `pack:name`, at most {MAX_EFFECT_NAME_BYTES} bytes")
     })
 }
 

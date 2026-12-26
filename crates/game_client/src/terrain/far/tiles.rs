@@ -21,6 +21,7 @@ use game_voxel::{SurfaceTile, far::TileKey};
 use crate::app_state::AppState;
 use crate::coords::tile_slice_origin;
 use crate::terrain::chunks::MeshSize;
+use crate::terrain::culling::fixed_bounds;
 use crate::terrain::material::TerrainMaterial;
 
 pub fn plugin(app: &mut App) {
@@ -317,12 +318,16 @@ impl FarTiles {
         for (slice, mesh) in fresh {
             // Built in the task, not extracted yet: the data is there.
             let size = MeshSize::of(&mesh).unwrap_or_default();
+            let bounds = fixed_bounds(&mesh);
             if let Some(shown) = held.slices.get_mut(&slice) {
                 self.totals.subtract(shown.size);
                 self.totals.add(size);
                 shown.size = size;
                 // An `Index` id from `Assets::add` is always accepted.
                 let _ = meshes.insert(shown.handle.id(), mesh);
+                if let Some(bounds) = bounds {
+                    commands.entity(shown.entity).try_insert(bounds);
+                }
                 continue;
             }
             let handle = meshes.add(mesh);
@@ -337,6 +342,9 @@ impl FarTiles {
                     ..default()
                 },
             ));
+            if let Some(bounds) = bounds {
+                entity.insert(bounds);
+            }
             if let Some(material) = spawn.material {
                 entity.insert(MeshMaterial3d(material.clone()));
             }

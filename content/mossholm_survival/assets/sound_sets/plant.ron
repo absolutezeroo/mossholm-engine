@@ -1,0 +1,9 @@
+(
+    broken: ["plant_break"],
+    placed: ["plant_place"],
+    struck: ["plant_hit"],
+    stepped: ["plant_step"],
+    landed: ["plant_land"],
+    muffles: 0.05,
+    echoes: 0.05,
+)

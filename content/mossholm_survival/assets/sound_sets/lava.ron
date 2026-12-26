@@ -1,0 +1,10 @@
+(
+    broken: [],
+    placed: ["lava_enters"],
+    stepped: ["lava_pop"],
+    entered: ["lava_enters"],
+    left: ["lava_pop"],
+    swum: ["lava_pop"],
+    muffles: 0.8,
+    echoes: 0.2,
+)

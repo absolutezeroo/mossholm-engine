@@ -22,7 +22,7 @@ use game_voxel::{
     mesher::{Neighbourhood, ShownCell},
 };
 
-use super::culling::GpuCulling;
+use super::culling::{GpuCulling, fixed_bounds};
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty};
@@ -244,6 +244,7 @@ impl ChunkMeshes<'_, '_> {
         };
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
+        let bounds = fixed_bounds(&mesh);
         let entities = &mut *self.entities;
         if let Some(chunk) = entities.map.get_mut(&key) {
             entities.totals.subtract(chunk.size);
@@ -251,6 +252,9 @@ impl ChunkMeshes<'_, '_> {
             chunk.size = size;
             // An `Index` id from `Assets::add` is always accepted.
             let _ = self.meshes.insert(chunk.handle.id(), mesh);
+            if let Some(bounds) = bounds {
+                self.commands.entity(chunk.entity).try_insert(bounds);
+            }
             return;
         }
         let handle = self.meshes.add(mesh);
@@ -261,6 +265,9 @@ impl ChunkMeshes<'_, '_> {
             Mesh3d(handle.clone()),
             Transform::from_translation(origin),
         ));
+        if let Some(bounds) = bounds {
+            entity.insert(bounds);
+        }
         // Created at startup, before any mesh is ready; absent headless.
         let material = match bucket {
             Bucket::Opaque => self.material.as_ref().map(|material| &material.0),

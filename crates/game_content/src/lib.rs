@@ -32,8 +32,10 @@
 pub mod animations;
 pub mod appearance;
 pub mod assets;
+mod between;
 pub mod blocks;
 pub mod bodies;
+mod checks;
 pub mod client_options;
 pub mod config;
 mod content_hash;
@@ -54,6 +56,7 @@ pub mod script_api;
 pub mod skies;
 pub mod skins;
 pub mod snapshot;
+pub mod sounds;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod texture_meta;
@@ -364,6 +367,10 @@ pub enum ContentError {
     /// shown to the user, and the entry.
     #[error("{at}: {message}")]
     Particles { at: String, message: String },
+    /// A sound, a set of sounds or an ambience, or what a block or a character says of them (`at`: the
+    /// file as shown to the user, and the entry).
+    #[error("{at}: {message}")]
+    Sounds { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

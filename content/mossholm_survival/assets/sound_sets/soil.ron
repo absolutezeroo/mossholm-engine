@@ -1,0 +1,9 @@
+(
+    broken: ["soil_break"],
+    placed: ["soil_place"],
+    struck: ["soil_hit"],
+    stepped: ["soil_step"],
+    landed: ["soil_land"],
+    muffles: 1.0,
+    echoes: 0.3,
+)

@@ -8,4 +8,5 @@
     until: 8,
     body: false,
     model: cross(),
+    sounds: (set: "cloth"),
 )

@@ -4,4 +4,5 @@
 (
     textures: all("ice"),
     translucent: true,
+    sounds: (set: "glass"),
 )

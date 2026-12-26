@@ -51,4 +51,8 @@
         (effect: "torch_spark", per_s: 1.2, point: (8, 13, 12), when: { "powered": false, "mount": "behind" }),
         (effect: "torch_spark", per_s: 1.2, point: (8, 8, 6), when: { "powered": false, "mount": ["below", "above"] }),
     ]),
+    sounds: (
+        set: "stone",
+        goes_on: [(sound: "flame", when: {"powered": false}, whole: 3)],
+    ),
 )

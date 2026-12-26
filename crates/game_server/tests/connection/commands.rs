@@ -117,7 +117,7 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
     assert_eq!(
         names,
         [
-            "grant", "help", "particle", "remember", "revoke", "role", "whoami"
+            "grant", "help", "particle", "remember", "revoke", "role", "sound", "whoami"
         ],
         "sorted, no cheat command where cheats are forbidden"
     );

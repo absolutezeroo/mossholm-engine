@@ -9,4 +9,8 @@
     particles: (given_off: [
         (effect: "glint", per_s: 0.15, from: faces),
     ]),
+    sounds: (
+        set: "crystal",
+        given_off: [(sound: "chimes", per_s: 0.008)],
+    ),
 )

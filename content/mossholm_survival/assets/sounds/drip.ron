@@ -1,0 +1,7 @@
+(
+    files: ["drip_1", "drip_2", "drip_3", "drip_4"],
+    volume: (0.4, 0.8),
+    pitch: (0.85, 1.25),
+    heard_from: 24,
+    echoes: 1.6,
+)

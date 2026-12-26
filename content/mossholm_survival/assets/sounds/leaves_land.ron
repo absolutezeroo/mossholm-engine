@@ -1,0 +1,13 @@
+(
+    files: [
+        "leaves_rustle_1",
+        "leaves_rustle_2",
+        "leaves_rustle_3",
+        "leaves_rustle_4",
+        "leaves_rustle_5",
+    ],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

@@ -206,6 +206,7 @@ mod tests {
             per_minute: 1.0,
             color: [255; 3],
             flash: 0.0,
+            sound: None,
         };
         let overhead = drawn(vec![(Vec2::ZERO, 0.0, 1)], &look, 100.0)[0].bolt;
         assert_eq!((overhead.toward, overhead.distance), (Vec2::X, NEAREST));

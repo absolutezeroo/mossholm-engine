@@ -14,7 +14,9 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Terrain meshing and rendering](#terrain-meshing-and-rendering): Chunk updates are bounded per frame, Rendering, Chunk entities and GPU culling, Cave culling, Collapses, Grass and plants
 - [Far view](#far-view): Far view
 - [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, The biomes' skies, The weather's sky, What falls, Strikes and the limit on flashes, Shading
+- [What happens in the world](#what-happens-in-the-world)
 - [Particles](#particles): What starts them, How they move, How they are drawn
+- [Sounds](#sounds): What starts them, The place, How one reaches the ear, What plays them, Without a card
 - [Content](#content)
 - [Player: camera, aiming and edits](#player-camera-aiming-and-edits): The local player, Camera view, Crosshair, Targeting, Placements, Mixed cells, Interact, Fly
 - [Texts](#texts)
@@ -199,6 +201,10 @@ Rendering: a **single** material shared by all chunks' opaque faces (otherwise t
 
 Chunk entities (`chunks::TerrainChunk`) opt out of Bevy's CPU culling (`NoCpuCulling`) only when the render world reports GPU culling (`terrain/culling.rs`: `GpuPreprocessingSupport` copied each frame into the `GpuCulling` atomic shared by both worlds; chunks spawned before the answer get it afterwards): without GPU preprocessing such an entity is never drawn. Their `ViewVisibility` then only mirrors `InheritedVisibility`, so never use it as "on screen": `client/chunks/visible` tests chunk boxes against the active 3D camera's frustum itself. Chunk meshes are `RenderAssetUsages::RENDER_WORLD` (the `Aabb` survives extraction).
 
+**What a vertex hands on.** The terrain's pass costs its vertices, not its pixels: at view distance 32 the card takes as long for a picture of 480×270 as for one of 1920×1080, and much of that is the numbers each vertex hands the fragment. `terrain.wesl` hands 14 of them (`TerrainVaryings`): what is one for a whole face goes in three flat words (`Look`), and the fragment finds the rest again, also the place a look away from its own would have in it (`still_place`, from the tiling coordinates). Before adding one, look for a free bit of a flat word, or for what the fragment can work out: it has time to spare.
+
+**What the engine looks up of every mesh.** While any mesh of the game changes, so in nearly every frame of a flight, two systems of Bevy 0.20.1 look up the mesh of every entity they follow (`AssetChanged<Mesh3d>`, a hash map read per entity): `calculate_bounds`, and `check_entities_needing_specialization` of the terrain's material. They held the main thread 2 to 3 ms in the long frames of a flight at view distance 32. The terrain keeps out of both: a chunk or a far tile's slice is given its `Aabb` with its mesh, and `NoAutoAabb` (`culling::fixed_bounds`), again at each replacement; and `terrain/respecialize.rs` puts in the place of the second a check that reads the entities' change ticks alone, which is enough since `mark_3d_meshes_as_changed_if_their_assets_changed` runs just before. Its tests hold it to what Bevy's own finds, frame by frame. Whatever spawns or replaces a terrain mesh gives its bounds the same way, else it is never culled right.
+
 ### Cave culling
 
 **Cave culling** (`src/terrain/sight.rs`, roadmap P8, caves step C5, Checchi's "Advanced Cave Culling"): each chunk's `game_voxel::chunk::FaceConnectivity` is computed with its mesh, off the main thread (`build_mesh`; a chunk `known_empty` gets it from its uniform palette, `sight_of_unmeshed`) and carried by `BuiltMesh::sight` into `ChunkSight` (`ChunkMeshes::apply`; `BuiltMesh::NONE` on unload forgets it). `hide_unseen_chunks` (`PostUpdate`) walks from the active 3D camera's chunk (`reachable`: the chunks known are laid flat in a box, `Around`, since a walk looks at each up to six times: 30,000 chunks took 9.2 ms by look-ups and 1.8 so; past `FARTHEST_WALKED` nothing is hidden; a face is crossed only if the chunk left connects it to the face it was entered by, never opposite to a direction already taken; a chunk without connectivity is reached but not crossed, and a camera in one (the free camera above, below or past the terrain) hides nothing; a chunk is crossed once per face it is entered by, never once in all: a tunnel first reached through its closed side must still be crossed from its open end, audit V5 §1) at once when the camera changes chunk, and when a connectivity or the chunk entities changed only every `MeshingSettings::sight_rewalk_ms` (250 ms; while streaming they change every frame, and walking each time cost 4.5 of a 10.7 ms frame at view distance 32, before the chunks were laid flat: `should_walk`, tested and mutation-checked; a chunk arriving in between shows until the next walk), and sets `Visibility::Hidden` on the chunk entities it does not reach (only those that change). Client only, no protocol. Tests `terrain/sight/tests.rs` (stone stops, a tube carries sight between its ends only, no turning back, the revision, a second entrance into a chunk and that scene in its 24 orientations, the same chunks as a walk by look-ups on drawn lands; the three walk rules mutation-checked).
@@ -281,13 +287,17 @@ A strike (`src/skies/strikes.rs`) is worked out by each client from the present 
 
 **Which sky is drawn** (`fit_fog`, resource `DrawnSky`): `SkyNow` in a session; the constant `SKY` on the title and while leaving, since the title's texts are checked against it; the fluid's fog colour all around when the eye is in a fluid (its light stays the sky's). The camera's fog colour and the clear colour follow the horizon.
 
+## What happens in the world
+
+`happened.rs` watches once for everything that is seen or heard of it (particles, sounds). `happened/blocks.rs`: the cells the light thread's results wrote (`BlocksWritten`), first and last value of each compared, so that a door that opens has changed and a pushed block has moved, neither broken nor placed; the 24 nearest; those of a structure that comes down are left to its own message. `happened/players.rs`: steps, jumps, landings, climbs, fluids and strikes, from how players are drawn, one's own and the others'. How often a step or a strike comes is in the `particles` settings. `cells.rs`: a table by chunk near the camera of the blocks someone asks for, made once for each content of a chunk and kept by weak pointers: no walk of blocks each frame.
+
 ## Particles
 
 ADR 0083; how a pack writes them: `docs/specs/particles.md`. `particles::Looks` holds the packs' effects, read at the start and again with F3+A; a wrong set keeps the last good one.
 
 ### What starts them
 
-Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then `particles::play` starts them all. `events.rs`: the cells the light thread's results wrote (`BlocksWritten`), first and last value of each compared, so that a door that opens or a pushed block is neither broken nor placed, the 24 nearest; steps, landings, fluids entered and strikes, from how players are drawn; what the server tells (`ParticlesTold`). `given.rs`: a table by chunk near the camera of the blocks that give something off, made once for each content of the chunk and kept by weak pointers, then drawn from by its rates: no walk of blocks each frame. `air.rs`: places drawn at random around the camera, each effect starting where all it asks for holds. `character/particles.rs`: clips by their own time, worn parts by their rate, from the bones where they were last drawn.
+Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then `particles::play` starts them all. `events.rs`: [what happens](#what-happens-in-the-world), and what the server tells (`ParticlesTold`). `given.rs`: the blocks around that give something off, drawn from by their rates. `air.rs`: places drawn at random around the camera, each effect starting where all it asks for holds. `character/particles.rs`: clips by their own time, worn parts by their rate, from the bones where they were last drawn.
 
 ### How they move
 
@@ -296,6 +306,30 @@ Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then 
 ### How they are drawn
 
 `shading/particles.rs`: one storage buffer of 4,096 squares written in place, two meshes that draw it (cut, then blended from far to near) after the fluids, lit by `shade_lit`'s own helpers and under the same fog. Block pieces come from the terrain's texture array, pictures from an atlas of their own (`ParticlePictures`). A blended particle behind a fluid is drawn over it.
+
+## Sounds
+
+ADR 0084; how a pack writes them, and every bound: `docs/specs/sounds.md`. `sounds::looks::Looks` holds the packs' sounds and `Files` their recordings, read at the start and again with F3+A; a wrong set keeps the last good one. Those of the characters' clips and parts are in `character/sounds.rs`.
+
+### What starts them
+
+Each system of `StartsSounds` writes in `Plays`: a sound to start (`push`), or one that goes on (`goes_on`, said again every frame under a name of its own; one no longer said fades out). `events.rs`: [what happens](#what-happens-in-the-world), a structure that comes down, and what the server tells (`SoundsTold`). `given.rs`: what blocks make by themselves; what goes on is one voice a sound, at the nearest block that makes it. `weather.rs`: thunder, as late as its strike is far, whatever the setting of flashes. `interface.rs`: the menus, from the events of the widgets and the names in the theme (`UiSounds`); only what says the most is heard of a frame.
+
+### The place
+
+`places.rs` has the air around the ear filled on a background task, at most four times a second (`Surroundings`, `acoustics/room.rs`), the chunks shared and not copied. Each ambience of the packs is there by the product of all it asks for, then eased over its `fade_s`; a pack's names are found once for the world's registry and sky. Nothing of a place is heard before the first filling.
+
+### How one reaches the ear
+
+`voices.rs` follows every sound, heard or not: those past the most at once, the faintest, are silent but go on in time, and come back where they would be. Some of them a frame are looked at again (`acoustics/walls.rs`: what is between, or the opening it comes through; `acoustics/echo.rs`: what the place gives back), the others keep what they had; an echo worked out near and lately is taken again. What it gives is a `Heard`: from where, how loud, which tones, how much of each echo.
+
+### What plays them
+
+`engine.rs` is the only file that knows Kira: one track a sound with its filter, three echoes shared by all, a compressor at the end so that many together do not crackle. It is generic over Kira's backend: its tests run with one of their own. Recordings of up to 10 seconds are decoded once on a task (`recordings.rs`, bounded before anything is allocated), the longer as they play; a long one is stopped before it is dropped, else its thread stays.
+
+### Without a card
+
+`speaker.rs` opens the card on a task once there is a real window, and tries again every 10 seconds; without one, voices are followed all the same. A game that runs without a window for a tool stays mute, and `game/sounds` says what would be heard. Bevy's own audio plugin is disabled: it would open the card a second time.
 
 ## Content
 

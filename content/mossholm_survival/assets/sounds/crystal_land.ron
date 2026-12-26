@@ -1,0 +1,14 @@
+(
+    files: [
+        "stone_step_1",
+        "stone_step_2",
+        "stone_step_3",
+        "stone_step_4",
+        "stone_step_5",
+        "stone_step_6",
+    ],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

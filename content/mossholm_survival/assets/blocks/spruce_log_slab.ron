@@ -6,4 +6,5 @@
     // As a standing log's lower half, as the oak log's: the rings on top and bottom, the
     // bark on the sides; no random rotation.
     textures: top_bottom_side(top: "spruce_log_top", bottom: "spruce_log_top", side: "spruce_log_side"),
+    sounds: (set: "wood"),
 )

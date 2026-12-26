@@ -1,0 +1,7 @@
+// The head under water: nothing else of the place is heard.
+(
+    sound: "under_water",
+    in_fluid: "mossholm_survival:water",
+    quiets: 1,
+    fade_s: 0.4
+)

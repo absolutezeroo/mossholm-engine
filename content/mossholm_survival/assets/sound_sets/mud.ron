@@ -1,0 +1,9 @@
+(
+    broken: ["mud_break"],
+    placed: ["mud_place"],
+    struck: ["mud_hit"],
+    stepped: ["mud_step"],
+    landed: ["mud_land"],
+    muffles: 1.1,
+    echoes: 0.15,
+)

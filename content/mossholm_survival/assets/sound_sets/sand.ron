@@ -1,0 +1,9 @@
+(
+    broken: ["sand_break"],
+    placed: ["sand_place"],
+    struck: ["sand_hit"],
+    stepped: ["sand_step"],
+    landed: ["sand_land"],
+    muffles: 1.0,
+    echoes: 0.2,
+)

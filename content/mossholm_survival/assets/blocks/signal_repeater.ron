@@ -85,4 +85,5 @@
             from: (2, 2, 2), to: (14, 4, 4), texture: "bedrock",
         ),
     ]),
+    sounds: (set: "stone"),
 )

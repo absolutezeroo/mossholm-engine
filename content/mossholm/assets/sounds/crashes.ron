@@ -1,0 +1,7 @@
+// What came down reaches the ground.
+(
+    files: ["thud_1", "thud_2", "thud_3"],
+    volume: 1.0,
+    pitch: (0.55, 0.7),
+    heard_from: 48,
+)

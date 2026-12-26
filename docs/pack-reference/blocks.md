@@ -1127,7 +1127,7 @@ At least `at_least` (1) of these sides touch one of `blocks` (full names, or tag
 ### `near`
 
 At least `at_least` (1) of the cells around it hold one of `blocks`, as `beside` says it:
-those up to `within` (1 to `4`) away on the four sides, from `down` (0) below it to
+those up to `within` (1 to `8`) away on the four sides, from `down` (0) below it to
 `up` (0) above it, the world's. Around its first cell, for a block of several.
 
 | Field | Value | Left out |
@@ -1215,6 +1215,15 @@ Those who are near see this effect start in the block, as it is once the rule ha
 | Field | Value | Left out |
 |---|---|---|
 | `effect` | text | refused |
+
+### `sounds`
+
+Those who are near hear this sound from the block, once the rule has run: `pack:name`, of a pack's
+`assets/sounds/`. Nothing else comes of it.
+
+| Field | Value | Left out |
+|---|---|---|
+| `sound` | text | refused |
 
 ## TimedSpan
 

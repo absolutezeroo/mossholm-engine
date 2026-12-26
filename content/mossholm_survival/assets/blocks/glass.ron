@@ -6,4 +6,5 @@
 (
     textures: all("glass"),
     connect: (with: same_block, inner_faces: false),
+    sounds: (set: "glass"),
 )

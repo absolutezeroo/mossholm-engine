@@ -5,4 +5,5 @@
     // the rings on the ends, the bark grain along the axis.
     textures: top_bottom_side(top: "oak_log_top", bottom: "oak_log_top", side: "oak_log_side"),
     // No random rotation: the bark grain follows the log's axis.
+    sounds: (set: "wood"),
 )

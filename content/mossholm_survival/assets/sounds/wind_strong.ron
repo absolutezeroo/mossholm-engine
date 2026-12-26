@@ -1,0 +1,7 @@
+(
+    files: ["wind_strong"],
+    volume: 0.9,
+    category: weather,
+    echoes: 0,
+    muffled: 0,
+)

@@ -1,5 +1,5 @@
 //! The name of something a pack brings, on the wire: `pack:name`, bounded and checked at decode. An
-//! emote (ADR 0074), an effect of particles (ADR 0083).
+//! emote (ADR 0074), an effect of particles (ADR 0083), a sound (ADR 0084).
 
 use std::fmt;
 use std::sync::Arc;
@@ -13,6 +13,7 @@ pub const MAX_EMOTE_NAME_BYTES: usize = MAX_CONTENT_NAME_BYTES;
 
 pub type EmoteName = ContentName;
 pub type EffectName = ContentName;
+pub type SoundName = ContentName;
 
 /// `pack:name`, at most [`MAX_CONTENT_NAME_BYTES`] bytes, checked when built and when
 /// decoded (on the borrowed input, before the only copy). Shared: a clone copies no text.

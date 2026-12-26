@@ -10,7 +10,7 @@ pub(crate) mod falling;
 pub mod hour;
 mod layers;
 pub mod looks;
-mod now;
+pub(crate) mod now;
 mod strikes;
 pub mod weather;
 

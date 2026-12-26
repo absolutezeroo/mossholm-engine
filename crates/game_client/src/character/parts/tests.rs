@@ -33,6 +33,7 @@ impl Scene {
                 hides: hides.iter().map(|&hidden| hidden.to_owned()).collect(),
                 plays: BTreeMap::new(),
                 particles: Vec::new(),
+                sounds: Vec::new(),
             };
             skins.def.parts.insert(id.to_owned(), part);
         };

@@ -157,9 +157,9 @@ pub fn packed_mesh(vertices: Vec<[u32; 3]>, indices: Vec<u32>, aabb: Option<Aabb
     .with_inserted_indices(self::indices(indices, vertex_count));
     // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
     // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.
-    // `calculate_bounds` reads it in the frame the mesh is added or replaced (`PostUpdate`,
-    // after `AssetEventSystems`, before extraction); extraction then resets it (`take_gpu_data`
-    // recomputes it from the positions), which only the sorting of transparent draws reads.
+    // Whoever shows the mesh gives it to the entity first (`culling::fixed_bounds`): extraction
+    // then resets it (`take_gpu_data` recomputes it from the positions), which only the sorting
+    // of transparent draws reads.
     bevy_mesh.final_aabb = aabb;
     bevy_mesh
 }

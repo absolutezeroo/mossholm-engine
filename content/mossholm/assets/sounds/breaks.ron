@@ -1,0 +1,6 @@
+(
+    files: ["thud_1", "thud_2", "thud_3"],
+    volume: (0.7, 0.9),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

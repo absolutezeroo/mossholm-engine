@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 
 use game_content::blocks::{Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses};
-use game_protocol::EffectName;
+use game_protocol::{EffectName, SoundName};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
@@ -112,8 +112,9 @@ struct Rule {
     becomes: Vec<BlockId>,
     /// The words it tells, by number, and to which of the block's own sides.
     tells: Vec<(u16, Sides)>,
-    /// The effects of particles it starts.
+    /// The effects of particles it starts, and the sounds.
     particles: Vec<EffectName>,
+    sounds: Vec<SoundName>,
 }
 
 /// An event a rule names, its sides the block's own.
@@ -151,8 +152,9 @@ pub(crate) struct Run {
     pub to: Option<BlockId>,
     /// The cells told something, and the event it is for each.
     pub tells: Vec<(BlockPos, Event)>,
-    /// The effects of particles that start in the block.
+    /// The effects of particles that start in the block, and the sounds.
     pub particles: Vec<EffectName>,
+    pub sounds: Vec<SoundName>,
 }
 
 /// `event` of the block `id` at `pos`, as its first part has it: a block is told once of what happens
@@ -422,6 +424,7 @@ impl ResponseRules {
                         to: to.filter(|&to| !is(to, from)),
                         tells: rule.told(&cells, turn),
                         particles: rule.particles.clone(),
+                        sounds: rule.sounds.clone(),
                     });
                 }
             }
@@ -509,6 +512,9 @@ impl Rule {
             // Their form was checked with the pack.
             particles: (rule.particles.iter())
                 .filter_map(|effect| EffectName::new(effect))
+                .collect(),
+            sounds: (rule.sounds.iter())
+                .filter_map(|sound| SoundName::new(sound))
                 .collect(),
         }
     }

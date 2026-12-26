@@ -6,8 +6,8 @@ mod wire;
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
     DayTime, EffectName, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesAt, ParticlesStarted, PayloadTooLarge, SkyMask,
-    WeatherNow, WeatherSpell, WorldToClient,
+    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName,
+    SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 use proptest::prelude::*;
@@ -104,14 +104,18 @@ fn particles() -> impl Strategy<Value = ParticlesStarted> {
         "no name",
         |(name, block, [x, y, z])| {
             let at = if block {
-                ParticlesAt::Block(BlockPos::new(x, y, z))
+                StartsAt::Block(BlockPos::new(x, y, z))
             } else {
-                ParticlesAt::Point(SubBlockPos { x, y, z })
+                StartsAt::Point(SubBlockPos { x, y, z })
             };
             let effect = EffectName::new(&name)?;
             Some(ParticlesStarted { effect, at })
         },
     )
+}
+
+fn sound() -> impl Strategy<Value = SoundStarted> {
+    particles().prop_map(|ParticlesStarted { effect, at }| SoundStarted { sound: effect, at })
 }
 
 fn message() -> impl Strategy<Value = WorldToClient> {
@@ -179,6 +183,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         day_time().prop_map(WorldToClient::DayTime),
         weather().prop_map(WorldToClient::Weather),
         particles().prop_map(WorldToClient::Particles),
+        sound().prop_map(WorldToClient::Sound),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -482,14 +487,14 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 17 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 19 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
-    // 17 `Particles`, ADR 0083).
-    assert!(postcard::from_bytes::<WorldToClient>(&[18, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084).
+    assert!(postcard::from_bytes::<WorldToClient>(&[19, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -718,14 +723,32 @@ fn golden_wire_format() {
             "particles a:b in the block 1 2 -3",
             WorldToClient::Particles(ParticlesStarted {
                 effect: EffectName::new("a:b").unwrap(),
-                at: ParticlesAt::Block(BlockPos::new(1, 2, -3)),
+                at: StartsAt::Block(BlockPos::new(1, 2, -3)),
             }),
         ),
         (
             "particles a:b at 1.5 2 0",
             WorldToClient::Particles(ParticlesStarted {
                 effect: EffectName::new("a:b").unwrap(),
-                at: ParticlesAt::Point(SubBlockPos {
+                at: StartsAt::Point(SubBlockPos {
+                    x: 6144,
+                    y: 8192,
+                    z: 0,
+                }),
+            }),
+        ),
+        (
+            "the sound a:b in the block 1 2 -3",
+            WorldToClient::Sound(SoundStarted {
+                sound: SoundName::new("a:b").unwrap(),
+                at: StartsAt::Block(BlockPos::new(1, 2, -3)),
+            }),
+        ),
+        (
+            "the sound a:b at 1.5 2 0",
+            WorldToClient::Sound(SoundStarted {
+                sound: SoundName::new("a:b").unwrap(),
+                at: StartsAt::Point(SubBlockPos {
                     x: 6144,
                     y: 8192,
                     z: 0,

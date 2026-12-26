@@ -6,4 +6,5 @@
     textures: all("snow"),
     tint: (faces: [up, down, north, south, east, west], color: "#c49cff"),
     offset: (sideways: 2),
+    sounds: (set: "crystal"),
 )

@@ -90,3 +90,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0081 | [Weather is a sequence of dated spells the server computes, and clients never get its seed](0081-weather-is-a-computed-sequence-of-dated-spells.md) | Proposed (2026-12-26) |
 | 0082 | [A character is assembled from what the world's packs bring, and stays a look](0082-a-character-is-assembled-from-what-the-world-s-packs-bring.md) | Proposed (2026-12-26) |
 | 0083 | [Particles are effects described by packs, and simulated on the client's processor](0083-particles-are-effects-of-packs-the-client-simulates.md) | Proposed (2026-12-26) |
+| 0084 | [Sounds are described by packs, started by what the client sees, and heard through the world's own blocks](0084-sounds-are-described-by-packs-and-the-client-works-out-how-t.md) | Proposed (2026-12-26) |

@@ -1,0 +1,7 @@
+// On the open ground.
+(
+    sound: "rain",
+    falls: warm,
+    open: (least: 0.35, fade: 0.3),
+    fade_s: 3
+)

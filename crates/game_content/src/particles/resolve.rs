@@ -6,7 +6,7 @@ use std::sync::Arc;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry, Face};
 
-use super::{BlockEvent, Effect, GivenOff, Particles, Side};
+use super::{BlockEvent, Effect, GivenOff, Neighbour, Particles, Side};
 use crate::appearance::{file_name_of, meets, state_values};
 use crate::blocks::turn_of;
 
@@ -70,6 +70,17 @@ impl<'a> Kinds<'a> {
     }
 }
 
+impl Neighbour {
+    /// With the states it may be.
+    pub(crate) fn resolved<'a>(&'a self, kinds: &mut Kinds<'a>) -> Need {
+        Need {
+            faces: self.side.faces(),
+            of: kinds.of(&self.of),
+            within: self.within,
+        }
+    }
+}
+
 /// Parts of a sixteenth a point is turned in: whole numbers a turn takes.
 const PARTS: f32 = 64.0;
 
@@ -108,11 +119,7 @@ impl Particles {
             let [turned, _] = turn_of(values).spread([parts; 2], (16.0 * PARTS) as i16);
             turned.map(|part| f32::from(part) / PARTS / 16.0)
         });
-        let needs = given.needs.iter().map(|need| Need {
-            faces: need.side.faces(),
-            of: kinds.of(&need.of),
-            within: need.within,
-        });
+        let needs = given.needs.iter().map(|need| need.resolved(kinds));
         Some(Given {
             effect: self.effects.get(&given.effect)?.clone(),
             per_s: given.per_s,

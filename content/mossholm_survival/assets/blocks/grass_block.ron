@@ -9,4 +9,5 @@
     overlay: (texture: "grass_block_side_overlay", faces: [north, south, east, west]),
     // No random rotation: grass_block_top tiles seamlessly with itself, and an unrotated top keeps
     // its edge aligned with the sides' fringe.
+    sounds: (set: "grass"),
 )

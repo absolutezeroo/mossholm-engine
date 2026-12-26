@@ -1,0 +1,5 @@
+(
+    files: ["glass_tap_1", "glass_tap_2", "glass_tap_3", "glass_tap_4"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

@@ -3,4 +3,5 @@
 (
     textures: all("coarse_dirt"),
     random_rotation: [up, down],
+    sounds: (set: "soil"),
 )

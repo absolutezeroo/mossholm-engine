@@ -7,9 +7,11 @@
 //! (`extract_meshes_for_gpu_building` reacts to `Changed<ViewVisibility>`, bevy_pbr 0.20.1).
 //! With `NoCpuCulling`, the CPU visibility systems of cameras and lights skip the entity, its
 //! `ViewVisibility` follows `InheritedVisibility` only, and the GPU preprocessing pass culls it
-//! against each view with the `Aabb` that `calculate_bounds` still computes (the mesh keeps it
-//! after its CPU copy goes to the render world, `Mesh::take_gpu_data`). A chunk is then
-//! extracted when spawned or remeshed, never because the camera turned.
+//! against each view with the entity's `Aabb`. A chunk is then extracted when spawned or
+//! remeshed, never because the camera turned.
+//!
+//! That `Aabb` is given with the mesh ([`fixed_bounds`]), not left to Bevy's `calculate_bounds`:
+//! while any mesh changes, it looks up the mesh of every entity it follows, each frame.
 //!
 //! Only when the device supports GPU culling (`GpuPreprocessingMode::Culling`): without GPU
 //! preprocessing (WebGL, the GL backend, some Android drivers) Bevy builds mesh uniforms on the
@@ -23,7 +25,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use bevy::{
-    camera::visibility::NoCpuCulling,
+    camera::primitives::{Aabb, MeshAabb},
+    camera::visibility::{NoAutoAabb, NoCpuCulling},
     prelude::*,
     render::{Render, RenderApp, batching::gpu_preprocessing::GpuPreprocessingSupport},
 };
@@ -57,6 +60,14 @@ impl GpuCulling {
         };
         self.0.store(state, Ordering::Relaxed);
     }
+}
+
+/// The bounds of `mesh`, for the entity that draws it: what culls it, and what keeps Bevy from
+/// looking for them itself (`NoAutoAabb`). Given again each time the mesh is replaced, whose
+/// bounds are its own. A mesh of ours always has some (`chunks::packed_mesh`); an entity without
+/// is never culled.
+pub fn fixed_bounds(mesh: &Mesh) -> Option<(Aabb, NoAutoAabb)> {
+    mesh.get_aabb().map(|bounds| (bounds, NoAutoAabb))
 }
 
 /// Windowed app only: needs the render sub-app.
