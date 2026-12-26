@@ -1,0 +1,62 @@
+// The pause menu: a book of one page
+// over the engine pack's `pause.ron`, which says what this menu may hold.
+(
+    backdrop: "3a2528b3",
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (
+                kind: Panel,
+                image: "book_banner_menu",
+                slice: 36,
+                layout: (width: Px(672), height: Px(96), center: true),
+                children: [(kind: Text(text: "mossholm.pause.title", size: 48))],
+            ),
+            (
+                kind: Panel,
+                image: "book_cover_menu",
+                slice: 36,
+                layout: (padding: 24),
+                children: [
+                    (
+                        kind: Panel,
+                        image: "book_page_menu",
+                        slice: 24,
+                        layout: (direction: Column, gap: 14, padding: 42, center: true),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("resume")]),
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(text: "mossholm.pause.resume"))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("open-lan")]),
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(text: "mossholm.pause.open_lan"))],
+                            ),
+                            (kind: Status(), layout: (max_width: Px(440))),
+                            (
+                                kind: Button(on_click: [Do("options")]),
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(text: "mossholm.menu.options"))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("quit-to-title")]),
+                                visible_if: "local",
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(text: "mossholm.pause.save_and_quit"))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("quit-to-title")]),
+                                visible_if: "remote",
+                                layout: (width: Px(440)),
+                                children: [(kind: Text(text: "mossholm.pause.disconnect"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)
