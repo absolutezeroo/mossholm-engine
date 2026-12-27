@@ -644,7 +644,8 @@ nothing kept but the last leader and nearest mate, whose places are followed at 
 body in its own, and it steps aside.
 
 **Calls** (`creatures/calls.rs`, `mind/says.rs`). A thought may end with a call, by `voice` or by a step; all are made after every thought
-of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most; they think
+of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most: in a crowd
+the nearest by rings of 8 blocks, and in a ring those that heard nothing for the longest (`Creature::heard`); they think
 at the next tick, where `Mind::heeds` moves their gauges and teaches them who it is about, marked `told`: a call about somebody is only
 made by one that sensed it. For a second, the caller is as loud as its call to all that look about them. The work of a player goes by
 `Noise`, which counts how often it was in the same place.

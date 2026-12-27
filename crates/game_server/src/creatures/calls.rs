@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use bevy::prelude::debug;
 use game_protocol::{ActName, CreatureId, PlayerId};
 use game_sim::TICK_HZ;
 use game_voxel::SubBlockPos;
@@ -28,6 +29,9 @@ const CALL_LASTS: u64 = TICK_HZ as u64;
 const MOST_REACHED: f32 = 48.0;
 /// How many hear one call.
 const MOST_HEARERS: usize = 64;
+/// When more would, those of one ring this wide around the caller, in blocks, are as near as each other: the
+/// one that heard nothing for the longest goes first.
+const AS_NEAR: f32 = 8.0;
 
 /// A player at work.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -184,13 +188,15 @@ impl Creatures {
                 // Nobody learns of itself.
                 heard.about = about.filter(|met| met.who != Other::Creature(hearer));
                 creature.mind.hear(heard);
+                creature.heard = Some(now);
                 creature.mind.alarm(now + 1);
                 self.thinks_soon(hearer);
             }
         }
     }
 
-    /// Those that heed the call `name` of `caller`, made at `from` and heard as far as it `reaches`.
+    /// Those that heed the call `name` of `caller`, made at `from` and heard as far as it `reaches`. In a crowd
+    /// the nearest do, and those as near as each other in turn: never the same ones left out each time.
     fn hearers(
         &self,
         (caller, of): (CreatureId, KindId),
@@ -199,7 +205,8 @@ impl Creatures {
         kinds: &Kinds,
     ) -> Vec<CreatureId> {
         let most = (reaches * MOST_HEARS).min(MOST_REACHED);
-        self.chunks_from(corners(from.block(), most.ceil() as i32))
+        let mut hearers: Vec<_> = self
+            .chunks_from(corners(from.block(), most.ceil() as i32))
             .flat_map(|(_, there)| there)
             .filter_map(|(kind, ids)| {
                 let rules = &kinds.get(*kind)?.rules;
@@ -209,18 +216,27 @@ impl Creatures {
                 (rules.heeds.iter().any(heeds)).then_some((rules, hears, ids))
             })
             .flat_map(|(rules, hears, ids)| ids.iter().map(move |id| (rules, hears, *id)))
-            .filter(|(rules, hears, id)| {
-                let Some(creature) = self.all.get(id).filter(|_| *id != caller) else {
-                    return false;
-                };
+            .filter_map(|(rules, hears, id)| {
+                let creature = self.all.get(&id).filter(|_| id != caller)?;
                 let asleep = creature.mind.is_asleep(rules);
                 let hears = hears * if asleep { ASLEEP_HEARS } else { 1.0 };
-                creature.thinks.is_some()
-                    && apart(creature.state.pos, from) <= (reaches * hears).min(MOST_REACHED)
+                let far = apart(creature.state.pos, from);
+                let does = creature.thinks.is_some() && far <= (reaches * hears).min(MOST_REACHED);
+                // Of two lengths, the longer has the greater bits.
+                does.then_some(((far / AS_NEAR) as u32, creature.heard, far.to_bits(), id))
             })
-            .map(|(.., id)| id)
-            .take(MOST_HEARERS)
-            .collect()
+            .collect();
+        if hearers.len() > MOST_HEARERS {
+            debug!(
+                call = name.as_str(),
+                would = hearers.len(),
+                do_hear = MOST_HEARERS,
+                "a call in a crowd is not heard by all that heed it"
+            );
+            hearers.sort_unstable();
+            hearers.truncate(MOST_HEARERS);
+        }
+        hearers.into_iter().map(|(.., id)| id).collect()
     }
 }
 

@@ -352,6 +352,8 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | Two groups meet | One, led by the oldest of all, up to `most`; the others make the next one |
 | An alarm goes from one to the next for ever | Only one that sensed by itself says it |
 | A call at every tick | Never two in half a second, whatever the file says; 64 hear one at most, and eight wait to be heeded |
+| More than 64 would hear a call | The nearest do; those as near as each other in turn, whichever came first |
+| Another prey crosses between two steps of a hunt | The hunt goes on after the first, as long as it is known; once forgotten, the nearest |
 | One that sleeps | Says nothing; hears half as well |
 | It rains and there is nothing to stand under | The deed fails and rests; it goes on in the rain |
 | Two bodies in one place | The one that came last steps aside, unless its deed takes it elsewhere |
@@ -378,7 +380,9 @@ sheet of all of them, in `target/creature_models/` only. It refuses a box that f
 
 ## Read on 2026-12-27
 
-- The owner's guide, `docs/refs/Mossholm_Animale.md`: what each step must show before the next. From it, for later: places
+- The owner's guide, `docs/design/gameplay/MOSSHOLM_ANIMAL_AI.md`: what to measure, in the game and without it. Its two
+  proposals are in: who hears a call in a crowd (A1), one prey for a whole hunt (A2). Its scenes under load are to be
+  written, with their measures, before the fights of V6. From its first edition, for later: places
   remembered with a date (refuge, pasture, danger) and three traits that are born with one (V7), the count of a region that
   always adds up (V10), a way asked of the body's own neighbours in water and in the air (V9).
 
