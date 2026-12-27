@@ -547,7 +547,9 @@ read the same moment (`Consumption`), and what comes at the end when the count o
 
 ADR 0091. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves
 those that move by `game_sim::step_lying`, on a clock of its own in `Update`: the fixed loop runs again after a
-correction of the player, which concerns none of them. The server's `Moves` and `Rests` say where a stack is;
+correction of the player, which concerns none of them. Each stack's ticks end at a moment of its own
+(`own_part`), so that every frame steps its share of them and none steps them all; past 256 in a frame,
+`ComputeTaskPool`'s threads share them. The server's `Moves` and `Rests` say where a stack is;
 what parts that from where it was drawn fades in about a fifth of a second, and past 4 blocks it jumps.
 What is taken flies to the point the server says.
 

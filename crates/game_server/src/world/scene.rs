@@ -27,24 +27,30 @@ use crate::ItemIds;
 
 /// The largest `size` and `height` of a scene, in chunks: 16 × 16 × 4 chunks replaced at most.
 const MAX_SIZE: i32 = 8;
+/// The furthest its centre is from the spawn, in chunks.
+const MAX_AWAY: i32 = 16;
 const MAX_HEIGHT: i32 = 4;
 /// Copies of one station, at most.
 const MAX_COPIES: i32 = 4096;
 /// Checkpoints per committed tick.
 const BATCH: usize = 64;
 
-/// A scene file. Positions are in blocks from the corner of the spawn's chunk, x to the east and z to
+/// A scene file. Positions are in blocks from the corner of its centre's chunk, x to the east and z to
 /// the south; a height of 0 stands on the ground.
 #[derive(Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
     /// The block the ground is made of.
     pub ground: String,
-    /// How far the scene goes, in chunks each way from the corner of the spawn's chunk: 0 leaves the
+    /// How far the scene goes, in chunks each way from the corner of its centre's chunk: 0 leaves the
     /// generated land as it is, in a world that keeps the settings it was made with.
     pub size: i32,
     /// How many chunks above the ground it clears.
     pub height: i32,
+    /// Where its centre is, in chunks from the spawn's, (x, z): `(0, -6)` puts a scene of size 4 wholly
+    /// north of the spawn, two chunks away, where a player who comes looks.
+    #[serde(default)]
+    pub centre: (i32, i32),
     /// What each character of the patterns stands for: a block, with the values of its state that
     /// are not its default ones (`ns:block[facing=east]`). `.` is air.
     pub blocks: BTreeMap<char, String>,
@@ -83,7 +89,7 @@ pub struct Station {
 /// What [`lay_scene`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Laid {
-    /// The corner the scene's positions start from, on the ground.
+    /// The corner the scene's positions start from, on its ground.
     pub origin: BlockPos,
     /// Chunks written.
     pub chunks: usize,
@@ -292,7 +298,14 @@ impl Station {
 /// Start-up only: it blocks.
 pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid> {
     let generator = world.generator().context("world generator")?;
-    let origin = spawn_feet(&generator).block().chunk();
+    let (along, across) = scene.centre;
+    ensure!(
+        [along, across]
+            .iter()
+            .all(|away| (-MAX_AWAY..=MAX_AWAY).contains(away)),
+        "centre: at most {MAX_AWAY} chunks away"
+    );
+    let origin = (spawn_feet(&generator).block().chunk()).offset(along, 0, across);
     let (chunks, blocks) = scene.chunks(&world.registry, origin)?;
     let stacks = scene.stacks_of(&world.items, origin)?;
     if let Some((chunk, _)) = stacks.iter().find(|&(&chunk, _)| !world.lying.ready(chunk)) {
