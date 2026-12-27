@@ -724,6 +724,45 @@ fn one_that_is_boxed_in_finds_the_way_out() {
     assert!(far >= 13.0, "{far}");
 }
 
+/// The way out it runs for is shut before it is there, and another is opened behind it: it takes that one.
+#[test]
+fn one_whose_way_out_is_shut_finds_the_new_one() {
+    let shipped = with(
+        "senses: (sees: (range: 40)),",
+        r#"(name: "flee", do: flee(from: player, to: 14))"#,
+    );
+    let mut world = field();
+    let walls = (-3..=9).flat_map(|x| [(x, -4), (x, 4)]);
+    let walls = walls.chain((-4..=4).map(|z| (-3, z)));
+    for (x, z) in walls {
+        for y in 0..3 {
+            world.set_block(BlockPos::new(x, y, z), shipped.stone());
+        }
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    let met = player(feet(3, 0, 0));
+    game.near = vec![met];
+    let (mut shut, mut far) = (false, 0.0_f32);
+    for _ in 0..90 * TICK_HZ {
+        game.tick();
+        if !shut && game.state.pos.x > 5 * U {
+            shut = true;
+            for y in 0..3 {
+                for z in -4..=4 {
+                    game.world
+                        .set_block(BlockPos::new(9, y, z), shipped.stone());
+                }
+                for x in -2..=0 {
+                    game.world.set_block(BlockPos::new(x, y, 4), BlockId::AIR);
+                }
+            }
+        }
+        far = far.max(apart(game.state.pos, met.feet));
+    }
+    assert!(shut, "it never ran for the first");
+    assert!(far >= 13.0, "{far}");
+}
+
 /// It comes near who it is drawn to, and looks at them.
 #[test]
 fn it_comes_near_and_no_nearer() {
