@@ -340,12 +340,10 @@ impl Told<'_> {
     fn biome(&self, name: &str) -> Result<BlockBiomes, String> {
         let names = self.surface().chain(self.caves());
         let full = one_named(name, names).map_err(|why| format!("{why} biome `{name}`"))?;
-        let at = |mut names: &mut dyn Iterator<Item = &str>| {
-            (names.position(|one| one == full)).and_then(|at| u8::try_from(at).ok())
-        };
+        let number = |at: Option<usize>| at.and_then(|at| u8::try_from(at).ok());
         Ok(BlockBiomes {
-            surface: at(&mut self.surface()),
-            cave: at(&mut self.caves()),
+            surface: number(self.surface().position(|one| one == full)),
+            cave: number(self.caves().position(|one| one == full)),
         })
     }
 }

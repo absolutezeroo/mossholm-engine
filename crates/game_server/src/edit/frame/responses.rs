@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use game_protocol::{ParticlesStarted, PlayerId, SoundStarted, StartsAt};
+use game_protocol::{ParticlesStarted, PlayerId, SoundName, SoundStarted, StartsAt};
 use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 

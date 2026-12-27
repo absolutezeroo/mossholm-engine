@@ -9,7 +9,7 @@ use game_sim::{
     Actor, Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, Recipes, SimPos, Tick,
     VoxelWorld, breaks_at_once, mining_outcome, part_at, try_edit_by, try_edit_traced, worked_by,
 };
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
@@ -91,7 +91,7 @@ pub(super) fn step_slot(current: usize, count: usize, forward: bool) -> usize {
 pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockId> + '_ {
     registry
         .ids()
-        .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
+        .filter(|&id| registry.is(id, game_voxel::BlockFlags::PLACEABLE))
 }
 
 /// The connection the intents go through, if there is one.

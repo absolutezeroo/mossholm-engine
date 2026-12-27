@@ -320,7 +320,9 @@ impl Rules {
             asks,
             ..Self::default()
         };
-        rules.lit = rules.tests().any(Test::asks_light);
+        // Bound first: what goes through its tests borrows it to the end of the statement.
+        let lit = rules.tests().any(Test::asks_light);
+        rules.lit = lit;
         rules.matters = matters(&rules);
         rules
     }
