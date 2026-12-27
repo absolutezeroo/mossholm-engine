@@ -2,7 +2,7 @@
 
 use bevy::asset::RenderAssetUsages;
 use bevy::math::Vec3A;
-use bevy::mesh::{Indices, VertexAttributeValues};
+use bevy::mesh::{Indices, MeshVertexAttribute, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 use bevy::shape::{Aabb3d, BoundingVolume};
@@ -20,9 +20,8 @@ use crate::terrain::facing::order::{Runs, arrange};
 use crate::terrain::meshing::{BuiltMesh, Holes};
 use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
-use crate::terrain::vertex::{
-    TERRAIN_VERTEX, TerrainVertex, face_of, moved, on_the_grid, sixteenths,
-};
+use crate::terrain::vertex::looks::{LIGHT_VERTEX, LookNumbers};
+use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
 
 /// What is meshed of the centre chunk of `hood`: its cells and their border, with their second
 /// `layers`, their `fluids` and their `light`, as `picture` shows them. Then, for a chunk whose
@@ -91,21 +90,22 @@ pub fn build_mesh(
              boxes instead (told once)"
         );
     }
-    let mesh_of = |mesh: ChunkMesh, render: MovingRender| {
+    let pack = |mesh: ChunkMesh, render: MovingRender| {
         let parts = PartQuads::new(&moving, render, &picture.parts, appearances);
         packed(mesh, parts, appearances)
     };
-    // What is blended keeps its order.
+    // What is blended keeps its order. It keeps its full vertices too: it has few, and is drawn one
+    // mesh after the other from the farthest, where two layouts would change pipeline at each turn.
+    let looks = picture.looks.as_ref();
     let turned = |mesh: ChunkMesh, render: MovingRender| {
-        let Some(packed) = mesh_of(mesh, render) else {
-            return (None, None, 0);
+        let Some(packed) = pack(mesh, render) else {
+            return (None, None);
         };
-        let on_the_grid = packed.on_the_grid();
         if picture.in_runs {
-            let (mesh, runs) = packed.in_runs();
-            (Some(mesh), Some(runs), on_the_grid)
+            let (mesh, runs) = packed.in_runs(looks);
+            (Some(mesh), Some(runs))
         } else {
-            (Some(packed.mesh()), None, on_the_grid)
+            (Some(packed.mesh(looks)), None)
         }
     };
     // Which faces see each other through the chunk (cave culling), from its own two layers.
@@ -113,18 +113,16 @@ pub fn build_mesh(
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
         game_voxel::chunk::face_connectivity(blocks, layers.chunk(center), registry)
     });
-    let (opaque, opaque_runs, opaque_on_the_grid) = turned(opaque, MovingRender::Opaque);
-    let (cutout, cutout_runs, cutout_on_the_grid) = turned(cutout, MovingRender::Cutout);
-    let translucent = mesh_of(translucent, MovingRender::Translucent);
-    let blended_on_the_grid = translucent.as_ref().map_or(0, Packed::on_the_grid);
+    let (opaque, opaque_runs) = turned(opaque, MovingRender::Opaque);
+    let (cutout, cutout_runs) = turned(cutout, MovingRender::Cutout);
+    let translucent = pack(translucent, MovingRender::Translucent);
     BuiltMesh {
         opaque,
         opaque_runs,
         cutout,
         cutout_runs,
-        translucent: translucent.map(Packed::mesh),
+        translucent: translucent.map(|packed| packed.mesh(None)),
         models: ModelMesh::new(&models, appearances),
-        on_the_grid: [opaque_on_the_grid, cutout_on_the_grid, blended_on_the_grid],
         sight: Some(sight),
         holes,
         parts: picture.parts.turn(),
@@ -134,16 +132,17 @@ pub fn build_mesh(
 
 /// The Bevy mesh of `mesh`, meshed with `looks`, in the packed terrain layout
 /// (`crate::terrain::vertex`: one `Uint32x3` attribute, 12 bytes a vertex; ADR 0022 amendment of
-/// 2026-12-21), `None` for a mesh without faces. Every chunk mesh has exactly this layout: it is
-/// part of the pipeline key and of the GPU buffer a mesh lives in, so a second one would split the
-/// batch every chunk shares. [`indices`] are of two sizes.
+/// 2026-12-21), `None` for a mesh without faces. The layout is part of the pipeline key and of the
+/// GPU buffer a mesh lives in, so each one splits the batch the chunks share: there are two, this one
+/// and the lighter one [`build_mesh`] gives the opaque and cutout meshes no block light reaches
+/// (`vertex::looks`, ADR 0090). [`indices`] are of two sizes.
 pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
     bucket_mesh(mesh, PartQuads::default(), looks)
 }
 
 /// [`to_bevy_mesh`] with the faces of the moving `parts` drawn with it (ADR 0059).
 pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) -> Option<Mesh> {
-    packed(mesh, parts, looks).map(Packed::mesh)
+    packed(mesh, parts, looks).map(|packed| packed.mesh(None))
 }
 
 /// A mesh in the terrain's layout, before it is Bevy's.
@@ -154,19 +153,22 @@ struct Packed {
 }
 
 impl Packed {
-    fn mesh(self) -> Mesh {
-        packed_mesh(self.vertices, self.indices, self.aabb)
-    }
-
-    fn on_the_grid(&self) -> usize {
-        on_the_grid(&self.vertices)
+    /// In lighter vertices where `looks` are given and all of it fits (`vertex::looks`).
+    fn mesh(self, looks: Option<&LookNumbers>) -> Mesh {
+        match looks.and_then(|looks| looks.lighten(&self.vertices)) {
+            Some(vertices) => {
+                let vertices = VertexAttributeValues::Uint32x2(vertices);
+                mesh_of(LIGHT_VERTEX, vertices, self.indices, self.aabb)
+            }
+            None => packed_mesh(self.vertices, self.indices, self.aabb),
+        }
     }
 
     /// Its faces grouped by the way they look, some twice (`terrain::facing`).
-    fn in_runs(mut self) -> (Mesh, Runs) {
+    fn in_runs(mut self, looks: Option<&LookNumbers>) -> (Mesh, Runs) {
         let (indices, runs) = arrange(&self.indices, &self.vertices);
         self.indices = indices;
-        (self.mesh(), runs)
+        (self.mesh(looks), runs)
     }
 }
 
@@ -233,12 +235,22 @@ fn packed(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) -> Option
 
 /// The Bevy mesh of packed `vertices`, all of them inside `aabb`.
 pub fn packed_mesh(vertices: Vec<[u32; 3]>, indices: Vec<u32>, aabb: Option<Aabb3d>) -> Mesh {
+    let vertices = VertexAttributeValues::Uint32x3(vertices);
+    mesh_of(TERRAIN_VERTEX, vertices, indices, aabb)
+}
+
+fn mesh_of(
+    attribute: MeshVertexAttribute,
+    vertices: VertexAttributeValues,
+    indices: Vec<u32>,
+    aabb: Option<Aabb3d>,
+) -> Mesh {
     let vertex_count = vertices.len();
     let mut bevy_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
-    .with_inserted_attribute(TERRAIN_VERTEX, VertexAttributeValues::Uint32x3(vertices))
+    .with_inserted_attribute(attribute, vertices)
     .with_inserted_indices(self::indices(indices, vertex_count));
     // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
     // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.

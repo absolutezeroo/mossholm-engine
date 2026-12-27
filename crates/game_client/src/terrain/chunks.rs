@@ -32,6 +32,7 @@ use super::meshing::{BuiltMesh, Holes, MeshQueue, MeshingSettings, Reason, SeenA
 use super::models::ModelMesh;
 use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
+use super::vertex::looks::LookNumbers;
 use crate::coords::chunk_origin;
 
 pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
@@ -117,6 +118,8 @@ pub struct ChunkMeshes<'w, 's> {
     culling: Option<Res<'w, GpuCulling>>,
     /// Whether the faces turned away are to be skipped (`super::facing`).
     turned: Option<Res<'w, SkipsTurned>>,
+    /// The numbers of the lighter vertices' looks; absent headless, where every vertex is full.
+    looks: Option<Res<'w, LookNumbers>>,
     pub appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
     pub queue: ResMut<'w, MeshQueue>,
@@ -143,6 +146,8 @@ pub struct Picture {
     pub flat_light: bool,
     /// Its indices are put in runs, one of which is drawn (`super::facing`).
     pub in_runs: bool,
+    /// Its meshes are in lighter vertices where they can be ([`super::vertex::looks`]).
+    pub looks: Option<LookNumbers>,
 }
 
 impl Picture {
@@ -160,6 +165,7 @@ impl Picture {
             holes: afar.holes(pos),
             flat_light: !settings.smooth_light,
             in_runs: false,
+            looks: None,
         }
     }
 }
@@ -174,6 +180,11 @@ impl ChunkMeshes<'_, '_> {
     /// it then builds the instances itself, and something chooses the run.
     pub fn in_runs(&self) -> bool {
         self.turned.is_some() && self.culls()
+    }
+
+    /// The numbers the meshes built now find their looks' in.
+    pub fn look_numbers(&self) -> Option<LookNumbers> {
+        self.looks.as_deref().cloned()
     }
 
     fn culls(&self) -> bool {
@@ -234,6 +245,7 @@ impl ChunkMeshes<'_, '_> {
         let afar: &SeenAfar = &self.afar;
         let settings: &MeshingSettings = &self.settings;
         let in_runs = self.in_runs();
+        let numbers = &self.look_numbers();
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -246,6 +258,7 @@ impl ChunkMeshes<'_, '_> {
                     let light = light.around(pos);
                     let picture = Picture {
                         in_runs,
+                        looks: numbers.clone(),
                         ..Picture::of(pos, settings, drops, moving, afar)
                     };
                     let mesh =
@@ -274,10 +287,9 @@ impl ChunkMeshes<'_, '_> {
     /// place; a bucket's `None` removes its mesh. Only asset inserts and entity spawns or
     /// despawns: the meshes were built off the main thread.
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
-        let [opaque, cutout, blended] = mesh.on_the_grid;
-        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque, mesh.opaque_runs, opaque);
-        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout, mesh.cutout_runs, cutout);
-        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent, None, blended);
+        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque, mesh.opaque_runs);
+        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout, mesh.cutout_runs);
+        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent, None);
         self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
@@ -288,7 +300,7 @@ impl ChunkMeshes<'_, '_> {
 
     fn apply_models(&mut self, pos: ChunkPos, models: Option<ModelMesh>) {
         let (mesh, until) = models.map(|models| (models.mesh, models.until)).unzip();
-        self.apply_bucket(pos, Bucket::Models, mesh, None, 0);
+        self.apply_bucket(pos, Bucket::Models, mesh, None);
         let entity = self.entities.map.get(&(pos, Bucket::Models));
         if let (Some(chunk), Some(until)) = (entity, until) {
             self.commands.entity(chunk.entity).insert(until);
@@ -301,7 +313,6 @@ impl ChunkMeshes<'_, '_> {
         bucket: Bucket,
         mesh: Option<Mesh>,
         runs: Option<Runs>,
-        on_the_grid: usize,
     ) {
         let key = (pos, bucket);
         let Some(mesh) = mesh else {
@@ -313,7 +324,7 @@ impl ChunkMeshes<'_, '_> {
         };
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
-        let makeup = Makeup::of(&mesh, on_the_grid);
+        let makeup = Makeup::of(&mesh);
         let bounds = fixed_bounds(&mesh);
         let sides = runs.map(|runs| Sides { chunk: pos, runs });
         let culls = self.culls();

@@ -5,9 +5,10 @@
 // use the deferred renderer).
 //
 // Vertex data (ADR 0022 amendment of 2026-12-21): one packed `Uint32x3`, 12 bytes
-// (`game_client::terrain::vertex`), unpacked by `vertex.wesl`. What a card spends on the terrain
-// is its vertices, and on each mostly the numbers it hands on: the vertex shader below hands the
-// fragment 14, what is one for a whole face packed in a few words (`Look`), and the fragment
+// (`game_client::terrain::vertex`), unpacked by `vertex.wesl`; or two words, 8 bytes, that lead to
+// the same three (ADR 0090, `LIGHT_VERTEX`), for a mesh no block light reaches. What a card spends on the
+// terrain is its vertices, and on each mostly the numbers it hands on: the vertex shader below hands
+// the fragment 14, what is one for a whole face packed in a few words (`Look`), and the fragment
 // finds the rest again:
 // - `uv`: tiling coordinates in blocks, wrapped by the `Repeat` sampler, never rotated by the
 //   mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
@@ -48,8 +49,8 @@ import game_client::terrain::block_uv::{
     flow_turn, texture_down, texture_right, turn,
 };
 import game_client::terrain::vertex::{
-    TerrainVertexData, cell_along, face_axes, is_model, is_part, model_vertex, part_corner,
-    quarter_turned, still_place, tint_srgb, unpack_vertex,
+    TerrainVertexData, cell_along, face_axes, full_words, is_model, is_part, look_number,
+    model_vertex, part_corner, quarter_turned, still_place, tint_srgb, unpack_vertex,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -65,9 +66,11 @@ var<uniform> shading_look: ShadingLook;
 var<storage, read> frame_light: FrameLight;
 
 // Every tint by number, sRGB bytes (`game_client::terrain::vertex::BlockTints`, at
-// `TINTS_BINDING`, checked by a test).
+// `TINTS_BINDING`, checked by a test), then every look of the lighter vertices, by number, from
+// `LOOKS_FIRST` (`game_client::terrain::vertex::looks`, checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(112)
 var<storage, read> tints: array<u32>;
+const LOOKS_FIRST: u32 = 4096u;
 
 // The far view's drawn mask (`game_client::terrain::far::mask::DrawnMask`, at
 // `DRAWN_MASK_BINDING`, checked by a test): the chunk columns around the camera that hold full
@@ -176,11 +179,25 @@ fn drawn_by_chunks(world: vec3<f32>, normal: vec3<f32>) -> bool {
 }
 
 // The terrain's vertex input: the packed vertex at `vertex::TERRAIN_VERTEX_LOCATION` (0,
-// checked by a test).
+// checked by a test), or the lighter one in its place.
 struct TerrainVertex {
     @builtin(instance_index) instance_index: u32,
+    @if(!LIGHT_VERTEX)
     @location(0) packed: vec3<u32>,
+    @if(LIGHT_VERTEX)
+    @location(0) light: vec2<u32>,
 };
+
+// The three words of a vertex.
+@if(!LIGHT_VERTEX)
+fn words_of(vertex: TerrainVertex) -> vec3<u32> {
+    return vertex.packed;
+}
+
+@if(LIGHT_VERTEX)
+fn words_of(vertex: TerrainVertex) -> vec3<u32> {
+    return full_words(vertex.light, tints[LOOKS_FIRST + look_number(vertex.light)]);
+}
 
 // What the fragment receives. Each number here costs the card at every vertex of the land.
 struct TerrainVaryings {
@@ -307,11 +324,14 @@ fn place_model(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexD
 @vertex
 fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
     var out: TerrainVaryings;
-    var data = unpack_vertex(vertex.packed);
-    if (is_part(vertex.packed)) {
-        data = place_part(vertex.packed, data);
-    } else if (is_model(vertex.packed)) {
-        data = place_model(vertex.packed, data);
+    let packed = words_of(vertex);
+    var data = unpack_vertex(packed);
+    // Neither is ever in a mesh of lighter vertices.
+    @if(!LIGHT_VERTEX)
+    if (is_part(packed)) {
+        data = place_part(packed, data);
+    } else if (is_model(packed)) {
+        data = place_model(packed, data);
     }
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
     let world_position = mesh_functions::mesh_position_local_to_world(

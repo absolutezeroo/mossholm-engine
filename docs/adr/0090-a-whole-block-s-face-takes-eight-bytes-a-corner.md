@@ -94,7 +94,7 @@ runs of indices by side (ADR 0087).
 - 3: up to 2 levels of 255 lost, a step that can be seen in a dark cave, and nothing won: 7 bits fit.
 - 4: tried on 2026-12-26 (`terrain::slabs`): more slabs, and a slower mean frame.
 
-## Amendment (2026-12-27, Proposed): the lighter vertex is a mesh's without lamp light, not a face's on the grid
+## Amendment (2026-12-27, accepted by the owner that day): the lighter vertex is a mesh's without lamp light, not a face's on the grid
 
 The first step stopped the plan, as it was written to. Counted at the end of a flight at 32 chunks over
 the scene `land`:
@@ -116,3 +116,16 @@ four bytes, all zero in a mesh no lamp reaches.
 
 Saved: a third of the vertices of the meshes that qualify, 640 MiB if all did. How many do is not
 counted; the surface has nearly all the vertices and few lamps, the caves have glowing blocks.
+
+As written (`game_client::terrain::vertex::looks`):
+
+- **The looks are numbered as meshes show them**, by the threads that mesh, and written in place in the
+  buffer of the tints, after them: a vertex stage may read eight buffers on the least card, and seven
+  were taken. A look's word says all of itself, so a number stays good from one world to the next.
+- **Blended meshes and the far view's keep 12 bytes**: the first are few and drawn one after the other
+  from the farthest, where two formats would change pipeline at each turn; the second say in the light's
+  bytes what is seen under water.
+- **Both pipelines are ready from the start** (`terrain::ready`): a chunk where a first lamp is lit goes
+  from one to the other, and would be gone until the card's driver had made it.
+- A flight counts what is in the light format, `client/mesh/light_vertices`, in place of `on_the_grid`
+  and `mixed`, which decide nothing any more.

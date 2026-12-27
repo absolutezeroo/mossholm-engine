@@ -29,8 +29,9 @@ use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
 use super::models::table::ModelCorners;
 use super::moving::MovingTables;
 use super::textures::BlockTextures;
+use super::vertex::looks::{LIGHT_VERTEX, LOOKS_FIRST, LookNumbers};
 use super::vertex::{
-    BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
+    BlockTints, TABLE_ENTRIES, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, tint_table,
 };
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
@@ -60,6 +61,11 @@ pub const FAR_VIEW_SHADER_DEF: &str = "FAR_VIEW";
 /// The shader def of the triangles' heat map (`terrain.wesl`'s `@if(TRIANGLE_HEAT)`), on the
 /// fragment stage of the pipelines of a material whose [`TerrainExtension::heat`] is set.
 pub const TRIANGLE_HEAT_SHADER_DEF: &str = "TRIANGLE_HEAT";
+
+/// The shader def of the lighter vertex (`terrain.wesl`'s `@if(LIGHT_VERTEX)`), on the vertex stage
+/// of the pipelines of the meshes that have it (`vertex::looks`).
+pub const LIGHT_VERTEX_SHADER_DEF: &str = "LIGHT_VERTEX";
+
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
@@ -93,8 +99,9 @@ pub struct TerrainExtension {
     /// `shading::frame_light::write_frame_light`, never through the material.
     #[storage(111, read_only, visibility(fragment))]
     pub frame_light: Handle<ShaderBuffer>,
-    /// Every tint, by number (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
-    /// `follow_tints` when the appearances change, never through the material.
+    /// Every tint, by number, then every look of the lighter vertices (`vertex::BlockTints`, at
+    /// [`TINTS_BINDING`]): written in place by `follow_tints` when the appearances change and by
+    /// `follow_looks` when a mesh shows a new look, never through the material.
     #[storage(112, read_only, visibility(vertex))]
     pub tints: Handle<ShaderBuffer>,
     /// The far view's drawn mask (`terrain::far::mask`, at `DRAWN_MASK_BINDING`): read only by
@@ -170,8 +177,9 @@ impl MaterialExtension for TerrainExtension {
     }
 
     /// The vertex layout of the terrain's pipeline: the one packed attribute at
-    /// [`TERRAIN_VERTEX_LOCATION`]. Bevy lays out only the attributes it knows (none of a
-    /// chunk mesh's), so the layout is replaced whole. The far variant's fragment stage gets
+    /// [`TERRAIN_VERTEX_LOCATION`], the full one or the lighter one, as the mesh has. Bevy lays out
+    /// only the attributes it knows (none of a chunk mesh's), so the layout is replaced whole. The
+    /// lighter one's vertex stage gets [`LIGHT_VERTEX_SHADER_DEF`], the far variant's fragment stage
     /// [`FAR_VIEW_SHADER_DEF`].
     fn specialize(
         _pipeline: &MaterialExtensionPipeline,
@@ -187,10 +195,16 @@ impl MaterialExtension for TerrainExtension {
         if !ours {
             return Ok(());
         }
+        let light = layout.0.contains(LIGHT_VERTEX);
+        let attribute = if light { LIGHT_VERTEX } else { TERRAIN_VERTEX };
         let packed = layout
             .0
-            .get_layout(&[TERRAIN_VERTEX.at_shader_location(TERRAIN_VERTEX_LOCATION)])?;
+            .get_layout(&[attribute.at_shader_location(TERRAIN_VERTEX_LOCATION)])?;
         descriptor.vertex.buffers = vec![packed];
+        if light {
+            let defs = &mut descriptor.vertex.shader_defs;
+            defs.push(LIGHT_VERTEX_SHADER_DEF.into());
+        }
         if let Some(fragment) = descriptor.fragment.as_mut() {
             let TerrainKey { far, heat } = key.bind_group_data;
             if far {
@@ -213,9 +227,11 @@ pub fn plugin(app: &mut App) {
     let tints = app
         .world_mut()
         .get_resource_mut::<Assets<ShaderBuffer>>()
-        .map(|mut buffers| buffers.add(ShaderBuffer::from(vec![0_u32; TINT_ENTRIES])));
+        .map(|mut buffers| buffers.add(ShaderBuffer::from(vec![0_u32; TABLE_ENTRIES])));
     if let Some(tints) = tints {
-        app.insert_resource(BlockTints(tints));
+        // Without the table to read them in, every mesh keeps its full vertices.
+        app.insert_resource(BlockTints(tints))
+            .init_resource::<LookNumbers>();
     }
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
@@ -225,12 +241,15 @@ pub fn plugin(app: &mut App) {
             super::animation::plugin,
             super::moving::view_plugin,
             super::models::table::view_plugin,
+            super::ready::plugin,
         ))
         .add_systems(Startup, create_material)
         .add_systems(
             PostUpdate,
             // Uploaded this frame.
-            follow_tints.before(AssetEventSystems),
+            (follow_tints, follow_looks)
+                .chain()
+                .before(AssetEventSystems),
         );
 }
 
@@ -249,10 +268,34 @@ pub(crate) fn follow_tints(
     }
     let table = tint_table(&appearances.0);
     if let Some(mut buffer) = buffers.get_mut(&tints.0)
-        && let Some(slots) = buffer.cast_slice_mut::<u32>()
-        && slots.len() == table.len()
+        && let Some(entries) = buffer.cast_slice_mut::<u32>()
+        && let Some(slots) = entries.get_mut(..table.len())
     {
         slots.copy_from_slice(&table);
+    }
+}
+
+/// Writes the looks numbered since the last frame into the table, before the meshes that name them
+/// are sent: these were shown in `Update`, and what they name was numbered before they were built.
+/// In place, and nothing already written changes, so the meshes on the card keep theirs. The whole
+/// buffer is sent (272 KiB), in the few frames that bring a look never shown before.
+pub(crate) fn follow_looks(
+    looks: Option<Res<'_, LookNumbers>>,
+    tints: Option<Res<'_, BlockTints>>,
+    buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
+    mut written: Local<'_, usize>,
+) {
+    let (Some(looks), Some(tints), Some(mut buffers)) = (looks, tints, buffers) else {
+        return;
+    };
+    if looks.count() == *written {
+        return;
+    }
+    if let Some(mut buffer) = buffers.get_mut(&tints.0)
+        && let Some(entries) = buffer.cast_slice_mut::<u32>()
+        && let Some(table) = entries.get_mut(LOOKS_FIRST..)
+    {
+        *written = looks.write_since(*written, table);
     }
 }
 
@@ -596,7 +639,7 @@ mod tests {
         );
         assert!(SOURCE.contains(&input), "terrain.wesl lost `{input}`");
         assert!(
-            SOURCE.contains("var data = unpack_vertex(vertex.packed);"),
+            SOURCE.contains("var data = unpack_vertex(packed);"),
             "terrain.wesl does not unpack the vertex"
         );
         let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");

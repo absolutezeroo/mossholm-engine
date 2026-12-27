@@ -7,6 +7,10 @@
 //   along a flow: its occlusion bits are the flow's sixteenths of a turn;
 // - word 2: red, green, blue block light and sky light, a byte each.
 //
+// A mesh no block light reaches has lighter vertices of two words (ADR 0090,
+// `game_client::terrain::vertex::looks`): word 0 as above; word 1 the number of its look (16 bits),
+// which is the word 1 above in a table, then the sky light (8 bits). `full_words` gives the three.
+//
 // Face 7 is a box drawn away from its position (a look with an `offset`): its occlusion bits are
 // its face's low two bits, and word 2 holds four light levels (4 bits each), the distances along
 // x, y and z in sixteenths of a block (5 bits each, 16 added), then its face's third bit. No
@@ -46,6 +50,10 @@ const MOVED_FACE_SHIFT: u32 = 31u;
 const TURNED: u32 = 0u;
 const TURNED_FAR_X_SHIFT: u32 = 2u;
 const TURNED_FAR_Z_SHIFT: u32 = 3u;
+// `game_client::terrain::vertex::looks`' (checked by a test).
+const LOOK_BITS: u32 = 16u;
+const LIGHT_SKY_SHIFT: u32 = 16u;
+const FULL_SKY_SHIFT: u32 = 24u;
 // `game_client::terrain::vertex::part`'s (checked by a test).
 const PART: u32 = 1u;
 const PART_CELL_BITS: u32 = 5u;
@@ -134,6 +142,16 @@ fn fine_turn(turn: u32) -> vec2<f32> {
 // `p` turned about the vertical by `by` (`fine_turn`).
 fn turned_about_y(p: vec3<f32>, by: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(p.x * by.x + p.z * by.y, p.y, p.z * by.x - p.x * by.y);
+}
+
+// The number of a lighter vertex' look, and the three words of the full one, once `look` is found.
+fn look_number(light: vec2<u32>) -> u32 {
+    return light.y & ((1u << LOOK_BITS) - 1u);
+}
+
+fn full_words(light: vec2<u32>, look: u32) -> vec3<u32> {
+    let sky = (light.y >> LIGHT_SKY_SHIFT) & 0xffu;
+    return vec3<u32>(light.x, look, sky << FULL_SKY_SHIFT);
 }
 
 fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {

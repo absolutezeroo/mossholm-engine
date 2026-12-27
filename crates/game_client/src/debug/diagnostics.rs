@@ -55,10 +55,10 @@ pub const MESH_SKIPPED: DiagnosticPath = DiagnosticPath::const_new("client/mesh/
 /// `ChunkEntities` as meshes are put in the scene or removed.
 pub const MESH_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/vertices");
 pub const MESH_TRIANGLES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/triangles");
-/// What those meshes are made of (`chunks::Makeup`, ADR 0090): vertices on the grid of the blocks,
-/// meshes that have others too, indices, and those of them that take 4 bytes.
-pub const MESH_ON_THE_GRID: DiagnosticPath = DiagnosticPath::const_new("client/mesh/on_the_grid");
-pub const MESH_MIXED: DiagnosticPath = DiagnosticPath::const_new("client/mesh/mixed");
+/// What those meshes are made of (`chunks::Makeup`, ADR 0090): vertices of 8 bytes, the others taking
+/// 12, indices, and those of them that take 4 bytes.
+pub const MESH_LIGHT_VERTICES: DiagnosticPath =
+    DiagnosticPath::const_new("client/mesh/light_vertices");
 pub const MESH_INDICES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/indices");
 pub const MESH_WIDE_INDICES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/wide_indices");
 pub const CHUNKS_LOADED: DiagnosticPath = DiagnosticPath::const_new("client/chunks/loaded");
@@ -98,8 +98,7 @@ pub fn plugin(app: &mut App) {
         (MESH_SKIPPED, ""),
         (MESH_VERTICES, ""),
         (MESH_TRIANGLES, ""),
-        (MESH_ON_THE_GRID, ""),
-        (MESH_MIXED, ""),
+        (MESH_LIGHT_VERTICES, ""),
         (MESH_INDICES, ""),
         (MESH_WIDE_INDICES, ""),
         (CHUNKS_LOADED, ""),
@@ -212,8 +211,7 @@ fn measure_chunk_meshes(
     diagnostics.add_measurement(&MESH_TRIANGLES, || total.triangles as f64);
     let makeup = chunk_entities.makeup();
     for (path, count) in [
-        (&MESH_ON_THE_GRID, makeup.on_the_grid),
-        (&MESH_MIXED, makeup.mixed),
+        (&MESH_LIGHT_VERTICES, makeup.light_vertices),
         (&MESH_INDICES, makeup.indices),
         (&MESH_WIDE_INDICES, makeup.wide_indices),
     ] {

@@ -37,8 +37,7 @@ const DIAGNOSTICS: &[(&str, Shown)] = &[
     ("client/chunks/visible", Shown::Mean),
     ("client/mesh/vertices", Shown::Last),
     ("client/mesh/triangles", Shown::Last),
-    ("client/mesh/on_the_grid", Shown::Last),
-    ("client/mesh/mixed", Shown::Last),
+    ("client/mesh/light_vertices", Shown::Last),
     ("client/mesh/indices", Shown::Last),
     ("client/mesh/wide_indices", Shown::Last),
     // Bevy's `MeshAllocatorDiagnosticPlugin`: the GPU slabs holding every mesh's vertices and

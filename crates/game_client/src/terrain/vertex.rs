@@ -31,6 +31,8 @@
 //! takes the position along those axes, which a `Repeat` sampler draws the same (same
 //! fractions, same derivatives, so the same mip). The tints come from one table (`BlockTints`,
 //! 4 bytes per different tint, written when the appearances change).
+//!
+//! A mesh no block light reaches is in lighter vertices, 8 bytes each, which say as much: [`looks`].
 
 use bevy::mesh::{MeshVertexAttribute, VertexFormat};
 use bevy::prelude::*;
@@ -40,10 +42,12 @@ use game_voxel::{
     appearance::{Away, BlockAppearances, FINE_TURNS, FaceFlags, MAX_TINTS},
 };
 
+pub mod looks;
 pub mod model;
 pub mod part;
 
-/// The one attribute of a chunk mesh: `Uint32x3`, 12 bytes.
+/// The one attribute of a mesh of full vertices: `Uint32x3`, 12 bytes. The other meshes have
+/// [`looks::LIGHT_VERTEX`] alone.
 pub const TERRAIN_VERTEX: MeshVertexAttribute = MeshVertexAttribute::new(
     "Mossholm_TerrainVertex",
     0x4d4f_5353_5456_5458,
@@ -251,18 +255,6 @@ pub fn moved(words: [u32; 3], away: Away) -> [u32; 3] {
     ]
 }
 
-/// How many of the packed `vertices`, four a face, are of faces that lie on the grid of the
-/// blocks, drawn in their place and whose texture runs along no flow: those a lighter vertex would
-/// hold (ADR 0090).
-#[must_use]
-pub fn on_the_grid(vertices: &[[u32; 3]]) -> usize {
-    // A whole block is sixteen sixteenths: the low bits of each coordinate are then none.
-    const WITHIN: u32 = 15 | 15 << POSITION_BITS | 15 << (2 * POSITION_BITS);
-    let (faces, _) = vertices.as_chunks::<4>();
-    let whole = |[at, look, _]: &[u32; 3]| at & WITHIN == 0 && look & 7 < FLOWING_TOP;
-    4 * faces.iter().filter(|face| face.iter().all(whole)).count()
-}
-
 /// The face whose outward normal is the mesher's axis-aligned unit `normal`.
 #[must_use]
 pub fn face_of(normal: [f32; 3]) -> Face {
@@ -292,7 +284,13 @@ pub fn sixteenths(position: [f32; 3]) -> [u16; 3] {
 /// Bevy build a new GPU buffer and every bind group again).
 pub const TINT_ENTRIES: usize = MAX_TINTS;
 
-/// The tint table's buffer, shared by both terrain materials at binding 112.
+/// Entries of the buffer of the tints: every tint, then every look of the lighter vertices
+/// ([`looks::LOOKS_FIRST`]). One buffer for both, as the vertex stage may read eight and Bevy takes
+/// three of them.
+pub const TABLE_ENTRIES: usize = TINT_ENTRIES + looks::LOOK_ENTRIES;
+
+/// The buffer of the tints and of the lighter vertices' looks ([`TABLE_ENTRIES`]), shared by every
+/// terrain material at binding 112.
 #[derive(Resource, Debug, Clone)]
 pub struct BlockTints(pub Handle<ShaderBuffer>);
 

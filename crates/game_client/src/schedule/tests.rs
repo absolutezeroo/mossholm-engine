@@ -210,6 +210,9 @@ fn the_buffers_written_in_post_update_are_uploaded_in_their_frame() {
         crate::terrain::material::follow_tints
     ));
     assert!(!asset_events_may_run_before(
+        crate::terrain::material::follow_looks
+    ));
+    assert!(!asset_events_may_run_before(
         crate::shading::particles::draw
     ));
     // Meshes: an entity that names one not yet uploaded is not drawn in that frame.

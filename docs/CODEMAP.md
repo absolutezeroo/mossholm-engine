@@ -2046,10 +2046,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::blended_jobs`** `crates/game_client/src/terrain/blended_jobs.rs`: One job for all that is blended, where Bevy makes one a mesh.
   - used by: `(crate root)`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
-  - uses: `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::facing`, `terrain::facing::order`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::afar`, `terrain::meshing::attempts`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
-  - used by: `(crate root)`, `character::held`, `character::held::icons`, `debug::triangles`, `net::pre_game`, `net::world_sync`, `particles`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain` and 10 more
+  - uses: `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::facing`, `terrain::facing::order`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::afar`, `terrain::meshing::attempts`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`, `terrain::vertex::looks`
+  - used by: `(crate root)`, `character::held`, `character::held::icons`, `debug::triangles`, `net::pre_game`, `net::world_sync`, `particles`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain` and 11 more
 - **`terrain::chunks::build`** `crates/game_client/src/terrain/chunks/build.rs`: A chunk's mesh built from the world, and turned into Bevy's.
-  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `terrain::chunks`, `terrain::facing::order`, `terrain::meshing::afar`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving::quads`, `terrain::vertex`
+  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `terrain::chunks`, `terrain::facing::order`, `terrain::meshing::afar`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving::quads`, `terrain::vertex`, `terrain::vertex::looks`
   - used by: `terrain::chunks::count`, `terrain::fall`, `terrain::far::meshing`, `terrain::meshing`, `terrain::models`
 - **`terrain::chunks::cells`** `crates/game_client/src/terrain/chunks/cells.rs`: A cell of the world as bodies hit it and as the aim meets it.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`
@@ -2058,7 +2058,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::chunk::storage`, `game_voxel::mesher::greedy::census`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::meshing`, `terrain::meshing::afar`, `terrain::meshing::queue`, `terrain::moving`
   - used by: `debug::triangles`, `debug::triangles::report`
 - **`terrain::chunks::entities`** `crates/game_client/src/terrain/chunks/entities.rs`: The mesh entities of each chunk: found by chunk and bucket, with their columns and sizes.
-  - uses: `game_voxel::spatial::coords`, `terrain::vertex`
+  - uses: `game_voxel::spatial::coords`, `terrain::vertex`, `terrain::vertex::looks`
   - used by: `debug::diagnostics`, `debug::remote::memory`, `debug::status`, `debug::triangles`, `debug::triangles::report`, `terrain::far::mask`, `terrain::far::tiles`, `terrain::sight`, `video::memory`
 - **`terrain::covered`** `crates/game_client/src/terrain/covered.rs`: What hides behind the land is not drawn: the graphics card skips every mesh whose box is wholly behind what is nearer, so a hill saves the valley after it.
   - uses: `schedule`, `terrain::culling`, `video`
@@ -2111,8 +2111,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::registry`, `game_content`, `game_content::appearance`, `game_content::blocks::tags`, `game_content::pack`
   - used by: `content`, `net::pre_game`, `terrain::textures`, `game`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (its fog and alpha mode) extended with the block texture array (ADR 0022) and the shared shading's `ShadingLook` (ADR 0044, `crate::shading::lighting`).
-  - uses: `shading::frame_light`, `shading::lighting`, `terrain::animation`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::models::table`, `terrain::moving`, `terrain::respecialize`, `terrain::textures`, `terrain::vertex`
-  - used by: `(crate root)`, `debug::diagnostics`, `debug::triangles`, `net::server_files::apply`, `shading::lighting`, `shading::particles`, `terrain::chunks`, `terrain::fall`, `terrain::far`, `terrain::far::tiles`, `terrain::respecialize`, `terrain::textures::mips`
+  - uses: `shading::frame_light`, `shading::lighting`, `terrain::animation`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::models::table`, `terrain::moving`, `terrain::ready`, `terrain::respecialize`, `terrain::textures`, `terrain::vertex`, `terrain::vertex::looks`
+  - used by: `(crate root)`, `debug::diagnostics`, `debug::triangles`, `net::server_files::apply`, `shading::lighting`, `shading::particles`, `terrain::chunks`, `terrain::fall`, `terrain::far`, `terrain::far::tiles`, `terrain::ready`, `terrain::respecialize` and 1 more
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the mesh threads, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_profiler::measure`, `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::places`, `terrain::sight`, `terrain::slabs`
   - used by: `(crate root)`, `debug::capture`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::chunks::count`, `terrain::fall`, `terrain::fall::columns`, `terrain::far::meshing`, `terrain::light` and 8 more
@@ -2158,6 +2158,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::places`** `crates/game_client/src/terrain/places.rs`: The places the work behind the frame shares (ADR 0089): the chunk meshes, the light and the far view here, and in single player the server's chunks and far tiles, which are given the same ones.
   - uses: `game_work`, `terrain::meshing`
   - used by: `debug::capture`, `terrain::far::meshing`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::threads`, `game::integrated`
+- **`terrain::ready`** `crates/game_client/src/terrain/ready.rs`: Keeps the pipelines of both vertex layouts ready (ADR 0090).
+  - uses: `terrain::chunks`, `terrain::material`, `terrain::vertex`, `terrain::vertex::looks`
+  - used by: `terrain::material`
 - **`terrain::respecialize`** `crates/game_client/src/terrain/respecialize.rs`: Which terrain meshes need their pipeline chosen again, found without looking every one up.
   - uses: `terrain::material`
   - used by: `terrain::material`
@@ -2179,8 +2182,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::tiles`, `game_content::texture_meta`, `terrain::textures`
   - used by: `terrain::textures`
 - **`terrain::vertex`** `crates/game_client/src/terrain/vertex.rs`: The packed terrain vertex (ADR 0022 amendment of 2026-12-21, the performance baseline's first step: video memory at a view distance of 32 chunks): **12 bytes** in one `Uint32x3` attribute, where the P6 layout took 28 in six attributes.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_content::report`
-  - used by: `terrain::chunks::build`, `terrain::chunks::entities`, `terrain::facing::order`, `terrain::material`, `terrain::moving::quads`, `terrain::vertex::model`, `terrain::vertex::part`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_content::report`, `terrain::vertex::looks`
+  - used by: `terrain::chunks::build`, `terrain::chunks::entities`, `terrain::facing::order`, `terrain::material`, `terrain::moving::quads`, `terrain::ready`, `terrain::vertex::looks`, `terrain::vertex::model`, `terrain::vertex::part`
+- **`terrain::vertex::looks`** `crates/game_client/src/terrain/vertex/looks.rs`: The lighter vertex (ADR 0090): **8 bytes** where `TERRAIN_VERTEX` takes 12, for the meshes no block light reaches.
+  - uses: `terrain::vertex`
+  - used by: `terrain::chunks`, `terrain::chunks::build`, `terrain::chunks::entities`, `terrain::material`, `terrain::ready`, `terrain::vertex`
 - **`terrain::vertex::model`** `crates/game_client/src/terrain/vertex/model.rs`: A vertex of a free model (ADR 0076): a corner of the table of `terrain::models::table`, that the vertex shader puts in its cell.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::spatial::coords`, `terrain::vertex`, `terrain::vertex::part`
   - used by: `terrain::models`

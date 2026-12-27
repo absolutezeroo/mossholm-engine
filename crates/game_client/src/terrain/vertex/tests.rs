@@ -292,32 +292,3 @@ fn what_a_face_hands_on_fits_its_words() {
         assert!(shader.contains(&line), "terrain.wesl lost `{line}`");
     }
 }
-
-/// One corner off the grid, a face moved from its place or a flow leaves its whole face out.
-#[test]
-fn faces_on_the_grid_are_those_of_whole_blocks() {
-    let face = |sixteenths: [[u16; 3]; 4], flags: u8| {
-        sixteenths.map(|sixteenths| {
-            TerrainVertex {
-                sixteenths,
-                face: Face::PosY,
-                ao: 3,
-                flags,
-                layer: 7,
-                tint: 9,
-                light: [255; 4],
-            }
-            .pack()
-        })
-    };
-    let whole = [[0, 512, 0], [0, 512, 32], [16, 512, 32], [16, 512, 0]];
-    let mut low = whole;
-    low[2][1] = 504;
-    let shifted = face(whole, 0).map(|words| moved(words, Away::By([1, 0, 0])));
-    assert_eq!(on_the_grid(&face(whole, 0)), 4);
-    for other in [face(low, 0), face(whole, FaceFlags::FLOWING.0), shifted] {
-        assert_eq!(on_the_grid(&other), 0);
-    }
-    let all = [face(whole, 0), shifted, face(whole, 0)].concat();
-    assert_eq!(on_the_grid(&all), 8);
-}
