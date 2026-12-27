@@ -66,8 +66,8 @@ Each names a number of this run, never the `ItemId`.
 
 | Case | What happens |
 |---|---|
-| Key to throw | one of the stack in hand; with the modifier, all of it |
-| Dragged out of a screen | what was dragged is thrown |
+| Key to throw (G) | one of the stack in hand; while sneaking, all of it |
+| Picked in a screen, then a click around its window | what was picked is thrown, one at a time with the other button |
 | Which way it goes | the server's own position and view of the player, never the message's |
 | Thrown against a wall | it starts inside the thrower's own body, so never in a block |
 | A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |

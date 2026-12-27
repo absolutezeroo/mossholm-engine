@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use game_protocol::{Container, ItemId, SlotAction, SlotRef, WireStack};
 use game_voxel::ItemTypeId;
 
-use super::{Pick, clicked, split, spreads};
+use super::{Pick, clicked, split, spreads, thrown};
 use crate::net::inventory::InventoryMirror;
 
 fn count(n: u16) -> NonZeroU16 {
@@ -148,4 +148,22 @@ fn a_stack_goes_down_in_the_container_the_screen_shows() {
     );
     // A container that is not held takes nothing.
     assert_eq!(at(picked, there(4)), (None, None));
+}
+
+#[test]
+fn what_is_picked_is_thrown_around_the_window() {
+    let mirror = inventory();
+    let (_, picked) = click(None, 0, false, 1);
+    let pick = picked.unwrap();
+    let of = |action: Option<SlotAction>| match action {
+        Some(SlotAction::Drop { from, count: n }) if from.at == place(0) => n.get(),
+        other => panic!("{other:?}"),
+    };
+    let (action, left) = thrown(&mirror, pick, false);
+    assert_eq!((of(action), left), (9, None));
+    let (action, left) = thrown(&mirror, pick, true);
+    assert_eq!((of(action), left.unwrap().count), (1, count(8)));
+    // Another stack is there by now.
+    let other = InventoryMirror::with(8, []);
+    assert_eq!(thrown(&other, pick, false), (None, None));
 }

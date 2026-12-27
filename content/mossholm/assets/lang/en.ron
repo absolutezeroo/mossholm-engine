@@ -661,6 +661,7 @@
         "mossholm.action.console": "Command console",
         "mossholm.action.emotes": "Emotes, while held",
         "mossholm.action.inventory": "Inventory",
+        "mossholm.action.throw": "Throw one, or all while sneaking",
         "mossholm.key.mouse_left": "Left click",
         "mossholm.key.mouse_right": "Right click",
         "mossholm.key.mouse_middle": "Middle click",
