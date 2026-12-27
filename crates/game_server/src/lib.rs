@@ -156,6 +156,10 @@ pub mod missing_content {
 
 /// Creatures lived in on a flat field, without the game (ADR 0097): `cargo xtask creature-lab`.
 pub mod creature_lab {
+    /// What many of them cost: `cargo xtask creature-lab --scene`.
+    pub use crate::creatures::lab::load::{
+        CreatureLoad, CreatureLoadReport, LoadLine, Scene, run_creature_load,
+    };
     pub use crate::creatures::lab::{
         CreatureLab, CreatureLabError, CreatureLabReport, DeedReport, GaugeReport, KindReport,
         run_creature_lab,

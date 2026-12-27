@@ -26,7 +26,7 @@ const REMEMBERS: u64 = 10 * TICK_HZ as u64;
 const LOOK_COUNTS: u64 = TICK_HZ as u64;
 /// How far a step, a run and a block broken or placed are heard, in blocks, by one that hears at 1.
 const STEP_HEARD: f32 = 8.0;
-const RUN_HEARD: f32 = 16.0;
+pub(super) const RUN_HEARD: f32 = 16.0;
 pub(super) const WORK_HEARD: f32 = 24.0;
 /// What a wall leaves of how far one is heard.
 const THROUGH_A_WALL: f32 = 0.5;

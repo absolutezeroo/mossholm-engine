@@ -381,8 +381,9 @@ sheet of all of them, in `target/creature_models/` only. It refuses a box that f
 ## Read on 2026-12-27
 
 - The owner's guide, `docs/design/gameplay/MOSSHOLM_ANIMAL_AI.md`: what to measure, in the game and without it. Its two
-  proposals are in: who hears a call in a crowd (A1), one prey for a whole hunt (A2). Its scenes under load are to be
-  written, with their measures, before the fights of V6. From its first edition, for later: places
+  proposals are in: who hears a call in a crowd (A1), one prey for a whole hunt (A2). Its scenes under load are
+  `cargo xtask creature-lab --scene scattered | packed | panic | maze`, to be measured before the fights of V6; its two others wait for
+  what they need: the farm for V7, the distant world for V10. Two players at a boundary is for the load test's bots. From its first edition, for later: places
   remembered with a date (refuge, pasture, danger) and three traits that are born with one (V7), the count of a region that
   always adds up (V10), a way asked of the body's own neighbours in water and in the air (V9).
 

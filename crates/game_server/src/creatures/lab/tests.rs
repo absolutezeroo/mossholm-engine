@@ -15,10 +15,15 @@ fn lived(content: &Shipped, kinds: &[(&str, u32)], days: f32) -> CreatureLabRepo
 }
 
 fn of(content: &Shipped, lab: &CreatureLab) -> Result<CreatureLabReport, CreatureLabError> {
-    let packs = game_content::test_support::shipped();
-    let day = WorldDay::first(packs.skies.world().map(|(_, rules)| rules), 0);
+    let day = first_day();
     let land = (&content.blocks, &content.bodies);
     live(&content.kinds, land, day.anchor(), lab)
+}
+
+/// The game's day, from the first tick of a world on.
+pub(super) fn first_day() -> WorldDay {
+    let packs = game_content::test_support::shipped();
+    WorldDay::first(packs.skies.world().map(|(_, rules)| rules), 0)
 }
 
 /// A day of each, alone with its own: none is without anything to do, and one that eats does not starve.
@@ -87,9 +92,12 @@ fn what_cannot_be_lived_in_is_refused() {
     assert_eq!(kind, CreatureLabError::NoKind("nobody".to_owned()));
     let block = with(|lab| lab.floor = Some("nothing".to_owned()));
     assert_eq!(block, CreatureLabError::NoBlock("nothing".to_owned()));
-    assert_eq!(with(|lab| lab.kinds.clear()), CreatureLabError::Many(0));
+    assert_eq!(
+        with(|lab| lab.kinds.clear()),
+        CreatureLabError::Many(0, MOST)
+    );
     let many = with(|lab| lab.kinds[0].1 = MOST + 1);
-    assert_eq!(many, CreatureLabError::Many(MOST + 1));
+    assert_eq!(many, CreatureLabError::Many(MOST + 1, MOST));
     for days in [0.0, -1.0, f32::NAN, f32::INFINITY] {
         let lab = CreatureLab {
             days,

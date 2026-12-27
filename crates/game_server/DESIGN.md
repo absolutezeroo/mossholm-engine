@@ -661,6 +661,10 @@ client that receives that player (`PlayerInterest::sees`). It spends from the li
 `/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them
 for days, for `cargo xtask creature-lab` and the test that no animal of the game starves.
 
+**What many of them cost** (`creatures/lab/load.rs`, `cargo xtask creature-lab --scene`): the server's own ticks and limits, without
+the game. A search is done by the lab's thread and its time put to the account of the server's threads, so that what a
+search takes and how long one waits for it are told apart. Not in it: the clients told, the database, the light of places.
+
 **Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
 already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the
 tick, puts each back, and records what is due. A creature's `Row` says the chunk its row is in and by which tick it is to be

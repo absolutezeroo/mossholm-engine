@@ -1,7 +1,9 @@
 //! Creatures lived in without the game (ADR 0097): so many of a kind on a flat field, for so many of the
 //! world's days, and what they did of them. One that starves beside its food, or a deed that is never begun,
 //! is found here and not in play. Behind `cargo xtask creature-lab`, and played by a test with the packs of
-//! this repository.
+//! this repository. What many of them cost is measured by [`load`].
+
+pub(crate) mod load;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -13,7 +15,7 @@ use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkSt
 
 use super::rules::{Rules, Step, Test};
 use super::{
-    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, KindId, Kinds, Land, Over, floor_near,
+    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, Kind, KindId, Kinds, Land, Over, floor_near,
     what_hurts,
 };
 use crate::mechanisms::{FlowRules, TouchRules};
@@ -52,10 +54,13 @@ pub enum CreatureLabError {
     Bodies(String),
     #[error("`{0}` has no room on the field")]
     NoRoom(String),
-    #[error("{0} creatures, expected 1 to {most}", most = MOST)]
-    Many(u32),
+    /// How many, and the most.
+    #[error("{0} creatures, expected 1 to {1}")]
+    Many(u32, u32),
     #[error("{0} days, expected more than 0, at most {most}", most = MOST_DAYS)]
     Days(f32),
+    #[error("{0} seconds, expected more than 0, at most an hour")]
+    Seconds(f32),
 }
 
 /// What the creatures of a kind did.
@@ -109,6 +114,15 @@ pub fn run_creature_lab(
     content: &PackWorldgen,
     lab: &CreatureLab,
 ) -> Result<CreatureLabReport, CreatureLabError> {
+    let (kinds, bodies, day) = read(blocks, content)?;
+    live(&kinds, (blocks, &bodies), day.anchor(), lab)
+}
+
+/// The creatures, the bodies and the days of a world to be made of `blocks` and `content`.
+fn read(
+    blocks: &BlockRegistry,
+    content: &PackWorldgen,
+) -> Result<(Kinds, Bodies, WorldDay), CreatureLabError> {
     let bodies = Bodies::of_packs(&content.bodies)
         .map_err(|error| CreatureLabError::Bodies(error.to_string()))?;
     let rules = &content.rules;
@@ -117,7 +131,48 @@ pub fn run_creature_lab(
     let hurts = what_hurts(blocks, (&flow, &touch));
     let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks), &hurts);
     let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
-    live(&kinds, (blocks, &bodies), day.anchor(), lab)
+    Ok((kinds, bodies, day))
+}
+
+/// So many of a kind.
+type Several<'a> = (KindId, &'a Kind, u32);
+
+/// The creatures `names` ask for, `most` in all, and the block they live on: `floor`, or the first that one of
+/// them says it does something on, or else the first whole one a player may place.
+fn asked_for<'a>(
+    kinds: &'a Kinds,
+    blocks: &BlockRegistry,
+    (names, floor): (&[(String, u32)], Option<&str>),
+    most: u32,
+) -> Result<(Vec<Several<'a>>, BlockId), CreatureLabError> {
+    let count = (names.iter()).fold(0_u32, |all, (_, count)| all.saturating_add(*count));
+    if !(1..=most).contains(&count) {
+        return Err(CreatureLabError::Many(count, most));
+    }
+    let mut asked = Vec::new();
+    for (name, count) in names {
+        let found = kinds.named(name).and_then(|id| Some((id, kinds.get(id)?)));
+        let (id, kind) = found.ok_or_else(|| CreatureLabError::NoKind(name.clone()))?;
+        asked.push((id, kind, *count));
+    }
+    let floor = match floor {
+        Some(name) => {
+            (blocks.id_of(name)).ok_or_else(|| CreatureLabError::NoBlock(name.to_owned()))?
+        }
+        None => (asked.iter())
+            .find_map(|(_, kind, _)| does_something_on(&kind.rules, blocks))
+            .or_else(|| {
+                let plain = BlockFlags::OPAQUE.union(BlockFlags::PLACEABLE);
+                (blocks.ids()).find(|&id| blocks.is(id, plain) && is_whole(blocks, id))
+            })
+            .unwrap_or(BlockId::AIR),
+    };
+    Ok((asked, floor))
+}
+
+/// Each of `asked`, one after the other.
+fn everyone<'a>(asked: &[Several<'a>]) -> impl Iterator<Item = (KindId, &'a Kind)> {
+    (asked.iter()).flat_map(|&(id, kind, count)| (0..count).map(move |_| (id, kind)))
 }
 
 /// What one creature did so far.
@@ -146,28 +201,7 @@ fn live(
     if !(lab.days > 0.0 && lab.days <= MOST_DAYS) {
         return Err(CreatureLabError::Days(lab.days));
     }
-    let count = (lab.kinds.iter()).fold(0_u32, |all, (_, count)| all.saturating_add(*count));
-    if !(1..=MOST).contains(&count) {
-        return Err(CreatureLabError::Many(count));
-    }
-    let mut asked = Vec::new();
-    for (name, count) in &lab.kinds {
-        let found = kinds.named(name).and_then(|id| Some((id, kinds.get(id)?)));
-        let (id, kind) = found.ok_or_else(|| CreatureLabError::NoKind(name.clone()))?;
-        asked.push((id, kind, *count));
-    }
-    let floor = match &lab.floor {
-        Some(name) => {
-            (blocks.id_of(name)).ok_or_else(|| CreatureLabError::NoBlock(name.clone()))?
-        }
-        None => (asked.iter())
-            .find_map(|(_, kind, _)| does_something_on(&kind.rules, blocks))
-            .or_else(|| {
-                let plain = BlockFlags::OPAQUE.union(BlockFlags::PLACEABLE);
-                (blocks.ids()).find(|&id| blocks.is(id, plain) && is_whole(blocks, id))
-            })
-            .unwrap_or(BlockId::AIR),
-    };
+    let (asked, floor) = asked_for(kinds, blocks, (&lab.kinds[..], lab.floor.as_deref()), MOST)?;
     let world = field(floor);
     let land = Land {
         world: &world,
@@ -177,9 +211,7 @@ fn live(
 
     let mut creatures = Creatures::default();
     let mut lived: BTreeMap<CreatureId, Lived> = BTreeMap::new();
-    let everyone =
-        (asked.iter()).flat_map(|&(id, kind, count)| (0..count).map(move |_| (id, kind)));
-    for (place, (id, kind)) in (0..).zip(everyone) {
+    for (place, (id, kind)) in (0..).zip(everyone(&asked)) {
         let no_room = || CreatureLabError::NoRoom(kind.name.as_str().to_owned());
         // Three blocks apart, row after row from the middle: a thousand fit in the field.
         let at = BlockPos::new(3 * (place % 32) - 48, 0, 3 * (place / 32) - 48);
