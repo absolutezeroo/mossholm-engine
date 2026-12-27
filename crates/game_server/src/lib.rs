@@ -25,6 +25,7 @@ mod command;
 mod commands;
 mod config;
 mod consuming;
+mod creatures;
 mod edit;
 mod effects;
 mod emotes;
@@ -115,9 +116,9 @@ pub use shutdown::{
 pub use skies::{WorldDay, WorldWeather};
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_emotes, insert_initial_admins, insert_loot,
-    insert_world_rules, installed_packs, load_content, load_player_looks, log_packs, log_world,
-    packs_to_load, start_netcode,
+    insert_creatures, insert_default_role_flight, insert_emotes, insert_initial_admins,
+    insert_loot, insert_world_rules, installed_packs, load_content, load_player_looks, log_packs,
+    log_world, packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,
@@ -207,6 +208,7 @@ impl Plugin for ServerPlugin {
                     explain::plugin,
                     scripts::plugin,
                     lying::plugin,
+                    creatures::plugin,
                 ),
                 streaming::plugin,
                 // The far view (ADR 0046): after the chunks, from what they leave.

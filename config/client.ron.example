@@ -409,6 +409,19 @@
         // Range: 16 to 16384.
         // most: 4096,
     ),
+    // The creatures near the player.
+    creatures: (
+        // How far creatures are drawn, in blocks: no further than the server tells of them, about 128
+        // blocks unless its settings say otherwise.
+        // Range: 16 to 512.
+        // distance: 192.0,
+        // Creatures drawn at once at most, the nearest first.
+        // Range: 16 to 4096.
+        // most: 512,
+        // How fast creatures turn to where they go, per second.
+        // Range: 1 to 60.
+        // turn_rate: 6.0,
+    ),
     // What statuses and harms do to the player's own view.
     statuses: (
         // How strong the colours are that a status or a harm lays over the view; 0 shows none.

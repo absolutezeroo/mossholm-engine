@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     BodyShape, GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES,
-    MAX_LOOK_PARTS, MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinLayer, SkinsDef,
-    added_by,
+    MAX_LOOK_PARTS, MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, PartClip, RAMP_LEN, SkinLayer,
+    SkinsDef, added_by,
 };
-use crate::animations::{MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
+use crate::animations::{BodySlot, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
 use crate::particles::part_problems;
 use crate::sounds;
 use crate::{ContentError, parse_hex_color};
@@ -561,26 +561,34 @@ pub(super) fn check_part(errors: &mut Vec<ContentError>, at: &str, part: &Geomet
         }),
     );
     for (slot, played) in &part.plays {
+        errors.extend(
+            (played.problems(*slot)).map(|expected| ContentError::OutOfRange {
+                at: format!("{at}.plays.{}", slot.name()),
+                expected,
+            }),
+        );
+    }
+}
+
+impl PartClip {
+    /// What it should have said, played for `slot`; nothing when all of it is right.
+    pub(crate) fn problems(&self, slot: BodySlot) -> impl Iterator<Item = &'static str> {
         let fits = |stride: f32| slot.takes_stride() && STRIDE_RANGE.contains(&stride);
         let problems = [
             (
-                played.clip.is_empty() || played.clip.len() > MAX_CLIP_NAME_BYTES,
+                self.clip.is_empty() || self.clip.len() > MAX_CLIP_NAME_BYTES,
                 "a clip's name of 1 to 64 bytes",
             ),
             (
-                !played.stride.is_none_or(fits),
+                !self.stride.is_none_or(fits),
                 "a `stride` of 0.1 to 20 blocks, and only for what goes on the ground or climbs",
             ),
             (
-                played.fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS),
+                self.fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS),
                 "a `fade_ms` of at most 2000",
             ),
         ];
-        let wrong = problems.into_iter().filter(|(wrong, _)| *wrong);
-        errors.extend(wrong.map(|(_, expected)| ContentError::OutOfRange {
-            at: format!("{at}.plays.{}", slot.name()),
-            expected,
-        }));
+        (problems.into_iter()).filter_map(|(wrong, expected)| wrong.then_some(expected))
     }
 }
 

@@ -40,6 +40,11 @@ use crate::commands::{
     COMMAND_SILENCE_AFTER_RANGE, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
+use crate::creatures::{
+    CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE, CREATURES_MOVED_PER_TICK_RANGE,
+    CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST,
+    DEFAULT_CREATURES_MOVED_PER_TICK, DEFAULT_CREATURES_TOLD_RADIUS,
+};
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
     INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME, MINING_TOLERANCE_RANGE,
@@ -1516,6 +1521,41 @@ server_settings! {
                  Range: {} to {}.",
                 LYING_LIFETIME_S_RANGE.start(),
                 LYING_LIFETIME_S_RANGE.end()
+            );
+        /// How many creatures there are in the world at most (`creatures.rs`, ADR 0095).
+        creatures_most: u32 = DEFAULT_CREATURES_MOST, range(CREATURES_MOST_RANGE),
+            format!(
+                "Creatures there may be in the world: past it, none is added. Range: {} to {}.",
+                CREATURES_MOST_RANGE.start(),
+                CREATURES_MOST_RANGE.end()
+            );
+        /// Of those, how many are moved per tick.
+        creatures_moved_per_tick: u32 = DEFAULT_CREATURES_MOVED_PER_TICK,
+            range(CREATURES_MOVED_PER_TICK_RANGE),
+            format!(
+                "Creatures moved per tick, in all: past it they move in turn. One that stands\n\
+                 still counts for none. Range: {} to {}.",
+                CREATURES_MOVED_PER_TICK_RANGE.start(),
+                CREATURES_MOVED_PER_TICK_RANGE.end()
+            );
+        /// How far from its player a client is told of them.
+        creatures_told_radius: u32 = DEFAULT_CREATURES_TOLD_RADIUS,
+            range(CREATURES_TOLD_RADIUS_RANGE),
+            format!(
+                "How far from a player it is told of the creatures, in chunks of 32 blocks.\n\
+                 Range: {} to {}.",
+                CREATURES_TOLD_RADIUS_RANGE.start(),
+                CREATURES_TOLD_RADIUS_RANGE.end()
+            );
+        /// How far from every player they stop.
+        creatures_alive_radius: u32 = DEFAULT_CREATURES_ALIVE_RADIUS,
+            range(CREATURES_ALIVE_RADIUS_RANGE),
+            format!(
+                "Farther than this from every player, in chunks, a creature neither thinks nor\n\
+                 moves. At least one more than creatures_told_radius, whatever is written.\n\
+                 Range: {} to {}.",
+                CREATURES_ALIVE_RADIUS_RANGE.start(),
+                CREATURES_ALIVE_RADIUS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

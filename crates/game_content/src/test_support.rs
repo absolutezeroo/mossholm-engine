@@ -57,6 +57,11 @@ pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/f
 /// `content/mossholm_survival/bodies/` (ADR 0055).
 pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bodies"));
 
+/// `content/mossholm_survival/creatures/` and `assets/creatures/`, their looks (ADR 0095).
+pub static GAME_CREATURE_FILES: Files = LazyLock::new(|| read("mossholm_survival/creatures"));
+pub static GAME_CREATURE_LOOK_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/assets/creatures"));
+
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
 

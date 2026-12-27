@@ -579,6 +579,18 @@
     // The same for what a player who dies leaves there, in the worlds where they do.
     // Range: 0 to 86400.
     death_drop_lifetime_s: 1800,
+    // Creatures there may be in the world: past it, none is added. Range: 0 to 20000.
+    creatures_most: 2000,
+    // Creatures moved per tick, in all: past it they move in turn. One that stands
+    // still counts for none. Range: 16 to 16384.
+    creatures_moved_per_tick: 1000,
+    // How far from a player it is told of the creatures, in chunks of 32 blocks.
+    // Range: 1 to 16.
+    creatures_told_radius: 4,
+    // Farther than this from every player, in chunks, a creature neither thinks nor
+    // moves. At least one more than creatures_told_radius, whatever is written.
+    // Range: 1 to 32.
+    creatures_alive_radius: 5,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

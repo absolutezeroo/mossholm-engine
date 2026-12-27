@@ -65,6 +65,7 @@ fn the_template_reads_back_to_the_defaults() {
         "sky",
         "particles",
         "lying",
+        "creatures",
         "statuses",
         "sounds",
         "far_view",

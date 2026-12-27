@@ -24,6 +24,7 @@
 mod body;
 mod builtin;
 mod console;
+mod creature;
 mod fluid;
 mod gauge;
 mod give;
@@ -465,6 +466,7 @@ pub(crate) fn plugin(app: &mut App) {
     harm::register(app);
     status::register(app);
     give::register(app);
+    creature::register(app);
     time::register(app);
     weather::register(app);
     particle::register(app);

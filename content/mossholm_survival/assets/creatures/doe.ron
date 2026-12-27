@@ -1,0 +1,10 @@
+// What the doe looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/doe.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 1.53),
+        run: (clip: "run", stride: 2.7),
+    },
+)

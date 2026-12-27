@@ -36,6 +36,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         bodies: game_content::bodies::PackBodies::default(),
         scripts: Vec::new(),
         emotes: game_content::emotes::PackEmotes::default(),
+        creatures: Default::default(),
         loot: Default::default(),
         recipes: Default::default(),
         screens: Default::default(),

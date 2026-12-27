@@ -74,7 +74,7 @@ mod settle;
 mod stock;
 mod systems;
 pub(crate) use stock::{BlockStock, Carried, HandStock, PaidBuilding, ToolStock};
-pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
+pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};

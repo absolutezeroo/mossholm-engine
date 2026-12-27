@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use std::time::Duration;
 
 use game_protocol::{
-    ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, UiToClient,
-    WorldToClient,
+    ClientIntent, CreaturesToClient, FarToClient, PROTOCOL_VERSION, PreGameToClient,
+    PreGameToServer, UiToClient, WorldToClient,
 };
 use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel, Statuses};
 use lightyear::prelude::input::native::InputPlugin;
@@ -65,6 +65,14 @@ pub const FAR_CHANNEL_PRIORITY: f32 = 0.25;
 /// Default priority: above the chunks', so that a screen answers while they stream. Send with
 /// `MessageSender<UiToClient>::send::<UiChannel>`.
 pub struct UiChannel;
+
+/// Server -> client, reliable ordered: `CreaturesToClient` only, the creatures near the player (ADR 0095).
+/// Apart from [`WorldChannel`], so that a flow of chunks does not hold them back, and above it. Send with
+/// `MessageSender<CreaturesToClient>::send::<CreatureChannel>`.
+pub struct CreatureChannel;
+
+/// Priority of [`CreatureChannel`]: between the players' movement (1.0) and the chunks'.
+pub const CREATURE_CHANNEL_PRIORITY: f32 = 0.75;
 
 /// Shortest wait before [`PreGameChannel`] resends an unacknowledged message. lightyear 0.31.0
 /// resends a reliable message only when its resend delay (`rtt × factor`, at least this) is
@@ -209,6 +217,17 @@ impl Plugin for ProtocolPlugin {
         // 17. The harm that struck a player (protocol v47, ADR 0086), as 12. Appended last so no
         //     existing id moves.
         app.component::<PlayerHurt>().replicate();
+
+        // 18. The creatures near a player (protocol v55, ADR 0095): one server-to-client channel and
+        //     its message enum, appended last so no existing id moves.
+        app.add_channel::<CreatureChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            priority: CREATURE_CHANNEL_PRIORITY,
+            ..default()
+        })
+        .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<CreaturesToClient>()
+            .add_direction(NetworkDirection::ServerToClient);
 
         app.add_plugins((tick::plugin, input::plugin));
     }

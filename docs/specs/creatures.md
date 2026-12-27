@@ -1,6 +1,6 @@
 # Creatures: a living world, plan
 
-Plan, written 2026-12-27; nothing is built. The owner asked for it that day: the minds of creatures, so that the
+Plan, written 2026-12-27; step V1 is written, neither compiled nor tested ("What V1 is", below). The owner asked for it that day: the minds of creatures, so that the
 world lives. Two decisions, both Proposed: ADR 0095 (whose a creature is, how it moves, how clients know of it) and
 ADR 0096 (how it decides). The sources are at the end.
 
@@ -25,7 +25,7 @@ What the plan must give a player, each with the part that gives it:
 
 | File | Says | Who reads it |
 |---|---|---|
-| `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server; what the client needs to move it is in the content snapshot |
+| `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server alone: a client is told the kind's name and its body, which the content snapshot has |
 | `creature_tags/<name>.ron` | groups of kinds, added to by any pack, as `item_tags/` | the server |
 | `spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
@@ -160,11 +160,12 @@ versions of Bevy.
 ## Whose they are, and what they cost (ADR 0095)
 
 - **The chunk it stands in owns it.** One row in the database, by an identity that is never used again: what crosses a
-  border changes its chunk's number, so it is never in two places after a crash.
+  border changes its chunk's number, so it is never in two places after a crash. On the server it is an entry of one
+  resource, as a stack that lies is, not an entity.
 - **It moves as players do**: its mind writes a `MoveInput`, the same function moves it. Belts, currents, ladders,
   ice, slopes and statuses act on it with nothing more to write, and a mind can do nothing a body cannot.
 - **Clients work out the way themselves.** The function is the same on both sides, so the server says what a creature
-  does when that changes, with its exact place and tick, not where it is ten times a second. As the stacks that lie do.
+  does when that changes, with its exact place, not where it is ten times a second. As the stacks that lie do.
 - **Nobody near, nothing done**: past `creatures_alive_radius` (5 columns, one more than clients are told of) it is still. When a player comes back, its
   gauges have gone on by themselves, as they are worked out from the clock; it grows, gives birth once at most, and
   stands a little farther, within its ground.
@@ -225,6 +226,18 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V10 | Populations by region: hunted out, coming back, moving on; its own decision record | Seasons that differ | V4, V7 |
 
 After: riding (its driver predicts it: its own decision), leashes, projectiles (C7), parts that bend by themselves.
+
+### What V1 is
+
+- `creatures/<name>.ron` says the body and the deeds `stand`, `look_around` and `wander`, with a rank, a weight and a
+  rest; the rest of "A creature" above comes with its step. `assets/creatures/<name>.ron` says the model and its clips.
+- `/creature <kind> [count] [x y z]` (`mossholm.creature`, a cheat) is all that makes one. It goes with its chunk.
+- On its way it looks two blocks ahead, and jumps, turns or stops: never off a drop deeper than two of its jumps, never
+  into a fluid it is not already in, never beside a chunk that is not loaded.
+- No block is placed where one stands, by the server's word and in the client's prediction. What a piston pushes, what
+  falls and what flows does not ask: left out for its cost, to be settled with what harms them (V6).
+- To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` can hold some
+  once they are saved (V4).
 
 **The reasons are shown from V2**: aimed at with F3, a creature says its deed, the ranks and weights of the others and why
 each was left out, its gauges, what it senses and its way, drawn. Without it nobody can write a creature. And

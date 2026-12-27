@@ -14,15 +14,16 @@ use super::fields::{FieldMeta, FieldValue, SettingKey};
 use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
-    AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer, MeshingLayer,
-    OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer, SoundsLayer,
-    StatusesLayer, VideoLayer, WindowLayer,
+    AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, FallLayer,
+    FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer,
+    MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer,
+    SoundsLayer, StatusesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
 use crate::character::AnimationSettings;
 use crate::character::looks::AppearanceSettings;
+use crate::creatures::CreatureSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
@@ -225,6 +226,7 @@ sections! {
     sky: SkyLayer => SkySettings;
     particles: ParticlesLayer => ParticleSettings;
     lying: LyingLayer => LyingSettings;
+    creatures: CreaturesLayer => CreatureSettings;
     statuses: StatusesLayer => StatusSettings;
     sounds: SoundsLayer => SoundSettings;
     far_view: FarViewLayer => FarViewSettings;

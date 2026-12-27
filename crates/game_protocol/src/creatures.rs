@@ -1,0 +1,89 @@
+//! What a client is told of the creatures near its player (ADR 0095).
+
+use game_voxel::SubBlockPos;
+use serde::{Deserialize, Serialize};
+
+use crate::command::BoundedList;
+use crate::input::MoveInput;
+use crate::names::CreatureName;
+
+/// The most events one [`CreaturesToClient::Events`] carries: 10 of at most 118 bytes keep the message under
+/// the protocol's 1,200 bytes.
+pub const MAX_CREATURE_EVENTS: usize = 10;
+
+/// Server -> client, on a channel of its own: what happens to the creatures near the client's player.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CreaturesToClient {
+    /// In the order they happened. Sent when one comes near, changes what it does or goes, and from time to
+    /// time for one that moves; nothing for one at rest.
+    Events {
+        events: BoundedList<CreatureEvent, MAX_CREATURE_EVENTS>,
+    },
+}
+
+/// Names a creature from when the client is told of it until it is told that it is gone. Counted from the
+/// start of the server's run and never given twice in it: no row of the world's database.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+pub struct CreatureId(pub u32);
+
+/// What happens to one. The client computes the way between two events by the function the server steps it
+/// with (`game_sim::step_player`), its input held, and puts it where an event says when the two differ.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CreatureEvent {
+    /// It is near: the first the client hears of it, or the whole of it again.
+    Here {
+        id: CreatureId,
+        /// What it is (`creatures/<name>.ron` of a pack): the client finds its look by it.
+        kind: CreatureName,
+        /// Its body, by its number among those of the content the client was sent.
+        body: u16,
+        state: CreatureState,
+        input: MoveInput,
+    },
+    /// It is in this state now, and holds this input from here on.
+    Does {
+        id: CreatureId,
+        state: CreatureState,
+        input: MoveInput,
+    },
+    /// It is no more, or the client is told no more of it.
+    Gone { id: CreatureId },
+}
+
+impl CreatureEvent {
+    /// The most bytes one like it ever takes: what it counts against a link's budget.
+    #[must_use]
+    pub const fn most_bytes(&self) -> usize {
+        match self {
+            Self::Here { .. } => 118,
+            Self::Does { .. } => 50,
+            Self::Gone { .. } => 6,
+        }
+    }
+}
+
+/// Everything the simulation moves a body from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct CreatureState {
+    /// The middle of the bottom of its box.
+    pub pos: SubBlockPos,
+    /// In units per tick.
+    pub vel: SubBlockPos,
+    pub posture: WirePosture,
+    pub on_ground: bool,
+    pub jumping: bool,
+    pub coyote_ticks: u8,
+    pub jump_buffer_ticks: u8,
+    pub prev_buttons: u8,
+    pub prev_modes: u8,
+}
+
+/// The box a body is held in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WirePosture {
+    #[default]
+    Standing,
+    Sneaking,
+    Swimming,
+    Flying,
+}

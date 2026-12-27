@@ -18,6 +18,7 @@ use super::consuming::Consuming;
 use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
+use crate::creatures::Creatures;
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
@@ -286,7 +287,7 @@ pub fn predict_edit(
     In(edit): In<Option<Edit>>,
     tick: Res<'_, Tick>,
     players: Query<'_, '_, (&SimPos, Option<&BodyState>, Has<LocalPlayer>)>,
-    all_bodies: Res<'_, Bodies>,
+    (all_bodies, creatures): (Res<'_, Bodies>, Option<Res<'_, Creatures>>),
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
@@ -309,6 +310,11 @@ pub fn predict_edit(
     let bodies: Vec<_> = players
         .iter()
         .map(|(pos, body, _)| box_of(pos, body))
+        .chain(
+            creatures
+                .iter()
+                .flat_map(|creatures| creatures.boxes(&all_bodies)),
+        )
         .collect();
     // The local player's own box: an interact opens away from it (ADR 0041), as the server's.
     let actor = players

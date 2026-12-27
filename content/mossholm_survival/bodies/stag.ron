@@ -1,0 +1,11 @@
+// The stag's body (ADR 0055). Its antlers go over its box: they pass under a branch.
+(
+    width: 0.9,
+    height: 1.8,
+    eyes: 1.7,
+    reach: 1.5,
+    walk: (speed: 2.0, sprint: 3.0, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.8),
+    can: (climb: false, fly: false, noclip: false),
+)

@@ -1,0 +1,11 @@
+// The crab's body (ADR 0055). As wide as it is long, low enough for a half block.
+(
+    width: 0.6,
+    height: 0.4,
+    eyes: 0.3,
+    reach: 1.5,
+    walk: (speed: 0.9, sprint: 2.2, sneak: 0.6, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    can: (climb: false, fly: false, noclip: false),
+)

@@ -18,8 +18,8 @@ use game_net::{
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_protocol::{
-    ClientIntent, FarToClient, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
-    RegistrySnapshot, WireContentHash, WorldToClient,
+    ClientIntent, CreaturesToClient, FarToClient, MoveInput, PreGameToClient, PreGameToServer,
+    RefusalReason, RegistrySnapshot, WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
@@ -94,6 +94,7 @@ impl Plugin for BotPlugin {
                     answer_pre_game,
                     read_world,
                     read_far,
+                    drop_creatures,
                     follow_player,
                 ),
             )
@@ -329,6 +330,14 @@ fn read_world(
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
             stats.chunks_acked += u64::from(count);
         }
+    }
+}
+
+/// Reads what is told of creatures, as a client does, and does nothing with it: what is left unread is told
+/// of in the log at every frame.
+fn drop_creatures(mut clients: Query<'_, '_, &mut MessageReceiver<CreaturesToClient>>) {
+    for mut receiver in &mut clients {
+        receiver.receive().for_each(drop);
     }
 }
 

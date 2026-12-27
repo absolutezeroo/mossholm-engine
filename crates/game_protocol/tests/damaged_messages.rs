@@ -12,9 +12,9 @@ mod wire;
 
 use game_protocol::{
     Appearance, BoundedList, CONNECT_TOKEN_LEN, ClientIntent, ColorChoice, CommandFailure,
-    CommandLine, CommandOutcome, ConnectTokenBytes, DeviceId, FarToClient, LanAnnouncement,
-    LayerChoice, LookName, MAX_ANNOUNCEMENT_LEN, MAX_REPLY_LEN, MAX_REQUEST_LEN, MoveInput,
-    PreGameToClient, PreGameToServer, ReplyText, TokenRefusal, TokenReply, TokenRequest,
+    CommandLine, CommandOutcome, ConnectTokenBytes, CreaturesToClient, DeviceId, FarToClient,
+    LanAnnouncement, LayerChoice, LookName, MAX_ANNOUNCEMENT_LEN, MAX_REPLY_LEN, MAX_REQUEST_LEN,
+    MoveInput, PreGameToClient, PreGameToServer, ReplyText, TokenRefusal, TokenReply, TokenRequest,
     UiToClient, WorldToClient, decode_announcement, decode_reply, decode_request,
 };
 use proptest::prelude::*;
@@ -26,7 +26,8 @@ use wire::encode;
 /// The most bytes a client message may take (the crate's rule: one packet).
 const MAX_CLIENT_MESSAGE: usize = 1200;
 
-const GOLDEN_FILES: [&str; 6] = [
+const GOLDEN_FILES: [&str; 7] = [
+    include_str!("snapshots/creature_messages__golden_wire_format.snap"),
     include_str!("snapshots/edit_messages__golden_wire_format.snap"),
     include_str!("snapshots/far_messages__golden_wire_format.snap"),
     include_str!("snapshots/move_input__golden_wire_format.snap"),
@@ -205,6 +206,10 @@ fn read_as_everything(bytes: &[u8]) -> Result<usize, TestCaseError> {
         )?,
         accepted(postcard::from_bytes::<FarToClient>(bytes).ok(), usize::MAX)?,
         accepted(postcard::from_bytes::<UiToClient>(bytes).ok(), usize::MAX)?,
+        accepted(
+            postcard::from_bytes::<CreaturesToClient>(bytes).ok(),
+            usize::MAX,
+        )?,
         accepted(
             postcard::from_bytes::<PreGameToClient>(bytes).ok(),
             usize::MAX,

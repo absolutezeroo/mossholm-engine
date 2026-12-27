@@ -244,6 +244,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
     Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
     build by? Its look is provisional.
+11zg. **The first animals** (ADR 0095, step V1), neither built nor tested yet. In a world with cheats, `/creature cow`,
+    then pig, sheep, hen, rabbit, roebuck, doe, stag, boar, wolf, songbird and crab. Each walks about, stops, looks
+    around, goes round a wall, jumps onto a block it can reach, and stops before a cliff or a pond. Do the feet hold
+    the ground, are the speeds right, do they turn too fast or too slowly (`turn_rate`), are they lit as you are in a
+    cave and by a torch? Try to put a block where one stands: refused. Dig under one: it falls. Two players: both see
+    the same. They do not see you yet, cannot be struck, make no sound, and go when their chunk is unloaded.
+    Then the cost: `/creature cow 500` three times in a flat place, F3+P, and say the frame rate.
 
 ## The player (10 minutes)
 

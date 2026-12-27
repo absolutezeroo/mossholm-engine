@@ -309,6 +309,11 @@ licence read on each page on 2026-12-26.
 - gmason, <https://opengameart.org/content/underwater-or-space-engine-rumble>: `deep_rumble`, `under_water`
 - transitking, <https://opengameart.org/content/water-waves>: `wave_*`
 
+## Creatures
+
+Our own, no third-party shape, pixel or clip: `models/creatures/`, written by
+`tools/creature_models/creatures.py`.
+
 ## PrimitiveTools (purchased)
 
 A purchased pack of held tool models, not in this repository: its licence forbids redistribution

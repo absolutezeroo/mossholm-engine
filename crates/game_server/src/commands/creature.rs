@@ -1,0 +1,188 @@
+//! `/creature <kind> [count] [x y z]` (capability `mossholm.creature`, a cheat; ADR 0095): puts creatures in
+//! the world, on the ground around the issuer or around a place. The kind is named by its full name, or by the
+//! part after the namespace when one kind alone has it. Many are spread: each has room of its own.
+
+use bevy::prelude::*;
+use game_protocol::ReplyText;
+use game_sim::{Blocks, Bodies, SimPos, VoxelWorld};
+use game_voxel::BlockPos;
+use lightyear::prelude::ControlledBy;
+
+use super::fluid::feet;
+use super::{AppCommandExt, CommandCall, CommandResult};
+use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, floor_near};
+use crate::roles::CREATURE;
+use crate::session::{LinkIdentity, Sessions};
+
+/// The most one command asks for.
+const MAX_MADE: i64 = 500;
+/// The farthest a place may be, on each axis: past any world.
+const FARTHEST: i64 = 1 << 26;
+/// How far apart those of one command stand, in blocks, about.
+const APART: f32 = 1.7;
+
+pub(super) fn register(app: &mut App) {
+    let count = ArgKind::Integer {
+        min: 1,
+        max: MAX_MADE,
+    };
+    let (min, max) = (-FARTHEST, FARTHEST);
+    let axes = ["x", "y", "z"].map(|axis| ArgSpec::optional(axis, ArgKind::Integer { min, max }));
+    let mut args = vec![
+        ArgSpec::required("kind", ArgKind::Word),
+        ArgSpec::optional("count", count),
+    ];
+    args.extend(axes);
+    app.add_command(
+        CommandSpec {
+            name: "creature".to_owned(),
+            description: "Put creatures here or in a place".to_owned(),
+            capability: CREATURE.to_owned(),
+            args,
+        },
+        creature,
+    );
+}
+
+/// Where the one numbered `which` stands around `at`: on a spiral that fills a disc evenly.
+fn spread(at: BlockPos, which: i32) -> BlockPos {
+    // The golden angle: no two lines of them.
+    let (angle, far) = (which as f32 * 2.399_963, APART * (which as f32).sqrt());
+    let off = |part: f32| (part * far).round() as i32;
+    BlockPos::new(
+        at.x.saturating_add(off(angle.cos())),
+        at.y,
+        at.z.saturating_add(off(angle.sin())),
+    )
+}
+
+fn creature(
+    In(call): In<CommandCall>,
+    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
+    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    (world, blocks, bodies): (
+        Option<Res<'_, VoxelWorld>>,
+        Option<Res<'_, Blocks>>,
+        Option<Res<'_, Bodies>>,
+    ),
+    (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
+    mut creatures: ResMut<'_, Creatures>,
+) -> CommandResult {
+    let word = match call.args.first() {
+        Some(ArgValue::Word(word)) => word.as_str(),
+        _ => "",
+    };
+    let id =
+        (kinds.named(word)).ok_or_else(|| ReplyText::new("mossholm.creature.unknown", &[word]))?;
+    let numbers: Vec<i32> = (call.args.iter().skip(1))
+        .filter_map(|arg| match arg {
+            ArgValue::Integer(number) => i32::try_from(*number).ok(),
+            _ => None,
+        })
+        .collect();
+    let (count, place) = match *numbers.as_slice() {
+        [] => (1, None),
+        [count] => (count, None),
+        [count, x, y, z] => (count, Some(BlockPos::new(x, y, z))),
+        _ => return Err(ReplyText::new("mossholm.creature.place", &[])),
+    };
+    let at = match place {
+        Some(at) => at,
+        None => {
+            let none = "mossholm.creature.no_player";
+            feet(&call, &sessions, &links, &players, none)?
+        }
+    };
+    let no_room = || ReplyText::new("mossholm.creature.no_room", &[]);
+    let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+        return Err(no_room());
+    };
+    let kind = kinds.get(id).ok_or_else(no_room)?;
+    let land = Land {
+        world: &world,
+        blocks: &blocks,
+        bodies: &bodies,
+    };
+    let mut made = 0;
+    for which in 0..count {
+        let Some(floor) = floor_near(land, kind, spread(at, which)) else {
+            continue;
+        };
+        match creatures.make((id, kind), floor, land, limits.most) {
+            Ok(_) => made += 1,
+            Err(NotMade::NoRoom) => {}
+            Err(NotMade::TooMany) if made == 0 => {
+                let most = limits.most.to_string();
+                return Err(ReplyText::new("mossholm.creature.too_many", &[&most]));
+            }
+            Err(NotMade::TooMany) => break,
+        }
+    }
+    let (name, made_of) = (kind.name.as_str(), made.to_string());
+    if made == 0 {
+        Err(no_room())
+    } else if made < count {
+        let asked = count.to_string();
+        let said = [name, &made_of, &asked];
+        Ok(ReplyText::new("mossholm.creature.fewer", &said))
+    } else {
+        Ok(ReplyText::new("mossholm.creature.made", &[name, &made_of]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_persistence::IdentityProvider;
+
+    use super::super::particle::tests::said;
+    use super::super::plugin;
+    use super::*;
+    use crate::creatures::tests::{field, shipped};
+
+    #[test]
+    fn they_are_put_where_there_is_room_by_who_may() {
+        let mut app = App::new();
+        let shipped = shipped();
+        app.add_plugins(plugin)
+            .init_resource::<Sessions>()
+            .init_resource::<Creatures>()
+            .insert_resource(CreatureLimits {
+                most: 12,
+                ..CreatureLimits::default()
+            })
+            .insert_resource(field())
+            .insert_resource(Blocks(shipped.blocks))
+            .insert_resource(shipped.bodies)
+            .insert_resource(shipped.kinds);
+        let owner = IdentityProvider::LocalHost;
+        for (line, key, all) in [
+            ("creature nobody", "unknown", 0),
+            // The console stands nowhere.
+            ("creature cow", "no_player", 0),
+            ("creature cow 1 2 3", "place", 0),
+            // No chunk is loaded there.
+            ("creature cow 1 900 0 900", "no_room", 0),
+            ("creature cow 1 0 3 0", "made", 1),
+            ("creature mossholm_survival:hen 9 0 0 0", "made", 10),
+            ("creature hen 9 20 0 20", "fewer", 12),
+            ("creature hen 1 -20 0 -20", "too_many", 12),
+        ] {
+            let key = format!("mossholm.creature.{key}");
+            assert_eq!(said(&mut app, owner, line), key, "{line}");
+            let (there, _) = app.world().resource::<Creatures>().counts();
+            assert_eq!(there, all, "{line}");
+        }
+        let other = said(&mut app, IdentityProvider::LanDevice, "creature cow");
+        assert_eq!(other, "UnknownCommand");
+    }
+
+    #[test]
+    fn those_of_one_command_stand_apart() {
+        let at = BlockPos::new(-3, 7, 5);
+        assert_eq!(spread(at, 0), at);
+        let cells: std::collections::BTreeSet<_> =
+            (0..500).map(|which| spread(at, which)).collect();
+        assert_eq!(cells.len(), 500);
+    }
+}

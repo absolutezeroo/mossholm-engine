@@ -10,6 +10,7 @@
 mod appearance;
 mod biomes;
 mod command;
+mod creatures;
 mod edit;
 mod far;
 mod input;
@@ -36,6 +37,9 @@ pub use command::{
 pub use game_voxel::ItemTypeId;
 // The replies in English, for both consoles.
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
+pub use creatures::{
+    CreatureEvent, CreatureId, CreatureState, CreaturesToClient, MAX_CREATURE_EVENTS, WirePosture,
+};
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use far::{
     FAR_VIEW_MAX, FarToClient, InvalidTileKey, MAX_TILE_PAYLOAD_LEN, TilePayload,
@@ -53,7 +57,8 @@ pub use lan::{
 };
 pub use lying::{LyingEnd, LyingEvent, LyingId, LyingStack, MAX_LYING_EVENTS};
 pub use names::{
-    ContentName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES, SoundName,
+    ContentName, CreatureName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES,
+    SoundName,
 };
 pub use player::PlayerId;
 pub use pre_game::{
@@ -79,4 +84,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 54;
+pub const PROTOCOL_VERSION: u32 = 55;

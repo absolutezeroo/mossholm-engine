@@ -499,6 +499,27 @@ Inventories (step I2, ADR 0024, `src/inventory.rs` and `inventory/`): a player's
 
 **Containers** (`inventory/containers.rs`, ADR 0088, `docs/specs/containers.md`): a block with `container(screen: ...)` holds stacks, which belong to its **cell** (`ItemOwner::Block`). `follow_content` finds the ids of those blocks on the world's ids. `Containers` holds only the cells somebody needed: the edits ask through `EditHolds` (mining, a use, a placement, a break) and `serve_containers` (stage `Intents`, after the edits, before the slot actions) reads each from the world database on the chunk readers' queue, moves the pending reads on, and forgets a few cells a tick whose chunk left. No database: empty. A read that fails for a passing reason is asked again at the next need; rows that cannot be read leave it closed and unbreakable, never empty. **Breaking**: `EditHolds::may_break` refuses (`Forbidden`) a container that is not read yet, and the refusal starts the read; one that goes, however it does, spills what it holds ("What blocks give"). **Opening**: the use sets `ScreenSession::opening`; once read and still within reach (`edit::reaches`, as an edit), the screen opens on it, and it is closed when the player is out of reach or the cell is no longer a container of that screen. Several players may have one open. `send_containers` (stage `Send`, after the screens) tells each what changed, as `UiToClient::Slots { container: Screen { session } }`. **Actions** (`actions.rs`): a screen group says whose slots it shows (`from: Player|Block`), each holder's following one another from its slot 0; move, swap, split and gather act across the two, a quick move goes to the other one, a sort orders the side asked. Each side has its own revision; `apply_across` does to the two what the database does. A chunk with an unconfirmed container write is not unloaded (`record_item_op`). Tests: `inventory/containers/tests.rs`, `inventory/actions/tests.rs` (across two, a proptest of conservation), `game_persistence` `writer/load/tests.rs`.
 
+### Creatures
+
+ADR 0095 and 0096. `src/creatures.rs` holds every creature in one resource, `Creatures`: by its id, by the chunk it
+stands in, those that move and those that think, each by its tick. Not entities: no query for players meets one. The
+kinds are the packs' `creatures/`, read at the start (`creatures/kinds.rs`), without those whose body is not here.
+
+In `FixedUpdate`, after the players' movement, `Creatures::tick`: every 15 ticks, which ones have a player within
+`creatures_alive_radius` columns (the others stand still, nothing is computed for them); then those whose time it is think;
+then those that move are stepped by `game_sim::step_player`, at most `creatures_moved_per_tick`, in turn. One whose state did not
+change in a tick rests until it thinks, or until a cell near it changes (`edit::wake_creatures`, in the tick of the change).
+
+A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank that is not resting, then a draw by weight,
+seeded by the creature. It writes a `MoveInput` and nothing else, and says when it is to think again. One that goes
+somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or shut).
+
+`creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
+change of its input, once every two seconds while it moves and once it rests, `Gone`. It spends from the link's budget
+(`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
+
+Nothing is saved: one goes with its chunk (`Creatures::unload`), and with the server.
+
 ### Stacks lying in the world
 
 ADR 0091. `Lying` (`src/lying.rs`) knows where every stack lies that is in a loaded chunk: by chunk and slot

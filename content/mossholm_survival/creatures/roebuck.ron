@@ -1,0 +1,10 @@
+// Alone and watchful. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:roebuck",
+    does: [
+        (name: "browse", do: stand(s: (3, 9)), weight: 3),
+        (name: "watch", do: look_around(s: (3, 8)), weight: 2),
+        (name: "roam", do: wander(within: 12), weight: 2, again_s: (2, 9)),
+        (name: "bound", do: wander(within: 20, pace: run), weight: 0.2, again_s: (30, 90)),
+    ],
+)

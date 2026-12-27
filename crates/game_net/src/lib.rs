@@ -32,8 +32,9 @@ pub use input::{
     replicated_player,
 };
 pub use protocol::{
-    FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,
-    PlayerAppearance, PreGameChannel, UiChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
+    CREATURE_CHANNEL_PRIORITY, CreatureChannel, FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel,
+    PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID, PlayerAppearance, PreGameChannel, UiChannel,
+    WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
 pub use seen::{
     Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, asks_to_move,

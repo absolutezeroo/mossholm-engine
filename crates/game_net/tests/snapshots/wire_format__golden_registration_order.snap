@@ -14,6 +14,7 @@ channels:
   8: game_net::protocol::PreGameChannel OrderedReliable
   9: game_net::protocol::FarChannel OrderedReliable
   10: game_net::protocol::UiChannel OrderedReliable
+  11: game_net::protocol::CreatureChannel OrderedReliable
 messages:
   0: lightyear_sync::ping::message::Ping
   1: lightyear_sync::ping::message::Pong
@@ -26,6 +27,7 @@ messages:
   8: game_protocol::pre_game::PreGameToServer
   9: game_protocol::far::FarToClient
   10: game_protocol::ui::UiToClient
+  11: game_protocol::creatures::CreaturesToClient
 components:
   0: game_sim::physics::movement::SimPos
   1: game_sim::physics::movement::SimVel

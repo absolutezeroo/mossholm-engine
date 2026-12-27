@@ -463,6 +463,14 @@ goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Te
 fluid included; an item's `lies` (`src/items/lying.rs`, `ServerRules::lying`) names those it survives, and how long it lies.
 The server's alone too. Tests: `src/items/tests/lying.rs`.
 
+## Creatures
+
+`load_creatures` (`src/creatures.rs`, ADR 0095 and 0096) reads each pack's `creatures/<name>.ron`: the body, one of
+`bodies/`, and the deeds, each with a rank, a weight, a rest and steps. The server's rules alone: neither hashed nor in the
+registry snapshot, which has the bodies. `load_creature_looks` (`src/creature_looks.rs`) reads
+`assets/creatures/<name>.ron`, the model and the clip of each movement; `replaces` gives a look to a creature of another
+pack. The client's alone.
+
 ## Structures
 
 `src/structures.rs` (ADR 0094). `structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.

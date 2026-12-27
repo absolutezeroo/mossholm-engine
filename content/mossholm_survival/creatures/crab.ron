@@ -1,0 +1,10 @@
+// Along the shore, by short runs. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:crab",
+    does: [
+        (name: "wait", do: stand(s: (2, 8)), weight: 3),
+        (name: "look", do: look_around(s: (1, 3)), weight: 1),
+        (name: "creep", do: wander(within: 5), weight: 2, again_s: (1, 5)),
+        (name: "scuttle", do: wander(within: 6, pace: run), weight: 1, again_s: (4, 15)),
+    ],
+)

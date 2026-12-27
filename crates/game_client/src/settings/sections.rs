@@ -18,6 +18,7 @@ use crate::character::AnimationSettings;
 use crate::character::looks::{
     AppearanceSettings, ColorChoices, LayerChoices, PartNames, ShapeName,
 };
+use crate::creatures::CreatureSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
@@ -601,6 +602,27 @@ section! {
         most: usize = 16..=16384 => {
             level: Level::Advanced,
             scale: Scale::Exponential,
+        },
+    }
+}
+
+section! {
+    /// The creatures near the player.
+    "creatures": CreaturesLayer => CreatureSettings {
+        /// How far creatures are drawn, in blocks: no further than the server tells of them, about 128
+        /// blocks unless its settings say otherwise.
+        distance: f32 = 16.0..=512.0 => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Creatures drawn at once at most, the nearest first.
+        most: usize = 16..=4096 => {
+            level: Level::Advanced,
+            scale: Scale::Exponential,
+        },
+        /// How fast creatures turn to where they go, per second.
+        turn_rate: f32 = 1.0..=60.0 => {
+            level: Level::Advanced,
         },
     }
 }

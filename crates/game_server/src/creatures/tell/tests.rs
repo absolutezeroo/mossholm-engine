@@ -1,0 +1,133 @@
+//! What a client is told: that it always knows exactly the creatures near its player, and where each is.
+
+use std::collections::BTreeMap;
+
+use game_protocol::CreatureState;
+
+use super::super::tests::{Shipped, field, shipped};
+use super::*;
+
+const HOME: ChunkPos = ChunkPos::new(0, 0, 0);
+
+/// A client as `game_client` keeps what it is told: one told twice, or one it does not know, is told wrongly.
+#[derive(Default)]
+struct Client {
+    known: KnownCreatures,
+    states: BTreeMap<CreatureId, CreatureState>,
+}
+
+impl Client {
+    fn hears(
+        &mut self,
+        (creatures, shipped): (&Creatures, &Shipped),
+        near: (ChunkPos, i32),
+        holds: impl Fn(ChunkPos) -> bool,
+        room: bool,
+    ) -> Vec<CreatureEvent> {
+        let told = (creatures, &shipped.kinds);
+        let near = (Some(near.0), near.1);
+        let events = self.known.follow(told, near, holds, room);
+        for event in &events {
+            match event {
+                CreatureEvent::Here { id, state, .. } => {
+                    assert!(self.states.insert(*id, *state).is_none(), "{event:?}");
+                }
+                CreatureEvent::Does { id, state, .. } => {
+                    assert!(self.states.insert(*id, *state).is_some(), "{event:?}");
+                }
+                CreatureEvent::Gone { id } => {
+                    assert!(self.states.remove(id).is_some(), "{event:?}");
+                }
+            }
+        }
+        events
+    }
+}
+
+fn heard(creatures: &mut Creatures) {
+    creatures.changed.clear();
+    creatures.gone.clear();
+}
+
+#[test]
+fn one_is_told_once_its_chunk_is_held_then_when_it_changes_then_gone() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    let all = |_| true;
+    assert_eq!(
+        client.hears((&creatures, &shipped), near, |_| false, true),
+        []
+    );
+    heard(&mut creatures);
+    // Held later: found within a few ticks, once.
+    let told: Vec<_> = (0..20)
+        .flat_map(|_| client.hears((&creatures, &shipped), near, all, true))
+        .collect();
+    let [CreatureEvent::Here { id: here, kind, .. }] = &told[..] else {
+        panic!("{told:?}");
+    };
+    assert_eq!((*here, kind.as_str()), (id, "mossholm_survival:cow"));
+
+    creatures.changed.insert(id);
+    let told = client.hears((&creatures, &shipped), near, all, true);
+    assert!(matches!(told[..], [CreatureEvent::Does { .. }]), "{told:?}");
+    heard(&mut creatures);
+
+    creatures.unload(HOME);
+    let told = client.hears((&creatures, &shipped), near, all, true);
+    assert_eq!(told, [CreatureEvent::Gone { id }]);
+}
+
+/// No room for more: what it knows goes on, and the others are told once there is.
+#[test]
+fn without_room_no_new_one_is_told() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    for _ in 0..3 {
+        let told = client.hears((&creatures, &shipped), near, |_| true, false);
+        assert_eq!(told, []);
+        heard(&mut creatures);
+    }
+    client.hears((&creatures, &shipped), near, |_| true, true);
+    assert_eq!(client.states.len(), 1);
+}
+
+/// A crowd that roams over the edge of what a client is told, whose player goes back and forth: every few
+/// ticks, it knows those near it and no other.
+#[test]
+fn a_client_knows_those_near_its_player_whatever_way_they_go() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    for (x, z) in (-5..5).flat_map(|x| (-5..5).map(move |z| (x, z))) {
+        shipped.put(&mut creatures, &world, "rabbit", 6 * x, 6 * z);
+    }
+    let land = shipped.land(&world);
+    let mut client = Client::default();
+    let radius = 1;
+    for tick in 0..1200 {
+        creatures.tick(&shipped.kinds, land, 1000);
+        let at = ChunkPos::new([-2, 0, 1][tick / 100 % 3], 0, 0);
+        client.hears((&creatures, &shipped), (at, radius), |_| true, true);
+        heard(&mut creatures);
+        if tick % 100 < 10 {
+            continue;
+        }
+        let near = |chunk| distance_squared(at, chunk) <= 1;
+        for (id, creature) in &creatures.all {
+            // One that crossed since the client was last looked at is told of within that time.
+            let settled = creature.input.buttons == 0 && !creatures.moving.contains_key(id);
+            if settled && tick % 100 == 99 && near(creature.chunk) {
+                let known = client.states.get(id);
+                assert_eq!(known, Some(&creature.state.into()), "{id:?} at {tick}");
+            }
+        }
+        let known = client.states.keys();
+        assert!(known.clone().all(|id| creatures.all.contains_key(id)));
+    }
+}

@@ -110,6 +110,8 @@ pub struct LoadedWorld {
     pub bodies: PackBodies,
     /// The content's emotes (ADR 0074): [`crate::insert_emotes`].
     pub emotes: game_content::emotes::PackEmotes,
+    /// The content's creatures (ADR 0095): [`crate::insert_creatures`].
+    pub creatures: game_content::creatures::PackCreatures,
     /// What the content's blocks give when they go (ADR 0092): [`crate::insert_loot`].
     pub loot: game_content::loot::PackLoot,
     /// The content's recipes (ADR 0092), as `items`.
@@ -304,6 +306,7 @@ pub fn open_world_database(
         items,
         bodies,
         emotes,
+        creatures,
         loot,
         recipes,
         scripts,
@@ -483,6 +486,7 @@ pub fn open_world_database(
             items,
             bodies,
             emotes,
+            creatures,
             loot,
             recipes,
             scripts,

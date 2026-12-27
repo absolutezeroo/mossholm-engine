@@ -357,6 +357,7 @@ pub(crate) fn plugin(app: &mut App) {
             lying::wake
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::settle_edits)
+                .after(crate::edit::wake_creatures)
                 .before(system::wear_tools)
                 .run_if(crate::shutdown::running),
         )

@@ -1,0 +1,9 @@
+// Proud: it stands long and looks far. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:stag",
+    does: [
+        (name: "browse", do: stand(s: (4, 12)), weight: 3),
+        (name: "watch", do: look_around(s: (4, 10)), weight: 3),
+        (name: "roam", do: wander(within: 14), weight: 2, again_s: (3, 10)),
+    ],
+)

@@ -21,7 +21,7 @@ with ease (ADR 0029). Who owns one, what moves it, and how do clients learn of i
 
 ## Considered options
 
-1. **Entities of the server alone, moved by `step_player`; clients told of what changes and working out the way.**
+1. **Kept by the server alone, moved by `step_player`; clients told of what changes and working out the way.**
 2. Entities replicated by lightyear, as players are.
 3. Positions sent several times a second by messages of our own.
 4. Never saved, drawn again from the seed, as ADR 0006 had it.
@@ -34,13 +34,17 @@ Chosen: **1**.
 > pair of entity and client, we choose creatures owned by the server and followed by the clients from what they are
 > doing, to pay only when one changes its mind, accepting our own messages and the same movement run on both sides.
 
-1. **On the server**, a creature is an entity with the components a body has (`SimPos`, `BodyState`, gauges, statuses),
-   never replicated. The gauges' code, today written for players, is made to serve any body.
+1. **On the server**, a creature is an entry of one resource, as a stack that lies is, not an entity: no system written
+   for players meets one by accident, and what moves them is a function that tests call. It holds what a body has. How
+   the gauges' code, today written for players, serves them is settled with step V4.
 2. **Its mind writes a `MoveInput`**, and `step_player` moves it. It is granted no ability a file does not give.
 3. **At rest it is not stepped** until it decides something or a cell near it changes, as a stack that lies (ADR 0091).
-4. **Clients** hold those of the columns near them. A message gives the exact state, the tick and the input held from
-   then on; the client steps the same function, drawn a little in the past as other players are. The server says again
-   at each change, and once in two seconds while it moves. Named by a number of this run, never by its row nor an `Entity`.
+4. **Clients** hold those of the columns near them. A message gives the exact state and the input held from
+   then on; the client steps the same function from the moment it hears, and what then parts the two fades. No tick is
+   told: a creature answers to nobody's keys, so a tenth of a second late is not seen. The server says again
+   at each change, once in two seconds while it moves, and once it stands. Named by a number of this run, never by its row
+   nor an `Entity`; its kind by its name, by which the client finds its look, and its body by its number, which the
+   content snapshot has. So the files of creatures are the server's alone, and out of the content hash.
 5. **A channel of its own**, ordered and reliable, so that a flow of chunks does not hold creatures back. It asks the
    link's budget, as every bulk does.
 6. **Saved with its chunk**: one row by an identity never used again, written when it crosses, at the chunk's saves and
@@ -52,7 +56,7 @@ Chosen: **1**.
 - Positive: nothing at rest, no bytes for one that walks straight; belts, currents, ladders and statuses act on it.
 - Negative: a client that lacks a chunk draws a way that differs until the next word; the movement of creatures costs the
   clients too; two creatures never push one another (they steer apart).
-- What changes: a protocol version, a channel, a content hash version, a migration, `docs/ARCHITECTURE.md`.
+- What changes: a protocol version, a channel, a migration (step V4), `docs/ARCHITECTURE.md`.
 
 ### Confirmation
 

@@ -26,6 +26,7 @@ use super::{
     FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
+use crate::creatures::{Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::Dead;
@@ -65,11 +66,28 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
         );
     app.add_systems(
+        Update,
+        // Every block of the frame changed, and the frame not emptied yet.
+        wake_creatures
+            .in_set(ServerSet::Intents)
+            .after(settle_edits)
+            .before(send_edit_results)
+            .run_if(resource_exists::<Creatures>)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
         FixedLast,
         apply_edit_requests
             .run_if(crate::shutdown::running)
             .run_if(another_tick_follows),
     );
+}
+
+/// The creatures beside a cell the frame changed are moved again.
+pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
+    creatures
+        .bypass_change_detection()
+        .wake_around(frame.changed_cells());
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -95,6 +113,8 @@ pub(crate) struct Editors<'w, 's> {
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
+    creatures: Option<Res<'w, Creatures>>,
+    kinds: Option<Res<'w, Kinds>>,
 }
 
 impl Editors<'_, '_> {
@@ -125,12 +145,15 @@ impl Editors<'_, '_> {
         Some((player, editor))
     }
 
-    /// Every player's box, but the dead ones', which nobody sees.
+    /// Every player's box, but the dead ones', which nobody sees, and every creature's: no block is
+    /// placed in one.
     fn bodies(&self) -> Vec<Aabb> {
         let boxes = self.players.iter().filter(|(.., dead)| !dead);
-        boxes
-            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
-            .collect()
+        let players = boxes.map(|(at, body, ..)| self.bodies.of(body).aabb(at.0));
+        let creatures = (self.creatures.as_deref().zip(self.kinds.as_deref()))
+            .into_iter()
+            .flat_map(|(creatures, kinds)| creatures.boxes(kinds, &self.bodies));
+        players.chain(creatures).collect()
     }
 }
 
