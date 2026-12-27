@@ -135,6 +135,7 @@ impl Mind {
         let mut doing = Doing {
             deed: index,
             step: 0,
+            about: None,
             since: ask.now,
             until: 0,
             act: Act::Stands,
@@ -156,7 +157,7 @@ impl Mind {
     ) -> Goes {
         while let Some(step) = deed.steps.get(doing.step) {
             input.buttons = 0;
-            match self.begin_step(step, ask, input) {
+            match self.begin_step(step, &mut doing.about, ask, input) {
                 Begun::Acts(act, until) => {
                     (doing.act, doing.until) = (act, until);
                     return Goes::On;
@@ -379,7 +380,14 @@ impl Mind {
         }
     }
 
-    fn begin_step(&mut self, step: &Step, ask: &Ask<'_>, input: &mut MoveInput) -> Begun {
+    /// Begins `step` of a deed that is about `about`.
+    fn begin_step(
+        &mut self,
+        step: &Step,
+        about: &mut Option<Other>,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+    ) -> Begun {
         let now = ask.now;
         let at = ask.state.pos;
         self.route = Route::default();
@@ -402,7 +410,7 @@ impl Mind {
             }
             Step::LookAt { who, s } => {
                 let until = lasting(&mut self.draws, s);
-                let Some(known) = self.inner.find(who, ask) else {
+                let Some(known) = self.inner.find_for(about, who, ask) else {
                     return Begun::Failed;
                 };
                 turn(input, towards(at, known.met.feet), 0);
@@ -459,7 +467,7 @@ impl Mind {
                 pace,
             } => {
                 let until = lasting(&mut self.draws, s);
-                let Some(known) = self.inner.find(who, ask) else {
+                let Some(known) = self.inner.find_for(about, who, ask) else {
                     return Begun::Failed;
                 };
                 let mut act = Act::Follows {
@@ -477,7 +485,7 @@ impl Mind {
                 Begun::Done
             }
             Step::Approach { who, stops, pace } => {
-                let Some(known) = self.inner.find(who, ask) else {
+                let Some(known) = self.inner.find_for(about, who, ask) else {
                     return Begun::Failed;
                 };
                 let (who, feet) = (known.met.who, known.met.feet);
@@ -493,7 +501,7 @@ impl Mind {
                 begun(goes, act, now + PURSUIT)
             }
             Step::Flee { from, to, pace } => {
-                let Some(known) = self.inner.find(from, ask) else {
+                let Some(known) = self.inner.find_for(about, from, ask) else {
                     return Begun::Failed;
                 };
                 let (who, feet) = (known.met.who, known.met.feet);

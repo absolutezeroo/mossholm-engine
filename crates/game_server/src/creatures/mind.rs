@@ -120,6 +120,8 @@ struct Doing {
     deed: usize,
     /// Among the steps of the deed.
     step: usize,
+    /// The one among others that its steps are about, once one of them chose it.
+    about: Option<Other>,
     /// The tick it was begun.
     since: u64,
     /// The tick the step is over, done or not.
@@ -599,8 +601,10 @@ impl Mind {
                 let since = seconds(ask.now.saturating_sub(doing.since));
                 let left = seconds(doing.until.saturating_sub(ask.now));
                 let step = step.name();
+                let about =
+                    (doing.about).map_or_else(String::new, |who| format!(" about {}", name(who)));
                 let way = (self.route.told()).map_or_else(String::new, |way| format!(", {way}"));
-                format!("does {deed} for {since}: {step}{way}, {left} left at most")
+                format!("does {deed} for {since}: {step}{about}{way}, {left} left at most")
             }
             _ => "does nothing".to_owned(),
         }];

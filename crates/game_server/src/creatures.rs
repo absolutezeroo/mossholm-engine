@@ -189,6 +189,8 @@ pub(crate) struct Creature {
     /// What is seen of what it does, besides how it moves.
     shown: Shown,
     called: Called,
+    /// The tick it last heard a call that it heeds.
+    heard: Option<u64>,
     /// What the database has of it; `None` for one that only passes.
     row: Option<Row>,
 }
@@ -363,6 +365,7 @@ impl Creatures {
             told: self.now,
             shown: Shown::default(),
             called: Called::default(),
+            heard: None,
             row: None,
         };
         self.all.insert(number, creature);

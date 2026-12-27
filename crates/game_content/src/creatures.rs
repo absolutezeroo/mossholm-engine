@@ -428,7 +428,8 @@ pub struct Deed {
     /// What it does, first.
     #[serde(rename = "do")]
     pub step: Step,
-    /// What it does after that, one after the other, 7 at most. One that cannot be done ends the deed.
+    /// What it does after that, one after the other, 7 at most. One that cannot be done ends the deed. The steps
+    /// that name `player` or `one_of` are about the same one from the first of them on, until it is forgotten.
     #[serde(default)]
     pub then: Vec<Step>,
     /// Those of a higher rank go before it, whatever the weights, and cut it short: -100 to 100.

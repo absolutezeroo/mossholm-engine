@@ -112,3 +112,69 @@ fn work_is_forgotten_after_a_while() {
     creatures.meet(Vec::new(), &shipped.kinds);
     assert!(creatures.noisy.is_empty());
 }
+
+/// Those that heard a call of `caller` made now; the clock goes on by a second.
+fn call_once(creatures: &mut Creatures, kinds: &Kinds, caller: CreatureId) -> BTreeSet<CreatureId> {
+    creatures.now += u64::from(TICK_HZ);
+    let calls = Calls {
+        id: caller,
+        call: 0,
+        about: None,
+    };
+    creatures.make_calls(vec![calls], kinds);
+    let now = creatures.now;
+    (creatures.all.iter())
+        .filter(|(_, creature)| creature.heard == Some(now))
+        .map(|(&id, _)| id)
+        .collect()
+}
+
+/// More as near as each other than one call is heard by: whichever came first, none is left out twice in a row.
+#[test]
+fn in_a_crowd_all_hear_in_turn() {
+    let (shipped, world) = (both(HEARER), field());
+    let mut cells: Vec<(i32, i32)> = (-8..=8)
+        .flat_map(|x| (-8..=8).map(move |z| (x, z)))
+        .filter(|(x, z)| (26..60).contains(&(x * x + z * z)))
+        .take(96)
+        .collect();
+    assert_eq!(cells.len(), 96);
+    for _ in 0..2 {
+        cells.reverse();
+        let mut creatures = Creatures::default();
+        let caller = shipped.put(&mut creatures, &world, "caller", 0, 0);
+        let crowd: Vec<_> = (cells.iter())
+            .map(|&(x, z)| shipped.put(&mut creatures, &world, "hearer", x, z))
+            .collect();
+        let mut before: BTreeSet<_> = crowd.iter().copied().collect();
+        for call in 0..20 {
+            let hear = call_once(&mut creatures, &shipped.kinds, caller);
+            assert_eq!(hear.len(), MOST_HEARERS, "call {call}");
+            let twice: Vec<_> = (crowd.iter())
+                .filter(|id| !before.contains(id) && !hear.contains(id))
+                .collect();
+            assert!(twice.is_empty(), "call {call}: {twice:?} left out again");
+            before = hear;
+        }
+    }
+}
+
+/// Those farther off, in a chunk that is looked at first and with the first numbers, do not take the place of
+/// those beside the caller.
+#[test]
+fn in_a_crowd_the_nearest_hear() {
+    let (shipped, world) = (both(HEARER), field());
+    let mut creatures = Creatures::default();
+    let far: Vec<_> = (0..10)
+        .map(|z| shipped.put(&mut creatures, &world, "hearer", -17, z - 5))
+        .collect();
+    let caller = shipped.put(&mut creatures, &world, "caller", 0, 0);
+    let near: BTreeSet<_> = (0..64)
+        .map(|at| shipped.put(&mut creatures, &world, "hearer", at % 8 - 4, at / 8 - 4))
+        .collect();
+    for _ in 0..3 {
+        let hear = call_once(&mut creatures, &shipped.kinds, caller);
+        assert_eq!(hear, near);
+        assert!(far.iter().all(|id| !hear.contains(id)));
+    }
+}
