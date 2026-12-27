@@ -28,7 +28,7 @@ use super::actions::{Bench, Rejected};
 use super::chances::Drawn;
 use super::containers::Containers;
 use super::system::ItemSystem;
-use super::{Inventory, ItemIds};
+use super::{Inventory};
 use crate::edit::EditHolds;
 use crate::mechanisms::{BlockWorks, PackWorks};
 use crate::screens::ScreenSession;
