@@ -1,6 +1,7 @@
 // A petal, pink on its own.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     emitters: [(
         look: picture(texture: "petal", frames: 4, plays: one),
         colored_by: itself,

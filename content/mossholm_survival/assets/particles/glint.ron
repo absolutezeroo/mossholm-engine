@@ -1,6 +1,7 @@
 // A light that comes and goes on a crystal.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 24,
     emitters: [(
         look: picture(texture: "glow"),

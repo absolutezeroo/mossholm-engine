@@ -1,6 +1,7 @@
 // What floats down around a body that falls slowly.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     emitters: [(
         from: ball(radius: 0.45),
         color: ["#ffffff", "#e6ecf5"],

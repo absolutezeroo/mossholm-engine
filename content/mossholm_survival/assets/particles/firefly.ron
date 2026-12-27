@@ -1,6 +1,7 @@
 // Fireflies over the grass, on the nights it does not rain.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 40,
     emitters: [(
         look: picture(texture: "glow"),

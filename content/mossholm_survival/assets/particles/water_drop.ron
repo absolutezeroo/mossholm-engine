@@ -1,6 +1,7 @@
 // A drop of water that seeps through a rock. It hangs under the block, then falls (`water_drop_falls`).
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 24,
     emitters: [(
         color: ["#5f93ec", "#7fb0f5"],

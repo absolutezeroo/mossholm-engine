@@ -20,8 +20,8 @@ pub use blocks::{
 pub use bodies::{ClipParticles, PartParticles};
 pub(crate) use bodies::{clip_problems, part_problems};
 pub use file::{
-    AtBlocks, AtFluids, Blending, ColoredBy, EffectPlace, Facing, FramesPlayed, ParticleLook,
-    SkyOver, Sway,
+    AtBlocks, AtFluids, Blending, ColoredBy, EffectPlace, Facing, FramesPlayed, Matters,
+    ParticleLook, SkyOver, Sway,
 };
 pub use load::{ParticlePack, load_particles};
 pub use resolve::{Given, Kinds, Need};
@@ -90,6 +90,9 @@ impl OverLife<f32> {
 /// What an effect gives off, checked.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Effect {
+    /// `pack:name`, its own when it takes the place of another.
+    pub name: String,
+    pub matters: Matters,
     /// From how far it is seen, in blocks.
     pub seen_from: f32,
     pub emitters: Vec<Emitter>,

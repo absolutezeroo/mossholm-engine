@@ -118,7 +118,10 @@ fn some_come_later_or_little_by_little() {
 fn there_are_never_too_many() {
     let mut scene = Scene::new(
         EMPTY,
-        &[("one", "(emitters: [(count: 64, life_s: 30), (delay_s: 9)])")],
+        &[(
+            "one",
+            "(matters: warning, emitters: [(count: 64, life_s: 30), (delay_s: 9)])",
+        )],
     );
     for _ in 0..3000 {
         scene.start(Vec3::ZERO);
@@ -256,7 +259,7 @@ fn a_crowd_of_ends_is_bounded() {
     let files = [
         (
             "one",
-            r#"(emitters: [(count: 64, life_s: 0.05, at_end: ["two"])])"#,
+            r#"(matters: warning, emitters: [(count: 64, life_s: 0.05, at_end: ["two"])])"#,
         ),
         ("two", "(emitters: [(count: 64, life_s: 9)])"),
     ];
@@ -275,7 +278,7 @@ fn the_farthest_seen_through_is_drawn_first() {
     for x in [2.0, 9.0, 4.0] {
         scene.start(Vec3::X * x);
     }
-    let shown = scene.pool.shown(Vec3::ZERO);
+    let shown = scene.pool.shown(Vec3::ZERO, Shine::Full);
     let places: Vec<f32> = shown.blended.iter().map(|one| one.at.x).collect();
     assert_eq!(places, [9.0, 4.0, 2.0]);
     assert!(shown.cut.is_empty());
@@ -337,4 +340,142 @@ fn a_cell_without_light_takes_that_of_its_neighbours() {
     let far = BlockPos::new(9, 9, 9);
     assert_eq!(lit(far, [15; 4]), Some(Light::default()));
     assert_eq!(light_in(cell, |_| None), None);
+}
+
+/// What only decorates gives way first, from afar before near; the last places are for what warns.
+#[test]
+fn a_warning_always_finds_room() {
+    let files = [
+        (
+            "dust",
+            "(matters: decor, emitters: [(count: 10, life_s: 30)])",
+        ),
+        ("chips", "(emitters: [(count: 10, life_s: 30)])"),
+        (
+            "flame",
+            "(matters: warning, emitters: [(count: 10, life_s: 30)])",
+        ),
+    ];
+    let mut scene = Scene::new(EMPTY, &files);
+    scene.settings.most = 100;
+    // Until no more of it comes.
+    let fill = |scene: &mut Scene, name: &str, away: f32| {
+        let effect = scene.looks.particles.effects[name].clone();
+        let start = Start::new(&effect, Place::point(Vec3::X * away), None);
+        for _ in 0..20 {
+            scene.with(|pool, around| pool.start(&start, around));
+        }
+        scene.pool.len()
+    };
+    assert_eq!(fill(&mut scene, "t:dust", 32.0), 30);
+    assert_eq!(fill(&mut scene, "t:dust", 0.0), 60);
+    assert_eq!(fill(&mut scene, "t:chips", 32.0), 90);
+    assert_eq!(fill(&mut scene, "t:dust", 0.0), 90);
+    assert_eq!(fill(&mut scene, "t:flame", 32.0), 100);
+    // Fewer are shown, but for the warnings; none when they are off.
+    scene.pool.clear();
+    scene.settings.amount = Amount::Reduced;
+    let once = |scene: &mut Scene, name: &str| {
+        scene.pool.clear();
+        let effect = scene.looks.particles.effects[name].clone();
+        let start = Start::new(&effect, Place::point(Vec3::ZERO), None);
+        scene.with(|pool, around| pool.start(&start, around));
+        scene.pool.len()
+    };
+    assert!((3..=4).contains(&once(&mut scene, "t:chips")));
+    assert_eq!(once(&mut scene, "t:flame"), 10);
+    scene.settings.amount = Amount::Off;
+    assert_eq!(once(&mut scene, "t:flame"), 0);
+}
+
+/// `name`: how many there are, how many started, and what did not come.
+fn told(scene: &Scene, name: &str) -> (usize, u64, Vec<(Why, u64)>) {
+    let there = scene.pool.there();
+    let one = there.iter().find(|one| one.row.name == name).unwrap();
+    (one.now, one.row.starts, one.row.refused().collect())
+}
+
+#[test]
+fn each_effect_tells_what_it_came_to() {
+    let files = [
+        (
+            "one",
+            r#"(seen_from: 8, emitters: [(count: 4, life_s: 0.1, at_end: ["two"]), (delay_s: 9)])"#,
+        ),
+        ("two", "(emitters: [(life_s: 9)])"),
+        ("three", r#"(emitters: [(look: picture(texture: "none"))])"#),
+    ];
+    let mut scene = Scene::new(EMPTY, &files);
+    scene.settings.most = 3;
+    scene.settings.kept_for_warnings = 0.0;
+    scene.start(Vec3::X * 9.0);
+    scene.start(Vec3::ZERO);
+    let refused = vec![(Why::TooFar, 1), (Why::Room, 1)];
+    assert_eq!(told(&scene, "t:one"), (3, 1, refused));
+    scene.pool.tally.timed = true;
+    scene.go(1.0);
+    // Each of the three that ended started another.
+    assert_eq!(told(&scene, "t:two"), (3, 3, vec![]));
+    let there = scene.pool.there();
+    assert_eq!(there[0].row.name, "t:two", "the most first");
+    assert!(there[0].row.a_frame > std::time::Duration::ZERO);
+    let one = there.iter().find(|one| one.row.name == "t:one").unwrap();
+    assert_eq!((one.now, one.emitters, one.row.born), (0, 1, 3));
+}
+
+/// Set aside, the others do not come; what the one kept starts does.
+#[test]
+fn one_effect_is_looked_at_alone() {
+    let files = [
+        ("one", r#"(emitters: [(life_s: 0.1, at_end: ["two"])])"#),
+        ("two", "(emitters: [(life_s: 9)])"),
+    ];
+    let mut scene = Scene::new(EMPTY, &files);
+    let two = scene.looks.particles.effects["t:two"].clone();
+    let start = Start::new(&two, Place::point(Vec3::X * 5.0), None);
+    scene.with(|pool, around| pool.start(&start, around));
+    scene.start(Vec3::NEG_Z * 5.0);
+    let ahead = |scene: &Scene, way| scene.pool.looked_at(Vec3::ZERO, way);
+    assert_eq!(ahead(&scene, Vec3::NEG_Z).as_deref(), Some("t:one"));
+    assert_eq!(ahead(&scene, Vec3::X).as_deref(), Some("t:two"));
+    assert_eq!(ahead(&scene, Vec3::Y), None);
+    scene.go(0.5);
+    let kept = ahead(&scene, Vec3::NEG_Z).unwrap();
+    assert_eq!(kept, "t:one", "the one that began it");
+
+    scene.pool.keep_only(Some(Only::effect(kept)));
+    assert_eq!(scene.pool.len(), 0);
+    scene.with(|pool, around| pool.start(&start, around));
+    scene.start(Vec3::NEG_Z * 5.0);
+    scene.go(0.5);
+    assert_eq!(told(&scene, "t:two"), (1, 3, vec![(Why::SetAside, 1)]));
+    // Only what starts there.
+    scene.pool.keep_only(Some(Only {
+        effect: None,
+        near: Some((Vec3::X * 5.0, 1.0)),
+    }));
+    scene.start(Vec3::NEG_Z * 5.0);
+    assert_eq!(scene.pool.len(), 0);
+    scene.start(Vec3::X * 5.5);
+    assert_eq!(scene.pool.len(), 1);
+    scene.pool.keep_only(None);
+    scene.start(Vec3::NEG_Z * 5.0);
+    assert_eq!(scene.pool.len(), 1);
+}
+
+#[test]
+fn what_shines_may_be_softer_or_steady() {
+    let file = "(emitters: [(drawn: add, glow: 1, life_s: 9)])";
+    let mut scene = Scene::new(EMPTY, &[("one", file)]);
+    scene.start(Vec3::ZERO);
+    let drawn = |shine| {
+        let shown = scene.pool.shown(Vec3::ZERO, shine);
+        let one = &shown.blended[0];
+        (one.adds, one.opacity, one.glow)
+    };
+    assert_eq!(drawn(Shine::Full), (true, 1.0, 1.0));
+    assert_eq!(drawn(Shine::Soft), (true, 0.5, 0.6));
+    assert_eq!(drawn(Shine::Steady), (false, 1.0, 0.4));
+    assert_eq!(Shine::Soft.images(20.0), 3.0);
+    assert_eq!(Shine::Steady.images(20.0), 0.0);
 }

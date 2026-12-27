@@ -33,12 +33,29 @@ pub(super) struct ParticleFile {
     /// From how far it is seen, 4 to 128 blocks.
     #[serde(default = "seen_from")]
     pub seen_from: f32,
+    /// What it is for, which says what gives way when there are too many particles.
+    #[serde(default)]
+    pub matters: Matters,
     /// The kinds of particles it gives off, 1 to 8.
     pub emitters: Vec<EmitterFile>,
     /// Where it appears by itself, around the player: at most 8 places. This is what makes the air of a
     /// place: dust in the light, fireflies at night, embers over a hot ground.
     #[serde(default)]
     pub appears: Vec<AppearsFile>,
+}
+
+/// What an effect is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Matters {
+    /// It only makes a place alive: dust, fireflies, a leaf. The first to give way, from afar first.
+    Decor,
+    /// Something happens: a block breaks, someone lands.
+    #[default]
+    Event,
+    /// Whoever does not see it comes to harm: a part of the room is kept for these, and a player who has
+    /// fewer particles shown still has all of them.
+    Warning,
 }
 
 fn seen_from() -> f32 {

@@ -1,6 +1,7 @@
 // A drop of what this rock weeps. It hangs under the block, then falls (`tear_falls`).
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 24,
     emitters: [(
         color: ["#9b3dff", "#c07bff"],

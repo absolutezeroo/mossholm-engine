@@ -139,7 +139,9 @@ impl Load {
         Some(Read {
             file: file.to_owned(),
             effect: Effect {
+                name: name.to_owned(),
                 seen_from,
+                matters: read.matters,
                 emitters,
                 appears,
             },

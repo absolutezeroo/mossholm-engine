@@ -69,7 +69,7 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
     ));
 }
 
-fn toggle(
+pub(super) fn toggle(
     mut actions: MessageReader<'_, '_, DebugAction>,
     mut panel: ResMut<'_, SoundPanel>,
     mut panels: Query<'_, '_, &mut Visibility, With<Panel>>,

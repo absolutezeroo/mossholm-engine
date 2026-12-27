@@ -287,6 +287,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zq. **Subtitles**, neither built nor tested yet. Options, Audio: Subtitles on. At the bottom right, are they easy to read
     and out of the way of the bar? Turn: do the arrows follow? Everything at 0: are they still written? Are the words
     right (`mossholm.heard.*` and `mossholm_survival.heard.*` in the `en.ron` files), and are there too many in a forest?
+11zr. **Particles, told and shared out**, neither built nor tested yet. F3+E: is the panel readable, and does it say why
+    what you miss does not come? Look at a torch and press F3+O: only its sparks and smoke? In a forest full of leaves, does
+    a broken block still give all its pieces? Options, Video, Shining particles: is "steady" calm, and still clear?
 
 ## The player (10 minutes)
 

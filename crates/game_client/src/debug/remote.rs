@@ -40,6 +40,7 @@ pub mod look;
 pub mod memory;
 pub mod menu;
 pub mod offscreen;
+pub mod particles;
 pub mod profile;
 pub mod screenshot;
 pub mod sky;
@@ -108,6 +109,7 @@ pub fn methods_plugin(app: &mut App) {
         capture::plugin,
         sky::plugin,
         sounds::plugin,
+        particles::plugin,
     ));
 }
 
@@ -188,6 +190,7 @@ mod tests {
                 capture::METHOD,
                 sky::METHOD,
                 sounds::METHOD,
+                particles::METHOD,
             ])
             .map(str::to_owned)
             .collect();

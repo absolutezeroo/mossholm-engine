@@ -13,6 +13,7 @@ pub mod free_camera;
 pub mod graph;
 pub mod inspector;
 pub mod overlay;
+pub mod particles;
 pub mod profiler;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
@@ -66,6 +67,10 @@ pub enum DebugAction {
     TriangleHeat,
     /// The panel of what is heard and what is not ([`sounds`]).
     Sounds,
+    /// The panel of what each effect comes to ([`particles`]).
+    Particles,
+    /// The effect under the crosshair alone, or all of them again.
+    ParticleAlone,
 }
 
 impl DebugAction {
@@ -89,6 +94,8 @@ impl DebugAction {
             Self::Triangles => "where the triangles go",
             Self::TriangleHeat => "chunks coloured by their triangles, blue to red",
             Self::Sounds => "what is heard, what is not, and why",
+            Self::Particles => "what each particle effect gives, costs and is refused",
+            Self::ParticleAlone => "only the particle effect looked at, or all again",
         }
     }
 }
@@ -181,6 +188,8 @@ pub struct DebugSettings {
     pub triangle_rings: Vec<u32>,
     /// Sounds listed by F3+S at most, of those heard and of those that are not.
     pub sound_lines: usize,
+    /// Effects listed by F3+E at most, those with the most particles.
+    pub particle_lines: usize,
     /// The local player's last edits the block inspector keeps (the prediction, a placement's
     /// resolver steps, the server's answer), shown by the F3
     /// overlay and `game/status`; 0 turns the trace off (the prediction then runs untraced).
@@ -212,6 +221,8 @@ impl Default for DebugSettings {
                 (KeyCode::KeyT, DebugAction::Triangles),
                 (KeyCode::KeyY, DebugAction::TriangleHeat),
                 (KeyCode::KeyS, DebugAction::Sounds),
+                (KeyCode::KeyE, DebugAction::Particles),
+                (KeyCode::KeyO, DebugAction::ParticleAlone),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),
@@ -254,6 +265,7 @@ impl Default for DebugSettings {
             triangle_heat: 30_000,
             triangle_rings: vec![4, 8, 16, 24, 32, 48],
             sound_lines: 14,
+            particle_lines: 14,
             edit_trace: 16,
         }
     }
@@ -316,6 +328,7 @@ pub fn plugin(app: &mut App) {
         views::plugin,
         triangles::plugin,
         sounds::plugin,
+        particles::plugin,
     ));
     // The local agent channel (ADR 0027), dev builds only.
     #[cfg(feature = "debug_remote")]

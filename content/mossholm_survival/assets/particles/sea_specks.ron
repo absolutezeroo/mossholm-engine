@@ -1,6 +1,7 @@
 // What drifts in the water.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 16,
     emitters: [(
         color: ["#cfe3d6", "#a9c8b8"],

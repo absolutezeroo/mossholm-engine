@@ -1,6 +1,7 @@
 // Dust that hangs in the dark, under the ground.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 16,
     emitters: [(
         color: ["#b8b0a4", "#948c82"],

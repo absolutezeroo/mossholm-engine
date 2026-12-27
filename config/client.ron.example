@@ -61,6 +61,9 @@
         // Sounds listed by F3+S at most, of those heard and of those that are not.
         // Range: 1 to 64.
         // sound_lines: 14,
+        // Particle effects listed by F3+E at most, those with the most particles.
+        // Range: 1 to 64.
+        // particle_lines: 14,
         // The local player's last edits the block inspector keeps, shown by the F3 overlay
         // (read at start-up); 0 turns the edit trace off.
         // Range: 0 to 256.
@@ -387,11 +390,21 @@
     ),
     // The particles of the packs: how many show, and how often what players do gives some.
     particles: (
-        // Particles: "off", "reduced" (about a third of them) or "full".
+        // Particles: "off", "reduced" (about a third of them, and all that warn of a danger) or "full".
         // amount: "full",
+        // Particles that shine: "full", "soft" (half as bright, and none flickers fast) or "steady" (none
+        // adds its light to what is behind it, nor flickers).
+        // shine: "full",
         // Particles at once at most: the next ones do not come.
         // Range: 64 to 4096.
         // most: 4096,
+        // The share of them that what only decorates a place may fill: near, all of it, and half of it far
+        // away.
+        // Range: 0 to 1.
+        // decor_share: 0.6,
+        // The share of them kept for what warns of a danger.
+        // Range: 0 to 0.5.
+        // kept_for_warnings: 0.1,
         // Blocks a player goes on the ground between two steps that are seen and heard.
         // Range: 0.25 to 8.
         // step_blocks: 1.6,
