@@ -270,6 +270,8 @@
         "mossholm.setting.debug.triangle_blocks.doc": "Blocks listed by F3+T, those that draw the most triangles.",
         "mossholm.setting.debug.triangle_heat": "Triangle heat",
         "mossholm.setting.debug.triangle_heat.doc": "Triangles from which a chunk is red on the heat map (F3+Y).",
+        "mossholm.setting.debug.sound_lines": "Sound lines",
+        "mossholm.setting.debug.sound_lines.doc": "Sounds listed by F3+S at most, of those heard and of those that are not.",
         "mossholm.setting.debug.edit_trace": "Edit trace",
         "mossholm.setting.debug.edit_trace.doc": "The local player's last edits the block inspector keeps, shown by the F3 overlay (read at start-up); 0 turns the edit trace off.",
         "mossholm.setting.free_camera.walk_speed": "Walk speed",

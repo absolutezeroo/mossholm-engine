@@ -101,7 +101,7 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Starts what this frame starts, and follows what is heard.
-fn play(
+pub(crate) fn play(
     time: Res<'_, Time<Real>>,
     (blocks, world): (Option<Res<'_, Blocks>>, Option<Res<'_, VoxelWorld>>),
     (settings, around): (Res<'_, SoundSettings>, Res<'_, Surroundings>),

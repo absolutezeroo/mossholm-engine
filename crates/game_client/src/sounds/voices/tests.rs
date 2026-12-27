@@ -244,3 +244,121 @@ fn leaving_a_world_leaves_the_menus_theirs() {
     heard.voices.leave_world();
     assert_eq!(heard.names(), ["t:menu"]);
 }
+
+/// Why each of the last ones is not heard, the latest first.
+fn whys(heard: &Scene) -> Vec<Why> {
+    heard.voices.unheard().last().map(|one| one.why).collect()
+}
+
+#[test]
+fn one_that_is_not_heard_says_why() {
+    let (mut heard, plain) = (Scene::new(), sound(PLAIN));
+    let at = |x: f32| Play::at(&plain, EAR + Vec3::X * x);
+    heard.step(0.1, |plays| {
+        plays.push(at(41.0));
+        plays.push(at(1.0));
+        plays.push(at(2.0));
+    });
+    assert_eq!(whys(&heard), [Why::Same, Why::TooFar]);
+    // Two of it at once, no more: the oldest goes.
+    heard.step(0.1, |plays| {
+        plays.push(at(9.0));
+        plays.push(at(20.0));
+    });
+    assert_eq!(whys(&heard)[0], Why::AtOnce);
+    heard.settings.blocks = 0.0;
+    heard.step(0.1, |plays| plays.push(at(1.0)));
+    assert_eq!(whys(&heard)[0], Why::Shut);
+
+    // One that goes on is asked for at each frame, and counted at none.
+    let going = GoesOn {
+        sound: plain.clone(),
+        at: None,
+        loud: 1.0,
+        under: false,
+    };
+    for _ in 0..5 {
+        heard.step(0.1, |plays| plays.goes_on("x".into(), going.clone()));
+    }
+    let unheard = heard.voices.unheard();
+    assert_eq!(unheard.going().len(), 1);
+    assert_eq!(unheard.going()[0].why, Why::Shut);
+    let counts: Vec<(Why, u64)> = unheard.counts().collect();
+    let once = [Why::Shut, Why::TooFar, Why::Same, Why::AtOnce].map(|why| (why, 1));
+    assert_eq!(counts, once);
+    heard.step(0.1, |_| {});
+    assert!(heard.voices.unheard().going().is_empty());
+
+    heard.voices.leave_world();
+    assert!(whys(&heard).is_empty());
+}
+
+#[test]
+fn a_louder_one_that_takes_a_place_is_told() {
+    let (mut heard, plain) = (Scene::new(), sound(PLAIN));
+    let other = sounds(&[("other", PLAIN)]).sounds["t:other"].clone();
+    heard.settings.most = 1;
+    heard.step(0.1, |plays| {
+        plays.push(Play::at(&plain, EAR + Vec3::X * 20.0));
+    });
+    heard.step(0.1, |plays| {
+        plays.push(Play::at(&other, EAR + Vec3::X * 30.0));
+    });
+    assert_eq!(whys(&heard), [Why::Faintest]);
+    heard.step(0.1, |plays| plays.push(Play::at(&other, EAR + Vec3::X)));
+    assert_eq!(whys(&heard), [Why::GaveWay, Why::Faintest]);
+}
+
+#[test]
+fn more_than_a_frame_takes_is_counted() {
+    let (mut heard, plain) = (Scene::new(), sound(PLAIN));
+    heard.step(0.1, |plays| {
+        for _ in 0..MOST_PLAYS + 3 {
+            plays.push(Play::at(&plain, EAR));
+        }
+    });
+    let counts: Vec<(Why, u64)> = heard.voices.unheard().counts().collect();
+    let same = u64::try_from(MOST_PLAYS - 1).unwrap();
+    assert_eq!(counts, [(Why::Same, same), (Why::Crowded, 3)]);
+}
+
+/// A rule that starts what the client already does by itself.
+#[test]
+fn one_told_by_the_server_and_started_here_too_is_noticed() {
+    let (mut heard, plain) = (Scene::new(), sound(PLAIN));
+    let here = |x: f32| Play::at(&plain, EAR + Vec3::X * x);
+    let told = |x: f32| Play {
+        from_server: true,
+        ..here(x)
+    };
+    let twice = |heard: &Scene| heard.voices.unheard().twice().0;
+    // Two of the client's own are not it, nor one of the server's elsewhere.
+    heard.step(0.1, |plays| {
+        plays.push(here(1.0));
+        plays.push(here(8.0));
+        plays.push(told(20.0));
+    });
+    assert_eq!(twice(&heard), 0);
+    // A journey later.
+    heard.step(0.3, |plays| plays.push(told(1.0)));
+    assert_eq!(heard.voices.unheard().twice(), (1, Some("t:one")));
+    // Each is the other of one alone, and only for a moment.
+    heard.step(0.1, |plays| plays.push(told(1.0)));
+    heard.step(2.0, |plays| plays.push(told(8.0)));
+    assert_eq!(twice(&heard), 1);
+}
+
+#[test]
+fn the_shares_of_a_sound_make_how_loud_it_is() {
+    let (mut heard, plain) = (Scene::new(), sound(PLAIN));
+    heard.settings.blocks = 0.5;
+    heard.step(0.1, |plays| {
+        plays.push(Play::at(&plain, EAR + Vec3::X * 10.0).loud(0.8));
+    });
+    let told = heard.voices.now().next().unwrap();
+    let shares = told.shares;
+    assert_eq!((shares.asked, shares.between), (0.8, 1.0));
+    assert_eq!((shares.distance, shares.setting), (0.5625, 0.25));
+    let product = shares.asked * shares.distance * shares.between * shares.setting;
+    assert!((told.heard.loud - product).abs() < 1e-6);
+}

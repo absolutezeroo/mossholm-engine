@@ -55,7 +55,10 @@ pub(super) fn server_told(
                 low.midpoint(high)
             }
         };
-        plays.push(Play::at(sound, at));
+        plays.push(Play {
+            from_server: true,
+            ..Play::at(sound, at)
+        });
     }
 }
 

@@ -83,6 +83,8 @@ section! {
         triangle_heat: u64 = 100..=1000000 => {
             scale: Scale::Exponential,
         },
+        /// Sounds listed by F3+S at most, of those heard and of those that are not.
+        sound_lines: usize = 1..=64,
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
         edit_trace: usize = 0..=256 => {

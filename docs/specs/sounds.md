@@ -2,7 +2,10 @@
 
 Decision: ADR 0084 (Proposed). The owner's references are two mods for another game: Sound Physics Remastered (echo, walls, openings) and AmbientSounds (the ambience of a place). Their ideas are taken from what their public sources do; no code and no recording of theirs is.
 
-In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log.
+In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log. F3+S shows each
+sound that is heard, its recording, how far it carries and what its file, the distance, the walls and the player's
+settings make of it; those that were to start and are not heard, with why; and how many the server told of that the
+client had started by itself, which is a rule to take away.
 
 ## The files of a pack
 

@@ -18,6 +18,7 @@ pub mod profiler;
 pub mod remote;
 pub mod remote_settings;
 pub mod server_metrics;
+pub mod sounds;
 pub mod status;
 pub mod triangles;
 pub mod views;
@@ -63,6 +64,8 @@ pub enum DebugAction {
     Triangles,
     /// Each chunk coloured by how many triangles it draws.
     TriangleHeat,
+    /// The panel of what is heard and what is not ([`sounds`]).
+    Sounds,
 }
 
 impl DebugAction {
@@ -85,6 +88,7 @@ impl DebugAction {
             Self::Capture => "record a capture of the profiler, or stop it",
             Self::Triangles => "where the triangles go",
             Self::TriangleHeat => "chunks coloured by their triangles, blue to red",
+            Self::Sounds => "what is heard, what is not, and why",
         }
     }
 }
@@ -175,6 +179,8 @@ pub struct DebugSettings {
     pub triangle_heat: u64,
     /// The distances the panel tells apart, in chunks, the nearest first.
     pub triangle_rings: Vec<u32>,
+    /// Sounds listed by F3+S at most, of those heard and of those that are not.
+    pub sound_lines: usize,
     /// The local player's last edits the block inspector keeps (the prediction, a placement's
     /// resolver steps, the server's answer), shown by the F3
     /// overlay and `game/status`; 0 turns the trace off (the prediction then runs untraced).
@@ -205,6 +211,7 @@ impl Default for DebugSettings {
                 // Neither moves between an AZERTY keyboard and a QWERTY one.
                 (KeyCode::KeyT, DebugAction::Triangles),
                 (KeyCode::KeyY, DebugAction::TriangleHeat),
+                (KeyCode::KeyS, DebugAction::Sounds),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),
@@ -246,6 +253,7 @@ impl Default for DebugSettings {
             triangle_blocks: 12,
             triangle_heat: 30_000,
             triangle_rings: vec![4, 8, 16, 24, 32, 48],
+            sound_lines: 14,
             edit_trace: 16,
         }
     }
@@ -307,6 +315,7 @@ pub fn plugin(app: &mut App) {
         graph::plugin,
         views::plugin,
         triangles::plugin,
+        sounds::plugin,
     ));
     // The local agent channel (ADR 0027), dev builds only.
     #[cfg(feature = "debug_remote")]

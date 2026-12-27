@@ -282,6 +282,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     from within; pour it against a wall, on a ladder, on a cobweb, beside lava; the same with lava. A stack of several:
     each full one goes in a slot of its own, and with the bag full only the last can be filled. Nothing flickers? Lava in
     hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?
+11zp. **What is heard, and what is not**, neither built nor tested yet: F3+S. Is the panel readable at the bottom left, and are
+    its numbers those you hear, behind a wall, from afar, with a volume turned down? A sound you miss: does it say why?
 
 ## The player (10 minutes)
 
