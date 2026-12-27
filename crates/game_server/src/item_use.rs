@@ -9,7 +9,8 @@
 //! A use may cost some of the item's own (`durability`, `costs: (use: 3)`): they are taken once the
 //! scripts ran, in the same frame ([`PaysUses`]), from the very stack that was used, so that a script reads
 //! it as it was, at its last use too. No client can move it before: what one asks of its slots is done
-//! after the scripts. One worn out is refused, and so is what could not be saved.
+//! after the scripts. One who dies or leaves in between pays before the stack goes. One worn out is refused,
+//! and so is what could not be saved.
 
 use bevy::log::debug;
 use bevy::prelude::*;
@@ -89,7 +90,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, UsingItem>()
         .add_systems(
             FixedPostUpdate,
-            answer_uses
+            (answer_uses, take_owed_by_dead)
+                .chain()
                 .in_set(Uses)
                 .after(Consumes)
                 .before(LyingTurn)
@@ -103,7 +105,8 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(take_placed)
                 .before(settle_edits)
                 .run_if(crate::shutdown::running),
-        );
+        )
+        .add_observer(take_owed_by_who_leaves);
 }
 
 type User = (
@@ -205,14 +208,39 @@ fn answer_uses(
 
 /// Takes what the uses of the frame cost, in their order.
 fn take_owed(mut players: Query<'_, '_, (Entity, &mut UsingItem)>, mut items: ItemSystem<'_, '_>) {
-    for (player, mut using) in &mut players {
-        // Read first: a mutable access marks it changed.
-        if using.owed.is_empty() {
-            continue;
-        }
-        for Owed { slot, item, uses } in std::mem::take(&mut using.owed) {
-            items.take_uses(player, (slot, item), uses);
-        }
+    for (player, using) in &mut players {
+        pays(player, using, &mut items);
+    }
+}
+
+/// One who died in a later tick of the same frame pays before their stacks lie on the ground.
+fn take_owed_by_dead(
+    mut dead: Query<'_, '_, (Entity, &mut UsingItem), With<Dead>>,
+    mut items: ItemSystem<'_, '_>,
+) {
+    for (player, using) in &mut dead {
+        pays(player, using, &mut items);
+    }
+}
+
+/// And one whose link goes before the frame's uses are paid.
+fn take_owed_by_who_leaves(
+    left: On<'_, '_, Remove<UsingItem>>,
+    mut players: Query<'_, '_, &mut UsingItem>,
+    mut items: ItemSystem<'_, '_>,
+) {
+    if let Ok(using) = players.get_mut(left.entity) {
+        pays(left.entity, using, &mut items);
+    }
+}
+
+fn pays(player: Entity, mut using: Mut<'_, UsingItem>, items: &mut ItemSystem<'_, '_>) {
+    // Read first: a mutable access marks it changed.
+    if using.owed.is_empty() {
+        return;
+    }
+    for Owed { slot, item, uses } in std::mem::take(&mut using.owed) {
+        items.take_uses(player, (slot, item), uses);
     }
 }
 

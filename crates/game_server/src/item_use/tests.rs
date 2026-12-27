@@ -2,7 +2,7 @@
 
 use game_content::blocks::{PackSource, load_packs};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
-use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack};
+use game_persistence::{IdentityProvider, ItemOp, PlayerSession, StoredGrants, StoredStack};
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
@@ -194,6 +194,33 @@ fn what_uses_cost_is_taken_at_the_end_of_the_frame() {
     assert_eq!(game.wear(), 5);
     game.app.world_mut().run_schedule(Update);
     assert_eq!(game.wear(), 5, "once");
+}
+
+/// One who dies in a later tick of the same frame, or whose link goes, pays before the stack is elsewhere.
+#[test]
+fn who_dies_or_leaves_before_the_end_of_the_frame_pays() {
+    for leaves in [false, true] {
+        let mut game = Game::new();
+        game.app.add_observer(take_owed_by_who_leaves);
+        (game.app).add_systems(FixedPostUpdate, take_owed_by_dead.after(answer_uses));
+        game.ask();
+        game.late(1);
+        assert_eq!((game.told().len(), game.wear()), (1, 0));
+        let mut player = game.app.world_mut().entity_mut(game.player);
+        if leaves {
+            player.despawn();
+        } else {
+            player.insert(Dead::default());
+            game.late(1);
+            assert_eq!(game.wear(), 3);
+            game.app.world_mut().run_schedule(Update);
+            assert_eq!(game.wear(), 3, "once");
+        }
+        let saves = game.app.world().resource::<ChunkSaves>();
+        let ops = saves.pending_item_ops();
+        assert_eq!(ops.len(), 1, "{ops:?}");
+        assert!(matches!(&ops[0], ItemOp::Wear { by, .. } if by.get() == 3));
+    }
 }
 
 /// Never for free: what cannot be saved is not done.

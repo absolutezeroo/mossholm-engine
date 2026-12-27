@@ -67,6 +67,13 @@ impl ItemType {
         self.durability.as_ref().map(|durability| durability.max)
     }
 
+    /// The wear of one made of another that had `wear`: however worn that was, it has a use left. None for an
+    /// item that does not wear.
+    pub fn made_with(&self, wear: u16) -> u16 {
+        self.uses()
+            .map_or(0, |uses| wear.min(uses.saturating_sub(1)))
+    }
+
     /// Whether one that has taken `wear` uses has none left: it mines as a hand does.
     pub fn is_worn_out(&self, wear: u16) -> bool {
         self.uses().is_some_and(|uses| wear >= uses)

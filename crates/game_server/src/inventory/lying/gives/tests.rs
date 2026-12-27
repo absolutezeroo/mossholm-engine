@@ -1,6 +1,7 @@
 //! What the blocks that went leave on the ground: how many stacks, with which tool, and that the stacks of a
 //! container come out of it whole.
 
+use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::Way;
 use game_persistence::{ChunkKey, OwedChunk, OwedGive, OwedWhat, StoredStack};
 use game_protocol::ItemId;
@@ -294,6 +295,23 @@ fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
     // And owed no more in the batch that makes it.
     assert_eq!(owed(&app), Some(&[][..]));
+}
+
+/// What waits in one chunk, for ever if its stacks cannot be read, leaves the others their share.
+#[test]
+fn one_chunk_does_not_take_all_that_may_wait() {
+    let id = |name| ITEMS.id_of(name).unwrap();
+    let mut owed = OwedGives::default();
+    let far = ChunkPos::new(3, 0, 0);
+    for kind in [STONE, COBBLE, PICK] {
+        for cube in 0..512 {
+            let [x, y, z] = [cube % 8, cube / 8 % 8, cube / 64].map(|at| at * 4);
+            owed.add(BlockPos::new(x, y, z), (id(kind), None), 1);
+        }
+    }
+    owed.add(BlockPos::new(3 * 32, 0, 0), (id(STONE), None), 1);
+    let piles = |chunk| owed.chunks[&chunk].piles.len();
+    assert_eq!((piles(ChunkPos::new(0, 0, 0)), piles(far)), (1024, 1));
 }
 
 /// Stacks recorded without the lists they were made of would be made twice: nothing of that tick is saved.

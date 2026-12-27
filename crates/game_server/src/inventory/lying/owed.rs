@@ -26,6 +26,8 @@ const PILE_CELLS: i32 = 4;
 /// The most piles owed at once in the chunks in memory. One waits for as long as it takes: what holds it up is
 /// the server's (its saves, its ids, the stacks of a chunk that are read), and it is saved.
 const MAX_OWED: usize = 4096;
+/// The most of them in one chunk: one whose stacks can never be read does not take the share of the others.
+const MAX_OWED_BY_CHUNK: usize = 1024;
 /// The tick a container that cannot be read is tried again at: never in this stay of its chunk in memory.
 pub(super) const NEVER: u32 = u32::MAX;
 
@@ -133,7 +135,7 @@ impl OwedGives {
         let of = self.chunks.entry(cell.chunk()).or_default();
         let key = (cube_of(cell), what.0, what.1);
         let begins = !of.piles.contains_key(&key);
-        if begins && self.near >= MAX_OWED {
+        if begins && (self.near >= MAX_OWED || of.piles.len() >= MAX_OWED_BY_CHUNK) {
             self.told.lost("too many are to be made at once");
             return;
         }

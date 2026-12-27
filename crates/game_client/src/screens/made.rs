@@ -117,7 +117,9 @@ fn made(
         times: fit.times,
         item,
         count,
-        wear: kept.unwrap_or(0),
+        wear: kept.map_or(0, |wear| {
+            items.get(item).map_or(0, |kind| kind.made_with(wear))
+        }),
     })
 }
 

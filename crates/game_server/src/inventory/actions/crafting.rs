@@ -487,11 +487,7 @@ impl Making {
             let data = Some(data.bytes().into());
             self.does(ItemOp::SetData { from: stack, data });
         }
-        // It has a use left, however worn the other was.
-        let worn = kind
-            .uses()
-            .map_or(0, |uses| kept.wear.min(uses.saturating_sub(1)));
-        if let Some(by) = NonZeroU16::new(worn) {
+        if let Some(by) = NonZeroU16::new(kind.made_with(kept.wear)) {
             let (from, wear) = (stack, 0);
             self.does(ItemOp::Wear { from, wear, by });
         }

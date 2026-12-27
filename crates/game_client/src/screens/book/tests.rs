@@ -156,11 +156,15 @@ fn only_what_the_grid_makes_is_listed() {
 #[test]
 fn what_other_places_make_is_found_by_its_name() {
     let mut open = Open::new(InventoryMirror::default());
-    assert!(!open.seen().contains(&"wooden_pickaxe".to_owned()));
-    open.type_in("wooden pickaxe");
-    assert_eq!(open.seen(), ["wooden_pickaxe"]);
+    assert!(!open.seen().contains(&"chest".to_owned()));
+    open.type_in("chest");
+    assert_eq!(open.seen(), ["chest"]);
     let place = |open: &Open| open.book().at(&RecipeNode(0)).unwrap().elsewhere.clone();
     assert_eq!(place(&open), Some("Workbench".to_owned()));
+    // What mends it is made here, and comes before the tool itself.
+    open.type_in("wooden pickaxe");
+    assert_eq!(open.seen(), ["wooden_pickaxe", "wooden_pickaxe"]);
+    assert_eq!(place(&open), None);
     open.type_in("charcoal");
     assert_eq!(open.seen(), ["charcoal"]);
     assert_eq!(place(&open), Some("Furnace".to_owned()));

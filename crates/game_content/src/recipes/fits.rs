@@ -130,6 +130,14 @@ impl Recipe {
         let Some(&(_, what)) = laid.get(one) else {
             return false;
         };
+        // One that is free first: of two of the same, the first laid is what the first ingredient takes, and
+        // what is made of it keeps what that one carries.
+        let mut each = self.ingredients.iter().zip(has.iter_mut());
+        let free = each.find(|(ingredient, has)| has.is_none() && ingredient.times(what) > 0);
+        if let Some((_, place)) = free {
+            *place = Some(one);
+            return true;
+        }
         for (wanted, ingredient) in self.ingredients.iter().enumerate() {
             let Some(seen_it) = seen.get_mut(wanted) else {
                 return false;
@@ -138,11 +146,8 @@ impl Recipe {
                 continue;
             }
             *seen_it = true;
-            let free = match has.get(wanted).copied().flatten() {
-                None => true,
-                Some(other) => self.gives_a_place(other, laid, has, seen),
-            };
-            if free {
+            let other = has.get(wanted).copied().flatten();
+            if other.is_none_or(|other| self.gives_a_place(other, laid, has, seen)) {
                 if let Some(place) = has.get_mut(wanted) {
                     *place = Some(one);
                 }

@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use game_content::items::ItemRegistry;
+use game_content::items::{Durability, ItemRegistry};
 use game_content::recipes::{RecipeKind, RecipeTable, Shape};
 use game_content::screens::SlotHolder;
 use game_persistence::StoredStack;
@@ -337,12 +337,46 @@ fn a_tool_wears_and_what_is_left_takes_the_place_of_what_was_taken() {
 }
 
 #[test]
-fn the_last_use_of_a_tool_takes_it() {
+fn a_tool_that_something_mends_stays_worn_out_after_its_last_use() {
     let wear = uses(PICK) - 1;
     let mut mine =
         Inventory::from_stored(vec![stored(G, LAMP, 5, 0), stored(G + 1, PICK, 1, wear)]);
     act(&mut mine, &craft(WORKED, u16::MAX)).unwrap();
-    assert_eq!(held(&mine), [(0, BOTTLE, 1), (1, BLOCK, 2), (G, LAMP, 4)]);
+    assert_eq!(
+        held(&mine),
+        [
+            (0, BOTTLE, 1),
+            (1, BLOCK, 2),
+            (G, LAMP, 4),
+            (G + 1, PICK, 1)
+        ]
+    );
+    assert_eq!(mine.get(G + 1).unwrap().wear, uses(PICK));
+}
+
+/// One that nothing mends is gone with its last use.
+#[test]
+fn the_last_use_of_what_nothing_mends_takes_it() {
+    let from = Stack {
+        item: ItemId::new(1).unwrap(),
+        at: ItemSlot {
+            owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
+            slot: 0,
+        },
+        quantity: NonZeroU16::MIN,
+    };
+    let plain = Durability::of(5);
+    let by = NonZeroU16::new(2).unwrap();
+    assert_eq!(
+        used(from, (2, &plain), by),
+        Some(ItemOp::Wear { from, wear: 2, by })
+    );
+    let gone = ItemOp::Destroy {
+        from,
+        count: from.quantity,
+    };
+    assert_eq!(used(from, (3, &plain), by), Some(gone));
+    assert_eq!(used(from, (5, &plain), by), None);
 }
 
 /// Tools stacked before their type had uses: neither worn nor destroyed together.
@@ -364,6 +398,15 @@ fn what_keeps_what_it_was_made_of_is_made_once() {
     assert_eq!((made.name.as_str(), made.wear), (PICK, 7));
     assert_eq!(made.data.as_ref().unwrap().bytes(), b"kept");
     assert_eq!(held(&mine), [(0, PICK, 1), (G + 1, BLOCK, 4)]);
+}
+
+/// The client shows the same: `ItemType::made_with` is the rule of both.
+#[test]
+fn what_is_made_of_a_worn_out_thing_has_a_use_left() {
+    let worn = stored(G, PICK, 1, uses(PICK));
+    let mut mine = Inventory::from_stored(vec![worn, stored(G + 1, BLOCK, 1, 0)]);
+    act(&mut mine, &craft(RENEWED, 1)).unwrap();
+    assert_eq!(mine.get(0).unwrap().wear, uses(PICK) - 1);
 }
 
 #[test]
