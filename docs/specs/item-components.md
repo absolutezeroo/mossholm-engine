@@ -159,8 +159,8 @@ ADR 0023 says it, the owner's choice of 2026-12-08: at zero a tool is **broken a
 The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 
 - `at_end`: `broken`; `gone`, for what is made to be used up; or `becomes("ns:item")`, another item. **As written, the
-  default is `gone`**, what the code does today: the item guide asks that the short form keep its behaviour. The owner
-  chooses.
+  default is `gone`**, what the code does today: the item guide asks that the short form keep its behaviour, and
+  nothing mends an item yet. The owner (2026-12-27): wait for the features; `broken` becomes the default with mending.
 - `broken` is enough for an item to be kept and mended. `becomes` is for one that turns into something else: other
   uses, another place in recipes, a look and a name of its own.
 - `becomes` is one operation, `ItemOp::Turn`: the same stack, with its id, what mods keep on it and its improvements,
