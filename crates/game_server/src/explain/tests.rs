@@ -48,18 +48,20 @@ fn game() -> Game {
 }
 
 /// An app that holds what `game` came to.
-fn app(game: Game) -> App {
+pub(super) fn app(game: Game) -> App {
     let mut app = App::new();
     app.insert_resource(game.world)
         .insert_resource(Blocks(game.registry))
         .insert_resource(game.updates)
+        .insert_resource(game.fluids)
+        .insert_resource(game.areas)
         .insert_resource(game.trace)
         .insert_resource(WorldClock::at(game.clock))
         .insert_resource(Tick(game.now));
     app
 }
 
-fn lines(app: &mut App, pos: BlockPos) -> Vec<String> {
+pub(super) fn lines(app: &mut App, pos: BlockPos) -> Vec<String> {
     let said = app.world_mut().run_system_once(
         move |explains: Explains<'_>, trace: Res<'_, MechanismTrace>| {
             explains.lines(&trace, Watcher::Host, pos)

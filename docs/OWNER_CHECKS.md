@@ -278,6 +278,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     stops it; a copper wire beside a tank carries more as it fills. A "lava tank" does the same with lava, and neither
     takes the other's. Leave and come back: the levels are the same. Look at: the water behind the glass (does it
     flicker, does it rise smoothly?), the pace, and whether the pipe goes the way you expect. Their looks are provisional.
+    Then, neither built nor tested yet, `/why` in front of a pipe: with a tank at the end, with the tank full, with eight
+    pipes in a ring, with the tap closed. Does it say at once what is wrong, and does it fit in the chat?
 11zl. **A lock** (`content/examples`, script `lock`), its scenario not played yet. In a world made with the pack
     `examples`: `/give` a "strongbox", an "iron door" and a few "key"; their looks (a keyhole at the front, the door's leaf
     that swings), the strongbox's screen. Use one with the keys in hand: the tooltip says "Opens lock 1". A lever beside

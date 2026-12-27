@@ -1,7 +1,7 @@
 //! What keeps a fluid (ADR 0098): the content's `reservoir`, `draws` and `drains` components on the world's
 //! ids ([`ReservoirRules`]), and which of these blocks have something to do, and when ([`updates`]). What
 //! each holds is the world's (`world::BlockFluids`), and moving it a step of the frame
-//! (`edit::frame::reservoirs`).
+//! (`edit::frame::reservoirs`). Where it may go from one, for who asks, is read by [`circuit`].
 //!
 //! A block that found nothing to move, or no room for it, sleeps until something it depends on changes: what
 //! it or one against it holds, a block or a fluid there, a chunk that comes. So one that has nothing to do
@@ -11,13 +11,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_content::blocks::{PourRule, ReservoirRule, Reservoirs};
+use game_sim::VoxelWorld;
 use game_voxel::fluid::FluidState;
 use game_voxel::shape::CellTurn;
-use game_voxel::{BlockId, BlockRegistry, ChunkStorage, Face, LocalPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkStorage, Face, LocalPos};
 
 use super::Bounded;
 use super::scheduled::ticks;
 
+pub(crate) mod circuit;
 pub(crate) mod updates;
 
 pub use updates::ReservoirUpdates;
@@ -30,6 +32,23 @@ pub(crate) const SOURCE: FluidState = FluidState {
     level: 0,
     falling: false,
 };
+
+/// Whether a block may make `source` in `cell`: no other fluid lies there, nor a source already, and the cell
+/// takes one.
+pub(crate) fn may_lie(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    cell: BlockPos,
+    source: BlockId,
+) -> bool {
+    let (Some(lies), Some(there)) = (world.fluid(cell), world.cell(cell)) else {
+        return false;
+    };
+    let another = lies != BlockId::AIR
+        && (registry.block_type(lies) != registry.block_type(source)
+            || registry.fluid(lies) == Some(SOURCE));
+    !another && registry.fits_fluid(there, source)
+}
 
 /// Moves of fluid made per tick, those that find nothing to move included.
 pub const DEFAULT_FLUID_MOVES_PER_TICK: usize = 256;
@@ -124,6 +143,8 @@ pub(crate) struct Reservoir {
     shows: Vec<BlockId>,
     draws: Option<Pouring>,
     drains: Option<Pouring>,
+    /// Whether it empties itself in another of its states, and not in this one.
+    stopped: bool,
 }
 
 impl Reservoir {
@@ -155,6 +176,7 @@ impl Reservoir {
             let rule = rules.get(state)?.as_ref()?;
             Some(Pouring::new(rule, turn))
         };
+        let drains = way(&rule.drains);
         Some(Self {
             holds: rule.holds,
             accepts: accepts.map(Arc::clone),
@@ -162,7 +184,8 @@ impl Reservoir {
             level,
             shows,
             draws: way(&rule.draws),
-            drains: way(&rule.drains),
+            stopped: drains.is_none() && rule.drains.iter().any(Option::is_some),
+            drains,
         })
     }
 

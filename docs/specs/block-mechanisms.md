@@ -76,7 +76,8 @@ watches, and then one empty list tested for each event. Nobody watching, nothing
   change in seconds, its speed and why, and what it does while unloaded.
 - The debug channel, in `game/status` (`inspector.decided`) beside the block aimed at, for tests on the running game:
   no method of its own.
-- `/why`, for whoever has a right of its own (`mossholm.trace`): the last entries of the block aimed at, as text. It is
+- `/why`, for whoever has a right of its own (`mossholm.trace`): the last entries of the block aimed at, as text, and
+  for one that keeps a fluid where that may go (K32). It is
   the only way on a remote server, and asks for no new message.
 
 | Case | What happens |
@@ -418,6 +419,30 @@ thousandths of a source. `holds_fluid` stays what it is: water that is really th
 | A fluid whose pack is gone | can be taken out by its name, and goes nowhere else |
 | The saves are halted | refused |
 | While an action is decided | no read answers, and what the script asks is made after |
+
+**Why a fluid does not arrive** (written 2026-12-27, not built nor run yet): `/why` on such a block, and the host's F3
+inspector, say what it holds, where that may go, and when it next moves some. The way is followed from block to block by
+the sides that let it (`explain/fluids.rs`, `reservoirs/circuit.rs`). It only reads: no block is woken.
+
+| Case | What is said |
+|---|---|
+| A block that keeps it, with room; a cell of the world where a source may be made | "can reach", which one, the room, and how many others |
+| Blocks in a ring with nothing on it | "goes round through 8 blocks and finds no way out" |
+| A ring whose only way out is closed, full or holds another fluid | the same, and where it is stopped and by what |
+| A ring with a block that gives nothing by itself, taken from by the next | it keeps what comes: "can reach", or "comes back to this block, which keeps it" when it is the one asked about |
+| The last block has nothing to give to, or what is after it is stopped | "can reach", with the room left in it, "and goes no further"; once full, "it is full" |
+| A block that a signal or a hand stopped | the room left in it, and "in this state it gives nothing further" |
+| A side that lets nothing by, a protected area, a fluid it does not accept, a source that lies there already | where, and which of these |
+| A chunk not loaded | "what is past it is not known", and no claim that there is no way out |
+| More than 512 blocks | "not followed past 512 blocks", and no claim either |
+| Nothing beside it takes from it | said |
+| An empty block | followed as for any fluid: what a fluid held further on would refuse is not judged |
+| More than it may hold, since an update | said, with what it may hold |
+| A fluid whose pack is gone | said: it stays |
+| More than two places that stop it | the two nearest, then how many more |
+
+It says what may be reached, not what is served first: a block gives by the first of its sides that takes, and tries the
+next only once that one does not.
 
 **To come**: the bucket (`pours`, C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a
 source.

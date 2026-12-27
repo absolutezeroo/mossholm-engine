@@ -64,6 +64,12 @@ impl ReservoirUpdates {
         self.chunks.get(&chunk)?.get(&local).copied()
     }
 
+    /// When the one at `pos` has something to do that `way`: `Some(None)` while it sleeps, `None` for one that
+    /// does nothing, past the bound of its chunk for instance.
+    pub(crate) fn planned(&self, pos: BlockPos, way: Way) -> Option<Option<u64>> {
+        self.plans.get(&(pos, way)).copied()
+    }
+
     /// `block` was written at `pos`, whole in its cell, or its fluid was; `None`: no such block. Those beside
     /// it look again.
     pub(crate) fn settled(&mut self, pos: BlockPos, block: Option<BlockId>) {
