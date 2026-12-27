@@ -255,6 +255,26 @@ fn drawing_a_look_needs_sizes_and_textures() {
             "needs a width and a height",
         ),
         (
+            r#"toward: Right))"#,
+            r#"toward: Right), fit: Cover)"#,
+            "a `fill` or `fit: Cover`",
+        ),
+        (
+            r#"fill: (value: "progress", toward: Right))"#,
+            r#"focus: (x: 0, y: 0))"#,
+            "`focus` needs `fit: Cover`",
+        ),
+        (
+            r#"fill: (value: "progress", toward: Right))"#,
+            r#"fit: Cover, focus: (x: 0, y: 101))"#,
+            "expected 0 to 100",
+        ),
+        (
+            r#"fill: (value: "progress", toward: Right)),"#,
+            r#"fit: Cover), slice: 2,"#,
+            "a `slice` or `fit: Cover`",
+        ),
+        (
             "layout: (width: Px(24), height: Px(16))",
             "layout: (width: Percent(10), height: Px(16))",
             "a width and a height in Px",

@@ -30,6 +30,7 @@ use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::cycler::cycler;
+use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
 use crate::ui::scroll::{spawn_list, spawn_scroll};
@@ -783,14 +784,6 @@ impl Builder<'_> {
             .frame
             .as_ref()
             .map(|frame| framed(frame, theme, &mut node, 1.0));
-        let cover = !self.over_game
-            && matches!(&element.kind, ElementKind::Image { texture, fill: None }
-                if texture.ends_with("_cover_16x9"));
-        if cover {
-            node.overflow = Overflow::clip();
-            node.justify_content = JustifyContent::Center;
-            node.align_items = AlignItems::Center;
-        }
         let mut entity = parent.spawn(node.clone());
         if let Some(frame) = frame {
             entity.insert(frame);
@@ -899,7 +892,12 @@ impl Builder<'_> {
                     entity.insert(Blinks(f32::from(*seconds)));
                 }
             }
-            ElementKind::Image { texture, fill } => {
+            ElementKind::Image {
+                texture,
+                fill,
+                fit,
+                focus,
+            } => {
                 let picture = picture(self.image(texture), element.slice, 1.0);
                 if let (Some(fill), Some(gauge)) = (fill, fills) {
                     let toward = fill.toward;
@@ -912,24 +910,12 @@ impl Builder<'_> {
                         Pickable::IGNORE,
                         children![(full, picture, Pickable::IGNORE)],
                     ));
-                } else if cover {
-                    // Opt-in full-window scenic layers. Both viewport minima
-                    // resolve on resize, with the excess clipped symmetrically.
-                    entity.insert(Pickable::IGNORE);
-                    entity.with_child((
-                        Node {
-                            width: percent(100),
-                            height: percent(100),
-                            min_width: Val::Vh(1600.0 / 9.0),
-                            min_height: Val::Vw(900.0 / 16.0),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                        picture,
-                        Pickable::IGNORE,
-                    ));
                 } else {
                     entity.insert(picture);
+                    if let Some(covering) = Covering::of(*fit, *focus) {
+                        // A scene behind the menu: a click on it is a click on nothing.
+                        entity.insert((covering, Pickable::IGNORE));
+                    }
                 }
             }
             _ => {}
