@@ -219,6 +219,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     floor and a ceiling: its light, its sparks, its sound. The land holds no ore yet: place some with `/give`, then mine
     iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
     make the tools of each metal. Are their speeds and how long they last right to you?
+11zb. **Tooltips** (ADR 0088), neither built nor tested yet. In the inventory, a chest and a workbench, rest
+    the pointer on an item: its name, inside the window at every edge, gone while a stack is picked up.
+    With a mod that calls `items.set_label(player, 1, {"A line", {"{0} of {1}", 3, 10}}, 0.3)`: the lines
+    and the bar under the name, no blink when the bar changes, and two such stacks do not merge.
+
 
 ## The player (10 minutes)
 
