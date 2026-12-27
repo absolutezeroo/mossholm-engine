@@ -1,0 +1,8 @@
+// The words of this pack in English (ADR 0073).
+(
+    texts: {
+        "examples.key.opens": "Opens lock {0}",
+        "examples.screen.strongbox.title": "Strongbox",
+        "examples.screen.strongbox.yours": "Your things",
+    },
+)

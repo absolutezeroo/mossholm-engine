@@ -8,15 +8,15 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, gauges, items, mods, networks, players, screens, statuses,
-    storage, time, timers, types, weather,
+    blocks, commands, containers, fluids, gauges, items, mods, networks, players, screens,
+    statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, PUBLIC, pack_of};
-use crate::storage::{MAX_KEY, MAX_VALUE, Pack};
+use crate::storage::{MAX_KEY, MAX_VALUE, Pack, RESERVED};
 use crate::timers::{MAX_SECONDS, Timers};
 
 /// What a script reads of the world, answered by the server.
@@ -71,6 +71,22 @@ pub trait ScriptWorld: 'static {
     fn container_space(&self, at: (i32, i32, i32), item: &str) -> Option<u32>;
     /// The items it holds, each once.
     fn container_items(&self, at: (i32, i32, i32)) -> Vec<String>;
+    /// Which fluid the block of a cell keeps, `None` for an empty one or one that keeps none.
+    fn fluid_held(&self, _at: (i32, i32, i32)) -> Option<String> {
+        None
+    }
+    /// How much of it, in thousandths of a source; `None` for a cell with no such block.
+    fn fluid_amount(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// The most it keeps, `None` as [`Self::fluid_amount`].
+    fn fluid_capacity(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// How much more of `fluid` it takes, `None` as [`Self::fluid_amount`] or for no fluid.
+    fn fluid_space(&self, _at: (i32, i32, i32), _fluid: &str) -> Option<u32> {
+        None
+    }
     /// The hour of the sky, from 0 to under 24.
     fn hour(&self) -> f64;
     /// The day of the world, from 1.
@@ -208,6 +224,9 @@ fn bounded(command: &Command) -> bool {
             name(&give.item) && value(&give.data) && label(&give.lines)
         }
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        Command::FluidsPut(put) => name(&put.fluid),
+        Command::FluidsTake(take) => name(&take.fluid),
+        Command::FluidsMove(_) => true,
         // Slots and counts are the server's to judge.
         Command::ItemsPutInside(_)
         | Command::ItemsTakeInside(_)
@@ -469,6 +488,24 @@ impl<W: ScriptWorld> containers::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> fluids::Host for State<W> {
+    fn held(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.fluid_held((at.x, at.y, at.z)))
+    }
+
+    fn amount(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_amount((at.x, at.y, at.z)))
+    }
+
+    fn capacity(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_capacity((at.x, at.y, at.z)))
+    }
+
+    fn space(&mut self, at: Pos, fluid: String) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_space((at.x, at.y, at.z), &fluid))
+    }
+}
+
 impl<W: ScriptWorld> weather::Host for State<W> {
     fn current(&mut self) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.weather())
@@ -562,7 +599,17 @@ impl<W> storage::Host for State<W> {
     fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
         // A question like the others, asked from a handler alone.
         self.read()?;
-        Ok(self.pack.get(&key).cloned())
+        let kept = (!key.starts_with(RESERVED)).then(|| self.pack.get(&key));
+        Ok(kept.flatten().cloned())
+    }
+
+    fn keys(&mut self, prefix: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        self.read()?;
+        let long = after.as_ref().is_some_and(|after| after.len() > MAX_KEY);
+        if prefix.len() > MAX_KEY || long {
+            return Err(wasmtime::Error::msg("a key past its bounds"));
+        }
+        Ok(self.pack.keys(&prefix, after.as_deref()))
     }
 
     fn set(&mut self, key: String, value: Option<Vec<u8>>) -> wasmtime::Result<bool> {
@@ -571,6 +618,9 @@ impl<W> storage::Host for State<W> {
         let long = value.as_ref().is_some_and(|value| value.len() > MAX_VALUE);
         if key.is_empty() || key.len() > MAX_KEY || long {
             return Err(wasmtime::Error::msg("a key or a value past its bounds"));
+        }
+        if key.starts_with(RESERVED) {
+            return Ok(false);
         }
         Ok(self.pack.set(&self.limits, key, value))
     }
@@ -689,6 +739,8 @@ impl<W: ScriptWorld> Script<W> {
         others: &Arc<Others>,
     ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
+        // Those of this call: an upgrade is held to others.
+        state.limits = *limits;
         state.world = Some(world);
         state.others = Some(Arc::clone(others));
         std::mem::swap(&mut state.pack, pack);
@@ -763,6 +815,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
+            Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
             Event::ModsMessage(event) => exports.call_mods_message(store, event),

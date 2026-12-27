@@ -41,9 +41,9 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
 | K30 | `matches`: a structure built block by block | written (ADR 0094), the guest and all to be built and tested |
 | K31 | A container's groups by side, `gathers`, `throws` | written (ADR 0095), to be built and tested |
-| K32 | `reservoir`, `draws`, `drains`: an amount of fluid in a block | written (ADR 0098), to be built and tested; then scripts, and the bucket with `pours` (C3 of `item-components.md`) |
+| K32 | `reservoir`, `draws`, `drains`: an amount of fluid in a block | written (ADR 0098), built 2026-12-27; its scripts written, to be built and tested; then the bucket with `pours` (C3 of `item-components.md`) |
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
-| K34 | A lock as an example mod | K26 |
+| K34 | A lock as an example mod | written, its scenario to be played |
 | K35 | Help to build a structure: what is missing, wrong or turned wrong, ghosts, how far it is | K30 played; its own record, since the drawing is sent |
 | K36 | `senses` counts more: what containers hold, fluids, the side one came by, a speed; then light and creatures | first part written, to be built and tested |
 
@@ -363,7 +363,7 @@ moves; one asleep before a closed area is not woken when the area opens, but by 
 
 ## K32: `reservoir`
 
-**Its first part written 2026-12-27 (ADR 0098), not built nor run yet.** An amount of one fluid, kept with the cell, in
+**Written and built 2026-12-27 (ADR 0098), but for its scripts below.** An amount of one fluid, kept with the cell, in
 thousandths of a source. `holds_fluid` stays what it is: water that is really there and flows.
 
 - `reservoir(holds: 8000, accepts: ["#ns:fluids"], shows: "level", sides: [(from: [up], may: [put])])`: per type. `shows`
@@ -403,10 +403,27 @@ thousandths of a source. `holds_fluid` stays what it is: water that is really th
 | Ten thousand at once | `fluid_moves_per_tick` (256), the earliest first |
 | More than 4,096 in a chunk | the others do nothing, and the operator is told once |
 
-**To come**: `fluids.at`, `fluids.put`, `fluids.take` and `fluids.move` for scripts, all or nothing; the bucket (`pours`,
-C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a source.
+**For scripts** (script API 0.10.0, written 2026-12-27, not built nor run yet): `fluids.held`, `amount`, `capacity` and
+`space` read what a block keeps; `fluids.put`, `take` and `move` change it, by thousandths of a source.
 
-**Left out**: what a broken block held, kept in its item; which fluid a block holds, told to clients (a tank for each
+| Case | What happens |
+|---|---|
+| No room for all of it, less of it there, another fluid | nothing is made, and the script hears `server.on_refused` |
+| A name of no fluid, or with a state (`ns:block[level=0]`) | refused |
+| A block that keeps none, a cell not loaded or past the world's edge | refused; a read gives nothing |
+| Several in one call | each on its own; all of them or none with `transactions.open`, or when the call writes data, with its items |
+| A block set, then filled, in one call | in that order; what the block before it held is gone |
+| A block moved into itself | refused |
+| The block's `sides`, a protected area | not asked: they are for blocks, and a script judges for itself |
+| A fluid whose pack is gone | can be taken out by its name, and goes nowhere else |
+| The saves are halted | refused |
+| While an action is decided | no read answers, and what the script asks is made after |
+
+**To come**: the bucket (`pours`, C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a
+source.
+
+**Left out**: an event for scripts when what a block holds changes (its level is told by `blocks.on_changed`); what a
+broken block held, kept in its item; which fluid a block holds, told to clients (a tank for each
 fluid draws its own); `senses` of what a reservoir holds (its level is a signal already); a fluid renamed by its pack.
 
 ## K33: shafts
@@ -417,11 +434,44 @@ direction and an effort asked and given; a network of them is worked out at once
 
 ## K34: a lock, as a mod
 
-No `access` component: the guide itself asks to compose first, and everything is there. `areas.protect` over the block's
-own cells keeps out who is not listed, `blocks.on_using` and `containers.on_putting` ask, K26 gives one address for a
-door. It is written as an example mod with its test (`cargo xtask mod-test`), and it says what is missing, if anything:
-today, what the world and scripts do is kept out by no area, so a piston or a machine passes. If two mods end up writing
-the same lock, it becomes the engine's.
+Written 2026-12-27, its scenario not played yet: `content/examples/scripts/lock.luau`, on a `strongbox` and an
+`iron_door`, with a `key`. No `access` component: composing was enough, and no line of the engine was added for it.
+
+What a player places is theirs. It opens for them and for who holds a key cut for it in hand; only its owner takes it
+away. The script answers `blocks.on_using`, `on_breaking`, `containers.on_putting` and `on_taking`; the blocks' files
+close the other ways in.
+
+| Way in | What stops it |
+|---|---|
+| Using, breaking, either half of the door | the script: one lock for the block, filed under its first cell |
+| A box left open by who put the key down | asked again at each move of a stack |
+| A machine or a hopper beside the box | its `container` has no `sides` |
+| A piston, a field | `push(reaction: stays)` |
+| A signal | the door has no `signal` |
+| Breaking the block under the door | the door has no `requires_support` |
+| The script stops while it runs | what it decides is refused until it is loaded again |
+
+| Case | What happens |
+|---|---|
+| Broken and placed again, by anybody | another lock, of who placed it: the old keys open nothing |
+| A key used by its owner | a stack without a lock is cut whole; one already cut stays as it is |
+| Who has only the key puts it in the box | refused: it would be locked in |
+| The owner will not come back | `/locks`: an admin passes every lock, until they say so again, leave or the scripts reload (a right taken away meanwhile does not end it) |
+| The script does not load (a mistake in its file) | nobody decides: every lock is open, and the log says why |
+| The block goes and the script is not told (another script took it as it heard of a change, a queue half full) | its lock stays on the cell: whoever places one there next has a new one, a script that sets one there gets the old |
+| Set by a script or the world, or no room left in `storage` | no lock: anybody opens it (the player who placed it is told) |
+| The tick between the placing and the script hearing of it | no lock yet |
+
+The locks share the pack's `storage` (4,096 keys unless the server says otherwise), with no share for each player: enough
+for an example, and a mod for a large server would count them.
+
+**What is missing, found by writing it**: a script does not know how many slots a player has, so a key is looked for in
+the hand alone; a block that holds stacks or has several cells keeps no data of its own (`keeps_data`), so the lock is in
+`storage`, taken away by `blocks.on_changed`; another mod's scripts are kept out by nothing, as anywhere. If two mods end
+up writing the same lock, it becomes the engine's.
+
+`cargo xtask mod-test` now plays in a world that remembers: the blocks of its steps, what scripts keep on blocks and
+stacks, what a player holds (`Holds`, `Hands`), and the moves of a container's stacks (`Putting`, `Taking`).
 
 ## K35: help to build a structure
 

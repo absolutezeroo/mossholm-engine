@@ -50,6 +50,22 @@ impl Limits {
     };
 }
 
+impl Limits {
+    /// What a pack's upgrade of its data is held to: the steps of a script's loading, ten
+    /// times a call's time, and room to go over all the pack may keep a few times. Bounded
+    /// all the same: the host holds what each write replaced until the call ends.
+    pub(crate) fn upgrading(self) -> Self {
+        let questions = self.storage_keys.saturating_mul(16);
+        Self {
+            event_steps: self.load_steps,
+            call_ms: self.call_ms.saturating_mul(10),
+            reads: u32::try_from(questions).unwrap_or(u32::MAX),
+            storage_tick_bytes: self.storage_bytes.saturating_mul(4),
+            ..self
+        }
+    }
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Self::DEFAULT

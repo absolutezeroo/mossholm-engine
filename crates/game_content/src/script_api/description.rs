@@ -75,10 +75,12 @@ const TAKE_INSIDE: &str = "Moves items from a slot inside the stack in a slot ou
      slots, in stacks of their usual size: all of the count, or none.";
 const DATA_WRITE: &str = "Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks \
      merge only when what they carry is the same. In a handler that writes data, every command \
-     about items is made at once or none is, and then nothing else it asked: see \
+     about items and fluids is made at once or none is, and then nothing else it asked: see \
      `server.on_refused`. `storage` and `timers` are not part of it: what was written there is \
      undone by the handler of the refusal. A handler that decides an action writes no data: if it \
      asks to, nothing it asked is made, its refusal apart.";
+const FLUID: Field = field("fluid", Kind::Block, "The fluid.");
+const FLUID_AMOUNT: Field = field("amount", Kind::Count, "Thousandths of a source, 1 or more.");
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
 const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
@@ -303,7 +305,7 @@ pub const API: &[Module] = &[
                       `keeps_data`: it goes with the block, and a change of the cell to another \
                       block takes it away. Refused past the server's sizes. In a handler that \
                       writes data, `set` of this cell before it is made first, then what it asks \
-                      of items and data together or none of it: see `server.on_refused`. A \
+                      of items, fluids and data together or none of it: see `server.on_refused`. A \
                       handler that decides an action writes no data.",
                 takes: &[AT, DATA_SET],
             },
@@ -746,12 +748,86 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "fluids",
+        doc: "The fluids that blocks with a `reservoir` component keep, in thousandths of a \
+              source: 1000 is what a source that lies in the world comes to. A block keeps one \
+              fluid at a time, named by its block without a state, `ns:block`. What a script asks \
+              passes by no side of the block. Nothing answers while an edit is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "held",
+                doc: "Which fluid the block of a cell keeps; nothing for an empty one, or one that keeps \
+                      none.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Block),
+            },
+            Read {
+                name: "amount",
+                doc: "How much it keeps, 0 for an empty one; nothing where no block keeps a fluid.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "capacity",
+                doc: "The most it keeps, nothing as `amount`.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "space",
+                doc: "How much more of a fluid it takes: 0 for one it does not accept, or while it keeps \
+                      another; nothing as `amount`, or for no fluid.",
+                takes: &[AT, FLUID],
+                gives: Type::Optional(Kind::Count),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "put",
+                doc: "Puts some of a fluid in a block: all of the amount, or none.",
+                takes: &[AT, FLUID, FLUID_AMOUNT],
+            },
+            Command {
+                name: "take",
+                doc: "Takes some of a fluid out of a block: all of the amount, or none.",
+                takes: &[AT, FLUID, FLUID_AMOUNT],
+            },
+            Command {
+                name: "move",
+                doc: "Moves some of what a block keeps into another, wherever the two are: all of the \
+                      amount, or none.",
+                takes: &[
+                    field("at", Kind::Pos, "The cell of the one it leaves."),
+                    field("to", Kind::Pos, "The cell of the one it goes to."),
+                    FLUID_AMOUNT,
+                ],
+            },
+        ],
+    },
+    Module {
         name: "storage",
         doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
               seen by no other. Its changes are made at once, and kept only if every handler of \
-              the event ends well.",
+              the event ends well. A pack whose `pack.ron` raises `data_version` hears \
+              `on_upgrade` before anything else; one older than its world's data runs no script.",
         experimental: false,
-        events: &[],
+        events: &[Event {
+            name: "upgrade",
+            doc: "The data was kept by an older `data_version` of the pack: brought to this one \
+                  by one handler, in one script, whose writes and the new version are saved \
+                  together or not at all. It has far more steps, questions and written bytes than \
+                  an ordinary event.",
+            fields: &[
+                field(
+                    "was",
+                    Kind::Count,
+                    "The version of the data, 0 for none said, a new world's too.",
+                ),
+                field("version", Kind::Count, "The pack's `data_version`."),
+            ],
+        }],
         reads: &[
             Read {
                 name: "get",
@@ -772,6 +848,23 @@ pub const API: &[Module] = &[
                     },
                 ],
                 gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "keys",
+                doc: "The keys that begin with a text, in byte order, 256 at a time.",
+                takes: &[
+                    field(
+                        "prefix",
+                        Kind::Text,
+                        "What they begin with, 256 bytes at most.",
+                    ),
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Key),
+                        doc: "Those after this one alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::Key),
             },
         ],
         commands: &[],
@@ -1312,7 +1405,7 @@ pub const API: &[Module] = &[
                 Field {
                     name: "name",
                     of: Type::Optional(Kind::Text),
-                    doc: "The block, item, effect, sound, emote, gauge, status or harm it named, if one.",
+                    doc: "The block, item, fluid, effect, sound, emote, gauge, status or harm it named, if one.",
                 },
                 Field {
                     name: "count",
@@ -1394,8 +1487,8 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "transactions",
-        doc: "An exchange that is one operation: what a call asks of items, containers, blocks \
-              and their data is made at once or not at all.",
+        doc: "An exchange that is one operation: what a call asks of items, containers, fluids, \
+              blocks and their data is made at once or not at all.",
         experimental: false,
         events: &[Event {
             name: "ended",
@@ -1419,7 +1512,7 @@ pub const API: &[Module] = &[
         commands: &[Command {
             name: "open",
             doc: "Makes what this call asks at once or not at all, wherever in the call it is \
-                  asked: items, containers, blocks and their data, a gift whole and the blocks set \
+                  asked: items, containers, fluids, blocks and their data, a gift whole and the blocks set \
                   all of them, each cell once. What the handler writes in `storage`, its timers \
                   and `mods.send` follow it. What else it asks is made only if it is. Once in a \
                   call, and never while an action is decided.",

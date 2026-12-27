@@ -530,6 +530,24 @@ int storage_get(lua_State* L) {
     return 1;
 }
 
+int storage_keys(lua_State* L) {
+    keeping(L);
+    mod_string_t prefix = borrowed(L, 1);
+    bool pages = !lua_isnoneornil(L, 2);
+    mod_string_t after = {};
+    if (pages)
+        after = key(L, 2);
+    mossholm_script_api_storage_list_storage_key_t found{};
+    mossholm_script_api_storage_keys(&prefix, pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int storage_set(lua_State* L) {
     keeping(L);
     // `set(key)` is a mistake more often than a wish to forget.
@@ -763,6 +781,49 @@ int containers_items(lua_State* L) {
         lua_rawseti(L, -2, static_cast<int>(i) + 1);
     }
     std::free(found.ptr);
+    return 1;
+}
+
+int fluids_held(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mossholm_script_api_fluids_block_name_t found;
+    if (mossholm_script_api_fluids_held(&at, &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// What the two numbers of a block that keeps a fluid share.
+int fluid_number(lua_State* L, bool (*fill)(mossholm_script_api_fluids_pos_t*, uint32_t*)) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    uint32_t found = 0;
+    if (fill(&at, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int fluids_amount(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_amount);
+}
+
+int fluids_capacity(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_capacity);
+}
+
+int fluids_space(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mod_string_t fluid = borrowed(L, 2);
+    uint32_t found = 0;
+    if (mossholm_script_api_fluids_space(&at, &fluid, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
     return 1;
 }
 
@@ -1566,6 +1627,37 @@ int containers_withdraw(lua_State* L) {
     return 0;
 }
 
+uint32_t fluid_amount(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 1, UINT32_MAX, "an amount"));
+}
+
+int fluids_put(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_PUT);
+    out.val.fluids_put.at = position(L, 1);
+    out.val.fluids_put.amount = fluid_amount(L, 3);
+    out.val.fluids_put.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_TAKE);
+    out.val.fluids_take.at = position(L, 1);
+    out.val.fluids_take.amount = fluid_amount(L, 3);
+    out.val.fluids_take.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_move(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_MOVE);
+    out.val.fluids_move.at = position(L, 1);
+    out.val.fluids_move.to = position(L, 2);
+    out.val.fluids_move.amount = fluid_amount(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
 int time_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET);
     out.val.time_set.hour = amount(L, 1);
@@ -1718,7 +1810,18 @@ const std::vector<Module>& modules() {
           {"deposit", containers_deposit},
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},
-        {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
+        {"fluids",
+         {},
+         {{"held", fluids_held},
+          {"amount", fluids_amount},
+          {"capacity", fluids_capacity},
+          {"space", fluids_space},
+          {"put", fluids_put},
+          {"take", fluids_take},
+          {"move", fluids_move}}},
+        {"storage",
+         {{"on_upgrade", MOSSHOLM_SCRIPT_API_TYPES_HOOK_STORAGE_UPGRADE}},
+         {{"get", storage_get}, {"set", storage_set}, {"keys", storage_keys}}},
         {"networks",
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_NETWORKS_CHANGED}},
          {{"at", networks_at}, {"count", networks_count}, {"members", networks_members}}},
@@ -2107,6 +2210,16 @@ extern "C" bool exports_mod_transactions_ended(mod_transactions_ended_event_t* e
     }
     mossholm_script_api_types_transactions_ended_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TRANSACTIONS_ENDED, ret, err);
+}
+
+extern "C" bool exports_mod_storage_upgrade(mod_storage_upgrade_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 2);
+    lua_pushnumber(script, static_cast<double>(e->was));
+    lua_setfield(script, -2, "was");
+    lua_pushnumber(script, static_cast<double>(e->version));
+    lua_setfield(script, -2, "version");
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_STORAGE_UPGRADE, ret, err);
 }
 
 extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_command_t* ret,

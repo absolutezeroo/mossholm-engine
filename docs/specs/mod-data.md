@@ -389,8 +389,8 @@ The guide was written against API 0.5.0; what it asks still holds. In this order
 
 ## Step 4a: an exchange that is one operation
 
-A handler opens a transaction; what that call asks of items, containers, blocks and their data is
-made at once or not at all. It is the mechanism a call that writes data already had, asked for by
+A handler opens a transaction; what that call asks of items, containers, fluids, blocks and their data
+is made at once or not at all. It is the mechanism a call that writes data already had, asked for by
 name and answered.
 
 ```lua
@@ -421,6 +421,7 @@ end)
 | The server stops | the items, blocks, `storage` and timers of a made exchange are saved in one transaction of the database; `on_ended` may never be heard |
 | A handler of `on_ended` that opens another | `on_ended` is heard a tick later: once a tick at most; what it follows from is carried over |
 | A queue full of events | the end of a transaction is queued all the same: each answers one handler that ran |
+| The fluid a block keeps (`fluids.put`, `take`, `move`, ADR 0098) | part of it, each judged on what those before it leave: a machine takes its water and gives its item, or neither |
 | Stock kept in a block's data, two buyers in one tick | the calls are made one after another, each before the next runs: the second reads what the first left |
 | A tag | 1 to 256 bytes, the script's own: it names which request ended |
 | Two presses of a button | two requests: a script that wants one remembers it |
@@ -445,4 +446,71 @@ has a line for each. Counts are since the script was last asked about.
 | A name no script has | said so |
 | A reload | the new scripts count from nothing |
 | Many refusals | one count a command name: the list stays as short as the contract |
+
+## Step 4c: a pack's data over its versions
+
+```ron
+// pack.ron
+(id: "ns", version: "2.0.0", api_version: 1, data_version: 2)
+```
+
+```lua
+storage.on_upgrade(function(event)          -- { was = 0, version = 2 }
+    if event.was < 2 then
+        local page = storage.keys("disk/")      -- 256 at a time
+        while #page > 0 do
+            for _, key in page do
+                storage.set(key, converted(storage.get(key)))
+            end
+            page = storage.keys("disk/", page[#page])
+        end
+    end
+end)
+```
+
+The server saves, for each pack, the version its data was brought to. It compares it with
+`data_version` when it starts and when the scripts are read again (`/scripts reload`).
+
+| Case | What happens |
+|---|---|
+| Same version | nothing |
+| The pack is newer | `storage.on_upgrade` is heard first, before any other script of the pack runs |
+| The handler ends well | its writes and the new version are saved together |
+| The handler fails, or runs too long | nothing is written; every script of the pack stops; tried again at the next start or reload |
+| The pack is older than the data | every script of the pack stops, nothing is written; the log and `/scripts profile pack:name` say why |
+| No script hears the upgrade | the version is recorded: the data needs nothing |
+| A script of the pack did not load | the upgrade is not made, and the pack stops: the script left out may be the one that makes it |
+| Two scripts of the pack hear it | the pack stops: one handler makes one change whole |
+| A new world | upgraded from 0, over nothing: a handler makes each step by what it finds |
+| Data written before the pack declared a version | upgraded from 0 |
+| A stopped pack's deciding handlers | they refuse the action, as any stopped script; a pack not upgraded yet too, for the one tick before it is |
+| Its timers | kept as they were, heard once the pack runs again |
+| Its `storage.on_upgrade` opens a transaction that is not made | as a failure |
+| The saved version cannot be read | the pack stops, nothing is written |
+
+The upgrade is one call with the steps of a script's loading, ten times a call's time, 16
+questions for each key a pack may keep and four times what it may keep written; what the pack
+may keep in all stays, the version not counted.
+
+Data on items and blocks is not swept (INV-30): a script converts it where it meets it, by a
+version of its own in the data.
+
+`storage.keys(prefix, after?)` gives the pack's keys that begin with `prefix`, in byte order,
+256 at a time, those after `after`. A key that begins with the byte 31 is the engine's: never
+given, never kept.
+
+## Step 4d: an example for each capability
+
+`content/examples/`, an add-on loaded only when `packs` of `server.ron` names it: one script for
+each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
+
+| Script | What it shows |
+|---|---|
+| `shop` | `transactions`: paid and given together or not at all, success said once confirmed |
+| `ledger` | `mods`: hearing another script, trusting the sender the engine names |
+| `visits` | `data_version`, `storage.on_upgrade`, `storage.keys` page by page |
+| `cables` | `networks`: asked and heard, never walked |
+| `lock` | deciding (`blocks.on_using`, `containers.on_taking`...), data on an item, who may open what (K34 of [`block-mechanisms.md`](block-mechanisms.md)) |
+
+A change of the script API is checked against them by playing the scenarios.
 

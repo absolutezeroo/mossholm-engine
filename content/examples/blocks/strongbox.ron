@@ -1,0 +1,13 @@
+// Holds stacks for its owner and who has its key: see `scripts/lock.luau`. No `sides` in its
+// `container`, unlike an ordinary chest: no machine puts in it nor takes from it (ADR 0095).
+(
+    color: (96, 104, 116),
+    mining: (ticks: 120),
+    components: [
+        orientable(family: horizontal),
+        interact(action: use),
+        container(screen: "examples:strongbox"),
+        push(reaction: stays),
+        script(id: "examples:lock", params: {}),
+    ],
+)

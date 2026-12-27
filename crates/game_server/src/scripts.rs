@@ -218,6 +218,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         }
     }
     for script in scripts {
+        host.expect_data(&script.name, script.data_version);
         match host.load(&script.name, &script.source) {
             Ok(lines) => {
                 for line in lines.iter().take(settings.log_lines_per_tick) {
@@ -227,6 +228,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             }
             Err(error) => warn!(%error, "script left out"),
         }
+    }
+    for failure in host.check_data() {
+        warn!(script = %failure.script, "script stopped: {}", failure.why);
     }
     let commands = host.commands();
     let host = Arc::new(Mutex::new(host));

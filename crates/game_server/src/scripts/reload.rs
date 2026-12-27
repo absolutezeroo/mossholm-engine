@@ -177,6 +177,7 @@ fn build(folders: &Folders, limits: Limits, experimental: bool) -> anyhow::Resul
     let said = scripts
         .into_iter()
         .map(|script| {
+            host.expect_data(&script.name, script.data_version);
             let loaded = host.load(&script.name, &script.source);
             (script.name, loaded.map_err(|error| error.to_string()))
         })
@@ -248,7 +249,9 @@ fn finish(
         }
     }
     let mut old = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
-    host.take_over(&mut old);
+    for failure in host.take_over(&mut old) {
+        warn!(script = %failure.script, "script stopped: {}", failure.why);
+    }
     mods.0 = host.commands();
     *old = host;
     info!("the scripts are loaded again");

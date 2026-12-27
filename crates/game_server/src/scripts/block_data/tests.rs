@@ -211,3 +211,22 @@ fn a_block_set_where_data_is_written_later_goes_with_it() {
     ));
     assert_eq!(rest.len(), 3);
 }
+
+/// So is one set where a fluid is poured later, at either end of a move.
+#[test]
+fn a_block_set_where_a_fluid_goes_later_goes_with_it() {
+    let at = |x| Pos { x, y: 0, z: 0 };
+    let moved = Command::FluidsMove(game_script::FluidsMoveCommand {
+        at: at(1),
+        to: at(2),
+        amount: 5,
+    });
+    let batch = [set(1), set(2), set(3), moved, set_data(4), set(1)];
+    let (together, rest) = part(batch.map(asked).into(), false);
+    let count = |part: &[Asked]| {
+        let sets = |asked: &&Asked| matches!(asked.command, Command::BlocksSet(_));
+        part.iter().filter(sets).count()
+    };
+    assert_eq!((together.len(), count(&together)), (4, 2));
+    assert_eq!((rest.len(), count(&rest)), (2, 2));
+}

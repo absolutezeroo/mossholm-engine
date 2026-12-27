@@ -368,6 +368,8 @@ pub(super) fn run_scripts(
         ),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
         data: writes.shared(),
+        reservoirs: writes.reservoirs(),
+        fluids: writes.lend(),
         networks: networks.as_deref().cloned().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
@@ -384,6 +386,7 @@ pub(super) fn run_scripts(
         *world.bypass_change_detection() = std::mem::take(&mut looked.world);
         *messages.bypass_change_detection() = std::mem::take(&mut looked.messages);
         containers.give_back(std::mem::take(&mut looked.containers));
+        writes.give_back(std::mem::take(&mut looked.fluids));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -403,7 +406,7 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
-        // A call that opens a transaction, or writes data: what it asks of items and data, and
+        // A call that opens a transaction, or writes data: what it asks of items, fluids and data, and
         // the blocks it sets (those where it writes, without a transaction), are made before the
         // rest, or nothing it asked is.
         let mut batch = batch;
@@ -473,6 +476,11 @@ pub(super) fn run_scripts(
                                     &mut written,
                                 )
                             })
+                        }
+                        command @ (Command::FluidsPut(_)
+                        | Command::FluidsTake(_)
+                        | Command::FluidsMove(_)) => {
+                            writes.pour(&mut planned, (hands.world, ctx.registry), command, saving)
                         }
                         command => {
                             about_items = Some(asked);
@@ -704,6 +712,21 @@ pub(super) fn run_scripts(
                             .and_then(|()| hands.commit(&mut changes))
                             .err()
                     }
+                    command @ (Command::FluidsPut(_)
+                    | Command::FluidsTake(_)
+                    | Command::FluidsMove(_)) => {
+                        // What the blocks set before it replaced held is gone.
+                        writes.follow(&mut frame, ctx.registry, inventories.saves());
+                        let saving = inventories.saves().accepts_edits();
+                        let mut planned = Planned::default();
+                        let cells = (&*ctx.world, ctx.registry);
+                        let done = writes.pour(&mut planned, cells, command, saving);
+                        if done.is_ok() {
+                            let saves = inventories.saves();
+                            writes.commit(planned, &mut frame, ctx.registry, saves);
+                        }
+                        done.err()
+                    }
                     Command::TimeSet(set) => {
                         sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
                     }
@@ -850,6 +873,7 @@ pub(super) fn run_scripts(
         looked.world = std::mem::take(world.bypass_change_detection());
         looked.messages = std::mem::take(messages.bypass_change_detection());
         looked.containers = containers.lend();
+        looked.fluids = writes.lend();
         (looked, told)
     });
     host.count_refused(trouble.take_refused());
@@ -861,6 +885,7 @@ pub(super) fn run_scripts(
     *world.bypass_change_detection() = looked.world;
     *messages.bypass_change_detection() = looked.messages;
     containers.give_back(looked.containers);
+    writes.give_back(looked.fluids);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -977,6 +1002,20 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.at) = (Some(moved.player), Some(moved.at));
             (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
             "containers.withdraw"
+        }
+        Command::FluidsPut(put) => {
+            (told.at, told.count) = (Some(put.at), Some(put.amount));
+            told.name = Some(put.fluid.clone());
+            "fluids.put"
+        }
+        Command::FluidsTake(take) => {
+            (told.at, told.count) = (Some(take.at), Some(take.amount));
+            told.name = Some(take.fluid.clone());
+            "fluids.take"
+        }
+        Command::FluidsMove(moved) => {
+            (told.at, told.count) = (Some(moved.at), Some(moved.amount));
+            "fluids.move"
         }
         Command::TimeSet(_) => "time.set",
         Command::TimeSetRate(_) => "time.set_rate",

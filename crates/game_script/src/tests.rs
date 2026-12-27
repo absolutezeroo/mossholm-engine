@@ -70,6 +70,22 @@ impl ScriptWorld for Flat {
         player == 7 && status == "ns:status"
     }
 
+    fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
+        (at.1 == 2).then(|| "ns:fluid".to_owned())
+    }
+
+    fn fluid_amount(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(1_500)
+    }
+
+    fn fluid_capacity(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(4_000)
+    }
+
+    fn fluid_space(&self, at: (i32, i32, i32), fluid: &str) -> Option<u32> {
+        (at.1 == 2 && fluid == "ns:fluid").then_some(2_500)
+    }
+
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.has_status(player, status).then_some(1.5)
     }
@@ -1420,6 +1436,52 @@ fn a_count_of_a_container_past_its_bounds_stops_the_script() {
 }
 
 #[test]
+fn a_script_reads_and_changes_the_fluid_a_block_keeps() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local at, away = { x = 1, y = 2, z = 3 }, { x = 9, y = 9, z = 9 }
+            print(fluids.held(at), fluids.amount(at), fluids.capacity(at), fluids.space(at, "ns:fluid"))
+            print(fluids.held(away), fluids.amount(away), fluids.capacity(away), fluids.space(at, "ns:none"))
+            fluids.put(at, "ns:fluid", 4294967295)
+            fluids.take(at, "ns:other", 1)
+            fluids.move(at, away, 250)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        ["ns:fluid\t1500\t4000\t2500", "nil\tnil\tnil\tnil"]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(
+        matches!(asked[0], Command::FluidsPut(put) if put.fluid == "ns:fluid" && put.amount == u32::MAX)
+    );
+    assert!(
+        matches!(asked[1], Command::FluidsTake(take) if take.fluid == "ns:other" && take.at.z == 3)
+    );
+    assert!(matches!(asked[2], Command::FluidsMove(of) if (of.at.y, of.to.y) == (2, 9)));
+}
+
+#[test]
+fn an_amount_of_a_fluid_past_its_bounds_stops_the_script() {
+    let cell = "{ x = 0, y = 0, z = 0 }";
+    for amount in ["0", "-1", "0.5", "4294967296", "0/0", "'1'"] {
+        for asked in [
+            format!("fluids.put({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.take({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.move({cell}, {cell}, {amount})"),
+        ] {
+            let why = failure_of(&asked);
+            assert!(why.contains("an amount"), "{asked}: {why}");
+        }
+    }
+    let why = failure_of(&format!("fluids.put({cell}, string.rep('x', 257), 1)"));
+    assert!(!why.is_empty());
+}
+
+#[test]
 fn a_script_hears_what_a_player_puts_in_a_container_and_takes_out() {
     let mut host = loaded(
         r#"local function say(what)
@@ -2203,4 +2265,186 @@ fn a_script_asks_of_networks_within_bounds() {
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     assert_eq!(printed(&tick), ["ns:power\t3"]);
+}
+
+/// The scripts `ns:a` and `ns:b` of a pack at data version `version`, over what was saved of
+/// it, and why any was stopped.
+fn versioned(
+    limits: Limits,
+    saved: Option<u32>,
+    version: u32,
+    a: &str,
+    b: &str,
+) -> (ScriptHost<Flat>, Vec<Failure>) {
+    let mut host = host(limits);
+    if let Some(saved) = saved {
+        host.restore("ns", "\u{1f}data", saved.to_le_bytes().to_vec());
+    }
+    for (name, source) in [("ns:a", a), ("ns:b", b)] {
+        host.expect_data(name, version);
+        host.load(name, source).expect("the script loads");
+    }
+    let stopped = host.check_data();
+    (host, stopped)
+}
+
+/// The data version a tick asks to save.
+fn saved_version(tick: &Tick) -> Option<u32> {
+    let change = (tick.changes.iter()).find(|change| change.key == "\u{1f}data")?;
+    let bytes = change.value.as_deref()?;
+    Some(u32::from_le_bytes(bytes.try_into().expect("four bytes")))
+}
+
+const HEARS_BROKEN: &str = r#"blocks.on_broken(function() print("heard") end)"#;
+
+#[test]
+fn an_upgrade_runs_before_anything_else_of_its_pack_and_is_saved_with_the_version() {
+    let upgrade = r#"
+        storage.on_upgrade(function(event)
+            for index = 1, 600 do storage.set("k/" .. index, index) end
+            print(event.was .. ">" .. event.version)
+        end)
+    "#;
+    // `a` loads first and hears the broken block: it still runs after the upgrade.
+    let (mut host, stopped) = versioned(Limits::default(), None, 2, HEARS_BROKEN, upgrade);
+    assert_eq!(stopped, []);
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    // 600 writes: past the questions of an ordinary event.
+    assert_eq!(printed(&tick), ["0>2", "heard"]);
+    assert_eq!(saved_version(&tick), Some(2));
+}
+
+#[test]
+fn data_of_the_pack_s_version_is_left_alone_and_newer_data_stops_it() {
+    let upgrade = r#"storage.on_upgrade(function() print("upgraded") end)"#;
+    let (mut host, stopped) = versioned(Limits::default(), Some(2), 2, upgrade, HEARS_BROKEN);
+    assert_eq!(stopped, []);
+    host.push(broken(7));
+    assert_eq!(printed(&run(&mut host)), ["heard"]);
+
+    let (mut host, stopped) = versioned(Limits::default(), Some(3), 2, upgrade, HEARS_BROKEN);
+    assert_eq!(stopped.len(), 2, "{stopped:?}");
+    assert!(stopped[0].why.contains("newer"), "{stopped:?}");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!((printed(&tick).len(), tick.changes.len()), (0, 0));
+}
+
+#[test]
+fn a_failed_upgrade_writes_nothing_and_stops_the_pack() {
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            storage.set("half", 1)
+            error("no")
+        end)
+    "#;
+    let (mut host, _) = versioned(Limits::default(), Some(1), 2, upgrade, HEARS_BROKEN);
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert_eq!((printed(&tick).len(), saved_version(&tick)), (0, None));
+    assert_eq!(tick.changes, []);
+}
+
+#[test]
+fn an_upgrade_that_never_ends_is_stopped() {
+    let limits = Limits {
+        load_steps: 50_000_000,
+        ..Limits::default()
+    };
+    let forever = "storage.on_upgrade(function() while true do end end)";
+    let (mut host, _) = versioned(limits, None, 1, forever, HEARS_BROKEN);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert_eq!(saved_version(&tick), None);
+}
+
+#[test]
+fn a_pack_whose_upgrade_may_be_missing_or_doubled_is_stopped() {
+    let upgrade = "storage.on_upgrade(function() end)";
+    let (_, stopped) = versioned(Limits::default(), None, 1, upgrade, upgrade);
+    assert_eq!(stopped.len(), 2, "{stopped:?}");
+
+    // One script did not load: it may be the one that makes the upgrade.
+    let mut host = host(Limits::default());
+    host.expect_data("ns:a", 1);
+    host.load("ns:a", HEARS_BROKEN).expect("loads");
+    host.expect_data("ns:b", 1);
+    assert!(host.load("ns:b", "nonsense(").is_err());
+    assert_eq!(host.check_data().len(), 1);
+}
+
+#[test]
+fn keys_are_listed_in_order_and_those_of_the_engine_neither_read_nor_written() {
+    let source = r#"
+        blocks.on_broken(function()
+            for index = 1, 300 do storage.set(string.format("a/%03d", index), index) end
+            storage.set("b", 1)
+            local first = storage.keys("a/")
+            local rest = storage.keys("a/", first[#first])
+            print(#first .. " " .. first[1] .. " " .. #rest .. " " .. rest[#rest])
+            print(tostring(storage.set("\31data", 9)) .. " " .. tostring(storage.get("\31data")))
+            print(#storage.keys("\31") .. " " .. #storage.keys("", "b"))
+        end)
+    "#;
+    let limits = Limits {
+        reads: 1000,
+        ..Limits::default()
+    };
+    let mut host = host(limits);
+    host.restore("ns", "\u{1f}data", 4u32.to_le_bytes().to_vec());
+    host.load("ns:test", source).expect("loads");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["256 a/001 44 a/300", "false nil", "0 0"]);
+    assert!(failure_of(r#"storage.keys(string.rep("a", 300))"#).contains("256 bytes"));
+}
+
+#[test]
+fn an_upgrade_cannot_write_without_end() {
+    // Each turn would leave the host the large value to hold until the call ends.
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            local large = string.rep("x", 16000)
+            while true do
+                assert(storage.set("a", large), "full")
+                assert(storage.set("a", "small"), "full")
+            end
+        end)
+    "#;
+    let (mut host, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert!(tick.failures[0].why.contains("full"), "{:?}", tick.failures);
+    assert_eq!(tick.changes, []);
+}
+
+#[test]
+fn an_upgrade_that_opens_a_transaction_stays_only_if_it_is_made() {
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            storage.set("k", 1)
+            transactions.open("upgrade")
+        end)
+    "#;
+    for done in [true, false] {
+        let (mut host, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+        let (_, tick) = host.run_each(Flat, answering(done));
+        assert_eq!(saved_version(&tick), done.then_some(1), "{tick:?}");
+        assert_eq!(tick.failures.len(), if done { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn an_upgrade_still_waiting_at_a_reload_runs_once() {
+    let upgrade = r#"storage.on_upgrade(function() print("upgraded") end)"#;
+    let (mut old, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    let (mut new, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    assert_eq!(new.take_over(&mut old), []);
+    let tick = run(&mut new);
+    assert_eq!(printed(&tick), ["upgraded"]);
+    assert_eq!(saved_version(&tick), Some(1));
 }

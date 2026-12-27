@@ -1,0 +1,8 @@
+// What the strongbox shows: its slots, then the player's. Its look is `assets/screens/strongbox.ron`.
+(
+    slots: [
+        (name: "box", count: 18, from: Block),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+)

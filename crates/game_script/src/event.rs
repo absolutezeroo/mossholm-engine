@@ -8,8 +8,8 @@ use crate::bindings::{
     EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
     Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent, NetworksChangedEvent,
     PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
-    TransactionsEndedEvent, WeatherChangedEvent,
+    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
+    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -44,6 +44,9 @@ pub enum Event {
     /// For the script that opened it alone.
     TransactionsEnded(TransactionsEndedEvent),
     ScreensClosed(ScreensClosedEvent),
+    /// Told by the runtime itself, to the one script of a pack that brings its data up to date
+    /// ([`ScriptHost::check_data`](crate::ScriptHost::check_data)).
+    StorageUpgrade(StorageUpgradeEvent),
     /// A player typed a command of one script: that script alone hears it
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     CommandsTyped(CommandsTypedEvent),
@@ -93,6 +96,7 @@ impl Event {
             Self::ModsMessage(_) => Hook::ModsMessage,
             Self::TransactionsEnded(_) => Hook::TransactionsEnded,
             Self::NetworksChanged(_) => Hook::NetworksChanged,
+            Self::StorageUpgrade(_) => Hook::StorageUpgrade,
             Self::ScreensClosed(_) => Hook::ScreensClosed,
             Self::CommandsTyped(_) => Hook::CommandsTyped,
             Self::ServerRefused(_) => Hook::ServerRefused,
