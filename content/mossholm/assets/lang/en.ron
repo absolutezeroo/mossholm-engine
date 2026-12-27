@@ -5,6 +5,8 @@
     name: "English",
     plural: One,
     texts: {
+        // The recipe book: the tab with every recipe of the place.
+        "mossholm.recipes.all": "All",
         // The title, and what several menus say.
         "mossholm.menu.solo": "Solo",
         "mossholm.menu.multiplayer": "Multiplayer",

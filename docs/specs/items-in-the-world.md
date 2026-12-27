@@ -3,8 +3,8 @@
 Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
 told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
 tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
-the scripts, and the drops of the survival pack, which are L5. L3 is written but for the recipe book, neither
-built nor tested yet. Roadmap I5, and what is left of B5's furnaces.
+the scripts, and the drops of the survival pack, which are L5. L3 is written, neither built nor
+tested yet. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
 Before it, a broken block gave nothing, `/give` was the only source of items, `SlotAction::Drop` and
@@ -254,9 +254,11 @@ Later: a group `from: Block` that is a grid too, so that what is laid there stay
 | Double click, delay | each request is judged on what the grid holds then |
 | A recipe the content no longer has | the number is of this content, which client and server compared at the start |
 
-**The recipe book** comes last in this step: a panel beside the grid, opened by a button, with a search and
-the groups as tabs. A click lays the ingredients in the grid (`FillGrid { recipe, times }`): moves only, the
-smallest stacks first, never one with data; what lay there goes back first. A widget of the `.ron` screens, which a pack may leave out.
+**The recipe book** is three elements that a look places where it wants, or leaves out: `Recipes`, `RecipeSearch`
+and `RecipeTabs` (the `group` of each recipe). The survival pack puts them in a panel that a button shows. What the
+player can pay for comes first, what is lacking is veiled, and the grid shows how the recipe under the pointer is
+laid. A click lays the ingredients in the grid (`FillGrid { recipe, times }`): moves only, the
+smallest stacks first, never one with data; what lay there goes back first.
 
 ## L4: blocks that work
 

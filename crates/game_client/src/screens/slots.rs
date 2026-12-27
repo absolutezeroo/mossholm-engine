@@ -132,6 +132,19 @@ pub(crate) fn left(uses: Option<u16>, wear: u16) -> Option<f32> {
     Some(f32::from(uses.saturating_sub(wear)) / f32::from(uses.max(1)))
 }
 
+/// Takes away what was drawn in a slot.
+pub(super) fn wipe(
+    children: Option<&Children>,
+    drawn: &Query<'_, '_, (), With<SlotContent>>,
+    commands: &mut Commands<'_, '_>,
+) {
+    for &child in children.into_iter().flatten() {
+        if drawn.contains(child) {
+            commands.entity(child).try_despawn();
+        }
+    }
+}
+
 /// Draws each slot's stack in it, when the inventory or its pictures change or the slots are
 /// built: the item's picture (else its name), how many when more than one, and what is left of
 /// a worn tool, each as the slot's look says ([`SlotStyle`]).
@@ -153,11 +166,7 @@ pub(super) fn fill_slots(
         return;
     }
     for (entity, slot, SlotStyle(style), children) in &slots {
-        for &child in children.into_iter().flatten() {
-            if drawn.contains(child) {
-                commands.entity(child).try_despawn();
-            }
-        }
+        wipe(children, &drawn, &mut commands);
         let Some(stack) = inventory_slot(screen, &slot, &mirror).and_then(|at| mirror.at(at))
         else {
             continue;

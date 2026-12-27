@@ -293,7 +293,16 @@ pub(super) struct LookCheck<'a> {
     /// The slots already placed, by group.
     placed: BTreeMap<&'a str, BTreeSet<u16>>,
     elements: usize,
+    book: Book,
     errors: &'a mut Errors,
+}
+
+/// How many of each part of the recipe book a look has.
+#[derive(Clone, Copy, Default)]
+struct Book {
+    recipes: usize,
+    searches: usize,
+    tabs: usize,
 }
 
 impl<'a> LookCheck<'a> {
@@ -320,6 +329,7 @@ impl<'a> LookCheck<'a> {
             referred: Vec::new(),
             placed: BTreeMap::new(),
             elements: 0,
+            book: Book::default(),
             errors,
         };
         check.color(look.backdrop.as_deref());
@@ -332,6 +342,7 @@ impl<'a> LookCheck<'a> {
             let message = format!("{} elements, at most {MAX_SCREEN_ELEMENTS}", check.elements);
             check.error(message);
         }
+        check.whole_book();
         for name in std::mem::take(&mut check.referred) {
             if !check.names.contains(name) {
                 check.error(format!("unknown element `{name}`"));
@@ -499,13 +510,7 @@ impl<'a> LookCheck<'a> {
                 self.text_color(color.as_deref());
                 match (text, value) {
                     (Some(text), None) => {
-                        if !is_text_key(text) {
-                            self.error(format!(
-                                "text `{text}`: expected a key of the language files, as \
-                                 `{}.screen.name`",
-                                self.pack
-                            ));
-                        }
+                        self.text_key(text);
                     }
                     (None, Some(value)) if self.is_hud() => self.gauge(value),
                     (None, Some(value)) if self.menu.is_some() => {
@@ -613,6 +618,72 @@ impl<'a> LookCheck<'a> {
                     self.error("a Made shows what a group `from: Grid` makes".to_owned());
                 }
             }
+            ElementKind::Recipes {
+                columns,
+                rows,
+                slot,
+                veil,
+                bar,
+            } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.places((*columns, *rows), "a Recipes");
+                self.color(veil.as_deref());
+                self.color(bar.as_deref());
+                if self.definition.grid().is_none() {
+                    self.error("a Recipes shows what a group `from: Grid` makes".to_owned());
+                }
+                self.book.recipes += 1;
+            }
+            ElementKind::RecipeSearch {
+                size,
+                hint,
+                color,
+                background,
+            } => {
+                self.text_size(*size);
+                if let Some(hint) = hint {
+                    self.text_key(hint);
+                }
+                self.text_color(color.as_deref());
+                self.text_color(background.as_deref());
+                self.book.searches += 1;
+            }
+            ElementKind::RecipeTabs {
+                columns,
+                rows,
+                slot,
+            } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.places((*columns, *rows), "a RecipeTabs");
+                self.book.tabs += 1;
+            }
+        }
+    }
+
+    /// The slots of a part of the recipe book, which are built whatever is in them.
+    fn places(&mut self, (columns, rows): (u16, u16), kind: &str) {
+        let most = u32::from(MAX_SCREEN_SLOTS);
+        if !(1..=most).contains(&(u32::from(columns) * u32::from(rows))) {
+            self.error(format!("{kind} has 1 to {MAX_SCREEN_SLOTS} places"));
+        }
+    }
+
+    /// At most one of each part of the recipe book, and none without the recipes.
+    fn whole_book(&mut self) {
+        let Book {
+            recipes,
+            searches,
+            tabs,
+        } = self.book;
+        if recipes > 1 || searches > 1 || tabs > 1 {
+            self.error("one Recipes, one RecipeSearch and one RecipeTabs at most".to_owned());
+        }
+        if recipes == 0 && searches + tabs > 0 {
+            self.error("a RecipeSearch or a RecipeTabs goes with a Recipes".to_owned());
         }
     }
 
@@ -654,6 +725,9 @@ impl<'a> LookCheck<'a> {
             ElementKind::Button { .. }
                 | ElementKind::Slot { .. }
                 | ElementKind::Made { .. }
+                | ElementKind::Recipes { .. }
+                | ElementKind::RecipeSearch { .. }
+                | ElementKind::RecipeTabs { .. }
                 | ElementKind::Scroll
                 | ElementKind::Switch { .. }
                 | ElementKind::Cycler { .. }
@@ -682,10 +756,14 @@ impl<'a> LookCheck<'a> {
             }
             ElementKind::Image { fill: None, .. }
             | ElementKind::Icon { .. }
+            | ElementKind::RecipeSearch { .. }
             | ElementKind::Button {
                 textures: Some(_), ..
             } if sizes.0.is_none() || sizes.1.is_none() => {
-                self.error("what draws a texture needs a width and a height".to_owned());
+                self.error(
+                    "what draws a texture, or a RecipeSearch, needs a width and a height"
+                        .to_owned(),
+                );
             }
             _ => {}
         }
@@ -723,6 +801,15 @@ impl<'a> LookCheck<'a> {
     }
 
     /// The colour of words: one of its own, or one of the theme's.
+    fn text_key(&mut self, text: &str) {
+        if !is_text_key(text) {
+            self.error(format!(
+                "text `{text}`: expected a key of the language files, as `{}.screen.name`",
+                self.pack
+            ));
+        }
+    }
+
     fn text_color(&mut self, color: Option<&str>) {
         if !color.is_some_and(|color| THEME_COLORS.contains(&color)) {
             self.color(color);

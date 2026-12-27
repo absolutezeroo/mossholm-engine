@@ -13,7 +13,9 @@ use game_protocol::{Container, FIRST_GRID_SLOT, SlotAction, SlotRef, WireStack};
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
-use super::slots::{ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, inventory_slot, left};
+use super::slots::{
+    ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, inventory_slot, left, wipe,
+};
 use super::view::{SlotNode, SlotStyle};
 use super::{ScreenRoot, pick::Picked};
 use crate::net::inventory::{InventoryMirror, ScreenRequest};
@@ -30,7 +32,9 @@ pub(super) struct MadeNow(pub(super) Option<Made>);
 /// One time of a recipe.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Made {
-    recipe: u16,
+    pub(super) recipe: u16,
+    /// How many times what is laid makes it.
+    pub(super) times: u16,
     pub(super) item: ItemTypeId,
     count: u16,
     /// That of the thing it is made of, for a recipe that hands it on.
@@ -42,7 +46,7 @@ pub(super) struct Made {
 pub(super) struct Taken(bool);
 
 /// The stack that lies in the place `place` of a grid.
-fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack> {
+pub(super) fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack> {
     let slot = FIRST_GRID_SLOT.checked_add(u16::try_from(place).ok()?)?;
     let container = Container::Player;
     mirror.at(SlotRef { container, slot })
@@ -79,6 +83,7 @@ fn made(
     });
     Some(Made {
         recipe: number,
+        times: fit.times,
         item,
         count,
         wear: kept.map_or(0, |stack| stack.wear),
@@ -133,11 +138,7 @@ pub(super) fn draw(
         if !changed && !node.is_added() {
             continue;
         }
-        for &child in children.into_iter().flatten() {
-            if drawn.contains(child) {
-                commands.entity(child).try_despawn();
-            }
-        }
+        wipe(children, &drawn, &mut commands);
         let Some(made) = now.0 else {
             continue;
         };

@@ -1,5 +1,6 @@
 //! A look as `bevy_ui` nodes, and what keeps them in step with the screen's state.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::picking::hover::Hovered;
@@ -12,6 +13,7 @@ use game_content::screens::{
     Screen, SlotLook,
 };
 
+use super::book::{BookBar, RecipeNode, RecipesNode, TabNode, search_field};
 use super::made::MadeNode;
 use super::state::{ScreenOp, ScreenState};
 use super::{PictureSource, ScreenAction, ScreenRoot};
@@ -164,6 +166,23 @@ impl Skin<'_> {
         )
     }
 
+    /// One slot for each of `places`, `is` saying what it is.
+    fn slots<B: Bundle>(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        own: Option<&SlotLook>,
+        places: Range<u16>,
+        is: impl Fn(u16) -> B,
+    ) {
+        let style = self.slot_look(own);
+        for place in places {
+            let mut entity = parent.spawn(self.slot(Node::default(), is(place), style.clone()));
+            if let Some(texture) = &style.image {
+                entity.insert(self.picture(texture, None));
+            }
+        }
+    }
+
     /// The look of a slot whose element says `own`.
     fn slot_look(&self, own: Option<&SlotLook>) -> SlotLook {
         let screen = self.screen.look.as_ref().map(|look| &look.slot);
@@ -174,10 +193,11 @@ impl Skin<'_> {
     /// `element` and those inside it, under `parent`.
     fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
         let mut node = node(&element.layout, self.scale);
-        if let ElementKind::SlotGrid {
-            columns, ref slot, ..
-        } = element.kind
+        if let ElementKind::SlotGrid { columns, slot, .. }
+        | ElementKind::Recipes { columns, slot, .. }
+        | ElementKind::RecipeTabs { columns, slot, .. } = &element.kind
         {
+            let columns = *columns;
             let style = self.slot_look(slot.as_ref());
             slot_grid(&mut node, columns, element.layout.gap, self.scale, &style);
         }
@@ -284,11 +304,21 @@ impl Skin<'_> {
                     entity.insert(BackgroundColor(self.theme.button));
                 }
             }
+            ElementKind::Recipes { veil, .. } => {
+                entity.insert((
+                    RecipesNode {
+                        veil: colour(veil.as_deref(), self.theme.backdrop),
+                    },
+                    Hovered::default(),
+                ));
+            }
             ElementKind::Panel
             | ElementKind::Image { .. }
             | ElementKind::Slot { .. }
             | ElementKind::Made { .. }
             | ElementKind::SlotGrid { .. }
+            | ElementKind::RecipeSearch { .. }
+            | ElementKind::RecipeTabs { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
@@ -352,23 +382,60 @@ impl Skin<'_> {
                     .find(|found| found.name == *group)
                     .map_or(0, |found| found.count);
                 let end = count.map_or(size, |count| first.saturating_add(count));
-                let style = self.slot_look(slot.as_ref());
-                for index in *first..end.min(size) {
-                    let is = SlotNode {
-                        group: group.clone(),
-                        index,
-                    };
-                    let mut entity = parent.spawn(self.slot(Node::default(), is, style.clone()));
-                    if let Some(texture) = &style.image {
-                        entity.insert(self.picture(texture, None));
-                    }
-                }
+                self.slots(parent, slot.as_ref(), *first..end.min(size), |index| {
+                    let group = group.clone();
+                    SlotNode { group, index }
+                });
+            }
+            ElementKind::Recipes {
+                columns,
+                rows,
+                slot,
+                bar,
+                ..
+            } => {
+                let places = 0..columns.saturating_mul(*rows);
+                self.slots(parent, slot.as_ref(), places, RecipeNode);
+                parent.spawn((
+                    BookBar,
+                    Pickable::IGNORE,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(100.0),
+                        width: Val::Px(self.scale),
+                        margin: UiRect::left(Val::Px(self.scale)),
+                        ..default()
+                    },
+                    BackgroundColor(colour(bar.as_deref(), self.theme.button_border_color)),
+                ));
+            }
+            ElementKind::RecipeTabs {
+                columns,
+                rows,
+                slot,
+            } => {
+                let places = 0..columns.saturating_mul(*rows);
+                self.slots(parent, slot.as_ref(), places, TabNode);
+            }
+            ElementKind::RecipeSearch {
+                size,
+                hint,
+                color,
+                background,
+            } => {
+                let color = text_colour(color.as_deref(), self.theme, self.theme.text);
+                let background =
+                    text_colour(background.as_deref(), self.theme, self.theme.field);
+                let hint = hint.as_ref().map(|key| self.texts.get(key));
+                let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * self.scale;
+                search_field(parent, (size, self.scale), (color, background), hint, self.theme);
             }
             ElementKind::Panel
             | ElementKind::Text { .. }
             | ElementKind::Button { .. }
             | ElementKind::Slot { .. }
             | ElementKind::Made { .. }
+            // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
@@ -388,7 +455,7 @@ impl Skin<'_> {
 }
 
 /// A node over the whole of its parent.
-fn covering() -> Node {
+pub(super) fn covering() -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: Val::ZERO,

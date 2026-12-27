@@ -8,6 +8,7 @@
 //! - `slots`: the player's stacks written into the slots.
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
 //! - `made`: what the screen's grid makes of what lies in it.
+//! - `book`: the recipes that the screen's grid makes, to look for and lay in it.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
@@ -16,6 +17,7 @@
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
+mod book;
 mod made;
 pub(crate) mod pick;
 mod preview;
@@ -84,6 +86,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<pick::Dragged>()
         .init_resource::<made::MadeNow>()
         .init_resource::<made::Taken>()
+        .init_resource::<book::Book>()
         .init_resource::<ItemIcons>()
         .init_resource::<WantedIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
@@ -94,6 +97,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(view::close)
         .add_observer(pick::click_slot)
         .add_observer(made::click)
+        .add_observer(book::click)
         .add_systems(
             Update,
             (
@@ -103,6 +107,10 @@ pub fn plugin(app: &mut App) {
                 made::follow,
                 made::draw.in_set(ScreenView),
                 made::drag,
+                book::follow,
+                book::draw.in_set(ScreenView),
+                book::draw_tabs.in_set(ScreenView),
+                book::ghosts.in_set(ScreenView),
                 pick::drag,
                 pick::mark_picked,
                 tip::name_hovered,
@@ -116,7 +124,7 @@ pub fn plugin(app: &mut App) {
             (
                 (
                     server::ask_with_key.run_if(crate::player::input_gate::player_controls_active),
-                    server::close_with_key,
+                    server::close_with_key.run_if(crate::player::input_gate::nothing_typed),
                 )
                     .chain()
                     .in_set(ClientSet::Controls),

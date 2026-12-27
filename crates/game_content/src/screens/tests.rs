@@ -395,3 +395,53 @@ fn a_grid_is_whole_and_says_what_it_makes() {
         assert!(error.contains(expected), "{rest}: {error}");
     }
 }
+
+/// The recipe book is of a grid, whole, and in one piece.
+#[test]
+fn a_recipe_book_goes_with_a_grid() {
+    let with = |grid: bool, elements: &str| {
+        let mut pack = good();
+        if grid {
+            let (_, definition) = pack.definitions.first_mut().expect("one definition");
+            *definition = definition.replace(
+                r#"slots: [(name: "input", count: 4)]"#,
+                r#"slots: [(name: "input", count: 4),
+                    (name: "laid", count: 4, from: Grid, columns: 2, makes: ["ns:hand"])]"#,
+            );
+        }
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, elements);
+        pack
+    };
+    let search =
+        r#"(kind: RecipeSearch(hint: "ns.find"), layout: (width: Px(60), height: Px(12))),"#;
+    let book = r#"(kind: Recipes(columns: 5, rows: 6, veil: "00000080")),"#;
+    let whole = format!("(kind: RecipeTabs(columns: 5)),{search}{book}");
+    assert!(load(&[with(true, &whole)]).is_ok());
+    for (grid, elements, expected) in [
+        (false, book.to_owned(), "a Recipes shows"),
+        (true, search.to_owned(), "goes with a Recipes"),
+        (true, format!("{book}{book}"), "at most"),
+        (
+            true,
+            "(kind: Recipes(columns: 0, rows: 6)),".to_owned(),
+            "places",
+        ),
+        (
+            true,
+            "(kind: Recipes(columns: 99, rows: 99)),".to_owned(),
+            "places",
+        ),
+        (
+            true,
+            format!("{book}(kind: RecipeSearch()),"),
+            "needs a width",
+        ),
+        (true, book.replace("00000080", "see-through"), "see-through"),
+    ] {
+        let error = load(&[with(grid, &elements)])
+            .expect_err("refused")
+            .to_string();
+        assert!(error.contains(expected), "{elements}: {error}");
+    }
+}

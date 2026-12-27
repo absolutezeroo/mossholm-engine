@@ -201,7 +201,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     then with Shift, then drag them to a slot. Sticks (two planks, one above the other), a workbench (four planks), put
     down and used: a grid of nine. A wooden pickaxe there, then a chest. Leave things in a grid and close, walk away,
     break the workbench, quit and come back, die: all is in the inventory, or at your feet when it is full. Are the
-    grids well placed in the two screens, the numbers of what is made right to you?
+    grids well placed in the two screens, the numbers of what is made right to you? Then the **recipe book** (button
+    "Recipes"): the search, the tabs, the wheel, a recipe under the pointer shown in the grid, a click, several, one
+    with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window?
 
 ## The player (10 minutes)
 

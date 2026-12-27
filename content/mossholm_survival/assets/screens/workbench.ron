@@ -16,8 +16,39 @@
         kind: Panel,
         image: "book_cover",
         slice: 12,
-        layout: (padding: 8),
+        layout: (gap: 4, padding: 8),
         children: [
+            // The recipes that this grid makes, shown by the button beside it. A click lays one in the grid, with Shift
+            // as many times as can be. All of it may go: the grid does not need it.
+            (
+                name: "recipes",
+                visible: false,
+                kind: Panel,
+                image: "book_page",
+                slice: 8,
+                layout: (direction: Column, gap: 4, padding: 8),
+                children: [
+                    (
+                        kind: RecipeSearch(
+                            size: 7,
+                            hint: "mossholm_survival.screen.recipes.search",
+                            color: "ffd7a8",
+                            background: "45292a",
+                        ),
+                        layout: (width: Px(80), height: Px(13)),
+                    ),
+                    (kind: RecipeTabs(columns: 5, rows: 2, slot: (side: 16))),
+                    (
+                        kind: Recipes(
+                            columns: 5,
+                            rows: 7,
+                            slot: (side: 16),
+                            veil: "45292ab0",
+                            bar: "825f60",
+                        ),
+                    ),
+                ],
+            ),
             (
                 kind: Panel,
                 image: "book_page",
@@ -33,6 +64,11 @@
                             (kind: SlotGrid(group: "grid", columns: 3)),
                             (kind: Image(texture: "arrow"), layout: (width: Px(24), height: Px(16))),
                             (kind: Made()),
+                            (
+                                kind: Button(on_click: [Toggle("recipes")]),
+                                layout: (padding: 3, center: true),
+                                children: [(kind: Text(text: "mossholm_survival.screen.recipes.title"))],
+                            ),
                         ],
                     ),
                     (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "493333")),
