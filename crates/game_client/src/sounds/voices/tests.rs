@@ -201,6 +201,33 @@ fn room_is_kept_for_what_warns() {
     assert_eq!(heard.voices.unheard().warnings(), 2);
 }
 
+/// One that warns and goes on where it is not heard waits for free room: it silences nothing that is heard.
+#[test]
+fn a_warning_that_is_not_heard_silences_nothing() {
+    let mut heard = Scene::new();
+    heard.settings.most = 8;
+    heard.settings.kept_for_warnings = 0.0;
+    let (others, warning) = (many(8, false), many(1, true).remove(0));
+    heard.step(0.01, |plays| {
+        for one in &others {
+            plays.push(Play::at(one, EAR + Vec3::X * 2.0));
+        }
+    });
+    assert_eq!(heard.names().len(), 8);
+    for (loud, there) in [(0.0, false), (1.0, true)] {
+        heard.step(0.01, |plays| {
+            let goes_on = GoesOn {
+                sound: warning.clone(),
+                at: Some(EAR + Vec3::X * 2.0),
+                loud,
+                under: false,
+            };
+            plays.goes_on("x".into(), goes_on);
+        });
+        assert_eq!(heard.names().contains(&"t:w0".to_owned()), there, "{loud}");
+    }
+}
+
 /// Another recording each time, never the same twice.
 #[test]
 fn the_recordings_take_turns() {

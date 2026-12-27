@@ -245,6 +245,9 @@ by the status it gives. The gauge says what becomes of what its player has (`whe
 | Two statuses, or one held several times | They add up |
 | Lowered below the lowest value | One stays between the two, or all the file leaves if that is less: no bound kills |
 | Raised past a million | A million |
+| The bound comes down to what is left | The gauge is full, but no script is told it `reached` its highest value |
+| Consumed `while_under` a mark over the bound | Refused to one who is full |
+| `share`, and the status is gone as its player comes back | Cut, not shared: only the value is saved |
 | Going up while its bound rises | What it could not hold before is not caught up |
 | Its player leaves, and comes back with the status | It has what it had, over the file's bound too |
 | The status's pack is gone meanwhile | Cut at the file's bound |

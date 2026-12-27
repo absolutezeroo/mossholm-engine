@@ -497,9 +497,9 @@ impl Voices {
         if free && (warns || others < settings.most_others()) {
             return Spare::Free;
         }
-        // One that warns takes the place of any other; without any, that of a fainter warning.
+        // One that warns and is heard takes the place of any other; without any, that of a fainter warning.
         let gives_way = match faintest(false) {
-            Some(other) if warns => Some(other),
+            Some(other) if warns && loud > SILENT => Some(other),
             None if warns => faintest(true).filter(|(_, voice)| voice.heard.loud < loud),
             other => other.filter(|(_, voice)| voice.heard.loud < loud),
         };

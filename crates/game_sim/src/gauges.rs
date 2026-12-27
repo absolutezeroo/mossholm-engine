@@ -181,6 +181,13 @@ fn in_parts(bounds: GaugeBounds) -> (i64, i64) {
     (i64::from(bounds.min) * PARTS, i64::from(bounds.max) * PARTS)
 }
 
+/// Whether something may be done that is for a gauge under the value `under`, of a player who has `value` of
+/// it and may have `max` at most: nobody is under what it cannot reach, so one who is full never may.
+#[must_use]
+pub const fn is_under(value: i32, under: i32, max: i32) -> bool {
+    value < under && value < max
+}
+
 /// The value that is as far between the bounds `to` as `parts` is between `from`, which have the same lowest
 /// one. What is over the lowest stays over it.
 fn as_full(parts: i64, from: GaugeBounds, to: GaugeBounds) -> i64 {

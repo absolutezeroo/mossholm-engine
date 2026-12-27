@@ -626,6 +626,29 @@ fn a_status_moves_the_highest_value_of_a_gauge_and_gives_it_back() {
     );
 }
 
+/// A gauge is told full as it goes up to its highest value, not as that value comes down to it.
+#[test]
+fn a_bound_that_comes_down_is_no_arrival() {
+    let mut game = Game::new();
+    let names = game.app.world().resource::<GaugeNames>().clone();
+    let reached = |game: &mut Game| {
+        let news = game.act(|on| (on.gauges).take_news(on.rules, &names, on.at.clock()));
+        news.iter()
+            .filter(|news| matches!(news, News::Reached { .. }))
+            .count()
+    };
+    assert_eq!(reached(&mut game), 0);
+    assert!(game.give("hearty"));
+    game.harm("burn", 2_000);
+    assert_eq!((game.life(), reached(&mut game)), (22_000, 0));
+    game.act(|on| on.end_all());
+    assert_eq!((game.life(), reached(&mut game)), (20_000, 0));
+    game.harm("burn", 1_000);
+    assert_eq!(reached(&mut game), 0);
+    game.act(|on| on.rules.set(&mut on.gauges.held, 0, 20_000, on.at.clock()));
+    assert_eq!(reached(&mut game), 1);
+}
+
 /// `/vitals`: what moves a gauge by its name, what is left of a harm, and what struck last.
 #[test]
 fn what_gauges_do_is_told_in_words() {

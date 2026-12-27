@@ -69,6 +69,8 @@ pub(crate) struct PlayerGauges {
     statuses_saved: Option<Vec<StoredStatus>>,
     /// Which gauges were at an end when last looked; `None` until then.
     ends: Option<Ends>,
+    /// Those whose highest value came down since, a bit a number.
+    lowered: u64,
     /// It entered with a gauge that kills empty: the death that follows is not a new one.
     was_dead: bool,
 }

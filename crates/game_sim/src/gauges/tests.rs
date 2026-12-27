@@ -538,3 +538,14 @@ fn a_death_starts_again_within_what_the_bounds_are_now() {
     let told: Vec<_> = gauges.told(&held, 2).collect();
     assert_eq!(told, [(0, 12_000, 0, 12_000)]);
 }
+
+#[test]
+fn one_who_is_full_is_under_no_mark() {
+    assert!(is_under(15_999, 20_000, 16_000));
+    assert!(!is_under(16_000, 20_000, 16_000), "its bound came down");
+    assert!(is_under(19_999, 20_000, 24_000));
+    assert!(
+        !is_under(20_000, 20_000, 24_000),
+        "the mark stays the file's"
+    );
+}

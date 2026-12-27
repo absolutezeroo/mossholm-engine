@@ -371,27 +371,27 @@ impl LootRules {
                 }
             }
             What::OneOf(list) => {
-                for _ in 0..count {
-                    self.choose((asked, block), (list, deeper), draw, drawn, tell);
-                }
+                self.choose((asked, block), (list, deeper), count, draw, drawn, tell);
             }
         }
     }
 
-    /// Gives one entry of `list`, drawn by what they weigh among those that what they ask lets in; nothing when
-    /// none is.
+    /// Gives one entry of `list`, `count` times over, each drawn by what they weigh among those that what they
+    /// ask lets in; nothing when none is.
     fn choose<'r>(
         &'r self,
         (asked, block): (&Asked<'_>, BlockType),
         (list, depth): (usize, u32),
+        count: u32,
         draw: &mut impl FnMut(u32) -> u32,
         drawn: &mut Drawn,
         tell: &mut impl FnMut(Step<'r>),
     ) {
-        if depth > MAX_DEPTH {
+        if depth > MAX_DEPTH || count == 0 {
             return;
         }
         let entries = self.lists.get(list).map_or(&[][..], Vec::as_slice);
+        // Asked once: the block that goes is the same each time.
         let mut left: Vec<(Place, &'r Entry)> = Vec::with_capacity(entries.len());
         for (number, entry) in entries.iter().enumerate() {
             let at = Place {
@@ -408,15 +408,17 @@ impl LootRules {
         if of == 0 {
             return;
         }
-        let number = draw(of);
-        let mut under = 0;
-        let chosen = left.into_iter().find(|(_, entry)| {
-            under += u32::from(entry.weight);
-            number < under
-        });
-        if let Some((at, entry)) = chosen {
-            tell(at.came(Came::Chosen { drawn: number, of }));
-            self.give((asked, block), (entry, at, None), draw, drawn, tell);
+        for _ in 0..count {
+            let number = draw(of);
+            let mut under = 0;
+            let chosen = left.iter().find(|(_, entry)| {
+                under += u32::from(entry.weight);
+                number < under
+            });
+            if let Some(&(at, entry)) = chosen {
+                tell(at.came(Came::Chosen { drawn: number, of }));
+                self.give((asked, block), (entry, at, None), draw, drawn, tell);
+            }
         }
     }
 

@@ -33,7 +33,9 @@ pub use edit::{
     worked_by, writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
-pub use gauges::{Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing};
+pub use gauges::{
+    Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
+};
 pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,

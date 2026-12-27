@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use game_content::items::ConsumedItems;
-use game_sim::{GaugeNames, Gauges, status_ticks};
+use game_sim::{GaugeNames, Gauges, is_under, status_ticks};
 
 use super::status::{Lasting, StatusKinds};
 use super::{PlayerGauges, Source};
@@ -77,7 +77,9 @@ impl ConsumedKind {
     /// Whether a player with these `gauges` may begin to consume it at `now`.
     pub fn may_begin(&self, rules: &Gauges, gauges: &PlayerGauges, now: u64) -> bool {
         (self.under.iter()).all(|&(gauge, under)| {
-            (gauges.value(rules, gauge, now)).is_some_and(|value| value < under)
+            (gauges.value(rules, gauge, now))
+                .zip(gauges.max(gauge))
+                .is_some_and(|(value, max)| is_under(value, under, max))
         })
     }
 }

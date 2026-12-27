@@ -160,8 +160,8 @@ fn a_display_goes_by_the_bound_the_player_has_now() {
         tell_all(app, 0, vec![told]);
         app.update();
         let mut fills = app.world_mut().query::<(&HudFill, &Node)>();
-        let (_, node) = fills.single(app.world()).unwrap();
-        (words(app), node.width)
+        let width = fills.single(app.world()).unwrap().1.width;
+        (words(app), width)
     };
     let said = |all: &[&str]| all.iter().map(|&word| word.to_owned()).collect::<Vec<_>>();
     assert_eq!(

@@ -489,8 +489,7 @@ impl Lasting<'_, '_> {
             raises,
             resists: named.collect(),
         };
-        let moved = (self.rules).set_sway(&mut self.gauges.held, sway, self.at.clock);
-        self.gauges.told &= !moved;
+        self.gauges.sway(self.rules, sway, self.at.clock);
         self.gauges.harmed.resists = resists;
     }
 

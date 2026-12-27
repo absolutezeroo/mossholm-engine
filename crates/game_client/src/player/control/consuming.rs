@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 use game_net::{IntentChannel, PlayerAction};
 use game_protocol::ClientIntent;
-use game_sim::{GaugeNames, Items, TICK_HZ, Tick, status_ticks};
+use game_sim::{GaugeNames, Items, TICK_HZ, Tick, is_under, status_ticks};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::LocalTimelineShift;
 
@@ -188,7 +188,7 @@ pub(super) fn consume_in_hand(
             let (_, bounds) = gauges.get(number)?;
             told.as_ref()?.value(number, now, bounds)
         })();
-        value.is_none_or(|(value, _)| value < *under)
+        value.is_none_or(|(value, bounds)| is_under(value, *under, bounds.max))
     }) && !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), now);
     let count = players.single().map_or(0, |action| action.consumed);
     if consuming.hold(held, status_ticks(consumed.takes_ms), (now, count, may))
