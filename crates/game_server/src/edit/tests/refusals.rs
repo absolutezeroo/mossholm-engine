@@ -206,7 +206,6 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             Requester {
                 areas: None,
                 judge: None,
-                cooldown: None,
                 holds: None,
                 stocked: true,
                 asked_at: q.now,
@@ -252,7 +251,6 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         Requester {
             areas: None,
             judge: None,
-            cooldown: None,
             holds: None,
             stocked: true,
             asked_at: q.now,
@@ -293,7 +291,6 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         Requester {
             areas: None,
             judge: None,
-            cooldown: None,
             holds: None,
             stocked: false,
             asked_at: q.now,
@@ -417,4 +414,72 @@ fn to_work_a_block_takes_the_right_to_build() {
     assert_eq!(worked(false, 3), Err(EditRejection::Forbidden));
     let far = BlockPos::new(30, 0, 0);
     assert_eq!(worked(false, 30), Err(EditRejection::OutOfReach(far)));
+}
+
+/// An area whose blocks anyone may use lets them be pressed, not worked: that changes them.
+#[test]
+fn a_block_of_an_area_that_may_be_used_is_not_worked_by_others() {
+    use crate::protected::{Area, AreaRules, Areas};
+    let recipes = game_content::test_support::shipped_recipes();
+    let items = game_content::test_support::shipped().items;
+    let hoe = items.id_of("mossholm_survival:wooden_hoe").unwrap();
+    let at = BlockPos::new(2, 0, 0);
+    let feet = SubBlockPos::new(U / 2, U, U / 2);
+    let rules = AreaRules {
+        usable: true,
+        harmless: false,
+    };
+    // The first player alone may act there.
+    let mut areas = Areas::default();
+    assert!(areas.protect(1, "ns", "home", Area::new(at, at, &[1], rules)));
+    let refusal = |link: u32, hand| {
+        let mut q = Quotas::new(NO_CAP);
+        let before = q.f.registry.id_of("mossholm_survival:coarse_dirt").unwrap();
+        q.f.world.set_block(at, before);
+        q.frame.decisions = Some(Vec::new());
+        let mut editor = editor_of(link, feet);
+        editor.as_mut().unwrap().hand = hand;
+        q.frame.request(
+            &mut EditContext {
+                world: &mut q.f.world,
+                registry: &q.f.registry,
+                players: &[],
+                residency: &mut q.residency,
+                caps: q.caps,
+                now: q.now,
+                scheduled: None,
+                timed: None,
+                worked: Some(recipes.worked()),
+            },
+            &mut q.messages,
+            Requester {
+                areas: Some(&areas),
+                judge: None,
+                holds: None,
+                stocked: true,
+                asked_at: q.now,
+                link: Entity::from_raw_u32(link).unwrap(),
+                host: false,
+                editor,
+                limiter: &mut EditLimiter::new(NOW, &EditLimits::default()),
+            },
+            0,
+            Edit::Interact {
+                block: at,
+                face: Face::PosY,
+                hit: [128, 255, 128],
+                expected: before,
+            },
+        );
+        q.frame.decisions.unwrap()[0].refusal
+    };
+    let hand = Some(game_content::recipes::InHand {
+        item: hoe,
+        count: Some(1),
+    });
+    assert_eq!(refusal(1, hand), None);
+    assert_eq!(refusal(2, hand), Some(EditRejection::Forbidden));
+    // A plain press goes on to the rules, which say that nothing answers it.
+    let unanswered = Some(EditRejection::from(EditError::NotInteractive));
+    assert_eq!(refusal(2, None), unanswered);
 }

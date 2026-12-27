@@ -1,8 +1,11 @@
-//! What a placement costs, what a block worked costs, and the tools a player has (ADR 0024). In a world where blocks are paid for ([`PaidBuilding`]),
-//! each player places only what its [`BlockStock`] counts: the item system keeps the count from
-//! its inventory, and takes the item for each placement the edits noted
-//! ([`FrameEdits::placed_block`](super::FrameEdits::placed_block)). The dependency stays one
-//! way: the edits never read an inventory.
+//! What a placement costs, what a block worked costs, and the tools a player has (ADR 0024). In a
+//! world where blocks are paid for ([`PaidBuilding`]), each player places only what its
+//! [`BlockStock`] counts, and works blocks with what its [`UseStock`] does: the item system keeps the
+//! counts from its inventory, and takes what the edits noted
+//! ([`FrameEdits::placed_block`](super::FrameEdits::placed_block),
+//! [`FrameEdits::worked_block`](super::FrameEdits::worked_block)). The stack in the hand is in both
+//! counts: what one takes of it is taken from the other, or it would pay twice in a frame. The
+//! dependency stays one way: the edits never read an inventory.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
@@ -72,12 +75,14 @@ pub(crate) struct InUse {
     pub kind: ItemTypeId,
     /// How many of it may be taken: none of one that holds stacks, which nothing destroys.
     pub left: u16,
+    /// The block it places: each one placed comes out of this stack first.
+    pub places: Option<BlockId>,
     /// The uses it has left; `None` for one that never wears.
     pub uses: Option<u16>,
 }
 
-/// What a block worked costs its player.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// What a block worked costs its player, and what comes out of it once that is taken.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Worked {
     pub player: Entity,
     /// The stack in its hand, and its slot.
@@ -85,11 +90,13 @@ pub(crate) struct Worked {
     pub cost: WorkCost,
     /// The block worked, before.
     pub block: (BlockPos, BlockId),
+    /// The table of the packs that comes out of it.
+    pub gives: Option<Arc<str>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum WorkCost {
-    /// So many of its uses.
+    /// So many of its uses: none of one that never wears.
     Uses(u16),
     /// So many of the stack, for one of the item it leaves.
     Taken(NonZeroU16, Option<ItemTypeId>),
@@ -169,7 +176,7 @@ impl Purse<'_, '_> {
     }
 
     /// `player` worked the `block` with `hand`, as `work` says: its cooldown starts, whoever pays or not, and what
-    /// that costs is taken out of the count and returned for the item system, if anything.
+    /// that costs is taken out of the counts and returned for the item system: nothing where nothing is paid for.
     pub(super) fn work(
         &mut self,
         (player, hand): (Entity, InHand),
@@ -188,30 +195,47 @@ impl Purse<'_, '_> {
         self.paid.as_ref()?;
         let mut stock = self.in_use.get_mut(player).ok()?;
         let held = stock.0.as_mut()?;
-        let (stack, cost) = if let Some(takes) = NonZeroU16::new(work.takes) {
+        let (stack, places) = ((held.slot, held.item), held.places);
+        let (cost, gone) = if let Some(takes) = NonZeroU16::new(work.takes) {
             held.left = held.left.saturating_sub(takes.get());
-            let gone = held.left == 0;
-            let stack = (held.slot, held.item);
-            if gone {
+            if held.left == 0 {
                 stock.0 = None;
             }
-            (stack, WorkCost::Taken(takes, work.leaves))
+            (WorkCost::Taken(takes, work.leaves), takes.get())
         } else {
-            let by = kind.durability.as_ref()?.costs.work;
-            let left = held.uses?.saturating_sub(by);
-            held.uses = Some(left);
-            let stack = (held.slot, held.item);
-            if left == 0 {
+            let by = (kind.durability.as_ref()).map_or(0, |durability| durability.costs.work);
+            held.uses = held.uses.map(|uses| uses.saturating_sub(by));
+            let ends = held.uses == Some(0);
+            if ends {
                 stock.0 = None;
             }
-            (stack, WorkCost::Uses(by))
+            (WorkCost::Uses(by), u16::from(ends))
         };
+        // What goes of the stack is placed no more.
+        if let Some(block) = places.filter(|_| gone > 0) {
+            self.count_off(player, block, gone);
+        }
         Some(Worked {
             player,
             stack,
             cost,
             block,
+            gives: work.gives.as_deref().map(Arc::from),
         })
+    }
+
+    /// `count` items that place `block` are no more in the hand of `player`: no placement counts on them.
+    fn count_off(&mut self, player: Entity, block: BlockId, count: u16) {
+        if let Ok(mut hand) = self.hands.get_mut(player)
+            && let Some(carried) = &mut hand.0
+            && carried.block == block
+        {
+            carried.left = carried.left.saturating_sub(count.into());
+        } else if let Ok(mut stock) = self.stocks.get_mut(player)
+            && let Some(left) = stock.0.get_mut(&block)
+        {
+            *left = left.saturating_sub(count.into());
+        }
     }
 
     /// Takes the one `block` that `player` placed out of its count: what pays for it, the stack
@@ -219,6 +243,15 @@ impl Purse<'_, '_> {
     pub(super) fn spend(&mut self, player: Entity, block: BlockId) -> Spent {
         if self.paid.is_none() {
             return Spent::Free;
+        }
+        // The stack in the hand pays before any other: it works blocks with one less.
+        if let Ok(mut in_use) = self.in_use.get_mut(player)
+            && let Some(held) = in_use
+                .0
+                .filter(|held| held.places == Some(block) && held.left > 0)
+        {
+            let left = held.left - 1;
+            in_use.0 = (left > 0).then_some(InUse { left, ..held });
         }
         if let Ok(mut hand) = self.hands.get_mut(player)
             && let Some(carried) = &mut hand.0
@@ -358,7 +391,7 @@ mod tests {
             clear: false,
             makes: Makes::Block("a:other".to_owned()),
             leaves: None,
-            gives: None,
+            gives: Some("a:chips".to_owned()),
         };
         (ItemRegistry::new(vec![item], &registry).unwrap(), work)
     }
@@ -370,6 +403,7 @@ mod tests {
             item: ItemId::new(7).unwrap(),
             kind: TOOL,
             left: 1,
+            places: None,
             uses: Some(2),
         }
     }
@@ -416,6 +450,7 @@ mod tests {
                 stack: (3, ItemId::new(7).unwrap()),
                 cost,
                 block: (BlockPos::new(1, 2, 3), BLOCK),
+                gives: Some("a:chips".into()),
             })
         };
         let of = |(worked, hands): (Option<Worked>, [Option<InHand>; 3])| {
@@ -454,5 +489,67 @@ mod tests {
             of(work_once(false, 1, stack())),
             (None, [hand(None), None, hand(None)])
         );
+    }
+
+    /// One item that places a block and is taken by a rule, or ends by it: in one frame it pays for one of the
+    /// two, whichever comes first, with data on it or not.
+    #[test]
+    fn a_stack_pays_once_for_a_placement_and_a_block_worked() {
+        let last = |left| InUse {
+            left,
+            places: Some(BLOCK),
+            uses: Some(1),
+            ..stack()
+        };
+        for (takes, carries, places_first) in [
+            (1, false, true),
+            (1, false, false),
+            (1, true, true),
+            (1, true, false),
+            (0, false, true),
+            (0, false, false),
+        ] {
+            let mut app = App::new();
+            app.init_resource::<PaidBuilding>()
+                .init_resource::<ChunkSaves>();
+            let carried = carries.then(|| Carried {
+                block: BLOCK,
+                left: 1,
+                data: [7].into(),
+            });
+            let plain = BTreeMap::from([(BLOCK, u32::from(!carries))]);
+            let player = (app.world_mut())
+                .spawn((
+                    UseStock(Some(last(1))),
+                    BlockStock(plain),
+                    HandStock(carried),
+                ))
+                .id();
+            let (items, work) = works(takes);
+            let run = move |mut purse: Purse<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
+                let mut paid = 0;
+                for places in [places_first, !places_first] {
+                    if places {
+                        if purse.holds(Some(player), BLOCK) {
+                            purse.spend(player, BLOCK);
+                            paid += 1;
+                        }
+                    } else if let Some(hand) = purse.hand(Some(player), Some(&items), (Tick(1), 0))
+                    {
+                        let block = (BlockPos::new(1, 2, 3), BlockId(2));
+                        let by = (player, hand);
+                        paid += usize::from(
+                            (purse.work(by, &work, block, &items, (Tick(1), &mut saves))).is_some(),
+                        );
+                    }
+                }
+                paid
+            };
+            let paid = app.world_mut().run_system_once(run).unwrap();
+            assert_eq!(
+                paid, 1,
+                "takes {takes}, data {carries}, places first {places_first}"
+            );
+        }
     }
 }

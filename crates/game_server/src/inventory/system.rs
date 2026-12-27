@@ -412,27 +412,32 @@ impl ItemSystem<'_, '_> {
     }
 
     /// `by` uses more of the stack `item` in `slot` of `player`, one item that wears: the last bring it
-    /// to its end. Nothing for another stack, one worn out, or none to take.
-    pub(crate) fn take_uses(&mut self, player: Entity, (slot, item): (u16, ItemId), by: u16) {
+    /// to its end. Nothing for another stack, one worn out, or none to take. Whether they served.
+    pub(crate) fn take_uses(
+        &mut self,
+        player: Entity,
+        (slot, item): (u16, ItemId),
+        by: u16,
+    ) -> bool {
         let Some(by) = NonZeroU16::new(by).filter(|_| self.saves.accepts_edits()) else {
-            return;
+            return false;
         };
         let Some(items) = &self.items else {
-            return;
+            return false;
         };
         let Ok((session, mut inventory)) = self.players.get_mut(player) else {
-            return;
+            return false;
         };
         let Some(held) = (inventory.get(slot))
             .filter(|held| held.item == item && held.quantity == NonZeroU16::MIN)
         else {
-            return;
+            return false;
         };
         let durability = (items.id_of(&held.name))
             .and_then(|kind| items.get(kind))
             .and_then(|kind| kind.durability.as_ref());
         let Some(durability) = durability else {
-            return;
+            return false;
         };
         let from = SavedStack {
             item,
@@ -443,16 +448,18 @@ impl ItemSystem<'_, '_> {
             quantity: held.quantity,
         };
         let Some(op) = actions::used(from, (held.wear, durability), by) else {
-            return;
+            return false;
         };
         // One that holds stacks is destroyed by nothing: it stays at its last use.
         if matches!(op, ItemOp::Destroy { .. }) && held.holds_stacks() {
-            return;
+            return true;
         }
-        if self.saves.record_item_op(op.clone()) {
+        let recorded = self.saves.record_item_op(op.clone());
+        if recorded {
             actions::apply(&mut inventory, &op);
             inventory.revision = inventory.revision.wrapping_add(1);
         }
+        recorded
     }
 
     /// One item that places `block` leaves the inventory of `player`, who placed it: from the
@@ -1027,19 +1034,18 @@ impl ItemSystem<'_, '_> {
         Ok(())
     }
 
-    /// Takes what a block worked costs. The item its player is left when it has no room for it: it lies where the
-    /// block is.
-    pub(super) fn pay_work(&mut self, worked: &Worked) -> Option<ItemTypeId> {
-        let Worked {
-            player,
-            stack,
-            cost,
-            ..
-        } = *worked;
+    /// Takes what a block worked costs. What then comes out of the block: its rule's table, and the item its player
+    /// is left when it has no room for it. Nothing for what could not be paid.
+    pub(super) fn pay_work(&mut self, worked: &Worked) -> Vec<Gives> {
+        let (player, stack, cost) = (worked.player, worked.stack, worked.cost);
+        let table = worked.gives.clone().map(Gives::Table);
         let (count, leaves) = match cost {
             WorkCost::Uses(by) => {
-                self.take_uses(player, stack, by);
-                return None;
+                if by > 0 && !self.take_uses(player, stack, by) {
+                    debug!(?player, "what worked a block was not worn");
+                    return Vec::new();
+                }
+                return table.into_iter().collect();
             }
             WorkCost::Taken(count, leaves) => (count, leaves),
         };
@@ -1053,9 +1059,9 @@ impl ItemSystem<'_, '_> {
         if let Err(reason) = taken {
             // Counted at the end of the last frame: never expected.
             debug!(?player, reason, "what worked a block was not taken");
-            return None;
+            return Vec::new();
         }
-        left
+        table.into_iter().chain(left.map(Gives::One)).collect()
     }
 
     /// The saves, which this holds: for what is saved with a change of items, in the same batch.
@@ -1307,9 +1313,9 @@ pub(crate) fn take_placed(
         items.take_placed(&blocks, player, block, (slot, held));
     }
     for worked in frame.take_worked() {
-        if let Some(left) = items.pay_work(&worked) {
-            let (at, block) = worked.block;
-            frame.turned(at, block, Gives::One(left));
+        let (at, block) = worked.block;
+        for gives in items.pay_work(&worked) {
+            frame.turned(at, block, gives);
         }
     }
 }
@@ -1358,6 +1364,10 @@ pub(crate) fn count_stocks(
         in_use.0 = inventory.get(selected.0).and_then(|held| {
             let id = items.id_of(&held.name)?;
             let kind = items.get(id).filter(|kind| !kind.is_worn_out(held.wear))?;
+            // Stacked before its type had uses: wear is of one, and several would work for nothing.
+            if kind.durability.is_some() && held.quantity != NonZeroU16::MIN {
+                return None;
+            }
             let uses = (kind.durability.as_ref()).map(|wears| wears.max.saturating_sub(held.wear));
             Some(InUse {
                 slot: selected.0,
@@ -1368,6 +1378,7 @@ pub(crate) fn count_stocks(
                 } else {
                     held.quantity.get()
                 },
+                places: placed_by(&items, &blocks, &held.name),
                 uses,
             })
         });

@@ -145,6 +145,11 @@ pushes sends the signal away, draws back without it, and starts again: no single
 bound on chains stops it. Before shipping a block that both senses and moves, list the sides it senses
 and take out those it changes.
 
+Two counts of one thing are one count written twice. The stack in a player's hand was in the count of what it may place
+and in the count of what it may work blocks with: a placement and a press accepted in one frame were both paid by its
+last item, and the loot of the second had already come out. What one count spends is spent in every other, and
+what is given waits until what it costs was taken.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

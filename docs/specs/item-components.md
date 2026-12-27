@@ -369,7 +369,8 @@ So bone meal, a key, wax, a dye or shears are the same line as a hoe.
 | A mixed cell | nothing, for now (to come: the half aimed at, if the result may share the cell) |
 | What it becomes would not stand there | refused |
 | The item holds stacks | works, unless the rule takes it: nothing destroys what is inside |
-| A script | `blocks.on_used` after, as any press; to come: `blocks.on_working` before (may refuse), `blocks.on_worked` |
+| Placed and worked in one tick with one item | the first of the two: the stack is counted once |
+| A script | `blocks.on_using` before and `blocks.on_used` after, as any press; to come: `blocks.on_working` before (may refuse), `blocks.on_worked` |
 | Free builders | works, nothing worn nor taken; `gives` nothing |
 
 ### `pours`: a bucket, a flask

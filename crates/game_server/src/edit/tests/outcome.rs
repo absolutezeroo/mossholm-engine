@@ -101,7 +101,6 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             Requester {
                 areas: None,
                 judge: None,
-                cooldown: None,
                 holds: None,
                 stocked: true,
                 asked_at: NOW,
@@ -195,7 +194,6 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         Requester {
             areas: None,
             judge: None,
-            cooldown: None,
             holds: None,
             stocked: true,
             asked_at: NOW,
@@ -279,7 +277,6 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             Requester {
                 areas: None,
                 judge: None,
-                cooldown: None,
                 holds: None,
                 stocked: true,
                 asked_at: NOW,
@@ -353,7 +350,6 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
             Requester {
                 areas: None,
                 judge: None,
-                cooldown: None,
                 holds: None,
                 stocked: true,
                 asked_at: NOW,

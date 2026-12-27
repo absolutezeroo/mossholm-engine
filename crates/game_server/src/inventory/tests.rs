@@ -206,6 +206,7 @@ fn pay(app: &mut App, player: Entity, cost: WorkCost) -> Vec<Gives> {
         stack: (stack.slot, stack.item),
         cost,
         block: (game_voxel::BlockPos::new(1, 2, 3), block),
+        gives: Some("ns:chips".into()),
     });
     app.world_mut()
         .run_system_once(super::system::take_placed)
@@ -230,7 +231,11 @@ fn what_worked_a_block_is_paid_once() {
     let (mut app, player) = app_of(1);
     give(&mut app, player, AXE, 1).unwrap();
     let uses = in_use(&mut app, player).unwrap().uses.unwrap();
-    assert_eq!(pay(&mut app, player, WorkCost::Uses(1)), []);
+    let table = Gives::Table("ns:chips".into());
+    let only_table = [table.clone()];
+    assert_eq!(pay(&mut app, player, WorkCost::Uses(1)), only_table);
+    // A rule that costs no use gives all the same.
+    assert_eq!(pay(&mut app, player, WorkCost::Uses(0)), only_table);
     assert_eq!(worn(&app, player), [(0, 1)]);
     assert_eq!(in_use(&mut app, player).unwrap().uses, Some(uses - 1));
     // Worn out, it works nothing more.
@@ -242,19 +247,19 @@ fn what_worked_a_block_is_paid_once() {
     let (mut app, player) = app_of(1);
     give(&mut app, player, BLOCK, 5).unwrap();
     // The slot is not free yet: what is left lies in the world.
-    let lies = [Gives::One(left.unwrap())];
+    let lies = [table, Gives::One(left.unwrap())];
     assert_eq!(pay(&mut app, player, taken(2)), lies);
     assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 3)]);
     // More than there are: nothing is taken, and nothing given for it.
     assert_eq!(pay(&mut app, player, taken(4)), []);
     assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 3)]);
     // The last ones leave their slot to it.
-    assert_eq!(pay(&mut app, player, taken(3)), []);
+    assert_eq!(pay(&mut app, player, taken(3)), only_table);
     assert_eq!(held(&app, player), [(0, OTHER.to_owned(), 1)]);
 
     let (mut app, player) = app_of(2);
     give(&mut app, player, BLOCK, 5).unwrap();
-    assert_eq!(pay(&mut app, player, taken(2)), []);
+    assert_eq!(pay(&mut app, player, taken(2)), only_table);
     let expected = [(0, BLOCK.to_owned(), 3), (1, OTHER.to_owned(), 1)];
     assert_eq!(held(&app, player), expected);
 }

@@ -19,7 +19,7 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::check::{broken, worked};
-use super::gone::{Breaker, Gives};
+use super::gone::Breaker;
 use super::stock::{Purse, Spent};
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
@@ -375,10 +375,7 @@ pub(crate) fn apply_edit_requests(
                     && let Some(by) = player.zip(editor.and_then(|editor| editor.hand))
                 {
                     let block = (applied.pos, applied.old.first);
-                    // What comes out of it, only where blocks are paid for (`give_blocks`).
-                    if let Some(table) = &work.gives {
-                        frame.turned(block.0, block.1, Gives::Table(table.as_str().into()));
-                    }
+                    // What comes out of it waits for that to be paid (`take_placed`).
                     let cost = purse.work(by, work, block, items, (*tick, &mut *saves));
                     if let Some(cost) = cost {
                         frame.worked_block(cost);

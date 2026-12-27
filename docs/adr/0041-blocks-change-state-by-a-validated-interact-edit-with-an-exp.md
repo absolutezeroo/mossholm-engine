@@ -149,4 +149,4 @@ A block's `worked` component lists what things in hand make of it (`docs/specs/i
 - **To work a block takes the right to build** as well as the right to interact, and an area whose blocks may be used does not let them be worked: it changes the block as a break and a placement would.
 - What it costs is in the tick's transaction with the block: uses (`costs.work`, 1 without it), or the items taken. What is left for them goes in the inventory, else lies where the block is.
 - What would not stand once worked is refused, unlike a press, whose states are one block's.
-- Not built: a half of a mixed cell, sounds and particles of its own, and a mod's say before it (`blocks.on_used` hears it after, as any press).
+- Not built: a half of a mixed cell, sounds and particles of its own, and a mod's say of its own before it. Until then a script is asked `blocks.on_using`, as for any press, and cannot tell that the block will change: one that guards a place with `on_breaking` and `on_placing` alone does not guard it from that. An area does.

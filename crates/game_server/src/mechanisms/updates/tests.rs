@@ -202,7 +202,6 @@ impl Scene {
                 Requester {
                     areas: None,
                     judge: None,
-                    cooldown: None,
                     holds: None,
                     stocked: true,
                     asked_at: Tick(100),
@@ -355,7 +354,6 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         Requester {
             areas: None,
             judge: None,
-            cooldown: None,
             holds: None,
             stocked: true,
             asked_at: Tick(100),
