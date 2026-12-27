@@ -119,7 +119,11 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Tells the server that nothing is consumed any more, if it was told of something.
-fn stop(consuming: &mut ResMut<'_, Consuming>, tick: Tick, senders: &mut Senders<'_, '_>) {
+pub(super) fn stop(
+    consuming: &mut ResMut<'_, Consuming>,
+    tick: Tick,
+    senders: &mut Senders<'_, '_>,
+) {
     if !consuming.pressed && consuming.progress.is_none() && !consuming.told {
         return;
     }
