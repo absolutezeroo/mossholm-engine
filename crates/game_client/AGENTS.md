@@ -92,8 +92,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 - One shared `TerrainMaterial` per bucket (`ChunkMaterial` opaque, `CutoutMaterial` cutout,
   `TranslucentMaterial` fluids and translucent blocks, `FarMaterial` far tiles), else no batching. Every chunk mesh has the packed vertex
-  layout, its indices in 2 bytes where they fit (`chunks::to_bevy_mesh`): never Bevy's
-  `compress_mesh`.
+  layout or the lighter one (`vertex::looks`, ADR 0090: whole meshes only), its indices in 2 bytes where
+  they fit: never Bevy's `compress_mesh`. A mesh that may change layout has both pipelines kept ready
+  (`terrain::ready`), else it is gone until the new one is made.
 - The card's memory is taken in blocks the size of the largest mesh slab, and slabs are trimmed
   to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
   is used and by what.

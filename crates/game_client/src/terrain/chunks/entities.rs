@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use game_voxel::ChunkPos;
 
 use crate::terrain::vertex::TERRAIN_VERTEX;
+use crate::terrain::vertex::looks::LIGHT_VERTEX;
 
 /// Size of one mesh.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,7 +21,11 @@ impl MeshSize {
     /// `RenderAssetUsages::RENDER_WORLD` only, so the main world keeps no vertex after their
     /// extraction (`Mesh::take_gpu_data`, bevy_mesh 0.20.1).
     pub fn of(mesh: &Mesh) -> Option<Self> {
-        let vertices = mesh.try_attribute(TERRAIN_VERTEX).ok()?.len();
+        let vertices = mesh
+            .try_attribute(TERRAIN_VERTEX)
+            .or_else(|_| mesh.try_attribute(LIGHT_VERTEX))
+            .ok()?
+            .len();
         // Faces of four corners, two triangles each: not counted by the indices, which may name a
         // face twice (`terrain::facing`).
         Some(Self {
@@ -40,14 +45,12 @@ impl MeshSize {
     }
 }
 
-/// What the card holds of one mesh or of several beside their size: what lighter vertices and
-/// lighter indices would save (ADR 0090).
+/// What the card holds of one mesh or of several beside their size: how much of it is in the lighter
+/// of its two formats (ADR 0090).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Makeup {
-    /// Vertices of faces that lie on the grid of the blocks (`vertex::on_the_grid`).
-    pub on_the_grid: u64,
-    /// Meshes that have such faces and others too.
-    pub mixed: u64,
+    /// Vertices of 8 bytes (`vertex::looks`); the others take 12.
+    pub light_vertices: u64,
     /// Indices, a face named twice counted twice (`terrain::facing`).
     pub indices: u64,
     /// Those of them that take 4 bytes, not 2.
@@ -55,18 +58,18 @@ pub struct Makeup {
 }
 
 impl Makeup {
-    /// Of `mesh`, still holding its data, `on_the_grid` of whose vertices are on the grid.
-    pub fn of(mesh: &Mesh, on_the_grid: usize) -> Self {
-        let vertices = MeshSize::of(mesh).unwrap_or_default().vertices;
-        let on_the_grid = on_the_grid as u64;
+    /// Of `mesh`, still holding its data.
+    pub fn of(mesh: &Mesh) -> Self {
+        let light_vertices = mesh
+            .try_attribute(LIGHT_VERTEX)
+            .map_or(0, |v| v.len() as u64);
         let (indices, wide_indices) = match mesh.try_indices() {
             Ok(Indices::U16(indices)) => (indices.len() as u64, 0),
             Ok(Indices::U32(indices)) => (indices.len() as u64, indices.len() as u64),
             Err(_) => (0, 0),
         };
         Self {
-            on_the_grid,
-            mixed: u64::from(0 < on_the_grid && on_the_grid < vertices),
+            light_vertices,
             indices,
             wide_indices,
         }
@@ -76,8 +79,7 @@ impl Makeup {
     fn replaced(self, before: Self, after: Self) -> Self {
         let change = |of: fn(&Self) -> u64| (of(&self) + of(&after)).saturating_sub(of(&before));
         Self {
-            on_the_grid: change(|makeup| makeup.on_the_grid),
-            mixed: change(|makeup| makeup.mixed),
+            light_vertices: change(|makeup| makeup.light_vertices),
             indices: change(|makeup| makeup.indices),
             wide_indices: change(|makeup| makeup.wide_indices),
         }

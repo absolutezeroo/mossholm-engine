@@ -37,9 +37,6 @@ pub struct BuiltMesh {
     pub translucent: Option<Mesh>,
     /// The free models of its blocks' looks (ADR 0076).
     pub models: Option<ModelMesh>,
-    /// The vertices on the grid of the blocks (`vertex::on_the_grid`) of its opaque, cutout and
-    /// translucent faces, counted here, off the main thread.
-    pub on_the_grid: [usize; 3],
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
     pub sight: Option<game_voxel::chunk::FaceConnectivity>,
@@ -60,7 +57,6 @@ impl BuiltMesh {
         cutout_runs: None,
         translucent: None,
         models: None,
-        on_the_grid: [0; 3],
         sight: None,
         holes: None,
         parts: 0,

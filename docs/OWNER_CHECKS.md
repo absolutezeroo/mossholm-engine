@@ -46,6 +46,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    F3+T before and after "Smooth lighting": how many triangles go.
 6h. **Land still loading, at 32 chunks.** Enter a world, then fly fast: what stands in for chunks not there yet is coarser
    than before (4 blocks a sample, was 2). Past the chunks nothing changes. At 12 chunks nothing changes at all.
+6i. **Lighter faces where no lamp shines.** The picture is the same as before everywhere: textures, tints, leaves, slabs,
+   dark corners, night and day. In the open, place a lamp and take it away several times: no chunk blinks, disappears or
+   changes colour. The same in a world with no light in it yet.
 
 ## Blocks (15 minutes)
 

@@ -531,3 +531,88 @@ fn a_mesh_in_runs_has_the_same_faces() {
     assert_eq!(same, faces(&plain));
     assert!(faces(&turned).len() > same.len());
 }
+
+/// A chunk no lamp reaches is in lighter vertices that say as much, its indices and bounds the same;
+/// one lamp, and all of it is in full ones; nothing is lighter unless asked.
+#[test]
+fn a_mesh_without_lamp_light_has_lighter_vertices() {
+    use crate::terrain::vertex::TERRAIN_VERTEX;
+    use crate::terrain::vertex::looks::{LIGHT_VERTEX, LookNumbers};
+    use bevy::mesh::VertexAttributeValues;
+    use game_voxel::chunk::ColumnMask;
+    use game_voxel::light::{ChunkCells, ChunkSource, LightHood, LightWorld};
+
+    struct Alone(ChunkStorage);
+
+    impl ChunkSource for Alone {
+        fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+            (pos == ORIGIN).then_some(ChunkCells {
+                blocks: &self.0,
+                seconds: None,
+                fluids: None,
+            })
+        }
+    }
+
+    let registry = registry();
+    let looks = game_voxel::appearance::BlockAppearances::default();
+    let mut chunk = ChunkStorage::default();
+    for x in 5..12 {
+        chunk.set(LocalPos::new(x, x, 9).unwrap(), stone(&registry));
+    }
+    let air = ChunkStorage::default();
+    let hood = Neighbourhood::collect(ORIGIN, |pos| {
+        Some(if pos == ORIGIN { &chunk } else { &air })
+    });
+    let none = Neighbourhood::collect(ORIGIN, |_| None);
+    let lamp = registry
+        .id_of("mossholm_survival:amber_lamp[lit=true]")
+        .unwrap();
+    // Under the open sky, a lamp by the blocks or none.
+    let lit = |lamp: BlockId| {
+        let mut blocks = chunk.clone();
+        blocks.set(LocalPos::new(5, 7, 9).unwrap(), lamp);
+        let mut light = LightWorld::default();
+        light.arrive(ORIGIN, ColumnMask::FULL, &Alone(blocks), &registry);
+        LightHood::collect(ORIGIN, |pos| light.shared_chunk(pos).cloned())
+    };
+    let (dark, bright) = (lit(BlockId::AIR), lit(lamp));
+    let numbers = LookNumbers::default();
+    let built = |light: &LightHood, looks_of: Option<&LookNumbers>, in_runs| {
+        let picture = crate::terrain::chunks::Picture {
+            in_runs,
+            looks: looks_of.cloned(),
+            ..Default::default()
+        };
+        let built = build_mesh(&hood, &none, &none, light, &picture, &registry, &looks);
+        built.opaque.unwrap()
+    };
+    for in_runs in [false, true] {
+        let (full, lighter) = (
+            built(&dark, None, in_runs),
+            built(&dark, Some(&numbers), in_runs),
+        );
+        assert!(!lighter.contains_attribute(TERRAIN_VERTEX));
+        let (
+            Some(VertexAttributeValues::Uint32x3(words)),
+            Some(VertexAttributeValues::Uint32x2(light)),
+        ) = (
+            full.attribute(TERRAIN_VERTEX),
+            lighter.attribute(LIGHT_VERTEX),
+        )
+        else {
+            panic!("not the layouts expected");
+        };
+        let same: Vec<_> = light
+            .iter()
+            .filter_map(|&words| numbers.full(words))
+            .collect();
+        assert_eq!(&same, words);
+        assert_eq!(lighter.indices(), full.indices());
+        assert_eq!(lighter.final_aabb, full.final_aabb);
+        assert_eq!(lighter.get_vertex_size(), 8);
+        let lit = built(&bright, Some(&numbers), in_runs);
+        assert_eq!(lit.get_vertex_size(), 12);
+        assert!(lit.contains_attribute(TERRAIN_VERTEX));
+    }
+}
