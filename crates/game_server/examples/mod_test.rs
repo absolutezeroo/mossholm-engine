@@ -297,6 +297,7 @@ fn name(command: &Command) -> &'static str {
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",
         Command::ModsSend(_) => "mods.send",
+        Command::TransactionsOpen(_) => "transactions.open",
         Command::ScreensOpen(_) => "screens.open",
         Command::ScreensClose(_) => "screens.close",
         Command::ScreensSetNumber(_) => "screens.set_number",

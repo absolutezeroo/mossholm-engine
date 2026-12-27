@@ -1013,6 +1013,145 @@ fn a_script_refuses_and_says_why_and_the_next_is_not_asked() {
 }
 
 #[test]
+fn a_transaction_is_asked_as_a_command_and_its_end_is_told_under_its_tag() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e) transactions.open("buy", e.player) end)
+           transactions.on_ended(function(e) print(e.tag, e.done, e.why, e.player) end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    let [asked] = &tick.commands[..] else {
+        panic!("{:?}", tick.commands);
+    };
+    let Command::TransactionsOpen(open) = &asked.command else {
+        panic!("{:?}", asked.command);
+    };
+    assert_eq!((open.tag.as_str(), open.player), ("buy", Some(7)));
+    host.tell(
+        "ns:test",
+        Event::TransactionsEnded(TransactionsEndedEvent {
+            tag: "buy".to_owned(),
+            done: false,
+            why: Some("no room".to_owned()),
+            player: Some(7),
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["buy\tfalse\tno room\t7"]);
+}
+
+/// What the server answers a call that opened a transaction with.
+fn answering(done: bool) -> impl FnMut(Flat, Vec<Asked>) -> (Flat, Vec<(String, Event)>) {
+    move |world, asked| {
+        let told = (asked.iter())
+            .filter_map(|asked| match &asked.command {
+                Command::TransactionsOpen(open) => Some((
+                    asked.script.clone(),
+                    Event::TransactionsEnded(TransactionsEndedEvent {
+                        tag: open.tag.clone(),
+                        done,
+                        why: None,
+                        player: None,
+                    }),
+                )),
+                _ => None,
+            })
+            .collect();
+        (world, told)
+    }
+}
+
+#[test]
+fn what_a_call_writes_follows_its_transaction() {
+    let asker = r#"
+        blocks.on_broken(function()
+            transactions.open("buy")
+            storage.set("sold", 1)
+            timers.start("later", 60)
+            mods.send("other:machine", "sold")
+        end)
+        transactions.on_ended(function()
+            print(storage.get("sold"), timers.left("later") ~= nil)
+        end)"#;
+    let machine = r#"mods.on_message(function() print("heard") end)"#;
+    let cases = [
+        (false, vec!["nil\tfalse"]),
+        (true, vec!["1\ttrue", "heard"]),
+    ];
+    for (done, expected) in cases {
+        let mut host = two(asker, machine);
+        host.push(broken(7));
+        let (_, asked) = host.run_each(Flat, answering(done));
+        assert_eq!(asked.failures, []);
+        // Answered in a later tick.
+        assert!(printed(&asked).is_empty(), "{:?}", asked.lines);
+        assert_eq!(asked.changes.is_empty(), !done);
+        let (_, next) = host.run_each(Flat, answering(done));
+        let mut lines = printed(&next);
+        lines.sort_unstable();
+        assert_eq!(lines, expected);
+    }
+}
+
+#[test]
+fn a_handler_that_opens_another_as_one_ends_runs_once_a_tick() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function() transactions.open("again") end)
+           transactions.on_ended(function() print("ended") transactions.open("again") end)"#,
+    );
+    host.push(broken(7));
+    let (_, first) = host.run_each(Flat, answering(false));
+    assert!(printed(&first).is_empty(), "{:?}", first.lines);
+    for _ in 0..3 {
+        let (_, tick) = host.run_each(Flat, answering(false));
+        assert_eq!(printed(&tick), ["ended"]);
+    }
+}
+
+#[test]
+fn a_timer_heard_by_a_transaction_that_fails_does_not_fire_again() {
+    let mut host = host(Limits::default());
+    host.restore_timer("ns:test\u{1f}once", &10_u64.to_le_bytes());
+    host.load(
+        "ns:test",
+        r#"timers.on_fired(function() print("fired") transactions.open("buy") end)"#,
+    )
+    .expect("loads");
+    let (_, first) = host.run_each(Flat, answering(false));
+    assert_eq!(printed(&first), ["fired"]);
+    let [change] = first.changes.as_slice() else {
+        panic!("{:?}", first.changes);
+    };
+    assert_eq!(change.value, None);
+    assert!(!host.has_due(u64::MAX));
+}
+
+#[test]
+fn a_transaction_with_no_tag_or_too_long_a_one_is_not_asked() {
+    assert_eq!(
+        failure_of("transactions.open('')"),
+        "a command past its bounds"
+    );
+    // The guest refuses a long one before the host sees it.
+    let why = failure_of("transactions.open(string.rep('x', 257))");
+    assert!(why.contains("a name of more than 256 bytes"), "{why}");
+}
+
+#[test]
+fn a_decision_that_opens_a_transaction_asks_nothing() {
+    let mut host = loaded(
+        r#"blocks.on_breaking(function(event)
+            transactions.open("buy")
+            items.take_slot(event.player, 1, 1)
+        end)"#,
+    );
+    let (_, refused) = host.decide(Flat, &breaking(7));
+    assert_eq!(refused, None);
+    assert!(run(&mut host).commands.is_empty());
+}
+
+#[test]
 fn a_decision_that_writes_data_asks_nothing_but_its_refusal() {
     let mut host = loaded(
         r#"blocks.on_breaking(function(event)

@@ -45,9 +45,10 @@ struct Write {
     data: Option<StackData>,
 }
 
-/// What `batch`, a call that writes data, asks that is made together, then the rest, each in the
-/// order asked.
-pub(super) fn part(batch: Vec<Asked>) -> (Vec<Asked>, Vec<Asked>) {
+/// What `batch`, a call that writes data or opens a transaction, asks that is made together,
+/// then the rest, each in the order asked. In a `transaction` every block it sets is of the
+/// first part.
+pub(super) fn part(batch: Vec<Asked>, transaction: bool) -> (Vec<Asked>, Vec<Asked>) {
     // The cells written on further down the call: a block set there is set first.
     let mut written_later = Vec::new();
     let mut together: Vec<bool> = (batch.iter().rev())
@@ -62,7 +63,9 @@ pub(super) fn part(batch: Vec<Asked>) -> (Vec<Asked>, Vec<Asked>) {
                 return true;
             }
             match &asked.command {
-                Command::BlocksSet(set) => written_later.contains(&(set.at.x, set.at.y, set.at.z)),
+                Command::BlocksSet(set) => {
+                    transaction || written_later.contains(&(set.at.x, set.at.y, set.at.z))
+                }
                 command => is_about_items(command),
             }
         })

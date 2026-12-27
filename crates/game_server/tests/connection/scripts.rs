@@ -289,6 +289,106 @@ fn a_call_that_writes_data_is_made_whole_or_not_at_all() {
     assert_eq!(holds(&mut net, &item), 6);
 }
 
+/// An exchange that cannot give its whole reward takes nothing, and is answered either way.
+#[test]
+fn a_transaction_is_made_whole_or_not_at_all_and_answered() {
+    let shipped = game_content::test_support::shipped();
+    let (_, plain) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let (_, bulky) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack == 1)
+        .expect("the game has an item that does not stack");
+    let (item, tool) = (plain.name.clone(), bulky.name.clone());
+    let source = format!(
+        r#"local times = 0
+        blocks.on_broken(function(event)
+            local p = event.player
+            times += 1
+            if times == 1 then
+                items.give(p, "{item}", 2)
+            else
+                transactions.open("buy", p)
+                items.take(p, "{item}", 1)
+                items.give(p, "{tool}", 1000)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "buy" and not e.done then
+                transactions.open("again", e.player)
+                items.take(e.player, "{item}", 1)
+            elseif e.tag == "again" and e.done then
+                items.give(e.player, "{item}", 5)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 2);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    // Two, none of them paid to the exchange that failed, one paid to the next, five given.
+    net.step_until(|net| holds(net, &item) == 6);
+    assert_eq!(holds(&mut net, &tool), 0);
+}
+
+/// Blocks are set all or none, each cell once, and nothing is paid for one that is refused.
+#[test]
+fn a_transaction_sets_all_its_blocks_or_none() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local seen = {{}}
+        blocks.on_broken(function(event)
+            table.insert(seen, event)
+            local p = event.player
+            if #seen == 1 then
+                items.give(p, "{item}", 2)
+                -- The second set cannot be made: the first is not either.
+                transactions.open("far", p)
+                blocks.set(event.at, event.block)
+                blocks.set({{ x = event.at.x, y = 1000000, z = event.at.z }}, event.block)
+                items.take(p, "{item}", 1)
+            else
+                transactions.open("twice", p)
+                blocks.set(event.at, event.block)
+                blocks.set(event.at, event.block)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "far" and not e.done then
+                items.give(e.player, "{item}", 1)
+            elseif e.tag == "twice" and not e.done then
+                transactions.open("both", e.player)
+                for _, broken in seen do
+                    blocks.set(broken.at, broken.block)
+                end
+            elseif e.tag == "both" and e.done then
+                items.give(e.player, "{item}", 4)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let before = [first, second].map(|cell| server_block(&net, cell));
+    send_break(&mut net, 0, first);
+    // The first call failed whole, its plain gift of two with it: then one was given.
+    net.step_until(|net| holds(net, &item) == 1);
+    assert_eq!(server_block(&net, first), Some(BlockId::AIR));
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| holds(net, &item) == 5);
+    assert_eq!([first, second].map(|cell| server_block(&net, cell)), before);
+}
+
 /// What a tick may write of data is counted on every stack it is written on: a gift of several
 /// stacks past it gives nothing.
 #[test]
