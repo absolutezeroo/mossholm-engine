@@ -1,0 +1,34 @@
+// Block `mossholm_survival:side_hopper`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// As `hopper`, but it puts what it holds into the container behind it: the one it was placed against, by who
+// faced it.
+// `color` is only the map colour; the in-game look is in assets/blocks/side_hopper.ron.
+(
+    color: (74, 74, 78),
+    mining: (ticks: 60, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    opaque: false,
+    properties: { "powered": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        shape(collision: boxes([(0, 10, 0, 16, 16, 16), (4, 4, 4, 12, 10, 12), (6, 4, 12, 10, 8, 16)])),
+        interact(action: use),
+        container(
+            screen: "mossholm_survival:hopper",
+            sides: [(from: [up, down, front, back, left, right], group: "hopper", may: [put, take])],
+        ),
+        push(reaction: stays),
+        // A signal beside it stops it: neither of the two below is said of that state.
+        signal(reads: [(remembers: "powered")]),
+    ],
+    permutations: [
+        (
+            when: { "powered": false },
+            components: [
+                // From the container over it, or else what lies there. Also `only`, the items or tags of items it
+                // takes; `count: 1`, how many at once; `every_s: 0.4`.
+                gathers(into: "hopper", from: [up], box: (0, 1, 0, 0, 1, 0)),
+                throws(out_of: "hopper", to: [back]),
+            ],
+        ),
+    ],
+)

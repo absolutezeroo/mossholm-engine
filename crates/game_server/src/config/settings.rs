@@ -60,10 +60,11 @@ use crate::far::{
 use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
-    DEFAULT_INNER_STACKS, DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST,
-    DEFAULT_SLOT_ACTION_REFILL_TICKS, DEFAULT_STACK_DATA_BYTES, DEFAULT_WORKS_CHANGES_PER_TICK,
-    INNER_STACKS_RANGE, INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE,
-    SLOT_ACTION_REFILL_TICKS_RANGE, STACK_DATA_BYTES_RANGE, WORKS_CHANGES_PER_TICK_RANGE,
+    DEFAULT_INNER_STACKS, DEFAULT_INVENTORY_SLOTS, DEFAULT_MOVES_PER_TICK,
+    DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, DEFAULT_STACK_DATA_BYTES,
+    DEFAULT_WORKS_CHANGES_PER_TICK, INNER_STACKS_RANGE, INVENTORY_SLOTS_RANGE,
+    MOVES_PER_TICK_RANGE, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE,
+    STACK_DATA_BYTES_RANGE, WORKS_CHANGES_PER_TICK_RANGE,
 };
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
@@ -1474,6 +1475,14 @@ server_settings! {
                  others wait for the next tick and lose nothing. Range: {} to {}.",
                 WORKS_CHANGES_PER_TICK_RANGE.start(),
                 WORKS_CHANGES_PER_TICK_RANGE.end()
+            );
+        /// Stacks that blocks move by themselves per tick (`inventory/movers.rs`, ADR 0095).
+        moves_per_tick: u32 = DEFAULT_MOVES_PER_TICK, range(MOVES_PER_TICK_RANGE),
+            format!(
+                "Moves the blocks that gather and throw items make per tick, in all, and looks\n\
+                 that find nothing: past it, the others wait for the next tick. Range: {} to {}.",
+                MOVES_PER_TICK_RANGE.start(),
+                MOVES_PER_TICK_RANGE.end()
             );
         /// Stacks lying in one chunk at most (`lying.rs`, ADR 0091).
         lying_per_chunk: u32 = DEFAULT_LYING_PER_CHUNK, range(LYING_PER_CHUNK_RANGE),

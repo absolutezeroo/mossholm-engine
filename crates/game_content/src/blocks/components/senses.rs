@@ -150,7 +150,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     let Component::Senses {
         counts,
         only,
-        cells: [x, y, z, to_x, to_y, to_z],
+        cells,
         shows,
         each,
         keeps_ms,
@@ -158,21 +158,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     else {
         return Vec::new();
     };
-    let mut problems = Vec::new();
-    for (axis, from, to) in [("x", x, to_x), ("y", y, to_y), ("z", z, to_z)] {
-        let side = i16::from(*to) - i16::from(*from) + 1;
-        if !(1..=MAX_SENSED_SIDE).contains(&side) {
-            problems.push(format!(
-                "`box` goes from {from} to {to} along {axis}: the lowest first, and \
-                 {MAX_SENSED_SIDE} cells at most"
-            ));
-        } else if from.unsigned_abs().max(to.unsigned_abs()) > MAX_SENSED_AWAY.unsigned_abs() {
-            problems.push(format!(
-                "`box` goes from {from} to {to} along {axis}: no farther than {MAX_SENSED_AWAY} cells \
-                 from the block"
-            ));
-        }
-    }
+    let mut problems = box_problems(*cells);
     let kind = block.properties.get(shows);
     let shown = match kind {
         Some(PropertyKind::Bool) => true,
@@ -204,6 +190,33 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     if *counts == Counted::Players && !only.is_empty() {
         problems.push("`only` names items: it says nothing of `players`".to_owned());
     }
+    problems.extend(only_problems(only));
+    problems
+}
+
+/// What is wrong with a `box` of cells, its lowest then its highest.
+pub(super) fn box_problems([x, y, z, to_x, to_y, to_z]: [i8; 6]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (axis, from, to) in [("x", x, to_x), ("y", y, to_y), ("z", z, to_z)] {
+        let side = i16::from(to) - i16::from(from) + 1;
+        if !(1..=MAX_SENSED_SIDE).contains(&side) {
+            problems.push(format!(
+                "`box` goes from {from} to {to} along {axis}: the lowest first, and \
+                 {MAX_SENSED_SIDE} cells at most"
+            ));
+        } else if from.unsigned_abs().max(to.unsigned_abs()) > MAX_SENSED_AWAY.unsigned_abs() {
+            problems.push(format!(
+                "`box` goes from {from} to {to} along {axis}: no farther than {MAX_SENSED_AWAY} cells \
+                 from the block"
+            ));
+        }
+    }
+    problems
+}
+
+/// What is wrong with the names of an `only`, but for those that nothing has ([`items_named`]).
+pub(super) fn only_problems(only: &[String]) -> Vec<String> {
+    let mut problems = Vec::new();
     if only.len() > MAX_SENSED_NAMES {
         let count = only.len();
         problems.push(format!(
@@ -258,35 +271,13 @@ pub fn load_sensed(loaded: &LoadedPacks, tags: &ItemTags) -> Result<Senses, Load
         if rule.only.is_empty() {
             continue;
         }
-        let pack = block.split_once(':').map_or("", |(pack, _)| pack);
-        let Some(pack) = loaded.manifest(pack) else {
-            continue;
-        };
-        let mut takes = BTreeSet::new();
-        for name in &rule.only {
-            let tag = name.strip_prefix('#');
-            let what = if tag.is_some() { "tag" } else { "item" };
-            let named = may_name(pack, what, tag.unwrap_or(name));
-            let found = named.and_then(|()| {
-                if let Some(tag) = tag {
-                    let items = tags.items(tag);
-                    let items = items
-                        .ok_or_else(|| format!("no loaded pack has the tag `{tag}` of items"))?;
-                    takes.extend(items.map(str::to_owned));
-                } else if loaded.items.id_of(name).is_some() {
-                    takes.insert(name.clone());
-                } else {
-                    return Err(format!("no loaded pack has the item `{name}`"));
-                }
-                Ok(())
-            });
-            if let Err(message) = found {
-                errors.push(ContentError::Sensed {
-                    block: block.clone(),
-                    message,
-                });
-            }
-        }
+        let takes = items_named(
+            loaded,
+            tags,
+            (block.as_str(), "senses"),
+            &rule.only,
+            &mut errors,
+        );
         rule.takes = Some(takes);
     }
     if errors.is_empty() {
@@ -294,4 +285,46 @@ pub fn load_sensed(loaded: &LoadedPacks, tags: &ItemTags) -> Result<Senses, Load
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// The items that `only`, of the component `component` of `block`, names, those of its tags included. What
+/// nothing has, or what the block's pack may not name, is told in `errors`.
+pub(super) fn items_named(
+    loaded: &LoadedPacks,
+    tags: &ItemTags,
+    (block, component): (&str, &'static str),
+    only: &[String],
+    errors: &mut Vec<ContentError>,
+) -> BTreeSet<String> {
+    let mut takes = BTreeSet::new();
+    let pack = block.split_once(':').map_or("", |(pack, _)| pack);
+    let Some(pack) = loaded.manifest(pack) else {
+        return takes;
+    };
+    for name in only {
+        let tag = name.strip_prefix('#');
+        let what = if tag.is_some() { "tag" } else { "item" };
+        let named = may_name(pack, what, tag.unwrap_or(name));
+        let found = named.and_then(|()| {
+            if let Some(tag) = tag {
+                let items = tags.items(tag);
+                let items =
+                    items.ok_or_else(|| format!("no loaded pack has the tag `{tag}` of items"))?;
+                takes.extend(items.map(str::to_owned));
+            } else if loaded.items.id_of(name).is_some() {
+                takes.insert(name.clone());
+            } else {
+                return Err(format!("no loaded pack has the item `{name}`"));
+            }
+            Ok(())
+        });
+        if let Err(message) = found {
+            errors.push(ContentError::ItemNamed {
+                block: block.to_owned(),
+                component,
+                message,
+            });
+        }
+    }
+    takes
 }

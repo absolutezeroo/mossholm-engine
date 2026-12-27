@@ -105,7 +105,9 @@ impl Component {
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
-            | Self::Works { .. } => None,
+            | Self::Works { .. }
+            | Self::Gathers { .. }
+            | Self::Throws { .. } => None,
         }
     }
 

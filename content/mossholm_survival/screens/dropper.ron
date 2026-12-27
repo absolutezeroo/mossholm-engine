@@ -1,0 +1,9 @@
+// What the block `dropper` shows: its own slots (`from: Block`), which its `gathers` and `throws` name, then
+// the player's hotbar and storage. Its look is `assets/screens/dropper.ron`.
+(
+    slots: [
+        (name: "dropper", count: 9, from: Block),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+)

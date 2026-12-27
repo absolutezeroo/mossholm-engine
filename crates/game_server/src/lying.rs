@@ -181,12 +181,21 @@ pub struct Lying {
     came_or_went: BTreeSet<ChunkPos>,
     /// Whether the operator was told of a chunk with too many of them.
     crowded: bool,
-    /// What stirred since [`Self::take_stirred`]; `None` while no block counts what lies there.
-    stirred: Option<Stirred>,
+    /// What stirred since each [`Self::take_stirred`]; nothing for a watcher whose blocks watch nowhere.
+    stirred: BTreeMap<Watcher, Stirred>,
 }
 
-/// What the blocks that count stacks have to know of: the cells where one came, went or is another number of
-/// items, and the chunks whose stacks were read.
+/// The kinds of blocks that watch what lies around them, each told of it in its own time.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Watcher {
+    /// Those that count it.
+    Counting,
+    /// Those that pick it up (ADR 0095).
+    Gathering,
+}
+
+/// What a watcher has to know of: the cells where a stack came, went or is another number of items, and the
+/// chunks whose stacks were read.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 struct Stirred {
     cells: BTreeSet<BlockPos>,
@@ -237,7 +246,7 @@ impl Lying {
         self.stored.remove(&chunk);
         self.wanted.remove(&chunk);
         self.wake_refused(chunk);
-        if let Some(stirred) = &mut self.stirred {
+        for stirred in self.stirred.values_mut() {
             stirred.chunks.insert(chunk);
         }
     }
@@ -483,21 +492,26 @@ impl Lying {
         found
     }
 
-    /// The cells where something lying changed since the last call, and the chunks whose stacks were read;
-    /// `counted`: whether some block counts them, without which nothing is kept from now on.
+    /// The cells where something lying changed since the last call of `watcher`, and the chunks whose stacks
+    /// were read; `watched`: whether some block of its watches, without which nothing is kept for it from now
+    /// on.
     pub(crate) fn take_stirred(
         &mut self,
-        counted: bool,
+        watcher: Watcher,
+        watched: bool,
     ) -> (BTreeSet<BlockPos>, BTreeSet<ChunkPos>) {
-        let next = counted.then(Stirred::default);
-        let Stirred { cells, chunks } =
-            std::mem::replace(&mut self.stirred, next).unwrap_or_default();
+        let since = if watched {
+            self.stirred.insert(watcher, Stirred::default())
+        } else {
+            self.stirred.remove(&watcher)
+        };
+        let Stirred { cells, chunks } = since.unwrap_or_default();
         (cells, chunks)
     }
 
     /// Something of what lies in `cell` is another.
     fn stir(&mut self, cell: BlockPos) {
-        if let Some(stirred) = &mut self.stirred {
+        for stirred in self.stirred.values_mut() {
             stirred.cells.insert(cell);
         }
     }

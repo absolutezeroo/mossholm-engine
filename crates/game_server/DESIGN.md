@@ -244,6 +244,18 @@ Structures (ADR 0094, `src/mechanisms/matches.rs`): `MatchRules` are the packs' 
 
 Tests: `mechanisms/matches/tests.rs` (`what_a_core_says_is_what_is_there`, against a look at every cell; `what_stands_and_what_nobody_builds_cost_nothing`).
 
+Moving stacks (ADR 0095): `MoverRules` (`src/mechanisms/movers.rs`) are the packs' `gathers`, `throws` and `sides` on the world's ids (`ContentRules::movers`), turned with each state. `MoverUpdates` (`movers/updates.rs`) keeps the blocks of the loaded chunks that move stacks and the date of each that is awake. `inventory::movers::run_movers` makes the moves, after everything else that changes a container in the tick and before `run_works`. Nothing is stored.
+
+- **Awake or asleep**: `plan` gives a date, `every` ticks away, to what something woke and that has none; `due` takes the earliest; `went` says what came of it: moved, again `every` later; nothing to move, asleep; waits for a read, asleep; `Later`, at that date (what lies may not be taken yet; no id, no room among the stacks lying there: 30 ticks).
+- **What wakes one**: the frame's records beside it (`edit/frame/movers.rs`); a container of its own or beside it, read or given to somebody to change (`Containers::take_stirred`); the stacks lying in its box (`Lying::take_stirred`, one list for each `Watcher`); a chunk it has to know of. So judge a move before asking `Containers::get_mut` or `pair`: a block that could not move and had asked would wake itself for ever.
+- **`times`**: starts as the state comes, none for a block that comes with its chunk. Used up by a move and by nothing to give, not by a wait. One that turns, or changes otherwise, keeps its date and what is left; one that begins to have `times`, or has them no more, starts anew.
+- **One move** (`ItemSystem::move_at`): `Turn::beside` says what stands on a side (unknown, nothing, closed, being read, or a container with the slots this side leads to); `Filled::takes` finds where a stack goes (onto one that joins, else the first empty slot, in the first group that takes such a thing at all) and gives the one `ItemOp`, recorded, then applied by `apply_across`. `Turn::came` holds what each slot received this tick, which `may_go` leaves there.
+- **With the world** (`inventory/lying/moved.rs`): `lying_for` and `lift` pick up, `cast` throws (`LyingBody::cast`), both by the ground's own rules (`taken_from`, lifetime, places in a chunk).
+- **Areas**: `Areas::lets_through` refuses a pair of cells that a closed area parts.
+- **Bounds**: `moves_per_tick`, moves and looks that find nothing; 1,024 in reach of a chunk (`movers_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `movers_made`, `movers_idle`, `movers_waiting`.
+
+Tests: `mechanisms/movers/tests.rs`; `inventory/movers/tests.rs` (`nothing_appears_nor_goes`, random columns; `a_thing_goes_down_a_row_one_block_at_a_time`).
+
 ### Signals
 
 Signals (ADR 0075, `src/mechanisms/signals.rs`; nothing to do with `src/signals.rs`, the system's stop signals): `SignalRules` are the packs' `signal` on the world's ids (`ContentRules::signals`): per state, how strong it gives by each side of the world, what it is when it shows each strength, what it becomes as a signal comes or goes. `look` reads what is around a carrier (six sides, eight more over the edges when it climbs, and what is given through the blocks beside it that conduct); `agrees` says whether it shows that. Each step takes at least 1, so carriers that all agree are all right, and only one that disagrees has its network worked out.

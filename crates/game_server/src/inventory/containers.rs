@@ -70,6 +70,8 @@ pub(crate) struct Containers {
     /// Those read, or given to somebody to change, since the blocks that work were last looked at: with the
     /// revision before the first who might.
     touched: BTreeMap<BlockPos, Option<u32>>,
+    /// Those read, or changed by anybody, since the blocks that move stacks were last told of it.
+    stirred: BTreeSet<BlockPos>,
 }
 
 impl Containers {
@@ -92,9 +94,39 @@ impl Containers {
     /// As [`Self::get_mut`], for what the block of `cell` does itself.
     pub(super) fn worked(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
         match self.held.get_mut(&cell)? {
-            Stored::Ready(inventory) => Some(inventory),
+            Stored::Ready(inventory) => {
+                self.stirred.insert(cell);
+                Some(inventory)
+            }
             Stored::Ask | Stored::Reading(_) | Stored::Unreadable => None,
         }
+    }
+
+    /// The stacks of two cells, `one`'s first, as [`Self::get_mut`]. `None` unless both are read.
+    pub(super) fn pair(&mut self, one: BlockPos, other: BlockPos) -> Option<[&mut Inventory; 2]> {
+        if one == other || self.get(one).is_none() || self.get(other).is_none() {
+            return None;
+        }
+        for cell in [one, other] {
+            self.get_mut(cell)?;
+        }
+        // What two borrows of one map ask for: the lowest and the highest of the cells between the two.
+        let mut between = self.held.range_mut(one.min(other)..=one.max(other));
+        let (_, low) = between.next()?;
+        let (_, high) = between.next_back()?;
+        let (Stored::Ready(low), Stored::Ready(high)) = (low, high) else {
+            return None;
+        };
+        Some(if one < other {
+            [low, high]
+        } else {
+            [high, low]
+        })
+    }
+
+    /// The cells read, or whose stacks somebody could change, since the last call.
+    pub(super) fn take_stirred(&mut self) -> BTreeSet<BlockPos> {
+        std::mem::take(&mut self.stirred)
     }
 
     /// Whether the stacks of `cell` are being read, `false` once they are; `None` when they
@@ -159,8 +191,11 @@ impl Containers {
                         warn!(?cell, %error, "a container cannot be read: it stays closed");
                         Stored::Unreadable
                     }
-                    // Passing: asked again at the next need.
-                    Ok(Err(_)) => continue,
+                    // Passing: asked again at the next need, which the blocks that move stacks have.
+                    Ok(Err(_)) => {
+                        self.stirred.insert(cell);
+                        continue;
+                    }
                 },
                 other => other,
             };
@@ -171,6 +206,7 @@ impl Containers {
                 Stored::Ready(_) => {
                     holds.known.insert(cell);
                     self.touched.entry(cell).or_default();
+                    self.stirred.insert(cell);
                 }
                 Stored::Unreadable => {}
             }
@@ -194,6 +230,7 @@ impl Containers {
                 self.held.remove(&cell);
                 self.pending.remove(&cell);
                 self.touched.remove(&cell);
+                self.stirred.remove(&cell);
                 holds.known.remove(&cell);
             }
         }

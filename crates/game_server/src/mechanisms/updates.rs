@@ -99,6 +99,8 @@ pub struct BlockUpdates {
     pub matches: super::MatchUpdates,
     /// The networks of connected blocks: kept as cells change and chunks come and go.
     pub networks: super::networks::Networks,
+    /// The blocks that move stacks by themselves (ADR 0095): the item system's budget.
+    pub movers: super::MoverUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.
