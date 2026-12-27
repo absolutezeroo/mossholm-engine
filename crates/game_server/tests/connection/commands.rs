@@ -118,7 +118,7 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
         names,
         [
             "grant", "help", "particle", "remember", "revoke", "role", "scripts", "sound",
-            "whoami", "why"
+            "vitals", "whoami", "why"
         ],
         "sorted, no cheat command where cheats are forbidden"
     );

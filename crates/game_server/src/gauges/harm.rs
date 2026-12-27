@@ -208,8 +208,11 @@ impl Harmed {
             builds_freely: false,
             at: now,
         };
+        // What a cushion took all of struck nobody.
         if last.safe {
-            self.last = Some(last);
+            if last.asked > 0 {
+                self.last = Some(last);
+            }
             return false;
         }
         let resisted = (self.resists.iter())
@@ -248,7 +251,6 @@ impl Harmed {
                 });
             }
         }
-        // What a cushion took all of struck nobody.
         if last.asked > 0 {
             self.last = Some(last);
         }

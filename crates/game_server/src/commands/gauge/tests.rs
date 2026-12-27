@@ -201,7 +201,9 @@ fn vitals_tell_what_a_gauge_does() {
     let CommandOutcome::Done(all) = command(&mut app, link, "vitals") else {
         panic!("it is refused");
     };
-    let all: String = all.args.iter().map(|arg| arg.as_str()).collect();
+    let all: String = (all.args.as_slice().iter())
+        .map(|arg| arg.as_str())
+        .collect();
     assert_eq!(
         all,
         "heat 0.5 of 10; life 20 of 20; heat 1 of 1; doing: nothing they ask about"

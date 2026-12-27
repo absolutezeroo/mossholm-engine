@@ -206,15 +206,15 @@ impl<T> All<T> {
 fn sound(file: SoundFile, name: &str, checks: &mut Checks<'_>) -> (Sound, Option<String>) {
     checks.count("files", file.files.len(), 1..=MAX_RECORDINGS);
     checks.count("at_once", file.at_once, 1..=16);
-    let files = file
-        .files
-        .iter()
-        .filter_map(|name| checks.name("files", name));
     if let Some(key) = file.says.as_deref().filter(|key| !is_text_key(key)) {
         checks.refuse(format!(
             "`says`: `{key}`, expected the key of a text, `pack.path`"
         ));
     }
+    let files = file
+        .files
+        .iter()
+        .filter_map(|name| checks.name("files", name));
     let sound = Sound {
         name: name.to_owned(),
         files: files.collect(),

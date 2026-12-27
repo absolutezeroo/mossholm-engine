@@ -66,8 +66,8 @@ pub struct SoundFile {
     /// How much walls take of it, 0 to 2: 0 goes through them, 1 is as any other.
     #[serde(default = "one")]
     pub muffled: f32,
-    /// What it is in words, for who reads the sounds: the key of a text (`mymod.sound.door`). Several sounds
-    /// may say the same, a door of wood and one of iron. Left out, nothing is written for it.
+    /// What it is in words, for who reads the sounds: the key of a text (`mymod.sound.opens`). Several sounds
+    /// may say the same, one for each material. Left out, nothing is written for it.
     #[serde(default)]
     pub says: Option<String>,
     /// The sound of a pack this one depends on that it takes the place of, everywhere.

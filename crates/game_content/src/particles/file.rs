@@ -48,7 +48,7 @@ pub(super) struct ParticleFile {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Matters {
-    /// It only makes a place alive: dust, fireflies, a leaf. The first to give way, from afar first.
+    /// It only makes a place alive: dust, fireflies, what drifts in the air. The first to give way, from afar first.
     Decor,
     /// Something happens: a block breaks, someone lands.
     #[default]
