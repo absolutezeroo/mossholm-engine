@@ -166,6 +166,19 @@ pub(crate) fn add_layout(app: &mut App, size: UVec2) {
     ));
 }
 
+/// Gives the screen of [`add_layout`] another size, as a window the player resizes.
+pub(crate) fn resize(app: &mut App, size: UVec2) {
+    let world = app.world_mut();
+    let mut camera = world
+        .query_filtered::<&mut Camera, With<Camera2d>>()
+        .single_mut(world)
+        .unwrap();
+    camera.computed.target_info = Some(RenderTargetInfo {
+        physical_size: size,
+        scale_factor: 1.0,
+    });
+}
+
 /// The rectangle of the node `entity`, in pixels from the screen's top left corner.
 pub(crate) fn bounds(app: &App, entity: Entity) -> Rect {
     let node = app.world().get::<ComputedNode>(entity).unwrap();

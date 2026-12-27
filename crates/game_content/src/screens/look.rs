@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use super::responsive::ResponsiveRule;
+
 /// Contents of a look file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -557,6 +559,9 @@ pub struct Layout {
     pub end: bool,
     /// What does not fit in it is cut, and it gives back the room its parent has not.
     pub clip: bool,
+    /// What changes with the room its parent leaves inside its padding: every rule that holds applies, in
+    /// this order, the last one kept where two say the same. A menu's only.
+    pub responsive: Vec<ResponsiveRule>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]

@@ -86,3 +86,16 @@ The widgets (switch, slider, cycler, text field, scrollbar) stay engine code, st
 - Units: menus stay in logical pixels.
 - A server never restyles a menu, the pause menu included.
 - The title and the pause menu are moved first, since they use only buttons and texts.
+
+## Amendment of 2026-12-28: `responsive` rules
+
+A menu's element may change with the room its parent leaves inside its padding, in the interface's own pixels: `layout: (.., responsive: [(when: (max_width: 900), direction: Column)])`. The owner chose a list of rules over a single width, so that a pack may set several thresholds and combine width and height.
+
+- `when` takes `min_width`, `max_width`, `min_height` and `max_height`; all those written hold together, a minimum reached and a maximum not.
+- Every rule that holds applies in the order of the file, property by property, the last one kept. The layout depends on the room alone.
+- A rule changes `direction`, `width`, `height`, `max_width`, `gap`, `padding`, `grow` or `hidden`, and nothing else: a rule never adds, moves or removes an element.
+- **Required pieces** hold in every room: `hidden` is refused on anything but a decoration.
+- A rule that measures a parent whose size follows its content is refused, as it could never settle.
+- Menus only: a mod's screen has its own canvas, and a display of gauges takes none.
+
+Packs depend on this format: a bound or a property may be added, none renamed or removed, and the order of priority does not change. Details and limits: `docs/specs/interface-room.md`.
