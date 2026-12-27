@@ -7,13 +7,15 @@
 //! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, each with whether it is `refused`), of what a player has in hand (`Holds`,
 //! and `Hands` to another) and of `Asks`: what the scripts asked since the last one, by name, in
-//! order.
+//! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
+//! the scripts run from there on (0 again for all at once).
 //!
 //! The world it plays in holds what the steps said and no more: a cell no step named is not
 //! loaded, a block has one cell, and the step's number is its chunk's. What the scripts then ask
 //! is not made, but for the blocks they set, what they keep on blocks and on stacks, and a
 //! status, held from when a script gives it until one takes it: what they give, take or move is
-//! where it was. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
+//! where it was. A transaction is made and its end heard, unless a step said that it fails: then
+//! nothing of its call is made. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
 //! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,12 +27,13 @@ use game_content::modes::{ModeRule, ModeTable};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
+    Asked, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, Limits,
     ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
     ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    TransactionsEndedEvent,
 };
 use serde::Deserialize;
 
@@ -176,6 +179,11 @@ enum Step {
         mode: String,
     },
     Wait(u32),
+    /// The next transaction is not made, for this reason.
+    Fails(String),
+    /// From here each run of the scripts comes so many seconds after the last: what they send one
+    /// another is heard late, and their timers come due in between.
+    Lag(u32),
     Asks(Vec<String>),
 }
 
@@ -194,6 +202,10 @@ struct Carried {
 /// The world a scenario plays in.
 #[derive(Default)]
 struct Played {
+    /// Why the next transaction is not made.
+    fails: Option<String>,
+    /// The ticks between two runs of the scripts.
+    lag: u64,
     /// What the cells the steps named hold.
     blocks: BTreeMap<Cell, String>,
     /// What each pack keeps on the block of a cell.
@@ -297,6 +309,33 @@ impl Played {
             }
             _ => {}
         }
+    }
+}
+
+impl Played {
+    /// Makes of what one call asked what changes this world, and says how its transaction ended:
+    /// when it is not made, nothing of the call is.
+    fn answer(&mut self, batch: &[Asked]) -> Vec<(String, Event)> {
+        let opened = batch.iter().find_map(|one| match &one.command {
+            Command::TransactionsOpen(open) => Some((&one.script, open)),
+            _ => None,
+        });
+        let why = opened.and_then(|_| self.fails.take());
+        if why.is_none() {
+            for one in batch {
+                self.make(&one.script, &one.command);
+            }
+        }
+        let told = opened.map(|(script, open)| {
+            let ended = TransactionsEndedEvent {
+                tag: open.tag.clone(),
+                done: why.is_none(),
+                why,
+                player: open.player,
+            };
+            (script.clone(), Event::TransactionsEnded(ended))
+        });
+        told.into_iter().collect()
     }
 }
 
@@ -616,17 +655,18 @@ fn settle(
     asked: &mut Vec<String>,
 ) -> anyhow::Result<Played> {
     for _ in 0..MAX_TICKS {
-        let (back, tick) = host.run(world);
+        world.ticks += world.lag;
+        let (back, tick) = host.run_each(world, |mut world, batch| {
+            let told = world.answer(&batch);
+            asked.extend(batch.iter().map(|one| name(&one.command).to_owned()));
+            (world, told)
+        });
         world = back.context("the runtime failed")?;
         for (script, line) in &tick.lines {
             println!("    {script}: {line}");
         }
         if let Some(failure) = tick.failures.first() {
             bail!("{}: {}", failure.script, failure.why);
-        }
-        for one in &tick.commands {
-            world.make(&one.script, &one.command);
-            asked.push(name(&one.command).to_owned());
         }
         if tick.waiting == 0 {
             return Ok(world);
@@ -924,6 +964,14 @@ fn play(
             }
             Step::Wait(seconds) => {
                 world.ticks += u64::from(seconds) * u64::from(game_sim::TICK_HZ);
+            }
+            Step::Fails(why) => {
+                world.fails = Some(why);
+                continue;
+            }
+            Step::Lag(seconds) => {
+                world.lag = u64::from(seconds) * u64::from(game_sim::TICK_HZ);
+                continue;
             }
             Step::Asks(wanted) => {
                 if asked != wanted {

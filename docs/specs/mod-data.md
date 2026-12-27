@@ -511,6 +511,7 @@ each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
 | `visits` | `data_version`, `storage.on_upgrade`, `storage.keys` page by page |
 | `cables` | `networks`: asked and heard, never walked |
 | `lock` | deciding (`blocks.on_using`, `containers.on_taking`...), data on an item, who may open what (K34 of [`block-mechanisms.md`](block-mechanisms.md)) |
+| `kiosk`, with `bank` of `content/examples_bank/` | a contract between two mods (step 6) |
 
 A change of the script API is checked against them by playing the scenarios.
 
@@ -581,3 +582,35 @@ Event: `blocks.on_item_rested`, heard by the script of the block a stack came to
 Bounds (INV-30): nothing walks over the ground or the recipes each tick. An event costs two
 block lookups a stack that came to rest, and only while some script hears it. The recipes are
 indexed by item once. A move costs 16 commands of a tick.
+
+## Step 6: a contract between two mods
+
+`mods.has` only says that a script runs. Two mods that work together also have to agree on what they
+say: a version, a unit, and what becomes of what was paid when one of them answers late, refuses or
+is not there. It is a convention over `mods.send` (L1 of
+[`MOSSHOLM_LUAU.md`](../design/gameplay/MOSSHOLM_LUAU.md)), shown by two packs, with no change of
+the API: `examples:kiosk` sells from the account `examples_bank:bank` keeps.
+
+- Every message carries the contract's major version and the unit it counts in. A side that does not
+  speak that major, or count in that unit, refuses: nothing is converted.
+- A request has a number of its own. The bank keeps the last receipt of each client for each
+  player, so a request heard twice takes nothing twice, and one called off takes nothing later.
+- The asking side writes the request down before it sends it, and forgets it only when it is over:
+  messages are lost with a stop, so a request with no answer is called off, again and again, until
+  the bank says it is.
+- The bank takes orders from the scripts it names: any script can send a message.
+
+| Case | What happens |
+|---|---|
+| The bank is not loaded | the kiosk takes coins in hand |
+| The bank counts in another unit, or speaks another major | refused, nothing converted; the kiosk takes coins from then on, until the scripts are read again |
+| Not enough on the account | nothing taken, the player is told |
+| A second press before the answer | refused by the kiosk: one request at most for each player |
+| The ticket does not fit, or the player left | the price goes back to the account |
+| The answer is late, or lost with a stop | the request is called off and the price goes back; a late "charged" is ignored |
+| A bank taken away while a request waits | the kiosk takes coins; the call to cancel is sent again until a bank answers it |
+| A request heard twice | the same outcome, nothing taken twice |
+| Storage full | nothing taken: the receipt is written before the account changes |
+
+The mod simulator was taught what this needs: a transaction now ends with `transactions.on_ended`
+there too, `Fails` makes the next one not be made, and `Lag` makes the scripts run apart in time.
