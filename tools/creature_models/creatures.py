@@ -7,6 +7,7 @@ What each is made of is in `beasts.py`. The renderer and the glb writer are the 
 Usage: python tools/creature_models/creatures.py [--sheet-only]
 """
 import math, os, sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image
@@ -17,7 +18,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from beasts import all_beasts  # noqa: E402
+from beasts import PLAIN, all_beasts  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
@@ -101,20 +102,51 @@ def limb_quads(limb, place, joint):
     return out
 
 
-def paint(beast, boxes, place, size):
+def tone(ramp, shade):
+    """The colour of a ramp at `shade`, 0 to 1, by thirds of the step between two of its colours."""
+    at = min(max(round(shade * 7 * 3) / 3, 0.0), 7.0)
+    low = min(int(at), 6)
+    return tuple(round(a + (b - a) * (at - low)) for a, b in zip(ramp[low], ramp[low + 1]))
+
+
+def hollow(p, normal, b, others):
+    """How much the other boxes shut in the point `p` of the box `b`: 0 in the open, 1 in a corner."""
+    shut, looked = 0.0, ((0.7, 0.5), (1.6, 0.3), (2.8, 0.2))
+    for far, weight in looked:
+        q = p + normal * far
+        for name, (middle, axes, half) in others:
+            if name != b.name and (np.abs(axes @ (q - middle)) < half + 0.6).all():
+                shut += weight
+                break
+    return shut
+
+
+def paint(beast, boxes, place, size, joint):
+    """What each box says of its texels (`beasts.py`), then what light does to any animal: darker towards its
+    belly and where two boxes meet, lighter along the edge of its back; and the grain of what covers it."""
     img = Image.new("RGBA", size, (0, 0, 0, 0))
-    ramps = {name: blocky.ramp(c, 0.5, 1.25) for name, c in beast.ramps.items()}
+    ramps = {name: blocky.ramp(c, 0.42, 1.32) for name, c in beast.ramps.items()}
+    others = [(b.name, cube(b, joint[b.bone])) for b in boxes]
+    trunk = [b for b in beast.boxes if b.bone == "body"]
+    low, high = min(b.b[2] for b in trunk), max(b.b[3] for b in trunk)
     for b in boxes:
         U, V = place[b.name]
         for f, (fu, fv) in unfolded(b).items():
             tw, th = face_size(b, f)
             o, u, v, gw, gh = corners(b, f)
+            normal = turned(np.array(b.b[::2], float) + blocky.FACES[f][0], b, joint[b.bone]) - turned(b.b[::2], b, joint[b.bone])
             for row in range(th):
                 for col in range(tw):
                     p = o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
-                    ramp, shade = b.paint(Texel(b, f, col, row, tw, th, p))
-                    color = ramps[ramp][min(max(round(shade * 7), 0), 7)]
-                    img.putpixel((U + fu + col, V + fv + row), (*color, 255))
+                    texel = Texel(b, f, col, row, tw, th, p)
+                    ramp, shade = b.paint(texel)
+                    if ramp not in PLAIN:
+                        up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
+                        shade += 0.10 * (up - 0.5) + {"up": 0.10, "down": -0.16}.get(f, 0.0)
+                        shade += 0.05 if f not in ("up", "down") and row == 0 and th > 3 else 0.0
+                        shade -= 0.17 * hollow(turned(p, b, joint[b.bone]), normal, b, others)
+                        shade += beast.grain(texel)
+                    img.putpixel((U + fu + col, V + fv + row), (*tone(ramps[ramp], shade), 255))
     return img
 
 
@@ -262,7 +294,7 @@ def build(beast):
     names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
     made, strides = clips(beast)
-    skin = paint(beast, boxes, place, size)
+    skin = paint(beast, boxes, place, size, joint)
     return glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}), strides
 
 
@@ -271,31 +303,37 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
     drawn = model.drawn(model.places(clip, t))
     P = drawn["P"].reshape(-1, 3)
     middle = target or (0, (P[:, 1].min() + P[:, 1].max()) / 2, (P[:, 2].min() + P[:, 2].max()) / 2)
-    return R.label(R.render(drawn, *size, yaw=yaw, pitch=pitch, dist=dist, target=middle, bg=(96, 116, 104), ss=2), text)
+    return R.label(R.render(drawn, *size, yaw=yaw, pitch=pitch, dist=dist, target=middle, bg=(150, 172, 150), ss=2,
+                            light=(0.5, 0.75, -0.6)), text)
+
+
+def made(job):
+    """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
+    name, where = job
+    beast = next(b for b in all_beasts() if b.name == name)
+    try:
+        glb, strides = build(beast)
+    except AssertionError as problem:
+        return str(problem), None, None
+    path = os.path.join(where, f"{name}.glb")
+    blocky.write_if_changed(path, glb)
+    tall = max(b.b[3] for b in beast.boxes)
+    long = max(b.b[5] for b in beast.boxes) - min(b.b[4] for b in beast.boxes)
+    dist = max(tall, long) * 3.4 + 12
+    line = R.row([shot(path, None, 0, yaw, (250, 230), dist, f"{name} {tall / 16:.1f} b" if yaw == 38 else "") for yaw in (38, 90, 0)])
+    length = {c: play.Model(path).clips[c][0] for c in ("walk", "run")}
+    moves = R.row([shot(path, c, length[c] * k / 4, 90, (170, 150), dist, f"{name} {c}" if k == 0 else "")
+                   for c in ("walk", "run") for k in range(4)])
+    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves
 
 
 def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
-    lines, moves = [], []
-    wrong = []
-    for beast in all_beasts():
-        try:
-            glb, strides = build(beast)
-        except AssertionError as problem:
-            wrong.append(str(problem))
-            continue
-        path = os.path.join(where, f"{beast.name}.glb")
-        blocky.write_if_changed(path, glb)
-        tall = max(b.b[3] for b in beast.boxes)
-        long = max(b.b[5] for b in beast.boxes) - min(b.b[4] for b in beast.boxes)
-        dist = max(tall, long) * 3.4 + 12
-        print(f"{beast.name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}")
-        lines.append(R.row([shot(path, None, 0, yaw, (250, 230), dist, f"{beast.name} {tall / 16:.1f} b" if yaw == 38 else "") for yaw in (38, 90, 0)]))
-        length = {c: play.Model(path).clips[c][0] for c in ("walk", "run")}
-        moves.append(R.row([shot(path, c, length[c] * k / 4, 90, (170, 150), dist, f"{beast.name} {c}" if k == 0 else "")
-                            for c in ("walk", "run") for k in range(4)]))
-    assert not wrong, "\n" + "\n".join(wrong)
+    with ProcessPoolExecutor(6) as pool:
+        told, lines, moves = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
+    print("\n".join(told))
+    assert all(lines), "an animal is not as it must be"
     half = (len(lines) + 1) // 2
     R.row([R.column(lines[:half]), R.column(lines[half:])]).save(os.path.join(SHEETS, "creatures.png"))
     R.column(moves).save(os.path.join(SHEETS, "moves.png"))
