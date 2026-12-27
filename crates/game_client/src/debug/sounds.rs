@@ -40,7 +40,7 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .in_set(crate::schedule::ClientSet::Debug)
                 // It shows this frame's sounds.
-                .after(crate::sounds::play)
+                .after(crate::sounds::subtitles::follow)
                 // The triangles' panel, then the graphs, the overlay and the capture's line show and write
                 // texts of their own.
                 .before(super::triangles::toggle),

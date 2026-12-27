@@ -3,4 +3,5 @@
     volume: 0.7,
     pitch: (0.8, 0.9),
     heard_from: 12,
+    says: "mossholm_survival.heard.switch",
 )

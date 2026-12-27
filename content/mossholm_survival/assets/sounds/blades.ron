@@ -2,4 +2,5 @@
     files: ["blades"],
     volume: 0.7,
     pitch: 1.0,
+    says: "mossholm_survival.heard.fan",
 )

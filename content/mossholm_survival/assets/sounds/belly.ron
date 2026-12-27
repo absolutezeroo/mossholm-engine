@@ -5,4 +5,5 @@
     pitch: (0.85, 1.15),
     category: players,
     heard_from: 8,
+    says: "mossholm_survival.heard.belly",
 )

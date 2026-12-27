@@ -3,4 +3,5 @@
     volume: 1.0,
     pitch: (0.5, 0.7),
     category: players,
+    says: "mossholm_survival.heard.lava_enters",
 )

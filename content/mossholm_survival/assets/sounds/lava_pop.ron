@@ -3,4 +3,5 @@
     volume: (0.4, 0.7),
     pitch: (0.7, 1.1),
     heard_from: 20,
+    says: "mossholm_survival.heard.lava_pop",
 )

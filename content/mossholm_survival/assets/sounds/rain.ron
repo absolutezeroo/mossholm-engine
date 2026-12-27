@@ -4,4 +4,5 @@
     category: weather,
     echoes: 0,
     muffled: 0,
+    says: "mossholm_survival.heard.rain",
 )

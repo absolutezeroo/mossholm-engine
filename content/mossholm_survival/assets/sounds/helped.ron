@@ -5,4 +5,5 @@
     pitch: (1.2, 1.4),
     category: players,
     echoes: 1.6,
+    says: "mossholm_survival.heard.helped",
 )

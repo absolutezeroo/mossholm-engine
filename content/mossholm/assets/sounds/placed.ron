@@ -3,4 +3,5 @@
     volume: (0.6, 0.75),
     pitch: (0.75, 0.9),
     heard_from: 20,
+    says: "mossholm.heard.placed",
 )

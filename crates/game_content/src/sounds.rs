@@ -66,6 +66,8 @@ pub struct Sound {
     /// How much of it the place gives back, and how much walls take of it: 1 as any other.
     pub echoes: f32,
     pub muffled: f32,
+    /// What it is in words: the key of a text.
+    pub says: Option<String>,
 }
 
 /// What a kind of block sounds like, checked.

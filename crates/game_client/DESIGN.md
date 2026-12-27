@@ -404,6 +404,10 @@ A sound that the server told of (`Play::from_server`) and that the client had st
 
 F3+S (`src/debug/sounds.rs`, its text in `sounds/lines.rs`) shows all of it, with what makes each sound heard as loud as it is (`Shares`: what is asked, the distance, what is between, the player's setting); `game/sounds` gives the same to a tool.
 
+### In words
+
+`subtitles.rs`, the `subtitles` section of `client.ron`. The voices tell what starts (`Spoken`) only while they are asked to (`Frame::in_words`): a voice as it is added, from where it is heard and at the time it reaches the ear; and one the player shut off, looked at once (`say_shut`), since it never becomes a voice. `Subtitles` joins the same words in one line, waits for what comes from afar, and drops the oldest. The list, a look of the packs, is built again when a line comes or goes; the arrows and the counts are written in place, as the player turns. Every shipped sound but the menus' must say something (a test).
+
 ### What plays them
 
 `engine.rs` is the only file that knows Kira: one track a sound with its filter, three echoes shared by all, a compressor at the end so that many together do not crackle. It is generic over Kira's backend: its tests run with one of their own. Recordings of up to 10 seconds are decoded once on a task (`recordings.rs`, bounded before anything is allocated), the longer as they play; a long one is stopped before it is dropped, else its thread stays.

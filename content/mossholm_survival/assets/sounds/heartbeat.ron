@@ -5,4 +5,5 @@
     pitch: (0.97, 1.03),
     category: players,
     heard_from: 3,
+    says: "mossholm_survival.heard.heartbeat",
 )

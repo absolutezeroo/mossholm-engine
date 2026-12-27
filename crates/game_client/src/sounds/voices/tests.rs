@@ -69,6 +69,7 @@ impl Scene {
                 room: &self.room,
             },
             settings: &self.settings,
+            in_words: true,
         };
         (self.voices).follow(&frame, &mut plays, &mut self.recordings, None);
     }
@@ -361,4 +362,52 @@ fn the_shares_of_a_sound_make_how_loud_it_is() {
     assert_eq!((shares.distance, shares.setting), (0.5625, 0.25));
     let product = shares.asked * shares.distance * shares.between * shares.setting;
     assert!((told.heard.loud - product).abs() < 1e-6);
+}
+
+/// Who shuts the sound off reads it all the same, from where it would be heard.
+#[test]
+fn a_sound_is_told_in_words_even_when_it_is_shut_off() {
+    let says = r#"(files: ["one"], heard_from: 40, says: "t.sound.one")"#;
+    let (mut heard, says, plain) = (Scene::new(), sound(says), sound(PLAIN));
+    let said = |heard: &Scene| -> Vec<(Option<Vec3>, f64)> {
+        let said = heard.voices.said().iter();
+        said.map(|one| (one.at, one.when_s - heard.now_s)).collect()
+    };
+    let (near, far) = (EAR + Vec3::X * 4.0, EAR + Vec3::X * 34.0);
+    for shut in [false, true] {
+        heard.settings.master = if shut { 0.0 } else { 1.0 };
+        heard.step(1.0, |plays| {
+            plays.push(Play::at(&says, near));
+            plays.push(Play::at(&plain, near));
+            plays.push(Play::at(&says, far));
+            plays.push(Play::at(&says, EAR + Vec3::X * 41.0));
+        });
+        let told = said(&heard);
+        assert_eq!(told.len(), 2, "shut: {shut}, {told:?}");
+        assert_eq!(told[0], (Some(near), 0.0));
+        assert_eq!(told[1].0, Some(far));
+        assert!(
+            (told[1].1 - 0.1).abs() < 1e-4,
+            "it takes its time: {told:?}"
+        );
+        heard.step(0.1, |_| {});
+        assert!(said(&heard).is_empty(), "once");
+    }
+    // One that goes on, as it begins, and again once it has stopped.
+    let going = |heard: &mut Scene, there: bool| {
+        heard.step(0.1, |plays| {
+            if there {
+                let one = GoesOn {
+                    sound: says.clone(),
+                    at: None,
+                    loud: 1.0,
+                    under: false,
+                };
+                plays.goes_on("x".into(), one);
+            }
+        });
+        said(heard).len()
+    };
+    let told = [true, true, false, true, true].map(|there| going(&mut heard, there));
+    assert_eq!(told, [1, 0, 0, 1, 0]);
 }

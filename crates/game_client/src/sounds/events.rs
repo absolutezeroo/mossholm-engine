@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use game_content::sounds::{Sound, SoundEvent};
 use game_protocol::StartsAt;
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::BlockId;
 
 use super::looks::Looks;
 use super::voices::{Play, Plays};
@@ -186,22 +186,13 @@ pub(super) fn players_do(
 ) {
     for one in &happened.players {
         for (block, event, loud) in heard_of(one, settings.landing_speed) {
-            start(&looks, &blocks.0, block, event, one.at, loud, &mut plays);
+            for sound in looks.0.of_state(&blocks.0, block, event) {
+                plays.push(Play {
+                    own: one.own,
+                    ..Play::at(sound, one.at).loud(loud)
+                });
+            }
         }
-    }
-}
-
-fn start(
-    looks: &Looks,
-    blocks: &BlockRegistry,
-    block: BlockId,
-    event: SoundEvent,
-    at: Vec3,
-    loud: f32,
-    plays: &mut Plays,
-) {
-    for sound in looks.0.of_state(blocks, block, event) {
-        plays.push(Play::at(sound, at).loud(loud));
     }
 }
 
@@ -213,6 +204,7 @@ mod tests {
     fn does(did: Did) -> PlayerDid {
         PlayerDid {
             did,
+            own: false,
             block: BLOCK,
             through: None,
             fluid: None,

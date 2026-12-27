@@ -470,6 +470,31 @@
         // Range: 8 to 128.
         // most: 48,
     ),
+    // What is heard, in words, for who does not hear it.
+    subtitles: (
+        // Written over the game: what is heard, and from where.
+        // shown: false,
+        // Written for what happens to blocks, and what they do.
+        // blocks: true,
+        // Written for what players do.
+        // players: true,
+        // Written for what creatures do.
+        // creatures: true,
+        // Written for the places one is in.
+        // places: true,
+        // Written for the weather.
+        // weather: true,
+        // Written for the music.
+        // music: true,
+        // Written for the steps and the strikes of your own player too.
+        // own: false,
+        // How long one stays after the last time it is heard, in milliseconds.
+        // Range: 500 to 20000.
+        // stays_ms: 3000,
+        // Subtitles at once at most: the oldest gives its place.
+        // Range: 1 to 32.
+        // most: 8,
+    ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (
         // How far to see, in chunks around your chunk (0: no far view); the server caps it.

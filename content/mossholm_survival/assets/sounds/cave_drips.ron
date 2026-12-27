@@ -5,4 +5,5 @@
     heard_from: 40,
     category: places,
     echoes: 1.8,
+    says: "mossholm_survival.heard.drips",
 )

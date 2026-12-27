@@ -79,7 +79,20 @@ fn what_a_file_leaves_out_is_a_plain_sound_of_a_block() {
     assert_eq!(sound.category, Category::Blocks);
     assert_eq!((sound.heard_from, sound.at_once), (16.0, 4));
     assert_eq!((sound.echoes, sound.muffled), (1.0, 1.0));
+    assert_eq!(sound.says, None);
     assert_eq!(read.recordings().into_iter().collect::<Vec<_>>(), ["a:x"]);
+}
+
+#[test]
+fn a_sound_says_the_key_of_a_text() {
+    let says = |key: &str| {
+        let file = format!(r#"(files: ["x"], says: "{key}")"#);
+        load(&[a(&[("one.ron", &file)])])
+    };
+    let read = says("a.sound.door").unwrap();
+    assert_eq!(read.sounds["a:one"].says.as_deref(), Some("a.sound.door"));
+    let told = said(says("A door opens"));
+    assert!(told.contains("`says`: `A door opens`"), "{told}");
 }
 
 #[test]

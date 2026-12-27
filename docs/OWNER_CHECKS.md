@@ -284,6 +284,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?
 11zp. **What is heard, and what is not**, neither built nor tested yet: F3+S. Is the panel readable at the bottom left, and are
     its numbers those you hear, behind a wall, from afar, with a volume turned down? A sound you miss: does it say why?
+11zq. **Subtitles**, neither built nor tested yet. Options, Audio: Subtitles on. At the bottom right, are they easy to read
+    and out of the way of the bar? Turn: do the arrows follow? Everything at 0: are they still written? Are the words
+    right (`mossholm.heard.*` and `mossholm_survival.heard.*` in the `en.ron` files), and are there too many in a forest?
 
 ## The player (10 minutes)
 

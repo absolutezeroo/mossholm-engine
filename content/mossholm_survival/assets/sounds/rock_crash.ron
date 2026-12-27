@@ -4,4 +4,5 @@
     pitch: (0.85, 1.0),
     heard_from: 80,
     at_once: 3,
+    says: "mossholm_survival.heard.rock_crash",
 )

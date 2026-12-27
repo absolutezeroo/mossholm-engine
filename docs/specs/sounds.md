@@ -32,6 +32,7 @@ client had started by itself, which is a rule to take away.
     pitch: (0.9, 1.1),
     heard_from: 16,
     category: players,
+    says: "mymod.heard.steps", // the key of a text, for who reads the sounds
 )
 ```
 
@@ -135,9 +136,24 @@ A hostile pack or server may ask for anything: the client keeps to these.
 
 An Audio page: everything, blocks, players, places, weather, interface, music; the quality of the echo (off, reduced, full); mute when the window is not in front.
 
+## Subtitles
+
+For who does not hear them, or plays without the sound. Off unless asked for (Options, Audio).
+
+- **What is written**: the text a sound `says`, as it starts, an arrow toward where it is heard from (the opening it
+  comes through, not the wall), and how many times in a row. One that goes on is written as it begins. One that says
+  nothing is not written: the menus' never are.
+- **Shut off or not**: a sound that the player shut off is written all the same if it would have been heard, walls and
+  distance counted. One too faint to be noticed is not.
+- **Same words, one line**: a hundred steps are one line that stays. Give the same key to sounds that are the same
+  event to a reader, whatever they are made of: steps on grass and on stone.
+- **What the player chooses**: each category, its own steps and strikes (left out at first: it knows what it does), how
+  long a line stays (3 seconds) and how many there are (8, the oldest goes).
+- **The look** is a pack's, `assets/ui/menus/subtitles.ron`: a list whose items have `words`, `way` (the arrow) and
+  `times`.
+
 ## Left for later
 
-- Words shown for sounds, for who does not hear them.
 - Sounds by item held, by damage and by creature: with those mechanics.
 - Music: a pack may already have some, as an ambience of the category `music`; none ships.
 - The voice of players.

@@ -3,4 +3,5 @@
     volume: (0.8, 1.0),
     pitch: (0.92, 1.08),
     heard_from: 24,
+    says: "mossholm.heard.breaks",
 )

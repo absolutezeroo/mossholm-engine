@@ -33,6 +33,7 @@ use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
 use crate::sounds::options::{Echoes, SoundSettings};
+use crate::sounds::subtitles::SubtitleSettings;
 use crate::statuses::StatusSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
@@ -715,6 +716,60 @@ section! {
         },
         /// Sounds at once at most: the faintest give way.
         most: usize = 8..=128 => {
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// What is heard, in words, for who does not hear it.
+    "subtitles": SubtitlesLayer => SubtitleSettings {
+        /// Written over the game: what is heard, and from where.
+        shown: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what happens to blocks, and what they do.
+        blocks: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what players do.
+        players: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what creatures do.
+        creatures: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the places one is in.
+        places: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the weather.
+        weather: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the music.
+        music: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the steps and the strikes of your own player too.
+        own: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// How long one stays after the last time it is heard, in milliseconds.
+        stays_ms: u64 = 500..=20_000 => {
+            level: Level::Advanced,
+        },
+        /// Subtitles at once at most: the oldest gives its place.
+        most: usize = 1..=32 => {
             level: Level::Advanced,
         },
     }

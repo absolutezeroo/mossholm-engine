@@ -5,7 +5,7 @@
 
 mod unheard;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,6 +55,8 @@ const GIVES_WAY: Duration = Duration::from_millis(30);
 const GOES: Duration = Duration::from_millis(400);
 /// Under it nothing is heard.
 pub const SILENT: f32 = 0.002;
+/// Under it a sound is not told in words: who listens would hardly notice it.
+const LEAST_SAID: f32 = 0.02;
 /// The tones and the loudness left under a fluid, of what is over it, and of what is in it too.
 const OTHER_SIDE: (f32, f32) = (650.0, 0.5);
 const UNDER_TOO: f32 = 3500.0;
@@ -71,6 +73,8 @@ pub struct Play {
     pub delay_s: f32,
     /// The server told of it: a rule, a script or a command starts it.
     pub from_server: bool,
+    /// This client's own player makes it.
+    pub own: bool,
 }
 
 impl Play {
@@ -89,6 +93,7 @@ impl Play {
             pitch: 1.0,
             delay_s: 0.0,
             from_server: false,
+            own: false,
         }
     }
 
@@ -149,6 +154,18 @@ impl Plays {
     }
 }
 
+/// A sound that starts, for who reads it ([`subtitles`](super::subtitles)): its file `says` something.
+#[derive(Clone, Debug)]
+pub struct Spoken {
+    pub sound: Arc<Sound>,
+    /// Where it is heard from; from all around when `None`.
+    pub at: Option<Vec3>,
+    /// This client's own player makes it.
+    pub own: bool,
+    /// When it is heard: later than it starts, from afar.
+    pub when_s: f64,
+}
+
 /// The ear.
 #[derive(Clone, Copy, Debug)]
 pub struct Ear {
@@ -203,6 +220,7 @@ struct Voice {
     /// The recording it plays.
     file: String,
     from_server: bool,
+    own: bool,
     /// Of one that goes on: the name it is told by.
     name: Option<String>,
     at: Option<Vec3>,
@@ -290,6 +308,10 @@ pub struct Voices {
     dice: Dice,
     now_s: f64,
     unheard: Unheard,
+    /// What starts in this frame, in words.
+    said: Vec<Spoken>,
+    /// Those that should go on but are shut off, and were told in words already, by their name.
+    said_shut: BTreeSet<String>,
     /// The last ones started.
     #[cfg(any(test, feature = "debug_remote"))]
     pub recent: std::collections::VecDeque<Told>,
@@ -307,6 +329,15 @@ fn beside(one: Option<Vec3>, other: Option<Vec3>) -> bool {
         (Some(one), Some(other)) => one.distance(other) < SAME_BLOCKS,
         (None, None) => true,
         _ => false,
+    }
+}
+
+/// How long a sound made `far` blocks away takes to come, in seconds.
+fn late(far: f32) -> f32 {
+    if far > AT_ONCE {
+        far / SOUND_SPEED
+    } else {
+        0.0
     }
 }
 
@@ -328,6 +359,8 @@ pub struct Frame<'a> {
     pub ear: Ear,
     pub place: Place<'a>,
     pub settings: &'a SoundSettings,
+    /// What starts is told in words too.
+    pub in_words: bool,
 }
 
 impl Voices {
@@ -480,6 +513,39 @@ impl Voices {
         twice.then_some(Why::Same)
     }
 
+    /// Tells in words of `play`, that the player shut off, if it would be heard otherwise; whether it is told.
+    fn say_shut(&mut self, play: &Play, frame: &Frame<'_>, looks: &mut usize) -> bool {
+        let sound = &play.sound;
+        if !frame.in_words || sound.says.is_none() {
+            return false;
+        }
+        let ear = frame.ear.at;
+        let way = match play.at {
+            None => None,
+            Some(at) if at.distance(ear) >= sound.heard_from => return false,
+            Some(at) if frame.settings.walls && *looks > 0 => {
+                *looks -= 1;
+                let wall = |pos| frame.place.wall(pos);
+                Some(through(at, ear, sound.muffled, frame.place.room, &wall))
+            }
+            Some(at) => Some(Through::free(at, ear)),
+        };
+        let left = way.map_or(1.0, |way| way.left * left_at(way.far, sound.heard_from));
+        let loud = sound.volume.at(0.5) * play.loud * left;
+        // From nowhere (no number), it is not heard either.
+        if !loud.is_finite() || loud < LEAST_SAID {
+            return false;
+        }
+        let far = play.at.map_or(0.0, |at| at.distance(ear));
+        self.said.push(Spoken {
+            sound: Arc::clone(sound),
+            at: way.map(|way| way.at),
+            own: play.own,
+            when_s: frame.now_s + f64::from(play.delay_s.max(0.0) + late(far)),
+        });
+        true
+    }
+
     /// `voice` is not heard after all.
     fn refuse(&mut self, voice: &Voice, why: Why, now: f64) {
         if voice.name.is_some() {
@@ -504,12 +570,7 @@ impl Voices {
     ) {
         let now = frame.now_s;
         let far = play.at.map_or(0.0, |at| at.distance(frame.ear.at));
-        let late = if far > AT_ONCE {
-            far / SOUND_SPEED
-        } else {
-            0.0
-        };
-        let delay = (f64::from(play.delay_s.max(0.0) + late) - (now - since_s)).max(0.0);
+        let delay = (f64::from(play.delay_s.max(0.0) + late(far)) - (now - since_s)).max(0.0);
         let sound = &play.sound;
         // The oldest of the same gives way.
         let mut same: Vec<usize> = (self.all.iter().enumerate())
@@ -540,6 +601,7 @@ impl Voices {
             sound: Arc::clone(sound),
             file,
             from_server: play.from_server,
+            own: play.own,
             name: None,
             at: play.at,
             loud,
@@ -596,6 +658,14 @@ impl Voices {
         self.ring(place, frame, &mut work.1);
         let voice = &mut self.all[place];
         Self::hear(voice, frame);
+        if frame.in_words && voice.sound.says.is_some() && voice.heard.loud >= LEAST_SAID {
+            self.said.push(Spoken {
+                sound: Arc::clone(&voice.sound),
+                at: voice.heard.at,
+                own: voice.own,
+                when_s: voice.starts_s,
+            });
+        }
         if let Some(engine) = engine {
             let output = engine.start(recording, starts, voice.heard);
             voice.output = output.map(SyncCell::new);
@@ -624,10 +694,14 @@ impl Voices {
         let mut work = (MOST_LOOKS, MOST_ECHOES);
 
         self.unheard.begin_frame();
+        self.said.clear();
         (self.unheard).count(Why::Crowded, std::mem::take(&mut plays.crowded));
         for play in std::mem::take(&mut plays.once) {
             self.unheard.ask(&play, now);
             if let Some(why) = self.unworthy(&play, frame) {
+                if why == Why::Shut {
+                    self.say_shut(&play, frame, &mut work.0);
+                }
                 self.unheard.add(&play.sound, play.at, why, now);
                 continue;
             }
@@ -700,6 +774,7 @@ impl Voices {
     ) {
         let now = frame.now_s;
         let mut wanted = std::mem::take(&mut plays.goes_on);
+        self.said_shut.retain(|name| wanted.contains_key(name));
         let follows = (frame.seconds * 6.0).clamp(0.0, 1.0);
         for voice in self.all.iter_mut().filter(|voice| voice.leaves_s.is_none()) {
             let Some(name) = &voice.name else {
@@ -728,6 +803,16 @@ impl Voices {
             }
             if silent {
                 self.unheard.add_going(sound, told.at, Why::Shut, now);
+                // Once, as it begins.
+                if !self.said_shut.contains(&name) {
+                    let play = Play {
+                        at: told.at,
+                        ..Play::around(sound).loud(told.loud)
+                    };
+                    if self.say_shut(&play, frame, &mut work.0) {
+                        self.said_shut.insert(name);
+                    }
+                }
                 continue;
             }
             // Always the same of those it has: it is asked for again until it is read.
@@ -747,6 +832,7 @@ impl Voices {
                 sound: Arc::clone(sound),
                 file: file.clone(),
                 from_server: false,
+                own: false,
                 name: Some(name),
                 at: told.at,
                 loud: sound.volume.at(0.5) * told.loud,
@@ -783,6 +869,8 @@ impl Voices {
     /// The world is left: what is of it goes.
     pub fn leave_world(&mut self) {
         self.unheard = Unheard::default();
+        self.said.clear();
+        self.said_shut.clear();
         self.waiting.retain(|one| of_the_menus(&one.play.sound));
         self.echoed.clear();
         let now = self.now_s;
@@ -812,6 +900,11 @@ impl Voices {
     pub fn now(&self) -> impl Iterator<Item = Told> {
         let here = self.all.iter().filter(|voice| voice.leaves_s.is_none());
         here.map(Self::told)
+    }
+
+    /// What starts in this frame, in words.
+    pub fn said(&self) -> &[Spoken] {
+        &self.said
     }
 
     /// Those that are not, and why.

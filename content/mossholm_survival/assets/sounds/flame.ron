@@ -3,4 +3,5 @@
     volume: 0.8,
     pitch: (0.92, 1.08),
     heard_from: 10,
+    says: "mossholm_survival.heard.flame",
 )

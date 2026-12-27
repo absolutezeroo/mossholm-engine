@@ -5,4 +5,5 @@
     pitch: (1.5, 1.9),
     category: players,
     heard_from: 12,
+    says: "mossholm_survival.heard.eats",
 )

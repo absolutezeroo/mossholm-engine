@@ -154,6 +154,14 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
                 .map(str::to_owned),
         );
     }
+    // The engine pack's sounds say what they are.
+    let sounds = crate::content::default_content_dir().join("mossholm/assets/sounds");
+    for entry in std::fs::read_dir(sounds).unwrap() {
+        let file = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        let words = file.split('"');
+        let said = words.filter(|word| word.starts_with("mossholm.") && is_text_key(word));
+        named.extend(said.map(str::to_owned));
+    }
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
     named.insert("mossholm.section.general".to_owned());
     for meta in setting_fields() {
