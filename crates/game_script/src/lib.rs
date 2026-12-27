@@ -29,7 +29,7 @@ pub use bindings::{
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};
 pub use limits::Limits;
-pub use script::ScriptWorld;
+pub use script::{ScriptWorld, writes_data};
 pub use storage::{Change, Space};
 
 #[cfg(test)]

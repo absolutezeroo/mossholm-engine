@@ -12,7 +12,7 @@ use game_protocol::PlayerId;
 use game_sim::{GaugeNames, Gauges};
 
 use super::*;
-use crate::inventory::{Inventory, InventoryLimits, ItemIds};
+use crate::inventory::{Changes, Inventory, InventoryLimits, ItemIds};
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::world::ChunkSaves;
 
@@ -101,7 +101,10 @@ impl Game {
             .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
             .insert_resource(Items(loaded.items))
             .insert_resource(ItemIds::default())
-            .insert_resource(InventoryLimits { slots: 3 })
+            .insert_resource(InventoryLimits {
+                slots: 3,
+                ..InventoryLimits::default()
+            })
             .init_resource::<EditLimits>()
             .init_resource::<ChunkSaves>()
             .insert_resource(WorldClock::at(0))
@@ -143,7 +146,9 @@ impl Game {
         let given = self
             .app
             .world_mut()
-            .run_system_once(move |mut items: ItemSystem<'_, '_>| items.give(player, kind, count))
+            .run_system_once(move |mut items: ItemSystem<'_, '_>| {
+                items.give_now(player, kind, count)
+            })
             .unwrap();
         assert_eq!(given, Ok(count));
     }
@@ -324,7 +329,9 @@ fn it_ends_for_nothing_when_its_player_does_something_else() {
             game.app
                 .world_mut()
                 .run_system_once(move |mut items: ItemSystem<'_, '_>| {
-                    items.take(player, kind, 1).unwrap();
+                    let mut changes = Changes::default();
+                    items.take(&mut changes, player, kind, 1).unwrap();
+                    items.commit(&mut changes).unwrap();
                 })
                 .unwrap();
         }),

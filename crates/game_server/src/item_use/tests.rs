@@ -79,6 +79,8 @@ impl Game {
                     quantity: std::num::NonZeroU16::MIN,
                     slot: 0,
                     wear: 0,
+                    data: None,
+                    inside: Vec::new(),
                 }]),
                 PlayerAction::default(),
                 UsingItem::default(),

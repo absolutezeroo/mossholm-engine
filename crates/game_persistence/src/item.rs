@@ -5,6 +5,7 @@
 //! (`writer/load/player.rs`).
 
 mod batch;
+mod load;
 
 use std::num::NonZeroU16;
 
@@ -15,6 +16,7 @@ use game_voxel::{BlockPos, CHUNK_SIZE, WORLD_HALF_EXTENT, WORLD_MIN_Y};
 use crate::DbError;
 
 pub use batch::ItemOp;
+pub(crate) use load::stacks_of;
 
 /// The most stacks one player may hold: a bound on what a load allocates from an untrusted file,
 /// far above any inventory.
@@ -22,6 +24,13 @@ pub const MAX_PLAYER_STACKS: usize = 1024;
 
 /// The most stacks one container may hold, as a screen shows at most that many slots.
 pub const MAX_CONTAINER_STACKS: usize = 256;
+
+/// The most stacks held inside the stacks of one player or container, all together: the same bound
+/// for a file that is not to be believed.
+pub const MAX_INNER_STACKS: usize = 4096;
+
+/// The most bytes of data one stack carries (`item.data`); the server's own limit is lower.
+pub const MAX_STACK_DATA_LEN: usize = 64 * 1024;
 
 /// The longest item type name, as a block's (`item.type_name`).
 pub const MAX_ITEM_NAME_LEN: usize = MAX_BLOCK_NAME_LEN;
@@ -33,6 +42,9 @@ pub enum ItemOwner {
     Player(PlayerId),
     /// The container in that cell of the world (ADR 0088).
     Block(BlockPos),
+    /// The stack that holds it, a disk or a bag (`docs/specs/mod-data.md`). A holder is held by a
+    /// player or a container, never by another.
+    Item(ItemId),
 }
 
 impl ItemOwner {
@@ -41,6 +53,8 @@ impl ItemOwner {
         match self {
             Self::Player(player) => (0, i64::from(player.get())),
             Self::Block(cell) => (1, cell_id(cell)),
+            // An id past the column's is refused by it: no owner is numbered 0.
+            Self::Item(item) => (2, i64::try_from(item.get()).unwrap_or(0)),
         }
     }
 }
@@ -83,14 +97,22 @@ pub struct StoredStack {
     pub slot: u16,
     /// Uses taken from a tool that wears, 0 for the rest.
     pub wear: u16,
+    /// What mods keep on it, as the server wrote it; `None` for a plain stack.
+    pub data: Option<Box<[u8]>>,
+    /// The stacks it holds, `slot` being their place in it.
+    pub inside: Vec<StoredStack>,
 }
+
+/// The columns of a stack, as every load selects them.
+pub(crate) type StackRow = (i64, Option<String>, i64, i64, i64, bool, Option<Vec<u8>>);
 
 impl StoredStack {
     /// A stack read from `table`'s `item_id`, `type_name` (`None` once longer than
-    /// [`MAX_ITEM_NAME_LEN`]), `quantity`, `slot` and `wear`.
+    /// [`MAX_ITEM_NAME_LEN`]), `quantity`, `slot`, `wear`, whether it has data, and its data
+    /// (`None` once longer than [`MAX_STACK_DATA_LEN`]). What it holds is read after it.
     pub(crate) fn from_db(
         table: &'static str,
-        (item, name, quantity, slot, wear): (i64, Option<String>, i64, i64, i64),
+        (item, name, quantity, slot, wear, has_data, data): StackRow,
     ) -> Result<Self, DbError> {
         let item = item_id_from_db(table, item)?;
         let corrupt = |what: &str| DbError::corrupt(table, format!("item {}: {what}", item.get()));
@@ -103,12 +125,17 @@ impl StoredStack {
             .ok_or_else(|| corrupt("not a quantity"))?;
         let slot = u16::try_from(slot).map_err(|_| corrupt("not a slot"))?;
         let wear = u16::try_from(wear).map_err(|_| corrupt("not a wear"))?;
+        if has_data != data.is_some() {
+            return Err(corrupt("more data than a stack carries"));
+        }
         Ok(Self {
             item,
             name,
             quantity,
             slot,
             wear,
+            data: data.map(Vec::into_boxed_slice),
+            inside: Vec::new(),
         })
     }
 }

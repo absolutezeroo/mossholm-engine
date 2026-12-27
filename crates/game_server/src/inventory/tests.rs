@@ -32,7 +32,10 @@ fn app(slots: u16) -> (App, Entity) {
     let mut app = App::new();
     app.insert_resource(Items(ITEMS.clone()))
         .insert_resource(ItemIds::default())
-        .insert_resource(InventoryLimits { slots })
+        .insert_resource(InventoryLimits {
+            slots,
+            ..InventoryLimits::default()
+        })
         .init_resource::<ChunkSaves>();
     let session = SessionPlayer {
         player: PlayerId::new(1).unwrap(),
@@ -45,7 +48,7 @@ fn app(slots: u16) -> (App, Entity) {
 fn give(app: &mut App, player: Entity, name: &str, count: u32) -> Result<u32, Refused> {
     let kind = app.world().resource::<Items>().id_of(name).unwrap();
     app.world_mut()
-        .run_system_once(move |mut system: ItemSystem<'_, '_>| system.give(player, kind, count))
+        .run_system_once(move |mut system: ItemSystem<'_, '_>| system.give_now(player, kind, count))
         .unwrap()
 }
 
@@ -225,6 +228,8 @@ fn a_type_the_content_no_longer_has_is_kept_and_never_added_to() {
         quantity: std::num::NonZeroU16::new(4).unwrap(),
         slot: 0,
         wear: 0,
+        data: None,
+        inside: Vec::new(),
     };
     app.world_mut()
         .entity_mut(player)

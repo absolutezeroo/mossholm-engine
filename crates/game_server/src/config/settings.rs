@@ -60,7 +60,8 @@ use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
     DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS,
-    INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE,
+    DEFAULT_STACK_DATA_BYTES, INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE,
+    SLOT_ACTION_REFILL_TICKS_RANGE, STACK_DATA_BYTES_RANGE,
 };
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
@@ -1393,6 +1394,14 @@ server_settings! {
                  items already past it. Range: {} to {}.",
                 INVENTORY_SLOTS_RANGE.start(),
                 INVENTORY_SLOTS_RANGE.end()
+            );
+        /// Data one stack carries for mods (`inventory/data.rs`).
+        stack_data_bytes: u32 = DEFAULT_STACK_DATA_BYTES, range(STACK_DATA_BYTES_RANGE),
+            format!(
+                "Bytes of data one item stack carries for mods, all of them together. A write past\n\
+                 it is refused; what is kept already stays. Range: {} to {}.",
+                STACK_DATA_BYTES_RANGE.start(),
+                STACK_DATA_BYTES_RANGE.end()
             );
         /// Slot actions of a player's bucket (`inventory/requests.rs`).
         slot_action_burst: u32 = DEFAULT_SLOT_ACTION_BURST, range(SLOT_ACTION_BURST_RANGE),

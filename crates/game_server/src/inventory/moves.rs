@@ -7,8 +7,8 @@ use std::num::NonZeroU16;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
 use game_protocol::ItemId;
 
-use super::Inventory;
 use super::actions::{Sides, apply_across};
+use super::{Inventory, StackData};
 
 /// One side of a move: a holder, its stacks, and the slots that count, from 0.
 #[derive(Clone, Copy)]
@@ -18,8 +18,19 @@ pub(super) struct Holder<'a> {
     pub(super) slots: u16,
 }
 
-/// The items named `name` in the first `slots` of `inventory`.
-pub(crate) fn held(inventory: &Inventory, slots: u16, name: &str) -> u32 {
+/// The items named `name` in the first `slots` of `inventory` whose stacks have no data: what
+/// is destroyed by name, and so what is counted to mods.
+pub(crate) fn plain(inventory: &Inventory, slots: u16, name: &str) -> u32 {
+    (inventory.iter())
+        .filter(|(slot, stack)| *slot < slots && stack.name == name && stack.data.is_none())
+        .fold(0, |sum, (_, stack)| {
+            sum.saturating_add(u32::from(stack.quantity.get()))
+        })
+}
+
+/// The items named `name` in the first `slots` of `inventory`, whatever they carry: what a move
+/// by name may take.
+fn held(inventory: &Inventory, slots: u16, name: &str) -> u32 {
     (inventory.iter())
         .filter(|(slot, stack)| *slot < slots && stack.name == name)
         .fold(0, |sum, (_, stack)| {
@@ -27,12 +38,21 @@ pub(crate) fn held(inventory: &Inventory, slots: u16, name: &str) -> u32 {
         })
 }
 
-/// How many more items named `name`, stacked by `max_stack` at most, those slots take.
-pub(crate) fn room(inventory: &Inventory, slots: u16, name: &str, max_stack: u16) -> u32 {
+/// How many more new items named `name` with `data`, stacked by `max_stack` at most, those
+/// slots take.
+pub(crate) fn room(
+    inventory: &Inventory,
+    slots: u16,
+    name: &str,
+    data: Option<&StackData>,
+    max_stack: u16,
+) -> u32 {
     let free = (0..slots)
         .map(|slot| match inventory.get(slot) {
             None => max_stack,
-            Some(stack) if stack.name == name => max_stack.saturating_sub(stack.quantity.get()),
+            Some(stack) if stack.takes_new(name, data) => {
+                max_stack.saturating_sub(stack.quantity.get())
+            }
             Some(_) => 0,
         })
         .map(u32::from);
@@ -86,7 +106,7 @@ pub(super) fn slot_changes(before: &Inventory, after: &Inventory, slots: u16) ->
     for (one, other, put) in [(before, after, false), (after, before, true)] {
         for (slot, stack) in one.iter().filter(|(slot, _)| *slot < slots) {
             let left = (other.get(slot))
-                .filter(|left| left.name == stack.name)
+                .filter(|left| left.stacks_with(stack))
                 .map_or(0, |left| left.quantity.get());
             let count = stack.quantity.get().saturating_sub(left);
             if count > 0 {
@@ -116,9 +136,6 @@ pub(super) fn plan(
     const NO_ROOM: &str = "no room for them";
     if held(from.inventory, from.slots, name) < count {
         return Err("fewer are held");
-    }
-    if room(to.inventory, to.slots, name, max_stack) < count {
-        return Err(NO_ROOM);
     }
     let (mut out, mut into) = (from.inventory.clone(), to.inventory.clone());
     let mut ops = Vec::new();
@@ -155,9 +172,7 @@ pub(super) fn plan(
         let mut moving = part.get();
         // Onto the stacks alike, a worn tool never losing its wear into another.
         let others: Vec<(u16, Stack)> = (into.iter())
-            .filter(|(other, held)| {
-                *other < to.slots && held.name == name && held.wear == stack.wear
-            })
+            .filter(|(other, held)| *other < to.slots && held.stacks_with(&stack))
             .map(|(other, held)| {
                 let at = ItemSlot {
                     owner: to.owner,

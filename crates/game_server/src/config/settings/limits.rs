@@ -396,7 +396,10 @@ impl ServerConfig {
 
     /// The inventories' limits (validated by `load`).
     pub fn inventory_limits(&self) -> InventoryLimits {
-        InventoryLimits::of(self.inventory_slots.value)
+        InventoryLimits {
+            data_bytes: self.stack_data_bytes.value as usize,
+            ..InventoryLimits::of(self.inventory_slots.value)
+        }
     }
 
     /// The rate of a player's slot actions (validated by `load`).

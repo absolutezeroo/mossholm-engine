@@ -12,7 +12,8 @@ use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::*;
 use crate::inventory::{
-    self, Inventory, InventoryLimits, ItemIds, ItemSystem, follow_content, serve_containers,
+    self, Changes, Inventory, InventoryLimits, ItemIds, ItemSystem, follow_content,
+    serve_containers,
 };
 use crate::mechanisms::BlockContainers;
 use crate::session::SessionPlayer;
@@ -52,22 +53,26 @@ fn look(
     let told = containers.news();
     let kind = types.id_of(BLOCK).expect("a shipped item");
     let player = players.single().expect("one player");
+    let mut changes = Changes::default();
     let done = match ask {
         Ask::Nothing => Ok(()),
         Ask::Load(script, cell) => containers.load(script, cell, false, &world),
-        Ask::Give(count) => {
-            containers.with(chest(), &world, |into| items.give_into(into, kind, count))
-        }
-        Ask::Take(count) => {
-            containers.with(chest(), &world, |from| items.take_from(from, kind, count))
-        }
-        Ask::Deposit(count) => containers.with(chest(), &world, |into| {
-            items.transfer(player, into, kind, count, false)
+        Ask::Give(count) => containers.with(chest(), &world, &mut changes, |into, changes| {
+            items.give_into(changes, into, kind, count, None)
         }),
-        Ask::Withdraw(count) => containers.with(chest(), &world, |from| {
-            items.transfer(player, from, kind, count, true)
+        Ask::Take(count) => containers.with(chest(), &world, &mut changes, |from, changes| {
+            items.take_from(changes, from, kind, count)
+        }),
+        Ask::Deposit(count) => containers.with(chest(), &world, &mut changes, |into, changes| {
+            items.transfer(changes, player, into, kind, count, false)
+        }),
+        Ask::Withdraw(count) => containers.with(chest(), &world, &mut changes, |from, changes| {
+            items.transfer(changes, player, from, kind, count, true)
         }),
     };
+    // Made only when the whole of it is possible, as the scripts' commands are.
+    let done = done.and_then(|()| items.commit(&mut changes));
+    containers.commit(&mut changes);
     Looked { told, done }
 }
 
@@ -97,7 +102,10 @@ impl Server {
             .insert_resource(Bodies::default())
             .insert_resource(world)
             .insert_resource(ItemIds::default())
-            .insert_resource(InventoryLimits { slots: 36 })
+            .insert_resource(InventoryLimits {
+                slots: 36,
+                ..InventoryLimits::default()
+            })
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
             .init_resource::<EditHolds>()
@@ -114,6 +122,8 @@ impl Server {
             quantity: NonZeroU16::new(10).expect("not 0"),
             slot: 0,
             wear: 0,
+            data: None,
+            inside: Vec::new(),
         }]);
         let player = app.world_mut().spawn((session, inventory)).id();
         app.update();
@@ -143,7 +153,7 @@ impl Server {
 
     /// What the player and the chest hold of the block.
     fn held(&self) -> (u32, u32) {
-        let count = |inventory: &Inventory| inventory::held(inventory, u16::MAX, BLOCK);
+        let count = |inventory: &Inventory| inventory::plain(inventory, u16::MAX, BLOCK);
         let player = self.app.world().get::<Inventory>(self.player);
         let containers = self.app.world().resource::<Containers>();
         (

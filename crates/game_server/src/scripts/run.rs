@@ -17,8 +17,8 @@ use game_protocol::{
     StartsAt,
 };
 use game_script::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Hook, Pos,
-    ServerRefusedEvent, Space, Tick,
+    Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Hook, Pos,
+    ServerRefusedEvent, Space, Tick, writes_data,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
@@ -27,6 +27,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
 use super::containers::ScriptContainers;
+use super::items::{self, Hands, Written};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::sky::Sky;
@@ -37,7 +38,7 @@ use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
-use crate::inventory::{ItemSystem, SelectedSlot};
+use crate::inventory::{Changes, ItemSystem, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{PackScreens, ScreenSession};
@@ -118,7 +119,7 @@ impl Present<'_, '_> {
             .is_ok_and(|(_, _, _, body, ..)| any_in_world(self.bodies.motion(body), feet_of(cell)))
     }
 
-    fn entity(&self, player: u32) -> Option<Entity> {
+    pub(super) fn entity(&self, player: u32) -> Option<Entity> {
         self.sessions.entity_of(PlayerId::new(player)?)
     }
 
@@ -140,7 +141,7 @@ impl Present<'_, '_> {
     }
 
     /// The entity of a player in the world and alive.
-    fn living(&self, player: u32) -> Result<Entity, &'static str> {
+    pub(super) fn living(&self, player: u32) -> Result<Entity, &'static str> {
         let entity = self.entity(player).ok_or("the player left")?;
         if self.is_dead(player) {
             return Err("the player is dead");
@@ -362,6 +363,7 @@ pub(super) fn run_scripts(
     };
     let boxes = present.boxes();
     let mut made = 0_usize;
+    let mut written = (Written::default(), settings.limits.storage_tick_bytes);
     // What the handlers of one event ask is made before the next runs: none decides on an
     // inventory or a cell that is about to change.
     let (back, mut ran) = host.run_each(looked, |mut looked, batch| {
@@ -369,13 +371,7 @@ pub(super) fn run_scripts(
         *world.bypass_change_detection() = std::mem::take(&mut looked.world);
         containers.give_back(std::mem::take(&mut looked.containers));
         let touched: BTreeSet<u32> = (batch.iter())
-            .filter_map(|asked| match &asked.command {
-                Command::ItemsGive(give) => Some(give.player),
-                Command::ItemsTake(take) => Some(take.player),
-                Command::ContainersDeposit(moved) => Some(moved.player),
-                Command::ContainersWithdraw(moved) => Some(moved.player),
-                _ => None,
-            })
+            .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
         for player in &touched {
             if let Some(seen) = looked.players.get_mut(player)
@@ -393,6 +389,47 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
+        // A call that writes data: what it asks of items is made at once, before the rest, or
+        // nothing it asked is.
+        let mut batch = batch;
+        if batch.iter().any(|asked| writes_data(&asked.command)) {
+            let (things, rest): (Vec<Asked>, Vec<Asked>) = batch
+                .into_iter()
+                .partition(|asked| items::is_about_items(&asked.command));
+            batch = rest;
+            made = made.saturating_add(things.len());
+            let mut hands = Hands {
+                items: items.as_deref(),
+                inventories: &mut inventories,
+                containers: &mut containers,
+                present: &present,
+                world: ctx.world,
+            };
+            let mut changes = Changes::default();
+            let mut failed = None;
+            for asked in &things {
+                let pack = pack_of(&asked.script);
+                let done = if made > settings.commands_per_tick {
+                    Err("too many commands in this tick".to_owned())
+                } else {
+                    hands.work_out(&mut changes, &asked.command, (pack, true), &mut written)
+                };
+                if let Err(why) = done {
+                    failed = Some((asked, why));
+                    break;
+                }
+            }
+            if failed.is_none()
+                && let Some(last) = things.last()
+                && let Err(why) = hands.commit(&mut changes)
+            {
+                failed = Some((last, why));
+            }
+            if let Some((asked, why)) = failed {
+                refuse(asked, why, &mut told, &mut trouble);
+                batch.clear();
+            }
+        }
         for asked in batch {
             made += 1;
             let refused: Option<String> = if made > settings.commands_per_tick {
@@ -411,28 +448,6 @@ pub(super) fn run_scripts(
                         // Quoted and escaped: a script's text starts no line of the log.
                         None => Some(format!("no block {:?}", set.block)),
                     },
-                    Command::ItemsGive(give) => {
-                        let kind = items.as_deref().and_then(|items| items.id_of(&give.item));
-                        match (kind, present.entity(give.player)) {
-                            (None, _) => Some(format!("no item {:?}", give.item)),
-                            (_, None) => Some("the player left".to_owned()),
-                            (Some(kind), Some(entity)) => inventories
-                                .give(entity, kind, give.count)
-                                .err()
-                                .map(|why| format!("the items are not given: {why:?}")),
-                        }
-                    }
-                    Command::ItemsTake(take) => {
-                        let kind = items.as_deref().and_then(|items| items.id_of(&take.item));
-                        match (kind, present.entity(take.player)) {
-                            (None, _) => Some(format!("no item {:?}", take.item)),
-                            (_, None) => Some("the player left".to_owned()),
-                            (Some(kind), Some(entity)) => inventories
-                                .take(entity, kind, take.count)
-                                .err()
-                                .map(str::to_owned),
-                        }
-                    }
                     Command::PlayersTeleport(to) => {
                         let cell = block_pos(to.at);
                         match present.entity(to.player) {
@@ -541,53 +556,29 @@ pub(super) fn run_scripts(
                         )
                         .err()
                         .map(str::to_owned),
-                    Command::ContainersGive(give) => {
-                        match items.as_deref().and_then(|items| items.id_of(&give.item)) {
-                            None => Some(format!("no item {:?}", give.item)),
-                            Some(kind) => containers
-                                .with(block_pos(give.at), ctx.world, |into| {
-                                    inventories.give_into(into, kind, give.count)
-                                })
-                                .err()
-                                .map(str::to_owned),
-                        }
-                    }
-                    Command::ContainersTake(take) => {
-                        match items.as_deref().and_then(|items| items.id_of(&take.item)) {
-                            None => Some(format!("no item {:?}", take.item)),
-                            Some(kind) => containers
-                                .with(block_pos(take.at), ctx.world, |from| {
-                                    inventories.take_from(from, kind, take.count)
-                                })
-                                .err()
-                                .map(str::to_owned),
-                        }
-                    }
-                    Command::ContainersDeposit(moved) => {
-                        let kind = items.as_deref().and_then(|items| items.id_of(&moved.item));
-                        match (kind, present.living(moved.player)) {
-                            (None, _) => Some(format!("no item {:?}", moved.item)),
-                            (_, Err(why)) => Some(why.to_owned()),
-                            (Some(kind), Ok(player)) => containers
-                                .with(block_pos(moved.at), ctx.world, |into| {
-                                    inventories.transfer(player, into, kind, moved.count, false)
-                                })
-                                .err()
-                                .map(str::to_owned),
-                        }
-                    }
-                    Command::ContainersWithdraw(moved) => {
-                        let kind = items.as_deref().and_then(|items| items.id_of(&moved.item));
-                        match (kind, present.living(moved.player)) {
-                            (None, _) => Some(format!("no item {:?}", moved.item)),
-                            (_, Err(why)) => Some(why.to_owned()),
-                            (Some(kind), Ok(player)) => containers
-                                .with(block_pos(moved.at), ctx.world, |from| {
-                                    inventories.transfer(player, from, kind, moved.count, true)
-                                })
-                                .err()
-                                .map(str::to_owned),
-                        }
+                    command @ (Command::ItemsGive(_)
+                    | Command::ItemsTake(_)
+                    | Command::ItemsTakeSlot(_)
+                    | Command::ItemsSetData(_)
+                    | Command::ContainersGive(_)
+                    | Command::ContainersTake(_)
+                    | Command::ContainersTakeSlot(_)
+                    | Command::ContainersSetData(_)
+                    | Command::ContainersDeposit(_)
+                    | Command::ContainersWithdraw(_)) => {
+                        let mut hands = Hands {
+                            items: items.as_deref(),
+                            inventories: &mut inventories,
+                            containers: &mut containers,
+                            present: &present,
+                            world: ctx.world,
+                        };
+                        let mut changes = Changes::default();
+                        let pack = pack_of(&asked.script);
+                        hands
+                            .work_out(&mut changes, command, (pack, false), &mut written)
+                            .and_then(|()| hands.commit(&mut changes))
+                            .err()
                     }
                     Command::TimeSet(set) => {
                         sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
@@ -723,13 +714,7 @@ pub(super) fn run_scripts(
                 present.read_again(seen, at_tick);
             }
             if let Some(why) = refused {
-                debug!(script = %asked.script, "command refused: {why}");
-                // A handler of refusals is told of none of its own, or it could loop for ever.
-                if !asked.of_a_refusal {
-                    let heard = refusal(&asked.command, why.clone());
-                    told.push((asked.script.clone(), Event::ServerRefused(heard)));
-                }
-                trouble.refuse(asked.script, why);
+                refuse(&asked, why, &mut told, &mut trouble);
             }
         }
         for player in &touched {
@@ -767,6 +752,17 @@ pub(super) fn run_scripts(
     }));
 
     report(&ran, settings.log_lines_per_tick, &mut trouble);
+}
+
+/// `asked` was not made: told to its script and counted for the log.
+fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: &mut Trouble) {
+    debug!(script = %asked.script, "command refused: {why}");
+    // A handler of refusals is told of none of its own, or it could loop for ever.
+    if !asked.of_a_refusal {
+        let heard = refusal(&asked.command, why.clone());
+        told.push((asked.script.clone(), Event::ServerRefused(heard)));
+    }
+    trouble.refuse(asked.script.clone(), why);
 }
 
 /// What the script that asked `command` is told of its refusal.
@@ -886,6 +882,22 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.count) = (Some(take.player), Some(take.count));
             told.name = Some(take.item.clone());
             "items.take"
+        }
+        Command::ItemsTakeSlot(take) => {
+            (told.player, told.count) = (Some(take.player), Some(take.count));
+            "items.take_slot"
+        }
+        Command::ItemsSetData(set) => {
+            told.player = Some(set.player);
+            "items.set_data"
+        }
+        Command::ContainersTakeSlot(take) => {
+            (told.at, told.count) = (Some(take.at), Some(take.count));
+            "containers.take_slot"
+        }
+        Command::ContainersSetData(set) => {
+            told.at = Some(set.at);
+            "containers.set_data"
         }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));

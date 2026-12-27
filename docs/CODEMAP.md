@@ -114,7 +114,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::interact`, `game_content::content_hash`, `game_content::snapshot::decode`
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
-  - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_net::seen`, `game_client::character::animation`, `game_client::character::held`, `game_client::character::held::icons`, `game_client::character::particles`, `game_client::net::hand`, `game_client::net::inventory`, `game_client::net::players::smoothing`, `game_client::player::control::consuming` and 13 more
+  - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_net::seen`, `game_client::character::animation`, `game_client::character::held`, `game_client::character::held::icons`, `game_client::character::particles`, `game_client::net::hand`, `game_client::net::inventory`, `game_client::net::players::smoothing`, `game_client::player::control::consuming` and 14 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`).
   - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 11 more
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
@@ -227,7 +227,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 221 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 222 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_protocol::world`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::collision` and 39 more
@@ -1004,15 +1004,18 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::clock`, `database::items`, `database::mod_data`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::item`, `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `database::chunks`, `database::clock`, `database::items`, `database::mod_data`, `database::permissions`, `database::players`, `database::rewrite` and 34 more
+  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `database::chunks`, `database::clock`, `database::items`, `database::mod_data`, `database::permissions`, `database::players`, `database::rewrite` and 35 more
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a commit, a backup, or a world's creation or deletion where a test process can die exactly, to check that what is left is whole whatever the moment (after a tick: a whole prefix of the ticks).
   - used by: `database::rewrite`, `database::tick`, `kill_harness`, `probe::backup`, `game_server::world::folder`, `game_server::world::store`
 - **`item`** `crates/game_persistence/src/item.rs`: Items in the world database (ADR 0024): the stacks each owner holds and what a tick did to them (`ItemOp`, `item/batch.rs`).
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::item`, `game_protocol::player`, `error`
-  - used by: `database::items`, `item::batch`, `writer::load::container`, `writer::load::player`, `game_server::inventory`, `game_server::inventory::actions`, `game_server::inventory::moves`, `game_server::inventory::system`, `game_server::world::save::players`, `game_server::world::save::record`
+  - used by: `database::items`, `item::batch`, `item::load`, `writer::load::container`, `writer::load::player`, `game_server::inventory`, `game_server::inventory::actions`, `game_server::inventory::moves`, `game_server::inventory::system`, `game_server::world::save::players`, `game_server::world::save::record`
 - **`item::batch`** `crates/game_persistence/src/item/batch.rs`: What one server tick did to items (the item part of `crate::TickBatch`, ADR 0024): the operations in the order the server applied them.
   - uses: `game_voxel::registry`, `game_protocol::item`, `item`
   - used by: `batch`, `database::items`, `game_server::inventory::actions`, `game_server::inventory::moves`, `game_server::inventory::system`, `game_server::world::save::players`, `game_server::world::save::record`
+- **`item::load`** `crates/game_persistence/src/item/load.rs`: The stacks of a player or a container as a load reads them, with what each holds.
+  - uses: `error`, `item`
+  - used by: `writer::load::container`, `writer::load::player`
 - **`kill_harness`** `crates/game_persistence/src/kill_harness.rs`: A process killed at an exact moment, for the kill tests of this crate and of the server (features `failpoints` and `test-support`, dev-dependencies only): the test binary runs itself again as a child, one ignored test of it.
   - uses: `failpoints`
 - **`meta`** `crates/game_persistence/src/meta.rs`: What the world keeps by name, one text a key: the `world_meta` table.
@@ -1056,12 +1059,12 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `chunk::timed`, `database`, `error`, `player`, `settings`, `writer::load::container`, `writer::load::player`
   - used by: `probe`, `writer`, `writer::load::container`, `writer::load::manual`, `writer::load::player`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::acquire`, `game_server::world::acquire::restore`, `game_server::world::database`, `game_server::world::missing_content::removal`, `game_server::world::save` and 1 more
 - **`writer::load::container`** `crates/game_persistence/src/writer/load/container.rs`: Container loads (ADR 0088): the stacks of one cell, read on the chunk readers' queue when somebody first needs them.
-  - uses: `game_voxel::spatial::coords`, `error`, `item`, `writer::load`, `writer::load::player`
+  - uses: `game_voxel::spatial::coords`, `error`, `item`, `item::load`, `writer::load`, `writer::load::player`
   - used by: `writer::load`, `game_server::inventory::containers`
 - **`writer::load::manual`** `crates/game_persistence/src/writer/load/manual.rs`: Player loads answered by hand (feature `test-support`, for other crates' tests): a `PlayerLoads` whose requests a test takes and answers itself, so that a join can be held loading for as many ticks as wanted, answered with any outcome, or given up.
   - uses: `player`, `writer::load`, `writer::load::player`
 - **`writer::load::player`** `crates/game_persistence/src/writer/load/player.rs`: Player loads (step S4c-3 of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design"): an identity's player, session and saved state, read on the chunk readers' queue (the reader lane), never on the writer, so a join never waits behind queued writes.
-  - uses: `game_protocol::player`, `error`, `item`, `permission`, `player`, `player::gauge`, `player::status`, `writer::load`
+  - uses: `game_protocol::player`, `error`, `item`, `item::load`, `permission`, `player`, `player::gauge`, `player::status`, `writer::load`
   - used by: `writer::load`, `writer::load::container`, `writer::load::manual`, `game_server::session::join`, `game_server::session::join::steps`, `game_server::world::database`
 
 ## game_script
@@ -1070,7 +1073,7 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
 
 - **`(crate root)`** `crates/game_script/src/lib.rs`
 - **`bindings`** `crates/game_script/src/bindings.rs`: The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which `cargo xtask script-api` writes from the API's one description.
-  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`, `game_server::scripts::world`
+  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::items`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`, `game_server::scripts::world`
 - **`event`** `crates/game_script/src/event.rs`: What happens in a server, as the scripts hear it.
   - uses: `bindings`
   - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
@@ -1084,7 +1087,7 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
   - used by: `host`, `script`, `storage`, `timers`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::scripts`, `game_server::scripts::reload`
 - **`script`** `crates/game_script/src/script.rs`: One script: its instance, what it holds and what it asked while a call ran.
   - uses: `game_content::blocks::components`, `bindings`, `event`, `kept`, `limits`, `storage`, `timers`
-  - used by: `host`, `game_server::scripts::world`
+  - used by: `host`, `game_server::scripts::run`, `game_server::scripts::world`
 - **`storage`** `crates/game_script/src/storage.rs`: What the mods keep (ADR 0050): one store a pack, read and written by that pack's scripts alone, its bytes never read here.
   - uses: `limits`
   - used by: `host`, `script`, `game_server::scripts::run`
@@ -1176,7 +1179,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::skies::rules`
-  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim` and 129 more
+  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim` and 130 more
 
 ## game_worldgen
 
@@ -2478,16 +2481,18 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::item`, `game_persistence::item`, `edit::holds`, `edit::stock`, `edit::systems`, `inventory::containers`, `inventory::ids`, `inventory::requests`, `inventory::sync`, `inventory::system`, `schedule`, `screens`, `shutdown`, `streaming::stream::systems`, `world::save`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `inventory::actions`, `inventory::containers`, `inventory::moves`, `inventory::sync`, `inventory::system`, `item_use`, `scripts::judge`, `scripts::world`, `session::join` and 1 more
 - **`inventory::actions`** `crates/game_server/src/inventory/actions.rs`: What a slot action does (ADR 0025): checked against the inventory, and the open container (ADR 0088), as the server holds them, then worked out in full as item operations before anything is journaled or changed, so a refused action changes nothing.
-  - uses: `game_content::items`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `inventory`
+  - uses: `game_content::items`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `inventory`, `inventory::data`
   - used by: `inventory::moves`, `inventory::requests`, `inventory::system`
 - **`inventory::containers`** `crates/game_server/src/inventory/containers.rs`: The containers somebody needed (ADR 0088): a cell's stacks are read from the world database when it is first mined, used, placed or broken, kept while its chunk is in memory, and told to whoever has its screen open.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::ui`, `game_persistence::error`, `game_persistence::writer::load::container`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `edit::check`, `edit::holds`, `inventory`, `inventory::sync`, `mechanisms::rules`, `screens`, `streaming::stream`, `world::database`
   - used by: `inventory`, `inventory::requests`, `scripts::containers`, `scripts::judge`, `scripts::world`
+- **`inventory::data`** `crates/game_server/src/inventory/data.rs`: What mods keep on a stack (`docs/specs/mod-data.md`): one compartment for each pack, all of them in one value of bytes, the form saved (`item.data`).
+  - used by: `inventory::actions`, `inventory::moves`, `inventory::system`
 - **`inventory::ids`** `crates/game_server/src/inventory/ids.rs`: The item ids this run may give (INV-25, ADR 0024): blocks the world database reserved by a committed transaction, the next one asked for before the current one runs out.
   - uses: `game_protocol::item`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `world::database`
   - used by: `inventory`, `inventory::system`, `world::database`
 - **`inventory::moves`** `crates/game_server/src/inventory/moves.rs`: Stacks counted, and so many of an item taken as a whole from one holder to another, for who asks for an item and a count rather than a slot.
-  - uses: `game_protocol::item`, `game_persistence::item`, `game_persistence::item::batch`, `inventory`, `inventory::actions`
+  - uses: `game_protocol::item`, `game_persistence::item`, `game_persistence::item::batch`, `inventory`, `inventory::actions`, `inventory::data`
   - used by: `inventory::requests`, `inventory::system`, `scripts::world`
 - **`inventory::requests`** `crates/game_server/src/inventory/requests.rs`: What a player's client asked of its inventory and screens (ADR 0025 and 0071): queued by the intent reader and applied the same tick, in the order asked, at a bounded rate.
   - uses: `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::ui`, `game_sim`, `game_sim::world`, `edit::holds`, `edit::judge`, `gauges::death`, `inventory::actions`, `inventory::containers`, `inventory::moves`, `inventory::sync`, `inventory::system`, `rate`, `screens`
@@ -2496,8 +2501,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::items`, `game_protocol::command`, `game_protocol::ui`, `game_sim::world`, `game_net::protocol`, `inventory`, `streaming::stream`
   - used by: `inventory`, `inventory::containers`, `inventory::requests`
 - **`inventory::system`** `crates/game_server/src/inventory/system.rs`: The one item system (INV-23): every change to a stack goes through here, checked against the inventory as the server holds it, applied to it, and recorded as the `ItemOp` of the tick's batch.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::items`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::player`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::mod_data`, `game_sim::world`, `game_net::building`, `edit`, `edit::stock`, `inventory`, `inventory::actions`, `inventory::ids`, `inventory::moves`, `inventory::requests`, `session::join`, `world::save`
-  - used by: `commands::give`, `consuming`, `inventory`, `inventory::requests`, `scripts`, `scripts::containers`, `scripts::run`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::items`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::player`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::mod_data`, `game_sim::world`, `game_net::building`, `edit`, `edit::stock`, `inventory`, `inventory::actions`, `inventory::data`, `inventory::ids`, `inventory::moves`, `inventory::requests`, `session::join`, `world::save`
+  - used by: `commands::give`, `consuming`, `inventory`, `inventory::requests`, `scripts`, `scripts::containers`, `scripts::items`, `scripts::run`
 - **`item_use`** `crates/game_server/src/item_use.rs`: A player uses what it holds where nothing else answers (`ClientIntent::UseItem`): the mods' scripts are told (`ItemUsed`) and do the rest; the engine gives such a use no effect.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::building`, `game_net::seen`, `commands`, `consuming`, `edit::check`, `edit::held`, `gauges::death`, `inventory`, `inventory::requests`, `protected`, `session::join`, `session::placement`, `shutdown`
   - used by: `(crate root)`, `emotes`, `intents`, `scripts`
@@ -2664,7 +2669,10 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `commands::scripts`, `config::settings`, `config::settings::limits`, `scripts::judge`, `scripts::reload`, `scripts::run`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::containers`** `crates/game_server/src/scripts/containers.rs`: The containers as scripts ask for them, read them and change them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_script::bindings`, `game_script::event`, `game_sim::world`, `edit::holds`, `inventory::containers`, `inventory::system`, `screens`
-  - used by: `scripts::run`, `scripts::world`
+  - used by: `scripts::items`, `scripts::run`, `scripts::world`
+- **`scripts::items`** `crates/game_server/src/scripts/items.rs`: The commands about items that a script asks: each worked out on copies of what is held (`Changes`) and then made.
+  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_script::bindings`, `game_sim::world`, `inventory::system`, `scripts::containers`, `scripts::run`
+  - used by: `scripts::run`
 - **`scripts::judge`** `crates/game_server/src/scripts/judge.rs`: The scripts as judges of the players' edits (`blocks.on_breaking`, `on_placing`, `on_using`, ADR 0050): asked within the edit, before it is made.
   - uses: `game_voxel::registry`, `game_content::gauges`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit::held`, `edit::judge`, `gauges`, `inventory`, `inventory::containers`, `inventory::requests`, `mechanisms::rules`, `screens`, `scripts`, `scripts::sky`, `scripts::world`, `session::join`, `skies::day`, `skies::weather`, `world::clock`
   - used by: `scripts`, `scripts::reload`, `scripts::run`
@@ -2674,8 +2682,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::pack`, `game_content::scripts`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `edit`, `edit::systems`, `schedule`, `scripts`, `scripts::judge`, `scripts::run`, `scripts::world`, `startup`
   - used by: `commands::scripts`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::run`** `crates/game_server/src/scripts/run.rs`: A tick of the scripts: what happened is queued for them, they run within their budget, then each command they asked is judged as a player's action would be, and made or refused.
-  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::containers`, `scripts::judge`, `scripts::log`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
-  - used by: `scripts`, `scripts::reload`
+  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::script`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::containers`, `scripts::items`, `scripts::judge`, `scripts::log`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
+  - used by: `scripts`, `scripts::items`, `scripts::reload`
 - **`scripts::sky`** `crates/game_server/src/scripts/sky.rs`: The hour and the weather as scripts read them, change them and are told of them.
   - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `skies::day`, `skies::weather`, `world::save`
   - used by: `scripts::judge`, `scripts::run`, `scripts::world`

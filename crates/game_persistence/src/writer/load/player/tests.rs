@@ -484,6 +484,8 @@ fn a_players_stacks_come_with_it_in_slot_order() {
         quantity: NonZeroU16::new(quantity).unwrap(),
         slot,
         wear: 0,
+        data: None,
+        inside: Vec::new(),
     };
     assert_eq!(
         found(load(&player_loads, IdentityKey::dev_client(7))).items,

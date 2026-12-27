@@ -272,6 +272,6 @@ impl ChunkSaves {
 pub(super) fn containers(op: &ItemOp) -> impl Iterator<Item = BlockPos> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
         ItemOwner::Block(cell) => Some(cell),
-        ItemOwner::Player(_) => None,
+        ItemOwner::Player(_) | ItemOwner::Item(_) => None,
     })
 }

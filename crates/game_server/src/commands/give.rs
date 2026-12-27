@@ -68,7 +68,7 @@ fn give(
         })
         .ok_or_else(no_player)?;
     let full_name = item.name.clone();
-    match system.give(player, kind, count) {
+    match system.give_now(player, kind, count) {
         Ok(given) => Ok(ReplyText::new(
             "mossholm.give.done",
             &[&full_name, &given.to_string()],

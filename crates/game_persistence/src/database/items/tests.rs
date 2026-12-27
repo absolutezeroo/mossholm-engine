@@ -452,3 +452,138 @@ fn ids_are_never_reserved_twice_across_opens() {
         db.close().await.unwrap();
     });
 }
+
+fn set_data(from: Stack, data: &[u8]) -> ItemOp {
+    ItemOp::SetData {
+        from,
+        data: Some(data.into()),
+    }
+}
+
+/// `(id, data)` of every stack.
+async fn kept(db: &Database) -> Vec<(i64, Option<Vec<u8>>)> {
+    sqlx::query_as("SELECT item_id, data FROM item ORDER BY item_id")
+        .fetch_all(db.writer())
+        .await
+        .unwrap()
+}
+
+/// The stack in slot `slot` of the holder `holder`.
+fn inside(holder: u64, slot: u16) -> ItemSlot {
+    ItemSlot {
+        owner: ItemOwner::Item(id(holder)),
+        slot,
+    }
+}
+
+#[test]
+fn data_follows_its_stack_and_only_equal_data_merges() {
+    let temp = TempDir::new("items-data");
+    block_on(async {
+        let db = world(&temp).await;
+        commit(&db, of(vec![create(1, STONE, 0, 4)])).await;
+        let split = ItemOp::Split {
+            from: stack(1, 0, 4),
+            count: count(1),
+            into: id(2),
+            to: at(1),
+        };
+        commit(&db, of(vec![set_data(stack(1, 0, 4), b"a"), split])).await;
+        let a = Some(b"a".to_vec());
+        assert_eq!(kept(&db).await, [(1, a.clone()), (2, a.clone())]);
+        // Other data on one of them: they are two things, not one stack.
+        commit(&db, of(vec![set_data(stack(2, 1, 1), b"b")])).await;
+        let merge = ItemOp::Merge {
+            from: stack(2, 1, 1),
+            into: stack(1, 0, 3),
+            count: count(1),
+        };
+        assert!(try_commit(&db, of(vec![merge])).await.is_err());
+        assert_eq!(kept(&db).await, [(1, a), (2, Some(b"b".to_vec()))]);
+        // Longer than a stack carries, or empty, is no operation at all.
+        for data in [Vec::new(), vec![0; crate::MAX_STACK_DATA_LEN + 1]] {
+            let op = set_data(stack(2, 1, 1), &data);
+            assert!(try_commit(&db, of(vec![op])).await.is_err());
+        }
+        let plain = ItemOp::SetData {
+            from: stack(2, 1, 1),
+            data: None,
+        };
+        commit(&db, of(vec![plain])).await;
+        assert_eq!(kept(&db).await.get(1), Some(&(2, None)));
+        assert_eq!(unbalanced(&db).await, [0_i64; 0]);
+    });
+}
+
+#[test]
+fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
+    let temp = TempDir::new("items-holder");
+    block_on(async {
+        let db = world(&temp).await;
+        let disk = create(1, ROD, 0, 1);
+        let other = create(2, ROD, 1, 1);
+        commit(&db, of(vec![disk, other, create(3, STONE, 2, 5)])).await;
+        let put = ItemOp::Move {
+            from: stack(3, 2, 5),
+            to: inside(1, 0),
+        };
+        commit(&db, of(vec![put])).await;
+        let destroy = ItemOp::Destroy {
+            from: stack(1, 0, 1),
+            count: count(1),
+        };
+        assert!(try_commit(&db, of(vec![destroy.clone()])).await.is_err());
+        // Full, it goes into no other holder; an empty one goes into no holder that is held, nor
+        // into one that is not there.
+        for (from, to) in [
+            (stack(1, 0, 1), inside(2, 0)),
+            (stack(2, 1, 1), inside(2, 0)),
+            (stack(2, 1, 1), inside(3, 0)),
+            (stack(2, 1, 1), inside(9, 0)),
+        ] {
+            let op = ItemOp::Move { from, to };
+            assert!(try_commit(&db, of(vec![op])).await.is_err(), "{to:?}");
+        }
+        // Swapped with a stack it holds, it would end inside itself.
+        let swap = ItemOp::Swap {
+            a: Stack {
+                item: id(3),
+                at: inside(1, 0),
+                quantity: count(5),
+            },
+            b: stack(1, 0, 1),
+        };
+        assert!(try_commit(&db, of(vec![swap])).await.is_err());
+        // It moves with what it holds, which stays its own.
+        let moved = ItemOp::Move {
+            from: stack(1, 0, 1),
+            to: at(7),
+        };
+        commit(&db, of(vec![moved])).await;
+        let owner: (i64, i64) =
+            sqlx::query_as("SELECT owner_kind, owner_id FROM item WHERE item_id = 3")
+                .fetch_one(db.writer())
+                .await
+                .unwrap();
+        assert_eq!(owner, (2, 1));
+        // Emptied, it is destroyed as any stack.
+        let held = Stack {
+            item: id(3),
+            at: inside(1, 0),
+            quantity: count(5),
+        };
+        let take = ItemOp::Move {
+            from: held,
+            to: at(2),
+        };
+        let destroy = ItemOp::Destroy {
+            from: Stack {
+                at: at(7),
+                ..stack(1, 0, 1)
+            },
+            count: count(1),
+        };
+        commit(&db, of(vec![take, destroy])).await;
+        assert_eq!(unbalanced(&db).await, [0_i64; 0]);
+    });
+}
