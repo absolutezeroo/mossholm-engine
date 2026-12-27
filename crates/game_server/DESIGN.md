@@ -729,8 +729,16 @@ every frame. One found while the world saves nothing is marked (`Unsettled`) and
 not worn out. **Harms** wear it (`wear_by_harm`): once for each blow that took something, a script's included (`Struck`, told apart from the news, which
 leave out what a script did), by the nearest kind of harm
 its item names, nothing in a mode whose items are free. **Its use** puts it on (`ItemSystem::put_on`, asked by
-`item_use.rs`), and no script is told. A tool put on in the frame of a block it broke pays for it in
-its slot. Tests: `inventory/worn/tests.rs`, `item_use/tests.rs`.
+`item_use.rs`), and no script is told of a use; one who dies or leaves before the frame ends puts nothing on. A tool put on in the frame of a block it broke pays for it in
+its slot.
+
+**The scripts are asked** through `WornJudge`, the trait `LetsWear` of this domain, as the edits have theirs: a slot
+action by `requests::is_refused`, from what `would_move` works out on copies, a use by `put_on`, which works it out with
+an id that is not given and takes one only for what is let. `worn_changes` says what comes off and goes on. The judge
+is lent the inventory as it is at that moment: `scripts::judge::look` copied the players before the frame's
+actions. **They are told** by `tell_worn`, once a frame after `put_in_place`: it compares each changed inventory with
+what the player was known to wear (`WornKnown`), so whatever changed it is told, and runs only where scripts do
+(`WornHeard`). Tests: `inventory/worn/tests.rs`, `item_use/tests.rs`.
 
 ### What is made in a grid
 

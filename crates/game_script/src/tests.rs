@@ -180,6 +180,16 @@ impl ScriptWorld for Flat {
         self.stack(if at == (1, 2, 3) { 7 } else { 0 }, slot)
     }
 
+    fn worn(&self, player: u32) -> Vec<WornStack> {
+        let ring = (player == 7).then(|| WornStack {
+            place: "ns:finger".to_owned(),
+            slot: 8194,
+            item: "ns:ring".to_owned(),
+            wear: 2,
+        });
+        ring.into_iter().collect()
+    }
+
     fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack> {
         let held = (player == 7 && slot == 1).then(|| InnerStack {
             slot: 3,
@@ -1745,6 +1755,91 @@ fn a_script_refuses_what_a_player_is_about_to_put_in_a_container() {
     assert!(refused.is_none());
     let (_, refused) = host.decide(world.expect("given back"), &putting(2));
     assert_eq!(refused.expect("refused").why, "not there");
+}
+
+fn wearing(from_slot: Option<u32>) -> Event {
+    Event::ItemsWearing(ItemsWearingEvent {
+        player: 7,
+        item: "ns:ring".to_owned(),
+        place: "ns:finger".to_owned(),
+        slot: 8194,
+        from_slot,
+    })
+}
+
+#[test]
+fn a_script_refuses_what_a_player_is_about_to_put_on() {
+    let mut host = loaded(
+        r#"items.on_wearing(function(e)
+            assert(e.player == 7 and e.item == "ns:ring")
+            assert(e.place == "ns:finger" and e.slot == 8194)
+            if e.from_slot == nil then items.refuse("not out of a box") end
+            if e.from_slot == 2 then items.refuse() end
+        end)"#,
+    );
+    assert!(host.decides(Hook::ItemsWearing));
+    assert!(!host.decides(Hook::ItemsTakingOff));
+    let (world, refused) = host.decide(Flat, &wearing(Some(1)));
+    assert!(refused.is_none());
+    let (world, refused) = host.decide(world.expect("given back"), &wearing(None));
+    assert_eq!(refused.expect("refused").why, "not out of a box");
+    let (_, refused) = host.decide(world.expect("given back"), &wearing(Some(2)));
+    assert_eq!(refused.expect("refused").why, "");
+}
+
+#[test]
+fn a_script_that_fails_deciding_what_is_taken_off_refuses_from_then_on() {
+    let mut host = loaded(r#"items.on_taking_off(function() items.refuse(("x"):rep(300)) end)"#);
+    let off = Event::ItemsTakingOff(ItemsTakingOffEvent {
+        player: 7,
+        item: "ns:ring".to_owned(),
+        place: "ns:finger".to_owned(),
+        slot: 8194,
+    });
+    let (world, refused) = host.decide(Flat, &off);
+    assert_eq!(refused.expect("refused").why, "");
+    let (_, refused) = host.decide(world.expect("given back"), &off);
+    assert!(refused.is_some());
+}
+
+#[test]
+fn a_script_hears_what_is_worn_and_reads_it() {
+    let mut host = loaded(
+        r#"local function say(what)
+            return function(e)
+                local worn = items.worn(e.player)
+                assert(#worn == 1 and #items.worn(99) == 0)
+                assert(not pcall(function() worn[1].slot = 1 end))
+                print(what, e.item, e.place, e.slot, worn[1].place, worn[1].slot, worn[1].item, worn[1].wear)
+            end
+        end
+        items.on_worn(say("on"))
+        items.on_taken_off(say("off"))"#,
+    );
+    let (item, place) = ("ns:ring".to_owned(), "ns:finger".to_owned());
+    host.push(Event::ItemsTakenOff(ItemsTakenOffEvent {
+        player: 7,
+        item: item.clone(),
+        place: place.clone(),
+        slot: 8193,
+    }));
+    host.push(Event::ItemsWorn(ItemsWornEvent {
+        player: 7,
+        item,
+        place,
+        slot: 8194,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    let read = "ns:finger\t8194\tns:ring\t2";
+    assert_eq!(
+        lines,
+        [
+            format!("off\tns:ring\tns:finger\t8193\t{read}"),
+            format!("on\tns:ring\tns:finger\t8194\t{read}"),
+        ]
+    );
 }
 
 #[test]

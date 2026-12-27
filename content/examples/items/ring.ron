@@ -1,5 +1,5 @@
 // Whoever wears it walks faster, twice with two of them: `statuses/nimble.ron` (ADR 0100). Dragged to one of its
-// slots, clicked with Shift, or used in hand.
+// slots, clicked with Shift, or used in hand. `scripts/bound.luau` binds it to who first wears it.
 (
     worn: (slot: "examples:finger", gives: ["examples:nimble"], by_use: true),
 )

@@ -65,7 +65,10 @@ pub(crate) use system::{
 pub(crate) use takes::Takes;
 pub use works::WorksLimits;
 pub(crate) use works::{DEFAULT_WORKS_CHANGES_PER_TICK, WORKS_CHANGES_PER_TICK_RANGE};
-pub(crate) use worn::{WornItems, given_by, settle as settle_worn};
+pub(crate) use worn::{
+    LetsWear, Wearing, WornChanged, WornHeard, WornItems, WornJudge, given_by, in_their_places,
+    settle as settle_worn,
+};
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
@@ -284,7 +287,7 @@ pub(crate) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(ServerSet::Commands)
-                .after(worn::put_in_place)
+                .after(worn::tell_worn)
                 .run_if(crate::shutdown::running),
         )
         .add_systems(
@@ -333,7 +336,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             // Once what the tick opened, closed and asked is done, whoever did it.
-            (requests::give_grids_back, worn::put_in_place)
+            (
+                requests::give_grids_back,
+                worn::put_in_place,
+                worn::tell_worn.run_if(resource_exists::<worn::WornHeard>),
+            )
                 .chain()
                 .in_set(ServerSet::Commands)
                 // Where the dead that come back stand, and after every command.

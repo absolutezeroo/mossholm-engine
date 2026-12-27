@@ -406,6 +406,52 @@ fn a_use_refused_starts_no_cooldown() {
     assert_eq!(cooldowns.left("m:horns", now), 0);
 }
 
+/// Puts nothing on.
+struct Refuses;
+
+impl crate::inventory::LetsWear for Refuses {
+    fn lets_wear(&mut self, _: &mut VoxelWorld, wearing: &Wearing<'_>) -> bool {
+        assert!(wearing.put_on && wearing.place == "m:finger");
+        false
+    }
+}
+
+/// Refused by who decides, or used by one who dies before the frame ends, it stays in the hand.
+#[test]
+fn what_may_not_be_worn_or_is_not_yet_stays_in_the_hand() {
+    let in_hand = |game: &Game| {
+        let held = game.app.world().get::<Inventory>(game.player).unwrap();
+        held.get(0).is_some() && held.get(FIRST_WORN_SLOT).is_none()
+    };
+    let mut game = Game::new();
+    let ring = hold(&mut game, "m:ring");
+    game.app
+        .insert_resource(WornJudge(Some(Box::new(Refuses))))
+        .init_resource::<VoxelWorld>();
+    game.use_it(ring, None, 1);
+    assert!(in_hand(&game));
+    assert!(game.told().is_empty());
+
+    let mut game = Game::new();
+    (game.app).add_systems(FixedPostUpdate, take_owed_by_dead.after(answer_uses));
+    let ring = hold(&mut game, "m:ring");
+    let now = *game.app.world().resource::<Tick>();
+    let mut using = (game.app.world_mut().get_mut::<UsingItem>(game.player)).unwrap();
+    using.ask(now, ring, None);
+    game.late(1);
+    assert!(
+        game.app
+            .world()
+            .get::<UsingItem>(game.player)
+            .unwrap()
+            .puts_on()
+    );
+    (game.app.world_mut().entity_mut(game.player)).insert(Dead::default());
+    game.late(1);
+    game.app.world_mut().run_schedule(Update);
+    assert!(in_hand(&game));
+}
+
 /// One press does one thing: it is put on, and no script is told of a use.
 #[test]
 fn what_is_worn_by_its_use_is_put_on_and_told_to_nobody() {

@@ -492,7 +492,7 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 | Part | What | State |
 |---|---|---|
 | C4a | `held.gives`; `hands` with `mine` and `reach` | written 2026-12-27 |
-| C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | written 2026-12-27, but for the scripts, which are next |
+| C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | written 2026-12-27 |
 | C4c | the looks of what is worn, told to who sees the player | after C4b |
 | C4d | `allows`: `fly`, `glide` | after C4b |
 

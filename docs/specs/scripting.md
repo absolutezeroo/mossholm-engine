@@ -674,6 +674,28 @@ Written 2026-12-27, neither built nor tested yet; API 0.13.0 (ADR 0099, [`modes.
   comes in with.
 - **Asked every tick**: it costs what sixteen commands do.
 
+### What a player wears
+
+Written 2026-12-27, neither built nor tested yet; API 0.14.0 (ADR 0100). `items.on_wearing` and `items.on_taking_off`,
+asked before, where `items.refuse(why)` refuses; `items.on_worn` and `items.on_taken_off`, heard after; `items.worn`.
+The rules of "Refusing an action" hold here too. Cases, each settled:
+
+- **What is asked**: what a player does with its slots, an exchange as taking off then putting on, and the use of an
+  item `worn` with `by_use`. One refusal keeps the whole action, what it would do in a container included. Not asked:
+  what a script, a command, a mode, a death or a last use does.
+- **From one slot to another** where the item is worn too: it stays on, so nothing is asked nor told.
+- **What is kept on it**: `items.data(player, from_slot)`, as it is when the script is asked, whatever was asked
+  before it in the same tick. Without `from_slot` it comes from a container, which cannot be read then.
+- **Told whatever did it**, once a tick, what is taken off first. Put on and off again within a tick: nothing is told.
+  Not what a player comes in with: `items.worn` in `players.on_joined` says it.
+- **An item that becomes another** while worn: the first is taken off, the second put on if it stays worn.
+- **What else a handler asks** while it decides is made even if the next one refuses: a script acts in `on_taken_off`,
+  not in `on_taking_off`.
+- **What a script reads while it decides**: the player's inventory as it is then; its gauges, statuses, mode and place as
+  they were when the frame began.
+- **No loop**: no command puts anything on.
+- **The number of a slot** may change with the packs: a script keeps the `place`, never the `slot`.
+
 ### Refusing an action
 
 Written 2026-12-26, not yet built or tested.

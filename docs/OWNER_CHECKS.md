@@ -355,6 +355,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     crafting grid, and none without the pack: is that their place? Put one on by dragging it, one with Shift, one by its
     use in hand: each makes you walk faster, two at most. Take one off by Shift; die with one on; change mode and back;
     leave and join. Then take the pack's file `worn_slots/finger.ron` and `ring.ron` out: the rings are in your inventory.
+    A ring is bound to who first wears it (`scripts/bound.luau`): its tooltip says so, and a second player who puts it
+    on, by dragging it, with Shift or by its use, is told why it stays in their inventory.
 
 ## The player (10 minutes)
 

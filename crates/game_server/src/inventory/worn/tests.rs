@@ -1,6 +1,6 @@
 //! What is worn, on its own: put on, taken off, put back where it belongs, and worn out by harms.
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
@@ -11,15 +11,17 @@ use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST
 use game_content::worn::{WornSlotSource, load_worn_slots};
 use game_persistence::{PlayerSession, StoredStack};
 use game_protocol::{Container, FIRST_GRID_SLOT, PlayerId, Seen, SlotAction, SlotRef};
-use game_sim::{GaugeNames, Items};
+use game_sim::{GaugeNames, Items, Tick};
 use proptest::prelude::*;
 
 use super::super::actions::{Planned, Rejected, Rules, plan};
 use super::super::chances::Drawn;
+use super::super::requests::{UiRequest, UiRequests, apply_ui_requests};
 use super::super::system::Changes;
-use super::super::{ItemIds, sync};
+use super::super::{Containers, ItemIds, SlotActionLimits, sync};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
+use crate::screens::{PackScreens, ScreenSession};
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "*")])"#;
@@ -47,6 +49,10 @@ static CONTENT: LazyLock<LoadedPacks> = LazyLock::new(|| {
         manifest: MANIFEST,
         block_files: &[],
         gauge_files: &[("life.ron", "(max: 20, at_min: die)")],
+        screen_files: &[(
+            "bag.ron",
+            r#"(slots: [(name: "bag", count: 9), (name: "worn", from: Worn)])"#,
+        )],
         item_files: &[
             ("plain.ron", "()"),
             (
@@ -478,6 +484,188 @@ fn app(stacks: &[(u16, &str, u16)]) -> Game {
     };
     let player = app.world_mut().spawn((session, inventory(stacks))).id();
     Game { app, player }
+}
+
+/// What was asked: the item, its slot, the one it comes from, and whether it is put on.
+type Asked = Arc<Mutex<Vec<(String, u16, Option<u16>, bool)>>>;
+
+/// Lets nobody put `keeps_off` on, and keeps what it is asked.
+struct Keeps {
+    keeps_off: &'static str,
+    asked: Asked,
+}
+
+impl LetsWear for Keeps {
+    fn lets_wear(&mut self, _: &mut VoxelWorld, wearing: &Wearing<'_>) -> bool {
+        // The inventory is the one before the action.
+        if let Some(from) = wearing.from {
+            assert_eq!(wearing.inventory.get(from).unwrap().name, wearing.item);
+        }
+        let asked = (
+            wearing.item.to_owned(),
+            wearing.slot,
+            wearing.from,
+            wearing.put_on,
+        );
+        self.asked.lock().unwrap().push(asked);
+        !(wearing.put_on && wearing.item == self.keeps_off)
+    }
+}
+
+/// What was told: the item, its place, its slot, and whether it is on.
+#[derive(Resource, Default)]
+struct Heard(Vec<(String, String, u16, bool)>);
+
+/// [`app`] whose player has open a screen with all its slots, the hats being kept off, and that tells what is
+/// worn.
+fn playing(stacks: &[(u16, &str, u16)]) -> (Game, Asked) {
+    let mut game = app(stacks);
+    let asked = Asked::default();
+    let judge = Keeps {
+        keeps_off: HAT,
+        asked: Arc::clone(&asked),
+    };
+    let screen = CONTENT.screens.number_of("m:bag");
+    game.app
+        .insert_resource(WornJudge(Some(Box::new(judge))))
+        // Never one of those the stacks have.
+        .insert_resource(ItemIds::of(1_000..2_000))
+        .insert_resource(PackScreens {
+            defs: CONTENT.screens.clone(),
+            inventory: screen,
+        })
+        .init_resource::<SlotActionLimits>()
+        .init_resource::<Containers>()
+        .init_resource::<VoxelWorld>()
+        .init_resource::<Tick>()
+        .init_resource::<Heard>()
+        .add_systems(Update, apply_ui_requests.before(put_in_place))
+        .add_systems(Update, tell_worn.after(put_in_place))
+        .add_observer(
+            |changed: On<'_, '_, WornChanged>, mut heard: ResMut<'_, Heard>| {
+                let (item, place) = (changed.item.clone(), changed.place.clone());
+                heard.0.push((item, place, changed.slot, changed.on));
+            },
+        );
+    let mut session = (game.app.world_mut()).get_mut::<ScreenSession>(game.player);
+    session.as_mut().unwrap().open(screen.unwrap());
+    game.app.update();
+    (game, asked)
+}
+
+impl Game {
+    fn request(&mut self, action: SlotAction) {
+        let mut requests = (self.app.world_mut())
+            .get_mut::<UiRequests>(self.player)
+            .unwrap();
+        requests.push(UiRequest::Slot(action));
+        self.app.update();
+    }
+
+    fn swap(&mut self, from: u16, to: u16) {
+        let from = seen(self.held(), from);
+        self.request(SlotAction::Swap { from, to: here(to) });
+    }
+
+    fn heard(&mut self) -> Vec<(String, String, u16, bool)> {
+        std::mem::take(&mut self.app.world_mut().resource_mut::<Heard>().0)
+    }
+}
+
+#[test]
+fn what_a_player_would_put_on_or_take_off_is_asked_before_and_told_after() {
+    let (mut game, asked) = playing(&[(0, RING, 2), (1, HAT, 1), (on(0), HAT, 1)]);
+    let taken = |asked: &Asked| std::mem::take(&mut *asked.lock().unwrap());
+    let ring = |slot, from, put_on| (RING.to_owned(), slot, from, put_on);
+    let told = |slot, on| (RING.to_owned(), "m:finger".to_owned(), slot, on);
+    // What one comes with is not told.
+    assert_eq!(game.heard(), []);
+    // One of two.
+    let from = seen(game.held(), 0);
+    let part = SlotAction::Move {
+        from,
+        to: here(on(1)),
+        count: count(1),
+    };
+    game.request(part);
+    assert_eq!(taken(&asked), [ring(on(1), Some(0), true)]);
+    assert_eq!(game.heard(), [told(on(1), true)]);
+    // From one of its slots to the other, it stays on.
+    game.request(SlotAction::Move {
+        from: seen(game.held(), on(1)),
+        to: here(on(2)),
+        count: count(1),
+    });
+    assert_eq!(game.held().worn().next().unwrap().0, 2);
+    assert_eq!((taken(&asked), game.heard()), (vec![], vec![]));
+    // In the place of another, which is asked and told first.
+    game.swap(0, on(2));
+    let both = [ring(on(2), None, false), ring(on(2), Some(0), true)];
+    assert_eq!(taken(&asked), both);
+    assert_eq!(game.heard(), [told(on(2), false), told(on(2), true)]);
+    // One refusal keeps the whole action, what would come off included.
+    let before = game.held().clone();
+    game.swap(1, on(0));
+    let asked: Vec<bool> = (taken(&asked).into_iter())
+        .map(|(.., put_on)| put_on)
+        .collect();
+    assert_eq!(asked, [false, true]);
+    assert_eq!(game.held(), &before);
+    assert_eq!(game.heard(), []);
+    let requests = game.app.world().get::<UiRequests>(game.player).unwrap();
+    assert_eq!(requests.refused, 1);
+}
+
+/// Neither asked nor refused, but told: what a death, a mode or a script does.
+#[test]
+fn what_goes_without_its_player_is_told_and_not_asked() {
+    let (mut game, asked) = playing(&[(on(0), HAT, 1), (on(1), RING, 1)]);
+    let mut held = (game.app.world_mut().get_mut::<Inventory>(game.player)).unwrap();
+    *held = Inventory::default();
+    game.app.update();
+    let gone: Vec<(String, u16, bool)> = (game.heard().into_iter())
+        .map(|(item, _, slot, on)| (item, slot, on))
+        .collect();
+    assert_eq!(
+        gone,
+        [
+            (HAT.to_owned(), on(0), false),
+            (RING.to_owned(), on(1), false)
+        ]
+    );
+    assert!(asked.lock().unwrap().is_empty());
+    // An inventory that changes otherwise tells nothing.
+    let mut held = (game.app.world_mut().get_mut::<Inventory>(game.player)).unwrap();
+    *held = inventory(&[(0, HAT, 1), (3, PLAIN, 2)]);
+    game.app.update();
+    assert_eq!(game.heard(), []);
+}
+
+/// Refused, a use does nothing and takes no id.
+#[test]
+fn what_is_refused_by_use_leaves_everything_as_it_was() {
+    let mut game = app(&[(0, RING, 2), (on(1), RING, 1), (on(2), RING, 1)]);
+    let before = game.held().clone();
+    let player = game.player;
+    let mut put = |refuses: bool| {
+        let ring = ItemId::new(1).unwrap();
+        let mut asked = Vec::new();
+        let done = move |mut items: ItemSystem<'_, '_>| {
+            let done = items.put_on(player, (0, ring), |wearing| {
+                asked.push((wearing.slot, wearing.from, wearing.put_on));
+                !(refuses && wearing.put_on)
+            });
+            (done, std::mem::take(&mut asked))
+        };
+        game.app.world_mut().run_system_once(done).unwrap()
+    };
+    let both = vec![(on(1), None, false), (on(1), Some(0), true)];
+    assert_eq!(put(true), (false, both.clone()));
+    assert!(!put(true).0);
+    let ids = game.app.world_mut().resource_mut::<ItemIds>().allocate();
+    assert_eq!((game.held(), ids), (&before, ItemId::new(1)));
+    let saves = game.app.world().resource::<ChunkSaves>();
+    assert!(saves.pending_item_ops().is_empty());
 }
 
 /// By the nearest kind it names, only in its slot, and no more once it is worn out.

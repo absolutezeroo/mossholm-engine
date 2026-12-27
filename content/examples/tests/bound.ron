@@ -1,0 +1,21 @@
+// Who a ring lets wear it.
+[
+    Joined(1),
+    Joined(2),
+    Holds(player: 1, slot: 1, item: "examples:ring"),
+    Wearing(player: 1, item: "examples:ring", place: "examples:finger", refused: true),
+    Wearing(player: 1, item: "examples:ring", place: "examples:finger", from_slot: Some(1), refused: false),
+    Asks([]),
+    Worn(player: 1, item: "examples:ring", place: "examples:finger", from_slot: Some(1)),
+    Asks(["items.set_data", "items.set_label", "players.tell"]),
+
+    // Off and on again, it is bound once.
+    TakingOff(player: 1, item: "examples:ring", place: "examples:finger", refused: false),
+    TakenOff(player: 1, to_slot: Some(1)),
+    Wearing(player: 1, item: "examples:ring", place: "examples:finger", from_slot: Some(1), refused: false),
+    Asks([]),
+
+    // Another player may carry it, no more.
+    Hands(player: 1, to: 2),
+    Wearing(player: 2, item: "examples:ring", place: "examples:finger", from_slot: Some(1), refused: true),
+]

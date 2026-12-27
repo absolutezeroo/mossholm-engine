@@ -18,8 +18,9 @@ use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
 use super::system::{Acted, ItemSystem, OpenContainer};
+use super::worn::{LetsWear, WornJudge};
 use super::{Inventory, Takes};
-use crate::edit::{EditJudge, Moving};
+use crate::edit::{EditJudge, Judge, Moving};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
@@ -187,6 +188,43 @@ fn thrown(
     (loaded && !placing).then_some(thrown)
 }
 
+/// Whether a judge refuses `action`, one that would change the `container` open or what `player` wears.
+fn is_refused(
+    items: &ItemSystem<'_, '_>,
+    (player, action, screen): (Entity, &SlotAction, &OpenScreen),
+    container: Option<(u16, BlockPos, u16, &Inventory)>,
+    (edits, wears): (Option<&mut Box<dyn Judge>>, Option<&mut Box<dyn LetsWear>>),
+    world: &mut VoxelWorld,
+) -> bool {
+    let unasked = edits.is_none() && wears.is_none();
+    if unasked || matches!(action, SlotAction::SelectHotbar { .. }) {
+        return false;
+    }
+    let Some(would) = items.would_move(player, action, screen, container) else {
+        return false;
+    };
+    if let (Some(judge), Some((_, cell, ..))) = (edits, container) {
+        for change in &would.slots {
+            let moving = Moving {
+                player: would.player,
+                at: cell,
+                item: &change.item,
+                count: change.count,
+                slot: change.slot,
+                put: change.put,
+            };
+            if !judge.lets_move(world, &moving) {
+                return true;
+            }
+        }
+    }
+    wears.is_some_and(|judge| {
+        !items.lets_wear(player, &would.worn, |wearing| {
+            judge.lets_wear(world, wearing)
+        })
+    })
+}
+
 /// Does what each player asked, in the order asked. One whose view was not what the server
 /// holds is sent its inventory again, once however many actions said so.
 pub(super) fn apply_ui_requests(
@@ -207,8 +245,8 @@ pub(super) fn apply_ui_requests(
     mut commands: Commands<'_, '_>,
     mut items: ItemSystem<'_, '_>,
     mut containers: ResMut<'_, Containers>,
-    // Who else is asked before a container changes, and the world it reads.
-    mut judge: Option<ResMut<'_, EditJudge>>,
+    // Who else is asked before a container changes or something is worn, and the world they read.
+    mut judges: (Option<ResMut<'_, EditJudge>>, Option<ResMut<'_, WornJudge>>),
     mut world: Option<ResMut<'_, VoxelWorld>>,
     (screens, works): (Res<'_, PackScreens>, Option<Res<'_, BlockWorks>>),
     (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
@@ -248,29 +286,22 @@ pub(super) fn apply_ui_requests(
                             .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
                     );
                     // Asked of the mods before anything changes: one refusal keeps it all.
-                    let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
-                    let kept = match (open, judge, world.as_mut()) {
-                        (Some(((number, cell), slots)), Some(judge), Some(world)) => containers
-                            .get(cell)
-                            .and_then(|held| {
-                                let container = (number, cell, slots, held);
-                                items.would_move(player, action, &screen, container)
-                            })
-                            .is_some_and(|(mover, changes)| {
-                                changes.iter().any(|change| {
-                                    let moving = Moving {
-                                        player: mover,
-                                        at: cell,
-                                        item: &change.item,
-                                        count: change.count,
-                                        slot: change.slot,
-                                        put: change.put,
-                                    };
-                                    !judge.lets_move(world.bypass_change_detection(), &moving)
-                                })
-                            }),
-                        _ => false,
-                    };
+                    let kept = world.as_mut().is_some_and(|world| {
+                        let container = open.and_then(|((number, cell), slots)| {
+                            Some((number, cell, slots, containers.get(cell)?))
+                        });
+                        let judges = (
+                            judges.0.as_mut().and_then(|judge| judge.0.as_mut()),
+                            judges.1.as_mut().and_then(|judge| judge.0.as_mut()),
+                        );
+                        is_refused(
+                            &items,
+                            (player, action, &screen),
+                            container,
+                            judges,
+                            world.bypass_change_detection(),
+                        )
+                    });
                     let before = open.and_then(|((_, cell), slots)| {
                         Some(moves::totals(containers.get(cell)?, slots))
                     });

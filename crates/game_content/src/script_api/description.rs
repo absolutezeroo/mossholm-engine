@@ -96,6 +96,18 @@ const FLUID: Field = field("fluid", Kind::Block, "The fluid.");
 const FLUID_AMOUNT: Field = field("amount", Kind::Count, "Thousandths of a source, 1 or more.");
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
+/// Of an item that is worn.
+const PLACE: Field = field(
+    "place",
+    Kind::Text,
+    "The slot it is worn in, `pack:name`, a file of `worn_slots/`.",
+);
+const PLACE_SLOT: Field = field(
+    "slot",
+    Kind::Count,
+    "Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be \
+     another once the server starts again.",
+);
 const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
 const STATUS: Field = field("status", Kind::Status, "The status, `pack:name`.");
 const HARM: Field = field("harm", Kind::Harm, "The kind of harm, `pack:name`.");
@@ -463,11 +475,64 @@ pub const API: &[Module] = &[
                   done.",
                 fields: &[PLAYER, field("item", Kind::Item, "The item.")],
             },
+            Event {
+                name: "wearing",
+                doc: "A player is about to put an item on: asked before, so that `items.refuse` keeps it \
+                      off. When it takes the place of another, `on_taking_off` is asked of that one first. \
+                      What a script, a command or a mode does is not asked.",
+                fields: &[
+                    PLAYER,
+                    field("item", Kind::Item, "What would be worn."),
+                    PLACE,
+                    PLACE_SLOT,
+                    Field {
+                        name: "from_slot",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The slot of the player's inventory it comes from, as `items.data` takes it; \
+                              nothing when it comes from a container.",
+                    },
+                ],
+            },
+            Event {
+                name: "taking_off",
+                doc: "A player is about to take off an item it wears, to drop it or to make it go, asked as \
+                      `on_wearing`. What a death takes is not asked.",
+                fields: &[
+                    PLAYER,
+                    field("item", Kind::Item, "What is worn."),
+                    PLACE,
+                    PLACE_SLOT,
+                ],
+            },
+            Event {
+                name: "worn",
+                doc: "A player wears an item it did not wear, whatever put it there. Not heard as they join, \
+                      `items.worn` says with what, nor when it goes from one slot to another where it is \
+                      worn too.",
+                fields: &[
+                    PLAYER,
+                    field("item", Kind::Item, "The item."),
+                    PLACE,
+                    PLACE_SLOT,
+                ],
+            },
+            Event {
+                name: "taken_off",
+                doc: "A player no longer wears an item, whatever took it: themselves, a death, its last use, \
+                      a mode with an inventory of its own, a script. Heard before `on_worn` of what took its \
+                      place.",
+                fields: &[
+                    PLAYER,
+                    field("item", Kind::Item, "The item."),
+                    PLACE,
+                    PLACE_SLOT,
+                ],
+            },
         ],
         reads: &[
             Read {
                 name: "all",
-                doc: "The items a player holds, each named once.",
+                doc: "The items a player holds, each named once, but for what it wears.",
                 takes: &[PLAYER],
                 gives: Type::List(Kind::Item),
             },
@@ -477,6 +542,13 @@ pub const API: &[Module] = &[
                       slot a player holds is `players.slot`.",
                 takes: &[PLAYER, field("slot", Kind::Count, "The slot, from 1.")],
                 gives: Type::Optional(Kind::Stack),
+            },
+            Read {
+                name: "worn",
+                doc: "What a player wears, slot by slot. Each has its `slot`, for `items.slot`, `items.data`, \
+                      `items.set_data` and `items.take_slot`.",
+                takes: &[PLAYER],
+                gives: Type::List(Kind::WornStack),
             },
             Read {
                 name: "inside",
@@ -495,7 +567,7 @@ pub const API: &[Module] = &[
             Read {
                 name: "count",
                 doc: "How many of an item a player holds, over all its slots, those with data \
-                      (any mod's) left out: what `take` may take.",
+                      (any mod's) and those it wears left out: what `take` may take.",
                 takes: &[PLAYER, field("item", Kind::Item, "What to count.")],
                 gives: Type::One(Kind::Count),
             },
@@ -567,6 +639,16 @@ pub const API: &[Module] = &[
                     INNER_SLOT,
                     field("count", Kind::Count, "How many."),
                 ],
+            },
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do, the whole of its action: from `on_wearing` or \
+                      `on_taking_off` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
             },
         ],
     },

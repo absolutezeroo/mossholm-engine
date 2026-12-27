@@ -76,6 +76,12 @@ impl HeldItems {
         self.places.get(name).cloned()
     }
 
+    /// The name of the slot the item `name` is worn in, `pack:name`.
+    #[must_use]
+    pub fn worn_in(&self, name: &str) -> Option<&str> {
+        self.worn.get(name).map(|rules| rules.slot.as_str())
+    }
+
     /// Whether the use of the item `name` puts it on.
     #[must_use]
     pub fn worn_by_use(&self, name: &str) -> bool {
