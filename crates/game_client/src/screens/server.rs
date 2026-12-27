@@ -11,6 +11,7 @@ use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
 use game_content::screens::{Screen, ScreenDef};
 use game_protocol::ScreenValue as WireValue;
 
+use super::made::Answer;
 use super::state::{ScreenOp, ScreenState, ScreenValue};
 use super::view::open;
 use super::{ContentDir, ScreenAction, ScreenRoot};
@@ -129,7 +130,7 @@ pub(super) fn tell_closed(
 /// Applies what the server told of its screens.
 pub(super) fn follow_server(
     mut told: MessageReader<'_, '_, ScreenTold>,
-    mut opened: ResMut<'_, ServerScreen>,
+    (mut opened, mut answer): (ResMut<'_, ServerScreen>, ResMut<'_, Answer>),
     screens: Option<Res<'_, ServerScreens>>,
     content: Option<Res<'_, ContentDir>>,
     mut roots: Query<'_, '_, (Entity, &ScreenRoot, &mut ScreenState)>,
@@ -185,6 +186,11 @@ pub(super) fn follow_server(
                     })
                 };
                 change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::Made { session, made } => {
+                if (opened.0.as_ref()).is_some_and(|open| open.session == *session) {
+                    answer.0 = Some(*made);
+                }
             }
             ScreenTold::Close { session } => {
                 if opened.0.take_if(|open| open.session == *session).is_none() {

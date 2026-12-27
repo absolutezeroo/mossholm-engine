@@ -64,7 +64,7 @@ pub use pre_game::{
 };
 pub use ui::{
     Container, FIRST_GRID_SLOT, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS,
-    ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    RecipeStop, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,

@@ -117,6 +117,23 @@ pub enum ScreenValue {
     Item(Option<(ItemTypeId, NonZeroU16)>),
 }
 
+/// Why a recipe was not made as many times as asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum RecipeStop {
+    /// There is no more of something it takes.
+    Lacking,
+    /// What it gives has nowhere to go.
+    NoRoom,
+    /// The open screen does not make it, or not into that slot.
+    NotHere,
+    /// The grid does not hold what it takes any more.
+    Changed,
+    /// A mod keeps things as they are, or a slot does not take what would go there.
+    Refused,
+    /// The server can make nothing just now.
+    NotNow,
+}
+
 /// Server -> client messages of the `Ui` channel (reliable ordered): inventories and screens.
 /// Each is under 1200 bytes.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -148,5 +165,14 @@ pub enum UiToClient {
         from: i32,
         to: i32,
         ticks: u32,
+    },
+    /// What became of the last [`SlotAction::Craft`] on the screen of `session`: the recipe was made `times`
+    /// times, and why not more when fewer than asked. Of a [`SlotAction::FillGrid`] only that nothing was laid,
+    /// `times` being 0.
+    RecipeMade {
+        session: u16,
+        recipe: u16,
+        times: u16,
+        stop: Option<RecipeStop>,
     },
 }

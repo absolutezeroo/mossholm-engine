@@ -12,7 +12,7 @@ use game_content::items::ItemRegistry;
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
-use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, Seen, SlotAction, SlotRef};
+use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, RecipeStop, Seen, SlotAction, SlotRef};
 
 use super::chances::Drawn;
 use super::{HeldStack, Inventory, StackData, Takes};
@@ -50,8 +50,31 @@ pub(crate) enum Rejected {
 pub(super) enum Planned {
     /// The operations to journal and apply, in order.
     Ops(Vec<ItemOp>),
+    /// As [`Self::Ops`], of a recipe made.
+    Made(Vec<ItemOp>, Made),
     /// The hotbar slot the player now holds.
     Select(u16),
+}
+
+/// How often a recipe was made, and why not more when it is fewer than asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Made {
+    pub(super) times: u16,
+    pub(super) stop: Option<RecipeStop>,
+}
+
+impl Rejected {
+    /// What a client is told of a recipe refused for this.
+    pub(super) fn of_recipe(self) -> RecipeStop {
+        match self {
+            Self::Lacking => RecipeStop::Lacking,
+            Self::NoRoom => RecipeStop::NoRoom,
+            Self::Invalid => RecipeStop::NotHere,
+            Self::Stale => RecipeStop::Changed,
+            Self::Refused => RecipeStop::Refused,
+            Self::NotYet | Self::NoIds | Self::NotSaving | Self::NoInventory => RecipeStop::NotNow,
+        }
+    }
 }
 
 /// The screen a player has open, as its actions go by it; the default with none open.
@@ -115,6 +138,7 @@ pub(super) fn plan(
     mut new_id: impl FnMut() -> Option<ItemId>,
 ) -> Result<Planned, Rejected> {
     let judge = Judge { inventory, rules };
+    let mut made = None;
     let ops = match action {
         SlotAction::Move { from, to, count } => {
             let (of, held, from) = judge.source(from)?;
@@ -215,7 +239,9 @@ pub(super) fn plan(
             vec![op]
         }
         SlotAction::Craft { recipe, times, to } => {
-            judge.craft((*recipe, *times, *to), &mut new_id)?
+            let (ops, how) = judge.craft((*recipe, *times, *to), &mut new_id)?;
+            made = Some(how);
+            ops
         }
         SlotAction::FillGrid { recipe, times } => {
             judge.fill_grid((*recipe, *times), &mut new_id)?
@@ -225,7 +251,10 @@ pub(super) fn plan(
     if !judge.goes_in(&ops) {
         return Err(Rejected::Refused);
     }
-    Ok(Planned::Ops(ops))
+    Ok(match made {
+        Some(made) => Planned::Made(ops, made),
+        None => Planned::Ops(ops),
+    })
 }
 
 /// The slots of one group of the open screen.

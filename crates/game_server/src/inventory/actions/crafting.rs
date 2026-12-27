@@ -9,13 +9,13 @@ use std::ops::Range;
 use game_content::items::{ItemRegistry, ItemType, MAX_STACK};
 use game_content::recipes::{Fit, Grid, Ingredient, Laid, Recipe};
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
-use game_protocol::{FIRST_GRID_SLOT, ItemId, SlotRef};
+use game_protocol::{FIRST_GRID_SLOT, ItemId, RecipeStop, SlotRef};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::super::chances::Drawn;
 use super::super::system::{Refused, Room, fill};
 use super::super::{HeldStack, Inventory, StackData};
-use super::{Judge, OpenGrid, Rejected, Side, apply, used};
+use super::{Judge, Made, OpenGrid, Rejected, Side, apply, used};
 
 /// What gives the id of each stack made.
 type NewId<'a> = &'a mut dyn FnMut() -> Option<ItemId>;
@@ -33,12 +33,13 @@ struct Kept {
 impl Judge<'_> {
     /// The recipe `recipe` made of what lies in the grid, `times` times at most: as many as what lies there
     /// and the room for it all allow, once at least. What it gives first goes `to` one slot or into the
-    /// inventory, the rest into the inventory.
+    /// inventory, the rest into the inventory. The operations, and how many times.
     pub(super) fn craft(
         &self,
         (recipe, times, to): (u16, u16, Option<SlotRef>),
         new_id: NewId<'_>,
-    ) -> Result<Vec<ItemOp>, Rejected> {
+    ) -> Result<(Vec<ItemOp>, Made), Rejected> {
+        let asked = times;
         let (grid, recipe) = self.made_here(recipe)?;
         let to = to.map(|to| self.target(to)).transpose()?;
         // What is made never lands on what it is made of.
@@ -57,7 +58,13 @@ impl Judge<'_> {
         let times = most_that(most, |times| {
             self.make(recipe, &fit, (times, to), Drawn::ALL, &mut any_id)
         })?;
-        self.make(recipe, &fit, (times, to), self.rules.drawn, new_id)
+        let ops = self.make(recipe, &fit, (times, to), self.rules.drawn, new_id)?;
+        let stop = if times < most {
+            Some(RecipeStop::NoRoom)
+        } else {
+            (times < asked && !once).then_some(RecipeStop::Lacking)
+        };
+        Ok((ops, Made { times, stop }))
     }
 
     /// What the recipe `recipe` takes, laid in the grid for `times` times, or as many as what the player

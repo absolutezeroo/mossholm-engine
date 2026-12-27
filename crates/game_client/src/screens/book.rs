@@ -808,6 +808,17 @@ impl BookNames<'_, '_> {
         self.cells.contains(node) || self.tabs.contains(node)
     }
 
+    /// The recipe in the place `node`.
+    pub(super) fn recipe_of(&self, node: Entity) -> Option<u16> {
+        Some(self.book.at(self.cells.get(node).ok()?)?.recipe)
+    }
+
+    /// What the recipe `recipe` gives first, and how many of it.
+    pub(super) fn given(&self, recipe: u16) -> Option<(ItemTypeId, u16)> {
+        let recipe = self.recipes.as_ref()?.0.get(recipe)?;
+        recipe.gives.first().copied()
+    }
+
     /// The name of what is in the place `node`; under a recipe's, what it takes and why it is not to be had.
     pub(super) fn name_of(
         &self,

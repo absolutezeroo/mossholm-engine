@@ -73,7 +73,7 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
 - Negative: a client learns that a slot does not take a stack from the server's refusal only.
 - Negative: a stop of the server while a pile waits for its chunk's stacks to be read loses that pile.
 - What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed; the
-  recipes are (protocol 51, content hash 28), but for their time and their chances. Protocol 52 has `ScreenCourse`; the
+  recipes are (protocol 51, content hash 28), but for their time and their chances. Protocol 52 has `ScreenCourse` and `RecipeMade`; the
   world database has the table `block_work`.
 
 ### Confirmation

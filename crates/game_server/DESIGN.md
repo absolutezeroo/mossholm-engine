@@ -518,6 +518,11 @@ A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its scr
 Tests: `inventory/actions/crafting/tests.rs` (each refusal, wear, what is left, room), `inventory/requests.rs` (given
 back), `inventory/containers/tests.rs` (opened, closed).
 
+**What became of it** (`told_of_recipe` in `inventory/requests.rs`): each `Craft` on an open screen is answered with
+`RecipeMade`, how often it was made and what stopped it when that is fewer than asked (`Made`, `Rejected::of_recipe`); a
+`FillGrid` only when nothing was laid, for the grid shows the rest. It waits among the screen's other words
+(`ScreenSession::tell_made`), as bounded as they are.
+
 ### Blocks that work
 
 ADR 0092, `inventory/works.rs`. A block with `works` makes recipes out of its container alone. Two things are kept

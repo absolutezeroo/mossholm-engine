@@ -171,3 +171,31 @@ fn what_is_made_is_dragged_to_a_slot() {
         "{asked:?}"
     );
 }
+
+/// What is told is what there is to hold, not how often it was made; asked for as many as can be, that is all.
+#[test]
+fn an_answer_says_how_many_and_why_not_more() {
+    let texts = Texts::default();
+    let words = |times, stop| {
+        let recipe = 0;
+        Answer::words(
+            RecipeMade {
+                recipe,
+                times,
+                stop,
+            },
+            4,
+            &texts,
+        )
+    };
+    assert_eq!(words(3, None), "Made: 12");
+    assert_eq!(words(3, Some(RecipeStop::Lacking)), "Made: 12");
+    assert_eq!(
+        words(3, Some(RecipeStop::NoRoom)),
+        "Made: 12\nNo room for more"
+    );
+    assert_eq!(
+        words(0, Some(RecipeStop::Lacking)),
+        "Something it takes is missing"
+    );
+}

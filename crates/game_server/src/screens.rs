@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::UiChannel;
-use game_protocol::{ScreenValue, UiToClient};
+use game_protocol::{RecipeStop, ScreenValue, UiToClient};
 use game_voxel::BlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -161,6 +161,21 @@ impl ScreenSession {
             });
         }
         room
+    }
+
+    /// Tells the open screen what became of a recipe asked there ([`UiToClient::RecipeMade`]); nothing if none
+    /// is open, or too much is told in this tick.
+    pub(crate) fn tell_made(&mut self, recipe: u16, times: u16, stop: Option<RecipeStop>) {
+        if let Some((session, _)) = self.open
+            && self.untold.len() < MAX_UNTOLD
+        {
+            self.untold.push(UiToClient::RecipeMade {
+                session,
+                recipe,
+                times,
+                stop,
+            });
+        }
     }
 
     /// The number of the screen open as `session`.

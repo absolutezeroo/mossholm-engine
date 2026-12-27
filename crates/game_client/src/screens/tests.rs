@@ -11,6 +11,7 @@ use game_content::{
 };
 use game_protocol::ScreenValue as WireValue;
 
+use super::made;
 use super::preview::{Preview, answer, made_up};
 use super::server;
 use super::state::{OpError, ScreenOp, ScreenState, ScreenValue};
@@ -348,6 +349,7 @@ fn a_screen_closed_before_it_is_drawn_takes_the_one_it_replaced() {
         .insert_resource(ContentDir(crate::content::default_content_dir()))
         .insert_resource(ServerScreens(screens))
         .init_resource::<server::ServerScreen>()
+        .init_resource::<made::Answer>()
         .add_systems(Update, (server::follow_server, server::draw).chain());
     opened_by_the_server(&mut app, 1, screen);
     let session = 2;
@@ -369,6 +371,7 @@ fn the_servers_screen_follows_its_session() {
         .insert_resource(ContentDir(crate::content::default_content_dir()))
         .insert_resource(ServerScreens(screens))
         .init_resource::<server::ServerScreen>()
+        .init_resource::<made::Answer>()
         .init_resource::<Preview>()
         .add_systems(
             Update,

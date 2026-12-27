@@ -85,6 +85,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<pick::Picked>()
         .init_resource::<pick::Dragged>()
         .init_resource::<made::MadeNow>()
+        .init_resource::<made::Answer>()
         .init_resource::<made::Taken>()
         .init_resource::<book::Book>()
         .init_resource::<ItemIcons>()

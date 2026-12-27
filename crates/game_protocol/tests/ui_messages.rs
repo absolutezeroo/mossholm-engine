@@ -9,8 +9,8 @@ use std::num::NonZeroU16;
 
 use game_protocol::{
     BoundedList, BoundedText, ClientIntent, Container, ItemId, MAX_SCREEN_VALUE_BYTES,
-    MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen, SlotAction, SlotChange, SlotRef,
-    UiToClient, WireStack,
+    MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen, SlotAction, SlotChange,
+    SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -154,7 +154,30 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
                     ticks,
                 }
             ),
+        (
+            any::<u16>(),
+            any::<u16>(),
+            any::<u16>(),
+            prop::option::of(recipe_stop())
+        )
+            .prop_map(|(session, recipe, times, stop)| UiToClient::RecipeMade {
+                session,
+                recipe,
+                times,
+                stop,
+            }),
     ]
+}
+
+fn recipe_stop() -> impl Strategy<Value = RecipeStop> {
+    prop::sample::select(vec![
+        RecipeStop::Lacking,
+        RecipeStop::NoRoom,
+        RecipeStop::NotHere,
+        RecipeStop::Changed,
+        RecipeStop::Refused,
+        RecipeStop::NotNow,
+    ])
 }
 
 proptest! {
@@ -425,6 +448,24 @@ fn golden_wire_format() {
                 from: -5,
                 to: 100,
                 ticks: 300,
+            },
+        ),
+        (
+            "recipe 300 made 3 times, then no room",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 300,
+                times: 3,
+                stop: Some(RecipeStop::NoRoom),
+            },
+        ),
+        (
+            "recipe 2 made once, as asked",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 2,
+                times: 1,
+                stop: None,
             },
         ),
     ];

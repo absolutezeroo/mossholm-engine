@@ -14,7 +14,7 @@ use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
 use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
-use super::actions::{self, OpenScreen, Other, Planned, Rejected, Rules, Sides};
+use super::actions::{self, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
 use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::Ground;
@@ -35,6 +35,17 @@ pub(crate) enum Refused {
     Full,
     /// No id left for a new stack: the database reserved no new block.
     NoIds,
+}
+
+/// What an action did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Acted {
+    /// Stacks are elsewhere.
+    Moved,
+    /// A recipe was made.
+    Made(Made),
+    /// The player holds that hotbar slot now.
+    Selected(u16),
 }
 
 /// The container a player has open, as an action may change it.
@@ -121,7 +132,7 @@ pub(crate) struct ItemSystem<'w, 's> {
 impl ItemSystem<'_, '_> {
     /// Does what `action` asks of the inventory of `player` and of the `container` it has
     /// open, on the `screen` it has open: journaled, then applied, or nothing at all. What it throws flies as `thrown` says, and
-    /// stays where it is without it. The hotbar slot now held, if it selects one.
+    /// stays where it is without it.
     pub(super) fn act(
         &mut self,
         player: Entity,
@@ -129,7 +140,7 @@ impl ItemSystem<'_, '_> {
         screen: &OpenScreen,
         container: Option<OpenContainer<'_>>,
         thrown: Option<LyingBody>,
-    ) -> Result<Option<u16>, Rejected> {
+    ) -> Result<Acted, Rejected> {
         if !self.saves.accepts_edits() {
             return Err(Rejected::NotSaving);
         }
@@ -180,9 +191,10 @@ impl ItemSystem<'_, '_> {
         };
         let ground = place.map(|(_, at, _)| at);
         let planned = actions::plan(&inventory, &rules(ground), action, || ids.allocate())?;
-        let ops = match planned {
-            Planned::Select(slot) => return Ok(Some(slot)),
-            Planned::Ops(ops) => ops,
+        let (ops, acted) = match planned {
+            Planned::Select(slot) => return Ok(Acted::Selected(slot)),
+            Planned::Ops(ops) => (ops, Acted::Moved),
+            Planned::Made(ops, made) => (ops, Acted::Made(made)),
         };
         let mut floor = place.and_then(|place| Some((place, self.ground.open()?)));
         if let Some(open) = &container {
@@ -242,7 +254,7 @@ impl ItemSystem<'_, '_> {
             let from = (chunk, at.slot);
             floor.thrown(from, body, session.player, items, &mut self.saves);
         }
-        Ok(None)
+        Ok(acted)
     }
 
     /// What `action` would change in the slots of the `container` `player` has open, without
@@ -281,7 +293,9 @@ impl ItemSystem<'_, '_> {
         };
         // Nothing is made of this plan: any id will do for a part cut off.
         let ids = || ItemId::new(u64::MAX);
-        let Ok(Planned::Ops(ops)) = actions::plan(inventory, &rules, action, ids) else {
+        let Ok(Planned::Ops(ops) | Planned::Made(ops, _)) =
+            actions::plan(inventory, &rules, action, ids)
+        else {
             return Some((session.player, Vec::new()));
         };
         let (mut mine, mut theirs) = (inventory.clone(), held.clone());

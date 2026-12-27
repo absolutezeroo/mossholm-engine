@@ -152,6 +152,14 @@ fn act_in(
     action: &SlotAction,
     grid: Option<&OpenGrid>,
 ) -> Result<Vec<ItemOp>, Rejected> {
+    act_and_tell(inventory, action, grid).map(|(ops, _)| ops)
+}
+
+fn act_and_tell(
+    inventory: &mut Inventory,
+    action: &SlotAction,
+    grid: Option<&OpenGrid>,
+) -> Result<(Vec<ItemOp>, Option<Made>), Rejected> {
     let rules = Rules {
         items: &ITEMS,
         slots: SLOTS,
@@ -168,13 +176,27 @@ fn act_in(
         next += 1;
         ItemId::new(next)
     })?;
-    let Planned::Ops(ops) = planned else {
-        panic!("{planned:?}");
+    let (ops, made) = match planned {
+        Planned::Ops(ops) => (ops, None),
+        Planned::Made(ops, made) => (ops, Some(made)),
+        Planned::Select(_) => panic!("{planned:?}"),
     };
     for op in &ops {
         apply(inventory, op);
     }
-    Ok(ops)
+    Ok((ops, made))
+}
+
+/// How often `action` made its recipe, and why not more.
+fn made(inventory: &mut Inventory, action: &SlotAction) -> (u16, Option<RecipeStop>) {
+    let grid = OpenGrid {
+        columns: 2,
+        count: 4,
+        kinds: vec![1],
+    };
+    let (_, made) = act_and_tell(inventory, action, Some(&grid)).unwrap();
+    let made = made.unwrap();
+    (made.times, made.stop)
 }
 
 fn craft(recipe: u16, times: u16) -> SlotAction {
@@ -204,6 +226,34 @@ fn what_lies_in_the_grid_is_made_as_often_as_asked_and_as_it_allows() {
     // Nothing of it lies there any more.
     assert_eq!(act(&mut mine, &craft(SHAPED, 1)), Err(Rejected::Stale));
     assert_eq!(held(&mine), [(0, LAMP, 3), (G, BLOCK, 2)]);
+}
+
+/// Eight asked with room for three: three are told, and that room is what lacks.
+#[test]
+fn how_many_are_made_is_told_with_what_stopped_them() {
+    let (full, lamps) = (max_stack(BLOCK), max_stack(LAMP));
+    let grid = [(G, BLOCK, 9), (G + 2, BLOCK, 9)];
+    let of = |left| {
+        let held = [(0, BLOCK, full), (1, BLOCK, full), (2, BLOCK, full)];
+        let lamps = [(3, LAMP, lamps - left)];
+        inventory(&[&held[..], &lamps, &grid].concat())
+    };
+    let mut mine = of(3);
+    assert_eq!(
+        made(&mut mine, &craft(SHAPED, 8)),
+        (3, Some(RecipeStop::NoRoom))
+    );
+    // Nothing is taken for the five that are not.
+    assert_eq!(mine.get(G).unwrap().quantity.get(), 6);
+    assert_eq!(made(&mut of(8), &craft(SHAPED, 8)), (8, None));
+    let mut mine = inventory(&grid);
+    assert_eq!(
+        made(&mut mine, &craft(SHAPED, 10)),
+        (9, Some(RecipeStop::Lacking))
+    );
+    // One that hands on what it is made of is made once, and that is all there is to say.
+    let mut mine = inventory(&[(G, PICK, 1), (G + 1, BLOCK, 5)]);
+    assert_eq!(made(&mut mine, &craft(RENEWED, 5)), (1, None));
 }
 
 #[test]

@@ -205,7 +205,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     "Recipes"): the search, the tabs, the wheel, a recipe under the pointer shown in the grid, a click, several, one
     with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window? Type "pickaxe" in
     the small grid's book: the recipes of the workbench come last, veiled, each with where it is made; a recipe you
-    lack things for marks each missing one.
+    lack things for marks each missing one. Click what is made with Shift: under its name, "Made: 12"; with an almost
+    full inventory, how many there was room for and "No room for more". Are the words well placed, long enough there?
 11z. **The furnace** (ADR 0092), neither built nor tested yet. Eight cobblestones around an empty middle make one. Put
     cobblestone or sand above and logs or charcoal below: the fire lights, the block glows, smokes and crackles, the
     arrow fills in ten seconds and the flame goes down, both without a jump. Try to put sand in the fuel, anything in
