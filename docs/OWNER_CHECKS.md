@@ -262,23 +262,65 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     cave and by a torch? Try to put a block where one stands: refused. Dig under one: it falls. Two players: both see
     the same. They do not see you yet, cannot be struck, make no sound, and go when their chunk is unloaded.
     Then the cost: `/creature cow 500` three times in a flat place, F3+P, and say the frame rate.
-11zj. **A tool that is mended** (`mends`), neither built nor tested yet. Wear a wooden pickaxe out: it stays in its slot
+11zj. **Animals that live** (ADR 0097, step V2), neither built nor tested yet. In survival (who builds without paying
+    frightens nobody), on grass, `/creature cow 4`, `/creature doe 3`, `/creature hen 4`. They graze or peck with the mouth at
+    the ground, roam, lie down around noon and sleep at night (`/time`). Walk up to a doe: it lifts its head, looks at
+    you, then runs; sneak and you get nearer; break a block and all look up. Hide behind a wall: it calms down after
+    some ten seconds. Then `/creature wolf 1` beside them at dusk: they run from it with nobody near.
+    Look at: how fast one lies down and gets up, its legs when it does, whether the head turns too far or too fast
+    (`acts`, `fade_ms` and `head` of `assets/creatures/`), and whether they are too shy or not enough (`feels` of `creatures/`).
+    Aim at one and `/why`: is it clear? `cargo xtask creature-lab cow` says how a cow spends three days.
+11zk. **Tanks, pumps and pipes** (`reservoir`, `draws`, `drains`, ADR 0098), built, to be seen. `/give` a "water
+    tank", a "fluid pump", some "fluid pipe" and a "fluid tap". Put the pump over a pool of water with the tank on it: the
+    water rises in the glass, a source a second, eight sources in all, and two pools that renew never run dry. Stack two
+    tanks: the lower one fills first. Pipes: start against the tank to fill and put each against the last, back to where
+    the water is. The tap against a tank's side, opened by a click: a source appears under it. A lever beside the pump
+    stops it; a copper wire beside a tank carries more as it fills. A "lava tank" does the same with lava, and neither
+    takes the other's. Leave and come back: the levels are the same. Look at: the water behind the glass (does it
+    flicker, does it rise smoothly?), the pace, and whether the pipe goes the way you expect. Their looks are provisional.
+11zl. **A lock** (`content/examples`, script `lock`), its scenario not played yet. In a world made with the pack
+    `examples`: `/give` a "strongbox", an "iron door" and a few "key"; their looks (a keyhole at the front, the door's leaf
+    that swings), the strongbox's screen. Use one with the keys in hand: the tooltip says "Opens lock 1". A lever beside
+    the door does nothing, a hopper under the strongbox takes nothing, a piston moves neither. Whether it keeps others out
+    needs a second player (open to LAN): refused without the key, let in with it, and never able to break them.
+11zm. **Animals that find their way** (step V3), neither built nor tested yet. A pen of fences one block high, on grass, with
+    `/creature cow 3` in it: none jumps out, even when you run at them. Open a gap: they find it when they flee. A doe in the
+    same pen leaps it. Put a hungry cow on bare stone behind a long wall, grass on the other side: it stops at the wall, waits
+    less than a second, then goes round. Block its way as it walks: it stops and looks for another. A ring of magma: none crosses.
+    A wolf and a river: it swims across to follow, and never goes in for a mere walk. Aim at one and `/why`: "goes round by".
+    Look at: do they cut corners cleanly, or rub against them? Is the halt before they turn too long?
+11zn. **A land that has its animals** (step V4), neither built nor tested yet. Copy a world you care about first: its database gets
+    a migration. Open a new world and walk ten minutes through plains, woods, snow and shore: herds, a stag alone, crabs on
+    the sand, now and then wolves. Open an old world: its land has them too. Look at how many there are, and say too many or too few,
+    and of which (`one_in` and `group` of `content/mossholm_survival/spawns/`). Shut two cows in a pen, note where they stand, go 300
+    blocks away and come back; then quit and open the world again: they are there, once each. Leave the game shut for a night: they are
+    hungry and alive. Stand in a meadow for ten minutes: a rabbit or birds may come, never before your eyes.
+    `/creature_remove 30` takes away those around you.
+11zo. **Herds, voices, colours** (step V5), neither built nor tested yet. `/creature cow 6`, `/creature sheep 8`, `/creature hen 5` in a
+    field: are they of several colours and sizes, the same ones when you come back? They stay together: walk the oldest away
+    (it runs from you) and the others come after it within a minute. Run at one sheep of a scattered herd: it bleats, and those that did not
+    see you lift their heads. `/creature doe 4`, then frighten one: she barks, all run. At night, `/creature wolf 3`: wait for a howl; the
+    others answer once, and it is heard from far. `/weather` rain beside a house or a wood: sheep, pigs and hens go under.
+    **Listen**: the voices are computed, not recorded. Say which sound false (cow, sheep, pig, hen, wolf, deer, stag, rabbit, crab, bird):
+    each is made again alone (`tools/sounds/creatures.py <name>`), or replaced by a recording. Are they too frequent (`every_s` of
+    `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
+11zp. **A tool that is mended** (`mends`), neither built nor tested yet. Wear a wooden pickaxe out: it stays in its slot
     and mines as a hand. Lay it in the grid with any planks: it comes back with a quarter of its uses. The book has a
     "Mending" tab; a tool with all its uses is told as not worn yet. `/repair` gives all back at once. Is a quarter
     for one the right price?
-11zk. **An item one waits for** (`cooldown`), neither built nor tested yet. No shipped item has one: add
+11zq. **An item one waits for** (`cooldown`), neither built nor tested yet. No shipped item has one: add
     `cooldown: (lasts_s: 5)` to one that is eaten (`content/mossholm_survival/items/`). Once eaten, a pale veil covers it
     in the bar and in the inventory and goes down for five seconds; with the button held, the next one begins when it is
     gone. Leave and come back meanwhile: what was left is still to wait. Is the veil's colour right (`cooldown_color`)?
-11zl. **What is written of an item** under the pointer, neither built nor tested yet. In the inventory: a pickaxe says its
+11zr. **What is written of an item** under the pointer, neither built nor tested yet. In the inventory: a pickaxe says its
     uses left and what mends it, in the order of `tip_facts`; the golden apple has a golden name and a line of its own
     (`assets/items/golden_apple.ron`). Is it too much text on every tool?
-11zm. **A block worked by a tool**, neither built nor tested yet. A hoe on the top of coarse dirt, with nothing over it,
+11zs. **A block worked by a tool**, neither built nor tested yet. A hoe on the top of coarse dirt, with nothing over it,
     makes it dirt and loses a use; sneaking, or on a side, it does nothing. Which others do you want in the game
     (logs stripped by an axe, farmland), whose blocks and textures do not exist yet?
-11zn. **A tool that breaks**, neither built nor tested yet: a snap and a few grey chips from the hand, for you and for
+11zt. **A tool that breaks**, neither built nor tested yet: a snap and a few grey chips from the hand, for you and for
     those near (`assets/ui/items.ron`; the sound is the engine's knock played higher). Loud enough, too much?
-11zo. **Buckets**, neither built nor tested yet. Three iron ingots in a V make one. Take water in a lake, from above and
+11zu. **Buckets**, neither built nor tested yet. Three iron ingots in a V make one. Take water in a lake, from above and
     from within; pour it against a wall, on a ladder, on a cobweb, beside lava; the same with lava. A stack of several:
     each full one goes in a slot of its own, and with the bag full only the last can be filled. Nothing flickers? Lava in
     hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?

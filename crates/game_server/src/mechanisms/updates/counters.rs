@@ -119,6 +119,14 @@ pub struct BlockCounters {
     pub movers_idle: u64,
     pub movers_dropped: u64,
     pub movers_waiting: usize,
+    /// Moves of fluid between blocks, and out of and into the world, since the start (ADR 0098), and looks
+    /// that moved none; levels put off for a player in the way or for want of room; blocks that do nothing,
+    /// past what a chunk may have; those with something to do, now or later.
+    pub reservoirs_made: u64,
+    pub reservoirs_idle: u64,
+    pub reservoirs_put_off: u64,
+    pub reservoirs_dropped: u64,
+    pub reservoirs_waiting: usize,
 }
 
 impl BlockCounters {
@@ -147,6 +155,7 @@ impl BlockCounters {
             // Nothing of theirs waits: they are brought up to date as they change.
             networks: _,
             movers,
+            reservoirs,
         } = updates;
         Self {
             blocks_broken: *broken,
@@ -220,6 +229,11 @@ impl BlockCounters {
             movers_idle: movers.idle,
             movers_dropped: movers.dropped,
             movers_waiting: movers.len(),
+            reservoirs_made: reservoirs.made,
+            reservoirs_idle: reservoirs.idle,
+            reservoirs_put_off: reservoirs.put_off,
+            reservoirs_dropped: reservoirs.dropped,
+            reservoirs_waiting: reservoirs.len(),
         }
     }
 }

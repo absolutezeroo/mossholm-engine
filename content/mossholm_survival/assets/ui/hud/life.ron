@@ -1,5 +1,5 @@
-// The hearts, above the left end of the block bar (ADR 0086). Not shown to who builds freely, whom
-// nothing harms. Lengths are logical pixels; a pack takes its place with `replaces:
+// The hearts, above the left end of the block bar (ADR 0086). Not shown in a mode where nothing
+// harms. Lengths are logical pixels; a pack takes its place with `replaces:
 // ["mossholm_survival:life"]` in a display of its own.
 (
     root: (

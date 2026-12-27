@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 
 use game_content::items::{Durability, ItemRegistry};
-use game_content::recipes::{RecipeKind, RecipeTable, Shape};
+use game_content::recipes::{RecipeKind, RecipeShape, RecipeTable};
 use game_content::screens::SlotHolder;
 use game_persistence::StoredStack;
 use game_protocol::{Container, PlayerId, SlotAction};
@@ -62,7 +62,7 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
         icon: None,
     };
     let shaped = Recipe {
-        shape: Some(Shape {
+        shape: Some(RecipeShape {
             columns: 1,
             places: vec![1, 1],
             mirrored: true,

@@ -32,6 +32,8 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Stack => "stack",
         Kind::InnerStack => "inner-stack",
         Kind::LabelLine => "label-line",
+        Kind::Recipe => "recipe",
+        Kind::GroundStack => "ground-stack",
     }
 }
 
@@ -98,6 +100,23 @@ pub(super) fn write() -> String {
          \x20   /// A line of a stack's tooltip.\n\
          \x20   record label-line {{\n        /// The text, or a language key.\n        text: string,\n        \
          /// What stands for `{{0}}`, `{{1}}`... in it.\n        args: list<string>,\n    }}\n\
+         \x20   /// One thing a recipe takes.\n\
+         \x20   record ingredient {{\n        /// Any of these items does.\n        \
+         items: list<item-name>,\n        count: u32,\n        \
+         /// The uses it takes of a tool instead of the tool: 0 for none.\n        wears: u32,\n        \
+         /// What is left in its place.\n        leaves: option<item-name>,\n        \
+         /// Whether what is made has its data and wear.\n        keeps-data: bool,\n    }}\n\
+         \x20   /// One thing a recipe gives.\n\
+         \x20   record given {{\n        item: item-name,\n        count: u32,\n        \
+         /// Out of 1000 times, how many it is given.\n        chance: u32,\n    }}\n\
+         \x20   record recipe {{\n        name: string,\n        \
+         /// The kinds of places players make it in.\n        at: list<string>,\n        \
+         takes: list<ingredient>,\n        gives: list<given>,\n        \
+         group: option<string>,\n    }}\n\
+         \x20   /// A stack that lies in the world.\n\
+         \x20   record ground-stack {{\n        /// Good while it lies there.\n        id: u32,\n        \
+         /// The cell its middle is in.\n        at: pos,\n        item: item-name,\n        \
+         count: u32,\n        wear: u32,\n    }}\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

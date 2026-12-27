@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU8, NonZeroU16};
 
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    JournalEdit, MetaChange, MetaKey, ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer,
-    PermissionActor, PermissionChange, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot,
-    SURFACE_COLUMNS, SkyRow, SkyWrite, Stack, StoredAside, StoredCapability, StoredGrants,
-    StoredMode, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
-    TimedRecord, TimedRelease, TimedWrite,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite,
+    IdentityKey, ItemOp, ItemOwner, ItemSlot, JournalEdit, LandGiven, MetaChange, MetaKey,
+    ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer, PermissionActor, PermissionChange,
+    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite,
+    Stack, StoredAside, StoredCapability, StoredGauge, StoredGrants, StoredMode, StoredPlayer,
+    StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord, TimedRelease,
+    TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -161,6 +162,12 @@ pub(super) struct Workload {
     /// What mods keep (ADR 0050), and its own sequence.
     mods_rng: Rng,
     mods: BTreeMap<(&'static str, String), Vec<u8>>,
+    /// The creatures (ADR 0096), each with the chunk its row is in, the highest number given, the
+    /// land given its own, and their own sequence.
+    creatures_rng: Rng,
+    pub(super) creatures: BTreeMap<CreatureKey, (i32, CreatureRecord)>,
+    pub(super) last_creature: i64,
+    pub(super) land: BTreeSet<LandGiven>,
 }
 
 impl Workload {
@@ -201,6 +208,10 @@ impl Workload {
             modes_rng: Rng(seed ^ 0x4D4F_4445_5321),
             mods_rng: Rng(seed ^ 0x004D_4F44_5321),
             mods: BTreeMap::new(),
+            creatures_rng: Rng(seed ^ 0x4352_4541_5453),
+            creatures: BTreeMap::new(),
+            last_creature: 0,
+            land: BTreeSet::new(),
         }
     }
 
@@ -233,7 +244,87 @@ impl Workload {
         self.next_items(&mut batch);
         self.next_modes(&mut batch);
         self.next_mods(&mut batch);
+        self.next_creatures(&mut batch);
         batch
+    }
+
+    /// The creatures whose row is in chunk `x`, as its load reads them.
+    pub(super) fn creatures_in(&self, x: i32) -> Vec<(CreatureKey, CreatureRecord)> {
+        (self.creatures.iter())
+            .filter(|(_, (chunk, _))| *chunk == x)
+            .map(|(&key, (_, record))| (key, record.clone()))
+            .collect()
+    }
+
+    /// Up to four creatures that come with a piece of land, go over into another chunk, are
+    /// written where they are, or are no more: each once, in a tick with block edits only.
+    fn next_creatures(&mut self, batch: &mut TickBatch) {
+        let mut written = BTreeSet::new();
+        for _ in 0..self.creatures_rng.below(5) {
+            let what = self.creatures_rng.below(8);
+            let chunk = self.creatures_rng.below(CHUNKS as u64) as i32;
+            if what < 2 || self.creatures.is_empty() {
+                self.last_creature += 1;
+                let key = CreatureKey::new(self.last_creature).unwrap();
+                let record = self.record(None);
+                self.creatures.insert(key, (chunk, record.clone()));
+                written.insert(key);
+                batch.creatures.push(CreatureWrite {
+                    key,
+                    from: Vec::new(),
+                    now: Some((self::key(chunk), record)),
+                });
+                // Said again, it is still given once.
+                let given = LandGiven {
+                    spawn: "ns:walkers".to_owned(),
+                    piece: ColumnKey::of_chunk(self::key(chunk)),
+                };
+                if !batch.land_given.contains(&given) {
+                    batch.land_given.push(given.clone());
+                }
+                self.land.insert(given);
+                continue;
+            }
+            let which = self.creatures_rng.below(self.creatures.len() as u64) as usize;
+            let (&key, &(was, ref before)) = self.creatures.iter().nth(which).unwrap();
+            let before = before.clone();
+            if !written.insert(key) {
+                continue;
+            }
+            let now = if what == 2 {
+                self.creatures.remove(&key);
+                None
+            } else {
+                let to = if what < 7 { chunk } else { was };
+                let record = self.record(Some(before));
+                self.creatures.insert(key, (to, record.clone()));
+                Some((self::key(to), record))
+            };
+            batch.creatures.push(CreatureWrite {
+                key,
+                from: vec![self::key(was)],
+                now,
+            });
+        }
+    }
+
+    /// One as it is now, born now without a `before`.
+    fn record(&mut self, before: Option<CreatureRecord>) -> CreatureRecord {
+        let mut place = || self.creatures_rng.below(1 << 32) as u32 as i32;
+        let at = SubBlockPos::new(place(), place(), place());
+        CreatureRecord {
+            kind: "ns:walker".to_owned(),
+            at,
+            yaw: self.creatures_rng.below(1 << 16) as u16,
+            born: before.map_or(self.clock, |before| before.born),
+            saved: self.clock,
+            gauges: ["ns:fear", "ns:hunger"]
+                .map(|gauge| StoredGauge {
+                    gauge: gauge.to_owned(),
+                    value: self.creatures_rng.below(100_000) as i32,
+                })
+                .into(),
+        }
     }
 
     /// What mods keep, as a start-up reads it: by pack and key.

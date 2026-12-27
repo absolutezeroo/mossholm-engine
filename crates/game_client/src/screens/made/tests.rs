@@ -1,7 +1,6 @@
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use bevy::prelude::*;
 use game_content::screens::{Screen, SlotHolder};
 use game_content::test_support::{shipped, shipped_recipes};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, SlotAction, WireStack};

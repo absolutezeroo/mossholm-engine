@@ -1,6 +1,6 @@
 use bevy::mesh::MeshTag;
 use game_content::creature_looks::CreatureLook;
-use game_protocol::{CreatureEvent, CreatureState, MoveInput};
+use game_protocol::{ActName, CreatureEvent, CreatureState, Looked, MoveInput};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -26,6 +26,7 @@ fn app(most: usize) -> App {
         .init_resource::<VoxelWorld>()
         .init_resource::<CreaturesTold>()
         .init_resource::<Creatures>()
+        .init_resource::<crate::creatures::Called>()
         .init_resource::<Looks>()
         .insert_resource(CreatureSettings {
             distance: 50.0,
@@ -54,6 +55,7 @@ fn here(id: u32, x: i32) -> CreatureEvent {
             ..CreatureState::default()
         },
         input: MoveInput::default(),
+        own: 0,
     }
 }
 
@@ -140,6 +142,13 @@ fn new_looks_make_them_again() {
             pack: "nobody".to_owned(),
             model: "models/else.glb".to_owned(),
             plays: Default::default(),
+            acts: Default::default(),
+            head: None,
+            gives: Default::default(),
+            calls: Default::default(),
+            steps: Default::default(),
+            coats: Vec::new(),
+            sizes: (1.0, 1.0),
         }),
     );
     app.update();
@@ -158,4 +167,49 @@ fn it_turns_the_short_way() {
     assert!((turn(0.0, quarter, 1.0) - quarter).abs() < 1e-5);
     let back = turn(TAU - 0.1, 0.1, 1.0);
     assert!((back - 0.1).abs() < 1e-5, "{back}");
+}
+
+/// Seen from its eyes and from the way it is turned: to its left, then up, never past half a turn.
+#[test]
+fn its_head_finds_who_it_looks_at() {
+    let quarter = PI / 2.0;
+    let ahead = faces(Vec3::NEG_Z * 4.0, 0.0).unwrap();
+    assert!(ahead.yaw.abs() < 1e-5 && ahead.pitch.abs() < 1e-5);
+    // Turned a quarter to the left, it has what was ahead on its right.
+    let right = faces(Vec3::NEG_Z * 4.0, quarter).unwrap();
+    assert!((right.yaw + quarter).abs() < 1e-5, "{right:?}");
+    let left = faces(Vec3::new(-3.0, 3.0, 0.0), 0.0).unwrap();
+    assert!((left.yaw - quarter).abs() < 1e-5, "{left:?}");
+    assert!((left.pitch - PI / 4.0).abs() < 1e-5, "{left:?}");
+    let round = faces(Vec3::NEG_X, TAU - 0.1).unwrap();
+    assert!((round.yaw - quarter - 0.1).abs() < 1e-5, "{round:?}");
+    assert_eq!(faces(Vec3::Y, 0.0), None);
+}
+
+/// What the server says it does, and whom it looks at, reach the entity that is posed; one that looks at a
+/// creature that is gone looks at nothing.
+#[test]
+fn what_it_does_reaches_its_model() {
+    let mut app = app(10);
+    let act = ActName::new("graze").unwrap();
+    let acts = CreatureEvent::Acts {
+        id: CreatureId(1),
+        act: Some(act.clone()),
+        looks_at: Some(Looked::Creature(CreatureId(2))),
+    };
+    tell(&mut app, vec![here(1, 2), here(2, 6), acts]);
+    app.update();
+    let moves = |app: &mut App| {
+        let mut all = app.world_mut().query::<(&Transform, &CreatureMoves)>();
+        let mut found = all.iter(app.world());
+        let one = found.find(|(place, _)| place.translation.x == 2.0).unwrap();
+        one.1.clone()
+    };
+    let now = moves(&mut app);
+    assert_eq!(now.act, Some(act));
+    // It faces −Z; the other is to its right.
+    assert!((now.faces.unwrap().yaw + PI / 2.0).abs() < 1e-3);
+    let gone = CreatureEvent::Gone { id: CreatureId(2) };
+    tell(&mut app, vec![gone]);
+    assert_eq!(moves(&mut app).faces, None);
 }

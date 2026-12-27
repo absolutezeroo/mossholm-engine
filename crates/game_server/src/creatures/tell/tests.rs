@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use game_protocol::CreatureState;
 
-use super::super::tests::{Shipped, field, shipped};
+use super::super::senses::Met;
+use super::super::tests::{MORNING, Shipped, field, shipped};
 use super::*;
 
 const HOME: ChunkPos = ChunkPos::new(0, 0, 0);
@@ -26,7 +27,7 @@ impl Client {
     ) -> Vec<CreatureEvent> {
         let told = (creatures, &shipped.kinds);
         let near = (Some(near.0), near.1);
-        let events = self.known.follow(told, near, holds, room);
+        let events = self.known.follow(told, near, (holds, |_| true), room);
         for event in &events {
             match event {
                 CreatureEvent::Here { id, state, .. } => {
@@ -34,6 +35,12 @@ impl Client {
                 }
                 CreatureEvent::Does { id, state, .. } => {
                     assert!(self.states.insert(*id, *state).is_some(), "{event:?}");
+                }
+                CreatureEvent::Acts { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
+                }
+                CreatureEvent::Calls { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
                 }
                 CreatureEvent::Gone { id } => {
                     assert!(self.states.remove(id).is_some(), "{event:?}");
@@ -46,6 +53,8 @@ impl Client {
 
 fn heard(creatures: &mut Creatures) {
     creatures.changed.clear();
+    creatures.acted.clear();
+    creatures.called.clear();
     creatures.gone.clear();
 }
 
@@ -76,7 +85,7 @@ fn one_is_told_once_its_chunk_is_held_then_when_it_changes_then_gone() {
     assert!(matches!(told[..], [CreatureEvent::Does { .. }]), "{told:?}");
     heard(&mut creatures);
 
-    creatures.unload(HOME);
+    creatures.unload(HOME, &shipped.kinds);
     let told = client.hears((&creatures, &shipped), near, all, true);
     assert_eq!(told, [CreatureEvent::Gone { id }]);
 }
@@ -111,7 +120,7 @@ fn a_client_knows_those_near_its_player_whatever_way_they_go() {
     let mut client = Client::default();
     let radius = 1;
     for tick in 0..1200 {
-        creatures.tick(&shipped.kinds, land, 1000);
+        creatures.tick(&shipped.kinds, land, MORNING, 1000);
         let at = ChunkPos::new([-2, 0, 1][tick / 100 % 3], 0, 0);
         client.hears((&creatures, &shipped), (at, radius), |_| true, true);
         heard(&mut creatures);
@@ -129,5 +138,109 @@ fn a_client_knows_those_near_its_player_whatever_way_they_go() {
         }
         let known = client.states.keys();
         assert!(known.clone().all(|id| creatures.all.contains_key(id)));
+    }
+}
+
+/// What one does is told with it, then each time it changes, and where who it looks at is.
+#[test]
+fn what_one_does_is_told_when_it_changes() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    let mut shows = |creatures: &mut Creatures, shown: Shown| {
+        creatures.all.get_mut(&id).unwrap().shown = shown;
+        creatures.acted.insert(id);
+        let told = client.hears((creatures, &shipped), near, |_| true, true);
+        heard(creatures);
+        told
+    };
+    let act = game_protocol::ActName::new("graze");
+    let told = shows(
+        &mut creatures,
+        Shown {
+            act: act.clone(),
+            looks_at: None,
+        },
+    );
+    let [
+        CreatureEvent::Here { .. },
+        CreatureEvent::Acts { act: told, .. },
+    ] = &told[..]
+    else {
+        panic!("{told:?}");
+    };
+    assert_eq!(*told, act);
+    let told = shows(&mut creatures, Shown::default());
+    let nothing = CreatureEvent::Acts {
+        id,
+        act: None,
+        looks_at: None,
+    };
+    assert_eq!(told, [nothing]);
+}
+
+/// A call is told once, to who knows the caller; and what tells one from another stays the same.
+#[test]
+fn a_call_is_told_to_who_knows_the_caller() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let call = game_protocol::ActName::new("alarm").unwrap();
+    let calls = |creatures: &mut Creatures| creatures.called.push((id, call.clone()));
+    let (mut near, mut far) = (Client::default(), Client::default());
+    let known = (HOME, 4);
+    let away = (ChunkPos::new(40, 0, 0), 4);
+    calls(&mut creatures);
+    assert_eq!(far.hears((&creatures, &shipped), away, |_| true, true), []);
+    let told = near.hears((&creatures, &shipped), known, |_| true, true);
+    let [CreatureEvent::Here { own: first, .. }] = told[..] else {
+        panic!("told of a call before it was near: {told:?}");
+    };
+    heard(&mut creatures);
+    calls(&mut creatures);
+    let told = near.hears((&creatures, &shipped), known, |_| true, true);
+    let call = call.clone();
+    assert_eq!(told, [CreatureEvent::Calls { id, call }]);
+    heard(&mut creatures);
+    let mut again = Client::default();
+    let told = again.hears((&creatures, &shipped), known, |_| true, true);
+    assert!(matches!(told[..], [CreatureEvent::Here { own, .. }] if own == first));
+}
+
+/// Where a player is that a creature looks at, only to a client that receives that player.
+#[test]
+fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let [seen, hidden] = [1, 2].map(|id| PlayerId::new(id).unwrap());
+    let feet = creatures.all[&id].state.pos;
+    for (who, x) in [(seen, 1), (hidden, 2)] {
+        creatures.players.push(Met {
+            who: Other::Player(who),
+            kind: None,
+            feet: game_voxel::SubBlockPos { x, ..feet },
+            eyes: 0,
+            loud: 0.0,
+            sneaks: false,
+            is_nothing: false,
+            lit: None,
+        });
+    }
+    for (player, told) in [(seen, true), (hidden, false)] {
+        let shown = Shown {
+            act: None,
+            looks_at: Some(Other::Player(player)),
+        };
+        creatures.all.get_mut(&id).unwrap().shown = shown;
+        let creature = &creatures.all[&id];
+        let event = acts(&creatures, (id, creature), |player| player == seen);
+        let CreatureEvent::Acts { looks_at, .. } = &event else {
+            panic!("{event:?}");
+        };
+        let place = game_voxel::SubBlockPos { x: 1, ..feet };
+        assert_eq!(*looks_at, told.then_some(Looked::Player(place)));
     }
 }

@@ -637,9 +637,7 @@ proptest! {
                 }
                 Does::Unloads(west) => {
                     let chunk = if west { WEST } else { HERE };
-                    if !away.contains_key(&chunk) {
-                        away.insert(chunk, game.unload(chunk));
-                    }
+                    away.entry(chunk).or_insert_with(|| game.unload(chunk));
                     Vec::new()
                 }
                 Does::Loads(west) => {

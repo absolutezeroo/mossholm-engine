@@ -299,6 +299,33 @@ fn a_gauge_that_kills_tells_when_it_is_empty_and_which_harm_emptied_it() {
     assert!(gauges.step(&mut held, under, last), "its rates start again");
 }
 
+/// What a hit empties between two ticks is still empty at the next, however fast it heals: else one who
+/// heals could not be killed.
+#[test]
+fn a_gauge_that_kills_and_goes_up_by_itself_stays_empty_until_it_is_looked_at() {
+    let gauges = gauges(&[
+        ("life.ron", "(max: 20, at_min: die, changes: [(each_s: 4)])"),
+        ("breath.ron", "(max: 15, changes: [(each_s: 4)])"),
+    ]);
+    // By their names: the breath is the first.
+    let (breath, life) = (0, 1);
+    let mut held = gauges.held(0, |_| None);
+    gauges.step(&mut held, Doing::default(), 0);
+    let mut set = held.clone();
+    assert!(gauges.take(&mut held, life, i32::MAX, 5));
+    assert_eq!(gauges.set(&mut set, life, 0, 5), Some(0));
+    for mut held in [held.clone(), set] {
+        assert!(gauges.emptied(&held, 6));
+        gauges.step(&mut held, Doing::default(), 6);
+        assert!(gauges.emptied(&held, 6), "in the tick that finds it dead");
+        // Left alive, it heals again.
+        assert_eq!(gauges.value(&held, life, 6 + seconds(1)), Some(4_000));
+    }
+    // One that does not kill goes on.
+    assert!(gauges.take(&mut held, breath, i32::MAX, 5));
+    assert!(gauges.value(&held, breath, 6).unwrap() > 0);
+}
+
 #[test]
 fn a_harm_takes_from_a_gauge_and_spares_whom_its_mode_does() {
     let gauges = gauges(&[

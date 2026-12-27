@@ -39,6 +39,10 @@ pub struct PackManifest {
     /// Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`: one
     /// of [`SUPPORTED_API_VERSIONS`], in a pack without scripts too.
     pub api_version: u32,
+    /// The version of the shape of what this pack's scripts keep, raised when it changes:
+    /// `storage.on_upgrade` then brings a world's data to it. 0 for a pack that says none.
+    #[serde(default)]
+    pub data_version: u32,
     /// The packs it needs, each in a range of versions.
     #[serde(default)]
     pub depends: Vec<Dependency>,

@@ -1,0 +1,873 @@
+//! Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`creature_tags/<name>.ron`) and
+//! where they come from (`spawns/<name>.ron`, ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_voxel::light::MAX_LIGHT_LEVEL;
+use serde::de::DeserializeOwned;
+
+use super::{
+    Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureSenses, CreatureSource,
+    CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling,
+    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
+    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
+    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_WORTHS,
+    PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, VOICE_EVERY_S_RANGE, Voice,
+    WITHIN_RANGE, Who, Worth,
+};
+use crate::between::Between;
+use crate::blocks::LoadedPacks;
+use crate::checks::Checks;
+use crate::gauges::{
+    AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges, ShownTo,
+    problems,
+};
+use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
+use crate::{ContentError, LoadError, file_stem, parse_ron_with};
+
+mod spawns;
+
+/// A creature as its file says it.
+struct Written<'a> {
+    file: String,
+    pack: &'a str,
+    says: CreatureFile,
+}
+
+/// What the files of creatures may name.
+struct Known<'a> {
+    loaded: &'a LoadedPacks,
+    bodies: BTreeSet<&'a str>,
+    /// Every creature with a file, one that is not read too: what names it is not at fault.
+    kinds: BTreeSet<String>,
+    /// The creatures of each group, both by their whole names.
+    tags: BTreeMap<String, BTreeSet<String>>,
+    /// The names of the calls of each creature whose file is read.
+    calls: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// Every creature of `packs`, whose other files are `loaded`, every error collected.
+pub fn load_creatures<S: AsRef<str>>(
+    packs: &[CreatureSource<'_, S>],
+    loaded: &LoadedPacks,
+) -> Result<PackCreatures, LoadError> {
+    let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
+    let needs: BTreeMap<&str, BTreeSet<String>> = packs
+        .iter()
+        .map(|pack| pack.manifest.id.as_str())
+        .map(|id| (id, pack_set(&manifests, [id])))
+        .collect();
+    let mut errors = Vec::new();
+    let mut known = Known {
+        loaded,
+        bodies: loaded.bodies.iter().map(|(name, _)| name).collect(),
+        kinds: BTreeSet::new(),
+        tags: BTreeMap::new(),
+        calls: BTreeMap::new(),
+    };
+    let mut written: BTreeMap<String, Written<'_>> = BTreeMap::new();
+    for pack in packs {
+        let id = pack.manifest.id.as_str();
+        let folder = format!("{}/creature_tags", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.tags, &mut errors) {
+            // Declared even when its text is wrong: what joins it is not at fault.
+            known.tags.entry(format!("{id}:{stem}")).or_default();
+            if let Err(error) = parsed::<CreatureTagFile>(&file, text) {
+                errors.push(error);
+            }
+        }
+        let folder = format!("{}/creatures", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.files, &mut errors) {
+            let name = format!("{id}:{stem}");
+            known.kinds.insert(name.clone());
+            match parsed(&file, text) {
+                Ok(says) => {
+                    let pack = id;
+                    written.insert(name, Written { file, pack, says });
+                }
+                Err(error) => errors.push(error),
+            }
+        }
+    }
+    if known.kinds.len() > MAX_CREATURES {
+        let message = format!("{} creatures, at most {MAX_CREATURES}", known.kinds.len());
+        errors.push(problem("creatures", message));
+    }
+    let none = BTreeSet::new();
+    // Who is of which group first: any file may name any group.
+    for (name, one) in &written {
+        let calls = one.says.calls.keys().cloned().collect();
+        known.calls.insert(name.clone(), calls);
+        let mut checks = Checks {
+            at: one.file.clone(),
+            pack: one.pack,
+            needs: needs.get(one.pack).unwrap_or(&none),
+            errors: &mut errors,
+            problem,
+        };
+        checks.count("tags", one.says.tags.len(), 0..=MAX_CREATURE_NAMES);
+        for tag in &one.says.tags {
+            let Some(whole) = checks.name("tags", tag) else {
+                continue;
+            };
+            match known.tags.get_mut(&whole) {
+                Some(members) => {
+                    if !members.insert(name.clone()) {
+                        checks.refuse(format!("`tags`: `{whole}` is there twice"));
+                    }
+                }
+                None => checks.refuse(format!(
+                    "`tags`: no pack has the group `{whole}` (a `creature_tags/` file)"
+                )),
+            }
+        }
+    }
+    let mut creatures = BTreeMap::new();
+    for (name, one) in written {
+        let mut checks = Checks {
+            at: one.file,
+            pack: one.pack,
+            needs: needs.get(one.pack).unwrap_or(&none),
+            errors: &mut errors,
+            problem,
+        };
+        if name.len() > MAX_CREATURE_NAME_BYTES {
+            checks.refuse(format!(
+                "the creature's name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
+                name.len()
+            ));
+        }
+        if let Some(creature) = checks.creature(one.says, &name, &known) {
+            creatures.insert(name, creature);
+        }
+    }
+    let mut spawns = BTreeMap::new();
+    for pack in packs {
+        let id = pack.manifest.id.as_str();
+        let folder = format!("{}/spawns", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.spawns, &mut errors) {
+            let says = match parsed::<SpawnFile>(&file, text) {
+                Ok(says) => says,
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
+            let mut checks = Checks {
+                at: file,
+                pack: id,
+                needs: needs.get(id).unwrap_or(&none),
+                errors: &mut errors,
+                problem,
+            };
+            let name = format!("{id}:{stem}");
+            if name.len() > MAX_CREATURE_NAME_BYTES {
+                checks.refuse(format!(
+                    "the name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
+                    name.len()
+                ));
+            }
+            spawns.extend(checks.spawn(says, &known).map(|spawn| (name, spawn)));
+        }
+    }
+    if spawns.len() > MAX_SPAWNS {
+        let message = format!("{} files, at most {MAX_SPAWNS}", spawns.len());
+        errors.push(problem("spawns", message));
+    }
+    if errors.is_empty() {
+        Ok(PackCreatures { creatures, spawns })
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
+fn problem(at: &str, message: String) -> ContentError {
+    ContentError::Creature {
+        at: at.to_owned(),
+        message,
+    }
+}
+
+/// Each of `files` of `folder` that is named as it should be: its name without `.ron`, the file as messages
+/// show it, and its text.
+fn named_files<'a, S: AsRef<str>>(
+    folder: &str,
+    files: &'a [(S, S)],
+    errors: &mut Vec<ContentError>,
+) -> Vec<(&'a str, String, &'a str)> {
+    let mut named = Vec::with_capacity(files.len());
+    for (file_name, text) in files {
+        let file_name = file_name.as_ref();
+        let file = format!("{folder}/{file_name}");
+        match file_stem(file_name, "ron") {
+            Some(stem) => named.push((stem, file, text.as_ref())),
+            None => errors.push(ContentError::InvalidFileName {
+                file,
+                extension: "ron",
+            }),
+        }
+    }
+    named
+}
+
+fn parsed<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError> {
+    if text.len() > MAX_CREATURE_FILE_BYTES {
+        let message = format!("{} bytes, at most {MAX_CREATURE_FILE_BYTES}", text.len());
+        return Err(problem(file, message));
+    }
+    // `implicit_some`: the file writes `again_s: 4`, not `Some(4)`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+/// What one creature's file has said so far that its other parts name.
+struct Own {
+    /// Its gauges, by their whole names.
+    gauges: BTreeSet<String>,
+    /// Those that what it feels makes go up.
+    felt: BTreeSet<String>,
+    senses: bool,
+    /// The kinds of its group; none for one that lives alone.
+    group: BTreeSet<String>,
+    calls: BTreeSet<String>,
+    /// The tests it holds, those inside another counted.
+    tests: usize,
+}
+
+impl Checks<'_> {
+    /// `None` when its body is none; what else is wrong is among the errors.
+    fn creature(&mut self, file: CreatureFile, name: &str, known: &Known<'_>) -> Option<Creature> {
+        let gauges = self.creature_gauges(file.gauges);
+        let mut group = file.group;
+        if let Some(group) = &mut group {
+            self.group(group, name, file.senses.is_some(), known);
+        }
+        let mut own = Own {
+            gauges: gauges.keys().cloned().collect(),
+            felt: BTreeSet::new(),
+            senses: file.senses.is_some(),
+            group: (group.iter().flat_map(|group| &group.of).cloned()).collect(),
+            calls: file.calls.keys().cloned().collect(),
+            tests: 0,
+        };
+        if let Some(senses) = &file.senses {
+            self.creature_senses(senses);
+        }
+        self.count("feels", file.feels.len(), 0..=MAX_FEELINGS);
+        let mut feels = file.feels;
+        for (at, feeling) in feels.iter_mut().enumerate() {
+            self.feeling(&format!("feels[{at}]"), feeling, known, &mut own);
+        }
+        // Once all it feels is read: a test of the first may ask who is behind the last.
+        for (at, feeling) in feels.iter_mut().enumerate() {
+            if let Some(when) = &mut feeling.when {
+                self.creature_test(&format!("feels[{at}].when"), when, 1, known, &mut own);
+            }
+        }
+        self.count("calls", file.calls.len(), 0..=MAX_CALLS);
+        let mut calls = file.calls;
+        for (name, call) in &mut calls {
+            self.call(name, call, known, &own);
+        }
+        self.count("voice", file.voice.len(), 0..=MAX_CALLS);
+        let mut voice = file.voice;
+        for (at, voice) in voice.iter_mut().enumerate() {
+            self.voice(&format!("voice[{at}]"), voice, known, &mut own);
+        }
+        self.count("heeds", file.heeds.len(), 0..=MAX_CALLS);
+        let mut heeds = file.heeds;
+        for (at, heeds) in heeds.iter_mut().enumerate() {
+            self.heeds(&format!("heeds[{at}]"), heeds, known, &mut own);
+        }
+        self.count("does", file.does.len(), 0..=MAX_DEEDS);
+        let mut does = file.does;
+        let mut names = BTreeSet::new();
+        for deed in &mut does {
+            self.deed(deed, known, &mut own);
+            if !names.insert(deed.name.clone()) {
+                self.refuse(format!("`does`: two are named `{}`", deed.name));
+            }
+        }
+        if own.tests > MAX_CREATURE_TESTS {
+            self.refuse(format!(
+                "{} tests in all, at most {MAX_CREATURE_TESTS}",
+                own.tests
+            ));
+        }
+        let mut ways = file.ways;
+        self.ways(&mut ways, known);
+        let body = self.name("body", &file.body)?;
+        if !known.bodies.contains(body.as_str()) {
+            self.refuse(format!("`body`: no pack has the body `{body}`"));
+            return None;
+        }
+        Some(Creature {
+            body,
+            gauges: PackGauges::from_iter(gauges),
+            senses: file.senses,
+            feels,
+            group,
+            calls,
+            voice,
+            heeds,
+            does,
+            ways,
+        })
+    }
+
+    /// Those that the creature `name` keeps to: its own kind when it says none.
+    fn group(&mut self, group: &mut CreatureGroup, name: &str, senses: bool, known: &Known<'_>) {
+        let CreatureGroup { within, most, of } = group;
+        if !senses {
+            self.refuse("`group`: it knows nobody without `senses`".to_owned());
+        }
+        self.within("group.within", *within, GROUP_WITHIN_RANGE);
+        if !GROUP_MOST_RANGE.contains(most) {
+            let (least, greatest) = GROUP_MOST_RANGE.into_inner();
+            self.refuse(format!(
+                "`group.most` is {most}, expected {least} to {greatest}"
+            ));
+        }
+        if of.is_empty() {
+            of.push(name.to_owned());
+        } else {
+            self.kinds_of("group.of", of, known);
+        }
+    }
+
+    fn call(&mut self, name: &str, call: &mut CreatureCall, known: &Known<'_>, own: &Own) {
+        let CreatureCall { reaches, about } = call;
+        self.call_name("calls", name);
+        let range = 1.0..=*SENSES_RANGE.end();
+        self.within(&format!("calls.{name}.reaches"), *reaches, range);
+        if let Some(about) = about {
+            self.who(&format!("calls.{name}.about"), about, known, own);
+        }
+    }
+
+    fn call_name(&mut self, at: &str, name: &str) {
+        if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+            self.refuse(format!(
+                "`{at}`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
+            ));
+        }
+    }
+
+    /// Refuses a `call` that is none of its own.
+    fn own_call(&mut self, at: &str, call: &str, own: &Own) {
+        if !own.calls.contains(call) {
+            self.refuse(format!("`{at}`: it has no call `{call}` among its `calls`"));
+        }
+    }
+
+    fn voice(&mut self, at: &str, voice: &mut Voice, known: &Known<'_>, own: &mut Own) {
+        let Voice {
+            call,
+            when,
+            every_s,
+        } = voice;
+        self.own_call(&format!("{at}.call"), call, own);
+        self.span(&format!("{at}.every_s"), *every_s, VOICE_EVERY_S_RANGE);
+        if let Some(when) = when {
+            self.creature_test(&format!("{at}.when"), when, 1, known, own);
+        }
+    }
+
+    fn heeds(&mut self, at: &str, heeds: &mut Heeds, known: &Known<'_>, own: &mut Own) {
+        let Heeds {
+            call,
+            of,
+            gauge,
+            adds,
+            when,
+        } = heeds;
+        self.call_name(&format!("{at}.call"), call);
+        match of {
+            Who::OneOf(_) | Who::Group => self.who(&format!("{at}.of"), of, known, own),
+            Who::Player | Who::Cause(_) | Who::Leader => {
+                self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
+            }
+        }
+        if matches!(of, Who::Group) {
+            *of = Who::OneOf(own.group.iter().cloned().collect());
+        }
+        if let Who::OneOf(kinds) = of {
+            // One whose file is not read may have it.
+            let may = |kind: &String| known.calls.get(kind).is_none_or(|it| it.contains(&*call));
+            if !kinds.is_empty() && !kinds.iter().any(may) {
+                self.refuse(format!(
+                    "`{at}`: none of those it heeds has the call `{call}`"
+                ));
+            }
+        }
+        self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);
+        if *adds == 0 {
+            self.refuse(format!("`{at}.adds` is 0: it changes nothing"));
+        }
+        if let Some(when) = when {
+            self.creature_test(&format!("{at}.when"), when, 1, known, own);
+        }
+    }
+
+    fn ways(&mut self, ways: &mut CreatureWays, known: &Known<'_>) {
+        let CreatureWays {
+            never,
+            avoids,
+            likes,
+            fluids: _,
+            drops,
+        } = ways;
+        let lists = [
+            ("ways.never", never),
+            ("ways.avoids", &mut *avoids),
+            ("ways.likes", &mut *likes),
+        ];
+        for (at, names) in lists {
+            if !names.is_empty() {
+                self.blocks_of(at, names, known);
+            }
+        }
+        if let Some(both) = avoids.iter().find(|name| likes.contains(name)) {
+            self.refuse(format!("`ways`: it both avoids and likes `{both}`"));
+        }
+        if let Some(drops) = drops {
+            self.within("ways.drops", *drops, DROPS_RANGE);
+        }
+    }
+
+    /// The gauges of a creature by their whole names, those their tests name whole too.
+    fn creature_gauges(
+        &mut self,
+        written: BTreeMap<String, GaugeRules>,
+    ) -> BTreeMap<String, GaugeRules> {
+        self.count("gauges", written.len(), 0..=MAX_CREATURE_GAUGES);
+        let mut gauges = BTreeMap::new();
+        for (short, rules) in written {
+            let Some(name) = self.name("gauges", &short) else {
+                continue;
+            };
+            if name.len() > MAX_GAUGE_NAME_BYTES {
+                self.refuse(format!(
+                    "`gauges.{short}`: the name is {} bytes, at most {MAX_GAUGE_NAME_BYTES}",
+                    name.len()
+                ));
+            }
+            let players = [
+                (!rules.gives.is_empty(), "gives"),
+                (rules.at_min.is_some(), "at_min"),
+                (rules.in_every_mode, "in_every_mode"),
+                (rules.after_death != AfterDeath::default(), "after_death"),
+                (rules.shown_to != ShownTo::default(), "shown_to"),
+                (
+                    rules.changes.iter().any(|change| change.harm.is_some()),
+                    "harm",
+                ),
+            ];
+            for (_, field) in players.iter().filter(|(is, _)| *is) {
+                self.refuse(format!(
+                    "`gauges.{short}.{field}`: for the gauges of players alone"
+                ));
+            }
+            for message in problems(&rules) {
+                self.refuse(format!("`gauges.{short}`: {message}"));
+            }
+            if gauges.insert(name, rules).is_some() {
+                self.refuse(format!("`gauges`: `{short}` is there twice"));
+            }
+        }
+        let names: BTreeSet<String> = gauges.keys().cloned().collect();
+        for rules in gauges.values_mut() {
+            for when in (rules.changes.iter_mut()).filter_map(|change| change.when.as_mut()) {
+                self.gauge_test(when, &names);
+            }
+        }
+        gauges
+    }
+
+    /// Makes whole the names of `names` that a test of a gauge says.
+    fn gauge_test(&mut self, test: &mut GaugeTest, names: &BTreeSet<String>) {
+        match test {
+            GaugeTest::Gauge { name, .. } => self.own_gauge("gauges", name, names),
+            GaugeTest::All(tests) | GaugeTest::Any(tests) => {
+                for test in tests {
+                    self.gauge_test(test, names);
+                }
+            }
+            GaugeTest::Not(test) => self.gauge_test(test, names),
+            GaugeTest::Breathless => {
+                self.refuse("`breathless`: for the gauges of players alone".to_owned());
+            }
+            GaugeTest::Walking
+            | GaugeTest::Sprinting
+            | GaugeTest::Sneaking
+            | GaugeTest::Swimming
+            | GaugeTest::Flying
+            | GaugeTest::Still
+            | GaugeTest::InFluid => {}
+        }
+    }
+
+    /// Makes `name` whole, and refuses one that is none of `names`, the creature's own gauges.
+    fn own_gauge(&mut self, at: &str, name: &mut String, names: &BTreeSet<String>) {
+        let Some(whole) = self.name(at, name) else {
+            return;
+        };
+        if !names.contains(&whole) {
+            self.refuse(format!("`{at}`: it has no gauge `{whole}`"));
+        }
+        *name = whole;
+    }
+
+    fn creature_senses(&mut self, senses: &CreatureSenses) {
+        let CreatureSenses {
+            sees,
+            hears,
+            smells,
+        } = senses;
+        if let Some(sight) = sees {
+            self.within("senses.sees.range", sight.range, SENSES_RANGE);
+            self.within("senses.sees.dark", sight.dark, 0.0..=1.0);
+            // Not `<=`: no number is refused too.
+            if !(sight.angle > 0.0 && sight.angle <= 360.0) {
+                let angle = sight.angle;
+                self.refuse(format!(
+                    "`senses.sees.angle` is {angle}, expected above 0, to 360"
+                ));
+            }
+        }
+        self.within("senses.hears", *hears, 0.0..=3.0);
+        self.within("senses.smells", *smells, SENSES_RANGE);
+    }
+
+    fn feeling(&mut self, at: &str, feeling: &mut Feeling, known: &Known<'_>, own: &mut Own) {
+        let Feeling {
+            of,
+            gauge,
+            within,
+            each_s,
+            at_once,
+            when: _,
+        } = feeling;
+        match of {
+            Who::Player | Who::OneOf(_) => self.who(&format!("{at}.of"), of, known, own),
+            Who::Cause(_) => self.refuse(format!(
+                "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
+            )),
+            Who::Leader | Who::Group => self.refuse(format!(
+                "`{at}.of`: it feels for a kind: say `player` or `one_of`"
+            )),
+        }
+        self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);
+        self.within(&format!("{at}.within"), *within, 1.0..=*SENSES_RANGE.end());
+        if *each_s == 0 && *at_once == 0 {
+            self.refuse(format!(
+                "`{at}` changes nothing: give it `each_s` or `at_once`"
+            ));
+        }
+        if *each_s > 0 || *at_once > 0 {
+            own.felt.insert(gauge.clone());
+        }
+    }
+
+    /// Makes whole what `who` names, its groups given as their members.
+    fn who(&mut self, at: &str, who: &mut Who, known: &Known<'_>, own: &Own) {
+        if !own.senses {
+            self.refuse(format!("`{at}`: it senses nobody without `senses`"));
+        }
+        match who {
+            Who::Player => {}
+            Who::OneOf(names) => self.kinds_of(at, names, known),
+            Who::Leader | Who::Group => {
+                if own.group.is_empty() {
+                    self.refuse(format!("`{at}`: it keeps to nobody without `group`"));
+                }
+            }
+            Who::Cause(gauge) => {
+                self.own_gauge(at, gauge, &own.gauges);
+                if own.gauges.contains(gauge) && !own.felt.contains(gauge) {
+                    self.refuse(format!(
+                        "`{at}`: nothing it `feels` makes `{gauge}` go up, so nobody is its cause"
+                    ));
+                }
+            }
+        }
+    }
+
+    /// Makes whole the creatures `names` names, its groups given as their members.
+    fn kinds_of(&mut self, at: &str, names: &mut Vec<String>, known: &Known<'_>) {
+        self.count(at, names.len(), 1..=MAX_CREATURE_NAMES);
+        let mut kinds = BTreeSet::new();
+        for name in names.iter() {
+            match name.strip_prefix('#') {
+                Some(tag) => {
+                    let Some(tag) = self.name(at, tag) else {
+                        continue;
+                    };
+                    match known.tags.get(&tag) {
+                        Some(members) => kinds.extend(members.iter().cloned()),
+                        None => self.refuse(format!(
+                            "`{at}`: no pack has the group `{tag}` (a `creature_tags/` file)"
+                        )),
+                    }
+                }
+                None => {
+                    let Some(kind) = self.name(at, name) else {
+                        continue;
+                    };
+                    if !known.kinds.contains(&kind) {
+                        self.refuse(format!("`{at}`: no pack has the creature `{kind}`"));
+                    }
+                    kinds.insert(kind);
+                }
+            }
+        }
+        *names = kinds.into_iter().collect();
+    }
+
+    /// Makes whole the blocks `names` names, its tags given as their members.
+    fn blocks_of(&mut self, at: &str, names: &mut Vec<String>, known: &Known<'_>) {
+        self.count(at, names.len(), 1..=MAX_CREATURE_NAMES);
+        let mut blocks = BTreeSet::new();
+        for name in names.iter() {
+            match name.strip_prefix('#') {
+                Some(tag) => {
+                    let Some(tag) = self.name(at, tag) else {
+                        continue;
+                    };
+                    match known.loaded.tags.get(&tag) {
+                        Some(tag) => blocks.extend(tag.members.iter().cloned()),
+                        None => {
+                            self.refuse(format!("`{at}`: no pack has the tag `{tag}` of blocks"));
+                        }
+                    }
+                }
+                None => {
+                    let Some(block) = self.name(at, name) else {
+                        continue;
+                    };
+                    if known.loaded.registry.type_of(&block).is_none() {
+                        self.refuse(format!("`{at}`: no pack has the block `{block}`"));
+                    }
+                    blocks.insert(block);
+                }
+            }
+        }
+        *names = blocks.into_iter().collect();
+    }
+
+    fn creature_test(
+        &mut self,
+        at: &str,
+        test: &mut CreatureTest,
+        depth: usize,
+        known: &Known<'_>,
+        own: &mut Own,
+    ) {
+        own.tests += 1;
+        if depth > MAX_TEST_DEPTH {
+            self.refuse(format!(
+                "`{at}`: more than {MAX_TEST_DEPTH} tests inside one another"
+            ));
+            return;
+        }
+        match test {
+            CreatureTest::Gauge {
+                name,
+                at_least,
+                under,
+            } => {
+                self.own_gauge(at, name, &own.gauges);
+                if at_least.is_none() && under.is_none() {
+                    self.refuse(format!(
+                        "`{at}`: `gauge(name: \"{name}\")` asks nothing: give it `at_least` or `under`"
+                    ));
+                }
+            }
+            CreatureTest::Hours { from, to } => {
+                self.within(&format!("{at}.from"), *from, 0.0..=24.0);
+                self.within(&format!("{at}.to"), *to, 0.0..=24.0);
+                if from == to {
+                    self.refuse(format!("`{at}`: from {from} to {to} is no time at all"));
+                }
+            }
+            CreatureTest::Knows { who, within } => {
+                self.who(&format!("{at}.who"), who, known, own);
+                if let Some(within) = within {
+                    let range = 1.0..=*SENSES_RANGE.end();
+                    self.within(&format!("{at}.within"), *within, range);
+                }
+            }
+            CreatureTest::On(blocks) => self.blocks_of(at, blocks, known),
+            CreatureTest::InFluid | CreatureTest::UnderSky => {}
+            CreatureTest::GroupOf(count) => {
+                if own.group.is_empty() {
+                    self.refuse(format!("`{at}`: it keeps to nobody without `group`"));
+                }
+                if !GROUP_MOST_RANGE.contains(count) {
+                    let (least, most) = GROUP_MOST_RANGE.into_inner();
+                    self.refuse(format!(
+                        "`{at}`: `group_of({count})`, expected {least} to {most}"
+                    ));
+                }
+            }
+            CreatureTest::Lit { least, most } => {
+                if least > most || *most > MAX_LIGHT_LEVEL {
+                    self.refuse(format!(
+                        "`{at}`: a light from {least} to {most}, expected 0 to {MAX_LIGHT_LEVEL}, the least first"
+                    ));
+                }
+            }
+            CreatureTest::Weather(names) => {
+                self.count(at, names.len(), 1..=MAX_CREATURE_NAMES);
+                for name in names.iter_mut() {
+                    let Some(whole) = self.name(at, name) else {
+                        continue;
+                    };
+                    let mut skies = known.loaded.skies.iter();
+                    if !skies.any(|(_, sky)| sky.weathers.iter().any(|(it, _)| *it == whole)) {
+                        self.refuse(format!("`{at}`: no pack has the weather `{whole}`"));
+                    }
+                    *name = whole;
+                }
+            }
+            CreatureTest::All(tests) | CreatureTest::Any(tests) => {
+                if tests.is_empty() {
+                    self.refuse(format!("`{at}`: an `all` or an `any` of nothing"));
+                }
+                for test in tests {
+                    self.creature_test(at, test, depth + 1, known, own);
+                }
+            }
+            CreatureTest::Not(test) => self.creature_test(at, test, depth + 1, known, own),
+        }
+    }
+
+    fn deed(&mut self, deed: &mut Deed, known: &Known<'_>, own: &mut Own) {
+        let name = deed.name.clone();
+        if !is_valid_pack_id(&name) || name.len() > MAX_CREATURE_NAME_BYTES {
+            self.refuse(format!("`does`: `{name}`, expected a name `[a-z0-9_]+`"));
+        }
+        if !(-100..=100).contains(&deed.rank) {
+            let rank = deed.rank;
+            self.refuse(format!("`{name}.rank` is {rank}, expected -100 to 100"));
+        }
+        // Not `<=`: no number is refused too.
+        if !(deed.weight > 0.0 && deed.weight <= 1000.0) {
+            let weight = deed.weight;
+            self.refuse(format!(
+                "`{name}.weight` is {weight}, expected above 0, to 1000"
+            ));
+        }
+        if let Some(again) = deed.again_s {
+            self.span(&format!("{name}.again_s"), again, DEED_S_RANGE);
+        }
+        self.count(&format!("{name}.by"), deed.by.len(), 0..=MAX_WORTHS);
+        for worth in &mut deed.by {
+            self.worth(&format!("{name}.by"), worth, known, own);
+        }
+        if let Some(when) = &mut deed.when {
+            self.creature_test(&format!("{name}.when"), when, 1, known, own);
+        }
+        if let Some(lasts) = &mut deed.lasts {
+            self.creature_test(&format!("{name}.while"), lasts, 1, known, own);
+        }
+        self.count(&format!("{name}.then"), deed.then.len(), 0..=MAX_STEPS - 1);
+        self.step(&format!("{name}.do"), &mut deed.step, known, own);
+        for (at, step) in deed.then.iter_mut().enumerate() {
+            self.step(&format!("{name}.then[{at}]"), step, known, own);
+        }
+    }
+
+    fn worth(&mut self, at: &str, worth: &mut Worth, known: &Known<'_>, own: &Own) {
+        match worth {
+            Worth::Low(gauge) | Worth::High(gauge) => self.own_gauge(at, gauge, &own.gauges),
+            Worth::Between { gauge, zero, one } => {
+                self.own_gauge(at, gauge, &own.gauges);
+                if zero == one {
+                    self.refuse(format!("`{at}`: `zero` and `one` are the same value"));
+                }
+            }
+            Worth::Near { who, blocks } => {
+                self.who(at, who, known, own);
+                self.within(&format!("{at}.blocks"), *blocks, 1.0..=*SENSES_RANGE.end());
+            }
+        }
+    }
+
+    fn step(&mut self, at: &str, step: &mut Step, known: &Known<'_>, own: &Own) {
+        let lasts = |checks: &mut Self, s: Between| {
+            checks.span(&format!("{at}.s"), s, DEED_S_RANGE);
+        };
+        match step {
+            Step::Wander { within, pace: _ } => {
+                self.within(&format!("{at}.within"), *within, WITHIN_RANGE);
+            }
+            Step::Stand { s } | Step::LookAround { s } | Step::Sleep { s } => lasts(self, *s),
+            Step::Act { name, s } => {
+                lasts(self, *s);
+                if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+                    self.refuse(format!(
+                        "`{at}.name`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
+                    ));
+                }
+            }
+            Step::LookAt { who, s } => {
+                lasts(self, *s);
+                self.who(&format!("{at}.who"), who, known, own);
+            }
+            Step::Flee { from, to, pace: _ } => {
+                self.who(&format!("{at}.from"), from, known, own);
+                self.within(&format!("{at}.to"), *to, WITHIN_RANGE);
+            }
+            Step::Approach {
+                who,
+                stops,
+                pace: _,
+            } => {
+                self.who(&format!("{at}.who"), who, known, own);
+                let range = 1.0..=*SENSES_RANGE.end();
+                self.within(&format!("{at}.stops"), *stops, range);
+            }
+            Step::Follow {
+                who,
+                least,
+                most,
+                s,
+                pace: _,
+            } => {
+                lasts(self, *s);
+                self.who(&format!("{at}.who"), who, known, own);
+                self.within(&format!("{at}.least"), *least, SENSES_RANGE);
+                let range = 1.0..=*SENSES_RANGE.end();
+                self.within(&format!("{at}.most"), *most, range);
+                if least >= most {
+                    self.refuse(format!(
+                        "`{at}`: `least` is {least} and `most` {most}, expected the least first"
+                    ));
+                }
+            }
+            Step::ToCover { within, pace: _ } => {
+                self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+            }
+            Step::Call(call) => self.own_call(at, call, own),
+            Step::GoTo {
+                blocks,
+                within,
+                pace: _,
+            } => {
+                self.blocks_of(&format!("{at}.blocks"), blocks, known);
+                self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+            }
+            Step::Adds { gauge, amount } => {
+                self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);
+                if *amount == 0 {
+                    self.refuse(format!("`{at}.amount` is 0: it changes nothing"));
+                }
+            }
+        }
+    }
+}

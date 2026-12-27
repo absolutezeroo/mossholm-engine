@@ -57,10 +57,15 @@ pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/f
 /// `content/mossholm_survival/bodies/` (ADR 0055).
 pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bodies"));
 
-/// `content/mossholm_survival/creatures/` and `assets/creatures/`, their looks (ADR 0096).
+/// `content/mossholm_survival/creatures/`, `creature_tags/` and `assets/creatures/`, their looks (ADR 0096).
 pub static GAME_CREATURE_FILES: Files = LazyLock::new(|| read("mossholm_survival/creatures"));
+pub static GAME_CREATURE_TAG_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/creature_tags"));
 pub static GAME_CREATURE_LOOK_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/assets/creatures"));
+
+/// `content/mossholm_survival/spawns/` (ADR 0096).
+pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/spawns"));
 
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
@@ -217,6 +222,25 @@ pub fn shipped_recipes() -> crate::recipes::RecipeTable {
         kinds: &GAME_RECIPE_KIND_FILES,
     };
     crate::recipes::load_recipes(&[source], &loaded, &tags).expect("the shipped recipes load")
+}
+
+/// The creatures of the shipped packs, and where they come from.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): the shipped creatures always load, which \
+              `game_content`'s own tests check"
+)]
+pub fn shipped_creatures() -> crate::creatures::PackCreatures {
+    let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
+    let source = crate::creatures::CreatureSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_CREATURE_FILES[..],
+        tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns: &GAME_SPAWN_FILES[..],
+    };
+    crate::creatures::load_creatures(&[source], &shipped()).expect("the shipped creatures load")
 }
 
 /// What the skies of the shipped packs look like, by name.

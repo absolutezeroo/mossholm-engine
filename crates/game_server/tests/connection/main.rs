@@ -16,6 +16,7 @@
 mod support;
 
 mod commands;
+mod creatures;
 mod edits;
 mod far;
 mod gauges;

@@ -142,6 +142,9 @@ pub(super) fn state_shapes(
             | Component::Works { .. }
             | Component::Gathers { .. }
             | Component::Throws { .. }
+            | Component::Reservoir { .. }
+            | Component::Draws { .. }
+            | Component::Drains { .. }
             | Component::Worked { .. } => {}
         }
     }

@@ -10,6 +10,7 @@ mod matches;
 mod movers;
 mod pressed;
 mod removed;
+mod reservoirs;
 mod senses;
 
 use ron::value::RawValue;

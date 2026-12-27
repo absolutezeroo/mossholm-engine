@@ -143,7 +143,7 @@ fn a_container_needs_a_use_and_to_stay_in_place() {
             r#"(color: (1, 1, 1), components: [container(screen: "mossholm:s")])"#,
         ),
         with("replaced", "replaceable"),
-        with("flooded", "floodable"),
+        with("flooded", "floodable()"),
         block(
             "shoved",
             &format!(
@@ -177,10 +177,25 @@ fn a_block_opens_one_screen_when_used() {
     ]);
     assert_has(&found, "`opens` needs `interact(action: use)`");
     assert_has(&found, "`opens` and `container` on one block");
-    let found = errors(&[block(
-        "lost",
-        r#"(color: (1, 1, 1), components: [interact(action: use), opens(screen: "mossholm:s")])"#,
-    )]);
+    // Judged once every pack is loaded: the screen may be another's.
+    let lost =
+        r#"(color: (1, 1, 1), components: [interact(action: use), opens(screen: "mossholm:s")])"#;
+    let loaded = crate::blocks::load_packs(&[crate::blocks::PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &[("air.ron", AIR), ("lost.ron", lost)],
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+        mode_files: &[],
+    }]);
+    let Err(LoadError::Invalid(found)) = loaded else {
+        panic!("expected a refused load");
+    };
+    let found: Vec<String> = found.iter().map(ToString::to_string).collect();
     assert_has(&found, "no loaded pack has the screen `mossholm:s`");
 }
 
@@ -476,6 +491,24 @@ fn one_of_each() -> Vec<Component> {
             every_ms: 400,
             times: None,
         },
+        Component::Reservoir {
+            holds: 1_000,
+            accepts: Vec::new(),
+            shows: None,
+            sides: Vec::new(),
+        },
+        Component::Draws {
+            from: vec![LocalFace::Up],
+            sources: false,
+            amount: 250,
+            every_ms: 400,
+        },
+        Component::Drains {
+            to: vec![LocalFace::Down],
+            sources: false,
+            amount: 250,
+            every_ms: 400,
+        },
         Component::Worked {
             rules: vec![WorkedRule {
                 by: crate::blocks::LootTool::Item("a:b".to_owned()),
@@ -543,7 +576,10 @@ fn one_of_each() -> Vec<Component> {
         Component::Works { .. } => 49,
         Component::Gathers { .. } => 50,
         Component::Throws { .. } => 51,
-        Component::Worked { .. } => 52,
+        Component::Reservoir { .. } => 52,
+        Component::Draws { .. } => 53,
+        Component::Drains { .. } => 54,
+        Component::Worked { .. } => 55,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

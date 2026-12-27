@@ -1,0 +1,13 @@
+// Sounders of the deep woods. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "boar",
+    with_land: (one_in: 28, group: (2, 5)),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:dark_forest",
+            "core:taiga",
+        ],
+        on: ["#pasture"],
+    ),
+)

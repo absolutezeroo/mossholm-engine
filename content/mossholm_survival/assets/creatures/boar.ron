@@ -7,4 +7,23 @@
         walk: (clip: "walk", stride: 0.81),
         run: (clip: "run", stride: 1.29),
     },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "here": [(sound: "mossholm_survival:grunts", from: "head")],
+        "alarm": [(sound: "mossholm_survival:squeals", from: "head")],
+    },
+    steps: (loud: 1.0, pitch: 0.85, each: 0.8),
+    coats: [
+        (weight: 4),
+        (tint: (226, 218, 214)),
+        (tint: (200, 190, 184)),
+    ],
+    sizes: (0.92, 1.1),
 )

@@ -225,8 +225,9 @@ fn what_cannot_be_kept_is_an_error() {
             "more than 16384",
         ),
         (
-            // Each table holds the one below twice: written out, it doubles each time.
-            "local t = {} for i = 1, 15 do t = { t, t } end storage.set('a', t)",
+            // Each table holds the one below twice: written out, it doubles each time. The text in them
+            // reaches the longest value before the steps of an event run out.
+            "local t = string.rep('x', 100) for i = 1, 12 do t = { t, t } end storage.set('a', t)",
             "more than 16384",
         ),
         ("storage.set('', 1)", "a key is 1 to 256"),

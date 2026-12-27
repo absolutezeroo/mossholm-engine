@@ -110,7 +110,7 @@ impl PlayerGauges {
         rules.set(&mut self.held, number, value, now)
     }
 
-    /// Takes `amount` thousandths by the harm `kind`, from one who builds freely too: it is asked for.
+    /// Takes `amount` thousandths by the harm `kind`, from one whose mode spares it too: it is asked for.
     /// Whether it took any.
     pub fn harm(
         &mut self,
@@ -170,7 +170,7 @@ impl PlayerGauges {
 
     /// What is to be saved at `now`, unless the database was given the same; it is then taken for
     /// given.
-    pub fn to_save(
+    pub fn gauges_to_save(
         &mut self,
         rules: &Gauges,
         names: &GaugeNames,
@@ -194,12 +194,12 @@ impl PlayerGauges {
         Some(rows)
     }
 
-    /// [`Self::to_save`] was refused: nothing was given.
+    /// [`Self::gauges_to_save`] was refused: nothing was given.
     pub fn not_saved(&mut self) {
         self.saved.clear();
     }
 
-    /// The same as [`Self::to_save`] of its statuses `held`, all but those its gauges give: saved, one
+    /// The same as [`Self::gauges_to_save`] of its statuses `held`, all but those its gauges give: saved, one
     /// would stay for good once its gauge gives it no more.
     pub fn statuses_to_save(
         &mut self,
@@ -355,9 +355,12 @@ fn step(
             lasting.step(contact);
         }
         let Some((doing, fluid)) = found else {
-            // Next to a cell that is not loaded it goes on as it did, but for what is over.
-            let doing = gauges.held.doing();
-            gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            // Next to a cell that is not loaded it goes on as it did, but for what is over. Emptied of what
+            // keeps it alive, it waits: its rates would bring it back before its death is seen.
+            if !gauges.emptied(&rules, now) {
+                let doing = gauges.held.doing();
+                gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            }
             continue;
         };
         let safe = safe_places.hold(feet.0);

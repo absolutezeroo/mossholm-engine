@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, Bodies, BodyState, Modes, MoveState, Posture, SimPos, SimVel, Tick, VoxelWorld,
-    climbs_at, fluid_contact,
+    Blocks, Bodies, BodyMotion, BodyState, Modes, MoveState, Posture, SimPos, SimVel, Tick,
+    VoxelWorld, climbs_at, fluid_contact,
 };
 use game_voxel::spatial::{RayHit, raycast_cells};
 use game_voxel::{BlockId, BlockRegistry};
@@ -50,7 +50,7 @@ pub enum Did {
     Strikes(RayHit),
 }
 
-/// Something a player did, and with what.
+/// Something a player did, or a creature, and with what.
 #[derive(Clone, Copy, Debug)]
 pub struct PlayerDid {
     pub did: Did,
@@ -66,9 +66,13 @@ pub struct PlayerDid {
     pub half: f32,
     /// In blocks a second.
     pub speed: Vec3,
+    /// How loud and how high its feet are, beside a player's.
+    pub heard: (f32, f32),
 }
 
-/// What a player did when last looked at.
+const AS_A_PLAYER: (f32, f32) = (1.0, 1.0);
+
+/// What a player, or a creature, did when last looked at.
 #[derive(Component, Default, Debug)]
 pub struct Followed {
     feet: Option<Vec3>,
@@ -83,6 +87,8 @@ pub struct Followed {
     head_s: f32,
     /// The seconds since it struck.
     struck_s: f32,
+    /// The fluid it is in: told once it is left.
+    wet: Option<BlockId>,
 }
 
 /// What a player is doing.
@@ -99,7 +105,80 @@ struct Doing {
     head_in: bool,
 }
 
+/// Half the width of `body`, in blocks.
+fn half_of(body: &BodyMotion) -> f32 {
+    to_blocks_f32(body.half_width)
+}
+
+/// In blocks a second.
+fn speed_of(now: &Body) -> Vec3 {
+    let vel = now.vel.0;
+    Vec3::new(vel.x as f32, vel.y as f32, vel.z as f32) * BLOCKS_PER_SECOND_PER_UNIT
+}
+
 impl Followed {
+    /// What `now`, whose body is `body`, did in the last `seconds`.
+    pub(super) fn watch(
+        &mut self,
+        (now, body): (&Body, &BodyMotion),
+        (world, blocks): (&VoxelWorld, &BlockRegistry),
+        (seconds, settings): (f32, &ParticleSettings),
+    ) -> Vec<PlayerDid> {
+        let feet = sub_block_to_vec3(now.pos.0);
+        let contact = fluid_contact(world, blocks, body.aabb(now.pos.0)).flatten();
+        let flies = now.movement.flying();
+        let on_ground = now.movement.on_ground && !flies;
+        let climbs = !on_ground
+            && !flies
+            && body.can.has(Modes::CLIMB)
+            && climbs_at(world, blocks, now.pos.0).flatten().is_some();
+        let doing = Doing {
+            feet,
+            speed: speed_of(now),
+            on_ground,
+            sneaks: (now.held).is_some_and(|held| held.posture == Posture::Sneaking),
+            flies,
+            climbs,
+            in_fluid: contact.is_some(),
+            head_in: contact.is_some_and(|contact| contact.height > body.eyes),
+        };
+        let (fluid, top) = surface(world, blocks, feet);
+        let fluid = fluid.or(contact.map(|contact| contact.fluid));
+        let was_wet = std::mem::replace(&mut self.wet, fluid.filter(|_| doing.in_fluid));
+        let with = |did: Did| {
+            let (block, at) = match did {
+                Did::Steps { .. } | Did::Lands(_) | Did::Jumps => {
+                    (under(world, blocks, feet), feet)
+                }
+                Did::Climbs => {
+                    let cell = world.cell(now.pos.0.block());
+                    let mut parts = cell.into_iter().flat_map(|cell| cell.parts());
+                    (parts.find(|&part| blocks.climb(part).is_some()), feet)
+                }
+                Did::Enters(_) | Did::Swims | Did::Head(_) => (fluid, top),
+                Did::Leaves => (was_wet, feet),
+                Did::Strikes(_) => (None, feet),
+            };
+            Some(PlayerDid {
+                did,
+                block: block?,
+                through: through(world, blocks, feet),
+                fluid: fluid.filter(|_| doing.in_fluid),
+                at,
+                half: half_of(body),
+                speed: doing.speed,
+                heard: AS_A_PLAYER,
+            })
+        };
+        let did = self.follow(doing, seconds, settings);
+        did.into_iter().filter_map(with).collect()
+    }
+
+    /// It is too far to be looked at.
+    pub(super) fn forget(&mut self) {
+        self.feet = None;
+    }
+
     fn follow(&mut self, now: Doing, seconds: f32, settings: &ParticleSettings) -> Vec<Did> {
         let mut did = Vec::new();
         let way = self.feet.map_or(Vec3::ZERO, |feet| now.feet - feet);
@@ -230,8 +309,6 @@ pub(super) fn watch(
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
     mut players: Players<'_, '_>,
     mut happened: ResMut<'_, Happened>,
-    // The fluid each was last in: told once it is left.
-    mut wet: Local<'_, bevy::platform::collections::HashMap<Entity, BlockId>>,
     mut commands: Commands<'_, '_>,
 ) {
     if !happened.players.is_empty() {
@@ -241,7 +318,6 @@ pub(super) fn watch(
         return;
     };
     let blocks = &blocks.0;
-    wet.retain(|entity, _| players.contains(*entity));
     for (entity, &pos, &vel, &movement, held, other, local, followed) in &mut players {
         let Some(mut followed) = followed else {
             commands.entity(entity).try_insert(Followed::default());
@@ -256,63 +332,15 @@ pub(super) fn watch(
         let now = other.and_then(OtherPlayer::drawn).unwrap_or(simulated);
         let feet = sub_block_to_vec3(now.pos.0);
         if feet.distance(eye) > PLAYERS_WITHIN {
-            followed.feet = None;
+            followed.forget();
             continue;
         }
         let body = bodies.of(now.held.as_ref());
-        let aabb = body.aabb(now.pos.0);
-        let contact = fluid_contact(&world, blocks, aabb).flatten();
-        let flies = now.movement.flying();
-        let on_ground = now.movement.on_ground && !flies;
-        let climbs = !on_ground
-            && !flies
-            && body.can.has(Modes::CLIMB)
-            && climbs_at(&world, blocks, now.pos.0).flatten().is_some();
-        let doing = Doing {
-            feet,
-            speed: Vec3::new(now.vel.0.x as f32, now.vel.0.y as f32, now.vel.0.z as f32)
-                * BLOCKS_PER_SECOND_PER_UNIT,
-            on_ground,
-            sneaks: (now.held).is_some_and(|held| held.posture == Posture::Sneaking),
-            flies,
-            climbs,
-            in_fluid: contact.is_some(),
-            head_in: contact.is_some_and(|contact| contact.height > body.eyes),
-        };
-        let was_wet = wet.get(&entity).copied();
-        let (fluid, top) = surface(&world, blocks, feet);
-        let fluid = fluid.or(contact.map(|contact| contact.fluid));
-        match fluid.filter(|_| doing.in_fluid) {
-            Some(fluid) => wet.insert(entity, fluid),
-            None => wet.remove(&entity),
-        };
-        let half = to_blocks_f32(aabb.max.x - aabb.min.x) / 2.0;
-        for did in followed.follow(doing, time.delta_secs(), &settings) {
-            let ground = || under(&world, blocks, feet);
-            let (block, at) = match did {
-                Did::Steps { .. } | Did::Lands(_) | Did::Jumps => (ground(), feet),
-                Did::Climbs => {
-                    let cell = world.cell(now.pos.0.block());
-                    let mut parts = cell.into_iter().flat_map(|cell| cell.parts());
-                    (parts.find(|&part| blocks.climb(part).is_some()), feet)
-                }
-                Did::Enters(_) | Did::Swims | Did::Head(_) => (fluid, top),
-                Did::Leaves => (was_wet, feet),
-                Did::Strikes(_) => continue,
-            };
-            let Some(block) = block else {
-                continue;
-            };
-            happened.players.push(PlayerDid {
-                did,
-                block,
-                through: through(&world, blocks, feet),
-                fluid: fluid.filter(|_| doing.in_fluid),
-                at,
-                half,
-                speed: doing.speed,
-            });
-        }
+        let seen = (time.delta_secs(), &*settings);
+        let did = followed.watch((&now, &body), (&world, blocks), seen);
+        happened.players.extend(did);
+        let half = half_of(&body);
+        let speed = speed_of(&now);
 
         // Struck again and again, and at once when it begins.
         let hit = if local {
@@ -357,7 +385,8 @@ pub(super) fn watch(
             fluid: None,
             at: Vec3::from_array(hit.point),
             half,
-            speed: doing.speed,
+            speed,
+            heard: AS_A_PLAYER,
         });
     }
 }

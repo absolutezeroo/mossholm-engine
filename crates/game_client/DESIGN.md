@@ -602,8 +602,23 @@ edit's prediction asks their boxes (`Creatures::boxes`), as the server does.
 entered). `character/creatures.rs` draws the nearest within the section `creatures` of `client.ron`: an entity for each,
 turned to the heading of its input, its model under it. A kind's model is loaded once; without a look, or when it does
 not load, a box of its body's size stands for it. The root is marked `light::CreatureInWorld`, and lit by the cell at its
-eyes. `character/animation/creature.rs` poses its model from the body alone: `next_anim` picks the movement as for a
-player, `PartClips` its clip, and none of a player's layers is laid over it.
+eyes. `character/animation/creature.rs` poses its model from the body first: `next_anim` picks the movement as for a
+player, `PartClips` its clip.
+
+Over that, what the server's `Acts` says (ADR 0097). `Acting` plays the act's clip in a loop while the body rests: it comes in
+over what plays in the look's `fade_ms`, one act over the other, so that one that falls asleep does not stand up in
+between; one that sets off is out of it within a quarter of a second, whatever the message says. Then the look's `head`
+turns towards who it looks at, eased, within what the look allows. `Acts` says a player by a place: `Creatures::told`
+takes the nearest there is and follows that entity; none near it, it looks at nothing.
+
+**Coats and sizes** (`character/creatures/coats.rs`). The kit of a kind waits for the pictures of its coats too; one that never loads is told
+once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the
+kind, the coat and that material (`Coated`, forgotten with the kits). The size scales the model under the root, never the box.
+
+**Heard and raised.** `character/creatures/gives.rs`: along the movement its body is in, and the act while it rests, the look's sounds
+and particles, within 48 blocks; each call of the frame (`creatures::Called`), from its bone or from its eyes when it is not drawn. A small one
+is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),
+with the loudness and the pitch of the look (`PlayerDid::heard`): the blocks' own sounds and particles answer.
 
 ### Statuses and harms
 

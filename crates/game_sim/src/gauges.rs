@@ -458,6 +458,7 @@ impl Gauges {
         let (gauge, flow) = (self.0.get(number)?, held.flows.get_mut(number)?);
         let value = value.min(gauge.bounds.max).max(gauge.bounds.min);
         *flow = Flow::moving(value, flow.rate, now);
+        gauge.stay_emptied(flow);
         // The rules may ask about it.
         held.due = Some(now);
         Some(value)
@@ -471,6 +472,7 @@ impl Gauges {
         let parts = flow.parts_at(now, gauge.bounds) + i64::from(amount) * PARTS;
         flow.parts = parts.min(max).max(min);
         flow.since = now;
+        gauge.stay_emptied(flow);
         held.due = Some(now);
         Some(flow.value(now, gauge.bounds))
     }
@@ -637,6 +639,15 @@ impl Gauges {
 }
 
 impl Gauge {
+    /// `flow`, just written, stays at its lowest where that kills, until [`Gauges::step`] works its rate
+    /// out again: the death is looked for a tick later, when a gauge that goes up by itself would
+    /// already hold something.
+    fn stay_emptied(&self, flow: &mut Flow) {
+        if self.kills && flow.parts <= in_parts(self.bounds).0 {
+            flow.rate = 0;
+        }
+    }
+
     /// Whether no harm takes from it while its player is `doing` this.
     const fn unharmed(&self, doing: Doing) -> bool {
         doing.has(Doing::UNHARMED) && !self.in_every_mode

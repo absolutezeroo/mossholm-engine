@@ -2,7 +2,7 @@
 //! plain data. `game_worldgen` turns them into a generator; this module only parses and
 //! validates them. Format rationale: ADR 0015, report "Voxel procedural generation design".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::BlockRegistry;
 use serde::Deserialize;
@@ -350,6 +350,17 @@ pub fn load_worldgen(src: &str, registry: &BlockRegistry) -> Result<WorldgenSett
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// The names of the biomes of `lands`, those of the caves too.
+pub(crate) fn biomes_of<'a>(lands: &[&'a WorldgenSettings]) -> BTreeSet<&'a str> {
+    let mut known = BTreeSet::new();
+    for land in lands {
+        known.extend(land.biomes.iter().map(|biome| biome.name.as_str()));
+        let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
+        known.extend(caves.map(|biome| biome.name.as_str()));
+    }
+    known
 }
 
 #[cfg(test)]

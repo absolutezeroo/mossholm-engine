@@ -20,7 +20,7 @@ use super::{HeldStack, Inventory, StackData, Takes};
 mod catalogue;
 mod crafting;
 
-pub(super) use crafting::Bench;
+pub(super) use crafting::{Anywhere, Bench};
 
 /// Why a slot action does nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

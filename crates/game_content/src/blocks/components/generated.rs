@@ -108,6 +108,9 @@ impl Component {
             | Self::Works { .. }
             | Self::Gathers { .. }
             | Self::Throws { .. }
+            | Self::Reservoir { .. }
+            | Self::Draws { .. }
+            | Self::Drains { .. }
             | Self::Worked { .. } => None,
         }
     }

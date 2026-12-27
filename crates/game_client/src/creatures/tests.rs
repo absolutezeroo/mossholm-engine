@@ -57,7 +57,15 @@ impl Field {
             body: self.cow().0,
             state: standing(pos),
             input,
+            own: 0,
         }
+    }
+}
+
+impl Creatures {
+    /// Told so with no player there.
+    fn hears(&mut self, event: CreatureEvent) {
+        self.told(event, std::iter::empty);
     }
 }
 
@@ -90,7 +98,7 @@ fn at(creatures: &Creatures) -> Vec3 {
 fn one_goes_its_way_between_two_messages() {
     let field = Field::new();
     let mut creatures = Creatures::default();
-    creatures.told(field.here(middle(), walks()));
+    creatures.hears(field.here(middle(), walks()));
     let mut last = at(&creatures);
     for _ in 0..120 {
         creatures.advance(FRAME, field.land());
@@ -110,7 +118,7 @@ fn one_goes_its_way_between_two_messages() {
         state: state.into(),
         input: MoveInput::default(),
     };
-    creatures.told(event);
+    creatures.hears(event);
     for _ in 0..240 {
         creatures.advance(FRAME, field.land());
     }
@@ -127,7 +135,7 @@ fn one_goes_its_way_between_two_messages() {
 fn it_is_stepped_as_the_server_steps_it() {
     let field = Field::new();
     let mut creatures = Creatures::default();
-    creatures.told(field.here(middle(), walks()));
+    creatures.hears(field.here(middle(), walks()));
     let mut state = PlayerState::from(standing(middle()));
     let held = BodyState {
         body: field.cow(),
@@ -156,20 +164,20 @@ fn it_is_stepped_as_the_server_steps_it() {
 fn a_correction_fades_and_a_far_one_jumps() {
     let field = Field::new();
     let mut creatures = Creatures::default();
-    creatures.told(field.here(middle(), MoveInput::default()));
+    creatures.hears(field.here(middle(), MoveInput::default()));
     let from = at(&creatures);
     let does = |x| CreatureEvent::Does {
         id: ID,
         state: standing(SubBlockPos::new(x, 0, 24 * U)),
         input: MoveInput::default(),
     };
-    creatures.told(does(17 * U));
+    creatures.hears(does(17 * U));
     assert_eq!(at(&creatures), from);
     for _ in 0..120 {
         creatures.advance(FRAME, field.land());
     }
     assert!((at(&creatures) - Vec3::new(17.0, 0.0, 24.0)).length() < 0.01);
-    creatures.told(does(25 * U));
+    creatures.hears(does(25 * U));
     assert_eq!(at(&creatures), Vec3::new(25.0, 0.0, 24.0));
 }
 
@@ -185,12 +193,13 @@ fn a_step_up_is_seen_going_up() {
     body.walk.step_height = U;
     field.bodies = Bodies::with_players(body);
     let mut creatures = Creatures::default();
-    creatures.told(CreatureEvent::Here {
+    creatures.hears(CreatureEvent::Here {
         id: ID,
         kind: CreatureName::new("nobody:knows").unwrap(),
         body: 1,
         state: standing(middle()),
         input: walks(),
+        own: 0,
     });
     let mut last = at(&creatures);
     let mut highest: f32 = 0.0;
@@ -209,11 +218,11 @@ fn a_step_up_is_seen_going_up() {
 fn its_box_is_known_until_it_goes() {
     let field = Field::new();
     let mut creatures = Creatures::default();
-    creatures.told(field.here(middle(), MoveInput::default()));
+    creatures.hears(field.here(middle(), MoveInput::default()));
     let boxes: Vec<_> = creatures.boxes(&field.bodies).collect();
     let body = field.bodies.motion(Some(&creatures.all[&ID].held()));
     assert_eq!(boxes, [body.aabb(middle())]);
-    creatures.told(CreatureEvent::Gone { id: ID });
+    creatures.hears(CreatureEvent::Gone { id: ID });
     assert_eq!(creatures.boxes(&field.bodies).count(), 0);
 }
 
@@ -230,23 +239,24 @@ fn a_server_may_say_anything() {
     };
     let kind = CreatureName::new("nobody:knows").unwrap();
     for state in [standing(nowhere), fast] {
-        creatures.told(CreatureEvent::Here {
+        creatures.hears(CreatureEvent::Here {
             id: ID,
             kind: kind.clone(),
             body: 0,
             state,
             input: walks(),
+            own: 0,
         });
-        creatures.told(CreatureEvent::Does {
+        creatures.hears(CreatureEvent::Does {
             id: ID,
             state,
             input: walks(),
         });
     }
-    creatures.told(CreatureEvent::Gone { id: ID });
+    creatures.hears(CreatureEvent::Gone { id: ID });
     assert_eq!(creatures.drawn().count(), 0);
 
-    creatures.told(CreatureEvent::Here {
+    creatures.hears(CreatureEvent::Here {
         id: ID,
         kind,
         body: u16::MAX,
@@ -258,6 +268,7 @@ fn a_server_may_say_anything() {
             modes: u8::MAX,
             ..MoveInput::default()
         },
+        own: 0,
     });
     for _ in 0..60 {
         creatures.advance(FRAME, field.land());
@@ -266,13 +277,58 @@ fn a_server_may_say_anything() {
 
     let mut many = Creatures::default();
     for id in 0..MOST_KEPT as u32 + 10 {
-        many.told(CreatureEvent::Here {
+        many.hears(CreatureEvent::Here {
             id: CreatureId(id),
             kind: CreatureName::new("nobody:knows").unwrap(),
             body: 0,
             state: standing(middle()),
             input: MoveInput::default(),
+            own: 0,
         });
     }
     assert_eq!(many.all.len(), MOST_KEPT);
+}
+
+/// It looks at the player nearest to where the server says one is, at none when none is near there, and its
+/// deed is kept until the server says another.
+#[test]
+fn it_follows_the_player_the_server_means() {
+    let field = Field::new();
+    let mut world = World::new();
+    let [near, far] = [0; 2].map(|_| world.spawn_empty().id());
+    let there = move || {
+        let away = |x| SubBlockPos::new(x, 0, 24 * U);
+        [(far, away(22 * U)), (near, away(18 * U))].into_iter()
+    };
+    let acts = |act: Option<&str>, looks_at| CreatureEvent::Acts {
+        id: ID,
+        act: act.and_then(ActName::new),
+        looks_at,
+    };
+    let mut creatures = Creatures::default();
+    // Not told of it yet.
+    creatures.told(acts(Some("graze"), None), there);
+    creatures.told(field.here(middle(), MoveInput::default()), there);
+    assert_eq!(creatures.all[&ID].act, None);
+
+    creatures.told(acts(Some("graze"), Some(Looked::Player(middle()))), there);
+    let known = &creatures.all[&ID];
+    assert_eq!(known.looks_at, Some(LooksAt::Player(near)));
+    assert_eq!(known.act, ActName::new("graze"));
+    // A new state is not a new deed.
+    creatures.told(field.here(middle(), MoveInput::default()), there);
+    assert_eq!(creatures.all[&ID].act, ActName::new("graze"));
+
+    for place in [
+        SubBlockPos::new(40 * U, 0, 24 * U),
+        SubBlockPos::new(i32::MIN, i32::MAX, i32::MIN),
+    ] {
+        creatures.told(acts(None, Some(Looked::Player(place))), there);
+        assert_eq!(creatures.all[&ID].looks_at, None);
+    }
+    let other = CreatureId(9);
+    creatures.told(acts(None, Some(Looked::Creature(other))), there);
+    let known = &creatures.all[&ID];
+    assert_eq!(known.looks_at, Some(LooksAt::Creature(other)));
+    assert_eq!(known.act, None);
 }

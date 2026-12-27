@@ -3,8 +3,12 @@
 //! (`crate::explain`). Asking has the place watched for a few minutes, so the first answer often says
 //! only what the block is now: do the thing again, and ask again.
 //!
+//! A creature nearer than the block aimed at is told of in its place: what it does, what it weighs, what it
+//! needs and whom it knows (`Creatures::why`).
+//!
 //! It changes nothing, but tells of a cell however far: a right of its own, an admin's.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
 use game_sim::{Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, body_in, ray_cell};
@@ -13,6 +17,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::creatures::{Above, Creatures, Kinds, Land};
 use crate::explain::Explains;
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
 use crate::roles::TRACE;
@@ -27,8 +32,9 @@ pub(super) fn register(app: &mut App) {
     app.add_command(
         CommandSpec {
             name: "why".to_owned(),
-            description: "Say why the block you aim at, or the one there, did what it did"
-                .to_owned(),
+            description:
+                "Say why the block or the creature you aim at, or the block there, did what it did"
+                    .to_owned(),
             capability: TRACE.to_owned(),
             args: axes.to_vec(),
         },
@@ -58,6 +64,43 @@ type Asking = (
     Option<&'static PlayerMode>,
 );
 
+/// The creatures and what they live by, where there are any.
+#[derive(SystemParam)]
+struct Living<'w, 's> {
+    creatures: Option<Res<'w, Creatures>>,
+    kinds: Option<Res<'w, Kinds>>,
+    above: Above<'w, 's>,
+}
+
+impl Living<'_, '_> {
+    /// What is said of the creature met first within `reach` blocks by the ray from `eyes` towards `way`.
+    fn why(
+        &mut self,
+        (eyes, way, reach): ([f32; 3], [f32; 3], f32),
+        explains: &Explains<'_>,
+        bodies: &Bodies,
+    ) -> Option<String> {
+        let (creatures, kinds) = (self.creatures.as_deref()?, self.kinds.as_deref()?);
+        let (id, _) = creatures.aimed_at((eyes, way), reach, (kinds, bodies))?;
+        let creature = creatures.get(id)?;
+        let name = &kinds.get(creature.kind)?.name;
+        let land = Land {
+            world: &explains.world,
+            blocks: &explains.blocks,
+            bodies,
+        };
+        let lines = creatures.why(id, kinds, land, self.above.over())?;
+        Some(format!("{}: {}", name.as_str(), lines.join("; ")))
+    }
+}
+
+/// The reply that says `text`.
+fn reply(text: &str) -> CommandResult {
+    let pieces = pieces(text);
+    let pieces: Vec<&str> = pieces.iter().map(String::as_str).collect();
+    Ok(ReplyText::new("mossholm.why.said", &pieces))
+}
+
 fn why(
     In(call): In<CommandCall>,
     sessions: Res<'_, Sessions>,
@@ -65,9 +108,10 @@ fn why(
     players: Query<'_, '_, Asking>,
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     explains: Explains<'_>,
+    mut living: Living<'_, '_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
-    let refused = |why: &str| ReplyText::new(&format!("mossholm.why.{why}"), &[]);
+    let refused = |key: &str| ReplyText::new(key, &[]);
     let player = call.link().and_then(|link| {
         let player = sessions.player_of_link(link, links.get(link).ok(), |entity| {
             players.get(entity).ok().map(|(_, owner, ..)| owner.owner)
@@ -83,12 +127,12 @@ fn why(
     let pos = match *axes.as_slice() {
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
-            let (at, _, _, body, input, mode) = player.ok_or_else(|| refused("no_player"))?;
-            let body = bodies
+            let (at, _, _, body, input, mode) =
+                player.ok_or_else(|| refused("mossholm.why.no_player"))?;
+            let bodies = bodies
                 .as_deref()
-                .ok_or_else(|| refused("no_player"))?
-                .of(body);
-            let body = body_in(modes.rules(mode), body);
+                .ok_or_else(|| refused("mossholm.why.no_player"))?;
+            let body = body_in(modes.rules(mode), bodies.of(body));
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
             let eyes = [at.0.x, at.0.y.saturating_add(body.eyes), at.0.z].map(units);
@@ -96,20 +140,24 @@ fn why(
             let hit = raycast_cells(eyes, look(input), reach, |pos| {
                 ray_cell(&explains.world, &explains.blocks, pos)
             });
-            hit.ok_or_else(|| refused("nothing"))?.block
+            let before = hit.map_or(reach, |hit| hit.distance);
+            if let Some(text) = living.why((eyes, look(input), before), &explains, bodies) {
+                return reply(&text);
+            }
+            hit.ok_or_else(|| refused("mossholm.why.nothing"))?.block
         }
-        _ => return Err(refused("place")),
+        _ => return Err(refused("mossholm.why.place")),
     };
     let Some(cell) = explains.world.cell(pos) else {
-        return Err(refused("not_loaded"));
+        return Err(refused("mossholm.why.not_loaded"));
     };
     let who = match (call.link(), player) {
         (None, _) => Watcher::Console,
         (Some(_), Some((_, _, session, ..))) => Watcher::Player(session.player),
-        (Some(_), None) => return Err(refused("no_player")),
+        (Some(_), None) => return Err(refused("mossholm.why.no_player")),
     };
     if !trace.watch(who, pos, explains.tick.0) {
-        return Err(refused("too_many"));
+        return Err(refused("mossholm.why.too_many"));
     }
     let BlockPos { x, y, z } = pos;
     let mut text = format!("{} at {x} {y} {z}", explains.name(cell.first));
@@ -117,9 +165,7 @@ fn why(
         text.push_str("; ");
         text.push_str(line.trim_start());
     }
-    let pieces = pieces(&text);
-    let pieces: Vec<&str> = pieces.iter().map(String::as_str).collect();
-    Ok(ReplyText::new("mossholm.why.said", &pieces))
+    reply(&text)
 }
 
 /// Which way `input` looks: `yaw` turns from −Z towards −X, `pitch` goes up.

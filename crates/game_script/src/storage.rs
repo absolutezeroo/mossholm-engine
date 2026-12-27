@@ -3,6 +3,7 @@
 //! changed is handed to the server to save.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 
 use crate::limits::Limits;
 use crate::mods::PUBLIC;
@@ -10,6 +11,13 @@ use crate::mods::PUBLIC;
 /// The bytes of a key, and of a value as the guest writes it.
 pub(crate) const MAX_KEY: usize = 256;
 pub(crate) const MAX_VALUE: usize = 16 * 1024;
+
+/// A key that begins so is the engine's: no script reads or writes it.
+pub(crate) const RESERVED: char = '\u{1f}';
+/// The key of the version of a pack's data, four bytes, the low one first.
+const DATA_VERSION: &str = "\u{1f}data";
+/// The keys `storage.keys` gives at once.
+const KEYS_AT_ONCE: usize = 256;
 
 /// Which of the things a pack keeps a value is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +52,8 @@ pub(crate) struct Pack {
     changed: BTreeSet<String>,
     /// Public keys changed since the other scripts were last shown them.
     unpublished: BTreeSet<String>,
+    /// Its data waits to be brought to the pack's version: nothing else of the pack runs.
+    pub(crate) upgrading: bool,
 }
 
 impl Pack {
@@ -70,6 +80,49 @@ impl Pack {
 
     pub(crate) fn get(&self, key: &str) -> Option<&Vec<u8>> {
         self.entries.get(key)
+    }
+
+    /// The keys and bytes of the scripts' own: the version is the engine's.
+    fn own(&self) -> (usize, usize) {
+        let version = self.entries.get(DATA_VERSION);
+        let bytes = version.map_or(0, |value| DATA_VERSION.len() + value.len());
+        (
+            self.entries.len() - usize::from(version.is_some()),
+            self.bytes - bytes,
+        )
+    }
+
+    /// The version the data was brought to, 0 for data that says none; `None` when what is
+    /// saved is not a version.
+    pub(crate) fn data_version(&self) -> Option<u32> {
+        let Some(saved) = self.entries.get(DATA_VERSION) else {
+            return Some(0);
+        };
+        <[u8; 4]>::try_from(saved.as_slice())
+            .ok()
+            .map(u32::from_le_bytes)
+    }
+
+    /// Says the data is of `version`, which stays or is undone with what the event changes.
+    pub(crate) fn stamp(&mut self, version: u32) {
+        let value = Some(version.to_le_bytes().to_vec());
+        let before = self.put(DATA_VERSION, value);
+        self.before.push((DATA_VERSION.to_owned(), before));
+    }
+
+    /// The scripts' keys that begin with `prefix` and come after `after`, the first of them.
+    pub(crate) fn keys(&self, prefix: &str, after: Option<&str>) -> Vec<String> {
+        let from = match after {
+            Some(after) if after >= prefix => Bound::Excluded(after),
+            _ => Bound::Included(prefix),
+        };
+        (self.entries.range::<str, _>((from, Bound::Unbounded)))
+            .map(|(key, _)| key)
+            .take_while(|key| key.starts_with(prefix))
+            .filter(|key| !key.starts_with(RESERVED))
+            .take(KEYS_AT_ONCE)
+            .cloned()
+            .collect()
     }
 
     /// A new tick: it may set as many bytes again.
@@ -116,8 +169,9 @@ impl Pack {
         if value.is_some() {
             let removed = old.map_or(0, |old| key.len() + old.len());
             let added = key.len() + length;
-            let full = added > removed && self.bytes - removed + added > limits.storage_bytes;
-            if full || (old.is_none() && self.entries.len() >= limits.storage_keys) {
+            let (keys, bytes) = self.own();
+            let full = added > removed && bytes - removed + added > limits.storage_bytes;
+            if full || (old.is_none() && keys >= limits.storage_keys) {
                 return false;
             }
         }

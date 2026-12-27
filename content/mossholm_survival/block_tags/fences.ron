@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:fences` (ADR 0040): what shuts animals in, however low it is. A block of any pack
+// joins it with `tags: [...]` in its own file; a creature names it in `ways.never`.
+(description: "Fences and low walls: animals do not jump them.")

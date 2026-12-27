@@ -7,17 +7,20 @@ use std::sync::Arc;
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
-use game_script::{InnerStack, ScriptWorld, Stack};
+use game_content::recipes::{Recipe, RecipeTable};
+use game_script::{Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
-use game_voxel::{BlockId, BlockPos, BlockRegistry};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
 use crate::gauges::PlayerGauges;
-use crate::inventory::{self, Containers, Inventory, StackData};
+use crate::inventory::{self, Containers, GroundView, Inventory, Lain, StackData};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::ReservoirRules;
 use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
-use crate::world::{BlockData, ChunkMessages};
+use crate::mechanisms::reservoirs::Reservoir;
+use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::containers::BlockSlots;
 use super::sky::SkyView;
@@ -106,8 +109,111 @@ pub(super) struct Looked {
     pub items: Arc<Items>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
+    /// The fluids they hold, lent for the length of the calls; none while an edit is decided.
+    pub fluids: BlockFluids,
+    /// Which blocks hold one, and how: none either while an edit is decided.
+    pub reservoirs: Arc<ReservoirRules>,
     /// The networks of connected blocks: those the tick keeps.
     pub networks: Networks,
+    /// The stacks that lie, lent for the length of the calls; none while an edit is decided.
+    pub ground: GroundView,
+    pub recipes: Arc<RecipeIndex>,
+}
+
+/// The names a page of recipes holds at most.
+const RECIPE_PAGE: usize = 64;
+
+/// The recipes by what they give, take and where they are made: built once, so that a script asking does
+/// not look at them all.
+#[derive(Default)]
+pub(super) struct RecipeIndex {
+    table: RecipeTable,
+    giving: BTreeMap<ItemTypeId, Vec<u16>>,
+    taking: BTreeMap<ItemTypeId, Vec<u16>>,
+    at: BTreeMap<u16, Vec<u16>>,
+}
+
+impl RecipeIndex {
+    pub(super) fn of(table: &RecipeTable) -> Self {
+        let mut index = Self {
+            table: table.clone(),
+            ..Self::default()
+        };
+        // In the order of their numbers, which is that of their names.
+        for (number, recipe) in (0..=u16::MAX).zip(table.recipes()) {
+            let taken = (recipe.ingredients.iter()).flat_map(|wanted| wanted.items.iter().copied());
+            let given = recipe.gives.iter().map(|&(item, _)| item);
+            let each = |map: &mut BTreeMap<ItemTypeId, Vec<u16>>, item| {
+                let numbers = map.entry(item).or_default();
+                if numbers.last() != Some(&number) {
+                    numbers.push(number);
+                }
+            };
+            taken.for_each(|item| each(&mut index.taking, item));
+            given.for_each(|item| each(&mut index.giving, item));
+            for &kind in &recipe.at {
+                index.at.entry(kind).or_default().push(number);
+            }
+        }
+        index
+    }
+
+    /// The names of `numbers` that come after `after`.
+    fn page(&self, numbers: Option<&Vec<u16>>, after: Option<&str>) -> Vec<String> {
+        let numbers = numbers.map_or(&[][..], Vec::as_slice);
+        let named = |number: &u16| self.table.get(*number).map(|recipe| recipe.name.as_str());
+        let from = after.map_or(0, |after| {
+            numbers.partition_point(|number| named(number).is_some_and(|name| name <= after))
+        });
+        let page = numbers.iter().skip(from).take(RECIPE_PAGE);
+        page.filter_map(named).map(str::to_owned).collect()
+    }
+
+    /// `recipe` as a script reads it.
+    fn told(&self, recipe: &Recipe, items: &Items) -> game_script::Recipe {
+        let name = |item: ItemTypeId| items.get(item).map(|kind| kind.name.clone());
+        let kinds = self.table.kinds();
+        game_script::Recipe {
+            name: recipe.name.clone(),
+            at: (recipe.at.iter())
+                .filter_map(|&kind| Some(kinds.get(usize::from(kind))?.name.clone()))
+                .collect(),
+            takes: (recipe.ingredients.iter())
+                .map(|wanted| Ingredient {
+                    items: wanted.items.iter().copied().filter_map(name).collect(),
+                    count: wanted.count.into(),
+                    wears: wanted.wears.into(),
+                    leaves: wanted.leaves.and_then(name),
+                    keeps_data: wanted.keeps_data,
+                })
+                .collect(),
+            gives: (recipe.gives.iter().enumerate())
+                .filter_map(|(number, &(item, count))| {
+                    Some(Given {
+                        item: name(item)?,
+                        count: count.into(),
+                        chance: recipe.chance(number).into(),
+                    })
+                })
+                .collect(),
+            group: recipe.group.clone(),
+        }
+    }
+}
+
+/// `lain` as a script reads it.
+fn lying(lain: &Lain<'_>) -> GroundStack {
+    GroundStack {
+        id: lain.id,
+        at: Pos {
+            x: lain.cell.x,
+            y: lain.cell.y,
+            z: lain.cell.z,
+        },
+        item: lain.item.to_owned(),
+        count: lain.count.into(),
+        wear: lain.wear.into(),
+    }
 }
 
 impl Looked {
@@ -117,6 +223,18 @@ impl Looked {
         let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
         let slots = *self.container_slots.get(&cell.first)?;
         Some((self.containers.get(pos)?, slots))
+    }
+
+    /// The block of a cell that keeps a fluid, and which it holds, by name, and how much.
+    fn reservoir(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Reservoir, Option<(&str, u32)>)> {
+        let pos = BlockPos::new(x, y, z);
+        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let own = self.reservoirs.reservoir(cell.first)?;
+        let held = self.fluids.get(pos);
+        Some((
+            own,
+            held.map(|held| (held.fluid.as_str(), held.amount.get())),
+        ))
     }
 }
 
@@ -317,6 +435,68 @@ impl ScriptWorld for Looked {
     fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>> {
         let (stacks, slots) = self.container(at)?;
         data_of(stacks, slots, pack, slot)
+    }
+
+    fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
+        let (_, held) = self.reservoir(at)?;
+        held.map(|(fluid, _)| fluid.to_owned())
+    }
+
+    fn fluid_amount(&self, at: (i32, i32, i32)) -> Option<u32> {
+        let (_, held) = self.reservoir(at)?;
+        Some(held.map_or(0, |(_, amount)| amount))
+    }
+
+    fn fluid_capacity(&self, at: (i32, i32, i32)) -> Option<u32> {
+        self.reservoir(at).map(|(own, _)| own.holds)
+    }
+
+    fn fluid_space(&self, at: (i32, i32, i32), fluid: &str) -> Option<u32> {
+        let (own, held) = self.reservoir(at)?;
+        self.reservoirs.source(fluid)?;
+        Some(own.room(held, fluid))
+    }
+
+    fn recipe(&self, name: &str) -> Option<game_script::Recipe> {
+        let recipe = self.recipes.table.named(name)?;
+        Some(self.recipes.told(recipe, &self.items))
+    }
+
+    fn recipes_giving(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        let item = self.items.id_of(item);
+        let found = item.and_then(|item| self.recipes.giving.get(&item));
+        self.recipes.page(found, after)
+    }
+
+    fn recipes_taking(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        let item = self.items.id_of(item);
+        let found = item.and_then(|item| self.recipes.taking.get(&item));
+        self.recipes.page(found, after)
+    }
+
+    fn recipes_at(&self, kind: &str, after: Option<&str>) -> Vec<String> {
+        let kind = self.recipes.table.kind(kind);
+        let found = kind.and_then(|kind| self.recipes.at.get(&kind));
+        self.recipes.page(found, after)
+    }
+
+    fn ground_stack(&self, id: u32) -> Option<GroundStack> {
+        self.ground.stack(id).as_ref().map(lying)
+    }
+
+    fn ground_stacks(
+        &self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        after: Option<u32>,
+    ) -> Vec<GroundStack> {
+        let cell = |(x, y, z)| BlockPos::new(x, y, z);
+        let found = self.ground.stacks(cell(from), cell(to), after);
+        found.iter().map(lying).collect()
+    }
+
+    fn ground_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
+        self.ground.data(pack, id)
     }
 
     fn hour(&self) -> f64 {

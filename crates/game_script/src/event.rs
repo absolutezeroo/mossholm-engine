@@ -1,14 +1,15 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksMatchedEvent,
-    BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSignalledEvent,
-    BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent, ContainersLoadedEvent,
-    ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent,
-    EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
+    BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
+    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
+    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
+    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
+    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
     WeatherChangedEvent,
 };
 
@@ -32,6 +33,8 @@ pub enum Event {
     BlocksSignalled(BlocksSignalledEvent),
     /// As [`Self::BlocksSignalled`].
     BlocksMatched(BlocksMatchedEvent),
+    /// As [`Self::BlocksSignalled`].
+    BlocksItemRested(BlocksItemRestedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsUsed(ItemsUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
@@ -41,7 +44,12 @@ pub enum Event {
     NetworksChanged(NetworksChangedEvent),
     /// For the script it is sent to alone.
     ModsMessage(ModsMessageEvent),
+    /// For the script that opened it alone.
+    TransactionsEnded(TransactionsEndedEvent),
     ScreensClosed(ScreensClosedEvent),
+    /// Told by the runtime itself, to the one script of a pack that brings its data up to date
+    /// ([`ScriptHost::check_data`](crate::ScriptHost::check_data)).
+    StorageUpgrade(StorageUpgradeEvent),
     /// A player typed a command of one script: that script alone hears it
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     CommandsTyped(CommandsTypedEvent),
@@ -83,13 +91,16 @@ impl Event {
             Self::BlocksNeighborChanged(_) => Hook::BlocksNeighborChanged,
             Self::BlocksSignalled(_) => Hook::BlocksSignalled,
             Self::BlocksMatched(_) => Hook::BlocksMatched,
+            Self::BlocksItemRested(_) => Hook::BlocksItemRested,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
             Self::ScreensPressed(_) => Hook::ScreensPressed,
             Self::ModsMessage(_) => Hook::ModsMessage,
+            Self::TransactionsEnded(_) => Hook::TransactionsEnded,
             Self::NetworksChanged(_) => Hook::NetworksChanged,
+            Self::StorageUpgrade(_) => Hook::StorageUpgrade,
             Self::ScreensClosed(_) => Hook::ScreensClosed,
             Self::CommandsTyped(_) => Hook::CommandsTyped,
             Self::ServerRefused(_) => Hook::ServerRefused,

@@ -1,0 +1,9 @@
+// On the sand beside the water, whatever the land behind it. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "crab",
+    with_land: (one_in: 8, group: (2, 4)),
+    where: (
+        on: ["#sand"],
+        height: (0, 3),
+    ),
+)

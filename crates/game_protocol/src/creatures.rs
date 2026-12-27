@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::BoundedList;
 use crate::input::MoveInput;
-use crate::names::CreatureName;
+use crate::names::{ActName, CreatureName};
 
-/// The most events one [`CreaturesToClient::Events`] carries: 10 of at most 118 bytes keep the message under
+/// The most events one [`CreaturesToClient::Events`] carries: 10 of at most 119 bytes keep the message under
 /// the protocol's 1,200 bytes.
 pub const MAX_CREATURE_EVENTS: usize = 10;
 
@@ -39,6 +39,9 @@ pub enum CreatureEvent {
         body: u16,
         state: CreatureState,
         input: MoveInput,
+        /// What tells it from the others of its kind, the same as long as it lives: the client draws its coat and
+        /// its size by it.
+        own: u8,
     },
     /// It is in this state now, and holds this input from here on.
     Does {
@@ -48,6 +51,25 @@ pub enum CreatureEvent {
     },
     /// It is no more, or the client is told no more of it.
     Gone { id: CreatureId },
+    /// It does this from here on, in place of what it did: sent when one of the two changes, and after
+    /// `Here` for one that does something. For the client to draw, nothing else.
+    Acts {
+        id: CreatureId,
+        /// What it plays while its body rests, a name of its look's `acts`.
+        act: Option<ActName>,
+        looks_at: Option<Looked>,
+    },
+    /// It makes this call now, once: a name of its look's `calls`. For the client to play, nothing else.
+    Calls { id: CreatureId, call: ActName },
+}
+
+/// Whom a creature looks at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Looked {
+    /// The player whose feet are there now. No message names a player to a client: it follows the one it
+    /// draws nearest to that place.
+    Player(SubBlockPos),
+    Creature(CreatureId),
 }
 
 impl CreatureEvent {
@@ -55,9 +77,11 @@ impl CreatureEvent {
     #[must_use]
     pub const fn most_bytes(&self) -> usize {
         match self {
-            Self::Here { .. } => 118,
+            Self::Here { .. } => 119,
             Self::Does { .. } => 50,
             Self::Gone { .. } => 6,
+            Self::Acts { .. } => 57,
+            Self::Calls { .. } => 39,
         }
     }
 }

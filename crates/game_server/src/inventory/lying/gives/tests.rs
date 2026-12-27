@@ -39,8 +39,13 @@ fn giving() -> App {
     app
 }
 
+/// The state `name` says, or the default one of the block it names.
 fn id(name: &str) -> BlockId {
-    BLOCKS.id_of(name).unwrap()
+    if let Some(state) = BLOCKS.id_of(name) {
+        return state;
+    }
+    let block = BLOCKS.type_of(name).unwrap();
+    BLOCKS.default_state(block).unwrap()
 }
 
 /// The block `name` of `pos` goes in the next tick.

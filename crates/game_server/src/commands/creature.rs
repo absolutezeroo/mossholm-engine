@@ -1,6 +1,7 @@
 //! `/creature <kind> [count] [x y z]` (capability `mossholm.creature`, a cheat; ADR 0096): puts creatures in
 //! the world, on the ground around the issuer or around a place. The kind is named by its full name, or by the
-//! part after the namespace when one kind alone has it. Many are spread: each has room of its own.
+//! part after the namespace when one kind alone has it. Many are spread: each has room of its own. They stay with
+//! the world as any other; `/creature_remove <within> [kind]` takes those around the issuer out of it for good.
 
 use bevy::prelude::*;
 use game_protocol::ReplyText;
@@ -19,6 +20,8 @@ use crate::session::{LinkIdentity, Sessions};
 const MAX_MADE: i64 = 500;
 /// The farthest a place may be, on each axis: past any world.
 const FARTHEST: i64 = 1 << 26;
+/// How far around the issuer creatures are taken away at most, in blocks.
+const MAX_REMOVED_WITHIN: i64 = 256;
 /// How far apart those of one command stand, in blocks, about.
 const APART: f32 = 1.7;
 
@@ -43,6 +46,52 @@ pub(super) fn register(app: &mut App) {
         },
         creature,
     );
+    let within = ArgKind::Integer {
+        min: 1,
+        max: MAX_REMOVED_WITHIN,
+    };
+    app.add_command(
+        CommandSpec {
+            name: "creature_remove".to_owned(),
+            description: "Take the creatures around you out of the world".to_owned(),
+            capability: CREATURE.to_owned(),
+            args: vec![
+                ArgSpec::required("within", within),
+                ArgSpec::optional("kind", ArgKind::Word),
+            ],
+        },
+        creature_remove,
+    );
+}
+
+fn creature_remove(
+    In(call): In<CommandCall>,
+    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
+    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    kinds: Res<'_, Kinds>,
+    mut creatures: ResMut<'_, Creatures>,
+) -> CommandResult {
+    let mut within = 0;
+    let mut only = None;
+    for arg in &call.args {
+        match arg {
+            ArgValue::Integer(blocks) => within = i32::try_from(*blocks).unwrap_or(0),
+            ArgValue::Word(word) => {
+                let unknown = || ReplyText::new("mossholm.creature.unknown", &[word]);
+                only = Some(kinds.named(word).ok_or_else(unknown)?);
+            }
+            _ => {}
+        }
+    }
+    let none = "mossholm.creature.no_player";
+    let at = feet(&call, &sessions, &links, &players, none)?;
+    match creatures.remove_around(at, within, only) {
+        0 => Err(ReplyText::new("mossholm.creature.none_near", &[])),
+        gone => Ok(ReplyText::new(
+            "mossholm.creature.removed",
+            &[&gone.to_string()],
+        )),
+    }
 }
 
 /// Where the one numbered `which` stands around `at`: on a spiral that fills a disc evenly.
@@ -172,6 +221,9 @@ mod tests {
             ("creature mossholm_survival:hen 9 0 0 0", "made", 10),
             ("creature hen 9 20 0 20", "fewer", 12),
             ("creature hen 1 -20 0 -20", "too_many", 12),
+            // Nor is anything around the console.
+            ("creature_remove 9 nobody", "unknown", 12),
+            ("creature_remove 9", "no_player", 12),
         ] {
             let key = format!("mossholm.creature.{key}");
             assert_eq!(said(&mut app, owner, line), key, "{line}");

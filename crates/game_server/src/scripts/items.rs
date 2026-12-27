@@ -68,6 +68,14 @@ pub(super) fn is_about_items(command: &Command) -> bool {
             | Command::ItemsTakeInside(_)
             | Command::ContainersPutInside(_)
             | Command::ContainersTakeInside(_)
+            | Command::ItemsCraft(_)
+            | Command::ContainersCraft(_)
+            | Command::GroundDrop(_)
+            | Command::GroundTake(_)
+            | Command::GroundStore(_)
+            | Command::GroundGive(_)
+            | Command::GroundEjectContainer(_)
+            | Command::GroundEjectPlayer(_)
     )
 }
 
@@ -78,7 +86,16 @@ pub(super) fn cost(command: &Command) -> usize {
         Command::ItemsPutInside(_)
         | Command::ItemsTakeInside(_)
         | Command::ContainersPutInside(_)
-        | Command::ContainersTakeInside(_) => 16,
+        | Command::ContainersTakeInside(_)
+        // A craft reads all that is held, and a look at the ground copies what lies in a chunk.
+        | Command::ItemsCraft(_)
+        | Command::ContainersCraft(_)
+        | Command::GroundDrop(_)
+        | Command::GroundTake(_)
+        | Command::GroundStore(_)
+        | Command::GroundGive(_)
+        | Command::GroundEjectContainer(_)
+        | Command::GroundEjectPlayer(_) => 16,
         _ => 1,
     }
 }
@@ -95,6 +112,9 @@ pub(super) fn touched_player(command: &Command) -> Option<u32> {
         Command::ItemsTakeInside(take) => Some(take.player),
         Command::ContainersDeposit(moved) => Some(moved.player),
         Command::ContainersWithdraw(moved) => Some(moved.player),
+        Command::ItemsCraft(craft) => Some(craft.player),
+        Command::GroundGive(give) => Some(give.player),
+        Command::GroundEjectPlayer(eject) => Some(eject.player),
         _ => None,
     }
 }
@@ -263,8 +283,77 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let what = (moved.player, moved.at, moved.item.as_str(), moved.count);
                 self.transfer(changes, what, true)
             }
+            Command::ItemsCraft(craft) => {
+                let player = self.present.living(craft.player)?;
+                let what = (craft.recipe.as_str(), craft.times);
+                (self.inventories.craft_for(changes, player, what)).map_err(str::to_owned)
+            }
+            Command::ContainersCraft(craft) => {
+                let what = (craft.recipe.as_str(), craft.times);
+                let inventories = &mut *self.inventories;
+                (self.containers)
+                    .with(cell(craft.at), self.world, changes, |in_, changes| {
+                        inventories.craft_in(changes, in_, what)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::GroundDrop(drop) => {
+                let kind = self.kind(&drop.item)?;
+                let at = self.open_cell(drop.at)?;
+                let label = label_bytes(&drop.lines, drop.bar)?;
+                let given = drop.data.as_deref();
+                let data = self.inventories.carried(pack, given, label.as_deref())?;
+                (self.inventories)
+                    .drop_down(changes, at, (kind, drop.count), data.as_ref())
+                    .map_err(str::to_owned)
+            }
+            Command::GroundTake(take) => (self.inventories)
+                .destroy_lying(changes, take.id, take.count)
+                .map_err(str::to_owned),
+            Command::GroundStore(store) => {
+                let inventories = &mut *self.inventories;
+                (self.containers)
+                    .with(cell(store.at), self.world, changes, |into, changes| {
+                        inventories.store_lying(changes, store.id, into, store.count)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::GroundGive(give) => {
+                let player = self.present.living(give.player)?;
+                let to = self.present.waist(player).ok_or("the player left")?;
+                (self.inventories)
+                    .give_lying(changes, give.id, (player, to), give.count)
+                    .map_err(str::to_owned)
+            }
+            Command::GroundEjectContainer(eject) => {
+                let what = (from_one(eject.slot)?, eject.count);
+                let to = self.open_cell(eject.to)?;
+                let inventories = &mut *self.inventories;
+                (self.containers)
+                    .with(cell(eject.at), self.world, changes, |from, changes| {
+                        inventories.eject_container(changes, from, what, to)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::GroundEjectPlayer(eject) => {
+                let player = self.present.living(eject.player)?;
+                let what = (from_one(eject.slot)?, eject.count);
+                let to = self.open_cell(eject.to)?;
+                (self.inventories)
+                    .eject_player(changes, player, what, to)
+                    .map_err(str::to_owned)
+            }
             _ => Err("not about items".to_owned()),
         }
+    }
+
+    /// The cell `at`, if stacks may be made to lie there: in the world and loaded.
+    fn open_cell(&self, at: game_script::Pos) -> Result<BlockPos, String> {
+        let pos = cell(at);
+        let loaded = pos.is_in_world() && self.world.cell(pos).is_some();
+        loaded
+            .then_some(pos)
+            .ok_or_else(|| "the cell is not loaded".to_owned())
     }
 
     /// `count` items named `item`, from `player` to the container at `at`, or `withdraw`n from it.

@@ -131,7 +131,7 @@ impl GaugeSaves<'_> {
             }
         }
         if let Some((rules, names)) = self.rules.as_ref().zip(self.names.as_ref())
-            && let Some(rows) = gauges.to_save(rules, names, clock.ticks())
+            && let Some(rows) = gauges.gauges_to_save(rules, names, clock.ticks())
         {
             let save = GaugeSave {
                 player,

@@ -9,4 +9,23 @@
         // It beats its wings as it leaps and comes down.
         fall: (clip: "fly"),
     },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "here": [(sound: "mossholm_survival:clucks", from: "head")],
+        "alarm": [(sound: "mossholm_survival:cackles", from: "head")],
+    },
+    steps: (loud: 0.3, pitch: 1.7, each: 0.35),
+    coats: [
+        (weight: 5),
+        (weight: 3, skin: "models/creatures/hen_white.png"),
+        (weight: 2, skin: "models/creatures/hen_black.png"),
+    ],
+    sizes: (0.92, 1.06),
 )

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::ItemTypeId;
 
-use super::{Grid, Ingredient, Laid, Recipe, RecipeTable, Shape};
+use super::{Grid, Ingredient, Laid, Recipe, RecipeShape, RecipeTable};
 use crate::items::ItemRegistry;
 use crate::screens::MAX_GRID_SIDE;
 
@@ -216,7 +216,7 @@ fn pairings_of<'a>(
             if (first.columns, first.rows()) != (second.columns, second.rows()) {
                 return Vec::new();
             }
-            let ways = |shape: &Shape, only: Option<bool>| -> Vec<bool> {
+            let ways = |shape: &RecipeShape, only: Option<bool>| -> Vec<bool> {
                 match only {
                     Some(mirrored) => vec![mirrored],
                     None if shape.mirrored => vec![false, true],
@@ -271,7 +271,11 @@ fn loose<'a>(
 }
 
 /// The ingredient of each place of `recipe`, row by row.
-fn laid_out<'a>(recipe: &'a Recipe, shape: &Shape, mirrored: bool) -> Vec<Option<&'a Ingredient>> {
+fn laid_out<'a>(
+    recipe: &'a Recipe,
+    shape: &RecipeShape,
+    mirrored: bool,
+) -> Vec<Option<&'a Ingredient>> {
     let columns = usize::from(shape.columns);
     let places = (0..shape.places.len()).map(|place| {
         let (row, column) = (place.checked_div(columns)?, place.checked_rem(columns)?);

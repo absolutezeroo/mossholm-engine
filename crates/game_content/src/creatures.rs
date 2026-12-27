@@ -1,20 +1,32 @@
 //! The creatures of a set of packs: `creatures/<name>.ron` ([`CreatureFile`]) is the creature `pack:name`, the
-//! body it moves with and what it does by itself (ADR 0096, ADR 0097).
+//! body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
+//! `creature_tags/<name>.ron` declares a group of them, which a creature of any pack joins from its own file.
 //!
 //! Read by the server alone, whose creatures think: neither in the content hash nor sent. A client is told
-//! the name and the body of each one near it; what it looks like is an entry of `assets/creatures/`
+//! the name, the body and the act of each one near it; what it looks like is an entry of `assets/creatures/`
 //! ([`crate::creature_looks`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 
-use crate::between::Between;
-use crate::bodies::PackBodies;
-use crate::checks::Checks;
-use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
-use crate::{ContentError, LoadError, file_stem, parse_ron_with};
+use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
+use crate::pack::PackManifest;
+
+mod load;
+mod spawns;
+
+#[cfg(test)]
+mod tests;
+
+pub use crate::between::Between;
+pub use load::load_creatures;
+pub use spawns::{
+    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWNS,
+    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile, SpawnLeaves, SpawnOverTime,
+    SpawnPlace, SpawnWithLand, unknown_biomes,
+};
 
 /// The most creatures a set of packs may have.
 pub const MAX_CREATURES: usize = 1024;
@@ -25,12 +37,40 @@ pub const MAX_CREATURE_FILE_BYTES: usize = 64 * 1024;
 pub const MAX_CREATURE_NAME_BYTES: usize = 64;
 /// The most deeds of a creature.
 pub const MAX_DEEDS: usize = 64;
+/// The most steps of a deed.
+pub const MAX_STEPS: usize = 8;
+/// The most gauges of a creature.
+pub const MAX_CREATURE_GAUGES: usize = 16;
+/// The most others a creature feels something for.
+pub const MAX_FEELINGS: usize = 16;
+/// The most worths that make the weight of a deed.
+pub const MAX_WORTHS: usize = 8;
+/// The most tests a creature's file may hold, those inside another counted.
+pub const MAX_CREATURE_TESTS: usize = 256;
+/// The most names one list of kinds or of blocks holds.
+pub const MAX_CREATURE_NAMES: usize = 64;
+/// The most bytes of the name of an act (`game_protocol::MAX_ACT_NAME_BYTES`).
+pub const MAX_ACT_NAME_BYTES: usize = 32;
 /// How far a step may lead, in blocks.
 pub const WITHIN_RANGE: RangeInclusive<f32> = 1.0..=64.0;
+/// How far a creature looks for a block to go to, in blocks.
+pub const SEEKS_RANGE: RangeInclusive<f32> = 1.0..=32.0;
+/// The most calls a creature has, and the most it does by itself with them, or makes of those of others.
+pub const MAX_CALLS: usize = 16;
+/// How far the others of its group may be, in blocks.
+pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
+/// How many one group may hold.
+pub const GROUP_MOST_RANGE: RangeInclusive<u8> = 2..=32;
+/// How long between two calls that a creature makes by itself, in seconds.
+pub const VOICE_EVERY_S_RANGE: RangeInclusive<f32> = 0.5..=3600.0;
+/// How far a creature may sense another, in blocks.
+pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
+/// How deep a creature may go down at once, in blocks.
+pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
-/// One pack's `creatures/` folder as the caller read it.
+/// One pack's `creatures/`, `creature_tags/` and `spawns/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct CreatureSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -38,6 +78,20 @@ pub struct CreatureSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `creature_tags/`.
+    pub tags: &'a [(S, S)],
+    /// Those of `spawns/`.
+    pub spawns: &'a [(S, S)],
+}
+
+/// Contents of a `creature_tags/<name>.ron` file: the group `pack:name` of creatures, which each joins from
+/// its own file, `tags: ["pack:name"]`. A file that names creatures names the group `"#pack:name"`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureTagFile {
+    /// What its creatures have in common, for whoever reads the pack.
+    #[serde(default)]
+    pub description: String,
 }
 
 /// Contents of a `creatures/<name>.ron` file.
@@ -46,9 +100,32 @@ pub struct CreatureSource<'a, S> {
 /// // content/mymod/creatures/walker.ron
 /// (
 ///     body: "walker",
+///     tags: ["quiet_ones"],
+///     gauges: {
+///         "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),
+///         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+///     },
+///     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
+///     feels: [(of: player, gauge: "fear", within: 8, each_s: 60)],
+///     group: (within: 24, most: 8),
+///     calls: {
+///         "here": (reaches: 24),
+///         "alarm": (reaches: 32, about: cause("fear")),
+///     },
+///     voice: [
+///         (call: "here", every_s: (20, 60)),
+///         (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 6)),
+///     ],
+///     heeds: [(call: "alarm", gauge: "fear", adds: 60)],
 ///     does: [
-///         (name: "wait", do: stand(s: (2, 8)), weight: 3),
-///         (name: "roam", do: wander(within: 10), again_s: (4, 12)),
+///         (name: "run", rank: 10, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+///             do: flee(from: cause("fear"), to: 24)),
+///         (name: "eat", by: [low("hunger")], do: go_to(blocks: ["#mymod:pasture"], within: 12), then: [
+///             act(name: "graze", s: 3),
+///             adds(gauge: "hunger", amount: 12),
+///         ]),
+///         (name: "rejoin", weight: 4, when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
+///         (name: "roam", weight: 0.3, do: wander(within: 10), again_s: (4, 12)),
 ///     ],
 /// )
 /// ```
@@ -57,35 +134,347 @@ pub struct CreatureSource<'a, S> {
 pub struct CreatureFile {
     /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`.
     pub body: String,
+    /// The groups it is of, files of `creature_tags/`: `name`, or `pack:name`.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file
+    /// of `gauges/`, without `gives`, `at_min` and `harm`. The other places of this file name one by the same
+    /// name.
+    #[serde(default)]
+    pub gauges: BTreeMap<String, GaugeRules>,
+    /// How it knows of others; without it, of nobody.
+    #[serde(default)]
+    pub senses: Option<CreatureSenses>,
+    /// What those it senses do to its gauges, 16 at most.
+    #[serde(default)]
+    pub feels: Vec<Feeling>,
+    /// Those it keeps to; without it, it lives alone.
+    #[serde(default)]
+    pub group: Option<CreatureGroup>,
+    /// What it says, 16 calls at most, each by a name of its own, `[a-z0-9_]+`: the look of the creature says
+    /// what it sounds like.
+    #[serde(default)]
+    pub calls: BTreeMap<String, CreatureCall>,
+    /// When it says it by itself, whatever it is doing, 16 at most. It says nothing while it sleeps, nor twice
+    /// in half a second.
+    #[serde(default)]
+    pub voice: Vec<Voice>,
+    /// What the calls of others do to its gauges, 16 at most.
+    #[serde(default)]
+    pub heeds: Vec<Heeds>,
     /// What it does by itself, 64 deeds at most. It stands still without any.
     #[serde(default)]
     pub does: Vec<Deed>,
+    /// What it makes of the ground on its way.
+    #[serde(default)]
+    pub ways: CreatureWays,
+}
+
+/// What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
+/// opens anything.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureWays {
+    /// The blocks it neither goes over nor jumps, however low: what keeps it in a pen. Names, `pack:name`, or
+    /// tags, `"#pack:name"`, 64 at most.
+    #[serde(default)]
+    pub never: Vec<String>,
+    /// The blocks it goes over only when there is no other way but a much longer one: names, `pack:name`, or
+    /// tags, `"#pack:name"`, 64 at most.
+    #[serde(default)]
+    pub avoids: Vec<String>,
+    /// The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most.
+    #[serde(default)]
+    pub likes: Vec<String>,
+    /// The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads
+    /// it there.
+    #[serde(default)]
+    pub fluids: FluidWays,
+    /// How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps.
+    #[serde(default)]
+    pub drops: Option<f32>,
+}
+
+/// How far into a fluid a creature goes by itself. One that is in a fluid already goes through it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FluidWays {
+    /// Into none.
+    #[default]
+    Never,
+    /// As long as it stands on the bottom.
+    Wades,
+    /// Over any.
+    Swims,
+}
+
+/// Those a creature keeps to. The oldest of them leads, and the next one once it is no more; past `most`, the
+/// others make another group beside it. Nothing of it is chosen for good: one that is alone has the first group
+/// of its kind that it comes near.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureGroup {
+    /// From how far the others are of its group, in blocks: 4 to 48.
+    #[serde(default = "a_herd_away")]
+    pub within: f32,
+    /// How many they are at most, itself counted: 2 to 32.
+    #[serde(default = "a_herd")]
+    pub most: u8,
+    /// The kinds it is of: names of creatures, `name` or `pack:name`, or of groups, `"#pack:name"`. Its own alone
+    /// without it.
+    #[serde(default)]
+    pub of: Vec<String>,
+}
+
+const fn a_herd_away() -> f32 {
+    24.0
+}
+
+const fn a_herd() -> u8 {
+    8
+}
+
+/// Something a creature says. Every creature that senses it knows of the caller by it as by any noise, who hunts
+/// it too.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureCall {
+    /// From how far one that hears at 1 heeds it, in blocks: 1 to 48. No wall stops it.
+    #[serde(default = "a_herd_away")]
+    pub reaches: f32,
+    /// Who it is about: those that heed it know where that one is, as if they had sensed it. It is then said only
+    /// by one that sensed it by itself: an alarm goes no farther than its call.
+    #[serde(default)]
+    pub about: Option<Who>,
+}
+
+/// A call that a creature makes by itself.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    /// Which, one of its `calls`.
+    pub call: String,
+    /// When it makes it; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+    /// How long between two of them, in seconds: a number, or the least and the most, 0.5 to 3600.
+    pub every_s: Between,
+}
+
+/// What hearing a call does to a creature.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heeds {
+    /// Which, a name among the `calls` of those that make it.
+    pub call: String,
+    /// From whom: `one_of([..])`, or `group`, those of its own, near or not.
+    #[serde(default = "its_group")]
+    pub of: Who,
+    /// The gauge it moves.
+    pub gauge: String,
+    /// What the gauge goes up by each time, or down under 0.
+    #[serde(deserialize_with = "thousandths")]
+    pub adds: i32,
+    /// When it does so; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+}
+
+const fn its_group() -> Who {
+    Who::Group
+}
+
+/// How a creature knows that another, or a player, is there. One way is enough. It knows of the 8 nearest
+/// that matter to its file, and forgets one it has not sensed for 10 seconds.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureSenses {
+    /// What it sees, no block between; it sees nothing without it, nor while it sleeps.
+    #[serde(default)]
+    pub sees: Option<Sight>,
+    /// How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One
+    /// that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same
+    /// work in the same place is heard less and less.
+    #[serde(default)]
+    pub hears: f32,
+    /// How far it smells, in blocks, through walls: 0 to 48.
+    #[serde(default)]
+    pub smells: f32,
+}
+
+/// What a creature sees.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sight {
+    /// How far, in blocks: 0 to 48. Half of it for one that sneaks.
+    pub range: f32,
+    /// How wide, in degrees, its front in the middle: above 0, to 360.
+    #[serde(default = "all_around")]
+    pub angle: f32,
+    /// What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. One in a light of 9 or
+    /// more, of 15, is seen from the whole of it, and one under the night sky, 4, from this part.
+    #[serde(default = "half")]
+    pub dark: f32,
+}
+
+const fn half() -> f32 {
+    0.5
+}
+
+const fn all_around() -> f32 {
+    360.0
+}
+
+/// Those a file speaks of.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum Who {
+    /// A player.
+    Player,
+    /// A creature of one of these kinds: names of creatures, `name` or `pack:name`, or of groups,
+    /// `"#pack:name"`.
+    OneOf(Vec<String>),
+    /// The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
+    /// is drawn to.
+    Cause(String),
+    /// The one that leads its group; none when it leads it itself, or is alone.
+    Leader,
+    /// The nearest of its group.
+    Group,
+}
+
+/// What those it senses do to one of its gauges, for as long as it senses them.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Feeling {
+    /// Whom it feels this for: `player` or `one_of([..])`. A player whose mode is not `sensed` is
+    /// seen and moves nothing.
+    pub of: Who,
+    /// The gauge it moves.
+    pub gauge: String,
+    /// From how near, in blocks: 1 to 48. Whole from half of it on, then less and less, nothing at that far.
+    pub within: f32,
+    /// How much the gauge goes up in a second, or down under 0.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub each_s: i32,
+    /// What the gauge goes up by at once, or down under 0, as it finds out that one is there.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub at_once: i32,
+    /// When it feels so; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+}
+
+/// What a file may ask of the creature it is of.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum CreatureTest {
+    /// One of its gauges is at this value or above, or under it.
+    Gauge {
+        name: String,
+        /// It is at this value or above.
+        #[serde(default, deserialize_with = "thousandths_or_none")]
+        at_least: Option<i32>,
+        /// It is under this value.
+        #[serde(default, deserialize_with = "thousandths_or_none")]
+        under: Option<i32>,
+    },
+    /// The hour is from this one to that one, 0 to 24; over midnight when the first is the later.
+    Hours { from: f32, to: f32 },
+    /// It knows where one of these is.
+    Knows {
+        who: Who,
+        /// No farther than this, in blocks; however far without it.
+        #[serde(default)]
+        within: Option<f32>,
+    },
+    /// It stands on one of these blocks: names, `pack:name`, or tags, `"#pack:name"`.
+    On(Vec<String>),
+    /// Its body is in a fluid.
+    InFluid,
+    /// They are so many in its group at least, itself counted: alone is `not(group_of(2))`.
+    GroupOf(u8),
+    /// The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
+    Lit {
+        #[serde(default)]
+        least: u8,
+        #[serde(default = "brightest")]
+        most: u8,
+    },
+    /// Nothing is over its head: it is rained on when it rains.
+    UnderSky,
+    /// The weather is one of these: names of a sky's `weathers`, `pack:name`.
+    Weather(Vec<String>),
+    /// Every one of these holds.
+    All(Vec<CreatureTest>),
+    /// One of these holds at least.
+    Any(Vec<CreatureTest>),
+    /// This does not hold.
+    Not(Box<CreatureTest>),
+}
+
+const fn brightest() -> u8 {
+    game_voxel::light::MAX_LIGHT_LEVEL
 }
 
 /// Something a creature may do. Among those it can begin, those of the highest rank are kept, and one is
-/// drawn by their weights.
+/// drawn by their weights. It goes to its end, unless one of a higher rank can begin or its `while` no longer
+/// holds.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Deed {
     /// What it is called, `[a-z0-9_]+`, once in the file.
     pub name: String,
-    /// What it does.
+    /// What it does, first.
     #[serde(rename = "do")]
     pub step: Step,
-    /// Those of a higher rank go before it, whatever the weights: -100 to 100.
+    /// What it does after that, one after the other, 7 at most. One that cannot be done ends the deed.
+    #[serde(default)]
+    pub then: Vec<Step>,
+    /// Those of a higher rank go before it, whatever the weights, and cut it short: -100 to 100.
     #[serde(default)]
     pub rank: i8,
     /// How often it is drawn beside the others of its rank: above 0, to 1000. One of 2 comes twice as
     /// often as one of 1.
     #[serde(default = "one")]
     pub weight: f32,
+    /// What its weight depends on, 8 at most: each is worth from 0 to 1, and they multiply it. Under a tenth
+    /// in all, it is not begun.
+    #[serde(default)]
+    pub by: Vec<Worth>,
+    /// When it may begin; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+    /// What it goes on for only as long as; to its end without it.
+    #[serde(default, rename = "while")]
+    pub lasts: Option<CreatureTest>,
     /// How long before it may do this again, in seconds: a number, or the least and the most, 0 to 3600.
     #[serde(default)]
     pub again_s: Option<Between>,
 }
 
+/// What a deed is worth now, from 0 to 1.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum Worth {
+    /// 1 when this gauge is at its lowest, 0 at its highest: a need.
+    Low(String),
+    /// 1 when this gauge is at its highest, 0 at its lowest.
+    High(String),
+    /// 0 when this gauge is at `zero`, 1 at `one`, whichever is the higher, and evenly between.
+    Between {
+        gauge: String,
+        #[serde(deserialize_with = "thousandths")]
+        zero: i32,
+        #[serde(deserialize_with = "thousandths")]
+        one: i32,
+    },
+    /// 1 beside the nearest of these that it knows, 0 at this many blocks, 1 to 48, or when it knows of none.
+    Near { who: Who, blocks: f32 },
+}
+
 /// What a deed does with the creature's body.
-#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum Step {
     /// Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
@@ -107,6 +496,88 @@ pub enum Step {
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
     },
+    /// Stays where it is and plays something: the look of the creature says by which clip.
+    Act {
+        /// What it plays, a name among the `acts` of its look (`assets/creatures/`).
+        name: String,
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+    },
+    /// Sleeps: it sees nothing, hears half as well, and plays the act `sleep`.
+    Sleep {
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+    },
+    /// Stays where it is and looks at one it knows, its body turned to it. It cannot when it knows of none.
+    LookAt {
+        who: Who,
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+    },
+    /// Goes away from one it knows. It cannot when it knows of none.
+    Flee {
+        from: Who,
+        /// How far from it is enough, in blocks: 1 to 64.
+        to: f32,
+        /// How fast: `run`, unless it says `walk`.
+        #[serde(default = "run")]
+        pace: Pace,
+    },
+    /// Goes to one it knows, wherever it goes, round what stands in its way. It cannot when it knows of none,
+    /// or when there is no way.
+    Approach {
+        who: Who,
+        /// How near is enough, in blocks: 1 to 48.
+        stops: f32,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Keeps to one it knows, wherever it goes: comes nearer when it is farther than `most`, goes away from it when
+    /// it is nearer than `least`, stands between the two. It cannot when it knows of none; it ends when it loses
+    /// it.
+    Follow {
+        who: Who,
+        /// How near is too near, in blocks: 0 to 48.
+        #[serde(default)]
+        least: f32,
+        /// How far is too far, in blocks: 1 to 48, and above `least`.
+        most: f32,
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Goes under something that hides the sky, the nearest it finds; done at once if it is under some. It cannot
+    /// when there is none, or no way to it.
+    ToCover {
+        /// How far it looks for some, in blocks: 1 to 32.
+        within: f32,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Makes one of its `calls`, at once. Nothing is heard of one that comes too soon after another, nor of one
+    /// about somebody it did not sense itself.
+    Call(String),
+    /// Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
+    /// stands on one. It cannot when there is none, or no way to it.
+    GoTo {
+        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
+        blocks: Vec<String>,
+        /// How far it looks for one, in blocks: 1 to 32.
+        within: f32,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Adds to one of its gauges, or takes from it under 0, at once.
+    Adds {
+        gauge: String,
+        #[serde(deserialize_with = "thousandths")]
+        amount: i32,
+    },
 }
 
 /// How fast a creature goes.
@@ -124,335 +595,73 @@ const fn one() -> f32 {
     1.0
 }
 
-/// A creature, checked: the name of its body is whole, and a body has it.
+const fn run() -> Pace {
+    Pace::Run
+}
+
+impl Deed {
+    /// Its steps, in order.
+    pub fn steps(&self) -> impl Iterator<Item = &Step> {
+        std::iter::once(&self.step).chain(&self.then)
+    }
+
+    /// The step numbered `at`, from 0.
+    #[must_use]
+    pub fn step(&self, at: usize) -> Option<&Step> {
+        match at {
+            0 => Some(&self.step),
+            _ => self.then.get(at - 1),
+        }
+    }
+}
+
+/// A creature, checked: its names are whole, its tags are the names of their members, and every one of them is
+/// that of something the packs have.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Creature {
     pub body: String,
+    /// The gauges of its own, by their whole names.
+    pub gauges: PackGauges,
+    pub senses: Option<CreatureSenses>,
+    pub feels: Vec<Feeling>,
+    /// Its `of` has a kind at least.
+    pub group: Option<CreatureGroup>,
+    pub calls: BTreeMap<String, CreatureCall>,
+    pub voice: Vec<Voice>,
+    /// `of` is no [`Who::Group`] left: the kinds of its group, by name.
+    pub heeds: Vec<Heeds>,
     pub does: Vec<Deed>,
+    pub ways: CreatureWays,
 }
 
-/// The creatures of a set of packs, by name (`pack:name`).
+/// The creatures of a set of packs, by name (`pack:name`), and where they come from.
 #[derive(Clone, PartialEq, Debug, Default)]
-pub struct PackCreatures(BTreeMap<String, Creature>);
+pub struct PackCreatures {
+    creatures: BTreeMap<String, Creature>,
+    spawns: BTreeMap<String, SpawnFile>,
+}
 
 impl PackCreatures {
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Creature> {
-        self.0.get(name)
+        self.creatures.get(name)
     }
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Creature)> {
-        (self.0.iter()).map(|(name, creature)| (name.as_str(), creature))
+        (self.creatures.iter()).map(|(name, creature)| (name.as_str(), creature))
+    }
+
+    /// The `spawns/` files, by name (`pack:name`): what they name is there, by its whole name.
+    pub fn spawns(&self) -> impl ExactSizeIterator<Item = (&str, &SpawnFile)> {
+        (self.spawns.iter()).map(|(name, spawn)| (name.as_str(), spawn))
     }
 }
 
 impl FromIterator<(String, Creature)> for PackCreatures {
     fn from_iter<I: IntoIterator<Item = (String, Creature)>>(creatures: I) -> Self {
-        Self(creatures.into_iter().collect())
-    }
-}
-
-/// Every creature of `packs`, moving with `bodies`, every error collected.
-pub fn load_creatures<S: AsRef<str>>(
-    packs: &[CreatureSource<'_, S>],
-    bodies: &PackBodies,
-) -> Result<PackCreatures, LoadError> {
-    let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
-    let bodies: BTreeSet<&str> = bodies.iter().map(|(name, _)| name).collect();
-    let mut errors = Vec::new();
-    let mut creatures = BTreeMap::new();
-    for pack in packs {
-        let id = pack.manifest.id.as_str();
-        let needs = pack_set(&manifests, [id]);
-        for (file_name, text) in pack.files {
-            let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/creatures/{file_name}", pack.dir);
-            let Some(stem) = file_stem(file_name, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
-                continue;
-            };
-            let written = match parsed(&file, text) {
-                Ok(written) => written,
-                Err(error) => {
-                    errors.push(error);
-                    continue;
-                }
-            };
-            let name = format!("{id}:{stem}");
-            let mut checks = Checks {
-                at: file,
-                pack: id,
-                needs: &needs,
-                errors: &mut errors,
-                problem,
-            };
-            if name.len() > MAX_CREATURE_NAME_BYTES {
-                checks.refuse(format!(
-                    "the creature's name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
-                    name.len()
-                ));
-            }
-            if let Some(creature) = checks.creature(written, &bodies) {
-                creatures.insert(name, creature);
-            }
-        }
-    }
-    if creatures.len() > MAX_CREATURES {
-        let message = format!("{} creatures, at most {MAX_CREATURES}", creatures.len());
-        errors.push(problem("creatures", message));
-    }
-    if errors.is_empty() {
-        Ok(PackCreatures(creatures))
-    } else {
-        Err(LoadError::Invalid(errors))
-    }
-}
-
-fn problem(at: &str, message: String) -> ContentError {
-    ContentError::Creature {
-        at: at.to_owned(),
-        message,
-    }
-}
-
-fn parsed(file: &str, text: &str) -> Result<CreatureFile, ContentError> {
-    if text.len() > MAX_CREATURE_FILE_BYTES {
-        let message = format!("{} bytes, at most {MAX_CREATURE_FILE_BYTES}", text.len());
-        return Err(problem(file, message));
-    }
-    // `implicit_some`: the file writes `again_s: 4`, not `Some(4)`.
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
-        file: file.to_owned(),
-        error,
-    })
-}
-
-impl Checks<'_> {
-    /// `None` when its body is none; what else is wrong is among the errors.
-    fn creature(&mut self, file: CreatureFile, bodies: &BTreeSet<&str>) -> Option<Creature> {
-        self.count("does", file.does.len(), 0..=MAX_DEEDS);
-        let mut names = BTreeSet::new();
-        for deed in &file.does {
-            self.deed(deed);
-            if !names.insert(deed.name.as_str()) {
-                self.refuse(format!("`does`: two are named `{}`", deed.name));
-            }
-        }
-        let body = self.name("body", &file.body)?;
-        if !bodies.contains(body.as_str()) {
-            self.refuse(format!("`body`: no pack has the body `{body}`"));
-            return None;
-        }
-        Some(Creature {
-            body,
-            does: file.does,
-        })
-    }
-
-    fn deed(&mut self, deed: &Deed) {
-        let name = &deed.name;
-        if !is_valid_pack_id(name) || name.len() > MAX_CREATURE_NAME_BYTES {
-            self.refuse(format!("`does`: `{name}`, expected a name `[a-z0-9_]+`"));
-        }
-        if !(-100..=100).contains(&deed.rank) {
-            let rank = deed.rank;
-            self.refuse(format!("`{name}.rank` is {rank}, expected -100 to 100"));
-        }
-        // Not `<=`: no number is refused too.
-        if !(deed.weight > 0.0 && deed.weight <= 1000.0) {
-            let weight = deed.weight;
-            self.refuse(format!(
-                "`{name}.weight` is {weight}, expected above 0, to 1000"
-            ));
-        }
-        if let Some(again) = deed.again_s {
-            self.span(&format!("{name}.again_s"), again, DEED_S_RANGE);
-        }
-        match deed.step {
-            Step::Wander { within, pace: _ } => {
-                self.within(&format!("{name}.do.within"), within, WITHIN_RANGE);
-            }
-            Step::Stand { s } | Step::LookAround { s } => {
-                self.span(&format!("{name}.do.s"), s, DEED_S_RANGE);
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::bodies::{BodySource, load_bodies};
-    use crate::pack::parse_manifest;
-    use crate::test_support::{
-        GAME_BODY_FILES, GAME_CREATURE_FILES, GAME_DIR, GAME_MANIFEST, GAME_PACK_ID,
-    };
-
-    const BODIES: [(&str, &str); 1] = [("walker.ron", "()")];
-
-    fn load(files: &[(&str, &str)]) -> Result<PackCreatures, String> {
-        let manifest =
-            parse_manifest(r#"(id: "mymod", version: "0.1.0", api_version: 1)"#).unwrap();
-        let bodies = load_bodies(&[BodySource {
-            dir: "content/mymod",
-            manifest: &manifest,
-            files: &BODIES,
-        }])
-        .unwrap();
-        let source = CreatureSource {
-            dir: "content/mymod",
-            manifest: &manifest,
-            files,
-        };
-        load_creatures(&[source], &bodies).map_err(|error| error.to_string())
-    }
-
-    #[test]
-    fn a_file_is_a_creature_with_its_body_and_its_deeds() {
-        let creatures = load(&[
-            (
-                "grazer.ron",
-                r#"(body: "walker", does: [
-                    (name: "wait", do: stand(s: 3), weight: 2.5),
-                    (name: "roam", do: wander(within: 8, pace: run), rank: 1, again_s: (2, 5)),
-                    (name: "look", do: look_around(s: (1, 2))),
-                ])"#,
-            ),
-            ("statue.ron", r#"(body: "mymod:walker")"#),
-        ])
-        .unwrap();
-        assert_eq!(creatures.iter().len(), 2);
-        let grazer = creatures.get("mymod:grazer").unwrap();
-        assert_eq!(grazer.body, "mymod:walker");
-        let [wait, roam, look] = &grazer.does[..] else {
-            panic!("{grazer:?}");
-        };
-        assert_eq!(
-            wait.step,
-            Step::Stand {
-                s: Between::one(3.0)
-            }
-        );
-        assert_eq!((wait.rank, wait.weight, wait.again_s), (0, 2.5, None));
-        let within = 8.0;
-        let pace = Pace::Run;
-        assert_eq!(roam.step, Step::Wander { within, pace });
-        assert_eq!(roam.again_s, Some(Between::new(2.0, 5.0)));
-        assert_eq!((roam.rank, roam.weight), (1, 1.0));
-        let s = Between::new(1.0, 2.0);
-        assert_eq!(look.step, Step::LookAround { s });
-        assert_eq!(creatures.get("mymod:statue").unwrap().does, []);
-        assert_eq!(creatures.get("grazer"), None);
-    }
-
-    #[test]
-    fn each_rule_of_a_file_is_told() {
-        let deed = |deed: &str| format!(r#"(body: "walker", does: [{deed}])"#);
-        let many = deed(&r#"(name: "a", do: stand(s: 1)),"#.repeat(MAX_DEEDS + 1));
-        let long_name = format!("{}.ron", "a".repeat(MAX_CREATURE_NAME_BYTES));
-        let long = " ".repeat(MAX_CREATURE_FILE_BYTES) + "()";
-        let plain = r#"(body: "walker")"#;
-        for (name, text, said) in [
-            ("a.ron", "()", "body"),
-            (
-                "a.ron",
-                r#"(body: "ghost")"#,
-                "no pack has the body `mymod:ghost`",
-            ),
-            (
-                "a.ron",
-                r#"(body: "other:walker")"#,
-                "does not depend on `other`",
-            ),
-            ("a.ron", r#"(body: "walker", legs: 6)"#, "legs"),
-            ("a.ron", &deed(r#"(name: "A b", do: stand(s: 1))"#), "`A b`"),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: fly_off(s: 1))"#),
-                "fly_off",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: 1, at: 2))"#),
-                "at",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: (5, 1)))"#),
-                "the least first",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: -1))"#),
-                "`a.do.s` is -1",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: wander(within: 65))"#),
-                "`a.do.within` is 65",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: wander(within: NaN))"#),
-                "`a.do.within`",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: 1), weight: 0)"#),
-                "`a.weight` is 0",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: 1), weight: NaN)"#),
-                "`a.weight`",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: 1), rank: 101)"#),
-                "`a.rank` is 101",
-            ),
-            (
-                "a.ron",
-                &deed(r#"(name: "a", do: stand(s: 1), again_s: 3601)"#),
-                "`a.again_s`",
-            ),
-            ("a.ron", &many, "65 entries"),
-            ("a.ron", &many, "two are named `a`"),
-            ("a.ron", &long, "at most 65536"),
-            ("A.ron", plain, "A.ron"),
-            (&long_name, plain, "at most 64"),
-        ] {
-            let error = load(&[(name, text)]).unwrap_err();
-            assert!(error.contains(said), "{said}: {error}");
-            assert!(error.contains("content/mymod/creatures/"), "{error}");
-        }
-    }
-
-    /// Each shipped creature loads, has a body of its own and something to do.
-    #[test]
-    fn the_shipped_creatures_load() {
-        let manifest = parse_manifest(GAME_MANIFEST).unwrap();
-        let bodies = load_bodies(&[BodySource {
-            dir: GAME_DIR,
-            manifest: &manifest,
-            files: &GAME_BODY_FILES[..],
-        }])
-        .unwrap();
-        let source = CreatureSource {
-            dir: GAME_DIR,
-            manifest: &manifest,
-            files: &GAME_CREATURE_FILES[..],
-        };
-        let creatures = load_creatures(&[source], &bodies).unwrap();
-        assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
-        for (name, creature) in creatures.iter() {
-            assert_eq!(creature.body, name);
-            assert!(!creature.does.is_empty(), "{name}");
+        Self {
+            creatures: creatures.into_iter().collect(),
+            ..Self::default()
         }
     }
 }

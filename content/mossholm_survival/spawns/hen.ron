@@ -1,0 +1,13 @@
+// Under the trees, where there is something to scratch. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "hen",
+    with_land: (one_in: 28, group: (2, 5)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:jungle",
+        ],
+        on: ["#pasture"],
+    ),
+)

@@ -1,0 +1,8 @@
+// A snout that says it is there.
+(
+    files: ["grunt_1", "grunt_2", "grunt_3", "grunt_4"],
+    volume: (0.35, 0.55),
+    pitch: (0.9, 1.12),
+    heard_from: 20,
+    category: creatures,
+)

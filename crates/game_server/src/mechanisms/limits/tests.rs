@@ -54,6 +54,10 @@ fn all_at(count: usize, short: u16, ticks: u32) -> MechanismLimits {
             cells: count,
             retry_ticks: ticks,
         },
+        reservoirs: ReservoirLimits {
+            moves: count,
+            retry_ticks: ticks,
+        },
     }
 }
 
@@ -122,6 +126,10 @@ fn no_bound_goes_past_its_ceiling() {
         },
         matches: MatchLimits {
             cells: MAX_STRUCTURE_CELLS_PER_TICK,
+            retry_ticks: MAX_REVERT_RETRY_TICKS,
+        },
+        reservoirs: ReservoirLimits {
+            moves: MAX_FLUID_MOVES_PER_TICK,
             retry_ticks: MAX_REVERT_RETRY_TICKS,
         },
     };

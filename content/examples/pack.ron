@@ -1,0 +1,11 @@
+// Examples of what a mod may do (ADR 0050), one script for each: an add-on, loaded beside the
+// world's game only when `packs` of server.ron names it. Play their scenarios with
+// `cargo xtask mod-test examples`.
+(
+    id: "examples",
+    version: "0.1.0",
+    api_version: 1,
+    // `scripts/visits.luau` brings older data to this.
+    data_version: 1,
+    depends: [(id: "mossholm", version: "^0.1")],
+)

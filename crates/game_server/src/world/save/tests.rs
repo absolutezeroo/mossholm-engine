@@ -330,6 +330,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         edits,
         data: _,
         work: _,
+        held: _,
     } = loads
         .load_blocking(ChunkKey::of(pos).unwrap())
         .unwrap()

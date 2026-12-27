@@ -26,7 +26,7 @@ use super::gone::Breaker;
 use super::stock::{Purse, Spent};
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
-    FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::creatures::{Creatures, Kinds};
@@ -41,8 +41,8 @@ use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
-    BlockData, BlockDataLimits, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks,
-    WorldClock, WorldLimits,
+    BlockData, BlockDataLimits, BlockFluids, BlockWork, ChunkSaves, LoadedChunks, ServerSky,
+    StaleChunks, WorldClock, WorldLimits,
 };
 
 /// Parts of [`settle_edits`] for the profiler: the fluids whose turn has come, what the frame's
@@ -86,11 +86,13 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The creatures beside a cell the frame changed are moved again.
+/// The creatures beside a cell the frame changed are moved again, and those around hear who was at work.
 pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
-    creatures
-        .bypass_change_detection()
-        .wake_around(frame.changed_cells());
+    let creatures = creatures.bypass_change_detection();
+    creatures.wake_around(frame.changed_cells());
+    for &player in frame.at_work() {
+        creatures.hear_work(player);
+    }
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -533,17 +535,20 @@ pub(crate) struct Followers<'w> {
     saves: ResMut<'w, ChunkSaves>,
     data: Option<ResMut<'w, BlockData>>,
     work: Option<ResMut<'w, BlockWork>>,
+    fluids: Option<ResMut<'w, BlockFluids>>,
     holds: Option<ResMut<'w, EditHolds>>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
 }
 
-/// What lies in the world, for the blocks that count it, and what each item is.
+/// What lies in the world, for the blocks that count it, and what each item is; and the areas mods protect,
+/// for the blocks that move a fluid by themselves.
 #[derive(SystemParam)]
 pub(crate) struct LiesAround<'w> {
     lying: Option<ResMut<'w, Lying>>,
     items: Option<Res<'w, Items>>,
+    areas: Option<Res<'w, Areas>>,
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
@@ -578,6 +583,7 @@ pub(crate) fn settle_edits(
         mut saves,
         mut data,
         mut work,
+        mut fluids,
         mut holds,
         mut particles,
         mut sounds,
@@ -649,9 +655,34 @@ pub(crate) fn settle_edits(
     for (player, does) in frame.take_struck() {
         struck.add(player, does);
     }
+    // What blocks keep of the fluids moves, then the fluids flow, and the blocks show what they hold.
+    if let Some(fluids) = fluids.as_deref_mut() {
+        let held = &mut Held {
+            fluids,
+            saves: &mut saves,
+        };
+        let areas = around.areas.as_deref();
+        let reservoirs = &mut updates.reservoirs;
+        frame.pour(&mut flow, reservoirs, held, areas, limits.reservoirs, clock);
+    }
     {
         let _scope = FLOW.scope();
         frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    }
+    if let Some(fluids) = fluids.as_deref_mut() {
+        let held = &mut Held {
+            fluids,
+            saves: &mut saves,
+        };
+        let reservoirs = &mut updates.reservoirs;
+        frame.show_fluids(
+            &mut flow,
+            reservoirs,
+            held,
+            limits.reservoirs,
+            clock,
+            &bodies,
+        );
     }
     frame.note_rest(&blocks);
     {
@@ -671,6 +702,7 @@ pub(crate) fn settle_edits(
     frame.follow_senses(&world, &mut updates.senses);
     frame.follow_matches(&world, &mut updates.matches);
     frame.follow_movers(&world, &mut updates.movers);
+    frame.follow_reservoirs(&world, &mut updates.reservoirs);
     {
         let _scope = WAKE.scope();
         frame.wake(&world, &blocks, &mut updates.flow, tick.0);
@@ -724,6 +756,9 @@ pub(crate) fn settle_edits(
     }
     if let Some(work) = work.as_deref_mut() {
         frame.follow_block_work(work, &blocks, &mut saves);
+    }
+    if let Some(fluids) = fluids.as_deref_mut() {
+        frame.follow_block_fluids(fluids, &blocks, &mut saves);
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
 }

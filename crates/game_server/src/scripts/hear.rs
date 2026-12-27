@@ -4,9 +4,10 @@
 //! nothing, so nothing tells the two apart. What changed while its chunk was away, or in a
 //! chunk that was not loaded, is not told: a script reads the cell to be sure.
 
+use bevy::log::warn_once;
 use game_script::{
-    BlocksChangedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksSignalledEvent,
-    Event, NetworksChangedEvent,
+    BlocksChangedEvent, BlocksItemRestedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent,
+    BlocksSignalledEvent, Event, NetworksChangedEvent,
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Cell, Face};
@@ -28,6 +29,41 @@ fn named<'a>(
     let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
     let named = scripted.0.get(kind)?;
     Some((&named.script, name))
+}
+
+/// The stacks on scripted blocks told of at once at most.
+const MOST_HEARD: usize = 64;
+
+/// Tells of the stacks that came to rest, each to the block whose cell it is in, else to the one under.
+pub(super) fn rested(
+    heard: &mut Heard,
+    blocks: &Blocks,
+    world: &VoxelWorld,
+    scripted: &BlockScripts,
+    rested: Vec<(u32, BlockPos, String, u16)>,
+) {
+    let told = rested.into_iter().filter_map(|(id, cell, item, count)| {
+        let under = BlockPos::new(cell.x, cell.y.saturating_sub(1), cell.z);
+        let (at, script, name) = [cell, under].into_iter().find_map(|at| {
+            let (script, name) = named(blocks, scripted, world.block(at)?)?;
+            Some((at, script, name))
+        })?;
+        let event = Event::BlocksItemRested(BlocksItemRestedEvent {
+            at: script_pos(at),
+            block: name.to_owned(),
+            id,
+            item,
+            count: count.into(),
+        });
+        Some((script.to_owned(), event))
+    });
+    for (number, (script, event)) in told.enumerate() {
+        if number == MOST_HEARD {
+            warn_once!("more stacks come to rest at once on scripted blocks than scripts hear of");
+            break;
+        }
+        heard.0.push(Happened::Told(script, event));
+    }
 }
 
 /// The blocks of a cell: one, or two halves.

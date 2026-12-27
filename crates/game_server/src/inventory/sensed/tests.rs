@@ -67,7 +67,13 @@ impl Room {
     /// `sensor` between two containers, whose stacks are not read yet.
     fn new(sensor: &str) -> Self {
         let loaded = packs();
-        let id = |name: &str| loaded.registry.id_of(&format!("mossholm:{name}")).unwrap();
+        let id = |name: &str| {
+            let block = loaded
+                .registry
+                .type_of(&format!("mossholm:{name}"))
+                .unwrap();
+            loaded.registry.default_state(block).unwrap()
+        };
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::Uniform(BlockId::AIR));
         for (pos, name) in [(WEST, "box"), (HERE, sensor), (EAST, "box")] {

@@ -32,7 +32,7 @@ pub use status::{
 };
 
 /// Whether `name` may be a gauge's, a status's, a cooldown's or a mode's: `pack:name`, of at most `longest` bytes.
-fn valid_name(name: &str, longest: usize) -> bool {
+pub(crate) fn valid_name(name: &str, longest: usize) -> bool {
     (3..=longest).contains(&name.len())
         && name
             .bytes()

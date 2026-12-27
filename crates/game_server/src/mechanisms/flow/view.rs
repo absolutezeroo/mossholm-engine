@@ -243,7 +243,7 @@ impl<'a> View<'a> {
     }
 
     /// The reaction the fluid at `pos` owes a neighbour, if any: the first of its rows.
-    pub(crate) fn reaction<'r>(
+    pub(super) fn reaction<'r>(
         &self,
         pos: BlockPos,
         fluid: BlockId,
@@ -304,7 +304,7 @@ impl<'a> View<'a> {
 
     /// What the neighbours of `pos` say it holds of the fluid `index`; `held` is its state now
     /// (air for a cell it is about to enter). A source stays.
-    pub(crate) fn implied(
+    pub(super) fn implied(
         &self,
         pos: BlockPos,
         index: u16,
@@ -363,7 +363,7 @@ impl<'a> View<'a> {
     /// Where the settled fluid at `pos` goes next. Where the answer hangs on a cell of a chunk
     /// that is not loaded it waits: once written, a fluid that is fed stays, so a guess would
     /// be for good.
-    pub(crate) fn spread(
+    pub(super) fn spread(
         &self,
         pos: BlockPos,
         fluid: BlockId,

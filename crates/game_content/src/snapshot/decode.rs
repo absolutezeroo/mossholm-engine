@@ -31,7 +31,7 @@ use crate::modes::{MAX_MODES, ModeRules, ModeTable};
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_POURED_FLUIDS, MAX_RECIPE_KINDS, MAX_RECIPES,
     MAX_WASHED_BLOCKS, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, PouredFluid, PoursTable, Recipe,
-    RecipeKind, RecipeTable, RecipeTableError, Shape, Vessel, Work, WorkedTable,
+    RecipeKind, RecipeShape, RecipeTable, RecipeTableError, Vessel, Work, WorkedTable,
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
@@ -801,7 +801,7 @@ fn decode_recipes(
                     places.push(reader.take()?);
                 }
                 let mirrored = reader.take()?;
-                Some(Shape {
+                Some(RecipeShape {
                     columns,
                     places,
                     mirrored,

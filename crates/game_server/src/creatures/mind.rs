@@ -1,16 +1,35 @@
 //! What a creature decides by itself (ADR 0097): which of its deeds it does, and the input its body is moved
-//! by while it does it. A mind reads the world and writes a [`MoveInput`], nothing else.
+//! by while it does it. A mind reads the world and writes a [`MoveInput`] and what is seen of it ([`Shown`]),
+//! nothing else.
 //!
-//! It thinks only when it said it would ([`Thought::next`]): when a deed is over, now and then while it goes
-//! somewhere, and when something woke it.
+//! It thinks only when it said it would ([`Thought::next`]): when a step is over, now and then while it goes
+//! somewhere, when it is to look about it again, and when something woke it.
+//!
+//! A deed goes to its end. Only one of a higher rank cuts it, or its own `while`: two deeds of one rank whose
+//! worths cross never take turns.
 
-use game_content::creatures::{Deed, Pace, Step};
-use game_protocol::MoveInput;
-use game_sim::{BodyMotion, PlayerState, TICK_HZ};
-use game_voxel::SUB_BLOCK_UNITS;
+mod route;
+mod says;
+mod steps;
+
+use std::fmt::Write as _;
+
+use game_protocol::{ActName, MoveInput};
+use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, TICK_HZ, doing};
+use game_voxel::SubBlockPos;
 use game_worldgen::splitmix64;
 
-use super::way::{Around, Way, Wet, ahead, yaw_to};
+use super::herd::{GATHERS_EVERY, Herd};
+use super::over::Over;
+use super::rules::{Deed, Rules, Step, Test, Worth};
+use super::senses::{Inner, Met, Other, Sensing, apart};
+use super::way::{Around, Wet};
+pub(super) use route::Asked;
+use route::Route;
+pub(super) use says::Heard;
+use says::Says;
+pub(super) use steps::pace_of;
+use steps::{Act, Aside, Goes, Keeps};
 
 /// Every how many ticks one that goes somewhere looks where it is going.
 pub(super) const LOOKS_EVERY: u64 = 4;
@@ -18,17 +37,17 @@ pub(super) const LOOKS_EVERY: u64 = 4;
 const FELT_EVERY: u64 = 10;
 /// How long one waits that finds nothing to do.
 const IDLE: u64 = 20;
-/// The rest after a deed that did not come to its end, at least: what cannot be done is not tried at every
-/// tick.
+/// Every how many ticks one without senses asks itself whether what it does still holds.
+const ASKS_EVERY: u64 = TICK_HZ as u64;
+/// The rest after a deed that did not come to its end, or had nothing to do, at least: it is not tried at
+/// every tick.
 const FAILED_REST: u64 = 2 * TICK_HZ as u64;
-/// How near a place counts as there, in units.
-const ARRIVED: f32 = SUB_BLOCK_UNITS as f32 / 2.0;
-/// Its heading is set again once it is this far off, in 1/65536 of a turn: each time is told to the clients.
-const OFF_COURSE: u16 = 1024;
-/// How many ways are looked at for one that is open.
-const WAYS_TRIED: usize = 4;
-/// How often one that looks around turns, in seconds.
-const TURNS_S: (f32, f32) = (0.8, 2.5);
+/// The same when there was no way to where it wanted to go: every place around it was looked at.
+const NO_WAY_REST: u64 = 10 * TICK_HZ as u64;
+/// How many deeds are tried at one thought, when the first cannot be begun.
+const TRIED: usize = 3;
+/// A deed worth less than this is not begun.
+const LEAST_WORTH: f32 = 0.1;
 
 /// Numbers drawn one after the other, a row of its own for each creature.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,8 +63,24 @@ impl Draws {
         self.0
     }
 
+    /// Under `most`; 0 when that is 0.
+    pub fn below(&mut self, most: u32) -> u32 {
+        u32::try_from(self.next() % u64::from(most.max(1))).unwrap_or(0)
+    }
+
+    /// From `least` to `most`, both included.
+    pub fn within(&mut self, least: i32, most: i32) -> i32 {
+        let wide = most.abs_diff(least).saturating_add(1);
+        least.saturating_add_unsigned(self.below(wide))
+    }
+
+    /// How many of a group, from the least to the most.
+    pub fn between(&mut self, (least, most): (u8, u8)) -> u32 {
+        u32::from(least) + self.below(u32::from(most.saturating_sub(least)) + 1)
+    }
+
     /// From 0 to 1, 1 excluded.
-    fn share(&mut self) -> f32 {
+    pub fn share(&mut self) -> f32 {
         // 24 bits: what an `f32` holds exactly.
         (self.next() >> 40) as f32 / (1_u32 << 24) as f32
     }
@@ -56,10 +91,21 @@ impl Draws {
         ticks(s).max(1)
     }
 
-    fn yaw(&mut self) -> u16 {
+    pub fn yaw(&mut self) -> u16 {
         // The high bits: `as` keeps the low ones of what is left.
         (self.next() >> 48) as u16
     }
+}
+
+/// Whether `hour` is from the first to the second, midnight between them or not.
+pub(super) fn is_between(hour: u32, (from, to): (u32, u32)) -> bool {
+    let since = |hour: u32| (hour + DAY_HOURS - from % DAY_HOURS) % DAY_HOURS;
+    // To the first hour again is a whole day.
+    let long = match since(to) {
+        0 => DAY_HOURS,
+        long => long,
+    };
+    since(hour) < long
 }
 
 fn ticks(s: f32) -> u64 {
@@ -72,31 +118,13 @@ fn ticks(s: f32) -> u64 {
 struct Doing {
     /// Among the deeds of its kind.
     deed: usize,
-    /// The tick it is over, done or not.
+    /// Among the steps of the deed.
+    step: usize,
+    /// The tick it was begun.
+    since: u64,
+    /// The tick the step is over, done or not.
     until: u64,
     act: Act,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Act {
-    Stands,
-    /// Turns at the tick `next`.
-    Looks {
-        next: u64,
-    },
-    /// To `(x, z)`, in units.
-    Goes {
-        to: (i32, i32),
-        pace: Pace,
-    },
-}
-
-/// How a deed goes on.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Goes {
-    On,
-    Done,
-    Failed,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -105,254 +133,541 @@ pub(super) struct Mind {
     /// The tick each deed may be begun again at, in the order of its kind.
     rests: Vec<u64>,
     draws: Draws,
+    inner: Inner,
+    route: Route,
+    /// The number of the last way it asked for.
+    asked: u32,
+    /// In how many ticks one that goes somewhere looks where it is going.
+    soon: u64,
+    /// The tick it last looked who is of its group.
+    gathered: Option<u64>,
+    says: Says,
+    aside: Aside,
+}
+
+/// Who is near a creature, gathered as it is to look about it.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct About {
+    /// Those that matter to it, each with how far it is.
+    pub near: Vec<(f32, Met)>,
+    /// In how many ticks it looks again.
+    pub again: u64,
+    pub herd: Herd,
+    /// The feet of one whose body it stands in.
+    pub over: Option<SubBlockPos>,
+}
+
+/// What is seen of what one does, besides how its body moves.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct Shown {
+    pub act: Option<ActName>,
+    pub looks_at: Option<Other>,
 }
 
 /// What a mind came to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(super) struct Thought {
     pub input: MoveInput,
+    pub shown: Shown,
+    /// A way to be looked for.
+    pub asks: Option<Asked>,
+    /// A call it makes, by its number, and who it is about.
+    pub calls: Option<(usize, Option<Met>)>,
     /// When it is to think again, unless something wakes it before.
     pub next: u64,
 }
 
+/// What a mind is asked with: its rules, its body and the world around it at one tick.
+#[derive(Clone, Copy)]
+pub(super) struct Ask<'a> {
+    pub rules: &'a Rules,
+    pub around: Around<'a>,
+    pub state: &'a PlayerState,
+    pub now: u64,
+    pub over: Over<'a>,
+    pub wet: Wet,
+    /// The light where it is, from 0 to 15, for a kind that asks.
+    pub lit: Option<u8>,
+}
+
+impl Ask<'_> {
+    /// Whether `test` holds for the creature whose mind holds `inner`.
+    pub fn holds(&self, test: &Test, inner: &Inner) -> bool {
+        match test {
+            Test::Gauge {
+                number,
+                at_least,
+                under,
+            } => {
+                let value = self.gauge(*number, inner);
+                at_least.is_none_or(|least| value >= least) && under.is_none_or(|most| value < most)
+            }
+            Test::Hours { from, to } => is_between(self.over.hour, (*from, *to)),
+            Test::Knows { who, within } => inner.find(who, self).is_some_and(|known| {
+                within.is_none_or(|within| apart(known.met.feet, self.state.pos) <= within)
+            }),
+            Test::On(kinds) => self.around.stands_on(self.state.pos, kinds),
+            Test::InFluid => self.wet != Wet::Dry,
+            // Alone, it is one.
+            Test::GroupOf(count) => inner.band.count.max(1) >= *count,
+            Test::Lit { least, most } => {
+                (self.lit).is_some_and(|lit| (*least..=*most).contains(&lit))
+            }
+            Test::UnderSky => self.is_under_sky(),
+            Test::Weather(names) => (self.over.weather).is_some_and(|name| names.contains(name)),
+            Test::All(tests) => tests.iter().all(|test| self.holds(test, inner)),
+            Test::Any(tests) => tests.iter().any(|test| self.holds(test, inner)),
+            Test::Not(test) => !self.holds(test, inner),
+        }
+    }
+
+    /// Whether nothing is over the head of its body, its feet at `feet`.
+    fn falls_to(&self, feet: SubBlockPos) -> bool {
+        let Around { world, blocks, .. } = self.around;
+        let eyes = SubBlockPos {
+            y: feet.y.saturating_add(self.around.body.eyes),
+            ..feet
+        };
+        self.over.falls_to((world, blocks), eyes.block())
+    }
+
+    pub fn is_under_sky(&self) -> bool {
+        self.falls_to(self.state.pos)
+    }
+
+    /// In thousandths.
+    fn gauge(&self, number: usize, inner: &Inner) -> i32 {
+        let value = self.rules.gauges.value(&inner.needs, number, self.now);
+        value.unwrap_or_default()
+    }
+
+    /// From 0 to 1.
+    fn worth(&self, worth: &Worth, inner: &Inner) -> f32 {
+        let share = match worth {
+            Worth::Share { gauge, zero, one } => {
+                let value = self.gauge(*gauge, inner);
+                // Apart: the file was checked.
+                (value as f32 - *zero as f32) / (*one as f32 - *zero as f32)
+            }
+            Worth::Near { who, blocks } => inner.find(who, self).map_or(0.0, |known| {
+                1.0 - apart(known.met.feet, self.state.pos) / blocks
+            }),
+        };
+        share.clamp(0.0, 1.0)
+    }
+
+    /// All that `deed` is worth now, from 0 to 1.
+    fn worth_of(&self, deed: &Deed, inner: &Inner) -> f32 {
+        deed.by.iter().map(|by| self.worth(by, inner)).product()
+    }
+}
+
 impl Mind {
-    pub fn new(seed: u64) -> Self {
+    /// Of one that has `needs`, its draws from `seed`.
+    pub fn new(seed: u64, needs: GaugesHeld) -> Self {
         Self {
             doing: None,
             rests: Vec::new(),
             draws: Draws::new(seed),
+            inner: Inner::new(needs),
+            route: Route::default(),
+            asked: 0,
+            soon: LOOKS_EVERY,
+            gathered: None,
+            says: Says::default(),
+            aside: Aside::default(),
         }
     }
 
-    /// What a creature that may do `does` does from the tick `now` on, its body in `state` and holding
-    /// `input`; `moves`: whether its body is being moved.
+    /// Whether it is to look about it at the tick `now`, and may: what it is to be given then takes time to
+    /// gather.
+    pub fn looks(&self, rules: &Rules, now: u64) -> bool {
+        rules.senses.is_some() && self.inner.looks <= now
+    }
+
+    /// Whether it is to look at the tick `now` who is of its group, and not only where they are.
+    pub fn gathers(&self, now: u64) -> bool {
+        (self.gathered).is_none_or(|gathered| gathered + GATHERS_EVERY <= now)
+    }
+
+    /// Its group, as it last knew of it.
+    pub fn herd(&self) -> Herd {
+        let band = &self.inner.band;
+        Herd {
+            leader: band.leader.as_ref().map(|known| known.met),
+            mate: band.mate.as_ref().map(|known| known.met),
+            count: band.count,
+            is_new: false,
+        }
+    }
+
+    /// It looks about it at its next thought, unless it just did; whether it does.
+    pub fn alarm(&mut self, now: u64) -> bool {
+        let may = self.inner.looked + LOOKS_EVERY <= now;
+        if may {
+            self.inner.looks = now;
+        }
+        may
+    }
+
+    /// What a creature does from the tick `ask.now` on, its body holding `input`; `moves`: whether its body
+    /// is being moved. `about`: those near it, when it looks about it now.
     pub fn think(
         &mut self,
-        does: &[Deed],
-        around: &Around<'_>,
-        (state, input): (&PlayerState, MoveInput),
-        (now, moves): (u64, bool),
+        ask: &Ask<'_>,
+        input: MoveInput,
+        moves: bool,
+        about: Option<About>,
     ) -> Thought {
-        self.rests.resize(does.len(), 0);
-        let Some(wet) = around.wet(state.pos) else {
-            // Beside what is not loaded: it is stopped there too.
-            let next = now + FELT_EVERY;
-            return Thought { input, next };
-        };
+        let (rules, now) = (ask.rules, ask.now);
+        self.rests.resize(rules.does.len(), 0);
         let mut input = input;
-        if let Some(mut doing) = self.doing {
-            let goes = if doing.until <= now {
-                match doing.act {
-                    Act::Stands | Act::Looks { .. } => Goes::Done,
-                    Act::Goes { .. } => Goes::Failed,
-                }
-            } else {
-                self.go_on(&mut doing, around, (state, &mut input), (now, wet))
+        self.move_gauges(ask);
+        if let (Some(about), Some(senses)) = (about, &rules.senses) {
+            let from = Sensing {
+                world: ask.around.world,
+                blocks: ask.around.blocks,
+                feet: ask.state.pos,
+                eyes: ask.around.body.eyes,
+                yaw: input.yaw,
+                asleep: self.is_asleep(rules),
             };
-            self.doing = (goes == Goes::On).then_some(doing);
-            if goes != Goes::On {
-                self.rest(does, doing.deed, goes, now);
+            if about.herd.is_new {
+                self.gathered = Some(now);
+            }
+            self.inner.keep_to(&about.herd, now);
+            self.inner.look(ask, (senses, from), about.near);
+            self.inner.looks = now + about.again;
+            self.stands_in(about.over, now);
+        }
+        self.heeds(ask);
+        if let Some(mut doing) = self.doing.take() {
+            let lasts = |deed: &&Deed| {
+                (deed.lasts.as_ref()).is_none_or(|lasts| ask.holds(lasts, &self.inner))
+            };
+            let goes = match rules.does.get(doing.deed).filter(lasts) {
+                None => Goes::Done,
+                // One of a higher rank cuts it once it is begun: one that cannot be costs it nothing.
+                Some(deed) if self.begin_one(ask, Some(deed.rank), &mut input) => Goes::Done,
+                Some(deed) => self.go_on(&mut doing, deed, ask, &mut input),
+            };
+            if goes == Goes::On {
+                self.doing = Some(doing);
+            } else {
+                self.rest(rules, doing.deed, goes, now);
             }
         }
         if self.doing.is_none() {
             input.buttons = 0;
-            self.begin(does, around, (state, &mut input), (now, wet));
+            if !self.begin_one(ask, None, &mut input) {
+                self.route = Route::default();
+            }
         }
-        if wet == Wet::Swims {
+        self.step_aside(ask, &mut input);
+        self.speak_up(ask);
+        if ask.wet == Wet::Swims {
             input.buttons |= MoveInput::JUMP;
         }
+        Thought {
+            input,
+            shown: self.shown(rules),
+            asks: self.asks(),
+            calls: self.says.now.take(),
+            next: self.next(rules, now, moves).max(now + 1),
+        }
+    }
+
+    /// Begins one of its deeds, of a rank above `above` if it says one; whether it did. `input` is as it was if
+    /// not.
+    fn begin_one(&mut self, ask: &Ask<'_>, above: Option<i8>, input: &mut MoveInput) -> bool {
+        for _ in 0..TRIED {
+            let picked = self.pick(ask, above);
+            let Some((index, deed)) =
+                picked.and_then(|picked| Some((picked, ask.rules.does.get(picked)?)))
+            else {
+                return false;
+            };
+            let mut begun = MoveInput {
+                buttons: 0,
+                ..*input
+            };
+            // What it is at goes on if this one cannot be begun, by the way it goes.
+            let route = std::mem::take(&mut self.route);
+            if self.begin(index, deed, ask, &mut begun) == Goes::On {
+                *input = begun;
+                return true;
+            }
+            self.route = route;
+            // Also one that had nothing to do: another has its turn before it is tried again.
+            self.rest(ask.rules, index, Goes::Failed, ask.now);
+        }
+        false
+    }
+
+    /// The tick it is to think again at.
+    fn next(&self, rules: &Rules, now: u64, moves: bool) -> u64 {
         let next = match self.doing {
             Some(doing) => match doing.act {
-                Act::Stands => doing.until,
+                Act::Stands | Act::LooksAt { .. } => doing.until,
                 Act::Looks { next } => next.min(doing.until),
-                Act::Goes { .. } => doing.until.min(now + LOOKS_EVERY),
+                // Where the other is, it learns as it looks about it.
+                Act::Follows {
+                    keeps: Keeps::Stands,
+                    ..
+                } => doing.until,
+                Act::Goes { .. }
+                | Act::Flees { .. }
+                | Act::Approaches { .. }
+                | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
             },
             None => now + IDLE,
         };
-        let next = if moves {
-            next.min(now + FELT_EVERY)
+        let next = if self.aside.is_under_way() {
+            next.min(now + LOOKS_EVERY)
         } else {
             next
         };
-        Thought {
-            input,
-            next: next.max(now + 1),
+        let next = if rules.senses.is_some() {
+            next.min(self.inner.looks)
+        } else if rules.asks {
+            next.min(now + ASKS_EVERY)
+        } else {
+            next
+        };
+        if moves {
+            next.min(now + FELT_EVERY)
+        } else {
+            next
         }
     }
 
-    /// The deed it is at, one more look at it.
-    fn go_on(
-        &mut self,
-        doing: &mut Doing,
-        around: &Around<'_>,
-        (state, input): (&PlayerState, &mut MoveInput),
-        (now, wet): (u64, Wet),
-    ) -> Goes {
-        match &mut doing.act {
-            // Out of the fluid first, if it may.
-            Act::Stands | Act::Looks { .. } if wet == Wet::Swims => Goes::Done,
-            Act::Stands => Goes::On,
-            Act::Looks { next } => {
-                if *next <= now {
-                    input.yaw = self.draws.yaw();
-                    *next = now + self.draws.ticks(TURNS_S);
-                }
-                Goes::On
-            }
-            Act::Goes { to, pace } => {
-                let (x, z) = (to.0 - state.pos.x, to.1 - state.pos.z);
-                if (x as f32).hypot(z as f32) <= ARRIVED {
-                    return Goes::Done;
-                }
-                // In the air it holds what it held: a jump is not judged half way.
-                if wet == Wet::Dry && !state.movement.on_ground {
-                    return Goes::On;
-                }
-                let straight = yaw_to(x, z);
-                let off = straight.wrapping_sub(input.yaw).cast_signed();
-                if off.unsigned_abs() > OFF_COURSE {
-                    input.yaw = straight;
-                }
-                let held = input.buttons;
-                input.buttons = held_for(*pace);
-                match around.way(state, input.yaw, *pace, wet) {
-                    Way::Open => {}
-                    // Let go first when it still holds it: a jump begins as the key goes down.
-                    Way::Jump if held & MoveInput::JUMP != 0 => {}
-                    Way::Jump => input.buttons |= MoveInput::JUMP,
-                    Way::Shut => return Goes::Failed,
-                }
-                Goes::On
-            }
+    /// The deed it is at, among those of its kind, and the tick it began it.
+    pub fn at_it(&self) -> Option<(usize, u64)> {
+        self.doing.map(|doing| (doing.deed, doing.since))
+    }
+
+    /// Its gauge `number` at the tick `now`, in thousandths.
+    pub fn gauge(&self, rules: &Rules, number: usize, now: u64) -> i32 {
+        let value = rules.gauges.value(&self.inner.needs, number, now);
+        value.unwrap_or_default()
+    }
+
+    /// Its gauges go by what its body does.
+    fn move_gauges(&mut self, ask: &Ask<'_>) {
+        if ask.rules.gauges.is_empty() {
+            return;
         }
+        let (at, vel) = (ask.state.pos, ask.state.vel);
+        let before = SubBlockPos {
+            x: at.x.saturating_sub(vel.x),
+            y: at.y.saturating_sub(vel.y),
+            z: at.z.saturating_sub(vel.z),
+        };
+        let Around {
+            world,
+            blocks,
+            body,
+            ..
+        } = ask.around;
+        let found = doing(
+            world,
+            blocks,
+            body,
+            (before, at),
+            &ask.state.movement,
+            |_| true,
+        );
+        let moves = found.map_or_else(|| self.inner.needs.doing(), |(moves, _)| moves);
+        ask.rules.gauges.step(&mut self.inner.needs, moves, ask.now);
+    }
+
+    fn step_of<'a>(&self, rules: &'a Rules) -> Option<&'a Step> {
+        let doing = self.doing?;
+        rules.does.get(doing.deed)?.steps.get(doing.step)
+    }
+
+    pub fn is_asleep(&self, rules: &Rules) -> bool {
+        matches!(self.step_of(rules), Some(Step::Act { asleep: true, .. }))
+    }
+
+    fn shown(&self, rules: &Rules) -> Shown {
+        let act = match self.step_of(rules) {
+            Some(Step::Act { name, .. }) => Some(name.clone()),
+            _ => None,
+        };
+        let looks_at = match self.doing.map(|doing| doing.act) {
+            Some(Act::LooksAt { who } | Act::Approaches { who, .. } | Act::Follows { who, .. }) => {
+                Some(who)
+            }
+            _ => None,
+        };
+        Shown { act, looks_at }
     }
 
     /// The deed `deed` is over: when it may be begun again.
-    fn rest(&mut self, does: &[Deed], deed: usize, how: Goes, now: u64) {
-        let again = (does.get(deed).and_then(|deed| deed.again_s))
+    fn rest(&mut self, rules: &Rules, deed: usize, how: Goes, now: u64) {
+        let rested = rules.does.get(deed);
+        let again = (rested.and_then(|deed| deed.again_s))
             .map_or(0, |again| ticks(again.at(self.draws.share())));
-        let rest = if how == Goes::Failed {
-            again.max(FAILED_REST)
-        } else {
-            again
+        // One that flees is not left to stand.
+        let flees = |step: &Step| matches!(step, Step::Flee { .. });
+        let may_wait = rested.is_some_and(|deed| !deed.steps.iter().any(flees));
+        let rest = match how {
+            Goes::Failed if may_wait && self.route.is_nowhere() => again.max(NO_WAY_REST),
+            Goes::Failed => again.max(FAILED_REST),
+            _ => again,
         };
         if let Some(until) = self.rests.get_mut(deed) {
             *until = now + rest;
         }
     }
 
-    /// Begins one of the deeds it may do now, if it can.
-    fn begin(
-        &mut self,
-        does: &[Deed],
-        around: &Around<'_>,
-        (state, input): (&PlayerState, &mut MoveInput),
-        (now, wet): (u64, Wet),
-    ) {
-        let Some(picked) = self.pick(does, (now, wet)) else {
-            return;
-        };
-        let Some(deed) = does.get(picked) else {
-            return;
-        };
-        let (until, act) = match deed.step {
-            Step::Stand { s } => {
-                let until = now + self.draws.ticks((s.least, s.most));
-                (until, Act::Stands)
+    /// Which deed it begins, if any: of the highest rank among those it may begin, one drawn by its weight;
+    /// with `above`, only among those of a higher rank than that. One that swims goes somewhere: when nothing
+    /// that it may do does, a walk without an aim, rested or not.
+    fn pick(&mut self, ask: &Ask<'_>, above: Option<i8>) -> Option<usize> {
+        let does = &ask.rules.does;
+        let goes = |deed: &Deed| deed.steps.iter().any(Step::goes);
+        let swims = ask.wet == Wet::Swims && does.iter().any(goes);
+        let mut may: Vec<(usize, &Deed, f32)> = Vec::new();
+        for ((index, deed), rested) in does.iter().enumerate().zip(&self.rests) {
+            // Beside those found, one of their rank; above the one to cut, a higher one.
+            let too_low = match (may.first(), above) {
+                (Some((_, first, _)), _) => deed.rank < first.rank,
+                (None, Some(above)) => deed.rank <= above,
+                (None, None) => false,
+            };
+            if too_low
+                || *rested > ask.now
+                || (swims && !deed.steps.first().is_some_and(Step::goes))
+            {
+                continue;
             }
-            Step::LookAround { s } => {
-                let until = now + self.draws.ticks((s.least, s.most));
-                input.yaw = self.draws.yaw();
-                let next = now + self.draws.ticks(TURNS_S);
-                (until, Act::Looks { next })
+            let Some(weight) = self.weight(deed, ask) else {
+                continue;
+            };
+            if may
+                .first()
+                .is_some_and(|(_, first, _)| deed.rank > first.rank)
+            {
+                may.clear();
             }
-            Step::Wander { within, pace } => {
-                let Some((yaw, far)) = self.way_out(around, (state, wet), within, pace) else {
-                    self.rest(does, picked, Goes::Failed, now);
-                    return;
-                };
-                input.yaw = yaw;
-                input.buttons = held_for(pace);
-                let (east, south) = ahead(yaw, far);
-                let to = (
-                    state.pos.x.saturating_add(east),
-                    state.pos.z.saturating_add(south),
-                );
-                // Twice what the way takes at its pace, and three times in a fluid: past it, it is stuck.
-                let speed = pace_of(around.body, pace).max(1);
-                let slow = if wet == Wet::Swims { 3 } else { 2 };
-                let takes = u64::from(far.unsigned_abs() / speed.unsigned_abs());
-                let until = now + takes * slow + FAILED_REST;
-                (until, Act::Goes { to, pace })
-            }
-        };
-        self.doing = Some(Doing {
-            deed: picked,
-            until,
-            act,
-        });
-    }
-
-    /// Which deed it begins: of the highest rank among those rested, one drawn by its weight. One that swims
-    /// goes somewhere, rested or not, if any of its deeds does.
-    fn pick(&mut self, does: &[Deed], (now, wet): (u64, Wet)) -> Option<usize> {
-        let goes = |deed: &Deed| matches!(deed.step, Step::Wander { .. });
-        let away = wet == Wet::Swims && does.iter().any(goes);
-        let may: Vec<(usize, &Deed)> = (does.iter().enumerate().zip(&self.rests))
-            .filter(|((_, deed), until)| if away { goes(deed) } else { **until <= now })
-            .map(|(deed, _)| deed)
-            .collect();
-        let highest = may.iter().map(|(_, deed)| deed.rank).max()?;
-        let of_rank = || may.iter().filter(|(_, deed)| deed.rank == highest);
-        let all: f32 = of_rank().map(|(_, deed)| deed.weight).sum();
+            may.push((index, deed, weight));
+        }
+        if may.is_empty() && swims && above.is_none() {
+            let wanders = |deed: &Deed| matches!(deed.steps.first(), Some(Step::Wander { .. }));
+            may.extend(
+                (does.iter().enumerate())
+                    .filter(|(_, deed)| wanders(deed))
+                    .map(|(index, deed)| (index, deed, deed.weight)),
+            );
+        }
+        let (last, ..) = may.last()?;
+        let last = *last;
+        let all: f32 = may.iter().map(|(_, _, weight)| weight).sum();
         let mut drawn = self.draws.share() * all;
-        let mut last = None;
-        for (index, deed) in of_rank() {
-            last = Some(*index);
-            drawn -= deed.weight;
+        for (index, _, weight) in &may {
+            drawn -= weight;
             if drawn < 0.0 {
-                break;
+                return Some(*index);
             }
         }
-        last
+        Some(last)
     }
 
-    /// A heading that is open where it begins, and how far to go that way, in units.
-    fn way_out(
-        &mut self,
-        around: &Around<'_>,
-        (state, wet): (&PlayerState, Wet),
-        within: f32,
-        pace: Pace,
-    ) -> Option<(u16, i32)> {
-        (0..WAYS_TRIED).find_map(|_| {
-            let yaw = self.draws.yaw();
-            // No shorter than a third of it: a step of nothing is no walk.
-            let far = within * (1.0 + 2.0 * self.draws.share()) / 3.0;
-            let far = (far * SUB_BLOCK_UNITS as f32) as i32;
-            (around.way(state, yaw, pace, wet) != Way::Shut).then_some((yaw, far))
-        })
+    /// What `deed` weighs now; `None` when it may not begin.
+    fn weight(&self, deed: &Deed, ask: &Ask<'_>) -> Option<f32> {
+        let begins = |test: &Test| ask.holds(test, &self.inner);
+        // One that would end at once is not begun.
+        if !(deed.when.as_ref()).is_none_or(begins) || !(deed.lasts.as_ref()).is_none_or(begins) {
+            return None;
+        }
+        let worth = ask.worth_of(deed, &self.inner);
+        (worth >= LEAST_WORTH).then_some(deed.weight * worth)
     }
 }
 
-/// The keys held to go somewhere at `pace`.
-fn held_for(pace: Pace) -> u8 {
-    match pace {
-        Pace::Walk => MoveInput::FORWARD,
-        Pace::Run => MoveInput::FORWARD | MoveInput::SPRINT,
+/// Why it does what it does, in words, for who writes creatures: English, as every tool's.
+impl Mind {
+    /// A line for what it does, for each of its gauges, those it knows of and its other deeds. `name` says who
+    /// one is.
+    pub fn why(&self, ask: &Ask<'_>, name: impl Fn(Other) -> String) -> Vec<String> {
+        let rules = ask.rules;
+        let mut lines = vec![match (self.doing, self.step_of(rules)) {
+            (Some(doing), Some(step)) => {
+                let deed = rules.does.get(doing.deed).map_or("?", |deed| &*deed.name);
+                let since = seconds(ask.now.saturating_sub(doing.since));
+                let left = seconds(doing.until.saturating_sub(ask.now));
+                let step = step.name();
+                let way = (self.route.told()).map_or_else(String::new, |way| format!(", {way}"));
+                format!("does {deed} for {since}: {step}{way}, {left} left at most")
+            }
+            _ => "does nothing".to_owned(),
+        }];
+        for (number, (gauge, _)) in rules.measures.iter().enumerate() {
+            let value = ask.gauge(number, &self.inner) as f32 / 1000.0;
+            lines.push(format!("{gauge} {value:.1}"));
+        }
+        let far = |met: &Met| apart(met.feet, ask.state.pos);
+        let band = &self.inner.band;
+        if let Some(leader) = &band.leader {
+            lines.push(format!(
+                "follows {} at {:.0} blocks, {} together",
+                name(leader.met.who),
+                far(&leader.met),
+                band.count
+            ));
+        } else if band.count > 1 {
+            lines.push(format!("leads a group of {}", band.count));
+        } else if rules.group.is_some() {
+            lines.push("alone of its group".to_owned());
+        }
+        for known in &self.inner.knows {
+            let ago = seconds(ask.now.saturating_sub(known.at));
+            let how = if known.told { "told of" } else { "sensed" };
+            lines.push(format!(
+                "knows {} at {:.0} blocks, {how} {ago} ago",
+                name(known.met.who),
+                far(&known.met)
+            ));
+        }
+        let current = self.doing.map(|doing| doing.deed);
+        for ((index, deed), rested) in rules
+            .does
+            .iter()
+            .enumerate()
+            .zip((self.rests.iter().copied()).chain(std::iter::repeat(0)))
+        {
+            if current == Some(index) {
+                continue;
+            }
+            let mut line = format!("{} (rank {}): ", deed.name, deed.rank);
+            let unmet =
+                |test: Option<&Test>| test.is_some_and(|test| !ask.holds(test, &self.inner));
+            // Writing to a `String` never fails.
+            let _ = if rested > ask.now {
+                write!(line, "rests {}", seconds(rested - ask.now))
+            } else if unmet(deed.when.as_ref()) {
+                write!(line, "its `when` does not hold")
+            } else if unmet(deed.lasts.as_ref()) {
+                write!(line, "its `while` does not hold")
+            } else {
+                let worth = ask.worth_of(deed, &self.inner);
+                if worth < LEAST_WORTH {
+                    write!(line, "worth {worth:.2}, too little")
+                } else {
+                    write!(line, "may begin, weighs {:.2}", deed.weight * worth)
+                }
+            };
+            lines.push(line);
+        }
+        lines
     }
 }
 
-/// The speed `body` comes to at `pace` on ordinary ground, in units per tick.
-pub(super) fn pace_of(body: &BodyMotion, pace: Pace) -> i32 {
-    const WHOLE: i64 = 1 << 16;
-    let accel = match pace {
-        Pace::Walk => body.walk.accel,
-        Pace::Run => body.walk.sprint_accel,
-    };
-    // What it adds in a tick over what it loses of it.
-    let lost = (WHOLE - i64::from(body.walk.momentum)).max(1);
-    i32::try_from(i64::from(accel) * WHOLE / lost).unwrap_or(i32::MAX)
+/// So many ticks, in seconds.
+fn seconds(ticks: u64) -> String {
+    format!("{:.1} s", ticks as f32 / TICK_HZ as f32)
 }
 
 #[cfg(test)]

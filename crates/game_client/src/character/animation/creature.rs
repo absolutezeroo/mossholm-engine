@@ -1,55 +1,267 @@
 //! What a creature plays (ADR 0096): the clips of its own model, picked from its simulated body as a player's
-//! are ([`next_anim`]), without the layers of a player: no arm, no look, no emote. Its gaits go on with the
-//! distance it travels. A movement its model has no clip for plays its neighbour's.
+//! are ([`next_anim`]), without the layers of a player: no arm, no emote. Its gaits go on with the distance it
+//! travels. A movement its model has no clip for plays its neighbour's.
+//!
+//! Over them, while its body rests, what the server says it does ([`Acting`], ADR 0097), then its head turned
+//! to who it looks at ([`Neck`]).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
+use game_content::creature_looks::{CreatureLook, TurningHead};
+use game_protocol::ActName;
 use game_sim::{
     Blocks, Bodies, BodyState, PlayerState, Posture, SimVel, VoxelWorld, fluid_contact,
 };
 
-use super::clips::Pose;
+use super::clips::{Clip, Pose};
 use super::fades::Fades;
-use super::part::{PartBone, PartClips, hold};
+use super::part::{Also, PartBone, PartClips, hold};
+use super::slots::clip_named;
 use super::{AnimationSettings, Gait, InFluid, Motion, fade, next_anim, playback_speed};
 
-/// On a creature drawn: its body in this frame.
-#[derive(Component, Clone, Copy, Debug)]
+/// One that sets off is out of what it did within this many seconds, however slowly it comes out of it at
+/// rest: it does not run lying down.
+const SETS_OFF: f32 = 0.25;
+/// The most acts fading at once: past it, the oldest is dropped.
+const MOST_FADING: usize = 4;
+
+/// Where a creature looks, from the way its body faces, in radians.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Faces {
+    /// To its left.
+    pub yaw: f32,
+    /// Up.
+    pub pitch: f32,
+}
+
+/// On a creature drawn: its body in this frame, what the server says it does, and where it looks.
+#[derive(Component, Clone, Debug)]
 pub struct CreatureMoves {
     pub state: PlayerState,
     pub body: BodyState,
+    pub act: Option<ActName>,
+    pub faces: Option<Faces>,
+}
+
+/// The clips of a creature's model.
+#[derive(Clone, Debug)]
+pub struct CreatureClips {
+    /// Those of the movements of its body.
+    body: PartClips,
+    acts: BTreeMap<String, Arc<PlayedAct>>,
+    head: Option<Neck>,
+}
+
+/// The clip of an act, and the seconds it takes to come in and to go.
+#[derive(Clone, Debug)]
+struct PlayedAct {
+    clip: Clip,
+    fade: f32,
+}
+
+/// The bone that turns to who it looks at.
+#[derive(Clone, Copy, Debug)]
+struct Neck {
+    bone: usize,
+    /// In radians.
+    side: f32,
+    up: f32,
+    rate: f32,
+}
+
+impl CreatureClips {
+    /// Those `look` names in `model`, and what is wrong with the ones that cannot be played, which show
+    /// nothing. `None` when nothing moves.
+    pub fn read(
+        model: &Gltf,
+        nodes: &Assets<GltfNode>,
+        animations: &Assets<AnimationClip>,
+        look: &CreatureLook,
+    ) -> (Option<Self>, Vec<String>) {
+        let mut problems = Vec::new();
+        let mut named = Vec::new();
+        for (name, act) in &look.acts {
+            match clip_named(model, animations, &act.clip) {
+                Ok(clip) => named.push((name, act, clip)),
+                Err(problem) => {
+                    problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip));
+                }
+            }
+        }
+        let also = Also {
+            clips: named.iter().map(|&(_, _, clip)| clip).collect(),
+            bone: look.head.as_ref().map(|head| head.bone.as_str()),
+        };
+        let (body, wrong) = PartClips::read_with(model, nodes, animations, &look.plays, &also);
+        problems.extend(wrong);
+        let Some(body) = body else {
+            return (None, problems);
+        };
+        let mut acts = BTreeMap::new();
+        for (name, act, clip) in named {
+            let at = format!("the act `{name}`: `{}`", act.clip);
+            match Clip::read(clip, &body.skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap() {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    let fade = f32::from(act.fade_ms) / 1000.0;
+                    acts.insert(name.clone(), Arc::new(PlayedAct { clip, fade }));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let head = look.head.as_ref().and_then(|head| {
+            let neck = Neck::of(head, body.bones());
+            if neck.is_none() {
+                problems.push(format!("its model has no bone `{}` to turn", head.bone));
+            }
+            neck
+        });
+        (Some(Self { body, acts, head }), problems)
+    }
+
+    /// The nodes that are moved, by name.
+    pub fn bones(&self) -> impl Iterator<Item = &str> {
+        self.body.bones()
+    }
+}
+
+impl Neck {
+    fn of<'a>(head: &TurningHead, mut bones: impl Iterator<Item = &'a str>) -> Option<Self> {
+        Some(Self {
+            bone: bones.position(|bone| bone == head.bone)?,
+            side: head.side.to_radians(),
+            up: head.up.to_radians(),
+            rate: head.rate,
+        })
+    }
+}
+
+/// What a creature does where it stands, on its way in, or out.
+#[derive(Clone, Debug)]
+struct Fading {
+    name: ActName,
+    act: Arc<PlayedAct>,
+    /// Seconds from the clip's start.
+    time: f32,
+    /// How far in it is, from 0 to 1.
+    shown: f32,
+}
+
+/// The acts of a creature, the last to start on top: one that starts comes in over the others, which stay
+/// until it hides them.
+#[derive(Clone, Debug, Default)]
+struct Acting(Vec<Fading>);
+
+impl Acting {
+    /// Goes on by `seconds`, doing `act`, if its model has a clip for it; `rests`: its body stands still.
+    fn advance(
+        &mut self,
+        seconds: f32,
+        act: Option<&ActName>,
+        rests: bool,
+        acts: &BTreeMap<String, Arc<PlayedAct>>,
+    ) {
+        let wanted = act.filter(|_| rests);
+        let wanted = wanted.and_then(|name| Some((name, acts.get(name.as_str())?)));
+        if let Some((name, act)) = wanted
+            && self.0.last().is_none_or(|last| last.name != *name)
+        {
+            if self.0.len() >= MOST_FADING {
+                self.0.remove(0);
+            }
+            self.0.push(Fading {
+                name: name.clone(),
+                act: Arc::clone(act),
+                time: 0.0,
+                shown: 0.0,
+            });
+        }
+        for fading in &mut self.0 {
+            fading.time = (fading.time + seconds).rem_euclid(fading.act.clip.length());
+        }
+        let part = |fade: f32| if fade > 0.0 { seconds / fade } else { 1.0 };
+        if wanted.is_some() {
+            if let Some(top) = self.0.last_mut() {
+                top.shown = (top.shown + part(top.act.fade)).min(1.0);
+                if top.shown >= 1.0 {
+                    self.0.drain(..self.0.len() - 1);
+                }
+            }
+        } else {
+            self.0.retain_mut(|fading| {
+                let fade = fading.act.fade;
+                fading.shown -= part(if rests { fade } else { fade.min(SETS_OFF) });
+                fading.shown > 0.0
+            });
+        }
+    }
+
+    fn lay(&self, pose: &mut Pose) {
+        for fading in &self.0 {
+            // From slow to slow: a body is heavy.
+            let shown = fading.shown * fading.shown * (3.0 - 2.0 * fading.shown);
+            pose.lay(&fading.act.clip, fading.time, shown);
+        }
+    }
 }
 
 /// On a creature whose model moves: what it plays, and the nodes it moves.
 #[derive(Component)]
 pub struct CreatureAnimator {
-    clips: Arc<PartClips>,
-    /// In the order of [`PartClips::bones`]; `None`: the model spawned without it.
+    clips: Arc<CreatureClips>,
+    /// In the order of [`CreatureClips::bones`]; `None`: the model spawned without it.
     bones: Vec<Option<Entity>>,
     /// What its body does, whose clip may be that of another movement.
     does: BodySlot,
     fades: Fades,
+    acting: Acting,
+    /// Where its head is turned.
+    faces: Faces,
     pose: Pose,
 }
 
 impl CreatureAnimator {
     /// Standing still.
-    pub fn new(clips: Arc<PartClips>, bones: Vec<Option<Entity>>) -> Self {
-        let first = clips.slots.owner(BodySlot::Idle);
+    pub fn new(clips: Arc<CreatureClips>, bones: Vec<Option<Entity>>) -> Self {
+        let first = clips.body.slots.owner(BodySlot::Idle);
         Self {
             clips,
             bones,
             does: BodySlot::Idle,
             fades: Fades::new(first),
+            acting: Acting::default(),
+            faces: Faces::default(),
             pose: Pose::default(),
         }
     }
 
-    /// Goes on by `seconds` in `motion`.
-    fn advance(&mut self, seconds: f32, motion: Motion, settings: &AnimationSettings) {
-        let PartClips { skeleton, slots } = &*self.clips;
+    /// What its body does.
+    pub fn does(&self) -> BodySlot {
+        self.does
+    }
+
+    /// The node `name` of its model, if it is one of those that move.
+    pub fn bone(&self, name: &str) -> Option<Entity> {
+        let at = self.clips.bones().position(|bone| bone == name)?;
+        self.bones.get(at).copied().flatten()
+    }
+
+    /// Goes on by `seconds` in `motion`, doing `act` and looking to `faces`.
+    fn advance(
+        &mut self,
+        seconds: f32,
+        motion: Motion,
+        (act, faces): (Option<&ActName>, Option<Faces>),
+        settings: &AnimationSettings,
+    ) {
+        let CreatureClips { body, acts, head } = &*self.clips;
+        let PartClips { skeleton, slots } = body;
         // One that plays the clip of another movement has no end of its own to wait for.
         let done = slots.owner(self.does) != self.does || self.fades.done(slots);
         self.does = next_anim(self.does, done, motion, settings);
@@ -62,10 +274,23 @@ impl CreatureAnimator {
         self.fades.advance(seconds, motion.speed * seconds, slots);
         self.pose.rest(skeleton);
         self.fades.lay(slots, &mut self.pose);
+        let rests = self.does == BodySlot::Idle;
+        self.acting.advance(seconds, act, rests, acts);
+        self.acting.lay(&mut self.pose);
+        if let Some(neck) = head {
+            let to = faces.unwrap_or_default();
+            // Held within what its neck allows before it is eased: from one side to the other, the head comes
+            // round through the front.
+            let part = 1.0 - (-neck.rate * seconds).exp();
+            self.faces.yaw += (to.yaw.clamp(-neck.side, neck.side) - self.faces.yaw) * part;
+            self.faces.pitch += (to.pitch.clamp(-neck.up, neck.up) - self.faces.pitch) * part;
+            let turn = Quat::from_euler(EulerRot::YXZ, self.faces.yaw, self.faces.pitch, 0.0);
+            self.pose.turn(Some(neck.bone), turn);
+        }
     }
 }
 
-/// Poses each creature drawn after what its body does.
+/// Poses each creature drawn after what its body does, and it.
 pub fn animate_creatures(
     time: Res<'_, Time>,
     settings: Res<'_, AnimationSettings>,
@@ -79,7 +304,12 @@ pub fn animate_creatures(
 ) {
     let mut own = settings.clone();
     for (moves, mut animator) in &mut creatures {
-        let CreatureMoves { state, body } = moves;
+        let CreatureMoves {
+            state,
+            body,
+            act,
+            faces,
+        } = moves;
         let lying = body.posture == Posture::Swimming;
         let body = &bodies.of(Some(body));
         // On the ground it walks, whatever it stands in: only a body off it asks.
@@ -97,7 +327,8 @@ pub fn animate_creatures(
         };
         // The slow ones walk at a speed at which a player stands still.
         own.idle_max_speed = settings.idle_max_speed.min(gait.walk / 4.0);
-        animator.advance(time.delta_secs(), motion, &own);
+        let does = (act.as_ref(), *faces);
+        animator.advance(time.delta_secs(), motion, does, &own);
         hold(&animator.bones, &animator.pose, &mut bones);
     }
 }

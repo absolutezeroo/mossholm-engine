@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, CooldownSave, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange,
-    MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave,
-    SkyRow, StatusSave, SurfaceWrite, WorkRecord,
+    ChunkKey, CooldownSave, CreatureWrite, FluidRecord, GaugeSave, ItemOp, ItemOwner, JournalEdit,
+    LandGiven, LyingPlace, MetaChange, MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive,
+    PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite, WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -96,6 +96,39 @@ impl ChunkSaves {
         }
     }
 
+    /// A creature is so at the end of the tick (ADR 0096): it rides the tick's batch, in place of what waits
+    /// there of the same one, and keeps unconfirmed the chunk it is in and those its row was in. Those that are
+    /// not `loaded` are not loaded again before that is confirmed. Nothing while halted.
+    pub(crate) fn record_creature(
+        &mut self,
+        mut write: CreatureWrite,
+        loaded: impl Fn(ChunkPos) -> bool,
+    ) {
+        if self.halted {
+            return;
+        }
+        for chunk in creature_chunks(&write) {
+            self.confirmations.recorded(chunk);
+            if !loaded(chunk) {
+                self.leaving.insert(chunk);
+            }
+        }
+        if let Some(before) = self.creatures.remove(&write.key) {
+            write.from.extend(before.from);
+            write.from.extend(before.now.map(|(chunk, _)| chunk));
+            write.from.sort_unstable();
+            write.from.dedup();
+        }
+        self.creatures.insert(write.key, write);
+    }
+
+    /// This land was given its creatures: with them, in the tick's batch. Nothing while halted.
+    pub(crate) fn record_land_given(&mut self, given: impl IntoIterator<Item = LandGiven>) {
+        if !self.halted {
+            self.land_given.extend(given);
+        }
+    }
+
     /// The block of `local` in the chunk `pos` keeps `data` at the end of the tick: it rides the
     /// tick's batch and keeps the chunk unconfirmed. A chunk never saved gets its checkpoint in
     /// that batch: a load reads no data of a chunk it generates. Nothing while halted.
@@ -121,6 +154,24 @@ impl ChunkSaves {
             self.due.insert(pos);
         }
         self.work.insert((pos, local), work);
+    }
+
+    /// The block of `local` in the chunk `pos` holds `held` at the end of the tick, as
+    /// [`Self::record_data`].
+    pub(crate) fn record_fluid(
+        &mut self,
+        pos: ChunkPos,
+        local: LocalPos,
+        held: Option<FluidRecord>,
+    ) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        if !self.on_disk.contains(&pos) {
+            self.due.insert(pos);
+        }
+        self.fluids.insert((pos, local), held);
     }
 
     /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
@@ -234,6 +285,12 @@ impl ChunkSaves {
     #[cfg(test)]
     pub(crate) fn pending_work(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>> {
         &self.work
+    }
+
+    /// The fluids blocks hold, set or gone, not sent yet.
+    #[cfg(test)]
+    pub(crate) fn pending_fluids(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>> {
+        &self.fluids
     }
 
     /// The item operations not sent yet (tests).
@@ -377,6 +434,13 @@ impl ChunkSaves {
             self.surface.insert(write.column(), write);
         }
     }
+}
+
+/// The chunk a creature is in, and those its row was in.
+pub(super) fn creature_chunks(write: &CreatureWrite) -> impl Iterator<Item = ChunkPos> + use<> {
+    let now = write.now.as_ref().map(|(chunk, _)| *chunk);
+    let from = write.from.clone();
+    from.into_iter().chain(now).map(ChunkKey::pos)
 }
 
 /// The chunks whose stacks `op` changes: those of its containers, and those where they lie.

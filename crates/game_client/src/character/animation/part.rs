@@ -22,6 +22,24 @@ use super::{AnimationSettings, Animator, fade};
 /// A part's clips move at most this many nodes of its model: they are posed for each wearer, each frame.
 const MOST_BONES: usize = 32;
 
+/// What more than the movements of a body moves in a model.
+#[derive(Default)]
+pub(super) struct Also<'a> {
+    pub clips: Vec<&'a AnimationClip>,
+    /// A node, by name.
+    pub bone: Option<&'a str>,
+}
+
+impl<'a> Also<'a> {
+    fn clips(&self) -> impl Iterator<Item = &'a AnimationClip> {
+        self.clips.iter().copied()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.clips.is_empty() && self.bone.is_none()
+    }
+}
+
 /// The clips of a part's model, read for the nodes they move.
 #[derive(Clone, Debug)]
 pub struct PartClips {
@@ -38,6 +56,18 @@ impl PartClips {
         animations: &Assets<AnimationClip>,
         plays: &BTreeMap<BodySlot, PartClip>,
     ) -> (Option<Self>, Vec<String>) {
+        Self::read_with(model, nodes, animations, plays, &Also::default())
+    }
+
+    /// As [`Self::read`], its skeleton having what `also` moves too: with some of it, a model is posed even
+    /// when none of `plays` can be played.
+    pub(super) fn read_with(
+        model: &Gltf,
+        nodes: &Assets<GltfNode>,
+        animations: &Assets<AnimationClip>,
+        plays: &BTreeMap<BodySlot, PartClip>,
+        also: &Also<'_>,
+    ) -> (Option<Self>, Vec<String>) {
         let mut problems = Vec::new();
         let mut named = Vec::new();
         for (&slot, said) in plays {
@@ -48,9 +78,9 @@ impl PartClips {
                 }
             }
         }
-        let skeleton = Skeleton::of(model, nodes, |_, target| {
-            let mut clips = named.iter();
-            clips.any(|(_, _, clip)| clip.curves_for_target(target).is_some())
+        let skeleton = Skeleton::of(model, nodes, |name, target| {
+            let mut clips = named.iter().map(|&(_, _, clip)| clip).chain(also.clips());
+            also.bone == Some(name) || clips.any(|clip| clip.curves_for_target(target).is_some())
         });
         let moved = skeleton.names().count();
         if moved > MOST_BONES {
@@ -77,7 +107,7 @@ impl PartClips {
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
-        if filled.is_empty() {
+        if filled.is_empty() && also.is_empty() {
             return (None, problems);
         }
         let idle = filled.get(&BodySlot::Idle).cloned();

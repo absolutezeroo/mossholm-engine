@@ -1,0 +1,697 @@
+//! How a creature does the steps of a deed: how each begins, how it goes on, and when it is over.
+
+use std::collections::BTreeSet;
+
+use game_content::creatures::{Between, Pace};
+use game_protocol::MoveInput;
+use game_sim::{BodyMotion, TICK_HZ, overlaps_solid};
+use game_voxel::registry::BlockType;
+use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
+
+use super::route::{Route, hold};
+use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
+use crate::creatures::paths::{Goal, aside};
+use crate::creatures::rules::{Deed, Step};
+use crate::creatures::senses::{Other, apart};
+use crate::creatures::way::{Around, Way, Wet, ahead, yaw_to};
+
+/// How near a place counts as there, in units.
+const ARRIVED: i64 = SUB_BLOCK_UNITS as i64 / 2;
+/// Its heading is set again once it is this far off, in 1/65536 of a turn: each time is told to the clients.
+pub(super) const OFF_COURSE: u16 = 1024;
+/// The same for one that stands and turns to who it looks at: an eighth of a right angle.
+const OFF_LOOK: u16 = 2048;
+/// The same for one that flees: away is away, within a third of a right angle.
+const OFF_FLIGHT: u16 = 5461;
+/// How many ways are looked at for one that is open.
+const WAYS_TRIED: usize = 4;
+/// The ways one that flees tries, from straight away on, to either side.
+const FLIGHTS: [i16; 9] = [
+    0, 5461, -5461, 10_923, -10_923, 16_384, -16_384, 21_845, -21_845,
+];
+/// How often one that looks around turns, in seconds.
+const TURNS_S: (f32, f32) = (0.8, 2.5);
+/// How long one goes to another before it gives up, or flees before it thinks again.
+const PURSUIT: u64 = 60 * TICK_HZ as u64;
+const FLIGHT: u64 = 20 * TICK_HZ as u64;
+/// How many places are looked at for a block to go to, and how far up and down of its feet each, in blocks.
+const PLACES_TRIED: usize = 48;
+const PLACES_ASIDE: i32 = 3;
+/// How long one steps out of the body of another, and rests from it, in ticks.
+const ASIDE_FOR: u64 = 15;
+const ASIDE_AGAIN: u64 = 2 * TICK_HZ as u64;
+
+/// What its body does during a step.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Act {
+    Stands,
+    /// Turns at the tick `next`.
+    Looks {
+        next: u64,
+    },
+    LooksAt {
+        who: Other,
+    },
+    Goes {
+        to: SubBlockPos,
+        /// It goes there and nowhere else: round what stands in its way.
+        seeks: bool,
+        pace: Pace,
+    },
+    /// Until it is `far` blocks away.
+    Flees {
+        who: Other,
+        far: f32,
+        pace: Pace,
+    },
+    /// Until it is `near` blocks away.
+    Approaches {
+        who: Other,
+        near: f32,
+        pace: Pace,
+    },
+    /// From `least` to `most` blocks away.
+    Follows {
+        who: Other,
+        least: f32,
+        most: f32,
+        pace: Pace,
+        keeps: Keeps,
+    },
+}
+
+/// How one that keeps to another does so now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Keeps {
+    Stands,
+    /// Until it is half way between the least and the most.
+    Comes,
+    /// Until it is as far.
+    Leaves,
+}
+
+/// Its steps out of the body of another, whatever it does while it stands.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(super) struct Aside {
+    /// Whose feet they go away from, and until which tick.
+    from: Option<(SubBlockPos, u64)>,
+    /// The tick it may do so again.
+    again: u64,
+}
+
+impl Aside {
+    pub fn is_under_way(&self) -> bool {
+        self.from.is_some()
+    }
+}
+
+/// How a step, or a deed, goes on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Goes {
+    On,
+    Done,
+    Failed,
+}
+
+/// How a step begins.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Begun {
+    /// It does this, until the tick there at most.
+    Acts(Act, u64),
+    /// There was nothing to do, or it is done.
+    Done,
+    Failed,
+}
+
+impl Mind {
+    /// Begins the deed `deed`, of the number `index`; `On`: it is at it.
+    pub(super) fn begin(
+        &mut self,
+        index: usize,
+        deed: &Deed,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+    ) -> Goes {
+        let mut doing = Doing {
+            deed: index,
+            step: 0,
+            since: ask.now,
+            until: 0,
+            act: Act::Stands,
+        };
+        let goes = self.next_step(&mut doing, deed, ask, input);
+        if goes == Goes::On {
+            self.doing = Some(doing);
+        }
+        goes
+    }
+
+    /// Goes through the steps of `deed` from the one `doing` says, until one takes time.
+    fn next_step(
+        &mut self,
+        doing: &mut Doing,
+        deed: &Deed,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+    ) -> Goes {
+        while let Some(step) = deed.steps.get(doing.step) {
+            input.buttons = 0;
+            match self.begin_step(step, ask, input) {
+                Begun::Acts(act, until) => {
+                    (doing.act, doing.until) = (act, until);
+                    return Goes::On;
+                }
+                Begun::Done => doing.step += 1,
+                Begun::Failed => return Goes::Failed,
+            }
+        }
+        Goes::Done
+    }
+
+    /// The deed it is at, one more look at it.
+    pub(super) fn go_on(
+        &mut self,
+        doing: &mut Doing,
+        deed: &Deed,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+    ) -> Goes {
+        if let Act::Goes {
+            seeks: true, pace, ..
+        } = doing.act
+        {
+            if self.route.waits() {
+                // The wait is not its own time.
+                doing.until += LOOKS_EVERY;
+            }
+            // It goes round: longer than it thought.
+            if let Some(long) = self.route.long.take() {
+                let long = i32::try_from(long).unwrap_or(i32::MAX);
+                doing.until = doing.until.max(ask.now + takes(ask, long, pace));
+            }
+        }
+        let goes = if doing.until <= ask.now {
+            match doing.act {
+                Act::Stands
+                | Act::Looks { .. }
+                | Act::LooksAt { .. }
+                | Act::Flees { .. }
+                | Act::Follows { .. } => Goes::Done,
+                Act::Goes { .. } | Act::Approaches { .. } => Goes::Failed,
+            }
+        } else {
+            self.go_on_at(&mut doing.act, ask, input)
+        };
+        if goes != Goes::Done {
+            return goes;
+        }
+        doing.step += 1;
+        self.next_step(doing, deed, ask, input)
+    }
+
+    /// The step it is at, one more look at it.
+    fn go_on_at(&mut self, act: &mut Act, ask: &Ask<'_>, input: &mut MoveInput) -> Goes {
+        let at = ask.state.pos;
+        match act {
+            // Out of the fluid first.
+            Act::Stands | Act::Looks { .. } | Act::LooksAt { .. } if ask.wet == Wet::Swims => {
+                Goes::Failed
+            }
+            Act::Stands => Goes::On,
+            Act::Looks { next } => {
+                if *next <= ask.now {
+                    input.yaw = self.draws.yaw();
+                    *next = ask.now + self.draws.ticks(TURNS_S);
+                }
+                Goes::On
+            }
+            Act::LooksAt { who } => {
+                let Some(known) = self.inner.knows(*who) else {
+                    return Goes::Done;
+                };
+                turn(input, towards(at, known.met.feet), OFF_LOOK);
+                Goes::On
+            }
+            Act::Goes { to, seeks, pace } => {
+                let (to, pace) = (*to, *pace);
+                let there = aside(at, to) <= ARRIVED;
+                if *seeks {
+                    if there && to.y.abs_diff(at.y) <= SUB_BLOCK_UNITS.unsigned_abs() {
+                        return Goes::Done;
+                    }
+                    self.head(ask, input, (place(to), to), pace)
+                } else if there {
+                    Goes::Done
+                } else {
+                    go(ask, input, to, pace)
+                }
+            }
+            Act::Approaches { who, near, pace } => {
+                let Some(known) = self.inner.knows(*who) else {
+                    return Goes::Failed;
+                };
+                let feet = known.met.feet;
+                if apart(feet, at) <= *near {
+                    return Goes::Done;
+                }
+                self.head(ask, input, (beside(feet, *near), feet), *pace)
+            }
+            Act::Flees { who, far, pace } => {
+                let Some(known) = self.inner.knows(*who) else {
+                    return Goes::Done;
+                };
+                let feet = known.met.feet;
+                if apart(feet, at) >= *far {
+                    return Goes::Done;
+                }
+                self.run(ask, input, (feet, *far), *pace)
+            }
+            Act::Follows {
+                who,
+                least,
+                most,
+                pace,
+                keeps,
+            } => {
+                let Some(known) = self.inner.knows(*who) else {
+                    return Goes::Done;
+                };
+                let feet = known.met.feet;
+                self.keep_to(ask, input, (feet, *least, *most, *pace), keeps)
+            }
+        }
+    }
+
+    /// Keeps from `least` to `most` blocks away from `feet`, as `keeps` says it does so far.
+    fn keep_to(
+        &mut self,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+        (feet, least, most, pace): (SubBlockPos, f32, f32, Pace),
+        keeps: &mut Keeps,
+    ) -> Goes {
+        if is_in_the_air(ask) {
+            return Goes::On;
+        }
+        let at = ask.state.pos;
+        let (far, middle) = (apart(feet, at), (least + most) / 2.0);
+        let now = match *keeps {
+            _ if far < least => Keeps::Leaves,
+            _ if far > most => Keeps::Comes,
+            Keeps::Comes if far > middle => Keeps::Comes,
+            _ => Keeps::Stands,
+        };
+        if now != *keeps {
+            self.route = Route::default();
+            *keeps = now;
+        }
+        match now {
+            Keeps::Comes => self.head(ask, input, (beside(feet, middle), feet), pace),
+            // Shut in with it, it stays.
+            Keeps::Leaves if self.run(ask, input, (feet, least), pace) == Goes::On => Goes::On,
+            Keeps::Stands if ask.wet == Wet::Swims => Goes::Failed,
+            Keeps::Stands | Keeps::Leaves => {
+                input.buttons = 0;
+                turn(input, towards(at, feet), OFF_LOOK);
+                Goes::On
+            }
+        }
+    }
+
+    /// It stands in the body of one whose feet are at `over`: it goes out of it, unless it just did.
+    pub(super) fn stands_in(&mut self, over: Option<SubBlockPos>, now: u64) {
+        if let Some(from) = over
+            && now >= self.aside.again
+        {
+            self.aside = Aside {
+                from: Some((from, now + ASIDE_FOR)),
+                again: now + ASIDE_AGAIN,
+            };
+        }
+    }
+
+    /// Goes on out of the body it stands in, if what it does lets it: it stands there, awake.
+    pub(super) fn step_aside(&mut self, ask: &Ask<'_>, input: &mut MoveInput) {
+        let Some((from, until)) = self.aside.from else {
+            return;
+        };
+        let stands = self.doing.is_none_or(|doing| {
+            matches!(
+                doing.act,
+                Act::Stands | Act::Looks { .. } | Act::LooksAt { .. }
+            )
+        });
+        if !stands {
+            self.aside.from = None;
+        } else if is_in_the_air(ask) {
+            // It comes down first.
+        } else if ask.now >= until
+            || self.is_asleep(ask.rules)
+            || flee(ask, input, from, Pace::Walk) != Goes::On
+        {
+            self.aside.from = None;
+            input.buttons = 0;
+        }
+    }
+
+    /// Runs from `feet` until it is `far` blocks away: where it is open, else by a way out.
+    fn run(
+        &mut self,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+        (from, far): (SubBlockPos, f32),
+        pace: Pace,
+    ) -> Goes {
+        if is_in_the_air(ask) {
+            return Goes::On;
+        }
+        let far = units(far);
+        let goal = Goal::Away { from, far };
+        if let Some(goes) = self.follow(ask, input, goal, pace) {
+            return goes;
+        }
+        match flee(ask, input, from, pace) {
+            Goes::Failed => self.seek(ask, input, goal),
+            goes => {
+                self.gains(ask, goal, i64::from(far) - aside(from, ask.state.pos));
+                goes
+            }
+        }
+    }
+
+    fn begin_step(&mut self, step: &Step, ask: &Ask<'_>, input: &mut MoveInput) -> Begun {
+        let now = ask.now;
+        let at = ask.state.pos;
+        self.route = Route::default();
+        self.soon = LOOKS_EVERY;
+        let begun = |goes: Goes, act: Act, until: u64| match goes {
+            Goes::On => Begun::Acts(act, until),
+            Goes::Done => Begun::Done,
+            Goes::Failed => Begun::Failed,
+        };
+        let lasting = |draws: &mut Draws, s: &Between| now + draws.ticks((s.least, s.most));
+        match step {
+            Step::Stand { s } | Step::Act { s, .. } => {
+                Begun::Acts(Act::Stands, lasting(&mut self.draws, s))
+            }
+            Step::LookAround { s } => {
+                let until = lasting(&mut self.draws, s);
+                input.yaw = self.draws.yaw();
+                let next = now + self.draws.ticks(TURNS_S);
+                Begun::Acts(Act::Looks { next }, until)
+            }
+            Step::LookAt { who, s } => {
+                let until = lasting(&mut self.draws, s);
+                let Some(known) = self.inner.find(who, ask) else {
+                    return Begun::Failed;
+                };
+                turn(input, towards(at, known.met.feet), 0);
+                let who = known.met.who;
+                Begun::Acts(Act::LooksAt { who }, until)
+            }
+            Step::Wander { within, pace } => {
+                let Some((yaw, far)) = self.way_out(ask, *within, *pace) else {
+                    return Begun::Failed;
+                };
+                let (east, south) = ahead(yaw, far);
+                let to = SubBlockPos {
+                    x: at.x.saturating_add(east),
+                    z: at.z.saturating_add(south),
+                    ..at
+                };
+                input.yaw = yaw;
+                input.buttons = held_for(*pace);
+                let (pace, seeks) = (*pace, false);
+                Begun::Acts(Act::Goes { to, seeks, pace }, now + takes(ask, far, pace))
+            }
+            Step::GoTo {
+                blocks,
+                within,
+                pace,
+            } => {
+                if ask.around.stands_on(at, blocks) {
+                    return Begun::Done;
+                }
+                let to = self.place_of(ask, Some(blocks), (*within, *pace), |_| true);
+                self.begin_to(to, ask, input, *pace)
+            }
+            Step::ToCover { within, pace } => {
+                if !ask.is_under_sky() {
+                    return Begun::Done;
+                }
+                let Around {
+                    world,
+                    blocks,
+                    body,
+                    ..
+                } = ask.around;
+                let is_cover = |feet: SubBlockPos| {
+                    !ask.falls_to(feet) && !overlaps_solid(world, blocks, body.aabb(feet))
+                };
+                let to = self.place_of(ask, None, (*within, *pace), is_cover);
+                self.begin_to(to, ask, input, *pace)
+            }
+            Step::Follow {
+                who,
+                least,
+                most,
+                s,
+                pace,
+            } => {
+                let until = lasting(&mut self.draws, s);
+                let Some(known) = self.inner.find(who, ask) else {
+                    return Begun::Failed;
+                };
+                let mut act = Act::Follows {
+                    who: known.met.who,
+                    least: *least,
+                    most: *most,
+                    pace: *pace,
+                    keeps: Keeps::Stands,
+                };
+                let goes = self.go_on_at(&mut act, ask, input);
+                begun(goes, act, until)
+            }
+            Step::Call(call) => {
+                self.say(*call, ask);
+                Begun::Done
+            }
+            Step::Approach { who, stops, pace } => {
+                let Some(known) = self.inner.find(who, ask) else {
+                    return Begun::Failed;
+                };
+                let (who, feet) = (known.met.who, known.met.feet);
+                if apart(feet, at) <= *stops {
+                    return Begun::Done;
+                }
+                let act = Act::Approaches {
+                    who,
+                    near: *stops,
+                    pace: *pace,
+                };
+                let goes = self.head(ask, input, (beside(feet, *stops), feet), *pace);
+                begun(goes, act, now + PURSUIT)
+            }
+            Step::Flee { from, to, pace } => {
+                let Some(known) = self.inner.find(from, ask) else {
+                    return Begun::Failed;
+                };
+                let (who, feet) = (known.met.who, known.met.feet);
+                if apart(feet, at) >= *to {
+                    return Begun::Done;
+                }
+                let act = Act::Flees {
+                    who,
+                    far: *to,
+                    pace: *pace,
+                };
+                let goes = self.run(ask, input, (feet, *to), *pace);
+                begun(goes, act, now + FLIGHT)
+            }
+            Step::Adds { gauge, amount } => {
+                let gauges = &ask.rules.gauges;
+                gauges.add(&mut self.inner.needs, *gauge, *amount, now);
+                Begun::Done
+            }
+        }
+    }
+
+    /// Begins to go to `to` and nowhere else, if there is such a place.
+    fn begin_to(
+        &mut self,
+        to: Option<SubBlockPos>,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+        pace: Pace,
+    ) -> Begun {
+        let Some(to) = to else {
+            return Begun::Failed;
+        };
+        let far = i32::try_from(aside(ask.state.pos, to)).unwrap_or(i32::MAX);
+        let until = ask.now + takes(ask, far, pace);
+        let seeks = true;
+        match self.head(ask, input, (place(to), to), pace) {
+            Goes::On => Begun::Acts(Act::Goes { to, seeks, pace }, until),
+            Goes::Done => Begun::Done,
+            Goes::Failed => Begun::Failed,
+        }
+    }
+
+    /// A heading that is open where it begins, and how far to go that way, in units.
+    fn way_out(&mut self, ask: &Ask<'_>, within: f32, pace: Pace) -> Option<(u16, i32)> {
+        (0..WAYS_TRIED).find_map(|_| {
+            let yaw = self.draws.yaw();
+            // No shorter than a third of it: a step of nothing is no walk.
+            let far = within * (1.0 + 2.0 * self.draws.share()) / 3.0;
+            let far = (far * SUB_BLOCK_UNITS as f32) as i32;
+            is_open(ask, yaw, (pace, far)).then_some((yaw, far))
+        })
+    }
+
+    /// The nearest it finds that `fits` on a block of `kinds`, or any without them, `within` blocks around it: the
+    /// middle of its cell. One whose way is open where it begins goes before a nearer one to be gone round to. It
+    /// looks at places drawn, not at all of them.
+    fn place_of(
+        &mut self,
+        ask: &Ask<'_>,
+        kinds: Option<&BTreeSet<BlockType>>,
+        (within, pace): (f32, Pace),
+        fits: impl Fn(SubBlockPos) -> bool,
+    ) -> Option<SubBlockPos> {
+        let at = ask.state.pos;
+        let mut found = Vec::new();
+        for _ in 0..PLACES_TRIED {
+            // The root spreads them evenly: as many far as near, for the room there is.
+            let far = within * self.draws.share().sqrt();
+            let (east, south) = ahead(self.draws.yaw(), (far * SUB_BLOCK_UNITS as f32) as i32);
+            let there =
+                SubBlockPos::new(at.x.saturating_add(east), at.y, at.z.saturating_add(south));
+            let floor = ask.around.floor_of(there.block(), kinds, PLACES_ASIDE);
+            found.extend(floor.filter(|&feet| fits(feet)));
+        }
+        let mut found: Vec<_> = (found.into_iter())
+            .map(|feet| (aside(at, feet), (feet.x, feet.y, feet.z)))
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        let found = found.into_iter().take(WAYS_TRIED);
+        let mut found = found.map(|(far, (x, y, z))| (far, SubBlockPos::new(x, y, z)));
+        let (_, nearest) = found.clone().next()?;
+        let open = found.find(|&(far, to)| {
+            let far = i32::try_from(far).unwrap_or(i32::MAX);
+            towards(at, to).is_some_and(|yaw| is_open(ask, yaw, (pace, far)))
+        });
+        Some(open.map_or(nearest, |(_, to)| to))
+    }
+}
+
+/// Whether it holds what it held: a jump is not judged half way.
+pub(super) fn is_in_the_air(ask: &Ask<'_>) -> bool {
+    ask.wet == Wet::Dry && !ask.state.movement.on_ground
+}
+
+/// To be at `to`.
+fn place(to: SubBlockPos) -> Goal {
+    let near = SUB_BLOCK_UNITS / 2;
+    Goal::Near { at: to, near }
+}
+
+/// To be `near` blocks from `feet`: a little nearer, as a place gone to is not come to exactly.
+fn beside(feet: SubBlockPos, near: f32) -> Goal {
+    let half = SUB_BLOCK_UNITS / 2;
+    let near = (units(near) - half).max(half);
+    Goal::Near { at: feet, near }
+}
+
+fn units(blocks: f32) -> i32 {
+    // `as` saturates.
+    (blocks * SUB_BLOCK_UNITS as f32) as i32
+}
+
+/// The heading from `at` to `there`; `None` right over or under it.
+pub(super) fn towards(at: SubBlockPos, there: SubBlockPos) -> Option<u16> {
+    let (x, z) = (there.x.saturating_sub(at.x), there.z.saturating_sub(at.z));
+    ((x, z) != (0, 0)).then(|| yaw_to(x, z))
+}
+
+/// How far `to` is from the heading `yaw`, whichever way.
+fn off(to: u16, yaw: u16) -> u16 {
+    to.wrapping_sub(yaw).cast_signed().unsigned_abs()
+}
+
+/// Turns it `to` there once it is more than `least` off.
+pub(super) fn turn(input: &mut MoveInput, to: Option<u16>, least: u16) {
+    if let Some(to) = to
+        && off(to, input.yaw) > least
+    {
+        input.yaw = to;
+    }
+}
+
+/// Goes on at `pace` to `to`, straight and no other way.
+fn go(ask: &Ask<'_>, input: &mut MoveInput, to: SubBlockPos, pace: Pace) -> Goes {
+    if is_in_the_air(ask) {
+        return Goes::On;
+    }
+    let at = ask.state.pos;
+    turn(input, towards(at, to), OFF_COURSE);
+    if hold(ask, input, (pace, aside(at, to)), false) {
+        Goes::On
+    } else {
+        Goes::Failed
+    }
+}
+
+/// Runs from `feet`: straight away, or to the nearest side that is open.
+fn flee(ask: &Ask<'_>, input: &mut MoveInput, feet: SubBlockPos, pace: Pace) -> Goes {
+    let hold = |input: &mut MoveInput| hold(ask, input, (pace, i64::MAX), false);
+    // On top of it, any way is away.
+    let away = towards(feet, ask.state.pos).unwrap_or(input.yaw);
+    let goes = input.buttons & MoveInput::FORWARD != 0;
+    if goes && off(away, input.yaw) <= OFF_FLIGHT && hold(input) {
+        return Goes::On;
+    }
+    for aside in FLIGHTS {
+        input.yaw = away.wrapping_add_signed(aside);
+        if hold(input) {
+            return Goes::On;
+        }
+    }
+    Goes::Failed
+}
+
+/// Whether the way towards `yaw` is open where it begins, over nothing that it avoids.
+fn is_open(ask: &Ask<'_>, yaw: u16, (pace, far): (Pace, i32)) -> bool {
+    match ask.around.way(ask.state, yaw, (pace, far), ask.wet) {
+        Way::Open(to) | Way::Jump(to) => !ask.around.avoids(ask.state.pos, to),
+        Way::Into(_) | Way::Wall | Way::Shut => false,
+    }
+}
+
+/// The most ticks a way of `far` units takes at `pace`: twice what it should, and three times in a fluid. Past
+/// it, it is stuck.
+fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
+    let speed = pace_of(ask.around.body, pace).max(1);
+    let slow = if ask.wet == Wet::Swims { 3 } else { 2 };
+    u64::from(far.unsigned_abs() / speed.unsigned_abs()) * slow + FAILED_REST
+}
+
+/// The keys held to go somewhere at `pace`.
+pub(super) fn held_for(pace: Pace) -> u8 {
+    match pace {
+        Pace::Walk => MoveInput::FORWARD,
+        Pace::Run => MoveInput::FORWARD | MoveInput::SPRINT,
+    }
+}
+
+/// The speed `body` comes to at `pace` on ordinary ground, in units per tick.
+pub(in crate::creatures) fn pace_of(body: &BodyMotion, pace: Pace) -> i32 {
+    const WHOLE: i64 = 1 << 16;
+    let accel = match pace {
+        Pace::Walk => body.walk.accel,
+        Pace::Run => body.walk.sprint_accel,
+    };
+    // What it adds in a tick over what it loses of it.
+    let lost = (WHOLE - i64::from(body.walk.momentum)).max(1);
+    i32::try_from(i64::from(accel) * WHOLE / lost).unwrap_or(i32::MAX)
+}

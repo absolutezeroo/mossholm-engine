@@ -261,8 +261,7 @@ pub fn status_ticks(ms: u32) -> u32 {
     let ticks = u64::from(ms) * u64::from(TICK_HZ) / 1000;
     u32::try_from(ticks)
         .unwrap_or(MAX_STATUS_TICKS)
-        .min(MAX_STATUS_TICKS)
-        .max(1)
+        .clamp(1, MAX_STATUS_TICKS)
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/jungle_planks_fence.ron.
 (
     color: (167, 120, 84),
-    tags: ["mossholm_survival:wood"],
+    tags: ["mossholm_survival:wood", "mossholm_survival:fences"],
     mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     components: [
         connects(group: "mossholm_survival:wood"),

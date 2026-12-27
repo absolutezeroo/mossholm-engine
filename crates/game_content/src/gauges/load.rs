@@ -135,7 +135,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<GaugeRules, ContentError> 
 }
 
 /// What one file says that cannot be, by itself.
-fn problems(rules: &GaugeRules) -> Vec<String> {
+pub(crate) fn problems(rules: &GaugeRules) -> Vec<String> {
     let mut found = Vec::new();
     let shown = |value: i32| f64::from(value) / 1000.0;
     let bounds = rules.bounds();

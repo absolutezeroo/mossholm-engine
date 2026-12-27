@@ -156,12 +156,16 @@ fn the_shipped_blocks_give_what_their_files_say() {
     let sword = Some("mossholm_survival:wooden_sword");
     assert_eq!(gives("cobweb", None, &[]), []);
     assert_eq!(gives("cobweb", sword, &[]), one("mossholm_survival:cobweb"));
-    // 5 in a thousand: 4 gives, 5 does not.
+    // First the stick of every leaves, 20 in a thousand, then the apple, 5: 4 gives, 5 does not.
     assert_eq!(
-        gives("oak_leaves", None, &[4]),
+        gives("oak_leaves", None, &[20, 4]),
         one("mossholm_survival:apple")
     );
-    assert_eq!(gives("oak_leaves", None, &[5]), []);
+    assert_eq!(gives("oak_leaves", None, &[20, 5]), []);
+    assert_eq!(
+        gives("oak_leaves", None, &[19, 0, 5]),
+        one("mossholm_survival:stick")
+    );
     // Two were placed to make the one that fills its cell.
     let slab = "mossholm_survival:oak_planks_slab";
     let [half, double] = ["bottom", "double"]
@@ -289,7 +293,14 @@ fn an_entry_asks_for_a_state_a_way_and_what_is_not() {
         state: BTreeMap::from([("open".to_owned(), Condition(vec!["true".to_owned()]))]),
         ..LootWhen::default()
     };
-    let key = |open: bool| format!("{DOOR}[open={open}]");
+    let (loaded, _) = packs();
+    let registry = &loaded.registry;
+    let door = registry.type_of(DOOR).unwrap();
+    let property = registry.property_id(door, "open").unwrap();
+    let shut = registry.default_state(door).unwrap();
+    // `false`, then `true`.
+    let states = [0, 1].map(|value| registry.with_property(shut, property, value).unwrap());
+    let key = |open: bool| registry.name(states[usize::from(open)]).unwrap().to_owned();
     assert!(holds(open(), Some(&key(true)), &BY_HAND));
     assert!(!holds(open(), Some(&key(false)), &BY_HAND));
     assert!(!holds(open(), None, &BY_HAND), "it has no such property");

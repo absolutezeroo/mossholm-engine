@@ -1,0 +1,8 @@
+// A cow that calls.
+(
+    files: ["moo_1", "moo_2", "moo_3"],
+    volume: (0.6, 0.8),
+    pitch: (0.92, 1.08),
+    heard_from: 56,
+    category: creatures,
+)

@@ -24,8 +24,8 @@ use crate::inventory::{InventoryLimits, MoversLimits, SlotActionLimits, WorksLim
 use crate::lan::{LanLimits, TokenLimits};
 use crate::lying::LyingLimits;
 use crate::mechanisms::{
-    FallLimits, FlowBudget, MatchLimits, MechanismLimits, ResponseLimits, ScheduleLimits,
-    SignalLimits, SpreadLimits, TimedLimits,
+    FallLimits, FlowBudget, MatchLimits, MechanismLimits, ReservoirLimits, ResponseLimits,
+    ScheduleLimits, SignalLimits, SpreadLimits, TimedLimits,
 };
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
@@ -295,6 +295,10 @@ impl ServerConfig {
                 cells: self.structure_cells_per_tick.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
+            reservoirs: ReservoirLimits {
+                moves: self.fluid_moves_per_tick.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
         }
     }
 
@@ -462,6 +466,12 @@ impl ServerConfig {
                 self.creatures_told_radius.value,
                 self.creatures_alive_radius.value,
             ),
+            (
+                self.creature_ways_per_tick.value,
+                self.creature_way_places.value,
+                self.creature_way_threads.value,
+            ),
+            self.creature_save_interval_ticks.value,
         )
     }
 

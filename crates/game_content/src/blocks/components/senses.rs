@@ -85,10 +85,46 @@ pub struct SenseRule {
     pub faster_than: Option<u32>,
     /// How each state is turned.
     pub turns: Vec<CellTurn>,
+    /// The steps its states show.
+    pub steps: Steps,
+}
+
+/// The steps that the states of a type show in one of its properties, a `bool` or an `int(0, n)`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Steps {
     /// The step each state shows.
     pub level: Vec<u8>,
     /// The state each state is when it shows each step, from 0 up.
     pub shows: Vec<Vec<usize>>,
+}
+
+impl Steps {
+    /// Those of the property `shows` of `def`, if it has it.
+    pub(super) fn of(def: &BlockTypeDef, shows: &str) -> Option<Self> {
+        let at = def.properties.iter().position(|one| one.name == shows)?;
+        let size = |at: usize| {
+            def.properties
+                .get(at)
+                .map_or(1, |one| one.values.len().max(1))
+        };
+        let steps = size(at);
+        // The last property is the fastest (`state_values`).
+        let stride: usize = (at + 1..def.properties.len()).map(size).product();
+        let states = 0..def.state_keys().len();
+        let step = |state: usize| state / stride % steps;
+        Some(Self {
+            level: states
+                .clone()
+                .map(|state| u8::try_from(step(state)).unwrap_or(MAX_SENSED_STEPS))
+                .collect(),
+            shows: states
+                .map(|state| {
+                    let none = state - step(state) * stride;
+                    (0..steps).map(|step| none + step * stride).collect()
+                })
+                .collect(),
+        })
+    }
 }
 
 /// Every `senses` of a set of packs, by the name of its block.
@@ -142,17 +178,6 @@ fn rule_of(component: &Component, def: &BlockTypeDef) -> Option<SenseRule> {
     else {
         return None;
     };
-    let at = def.properties.iter().position(|one| one.name == *shows)?;
-    let size = |at: usize| {
-        def.properties
-            .get(at)
-            .map_or(1, |one| one.values.len().max(1))
-    };
-    let steps = size(at);
-    // The last property is the fastest (`state_values`).
-    let stride: usize = (at + 1..def.properties.len()).map(size).product();
-    let states = 0..def.state_keys().len();
-    let step = |state: usize| state / stride % steps;
     Some(SenseRule {
         counts: *counts,
         only: only.clone(),
@@ -166,16 +191,7 @@ fn rule_of(component: &Component, def: &BlockTypeDef) -> Option<SenseRule> {
         came_by: came_by.clone(),
         faster_than: faster_than.map(thousandths),
         turns: turns_of(def),
-        level: states
-            .clone()
-            .map(|state| u8::try_from(step(state)).unwrap_or(MAX_SENSED_STEPS))
-            .collect(),
-        shows: states
-            .map(|state| {
-                let none = state - step(state) * stride;
-                (0..steps).map(|step| none + step * stride).collect()
-            })
-            .collect(),
+        steps: Steps::of(def, shows)?,
     })
 }
 
@@ -195,26 +211,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         return Vec::new();
     };
     let mut problems = box_problems(*cells);
-    let kind = block.properties.get(shows);
-    let shown = match kind {
-        Some(PropertyKind::Bool) => true,
-        Some(PropertyKind::Int(low, high)) => *low == 0 && (1..=MAX_SENSED_STEPS).contains(high),
-        _ => false,
-    };
-    if !shown {
-        problems.push(format!(
-            "`shows` names `{shows}`, which is not a `bool` nor an `int(0, n)`, `n` from 1 to \
-             {MAX_SENSED_STEPS}, declared in `properties`"
-        ));
-    }
-    for placed in &block.components {
-        if writes(&placed.component, shows) {
-            problems.push(format!(
-                "`{shows}` says what `senses` counts: `{}` never writes it",
-                placed.component.name()
-            ));
-        }
-    }
+    problems.extend(shown_problems(block, component, shows));
     if *each == 0 {
         problems.push("`each: 0`: one step is of one at least".to_owned());
     }
@@ -258,7 +255,33 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
             "`faster_than` is not a speed above 0 and up to {MAX_SENSED_SPEED} blocks per second"
         ));
     }
-    problems.extend(only_problems(only));
+    problems.extend(only_problems("only", only));
+    problems
+}
+
+/// What is wrong with the property `shows` in which the component `own` of `block` shows a number.
+pub(super) fn shown_problems(block: &BlockEntry, own: &Component, shows: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let shown = match block.properties.get(shows) {
+        Some(PropertyKind::Bool) => true,
+        Some(PropertyKind::Int(low, high)) => *low == 0 && (1..=MAX_SENSED_STEPS).contains(high),
+        _ => false,
+    };
+    if !shown {
+        problems.push(format!(
+            "`shows` names `{shows}`, which is not a `bool` nor an `int(0, n)`, `n` from 1 to \
+             {MAX_SENSED_STEPS}, declared in `properties`"
+        ));
+    }
+    for placed in &block.components {
+        if placed.component.name() != own.name() && writes(&placed.component, shows) {
+            problems.push(format!(
+                "`{shows}` says what `{}` counts: `{}` never writes it",
+                own.name(),
+                placed.component.name()
+            ));
+        }
+    }
     problems
 }
 
@@ -296,13 +319,13 @@ pub(super) fn box_problems([x, y, z, to_x, to_y, to_z]: [i8; 6]) -> Vec<String> 
     problems
 }
 
-/// What is wrong with the names of an `only`, but for those that nothing has ([`items_named`]).
-pub(super) fn only_problems(only: &[String]) -> Vec<String> {
+/// What is wrong with the names that `field` lists, but for those that nothing has ([`items_named`]).
+pub(super) fn only_problems(field: &str, only: &[String]) -> Vec<String> {
     let mut problems = Vec::new();
     if only.len() > MAX_SENSED_NAMES {
         let count = only.len();
         problems.push(format!(
-            "`only` has {count} names, {MAX_SENSED_NAMES} at most"
+            "`{field}` has {count} names, {MAX_SENSED_NAMES} at most"
         ));
     }
     for name in only {
@@ -315,7 +338,8 @@ pub(super) fn only_problems(only: &[String]) -> Vec<String> {
     problems
 }
 
-/// Whether `component` writes the property `property`, which only a `senses` or a `matches` may.
+/// Whether `component` writes the property `property`, which only a `senses`, a `matches` or a `reservoir`
+/// may.
 pub(super) fn writes(component: &Component, property: &str) -> bool {
     match component {
         Component::Interact { property: own, .. } | Component::Swing { property: own } => {
@@ -338,8 +362,9 @@ pub(super) fn writes(component: &Component, property: &str) -> bool {
             own.any(|own| own == property)
         }
         Component::Works { state, .. } => state.contains_key(property),
-        // Beside a `senses`, which says so of a `matches` too.
+        // Beside a `senses`, which says so of these too.
         Component::Matches { property: own, .. } => own == property,
+        Component::Reservoir { shows: own, .. } => own.as_deref() == Some(property),
         _ => false,
     }
 }
@@ -393,7 +418,7 @@ pub(super) fn items_named(
 
 /// As [`items_named`], for the fluids that `only` names: blocks, or tags of blocks, whose other members count
 /// for nothing.
-fn fluids_named(
+pub(super) fn fluids_named(
     loaded: &LoadedPacks,
     named: (&str, &'static str),
     only: &[String],

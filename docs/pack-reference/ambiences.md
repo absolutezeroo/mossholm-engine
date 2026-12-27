@@ -13,8 +13,8 @@ giving way little by little (`fade`), and comes and goes over `fade_s`.
 |---|---|---|---|
 | `sound` | text | refused | The sound, `name` or `pack:name`. It goes on without an end, all around, unless `every_s` is said. |
 | `volume` | number | `1.0` | How loud at most, 0 to 4, over the sound's own. |
-| `every_s` | [Between](particles.md#between) | allowed | Now and then instead of all the time: the seconds between two, 0.2 to 3600. |
-| `around` | [Between](particles.md#between) | allowed | With `every_s`: how far from the player it comes from, 1 to 96 blocks, somewhere the air goes. |
+| `every_s` | [Between](creatures.md#between) | allowed | Now and then instead of all the time: the seconds between two, 0.2 to 3600. |
+| `around` | [Between](creatures.md#between) | allowed | With `every_s`: how far from the player it comes from, 1 to 96 blocks, somewhere the air goes. |
 | `biomes` | list of text | allowed | The biomes it is in, `pack:name`: as much as they are near. Every one when left out. |
 | `not_biomes` | list of text | allowed | The biomes it is not in. |
 | `weathers` | list of text | allowed | The weathers it is in, `pack:name`: it comes and goes with them. Every one when left out. |

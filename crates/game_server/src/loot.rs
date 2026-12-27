@@ -76,9 +76,33 @@ struct When {
 
 /// Some biomes, by their numbers in the world's settings.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-struct Places {
+pub(crate) struct Places {
     surface: BTreeSet<u8>,
     caves: BTreeSet<u8>,
+}
+
+impl Places {
+    /// Those of `biomes`, by their names in `land`.
+    pub(crate) fn of(biomes: &[String], land: &WorldgenSettings) -> Self {
+        let numbers = |names: &mut dyn Iterator<Item = &str>| -> BTreeSet<u8> {
+            (0..=u8::MAX)
+                .zip(names)
+                .filter(|(_, name)| biomes.iter().any(|wanted| wanted == name))
+                .map(|(number, _)| number)
+                .collect()
+        };
+        let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
+        Self {
+            surface: numbers(&mut land.biomes.iter().map(|biome| biome.name.as_str())),
+            caves: numbers(&mut caves.map(|biome| biome.name.as_str())),
+        }
+    }
+
+    /// Whether a place whose biomes are these is in one of them.
+    pub(crate) fn has(&self, BlockBiomes { surface, cave }: BlockBiomes) -> bool {
+        surface.is_some_and(|biome| self.surface.contains(&biome))
+            || cave.is_some_and(|biome| self.caves.contains(&biome))
+    }
 }
 
 /// A block that goes, as its list is asked.
@@ -338,7 +362,7 @@ impl Names<'_> {
                 .map(|(property, values)| (property.clone(), values.0.clone()))
                 .collect(),
             by: when.by.clone(),
-            places: (!when.biomes.is_empty()).then(|| self.places(&when.biomes)),
+            places: (!when.biomes.is_empty()).then(|| Places::of(&when.biomes, self.land)),
             not: when.not.as_ref().map(|not| Box::new(self.when(not))),
         }
     }
@@ -356,21 +380,6 @@ impl Names<'_> {
                 })
                 .map(|(id, _)| id)
                 .collect(),
-        }
-    }
-
-    fn places(&self, biomes: &[String]) -> Places {
-        let numbers = |names: &mut dyn Iterator<Item = &str>| -> BTreeSet<u8> {
-            (0..=u8::MAX)
-                .zip(names)
-                .filter(|(_, name)| biomes.iter().any(|wanted| wanted == name))
-                .map(|(number, _)| number)
-                .collect()
-        };
-        let caves = self.land.caves.iter().flat_map(|caves| &caves.biomes);
-        Places {
-            surface: numbers(&mut self.land.biomes.iter().map(|biome| biome.name.as_str())),
-            caves: numbers(&mut caves.map(|biome| biome.name.as_str())),
         }
     }
 }
@@ -393,13 +402,10 @@ impl When {
                 return Some(Unmet::State(property, values));
             }
         }
-        if let Some(places) = &self.places {
-            let BlockBiomes { surface, cave } = (asked.biomes)();
-            if !surface.is_some_and(|biome| places.surface.contains(&biome))
-                && !cave.is_some_and(|biome| places.caves.contains(&biome))
-            {
-                return Some(Unmet::Biome(places));
-            }
+        if let Some(places) = &self.places
+            && !places.has((asked.biomes)())
+        {
+            return Some(Unmet::Biome(places));
         }
         let not = self.not.as_ref()?;
         not.unmet(asked, block).is_none().then_some(Unmet::Not)

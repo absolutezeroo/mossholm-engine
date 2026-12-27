@@ -325,6 +325,9 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Works { .. }
         | Component::Gathers { .. }
         | Component::Throws { .. }
+        | Component::Reservoir { .. }
+        | Component::Draws { .. }
+        | Component::Drains { .. }
         | Component::Worked { .. } => None,
         Component::Connected {
             post,

@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
-use game_protocol::{ClientIntent, FarToClient, UiToClient, WorldToClient};
+use game_protocol::{
+    ClientIntent, CreatureEvent, CreaturesToClient, FarToClient, UiToClient, WorldToClient,
+};
 use game_voxel::{ChunkPos, SurfaceTile, far::TileKey};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
@@ -69,6 +71,22 @@ pub(crate) fn drain_world_messages(
         }
         if let Some(count) = received.flood_ack {
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+        }
+    }
+}
+
+/// Client: what it was told of the creatures, in order (ADR 0096).
+#[derive(Resource, Default)]
+pub(crate) struct CreaturesReceived(pub(crate) Vec<CreatureEvent>);
+
+/// lightyear clears unread messages in `Last`: read them during the frame.
+pub(crate) fn drain_creatures(
+    mut receivers: Query<'_, '_, &mut MessageReceiver<CreaturesToClient>>,
+    mut told: ResMut<'_, CreaturesReceived>,
+) {
+    for mut receiver in &mut receivers {
+        for CreaturesToClient::Events { events } in receiver.receive() {
+            told.0.extend_from_slice(events.as_slice());
         }
     }
 }

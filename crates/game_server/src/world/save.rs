@@ -46,8 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_persistence::{
-    ColumnKey, JournalEdit, LyingPlace, MetaChange, ModSpace, OwedGive, SkyRow, SurfaceWrite,
-    TickBatch, WorkRecord,
+    ColumnKey, CreatureKey, CreatureWrite, FluidRecord, JournalEdit, LandGiven, LyingPlace,
+    MetaChange, ModSpace, OwedGive, SkyRow, SurfaceWrite, TickBatch, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::{Tick, VoxelWorld};
@@ -121,10 +121,16 @@ pub struct ChunkSaves {
     /// What the blocks gone from a chunk are to leave still (ADR 0092): each chunk's latest list. It is read at
     /// start-up alone, never with its chunk, so it keeps none unconfirmed.
     owed: BTreeMap<ChunkPos, Vec<OwedGive>>,
+    /// The creatures that came, moved or are no more (ADR 0096): each one's latest.
+    creatures: BTreeMap<CreatureKey, CreatureWrite>,
+    /// The land that was given its creatures.
+    land_given: Vec<LandGiven>,
     /// What mods keep on blocks, set or gone: each cell's latest.
     data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
     /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
     work: BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>>,
+    /// The fluids blocks hold (ADR 0098), set or gone: each cell's latest.
+    fluids: BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
     leaving: BTreeSet<ChunkPos>,
     /// Those that may be loaded again since the last [`Self::take_gone`].
@@ -180,8 +186,11 @@ impl ChunkSaves {
                 || !self.released.is_empty()
                 || !self.lying.is_empty()
                 || !self.owed.is_empty()
+                || !self.creatures.is_empty()
+                || !self.land_given.is_empty()
                 || !self.data.is_empty()
                 || !self.work.is_empty()
+                || !self.fluids.is_empty()
                 || !self.due.is_empty()
                 || !self.meta.is_empty()
                 || !self.mod_data.is_empty()

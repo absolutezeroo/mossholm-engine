@@ -245,9 +245,32 @@ fn a_play_failing_before_its_thread_shows_why_on_the_main_screen() {
     );
 }
 
-/// The shipped content folder copied under `dir` (the server's files only: the engine pack's
-/// `pack.ron` and `blocks/`, the game pack's `pack.ron`, `worldgen.ron`, `blocks/` and
-/// `block_tags/`), plus a
+/// Copies the definitions of the pack `from` into `to`, each file's text through `rewritten`: the
+/// `.ron` files of every folder it has but `assets/`. No folder is named here, because its files name
+/// each other: one left out, and the pack is refused.
+fn copy_definitions(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    rewritten: impl Fn(String) -> String,
+) {
+    for folder in std::fs::read_dir(from).unwrap() {
+        let folder = folder.unwrap();
+        if !folder.path().is_dir() || folder.file_name() == "assets" {
+            continue;
+        }
+        let copy = to.join(folder.file_name());
+        std::fs::create_dir_all(&copy).unwrap();
+        for file in std::fs::read_dir(folder.path()).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_some_and(|extension| extension == "ron") {
+                let text = std::fs::read_to_string(&file).unwrap();
+                std::fs::write(copy.join(file.file_name().unwrap()), rewritten(text)).unwrap();
+            }
+        }
+    }
+}
+
+/// The shipped content folder copied under `dir` (without its assets), plus a
 /// block `mossholm_survival:zzz` of a pack the next start lacks.
 fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
     let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
@@ -258,26 +281,7 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
             std::fs::create_dir_all(&to).unwrap();
             std::fs::copy(from.join(file), to.join(file)).unwrap();
         }
-        // Its definition folders (`block_tags/`: ADR 0040, `items/`: ADR 0023, `bodies/`:
-        // ADR 0055), those it has.
-        for folder in [
-            "blocks",
-            "block_tags",
-            "items",
-            "bodies",
-            "screens",
-            "skies",
-            "characters",
-        ] {
-            let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
-                continue;
-            };
-            std::fs::create_dir_all(to.join(folder)).unwrap();
-            for entry in entries {
-                let entry = entry.unwrap();
-                std::fs::copy(entry.path(), to.join(folder).join(entry.file_name())).unwrap();
-            }
-        }
+        copy_definitions(&from, &to, |text| text);
         to
     };
     copy_pack(game_content::pack::ENGINE_PACK_ID, &["pack.ron"]);
@@ -471,28 +475,11 @@ fn add_pack(content: &std::path::Path, id: &str, block: &str) {
 /// A second game in `content`: the shipped one's copy under the id `creative`.
 fn add_game(content: &std::path::Path) {
     let (from, to) = (content.join("mossholm_survival"), content.join("creative"));
-    let renamed = |file: &std::path::Path| {
-        std::fs::read_to_string(file)
-            .unwrap()
-            .replace("mossholm_survival", "creative")
-    };
-    for folder in [
-        "blocks",
-        "block_tags",
-        "items",
-        "bodies",
-        "screens",
-        "skies",
-    ] {
-        std::fs::create_dir_all(to.join(folder)).unwrap();
-        for entry in std::fs::read_dir(from.join(folder)).unwrap() {
-            let entry = entry.unwrap();
-            let text = renamed(&entry.path());
-            std::fs::write(to.join(folder).join(entry.file_name()), text).unwrap();
-        }
-    }
+    let rename = |text: String| text.replace("mossholm_survival", "creative");
+    copy_definitions(&from, &to, rename);
     for file in ["pack.ron", "worldgen.ron"] {
-        std::fs::write(to.join(file), renamed(&from.join(file))).unwrap();
+        let text = std::fs::read_to_string(from.join(file)).unwrap();
+        std::fs::write(to.join(file), rename(text)).unwrap();
     }
 }
 

@@ -22,7 +22,10 @@ A run of slots the screen shows from one container.
 |---|---|---|---|
 | `name` | text | refused | What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen. |
 | `count` | whole number, 0 to 65535 | refused | How many slots, at least 1. |
-| `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, or `Block`, the container the screen was opened on. |
+| `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, `Block`, the container the screen was opened on, or `Grid`, where the player lays what it makes something of. One group at most is a `Grid`. |
+| `columns` | whole number, 0 to 255 | allowed | Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them at most. A `Grid` says it; a `Block` that does not is one row. |
+| `makes` | list of text | allowed | The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`. |
+| `accepts` | [Accepts](#accepts) | allowed | Of a `Block` only: what its slots take. `Anything`, the default, or those that its recipes take where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`. |
 
 ## SlotHolder
 
@@ -32,6 +35,32 @@ Whose slots a group shows.
 |---|---|
 | `Player` | The default. The inventory of the player looking. |
 | `Block` | The container block the screen was opened on (ADR 0088). |
+| `Grid` | The grid where the player looking lays what it makes something of (ADR 0092): its own, given back to its inventory when the screen closes. |
+
+## Accepts
+
+What the slots of a container take from players and scripts. What the block itself puts there is not
+judged by it.
+
+### `Anything`
+
+The default.
+
+Any item; where the group `makes` something, those that its recipes take.
+
+### `Fuel`
+
+The items that burn (`fuel` in their files).
+
+### `Nothing`
+
+None: what is made comes out of them.
+
+### `Items`
+
+Written `Items(…)`, with list of text.
+
+These items, `pack:name`, and those of these tags, `#pack:name`: 1 to 64 of them.
 
 ## ValueDef
 

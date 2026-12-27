@@ -56,7 +56,7 @@ drawing, and turn with the structure. `mossholm:air` among them is a cell with n
 | Field | Value | Left out |
 |---|---|---|
 | `of` | list of text | refused |
-| `when` | map from text to [Condition](#condition) | allowed |
+| `when` | map from text to [Condition](blocks.md#condition) | allowed |
 
 ### `filled`
 
@@ -65,8 +65,3 @@ One of these fluids, full names or tags, whatever the block in it; any fluid whe
 | Field | Value | Left out |
 |---|---|---|
 | `by` | list of text | allowed |
-
-## Condition
-
-The values a condition accepts for one property: one value (`true`, `3`, `"north"`) or a
-list of them.

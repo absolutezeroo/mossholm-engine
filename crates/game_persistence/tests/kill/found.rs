@@ -1,15 +1,17 @@
 //! What a reopened world holds, read back and compared with the model.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use game_persistence::{
-    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, MetaKey, ModEntry, PlayerLookup, SkyRow,
-    StoredPlayer, StoredTimed, SurfaceEntry, WorldDb,
+    ChunkBlob, ChunkLoads, CreatureIndex, CreatureKey, CreatureRecord, DbSettings, IdentityKey,
+    IdentityProvider, MetaKey, ModEntry, PlayerLookup, SkyRow, StoredPlayer, StoredTimed,
+    SurfaceEntry, WorldDb,
 };
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
 
 use super::workload::{ModelChunk, ModelPlayer, key, local};
-use super::{CHUNK_CELLS, CHUNKS, Workload};
+use super::{CHUNK_CELLS, CHUNKS, DEADLINE, Workload};
 
 /// What a check reads of a killed child's database.
 pub(super) struct Found {
@@ -41,6 +43,12 @@ pub(super) struct Found {
     pub(super) mod_data: Vec<ModEntry>,
     /// Rows of `item`.
     pub(super) stacks: i64,
+    /// The creatures of each chunk, as a load of it reads them.
+    pub(super) creatures: Vec<Vec<(CreatureKey, CreatureRecord)>>,
+    /// Where they are said to be, the highest number and the land, as a restarted server reads it.
+    pub(super) creature_index: CreatureIndex,
+    /// Rows of `creature`.
+    pub(super) creature_rows: i64,
 }
 
 /// Whether the permission tables are the model's: roles, grants and as many
@@ -98,54 +106,70 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
     let mod_data = client
         .mod_data_blocking()
         .unwrap_or_else(|e| panic!("seed {seed}: what the mods keep does not load: {e}"));
+    let creature_index = client
+        .creatures_blocking()
+        .unwrap_or_else(|e| panic!("seed {seed}: the creatures do not load: {e}"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let (integrity, orphans, saved, surface_rows, rows, stacks) = runtime.block_on(async {
-        use sqlx::{ConnectOptions, Connection};
-        let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
-            .filename(path)
-            .connect()
-            .await
-            .unwrap();
-        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+    let (integrity, orphans, saved, surface_rows, rows, stacks, creature_rows) =
+        runtime.block_on(async {
+            use sqlx::{ConnectOptions, Connection};
+            let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(path)
+                .connect()
+                .await
+                .unwrap();
+            let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+                .fetch_one(&mut connection)
+                .await
+                .unwrap();
+            let orphans: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM chunk_edits WHERE chunk NOT IN (SELECT key FROM chunk)",
+            )
             .fetch_one(&mut connection)
             .await
             .unwrap();
-        let orphans: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM chunk_edits WHERE chunk NOT IN (SELECT key FROM chunk)",
-        )
-        .fetch_one(&mut connection)
-        .await
-        .unwrap();
-        let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM chunk")
-            .fetch_one(&mut connection)
-            .await
-            .unwrap();
-        let surface_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM column_surface")
-            .fetch_one(&mut connection)
-            .await
-            .unwrap();
-        let rows = read_player_rows(&mut connection).await;
-        // Each stack's ledger adds up to what it holds, whenever the process died.
-        let unbalanced: Vec<i64> = sqlx::query_scalar(
-            "SELECT e.item_id FROM item_events e LEFT JOIN item i ON i.item_id = e.item_id \
+            let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM chunk")
+                .fetch_one(&mut connection)
+                .await
+                .unwrap();
+            let surface_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM column_surface")
+                .fetch_one(&mut connection)
+                .await
+                .unwrap();
+            let rows = read_player_rows(&mut connection).await;
+            // Each stack's ledger adds up to what it holds, whenever the process died.
+            let unbalanced: Vec<i64> = sqlx::query_scalar(
+                "SELECT e.item_id FROM item_events e LEFT JOIN item i ON i.item_id = e.item_id \
              GROUP BY e.item_id HAVING sum(e.delta) <> coalesce(i.quantity, 0)",
-        )
-        .fetch_all(&mut connection)
-        .await
-        .unwrap();
-        assert!(
-            unbalanced.is_empty(),
-            "seed {seed}: the ledger of items {unbalanced:?} does not add up"
-        );
-        let stacks: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
-            .fetch_one(&mut connection)
+            )
+            .fetch_all(&mut connection)
             .await
             .unwrap();
-        connection.close().await.unwrap();
-        (integrity, orphans, saved, surface_rows, rows, stacks)
-    });
+            assert!(
+                unbalanced.is_empty(),
+                "seed {seed}: the ledger of items {unbalanced:?} does not add up"
+            );
+            let stacks: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
+                .fetch_one(&mut connection)
+                .await
+                .unwrap();
+            let creatures: i64 = sqlx::query_scalar("SELECT count(*) FROM creature")
+                .fetch_one(&mut connection)
+                .await
+                .unwrap();
+            connection.close().await.unwrap();
+            (
+                integrity,
+                orphans,
+                saved,
+                surface_rows,
+                rows,
+                stacks,
+                creatures,
+            )
+        });
     assert_eq!(integrity, "ok", "seed {seed}");
     assert_eq!(orphans, 0, "seed {seed}: journal rows without a checkpoint");
     assert_eq!(rows.foreign_keys, 0, "seed {seed}: foreign key violations");
@@ -228,6 +252,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
         );
         players.push((identity, stored));
     }
+    let creatures = (0..CHUNKS).map(|x| creatures_of(&loads, seed, x)).collect();
     drop(loads);
     drop(player_loads);
     writer.shutdown().unwrap();
@@ -246,6 +271,30 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
         clock,
         mod_data,
         stacks,
+        creatures,
+        creature_index,
+        creature_rows,
+    }
+}
+
+fn creatures_of(loads: &ChunkLoads, seed: u64, x: i32) -> Vec<(CreatureKey, CreatureRecord)> {
+    let mut pending = loads.try_load_creatures(key(x)).unwrap();
+    let deadline = Instant::now() + DEADLINE;
+    loop {
+        match pending.try_answer() {
+            Ok(answer) => {
+                let stored = answer
+                    .unwrap_or_else(|e| panic!("seed {seed}: the creatures of chunk {x}: {e}"));
+                assert_eq!(stored.left, 0, "seed {seed}: creatures that cannot be read");
+                return stored.creatures;
+            }
+            Err(still) => pending = still,
+        }
+        assert!(
+            Instant::now() < deadline,
+            "seed {seed}: no creatures of chunk {x}"
+        );
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 

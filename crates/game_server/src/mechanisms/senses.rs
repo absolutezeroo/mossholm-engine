@@ -79,8 +79,9 @@ impl Sensor {
                 .map(|side| turn.face(side.face()))
                 .collect(),
             faster_than: rule.faster_than,
-            level: rule.level.get(state).copied()?,
+            level: rule.steps.level.get(state).copied()?,
             shows: rule
+                .steps
                 .shows
                 .get(state)?
                 .iter()
@@ -232,7 +233,7 @@ impl Moved {
 
     /// The side of `space` it came in by, when it did: of those it was beyond, the last it crossed, which is the
     /// one it is the least past.
-    fn into_by(&self, space: Aabb) -> Option<Face> {
+    fn came_in_by(&self, space: Aabb) -> Option<Face> {
         self.along()?;
         let Self { from, to, .. } = self;
         [

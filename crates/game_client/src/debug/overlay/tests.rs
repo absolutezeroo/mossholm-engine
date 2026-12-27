@@ -184,10 +184,7 @@ fn tp_command_and_help_are_formatted() {
     assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
     assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
     assert!(help.contains(&"F3+G: chunk borders".to_owned()));
-    assert!(
-        !help.iter().any(|line| line.starts_with("F3+T")),
-        "no toon preset chord"
-    );
+    assert!(help.contains(&"F3+T: where the triangles go".to_owned()));
     assert!(
         !help.iter().any(|line| line.starts_with("F3+O")),
         "no outline chord (ADR 0044)"

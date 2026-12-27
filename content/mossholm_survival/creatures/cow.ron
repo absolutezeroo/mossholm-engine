@@ -1,9 +1,53 @@
-// Slow and heavy: it stands more than it walks. What each deed is: `docs/pack-reference/creatures.md`.
+// Slow and heavy: it grazes, lies down at noon, and lets people come near. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:cow",
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
+    },
+    // A fence holds it, a ford does not.
+    ways: (never: ["#fences"], fluids: wades),
+    senses: (sees: (range: 16, angle: 300), hears: 1, smells: 5),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 70, at_once: 10),
+        (of: player, gauge: "fear", within: 2, each_s: 14, at_once: 0),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 28, most: 8),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 28),
+        "alarm": (reaches: 28, about: cause("fear")),
+    },
+    voice: [
+        (call: "here", every_s: (35, 150)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 45), every_s: (3, 7)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 35),
+    ],
     does: [
-        (name: "graze", do: stand(s: (5, 14)), weight: 4),
-        (name: "look", do: look_around(s: (2, 5)), weight: 1),
-        (name: "roam", do: wander(within: 8), weight: 2, again_s: (2, 8)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 24)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
+        (name: "sleep", rank: 5, when: hours(from: 21, to: 5), do: sleep(s: (60, 180))),
+        // Nobody grazes alone: back to the one that leads when it is far.
+        (name: "rejoin", weight: 5, when: all([knows(who: leader), not(knows(who: leader, within: 10))]),
+            do: approach(who: leader, stops: 5)),
+        // Out of the storm, where something is near to stand under; it stays there a while.
+        (name: "shelter", rank: 3, when: all([under_sky, weather(["mossholm_survival:storm"])]),
+            do: to_cover(within: 16), then: [act(name: "lie", s: (15, 45))], again_s: (20, 60)),
+        (name: "wait", weight: 12, when: all([not(under_sky), weather(["mossholm_survival:storm"])]), do: act(name: "lie", s: (15, 45))),
+        (name: "graze", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 12), then: [
+            act(name: "graze", s: (5, 14)),
+            adds(gauge: "hunger", amount: 10),
+        ]),
+        (name: "lie", weight: 3, when: hours(from: 11.5, to: 14.5), do: act(name: "lie", s: (30, 90)), again_s: (20, 60)),
+        (name: "watch", weight: 1, when: knows(who: player, within: 8), do: look_at(who: player, s: (2, 5)), again_s: (10, 30)),
+        (name: "look", do: look_around(s: (2, 5))),
+        (name: "roam", weight: 1.5, do: wander(within: 8), again_s: (3, 10)),
     ],
 )

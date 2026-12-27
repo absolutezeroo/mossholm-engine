@@ -1,10 +1,50 @@
-// Still, then gone. What each deed is: `docs/pack-reference/creatures.md`.
+// Still, then gone: awake at dawn and at dusk, and afraid of all that moves. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:rabbit",
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.4)]),
+    },
+    // A fence holds it.
+    ways: (never: ["#fences"]),
+    senses: (sees: (range: 18, angle: 340, dark: 0.8), hears: 2, smells: 4),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 150, at_once: 40),
+        (of: player, gauge: "fear", within: 9, each_s: 90, at_once: 20),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 16, most: 6),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "alarm": (reaches: 16, about: cause("fear")),
+    },
+    voice: [
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 45),
+    ],
     does: [
-        (name: "sit", do: stand(s: (3, 10)), weight: 3),
-        (name: "listen", do: look_around(s: (1, 3)), weight: 2),
-        (name: "hop", do: wander(within: 4), weight: 2, again_s: (1, 4)),
-        (name: "dash", do: wander(within: 12, pace: run), weight: 0.6, again_s: (10, 30)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 20)),
+        // It freezes before it runs.
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 2.5))),
+        (name: "sleep", rank: 5, when: hours(from: 10, to: 16), do: sleep(s: (40, 120))),
+        (name: "sleep_deep", rank: 5, when: hours(from: 23, to: 4), do: sleep(s: (40, 120))),
+        // Out of the rain, where something is near to stand under; it stays there a while.
+        (name: "shelter", rank: 3, when: all([under_sky, weather(["mossholm_survival:rain", "mossholm_survival:storm"])]),
+            do: to_cover(within: 8), then: [act(name: "lie", s: (8, 25))], again_s: (20, 60)),
+        (name: "wait", weight: 12, when: all([not(under_sky), weather(["mossholm_survival:rain", "mossholm_survival:storm"])]), do: act(name: "lie", s: (8, 25))),
+        (name: "nibble", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 8), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 10),
+        ]),
+        (name: "sit", weight: 1, do: act(name: "lie", s: (4, 12))),
+        (name: "listen", weight: 1.5, do: look_around(s: (1, 3))),
+        (name: "hop", weight: 2, do: wander(within: 4), again_s: (1, 4)),
+        (name: "dash", weight: 0.3, do: wander(within: 12, pace: run), again_s: (20, 60)),
     ],
 )

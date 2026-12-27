@@ -386,3 +386,198 @@ The guide was written against API 0.5.0; what it asks still holds. In this order
    version stops without writing over it.
 4. **An example pack for each capability.**
 5. A burst of signals with several mods measured, general callbacks against those of `script`.
+
+## Step 4a: an exchange that is one operation
+
+A handler opens a transaction; what that call asks of items, containers, fluids, blocks and their data
+is made at once or not at all. It is the mechanism a call that writes data already had, asked for by
+name and answered.
+
+```lua
+screens.on_pressed(function(e)
+    transactions.open("buy", e.player)
+    items.take(e.player, "ns:coin", 3)
+    items.give(e.player, "ns:apple", 1)
+    sounds.play("ns:sold", ...)        -- heard only if the exchange is made
+end)
+
+transactions.on_ended(function(e)      -- e.tag, e.done, e.why, e.player
+    if not e.done then players.tell(e.player, e.why, 3) end
+end)
+```
+
+| Case | What happens |
+|---|---|
+| Not enough to pay | nothing made, nothing given; `done = false` |
+| No room for the whole reward | nothing taken: a gift is whole or refused |
+| Two buyers of one unit kept in a container | the calls are made one after another: the second finds it gone |
+| Something else asked (a sound, a message to a player, a teleport) | made after, only if the transaction is; its own refusal undoes nothing |
+| What the handler wrote in `storage`, its timers, `mods.send` | part of it: taken back, or not sent, if it is not made. A timer whose firing the handler heard has fired either way |
+| Several `blocks.set` | all or none: each judged on the world as it is, then whether they stand with all of them there; a block may stand on another of them |
+| A cell set twice | the transaction is refused |
+| `transactions.open` twice in a call | refused |
+| While an action is decided | nothing is made |
+| Too many commands, saves stopped, a player gone | `done = false`, with why |
+| The server stops | the items, blocks, `storage` and timers of a made exchange are saved in one transaction of the database; `on_ended` may never be heard |
+| A handler of `on_ended` that opens another | `on_ended` is heard a tick later: once a tick at most; what it follows from is carried over |
+| A queue full of events | the end of a transaction is queued all the same: each answers one handler that ran |
+| The fluid a block keeps (`fluids.put`, `take`, `move`, ADR 0098) | part of it, each judged on what those before it leave: a machine takes its water and gives its item, or neither |
+| Stock kept in a block's data, two buyers in one tick | the calls are made one after another, each before the next runs: the second reads what the first left |
+| A tag | 1 to 256 bytes, the script's own: it names which request ended |
+| Two presses of a button | two requests: a script that wants one remembers it |
+
+## Step 4b: what each mod costs and loses
+
+`/scripts profile` gives the totals; `/scripts profile pack:name` one script, and the server's log
+has a line for each. Counts are since the script was last asked about.
+
+| What | Meaning |
+|---|---|
+| received | events queued for it, those dropped included |
+| events, steps | what its handlers ran and spent |
+| waiting, oldest | events still waiting now, and how long the first of them has |
+| dropped | events lost because too many waited |
+| refused | refusals of its own commands, by command, those its handlers of refusals are not told of among them; an exchange counts the one command that refused it, and what a failed decision or exchange drops with it is not counted |
+| stopped | why it is stopped: its failure, too many steps and too long a call among them |
+
+| Case | What happens |
+|---|---|
+| Asking about one script | the others keep their counts |
+| A name no script has | said so |
+| A reload | the new scripts count from nothing |
+| Many refusals | one count a command name: the list stays as short as the contract |
+
+## Step 4c: a pack's data over its versions
+
+```ron
+// pack.ron
+(id: "ns", version: "2.0.0", api_version: 1, data_version: 2)
+```
+
+```lua
+storage.on_upgrade(function(event)          -- { was = 0, version = 2 }
+    if event.was < 2 then
+        local page = storage.keys("disk/")      -- 256 at a time
+        while #page > 0 do
+            for _, key in page do
+                storage.set(key, converted(storage.get(key)))
+            end
+            page = storage.keys("disk/", page[#page])
+        end
+    end
+end)
+```
+
+The server saves, for each pack, the version its data was brought to. It compares it with
+`data_version` when it starts and when the scripts are read again (`/scripts reload`).
+
+| Case | What happens |
+|---|---|
+| Same version | nothing |
+| The pack is newer | `storage.on_upgrade` is heard first, before any other script of the pack runs |
+| The handler ends well | its writes and the new version are saved together |
+| The handler fails, or runs too long | nothing is written; every script of the pack stops; tried again at the next start or reload |
+| The pack is older than the data | every script of the pack stops, nothing is written; the log and `/scripts profile pack:name` say why |
+| No script hears the upgrade | the version is recorded: the data needs nothing |
+| A script of the pack did not load | the upgrade is not made, and the pack stops: the script left out may be the one that makes it |
+| Two scripts of the pack hear it | the pack stops: one handler makes one change whole |
+| A new world | upgraded from 0, over nothing: a handler makes each step by what it finds |
+| Data written before the pack declared a version | upgraded from 0 |
+| A stopped pack's deciding handlers | they refuse the action, as any stopped script; a pack not upgraded yet too, for the one tick before it is |
+| Its timers | kept as they were, heard once the pack runs again |
+| Its `storage.on_upgrade` opens a transaction that is not made | as a failure |
+| The saved version cannot be read | the pack stops, nothing is written |
+
+The upgrade is one call with the steps of a script's loading, ten times a call's time, 16
+questions for each key a pack may keep and four times what it may keep written; what the pack
+may keep in all stays, the version not counted.
+
+Data on items and blocks is not swept (INV-30): a script converts it where it meets it, by a
+version of its own in the data.
+
+`storage.keys(prefix, after?)` gives the pack's keys that begin with `prefix`, in byte order,
+256 at a time, those after `after`. A key that begins with the byte 31 is the engine's: never
+given, never kept.
+
+## Step 4d: an example for each capability
+
+`content/examples/`, an add-on loaded only when `packs` of `server.ron` names it: one script for
+each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
+
+| Script | What it shows |
+|---|---|
+| `shop` | `transactions`: paid and given together or not at all, success said once confirmed |
+| `ledger` | `mods`: hearing another script, trusting the sender the engine names |
+| `visits` | `data_version`, `storage.on_upgrade`, `storage.keys` page by page |
+| `cables` | `networks`: asked and heard, never walked |
+| `lock` | deciding (`blocks.on_using`, `containers.on_taking`...), data on an item, who may open what (K34 of [`block-mechanisms.md`](block-mechanisms.md)) |
+
+A change of the script API is checked against them by playing the scenarios.
+
+
+## Step 5: recipes and what lies on the ground
+
+So that a mod can craft by itself and work with items that lie in the world.
+
+### 5a: recipes
+
+Reads, module `recipes`: `get(name)` gives what a recipe takes and gives; `giving(item)`,
+`taking(item)` and `at(kind)` give names, 64 at a time in name order, those after the last one.
+
+Commands: `items.craft(player, recipe, times)` and `containers.craft(at, recipe, times)` take
+what the recipe takes anywhere in the inventory and put what it gives there. The script is the
+place: the kind the recipe is made `at` and the shape of its grid are not asked for, the server
+trusting its mods as it does for `items.give`. In a handler that writes data or opens a
+transaction, it is made with the rest or nothing is.
+
+| Case | What happens |
+|---|---|
+| Unknown recipe | Reads give nothing; the command is refused |
+| `times` is 0 or past 1024 | Refused |
+| Not enough of an ingredient | Refused, nothing taken |
+| No room for all it gives and leaves | Refused, nothing taken |
+| Stacks with data | Never spent by name, except by an ingredient that `keeps_data`, which prefers one: its data and wear go to the first thing given |
+| `keeps_data` with `times` above 1 | Refused |
+| An ingredient that `wears` | Uses are taken from the most worn tools first, a tool breaking at its last |
+| An ingredient that `leaves` something | That is put in the same inventory |
+| Two ingredients that accept the same item | The one that accepts the fewest items is served first |
+| A chance | Drawn by the server; room is asked for all of it, whatever the draw |
+| A container | Its slot rules hold for what is put in it |
+| Items of a holder | A stack with stacks inside is never spent |
+| Saves refusing | Refused |
+
+### 5b: what lies on the ground
+
+Module `ground`. A stack that lies has an `id`, good while it lies there and never to be kept:
+after a restart it may name another.
+
+Reads: `stack(id)`, `stacks(from, to, after)` (a box of 16 cells a side at most, 64 stacks at a
+time by id), `data(id)`.
+
+Commands, each all or nothing and each part of a transaction: `drop` (new items), `take`
+(destroyed), `store` (into a container), `give` (into a player's inventory), `eject_container`
+and `eject_player` (a slot's stack onto the ground, with its data).
+
+Event: `blocks.on_item_rested`, heard by the script of the block a stack came to rest in or on.
+
+| Case | What happens |
+|---|---|
+| The id names nothing (taken, joined, gone, unloaded) | Reads give nothing; the command is refused |
+| Fewer items than asked | Refused |
+| A box too wide, or past the world's edge | Refused |
+| A cell whose chunk is not loaded, or whose stacks are being read | Refused |
+| The chunk has its `lying_per_chunk` stacks | Refused: a script never takes another's place |
+| No room in the inventory or container for all of it | Refused |
+| A stack with stacks inside | Moved whole; never destroyed (`take` refused) |
+| What a player threw a moment ago | A script may take it at once: it judges by itself |
+| Two takes of one stack in a tick | The second sees what the first left |
+| Dropped on what destroys items | Destroyed as any stack |
+| A transaction that fails | Nothing moved, nothing made |
+| Saves refusing | Refused |
+| A stack that joins another as it comes to rest | The event names the one that stays |
+| A stack woken (its block gone) that rests again | Heard again |
+| More than 64 come to rest in a tick on scripted blocks, or 1024 on any | The others are not heard; the operator is told once |
+
+Bounds (INV-30): nothing walks over the ground or the recipes each tick. An event costs two
+block lookups a stack that came to rest, and only while some script hears it. The recipes are
+indexed by item once. A move costs 16 commands of a tick.

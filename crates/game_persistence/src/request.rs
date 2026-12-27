@@ -8,6 +8,7 @@ use game_protocol::ItemId;
 use game_voxel::registry::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
+use crate::creature::CreatureIndex;
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
 use crate::{DbError, OwedChunk, TickBatch};
@@ -94,6 +95,9 @@ pub enum Request {
     LyingChunks,
     /// Reads what blocks are to leave still (start-up): [`Outcome::Owed`].
     Owed,
+    /// Reads where the creatures are, the highest number given to one and the land that was given its own
+    /// (start-up): [`Outcome::Creatures`].
+    Creatures,
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
@@ -120,6 +124,7 @@ pub enum Outcome {
     LyingChunks(Vec<ChunkKey>),
     /// Each chunk once.
     Owed(Vec<OwedChunk>),
+    Creatures(CreatureIndex),
 }
 
 impl Outcome {
@@ -139,6 +144,7 @@ impl Outcome {
             Self::ItemIds(_) => "ItemIds",
             Self::LyingChunks(_) => "LyingChunks",
             Self::Owed(_) => "Owed",
+            Self::Creatures(_) => "Creatures",
         }
     }
 }

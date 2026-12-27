@@ -5,8 +5,9 @@
 mod wire;
 
 use game_protocol::{
-    BoundedList, CreatureEvent, CreatureId, CreatureName, CreatureState, CreaturesToClient,
-    MAX_CONTENT_NAME_BYTES, MAX_CREATURE_EVENTS, MoveInput, WirePosture,
+    ActName, BoundedList, CreatureEvent, CreatureId, CreatureName, CreatureState,
+    CreaturesToClient, Looked, MAX_ACT_NAME_BYTES, MAX_CONTENT_NAME_BYTES, MAX_CREATURE_EVENTS,
+    MoveInput, WirePosture,
 };
 use game_voxel::SubBlockPos;
 use proptest::prelude::*;
@@ -28,6 +29,11 @@ fn message(events: Vec<CreatureEvent>) -> CreaturesToClient {
 #[expect(clippy::unwrap_used, reason = "test helper: the name is one")]
 fn kind(name: &str) -> CreatureName {
     CreatureName::new(name).unwrap()
+}
+
+#[expect(clippy::unwrap_used, reason = "test helper: the name is one")]
+fn act(name: &str) -> ActName {
+    ActName::new(name).unwrap()
 }
 
 fn place() -> impl Strategy<Value = SubBlockPos> {
@@ -70,6 +76,13 @@ fn input() -> impl Strategy<Value = MoveInput> {
     })
 }
 
+fn looked() -> impl Strategy<Value = Option<Looked>> {
+    prop::option::of(prop_oneof![
+        place().prop_map(Looked::Player),
+        any::<u32>().prop_map(|id| Looked::Creature(CreatureId(id))),
+    ])
+}
+
 fn event() -> impl Strategy<Value = CreatureEvent> {
     let id = || any::<u32>().prop_map(CreatureId);
     prop_oneof![
@@ -78,14 +91,16 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
             "[a-z]{1,8}:[a-z_]{1,8}",
             any::<u16>(),
             state(),
-            input()
+            input(),
+            any::<u8>()
         )
-            .prop_map(|(id, name, body, state, input)| CreatureEvent::Here {
+            .prop_map(|(id, name, body, state, input, own)| CreatureEvent::Here {
                 id,
                 kind: kind(&name),
                 body,
                 state,
                 input,
+                own,
             }),
         (id(), state(), input()).prop_map(|(id, state, input)| CreatureEvent::Does {
             id,
@@ -93,6 +108,17 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
             input
         }),
         id().prop_map(|id| CreatureEvent::Gone { id }),
+        (id(), prop::option::of("[a-z0-9_]{1,32}"), looked()).prop_map(|(id, name, looks_at)| {
+            CreatureEvent::Acts {
+                id,
+                act: name.map(|name| act(&name)),
+                looks_at,
+            }
+        }),
+        (id(), "[a-z0-9_]{1,32}").prop_map(|(id, name)| CreatureEvent::Calls {
+            id,
+            call: act(&name)
+        }),
     ]
 }
 
@@ -137,6 +163,7 @@ fn largest() -> CreatureEvent {
             modes: u8::MAX,
             pitch: i8::MIN,
         },
+        own: u8::MAX,
     }
 }
 
@@ -170,6 +197,15 @@ fn no_event_takes_more_than_it_counts_for() {
         here,
         CreatureEvent::Does { id, state, input },
         CreatureEvent::Gone { id },
+        CreatureEvent::Acts {
+            id,
+            act: Some(act(&"a".repeat(MAX_ACT_NAME_BYTES))),
+            looks_at: Some(Looked::Player(state.pos)),
+        },
+        CreatureEvent::Calls {
+            id,
+            call: act(&"a".repeat(MAX_ACT_NAME_BYTES)),
+        },
     ] {
         assert_eq!(encode(&event).len(), event.most_bytes(), "{event:?}");
     }
@@ -180,13 +216,26 @@ fn what_no_server_says_is_refused() {
     let refused = |bytes: &[u8]| postcard::from_bytes::<CreaturesToClient>(bytes).is_err();
     // An unknown message, an unknown event, one cut short.
     assert!(refused(&[1, 0]));
-    assert!(refused(&[0, 1, 3, 1]));
+    assert!(refused(&[0, 1, 5, 1]));
     assert!(refused(&[0, 1, 2]));
     // A kind that is no `pack:name`.
     let mut bytes = encode(&message(vec![largest()]));
     let colon = bytes.iter().position(|byte| *byte == b':').unwrap();
     bytes[colon] = b'/';
     assert!(refused(&bytes));
+    // An act that is no name, or too long; someone looked at that is neither a player nor a creature.
+    assert!(!refused(&[0, 1, 3, 1, 1, 1, b'a', 0]));
+    assert!(refused(&[0, 1, 3, 1, 1, 1, b'A', 0]));
+    assert!(refused(&[0, 1, 3, 1, 1, 0, 0]));
+    let mut long = vec![0, 1, 3, 1, 1, 33];
+    long.extend([b'a'; 33]);
+    long.push(0);
+    assert!(refused(&long));
+    assert!(refused(&[0, 1, 3, 1, 0, 1, 2, 1]));
+    // A call that is no name, or that says nothing.
+    assert!(!refused(&[0, 1, 4, 1, 1, b'a']));
+    assert!(refused(&[0, 1, 4, 1, 1, b'A']));
+    assert!(refused(&[0, 1, 4, 1, 0]));
     // A posture there is not: the byte after the two places.
     let mut bytes = encode(&message(vec![CreatureEvent::Does {
         id: CreatureId(1),
@@ -229,6 +278,7 @@ fn golden_wire_format() {
                 body: 2,
                 state,
                 input,
+                own: 200,
             }]),
         ),
         (
@@ -246,6 +296,33 @@ fn golden_wire_format() {
             ]),
         ),
         ("nothing", message(Vec::new())),
+        (
+            "300 plays `graze`, 5 looks at the player who is there, then at 300",
+            message(vec![
+                CreatureEvent::Acts {
+                    id,
+                    act: Some(act("graze")),
+                    looks_at: None,
+                },
+                CreatureEvent::Acts {
+                    id: CreatureId(5),
+                    act: None,
+                    looks_at: Some(Looked::Player(state.pos)),
+                },
+                CreatureEvent::Acts {
+                    id: CreatureId(5),
+                    act: None,
+                    looks_at: Some(Looked::Creature(id)),
+                },
+            ]),
+        ),
+        (
+            "300 calls `alarm`",
+            message(vec![CreatureEvent::Calls {
+                id,
+                call: act("alarm"),
+            }]),
+        ),
     ];
     let dump: String = (messages.iter())
         .map(|(name, message)| format!("{name}: {}\n", hex(message)))

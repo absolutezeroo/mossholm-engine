@@ -32,6 +32,7 @@ pub(crate) mod movers;
 pub(crate) mod networks;
 pub(crate) mod pushes;
 mod record;
+pub(crate) mod reservoirs;
 pub(crate) mod responses;
 mod rules;
 pub(crate) mod scheduled;
@@ -83,6 +84,10 @@ pub use matches::{
 pub use movers::{MoverRules, MoverUpdates};
 pub use pushes::{DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, PushRules, PushUpdates};
 pub use record::EditRecord;
+pub use reservoirs::{
+    DEFAULT_FLUID_MOVES_PER_TICK, MAX_FLUID_MOVES_PER_TICK, ReservoirLimits, ReservoirRules,
+    ReservoirUpdates,
+};
 pub(crate) use responses::BodiesStruck;
 pub use responses::{
     DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,

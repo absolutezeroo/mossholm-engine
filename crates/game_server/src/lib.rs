@@ -73,11 +73,12 @@ pub use config::{
     LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, check_exposure,
     env, load_dedicated, load_integrated, process_env,
 };
+pub use creatures::Creatures;
+/// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{
     AsksNoInventory, EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection,
     MAX_EDIT_REQUESTS_PER_FRAME,
 };
-/// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use emotes::{EmoteLimits, EmoteRules};
 /// Why the block its host aims at did what it did, for the same inspector.
@@ -95,7 +96,7 @@ pub use lan::{
 pub use lying::Lying;
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
-    PushRules, RevertRules, TouchRules,
+    PushRules, ReservoirRules, RevertRules, TouchRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
@@ -118,7 +119,7 @@ pub use skies::{WorldDay, WorldWeather};
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
     insert_creatures, insert_default_role_flight, insert_emotes, insert_initial_admins,
-    insert_loot, insert_world_rules, installed_modes, installed_packs, load_content,
+    insert_loot, insert_spawns, insert_world_rules, installed_modes, installed_packs, load_content,
     load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
 };
 pub use streaming::{
@@ -131,12 +132,13 @@ pub use streaming::{
 pub use world::scatter_players;
 pub use world::{
     BlockDataLimits, ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError,
-    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedWork, LoadedWorld,
-    MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, OpenedStore, OpenedWorld, PackWorldgen,
-    STARTED_FILE, SavedBlocks, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WORLD_FILE,
-    WorkPlaces, WorldClock, WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError,
-    WorldLimits, WorldLoads, WorldLock, WorldPacks, WorldPlayerLoads, WorldRules, chunk_data,
-    open_existing_world, open_world, open_world_database, packs_of_world, prefill_world,
+    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedFluids,
+    LoadedWork, LoadedWorld, MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, OpenedStore, OpenedWorld,
+    PackWorldgen, STARTED_FILE, SavedBlocks, ServerSky, ServerWorld, SkyFacts, SpawnPoint,
+    WORLD_FILE, WorkPlaces, WorldClock, WorldCloser, WorldDatabase, WorldDatabaseError,
+    WorldFolderError, WorldLimits, WorldLoads, WorldLock, WorldPacks, WorldPlayerLoads, WorldRules,
+    chunk_data, open_existing_world, open_world, open_world_database, packs_of_world,
+    prefill_world,
 };
 /// A world made by hand, for the benchmarks (`bench_world`, an example of the `game` crate).
 pub mod scene {
@@ -149,6 +151,14 @@ pub mod missing_content {
         BACKUPS_DIR, ContentStatus, MissingContentError, MixedCell, PendingRemoval, RemovalPlan,
         RemovalReport, WorldCheck, WorldCheckError, apply_removal, check_missing_content,
         check_world, content_status, open_world_store,
+    };
+}
+
+/// Creatures lived in on a flat field, without the game (ADR 0097): `cargo xtask creature-lab`.
+pub mod creature_lab {
+    pub use crate::creatures::lab::{
+        CreatureLab, CreatureLabError, CreatureLabReport, DeedReport, GaugeReport, KindReport,
+        run_creature_lab,
     };
 }
 

@@ -653,7 +653,7 @@ adds, in blocks per second each second (2 to 60). `falloff`: `linear` (when left
 left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
 20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
 there, or against the block when that one is solid; what is pushed away keeps its weight, so
-that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+that lifting it takes a `strength` past 28. All that reach a stack add up; of one chunk, 64
 act. Per state: a permutation switches it on and off.
 
 | Field | Value | Left out |
@@ -779,7 +779,7 @@ lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (
 |---|---|---|
 | `counts` | [Counted](#counted) | refused |
 | `only` | list of text | allowed |
-| `box` | `(…)` of 6 × whole number, -128 to 127 | refused |
+| `box` | `(…)` of 6 × whole number | refused |
 | `shows` | text | refused |
 | `each` | whole number, 0 to 65535 | allowed |
 | `keeps_ms` | whole number, 0 or more | allowed |
@@ -798,6 +798,18 @@ Per type (root list only).
 |---|---|---|
 | `structure` | text | refused |
 | `property` | text | refused |
+
+### `network`
+
+It belongs to networks of blocks against each other, which the server keeps and tells scripts of:
+two blocks are of one network of a `kind` (`ns:name`) when each offers it on the face they share.
+`sides`: the faces of the block's own frame it offers it on, turned with the block; every one when
+none is named. One `network` per kind, 4 at most. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `kind` | text | refused |
+| `sides` | list of [LocalFace](#localface) | allowed |
 
 ### `hurts`
 
@@ -860,6 +872,17 @@ goes in or out by itself. A player's hand asks nothing of it.
 | `screen` | text | refused |
 | `sides` | list of [ContainerSide](#containerside) | allowed |
 
+### `opens`
+
+Using the block opens the screen `screen` (`pack:name`), which shows nothing of the block: a place
+to work at, with a slot group `from: Grid` (ADR 0092), or a panel of buttons for a script. It
+closes when the block goes or the player walks away. For a block that holds stacks, `container`.
+Needs `interact(action: use)`. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `screen` | text | refused |
+
 ### `keeps_data`
 
 Mods may keep data on the block (`docs/specs/mod-data.md`): it belongs to the block type
@@ -867,6 +890,28 @@ in the cell, kept through a change of state and gone with any change of type. Ne
 `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
 cell. The block's own item, when it gives one as it goes, carries the data, and placed
 from the hand puts it back. Per type (root list only).
+
+### `works`
+
+The block makes by itself, out of the slots of its container, the recipes of the kinds of place
+that its input `makes` (ADR 0092), whether anybody looks or not. `input`, `output` and `fuel`: the
+groups `from: Block` of its screen that it takes from, gives to and burns from; without `fuel` it
+needs none. `speed` (100): in percent, 1 to 10000. `takes_s` (10): the seconds of a recipe that
+says none. `state` (`{ "lit": true }`): what its properties become while something burns, or while
+it works when it burns nothing; then they are as its `default` says. `done` and `burning`: the
+`Number` values of its screen that show how far the recipe is, and how much of the fuel is left.
+Needs `container`. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `input` | text | refused |
+| `output` | text | refused |
+| `fuel` | text | allowed |
+| `speed` | whole number, 0 to 65535 | allowed |
+| `takes_s` | number of seconds | allowed |
+| `state` | map from text to [Condition](#condition) | allowed |
+| `done` | text | allowed |
+| `burning` | text | allowed |
 
 ### `gathers`
 
@@ -881,7 +926,7 @@ named: all. In a permutation, it does so in these states alone. Needs a `contain
 |---|---|---|
 | `into` | text | refused |
 | `from` | list of [LocalFace](#localface) | allowed |
-| `box` | `(…)` of 6 × whole number, -128 to 127 | allowed |
+| `box` | `(…)` of 6 × whole number | allowed |
 | `only` | list of text | allowed |
 | `count` | whole number, 0 to 65535 | allowed |
 | `every_s` | number of seconds | allowed |
@@ -906,6 +951,56 @@ alone. Needs a `container`.
 | `count` | whole number, 0 to 65535 | allowed |
 | `every_s` | number of seconds | allowed |
 | `times` | whole number, 0 to 255 | allowed |
+
+### `reservoir`
+
+The block keeps some of one fluid (ADR 0098), counted in thousandths of a source: 1000 is what a
+source comes to. It belongs to the cell: a change of state keeps it, and what breaks the block or
+puts another one there loses it. `holds`: the most it keeps, up to a million sources. `accepts`:
+which fluids, by the full names of their blocks or tags of them (`#ns:tag`); none named: any. It
+keeps one fluid at a time, and takes another once empty. `shows`: a property, a `bool` (it holds
+some) or an `int(0, n)` with `n` up to 15 (0 is empty, `n` full, and the others share what is
+between), that nothing else writes; which fluid it is, the block does not show. `sides`: what may
+pass by each side, `(from: [up], may: [put])`; without it, both ways by every side. Needs
+`push(reaction: stays)`. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `holds` | whole number, 0 or more | refused |
+| `accepts` | list of text | allowed |
+| `shows` | text | allowed |
+| `sides` | list of [ReservoirSide](#reservoirside) | allowed |
+
+### `draws`
+
+The block fills its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `from`:
+its sides, in their order, where it takes up to `amount` (250) thousandths of a source from the
+`reservoir` that stands against it, by what the `sides` of that one let it `take`. `sources`
+(false): it also takes a source that lies there, away from the world, once it has room for all of
+it. In a permutation, it does so in these states alone. Needs a `reservoir`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused |
+| `sources` | `true` or `false` | allowed |
+| `amount` | whole number, 0 or more | allowed |
+| `every_s` | number of seconds | allowed |
+
+### `drains`
+
+The block empties its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `to`:
+its sides, in their order, where it gives up to `amount` (250) thousandths of a source to the
+`reservoir` that stands against it, by what the `sides` of that one let it `put`, or goes on to its
+next side when nothing goes in. `sources` (false): it also makes a source there, where the fluid may
+be and is not a source yet, once it holds one. In a permutation, it does so in these states alone.
+Needs a `reservoir`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `to` | list of [LocalFace](#localface) | refused |
+| `sources` | `true` or `false` | allowed |
+| `amount` | whole number, 0 or more | allowed |
+| `every_s` | number of seconds | allowed |
 
 ## Family
 
@@ -1670,7 +1765,7 @@ What a `senses` counts.
 
 Some sides of a container, and the slots they lead to.
 
-| Field | Value | Left out | What it is |
+| Field | Value | Left out | What it does |
 |---|---|---|---|
 | `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
 | `group` | text | refused | The group `from: Block` of the block's screen that these sides lead to. |
@@ -1684,6 +1779,15 @@ What may pass by a side of a container without a player.
 |---|---|
 | `put` | What another block puts there goes in. |
 | `take` | Another block may take what is there. |
+
+## ReservoirSide
+
+Some sides of a reservoir, and what passes by them.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
+| `may` | list of [Passes](#passes) | refused | `put`, `take`, or both. |
 
 ## PermutationFile
 

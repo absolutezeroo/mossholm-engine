@@ -48,25 +48,25 @@ One kind of particle: how many, from where, and what becomes of each.
 | `glow` | number | allowed | How much of its light is its own, 0 to 1: at 1 it is as bright in the dark. |
 | `drawn` | [Blending](#blending) | allowed | How it is drawn over what is behind. |
 | `facing` | [Facing](#facing) | allowed | How it is turned. |
-| `delay_s` | [Between](#between) | allowed | How long after the effect starts, 0 to 60. |
-| `count` | [Between](#between) | allowed | How many at once, 0 to 256: 1 when left out, or none with a `per_s`. |
+| `delay_s` | [Between](creatures.md#between) | allowed | How long after the effect starts, 0 to 60. |
+| `count` | [Between](creatures.md#between) | allowed | How many at once, 0 to 256: 1 when left out, or none with a `per_s`. |
 | `per_s` | number | allowed | How many a second after that, 0 to 200, for `lasts_s`. |
-| `lasts_s` | [Between](#between) | allowed | How long `per_s` goes on, 0 to 60. |
+| `lasts_s` | [Between](creatures.md#between) | allowed | How long `per_s` goes on, 0 to 60. |
 | `from` | [EffectPlace](#effectplace) | allowed | Where each one starts. |
 | `offset` | `(…)` of number, number, number | allowed | Moves that place, -16 to 16 each: `(0, 0.5, 0)`. |
 | `toward` | `(…)` of number, number, number | allowed | The way it goes, `(x, y, z)`; every way when left out. Straight up is `(0, 1, 0)`. |
 | `spread_degrees` | number | allowed | How far from that way it may go, 0 to 180 degrees. |
-| `speed` | [Between](#between) | allowed | How fast it goes that way, 0 to 64 blocks a second. |
-| `outward` | [Between](#between) | allowed | How fast it goes away from the middle of the place, -64 to 64. |
+| `speed` | [Between](creatures.md#between) | allowed | How fast it goes that way, 0 to 64 blocks a second. |
+| `outward` | [Between](creatures.md#between) | allowed | How fast it goes away from the middle of the place, -64 to 64. |
 | `keeps` | number | allowed | The share of the speed of what starts it that it keeps, 0 to 1. |
 | `gravity` | number | allowed | How fast it falls faster, -64 to 64 blocks a second, each second: what is dropped has 25, smoke less than 0. |
 | `drag` | number | allowed | How much the air holds it back, 0 to 20: at 1, it loses two thirds of its speed in a second. |
 | `sway` | [Sway](#sway) | allowed | Has it go from side to side. |
-| `life_s` | [Between](#between) | allowed | How long it is there, 0.05 to 60. |
-| `size` | [Between](#between) | allowed | Its side, 0.01 to 4. |
+| `life_s` | [Between](creatures.md#between) | allowed | How long it is there, 0.05 to 60. |
+| `size` | [Between](creatures.md#between) | allowed | Its side, 0.01 to 4. |
 | `size_over_life` | list of `(…)` of number, number | allowed | What its size is multiplied by as it ages, 0 to 16: `[(0, 1), (1, 0)]` shrinks away. |
-| `turn_degrees` | [Between](#between) | allowed | How far it is turned at first, in degrees, -360 to 360. |
-| `spin_degrees` | [Between](#between) | allowed | How fast it turns, -3600 to 3600 degrees a second. |
+| `turn_degrees` | [Between](creatures.md#between) | allowed | How far it is turned at first, in degrees, -360 to 360. |
+| `spin_degrees` | [Between](creatures.md#between) | allowed | How fast it turns, -3600 to 3600 degrees a second. |
 | `at_blocks` | [AtBlocks](#atblocks) | allowed | What it does when it meets a block. |
 | `at_fluids` | [AtFluids](#atfluids) | allowed | What it does when it gets into a fluid or out of one. |
 | `at_contact` | list of text | allowed | The effects that start where it first meets a block, or a fluid that stops or ends it, `name` or `pack:name`: at most 8. |
@@ -150,11 +150,6 @@ How a particle is turned.
 | `upright` | Upright, turned to the camera around its height alone. |
 | `flat` | Flat on the ground. |
 | `along` | Along the way it goes, longer the faster: a spark, a drop. |
-
-## Between
-
-A number, `0.5`, or a pair of them, `(0.2, 0.8)`: what starts then has its own, drawn between the
-two.
 
 ## EffectPlace
 

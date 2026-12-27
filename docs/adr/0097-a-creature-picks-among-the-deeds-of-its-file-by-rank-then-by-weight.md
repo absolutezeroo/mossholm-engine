@@ -36,17 +36,21 @@ Chosen: **1**.
 > ranks for what must win and weights for what competes, to get creatures that live by their needs and can be
 > extended, accepting a closed list of steps and tuning by watching.
 
-1. **Rank first**: the highest rank whose test holds wins. **Weight within it**: a product of values from 0 to 1; what is
-   far below the best is left out, then a draw by weight.
-2. **What is under way is kept**: it weighs more, and is not left before its least time but for a higher rank.
-3. **Needs are gauges, moods are statuses** (ADR 0086): no state of a mind that only the mind knows.
+1. **Rank first**: the highest rank whose test holds wins. **Weight within it**: a product of values from 0 to 1, then a
+   draw by weight; what is worth too little is not begun.
+2. **What is begun goes to its end**: only a deed of a higher rank cuts it, or its own `while`. No bonus to what is under
+   way, no least time: nothing to balance, and nothing that swings.
+3. **Needs are gauges** (the rules of ADR 0086), written in the creature's own file since nobody else has them; moods are
+   statuses. No state of a mind that only the mind knows, but whom it knows of.
 4. **Steps are a closed list run by the engine**, in Rust; what the list lacks, a script does (ADR 0050), asked for when
    something happens, never at every thought.
 5. **A deed has a name**, so another pack adds, replaces or takes one away, as recipes and veins do.
 6. **Chance is drawn from the creature's own number and the tick**: the same world, the same choices, so a test replays it.
 7. **Only the server thinks.** The client is told what is done and shows it.
-8. **Every thought can be explained**: what was picked, what was not and why, in the inspector. It comes with the
-   minds, not after.
+8. **Every thought can be explained**: what was picked, what was not and why (`/why`). It comes with the minds, not after.
+9. **A group is found, not kept**: those around, the oldest first, who leads. No list to save, to mend when one dies or to tell.
+10. **Creatures speak by calls**, noises with a name that others heed by moving a gauge of their own: never an order from
+    one mind to another. What one was told of somebody it does not tell again, so an alarm ends by itself.
 
 ### Consequences
 
@@ -56,8 +60,8 @@ Chosen: **1**.
 
 ### Confirmation
 
-- A creature with two equal deeds does not change more than once in its least time (proptest over inputs).
-- One need left to itself is met before its gauge ends, on ground that allows it, over a thousand days (`creature-lab`).
+- A creature with two deeds of one rank never leaves one before its end, however its needs move (proptest over inputs).
+- One need left to itself is met before its gauge ends, on ground that allows it, over a day in the tests, as many as wanted in `cargo xtask creature-lab`.
 - Called into question if more than a third of the game's own creatures need a script to do an ordinary thing.
 
 ## Pros and cons of the options

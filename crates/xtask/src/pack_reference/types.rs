@@ -343,7 +343,7 @@ fn serde(tokens: &[Token], found: &mut Attributes) -> Result<()> {
             ("transparent", None) => found.transparent = true,
             ("untagged", None) => found.untagged = true,
             // Only for what is written.
-            ("skip_serializing_if" | "serialize_with", Some(_)) => {}
+            ("skip_serializing", None) | ("skip_serializing_if" | "serialize_with", Some(_)) => {}
             (key, value) => return Err(format!("serde's `{key}` {value:?} is not handled")),
         }
     }

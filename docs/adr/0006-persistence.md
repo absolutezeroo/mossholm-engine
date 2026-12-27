@@ -152,3 +152,7 @@ The note of 2026-12-08 re-evaluates PostgreSQL "if a large-scale MMO server requ
 ## Amendment (2026-12-23): a world whose database is gone is refused (audit A09)
 
 A world's folder gets its `world.sqlite` at its first start, so opening a world created the file whenever it was missing: a database an antivirus had moved away, or a copy that left it out, gave an empty world, with the land back from the seed and one `info` line. The first open that succeeds now leaves `world.started` in the folder, after a WAL checkpoint (the mark is never durable before the database), and a world with this mark, or with a `-wal` or `-shm` file, but without its database (absent or empty) is refused: the world list and `world-check` say so, and nothing is made. A creation interrupted before the mark is a world never started and goes on. Rejected: a field in `world.ron` (written once, at creation), and a value in the database (it is what may be missing). Existing worlds are marked at their next open.
+
+## Amendment (2026-12-27, pending the owner's approval): creatures are persisted (ADR 0096)
+
+The decision listed "NPCs and mobs" among what is not persisted. A creature now has one row (`creature`, `creature_gauge`), in the chunk it stands in, and the land that was given its creatures is recorded (`creature_land`), in the tick's transaction. One that a pack says only passes (`leaves` of its `spawns/` file) is still never saved.

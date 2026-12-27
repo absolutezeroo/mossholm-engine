@@ -70,7 +70,7 @@ const BLOCKS: [(&str, &str); 14] = [
         "dash.ron",
         open!(
             "\"on\": bool",
-            "senses(counts: players, faster_than: 5, box: (-8, 0, -1, 8, 2, 1), shows: \"on\", keeps_ms: 0)"
+            "senses(counts: players, faster_than: 5, box: (-8, 0, -1, 7, 2, 1), shows: \"on\", keeps_ms: 0)"
         ),
     ),
     ("flow.ron", FLOW),

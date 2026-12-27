@@ -150,7 +150,7 @@ fn a_row_past_its_bounds_is_corrupt() {
             .unwrap();
         execute(
             &db,
-            "INSERT INTO mod_data (pack, key, value) VALUES ('ns', 'a', zeroblob(70000))",
+            "INSERT INTO mod_data (pack, space, key, value) VALUES ('ns', 0, 'a', zeroblob(70000))",
             Vec::new(),
         )
         .await

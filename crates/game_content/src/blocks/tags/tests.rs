@@ -485,7 +485,10 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
         .map(|&(file, src)| {
             let unread = shipped.tags.keys().filter(|id| !read.contains(id));
             let src = unread.fold(src.to_owned(), |src, id| {
-                src.replace(&format!(r#"tags: ["{id}"],"#), "")
+                // Beside others in its list, then alone in it.
+                src.replace(&format!(r#"["{id}", "#), "[")
+                    .replace(&format!(r#", "{id}"]"#), "]")
+                    .replace(&format!(r#"tags: ["{id}"],"#), "")
                     .replace(&format!(r#", tags: ["{id}"])"#), ")")
             });
             (file, src)
@@ -493,7 +496,9 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
         .collect();
     let files: Vec<(&str, &str)> = without.iter().map(|(f, src)| (*f, src.as_str())).collect();
     let bare = crate::test_support::shipped_with(&files).unwrap();
-    assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
+    for (id, tag) in bare.tags.iter().filter(|(id, _)| !read.contains(id)) {
+        assert!(tag.members.is_empty(), "{id} was not taken out");
+    }
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
         crate::snapshot::build_snapshot(

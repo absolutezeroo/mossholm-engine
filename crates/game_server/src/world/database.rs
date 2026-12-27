@@ -103,6 +103,8 @@ pub struct LoadedWorld {
     pub lying: crate::lying::Lying,
     /// What the blocks that went are to leave still (ADR 0092): insert it with [`Self::lying`].
     pub owed: crate::inventory::OwedGives,
+    /// The chunks with creatures in them (ADR 0096), and the land that was given its own: likewise.
+    pub creatures_there: crate::creatures::Creatures,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
@@ -476,6 +478,8 @@ pub fn open_world_database(
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
     let owed = crate::inventory::OwedGives::saved(&mut client, &items).map_err(request)?;
+    let creatures_there =
+        crate::creatures::Creatures::saved(&mut client, clock).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -520,6 +524,7 @@ pub fn open_world_database(
             item_ids,
             lying,
             owed,
+            creatures_there,
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

@@ -41,9 +41,12 @@ use crate::commands::{
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::creatures::{
-    CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE, CREATURES_MOVED_PER_TICK_RANGE,
-    CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST,
-    DEFAULT_CREATURES_MOVED_PER_TICK, DEFAULT_CREATURES_TOLD_RADIUS,
+    CREATURE_SAVE_INTERVAL_RANGE, CREATURE_WAY_PLACES_RANGE, CREATURE_WAY_THREADS_RANGE,
+    CREATURE_WAYS_PER_TICK_RANGE, CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE,
+    CREATURES_MOVED_PER_TICK_RANGE, CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURE_SAVE_INTERVAL,
+    DEFAULT_CREATURE_WAY_PLACES, DEFAULT_CREATURE_WAY_THREADS, DEFAULT_CREATURE_WAYS_PER_TICK,
+    DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST, DEFAULT_CREATURES_MOVED_PER_TICK,
+    DEFAULT_CREATURES_TOLD_RADIUS,
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
@@ -1089,6 +1092,16 @@ server_settings! {
                  Past it the others wait for the next ticks. Range: 1 to {} (code ceiling).",
                 crate::mechanisms::MAX_STRUCTURE_CELLS_PER_TICK
             );
+        /// Moves per tick of the blocks that keep a fluid (ADR 0098).
+        fluid_moves_per_tick: usize = crate::mechanisms::DEFAULT_FLUID_MOVES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_FLUID_MOVES_PER_TICK),
+            format!(
+                "Moves per tick, in all, of the blocks that draw a fluid and drain it by\n\
+                 themselves, those that find nothing to move included, and as many blocks\n\
+                 that show how much they hold. Past it the others wait for the next ticks.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::mechanisms::MAX_FLUID_MOVES_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1539,7 +1552,7 @@ server_settings! {
         /// How many creatures there are in the world at most (`creatures.rs`, ADR 0096).
         creatures_most: u32 = DEFAULT_CREATURES_MOST, range(CREATURES_MOST_RANGE),
             format!(
-                "Creatures there may be in the world: past it, none is added. Range: {} to {}.",
+                "Creatures there may be in the world: past it, only saved ones still come back. Range: {} to {}.",
                 CREATURES_MOST_RANGE.start(),
                 CREATURES_MOST_RANGE.end()
             );
@@ -1570,6 +1583,42 @@ server_settings! {
                  Range: {} to {}.",
                 CREATURES_ALIVE_RADIUS_RANGE.start(),
                 CREATURES_ALIVE_RADIUS_RANGE.end()
+            );
+        /// How many searches of a way begin per tick.
+        creature_ways_per_tick: u32 = DEFAULT_CREATURE_WAYS_PER_TICK,
+            range(CREATURE_WAYS_PER_TICK_RANGE),
+            format!(
+                "Ways round an obstacle that begin to be looked for per tick, for the creatures\n\
+                 that ask for one: past it they wait their turn. Range: {} to {}.",
+                CREATURE_WAYS_PER_TICK_RANGE.start(),
+                CREATURE_WAYS_PER_TICK_RANGE.end()
+            );
+        /// How many places one search looks at.
+        creature_way_places: u32 = DEFAULT_CREATURE_WAY_PLACES,
+            range(CREATURE_WAY_PLACES_RANGE),
+            format!(
+                "Places a creature may stand on that one search looks at, at most. Past it, it\n\
+                 goes as near as it found, and looks again from there. Range: {} to {}.",
+                CREATURE_WAY_PLACES_RANGE.start(),
+                CREATURE_WAY_PLACES_RANGE.end()
+            );
+        /// The threads that look for ways.
+        creature_way_threads: u32 = DEFAULT_CREATURE_WAY_THREADS,
+            range(CREATURE_WAY_THREADS_RANGE),
+            format!(
+                "Threads that look for the creatures' ways, beside the tick. Range: {} to {}.",
+                CREATURE_WAY_THREADS_RANGE.start(),
+                CREATURE_WAY_THREADS_RANGE.end()
+            );
+        /// How often a creature that lives is saved.
+        creature_save_interval_ticks: u32 = DEFAULT_CREATURE_SAVE_INTERVAL,
+            range(CREATURE_SAVE_INTERVAL_RANGE),
+            format!(
+                "Ticks (30 a second) between two saves of a creature near a player: what a crash\n\
+                 takes back of it. One that goes into another chunk, or that the players leave, is\n\
+                 saved at once. Range: {} to {}.",
+                CREATURE_SAVE_INTERVAL_RANGE.start(),
+                CREATURE_SAVE_INTERVAL_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

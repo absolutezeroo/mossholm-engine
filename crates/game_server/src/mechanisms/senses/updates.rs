@@ -242,7 +242,7 @@ impl SenseUpdates {
                         by: match (old.get(&pos), sensor) {
                             (Some(within), _) => within.by,
                             (None, Some(sensor)) => {
-                                moved.and_then(|moved| moved.into_by(sensor.space(pos)))
+                                moved.and_then(|moved| moved.came_in_by(sensor.space(pos)))
                             }
                             (None, None) => None,
                         },

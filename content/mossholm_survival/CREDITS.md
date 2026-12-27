@@ -280,7 +280,9 @@ game is sold or given with anything sold.
 
 ## Sounds
 
-`belly_*`, `breath_*` and `heart_*` are ours: computed by `tools/sounds/body.py`, from no recording.
+`belly_*`, `breath_*` and `heart_*` are ours: computed by `tools/sounds/body.py`, from no recording; so are the voices
+of the animals, by `tools/sounds/creatures.py`: `bark_*`, `bellow_*`, `bleat_*`, `cackle_*`, `chew_*`, `claws_*`,
+`cluck_*`, `grunt_*`, `howl_*`, `moo_*`, `snarl_*`, `squeal_*`, `thump_*`, `tick_*`.
 Every other recording of `assets/audio/` is made from recordings of [OpenGameArt](https://opengameart.org)
 released under **CC0 1.0** (<https://creativecommons.org/publicdomain/zero/1.0/>): no condition, no
 credit asked for. Their authors are thanked here all the same. Changed: cut, mixed, levelled, looped

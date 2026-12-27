@@ -329,7 +329,7 @@ fn the_shader_reads_the_tables() {
         format!("const MOVING_LOOK_ROWS: u32 = {}u;", table::LOOK_ROWS),
         format!("struct MovingPose {{\n{}{}{}}};", of("x"), of("y"), of("z")),
         "let row_of_its_own = MOVING_LOOK_ROWS + corner.held - MOVING_PHASES;".to_owned(),
-        "data = place_part(vertex.packed, data);".to_owned(),
+        "data = place_part(packed, data);".to_owned(),
     ] {
         assert!(source.contains(&part), "terrain.wesl lost `{part}`");
     }

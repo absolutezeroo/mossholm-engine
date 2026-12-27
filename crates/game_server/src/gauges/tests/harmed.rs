@@ -84,10 +84,13 @@ impl Game {
 
     fn set(&mut self, at: BlockPos, name: &str) {
         let id = self.block(name);
-        self.app
-            .world_mut()
-            .resource_mut::<VoxelWorld>()
-            .set_block(at, id);
+        let fluid = self.app.world().resource::<Blocks>().fluid(id).is_some();
+        let mut world = self.app.world_mut().resource_mut::<VoxelWorld>();
+        if fluid {
+            world.set_fluid(at, id);
+        } else {
+            world.set_block(at, id);
+        }
     }
 
     /// One tick, that brings the player to `feet`.
@@ -390,6 +393,37 @@ fn one_who_asks_is_back_whole_at_the_spawn_point() {
     player.get_mut::<SimPos>().unwrap().0 = HOME;
     game.stands(2);
     assert_eq!(game.life(), 20_000);
+}
+
+/// What it does is not known there, so nobody is found dead: it is once the cells are back, however well fed.
+#[test]
+fn one_emptied_next_to_a_chunk_that_is_not_loaded_dies_once_it_is_back() {
+    let mut game = Game::on("stone");
+    let names = game.app.world().resource::<GaugeNames>();
+    let [life, hunger] = [LIFE, HUNGER].map(|name| names.number(name).unwrap());
+    let set = |game: &mut Game, number, value| {
+        game.app
+            .world_mut()
+            .resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                let mut gauges = world.get_mut::<PlayerGauges>(game.player).unwrap();
+                gauges.set(&rules, number, value, game.clock).unwrap();
+            });
+    };
+    set(&mut game, hunger, 20_000);
+    set(&mut game, life, 10_000);
+    game.stands(2 * TICK_HZ);
+    assert!(game.life() > 10_000, "it heals");
+
+    let here = ChunkPos::new(0, 0, 0);
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    world.remove_chunk(here);
+    set(&mut game, life, 0);
+    game.stands(2 * TICK_HZ);
+    assert_eq!((game.life(), game.dead().is_some()), (0, false));
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    world.insert_chunk(here, ChunkStorage::default());
+    game.stands(1);
+    assert!(game.dead().is_some() && game.inert());
 }
 
 /// Only its empty gauge is saved: it dies again as it enters, without a word on what of.

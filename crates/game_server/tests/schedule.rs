@@ -18,6 +18,7 @@ fn server_app() -> App {
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: "blocks.on_broken(function() end)".to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut app, &[script], &[]);
     app.finish();
