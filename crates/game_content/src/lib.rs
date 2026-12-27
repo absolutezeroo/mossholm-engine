@@ -371,6 +371,9 @@ pub enum ContentError {
     /// names it.
     #[error("{at}: {message}")]
     Recipe { at: String, message: String },
+    /// An item or a tag of items that the `senses` of a block names, and that nothing has.
+    #[error("block `{block}`: `senses`: {message}")]
+    Sensed { block: String, message: String },
     /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Script { at: String, message: String },

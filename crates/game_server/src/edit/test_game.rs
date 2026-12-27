@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use game_content::items::ItemRegistry;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
@@ -18,7 +19,8 @@ use game_voxel::{
 };
 
 use super::outcome::block_changed;
-use super::{FlowContext, FrameEdits};
+use super::{Counts, FlowContext, FrameEdits};
+use crate::lying::Lying;
 use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{
     ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, ResponseLimits, ScheduleLimits,
@@ -62,6 +64,9 @@ pub(crate) struct Game {
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
+    /// What lies in the world, and what each item is.
+    pub lying: Lying,
+    pub items: ItemRegistry,
     /// What is kept for who watches: nobody, unless the test says so.
     pub trace: MechanismTrace,
     /// The world's clock.
@@ -206,6 +211,8 @@ impl Game {
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
+            lying: Lying::default(),
+            items: loaded.items,
             trace: MechanismTrace::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
@@ -419,6 +426,17 @@ impl Game {
             &players,
             &bodies,
         );
+        frame.sense(
+            &mut ctx,
+            &mut self.updates.senses,
+            self.responses,
+            Counts {
+                players: &players,
+                lying: Some(&mut self.lying),
+                items: Some(&self.items),
+            },
+            &bodies,
+        );
         frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
@@ -429,6 +447,7 @@ impl Game {
             observed,
         );
         frame.tell_trace(&ctx, &mut self.updates.responses, &mut self.trace);
+        frame.follow_senses(&self.world, &mut self.updates.senses);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,
@@ -483,6 +502,7 @@ impl Game {
             && self.updates.responses.is_empty()
             && self.updates.spreads.is_empty()
             && self.updates.signals.is_empty()
+            && self.updates.senses.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

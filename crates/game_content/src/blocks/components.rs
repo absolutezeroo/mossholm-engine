@@ -48,6 +48,7 @@ mod parse;
 mod pushes;
 mod responds;
 mod rules;
+mod senses;
 mod signal;
 mod spreads;
 mod surface;
@@ -108,6 +109,11 @@ pub use responds::{
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
+};
+pub(super) use senses::senses_of;
+pub use senses::{
+    Counted, MAX_SENSED_AWAY, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES, MAX_SENSED_SIDE,
+    MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
 };
 pub(super) use signal::type_signal;
 pub use signal::{
@@ -714,6 +720,27 @@ pub enum Component {
         #[serde(default)]
         conducts: Option<bool>,
     },
+    /// It counts what is in a box around it, and shows how many in a property of its own, which its
+    /// `signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
+    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it) or `items`
+    /// (all that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none
+    /// named: all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the
+    /// property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
+    /// writes; `each` (1): how many make one step. A higher count shows at once, a lower one once it
+    /// lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
+    Senses {
+        counts: Counted,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(rename = "box")]
+        cells: [i8; 6],
+        shows: String,
+        #[serde(default = "senses::one")]
+        each: u16,
+        #[serde(default = "senses::keeps_ms")]
+        keeps_ms: u32,
+    },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
     /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
@@ -979,6 +1006,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Timed { .. }
         | Component::Spreads { .. }
         | Component::Signal { .. }
+        | Component::Senses { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1027,6 +1055,7 @@ impl Component {
             Self::Timed { .. } => "timed",
             Self::Spreads { .. } => "spreads",
             Self::Signal { .. } => "signal",
+            Self::Senses { .. } => "senses",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
@@ -1077,6 +1106,7 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
+            | Self::Senses { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData => true,

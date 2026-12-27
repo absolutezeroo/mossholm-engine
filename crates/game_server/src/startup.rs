@@ -384,6 +384,8 @@ pub fn load_content(
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
+    loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
+        .context("loading what the packs' blocks count")?;
     let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
     let loot = load_loot(content_dir, &loot_files, &loaded, tags)?;
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;

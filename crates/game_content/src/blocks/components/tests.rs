@@ -8,6 +8,7 @@ mod fluids;
 mod light;
 mod pressed;
 mod removed;
+mod senses;
 
 use ron::value::RawValue;
 

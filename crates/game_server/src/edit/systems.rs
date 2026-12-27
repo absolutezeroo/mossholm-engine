@@ -21,13 +21,14 @@ use super::check::broken;
 use super::gone::Breaker;
 use super::stock::Purse;
 use super::{
-    Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor, FlowContext,
-    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
+    FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::Dead;
+use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
 use crate::protected::Areas;
@@ -377,6 +378,13 @@ pub(crate) struct Followers<'w> {
     struck: ResMut<'w, BodiesStruck>,
 }
 
+/// What lies in the world, for the blocks that count it, and what each item is.
+#[derive(SystemParam)]
+pub(crate) struct LiesAround<'w> {
+    lying: Option<ResMut<'w, Lying>>,
+    items: Option<Res<'w, Items>>,
+}
+
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
 /// or coming down, the queued cascade and the support catch-up, within the tick's budgets), each
 /// changed chunk marked stale (its bytes are made when read), the open sky and the far view's surface
@@ -395,6 +403,7 @@ pub(crate) fn settle_edits(
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
     mut trace: ResMut<'_, MechanismTrace>,
+    mut around: LiesAround<'_>,
 ) {
     let LoadedChunks {
         mut world,
@@ -449,6 +458,18 @@ pub(crate) fn settle_edits(
         &felt,
         &bodies,
     );
+    // What is around the blocks that count.
+    frame.sense(
+        &mut flow,
+        &mut updates.senses,
+        limits.responses,
+        Counts {
+            players: &felt,
+            lying: around.lying.as_deref_mut(),
+            items: around.items.as_deref().map(|items| &items.0),
+        },
+        &bodies,
+    );
     for started in frame.take_particles() {
         particles.ask(started);
     }
@@ -471,6 +492,7 @@ pub(crate) fn settle_edits(
         observed,
     );
     frame.tell_trace(&flow, &mut updates.responses, &mut trace);
+    frame.follow_senses(&world, &mut updates.senses);
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(

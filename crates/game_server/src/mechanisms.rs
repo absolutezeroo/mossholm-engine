@@ -32,6 +32,7 @@ mod record;
 pub(crate) mod responses;
 mod rules;
 pub(crate) mod scheduled;
+pub(crate) mod senses;
 pub(crate) mod signals;
 pub(crate) mod spreads;
 pub(crate) mod timed;
@@ -87,6 +88,7 @@ pub use scheduled::{
     MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, RevertRules,
     ScheduleLimits, ScheduledChanges,
 };
+pub use senses::{SenseRules, SenseUpdates};
 pub use touch::{HarmKind, TouchRules};
 
 pub use signals::{

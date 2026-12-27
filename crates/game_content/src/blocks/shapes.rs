@@ -312,6 +312,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Timed { .. }
         | Component::Spreads { .. }
         | Component::Signal { .. }
+        | Component::Senses { .. }
         | Component::Hurts { .. }
         | Component::Cushions { .. }
         | Component::DestroysItems { .. }

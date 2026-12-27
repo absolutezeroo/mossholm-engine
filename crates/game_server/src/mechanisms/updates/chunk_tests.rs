@@ -11,7 +11,7 @@ use crate::edit::test_game::{FLOW, Game, START};
 use crate::mechanisms::{CollapseRules, ContentRules, TimedWorld};
 use crate::world::{ChunkCells, SavedBlocks, WorldBlocks};
 
-const BLOCKS: [(&str, &str); 12] = [
+const BLOCKS: [(&str, &str); 13] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     ("bare.ron", "(color: (1, 1, 1))"),
     (
@@ -44,6 +44,11 @@ const BLOCKS: [(&str, &str); 12] = [
         "press.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
             orientable(family: facing), pushes(when: { \"on\": true })])",
+    ),
+    (
+        "scale.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            senses(counts: stacks, box: (0, 1, 0, 0, 1, 0), shows: \"on\")])",
     ),
     (
         "trunk.ron",
@@ -80,6 +85,7 @@ fn every_rule_goes_where_it_is_read() {
         timed,
         spreads,
         signals,
+        senses,
         touch: _,
         statuses: _,
         consumed: _,
@@ -95,8 +101,9 @@ fn every_rule_goes_where_it_is_read() {
         timed.is_empty(),
         spreads.is_empty(),
         signals.is_empty(),
+        senses.is_empty(),
     ];
-    assert_eq!(empty, [false; 9], "each has its block here");
+    assert_eq!(empty, [false; 10], "each has its block here");
 
     let mut app = App::new();
     let blocks = SavedBlocks::of(Arc::new(game.registry.clone()));
@@ -117,6 +124,7 @@ fn every_rule_goes_where_it_is_read() {
     assert!(Arc::ptr_eq(timed, &updates.timed.rules));
     assert!(Arc::ptr_eq(spreads, &updates.spreads.rules));
     assert!(Arc::ptr_eq(signals, &updates.signals.rules));
+    assert!(Arc::ptr_eq(senses, &updates.senses.rules));
 
     for may_flow in [false, true] {
         let mut app = App::new();
@@ -133,7 +141,7 @@ fn every_rule_goes_where_it_is_read() {
 }
 
 /// What waits, mechanism by mechanism.
-fn waiting(game: &Game) -> [usize; 14] {
+fn waiting(game: &Game) -> [usize; 15] {
     let all = BlockCounters::of(&game.updates);
     [
         all.support_candidates,
@@ -150,6 +158,7 @@ fn waiting(game: &Game) -> [usize; 14] {
         all.spreads_checking,
         all.signals_waiting,
         all.signals_parked,
+        all.senses_waiting,
     ]
 }
 
@@ -174,13 +183,17 @@ fn a_chunk_brings_what_each_mechanism_owes_and_takes_it_away() {
     cells.blocks.set(row(21), game.id("bare"));
     // Lit by nothing.
     cells.blocks.set(row(28), game.id("wire[power=7]"));
+    cells.blocks.set(row(30), game.id("scale"));
     let mut fluids = ChunkStorage::default();
     fluids.set(row(25), game.id("flow"));
     cells.fluids = Some(fluids);
     game.load(HERE, cells);
     // The three first are judged by the catch-up: one without its support, one with nothing under it,
     // one that is not where it wants to be.
-    assert_eq!(waiting(&game), [3, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0]);
+    assert_eq!(
+        waiting(&game),
+        [3, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1]
+    );
 
     // And what only a frame makes wait.
     game.updates.catch_up.park(START, ChunkPos::new(0, 1, 0));
@@ -190,9 +203,12 @@ fn a_chunk_brings_what_each_mechanism_owes_and_takes_it_away() {
     game.updates
         .signals
         .park(START, 0, Some(ChunkPos::new(0, 1, 0)));
-    assert_eq!(waiting(&game), [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1]);
+    assert_eq!(
+        waiting(&game),
+        [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1]
+    );
 
     game.unload(HERE);
-    assert_eq!(waiting(&game), [0; 14]);
+    assert_eq!(waiting(&game), [0; 15]);
     assert_eq!(game.stored[&HERE].released, Some(game.clock));
 }

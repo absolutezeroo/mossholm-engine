@@ -11,7 +11,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Worlds on disk](#worlds-on-disk): World folder, World store, World database, A scene laid by hand, Missing content
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
 - [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
-- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Why a block did what it did, Particles and sounds, Adding a block mechanism
+- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Blocks that count, Fluids that flow, Collapses, Block updates, Why a block did what it did, Particles and sounds, Adding a block mechanism
 - [Mods' scripts](#mods-scripts): Mods' scripts
 - [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
@@ -220,6 +220,17 @@ Spreading (ADR 0060, step K17, `src/mechanisms/spreads.rs`): `SpreadRules` are t
 - **Bounds**: `max_spreads_per_chunk` cells wait in one chunk; those past it are counted (`spreads_dropped`, with those past the most that wait for one chunk; one operator alert) and found again by the next change near them, or the next load of their chunk if it was edited since it was generated: so is what waits in a chunk that unloads. Nothing is stored. Metrics: `spreads_made`, `spreads_checks`, `spreads_put_off`, `spreads_dropped`, `spreads_waiting`, `spreads_checking`.
 
 Tests: `mechanisms/spreads/tests.rs` (`covers_alone_cost_nothing`, `a_front_takes_all_it_can_come_to`), `world/acquire/tests.rs` (`only_an_edited_chunk_is_searched_for_what_waits`).
+
+### Blocks that count
+
+Counting (`src/mechanisms/senses.rs`): `SenseRules` are the packs' `senses` on the world's ids (`ContentRules::senses`): per state, its box turned with it and what it is when it shows each step. `SenseUpdates` keeps the blocks of the loaded chunks that count, and by chunk those whose box is in it. Nothing is stored.
+
+- **What has one look**: a player whose body came into its box or left it, by comparing the boxes each is in with those of the tick before (so one gone or taken away left them); a stack that came, went, changed cell or number, which `Lying` notes by cell while some block counts (`Lying::take_stirred`); its own block written; its chunk come (`ChunkOwes::senses`); the stacks of a chunk read. Where nothing moves, nothing is looked at.
+- **In the frame** (`edit/frame/senses.rs`, `FrameEdits::sense`, after `respond`, before `flow`): each counts again whole, from the players that blocks feel and `Lying::count`, never by adding and taking away. At most as many a tick as `responses_per_tick`, in turn. `follow_senses`, after `signal`, keeps the list as the frame left the blocks.
+- **A lower count** waits `keeps_ms` first, forgotten if the count comes back. Where the stacks of a chunk are not read yet, a lower one is not shown at all.
+- **Bounds**: 256 boxes in a chunk; a block past them counts nothing until it is written again or its chunk comes back (`senses_dropped`, one operator alert). No room among the modified chunks, or a player in the way: tried again after `revert_retry_ticks`.
+
+Tests: `mechanisms/senses/tests.rs` (`what_a_block_shows_is_what_is_there`, against a look at everything; `nothing_that_moves_costs_nothing`).
 
 ### Signals
 

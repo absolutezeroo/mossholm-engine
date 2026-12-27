@@ -66,6 +66,8 @@ pub(crate) enum Cause {
     Waited,
     /// The time its component counts.
     Time,
+    /// It counts what is around it, and shows how many.
+    Counted,
     /// It is not where it wants to be, and pushes or pulls.
     Push,
     /// Another one pushed or pulled it there, or put it there as it went.
@@ -161,9 +163,12 @@ impl Note {
         };
         let sources = match cause {
             // They begin something, or do not say what they follow from.
-            Cause::Placed | Cause::Broken | Cause::Pressed | Cause::Time | Cause::Other => {
-                Vec::new()
-            }
+            Cause::Placed
+            | Cause::Broken
+            | Cause::Pressed
+            | Cause::Time
+            | Cause::Counted
+            | Cause::Other => Vec::new(),
             _ => vec![at],
         };
         Self {

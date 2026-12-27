@@ -1,6 +1,6 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K28
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K29
 are written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
@@ -38,7 +38,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | written, the guest and all to be built and tested |
 | K27 | `field`: stacks, then players, drawn to a point or pushed from it | stacks written (ADR 0093), to be built and tested; players if the owner wants it |
 | K28 | The load: waves at once and spread out, delays, time to rest | written, to be run by the owner; useful before and after K27 |
-| K29 | `senses`: counts what is in a box, shows it from 0 to 15 | nothing |
+| K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
 | K30 | `matches`: a structure built block by block | nothing; its own record |
 | K31 | A container's groups by side | L4 (`gathers`, `throws`) |
 | K32 | `reservoir`: an amount of fluid in a block | `pours` (C3 of `item-components.md`) |
@@ -220,6 +220,16 @@ air; `fly-bench --suite` plays them. What the guide asks and they do not tell:
 Budgets go in `perf/budgets.json` once the owner has run it: no number is set before a measure.
 
 ## K29: `senses`
+
+Written as below, but for what follows:
+
+- `box` goes no farther than 16 cells from the block, and a chunk holds the boxes of 256 blocks at most: a block past
+  them counts nothing, and the operator is told once;
+- a rise shows at once, only a fall waits for `keeps_ms`;
+- `only` is refused beside `players`; `shows` may be a `bool` too;
+- what lies in a chunk whose stacks are not read yet is not taken for gone: the block keeps what it showed;
+- its budget is as large as the one of `responds` (`responses_per_tick`), and apart from it;
+- never on a half, a member of a structure (`collapse`), a fluid, nor a block of several cells.
 
 ```ron
 properties: { "level": int(0, 15) },

@@ -409,6 +409,14 @@ fn one_of_each() -> Vec<Component> {
             compares: None,
             conducts: None,
         },
+        Component::Senses {
+            counts: Counted::Players,
+            only: Vec::new(),
+            cells: [0; 6],
+            shows: "a".to_owned(),
+            each: 1,
+            keeps_ms: 0,
+        },
         Component::Hurts {
             harm: "a:b".to_owned(),
             amount: 1,
@@ -471,13 +479,14 @@ fn one_of_each() -> Vec<Component> {
         Component::Timed { .. } => 36,
         Component::Spreads { .. } => 37,
         Component::Signal { .. } => 38,
-        Component::Hurts { .. } => 39,
-        Component::Cushions { .. } => 40,
-        Component::DestroysItems { .. } => 41,
-        Component::Script { .. } => 42,
-        Component::Container { .. } => 43,
-        Component::Opens { .. } => 44,
-        Component::KeepsData => 45,
+        Component::Senses { .. } => 39,
+        Component::Hurts { .. } => 40,
+        Component::Cushions { .. } => 41,
+        Component::DestroysItems { .. } => 42,
+        Component::Script { .. } => 43,
+        Component::Container { .. } => 44,
+        Component::Opens { .. } => 45,
+        Component::KeepsData => 46,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

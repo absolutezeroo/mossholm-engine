@@ -409,6 +409,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "it goes from a whole block to the one beside it: not through a cell two \
                            halves share, a member of a structure or a fluid",
     },
+    Rule {
+        subject: "senses",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid", "multi_cell"],
+        excludes_because: "it counts around one block, whole and alone in its cell: not a half, a \
+                           member of a structure, a fluid or a part of a larger block",
+    },
     // ADR 0086.
     Rule {
         subject: "hurts",

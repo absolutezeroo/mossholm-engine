@@ -204,6 +204,8 @@ pub(crate) struct FrameEdits {
     signalled: Signalled,
     /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
+    /// How many of the records what is kept of the blocks that count follows.
+    sensed: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
@@ -417,7 +419,7 @@ impl FrameEdits {
 mod frame;
 
 use frame::{Aged, Answered, Fallen, Signalled};
-pub(crate) use frame::{FlowContext, NotSet};
+pub(crate) use frame::{Counts, FlowContext, NotSet};
 
 #[cfg(test)]
 mod parts_tests;

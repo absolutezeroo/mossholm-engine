@@ -280,6 +280,7 @@ impl Explains<'_> {
             Cause::Signal(comes) => return signal(comes),
             Cause::Waited => return "its time in this state is over".to_owned(),
             Cause::Time => return "its time has come".to_owned(),
+            Cause::Counted => return "it counted what is around it".to_owned(),
             Cause::Push => return "it pushes or pulls".to_owned(),
             Cause::Moved => return "moved by another block".to_owned(),
             Cause::Chain => return "blocks answer each other without end".to_owned(),

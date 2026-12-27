@@ -129,6 +129,7 @@ pub(super) fn state_shapes(
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
+            | Component::Senses { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }

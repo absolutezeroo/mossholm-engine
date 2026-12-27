@@ -209,6 +209,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the items leave the ground and come to it, and stay against it; one behind a wall comes to the wall and stops. Push
     the lever back: they fall. Lit again, use the crystal: it turns orange and pushes them away; one thrown over it
     hangs in the air. Say if it draws too fast or too slowly, or if you want players drawn too. Its look is provisional.
+11aa. **The blocks that count** (`senses`), neither built nor tested yet. `/give` a "presence sensor", put copper wire
+    and a lamp beside it: both light up as you come within three blocks, from the other side of a wall too, and go out a
+    second after you left. Then an "item scale" with a wire: throw items on it, the wire carries one step more for
+    every four items (F3 shows how strong), and less as you pick them up. Say if the distance and the second are right.
+    Their looks are provisional.
 
 ## The player (10 minutes)
 

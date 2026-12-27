@@ -181,6 +181,26 @@ pub struct Lying {
     came_or_went: BTreeSet<ChunkPos>,
     /// Whether the operator was told of a chunk with too many of them.
     crowded: bool,
+    /// What stirred since [`Self::take_stirred`]; `None` while no block counts what lies there.
+    stirred: Option<Stirred>,
+}
+
+/// What the blocks that count stacks have to know of: the cells where one came, went or is another number of
+/// items, and the chunks whose stacks were read.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+struct Stirred {
+    cells: BTreeSet<BlockPos>,
+    chunks: BTreeSet<ChunkPos>,
+}
+
+/// What lies in a box ([`Lying::count`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Found {
+    pub stacks: u32,
+    /// All that these stacks hold.
+    pub items: u32,
+    /// Whether the stacks of every chunk of the box are known here.
+    pub known: bool,
 }
 
 impl Lying {
@@ -217,6 +237,9 @@ impl Lying {
         self.stored.remove(&chunk);
         self.wanted.remove(&chunk);
         self.wake_refused(chunk);
+        if let Some(stirred) = &mut self.stirred {
+            stirred.chunks.insert(chunk);
+        }
     }
 
     /// The stacks of `chunk` cannot be read: they stay where they are, and nothing is put beside them.
@@ -292,6 +315,7 @@ impl Lying {
         slots.insert(slot, id);
         self.named = number;
         self.cells.insert((lies.body.cell(), id));
+        self.stir(lies.body.cell());
         self.ends.extend(lies.until.map(|until| (until, id)));
         self.stacks.insert(id, lies);
         // One that was left still is said to move once it does.
@@ -325,6 +349,7 @@ impl Lying {
             None => self.forget(id),
         };
         if let Some(lies) = lies {
+            self.stir(lies.body.cell());
             self.happens(&lies, LyingEvent::Taken { id, to, left });
         }
     }
@@ -345,6 +370,7 @@ impl Lying {
         self.ends.extend(lies.until.map(|until| (until, id)));
         lies.count = count;
         let lies = *lies;
+        self.stir(lies.body.cell());
         self.happens(&lies, LyingEvent::Count { id, count });
     }
 
@@ -362,6 +388,8 @@ impl Lying {
         self.chunks.entry(to).or_default().insert(slot, id);
         self.cells.remove(&(before, id));
         self.cells.insert((body.cell(), id));
+        self.stir(before);
+        self.stir(body.cell());
         if let Some(stack) = told(id, &lies) {
             let from = from.0;
             self.happened.push(Happened::Crossed { from, to, stack });
@@ -405,6 +433,55 @@ impl Lying {
             }
         }
         found
+    }
+
+    /// How many lie in the cells from `low` to `high`, the corners included, of the kinds that `takes` says.
+    pub(crate) fn count(
+        &self,
+        (low, high): (BlockPos, BlockPos),
+        takes: impl Fn(ItemTypeId) -> bool,
+    ) -> Found {
+        let mut found = Found {
+            stacks: 0,
+            items: 0,
+            known: true,
+        };
+        let (from, to) = (low.chunk(), high.chunk());
+        for x in from.x..=to.x {
+            for y in from.y..=to.y {
+                let row = ChunkPos::new(x, y, from.z)..=ChunkPos::new(x, y, to.z);
+                found.known &= self.stored.range(row).next().is_none();
+            }
+        }
+        for id in self.within(low, high) {
+            let Some(lies) = self.stacks.get(&id) else {
+                continue;
+            };
+            if lies.kind.is_some_and(&takes) {
+                found.stacks = found.stacks.saturating_add(1);
+                found.items = found.items.saturating_add(lies.count.get().into());
+            }
+        }
+        found
+    }
+
+    /// The cells where something lying changed since the last call, and the chunks whose stacks were read;
+    /// `counted`: whether some block counts them, without which nothing is kept from now on.
+    pub(crate) fn take_stirred(
+        &mut self,
+        counted: bool,
+    ) -> (BTreeSet<BlockPos>, BTreeSet<ChunkPos>) {
+        let next = counted.then(Stirred::default);
+        let Stirred { cells, chunks } =
+            std::mem::replace(&mut self.stirred, next).unwrap_or_default();
+        (cells, chunks)
+    }
+
+    /// Something of what lies in `cell` is another.
+    fn stir(&mut self, cell: BlockPos) {
+        if let Some(stirred) = &mut self.stirred {
+            stirred.cells.insert(cell);
+        }
     }
 
     /// These cells changed: those that rest beside one are stepped again.
@@ -515,6 +592,7 @@ impl Lying {
         let lies = self.stacks.remove(&id)?;
         self.leave_slot(lies.at, id);
         self.cells.remove(&(lies.body.cell(), id));
+        self.stir(lies.body.cell());
         self.moving.remove(&id);
         if let Some(parked) = self.parked.get_mut(&lies.at.0) {
             parked.remove(&id);

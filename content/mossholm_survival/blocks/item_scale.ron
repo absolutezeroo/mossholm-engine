@@ -1,0 +1,17 @@
+// Block `mossholm_survival:item_scale`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A plate that counts the items lying on it, all the stacks together, and gives a signal that grows with
+// them: one step for four items, 15 at sixty. With `only: ["#pack:tag"]`, it would count those of a tag.
+// `color` is only the map colour; the in-game look is in assets/blocks/item_scale.ron.
+(
+    mining: (ticks: 10),
+    color: (184, 115, 71),
+    opaque: false,
+    properties: { "level": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        requires_support(side: below),
+        shape(collision: boxes([(1, 0, 1, 15, 2, 15)])),
+        senses(counts: items, box: (0, 0, 0, 0, 0, 0), shows: "level", each: 4),
+        signal(gives: [(shows: "level")]),
+    ],
+)
