@@ -1,7 +1,9 @@
 //! What one cell of fluid sees around it, and what it owes: a reaction, the level its neighbours
 //! imply, where it spreads.
 
+use std::cell;
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use game_content::blocks::{FluidSide, FluidSourceState, FluidTurns};
 use game_sim::VoxelWorld;
@@ -11,7 +13,7 @@ use game_voxel::{
     shape::FaceSupport,
 };
 
-use super::{Due, Floods, FlowRules, Fluid, Other, Reaction, SIDES, Write};
+use super::{Due, Floods, FlowRules, Fluid, Other, Reaction, SIDES, Wake, Write};
 
 /// What a cell's neighbours say it holds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,22 +27,124 @@ pub(crate) struct Implied {
 /// cells a turn reads around it to know where the fluid goes.
 pub(crate) const JUDGED: usize = 32;
 
-/// The world as a step reads it. Outside it everything is closed.
-pub(crate) struct View<'a> {
-    pub(crate) world: &'a VoxelWorld,
-    pub(crate) registry: &'a BlockRegistry,
-    pub(crate) rules: &'a FlowRules,
+/// A loaded chunk's layers.
+#[derive(Clone, Copy)]
+struct Held<'a> {
+    blocks: &'a ChunkStorage,
+    seconds: Option<&'a ChunkStorage>,
+    fluids: Option<&'a ChunkStorage>,
 }
 
-impl View<'_> {
+/// A chunk looked for, and what the world holds of it: nothing when it is not loaded.
+type Looked<'a> = (ChunkPos, Option<Held<'a>>);
+
+/// The world as a step reads it. Outside it everything is closed.
+///
+/// A search for the way down reads hundreds of cells of a few chunks, and finding a chunk among
+/// the thousands of a world takes far longer than reading a cell of it: the chunks found are kept.
+pub(crate) struct View<'a> {
+    world: &'a VoxelWorld,
+    registry: &'a BlockRegistry,
+    rules: &'a FlowRules,
+    /// The last chunk looked for of each parity, so that none of the eight around a corner puts
+    /// another out. In `cell::Cell`s: whoever reads the world through a view shares it.
+    kept: [cell::Cell<Option<Looked<'a>>>; 8],
+}
+
+impl<'a> View<'a> {
+    pub(crate) fn new(
+        world: &'a VoxelWorld,
+        registry: &'a BlockRegistry,
+        rules: &'a FlowRules,
+    ) -> Self {
+        Self {
+            world,
+            registry,
+            rules,
+            kept: Default::default(),
+        }
+    }
+
+    /// `chunk`'s layers; `None` when it is not loaded.
+    fn held(&self, chunk: ChunkPos) -> Option<Held<'a>> {
+        let odd = |along: i32| usize::from(along & 1 == 1);
+        let parity = odd(chunk.x) + 2 * odd(chunk.y) + 4 * odd(chunk.z);
+        let kept = self.kept.get(parity)?;
+        if let Some((_, held)) = kept.get().filter(|&(looked, _)| looked == chunk) {
+            return held;
+        }
+        let held = self.world.chunk(chunk).map(|blocks| Held {
+            blocks,
+            seconds: self.world.second_layer(chunk).map(Arc::as_ref),
+            fluids: self.world.fluid_layer(chunk).map(Arc::as_ref),
+        });
+        kept.set(Some((chunk, held)));
+        held
+    }
+
+    /// The fluid at `pos`, air for none; `None` outside the world and in an unloaded chunk.
+    fn known_fluid(&self, pos: BlockPos) -> Option<BlockId> {
+        let (chunk, local) = pos.is_in_world().then(|| pos.split())?;
+        let fluids = self.held(chunk)?.fluids;
+        Some(fluids.map_or(BlockId::AIR, |layer| layer.get(local)))
+    }
+
     /// The fluid at `pos`; `None` for none, outside the world and in an unloaded chunk.
     pub(crate) fn fluid(&self, pos: BlockPos) -> Option<BlockId> {
-        let fluid = pos.is_in_world().then(|| self.world.fluid(pos)).flatten()?;
-        (fluid != BlockId::AIR).then_some(fluid)
+        self.known_fluid(pos).filter(|&fluid| fluid != BlockId::AIR)
     }
 
     fn cell(&self, pos: BlockPos) -> Option<Cell> {
-        pos.is_in_world().then(|| self.world.cell(pos)).flatten()
+        let (chunk, local) = pos.is_in_world().then(|| pos.split())?;
+        let held = self.held(chunk)?;
+        Some(Cell {
+            first: held.blocks.get(local),
+            second: held.seconds.map_or(BlockId::AIR, |layer| layer.get(local)),
+        })
+    }
+
+    /// When the fluid at `pos` has its turn, after a change there or beside it; `None` when the
+    /// cell holds no fluid, or one that lies as it should with nowhere to go: a turn would do
+    /// nothing, and whatever gives it something to do is a change beside it, which asks again.
+    pub(crate) fn wake(&self, pos: BlockPos) -> Option<Wake> {
+        let fluid = self.fluid(pos)?;
+        let (index, rule) = self.rules.rule(fluid)?;
+        let contact = self.reaction(pos, fluid, rule).map(|due| due.contact());
+        if contact.is_some_and(|contact| contact.delay == 0) {
+            return Some(Wake { turn: 1, contact });
+        }
+        let implied = self.implied(pos, index, rule, fluid).fluid;
+        if contact.is_none()
+            && implied == self.registry.canonical(fluid)
+            && self.has_nowhere_to_go(pos, fluid, index, rule)
+        {
+            return None;
+        }
+        let thins = self.depth(implied) < self.depth(fluid);
+        let turn = if thins { rule.drain_delay } else { rule.delay };
+        Some(Wake { turn, contact })
+    }
+
+    /// Whether the settled fluid at `pos` plainly spreads nowhere ([`Self::spread`]), without a
+    /// search for the way down: no cell under it nor beside it is one it may enter. `false` where
+    /// a cell that counts is not known.
+    fn has_nowhere_to_go(&self, pos: BlockPos, fluid: BlockId, index: u16, rule: &Fluid) -> bool {
+        let Some(state) = self.registry.fluid(fluid) else {
+            return true;
+        };
+        let below = Face::NegY.neighbor(pos);
+        match self.passes(pos, Face::NegY) {
+            None => return false,
+            Some(true) if self.enters(below, index).is_some() => return false,
+            Some(true) if !state.is_source() && self.same(below, index).is_some() => return true,
+            Some(_) => {}
+        }
+        !rule.goes_beside(state)
+            || SIDES.iter().all(|&face| match self.passes(pos, face) {
+                None => false,
+                Some(false) => true,
+                Some(true) => self.enters(face.neighbor(pos), index).is_none(),
+            })
     }
 
     /// Whether `fluid` at `pos` plainly has nothing to do, as most of a sea: a source among its
@@ -55,10 +159,9 @@ impl View<'_> {
             .is_some_and(FluidState::is_source)
             && Face::ALL.into_iter().all(|face| {
                 let beside = face.neighbor(pos);
-                let other = self.world.fluid(beside);
+                let other = self.known_fluid(beside);
                 (other == Some(fluid) || (face == Face::PosY && other == Some(BlockId::AIR)))
-                    && (!minds_blocks
-                        || self.world.cell(beside) == Some(Cell::single(BlockId::AIR)))
+                    && (!minds_blocks || self.cell(beside) == Some(Cell::single(BlockId::AIR)))
             })
     }
 
@@ -68,7 +171,7 @@ impl View<'_> {
         let filled_with = |chunk| {
             let empty = self.world.second_layer(chunk).is_none()
                 && self.world.chunk(chunk) == Some(&ChunkStorage::Uniform(BlockId::AIR));
-            match self.world.fluid_layer(chunk).map(std::sync::Arc::as_ref) {
+            match self.world.fluid_layer(chunk).map(Arc::as_ref) {
                 Some(&ChunkStorage::Uniform(fluid)) if empty => Some(fluid),
                 _ => None,
             }
@@ -80,6 +183,11 @@ impl View<'_> {
                     .fluid(fluid)
                     .is_some_and(FluidState::is_source)
         })
+    }
+
+    /// `fluid`'s state as the rules write it.
+    pub(crate) fn canonical(&self, fluid: BlockId) -> BlockId {
+        self.registry.canonical(fluid)
     }
 
     /// How full a cell of `fluid` is, 0 (none) to 9 (a source): to compare two states.
@@ -209,7 +317,7 @@ impl View<'_> {
                 unsure: false,
             };
         }
-        let known = |pos: BlockPos| !pos.is_in_world() || self.world.chunk(pos.chunk()).is_some();
+        let known = |pos: BlockPos| !pos.is_in_world() || self.held(pos.chunk()).is_some();
         let mut unsure = false;
         let mut sources = 0;
         // The thinnest a cell can be is `MAX_FLUID_LEVEL`.
@@ -286,12 +394,11 @@ impl View<'_> {
         } else if !state.is_source() && falls && self.same(below, index).is_some() {
             return writes;
         }
-        let level = if state.falling { 0 } else { state.level };
-        if level.saturating_add(rule.drop_off) > MAX_FLUID_LEVEL {
+        if !rule.goes_beside(state) {
             return writes;
         }
-        let mut nearest = u8::MAX;
-        let mut towards: Vec<(BlockPos, Option<Entry>)> = Vec::new();
+        // The sides it is open to, each with how it would enter it unless it is there already.
+        let mut open: Vec<(BlockPos, Option<Entry>)> = Vec::new();
         for face in SIDES {
             let beside = face.neighbor(pos);
             match self.passes(pos, face) {
@@ -307,6 +414,15 @@ impl View<'_> {
                     None => continue,
                 },
             };
+            open.push((beside, entry));
+        }
+        // With no cell to enter, whichever way is down changes nothing.
+        if open.iter().all(|(_, entry)| entry.is_none()) {
+            return writes;
+        }
+        let mut nearest = u8::MAX;
+        let mut towards: Vec<(BlockPos, Option<Entry>)> = Vec::new();
+        for (beside, entry) in open {
             let Some(distance) = self.way_down(beside, pos, index, rule.slope_search) else {
                 return writes;
             };
@@ -372,6 +488,14 @@ impl View<'_> {
             }
         }
         Some(u8::MAX)
+    }
+}
+
+impl Fluid {
+    /// Whether a cell in this `state` is full enough to feed one beside it.
+    fn goes_beside(&self, state: FluidState) -> bool {
+        let level = if state.falling { 0 } else { state.level };
+        level.saturating_add(self.drop_off) <= MAX_FLUID_LEVEL
     }
 }
 

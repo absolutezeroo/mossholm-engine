@@ -11,6 +11,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_net::{Act, PlayerAction, WorldChannel};
+use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Applied, Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
@@ -38,6 +39,15 @@ use crate::world::{
     BlockData, BlockDataLimits, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks,
     WorldClock, WorldLimits,
 };
+
+/// Parts of [`settle_edits`] for the profiler: the fluids whose turn has come, what the frame's
+/// changes make fall and move, the turns they give the fluids around them, whoever else they are
+/// told to, and what is kept of them.
+static FLOW: Measure = Measure::new("edits.flow");
+static SETTLE: Measure = Measure::new("edits.settle");
+static WAKE: Measure = Measure::new("edits.wake");
+static TELL: Measure = Measure::new("edits.tell");
+static KEEP: Measure = Measure::new("edits.keep");
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>()
@@ -501,9 +511,15 @@ pub(crate) fn settle_edits(
     for (player, does) in frame.take_struck() {
         struck.add(player, does);
     }
-    frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    {
+        let _scope = FLOW.scope();
+        frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    }
     frame.note_rest(&blocks);
-    frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
+    {
+        let _scope = SETTLE.scope();
+        frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
+    }
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
     // from it, at the next tick.
     frame.signal(
@@ -514,7 +530,11 @@ pub(crate) fn settle_edits(
         observed,
     );
     frame.tell_trace(&flow, &mut updates.responses, &mut trace);
-    frame.wake(&world, &blocks, &mut updates.flow, tick.0);
+    {
+        let _scope = WAKE.scope();
+        frame.wake(&world, &blocks, &mut updates.flow, tick.0);
+    }
+    let told = TELL.scope();
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(
         &world,
@@ -547,6 +567,8 @@ pub(crate) fn settle_edits(
         limits.spreads,
         tick.0,
     );
+    drop(told);
+    let _scope = KEEP.scope();
     // Their stored rows ride this tick's batch, with the edits that changed them.
     saves.record_sky(sky.take_rows());
     saves.record_timed(updates.timed.take_writes());
