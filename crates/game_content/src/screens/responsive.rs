@@ -16,6 +16,25 @@ use super::look::{Element, ElementKind, Flow, Layout, Length};
 /// The most rules of one element.
 pub const MAX_RESPONSIVE_RULES: usize = 16;
 
+/// The least room the interface is ever left with, however small the window or large the player wants it.
+pub const LEAST_ROOM: RoomSize = RoomSize {
+    width: 800,
+    height: 450,
+};
+/// The room of a menu that does not say in how little it stands.
+pub const USUAL_ROOM: RoomSize = RoomSize {
+    width: 1280,
+    height: 720,
+};
+
+/// A room, in the interface's pixels.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoomSize {
+    pub width: u16,
+    pub height: u16,
+}
+
 /// What changes of an element's layout in some rooms. What it leaves out stays as the layout, or an
 /// earlier rule that holds, says.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -102,6 +121,22 @@ impl Layout {
 struct Settled {
     width: bool,
     height: bool,
+}
+
+/// Tells `problem` what is wrong with the `least_room` of a look. `menu`: only a menu has one.
+pub(super) fn check_least(room: RoomSize, menu: bool, problem: &mut dyn FnMut(String)) {
+    if !menu {
+        problem("only a menu has a `least_room`".to_owned());
+    }
+    let (least, usual) = (LEAST_ROOM, USUAL_ROOM);
+    if !(least.width..=usual.width).contains(&room.width)
+        || !(least.height..=usual.height).contains(&room.height)
+    {
+        problem(format!(
+            "`least_room` goes from {} x {} to {} x {}",
+            least.width, least.height, usual.width, usual.height
+        ));
+    }
 }
 
 /// Tells `problem` what is wrong with the rules of a look. `menu`: only a menu has any.
@@ -272,6 +307,11 @@ fn settled(parent: &Element, room: Settled, flows: &[Flow], element: &Element) -
                 ),
             }
         }
+        // Its children are put in the scrolled column itself.
+        ElementKind::Template { .. } => Settled {
+            width: parent.kind == ElementKind::Scroll && room.width,
+            height: false,
+        },
         _ => Settled {
             width: false,
             height: false,

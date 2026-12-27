@@ -34,6 +34,7 @@ use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
 use crate::ui::responsive::Responsive;
+use crate::ui::scale::LeastRoom;
 use crate::ui::scroll::{spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
@@ -410,6 +411,7 @@ pub(super) fn spawn(
     };
     let mut spawned = commands.spawn((
         root,
+        LeastRoom::of(menu.look.least_room),
         BackgroundColor(backdrop),
         TabGroup::default(),
         despawn,

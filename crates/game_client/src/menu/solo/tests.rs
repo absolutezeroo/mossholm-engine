@@ -9,8 +9,9 @@ use bevy::ui::{InteractionDisabled, Pressed};
 
 use super::super::title::tests::{Requests, button, menu_app, press, screen, texts};
 use super::*;
-use crate::content::default_content_dir;
-use crate::ui::test_support::{add_layout, bounds, resize};
+use crate::ui::test_support::{
+    WINDOWS, add_layout, add_layout_of_menus, assert_reachable, bounds, show_in, wear_shipped,
+};
 
 fn world(id: &str, status: WorldStatus) -> WorldEntry {
     WorldEntry {
@@ -551,20 +552,12 @@ fn a_pack_without_textures_is_drawn_as_before() {
     }
 }
 
-/// Solo as the packs of the content folder lay it out, over thirty worlds, in a window of `size`.
-fn shipped_solo(size: UVec2, scale: f32) -> App {
-    let content = default_content_dir();
-    let (menus, _, errors) = crate::looks::load(&content);
-    assert_eq!(errors, Vec::<String>::new());
+/// Solo as the packs of the content folder lay it out, over thirty worlds.
+fn shipped_solo() -> App {
     let mut app = menu_app(true, None);
-    crate::ui::theme::install(&mut app, &content);
-    app.insert_resource(menus).add_plugins((
-        crate::ui::scroll::plugin,
-        crate::ui::responsive::plugin,
-        bevy::ui_widgets::ScrollAreaPlugin,
-    ));
-    add_layout(&mut app, size);
-    app.insert_resource(UiScale(scale));
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
     press(&mut app, "solo");
     app.update();
     let mut worlds: Vec<WorldEntry> = (0..30)
@@ -576,15 +569,7 @@ fn shipped_solo(size: UVec2, scale: f32) -> App {
         loaded: true,
         ..WorldList::default()
     };
-    settle(&mut app);
     app
-}
-
-/// As many frames as the rules inside one another need, and one more.
-fn settle(app: &mut App) {
-    for _ in 0..6 {
-        app.update();
-    }
 }
 
 fn at(app: &mut App, name: &str) -> Rect {
@@ -600,62 +585,25 @@ fn column_of_worlds(app: &mut App) -> Entity {
         .unwrap()
 }
 
-/// How large the interface is drawn once its automatic scale stops at 0.8, for a player's `factor`:
-/// enlarged until 800 x 450 of its pixels are left (`docs/specs/interface-room.md`).
-fn scale_to_come(window: UVec2, factor: f32) -> f32 {
-    let window = window.as_vec2();
-    let most = (window / Vec2::new(800.0, 450.0)).min_element();
-    (crate::ui::scale::baseline(window).max(0.8) * factor).min(most.max(0.8))
-}
-
-/// Whether `inner` is inside `outer` across, to the pixel the layout rounds to.
-fn is_across(inner: Rect, outer: Rect) -> bool {
-    inner.min.x >= outer.min.x - 1.0 && inner.max.x <= outer.max.x + 1.0
-}
-
-/// In each window, at each size the player may choose: New world and Back whole in the window, and the
-/// buttons of every row whole across the list, which is high enough to scroll to them.
+/// In each window, at each size the player may choose: New world, Back and the buttons of every row can
+/// be used, and the actions are beside the list or above it.
 #[test]
 fn every_action_is_in_the_window_or_in_the_list() {
-    for (width, height, beside) in [
-        (640, 360, false),
-        (960, 540, true),
-        (1024, 768, true),
-        (1280, 720, true),
-        (1280, 360, true),
-        (800, 900, false),
-        (2560, 1080, true),
-        (5120, 1440, true),
-    ] {
-        let size = UVec2::new(width, height);
-        let window = Rect::from_corners(Vec2::ZERO, size.as_vec2());
+    let mut app = shipped_solo();
+    for size in WINDOWS {
         for factor in [0.5, 1.0, 1.5] {
-            let mut app = shipped_solo(size, scale_to_come(size, factor));
-            let case = format!("{width} x {height} at {factor}");
+            show_in(&mut app, size, factor);
+            let case = format!("{size} at {factor}");
+            assert_reachable(&mut app, &case);
             let column = column_of_worlds(&mut app);
             let list = bounds(&app, column);
-            for name in ["new-world", "back"] {
-                let place = at(&mut app, name);
-                assert!(window.contains(place.min), "{case}: {name} {place:?}");
-                assert!(window.contains(place.max), "{case}: {name} {place:?}");
-                assert!(
-                    place.intersect(list).is_empty(),
-                    "{case}: {name} {place:?} over {list:?}"
-                );
-            }
-            assert!(is_across(list, window), "{case}: {list:?}");
-            assert!(list.min.y >= 0.0 && list.max.y <= window.max.y, "{case}");
-            for name in ["play:0", "delete:0", "play:29", "delete:29"] {
-                let place = at(&mut app, name);
-                assert!(is_across(place, list), "{case}: {name} {place:?} {list:?}");
-                assert!(place.height() <= list.height(), "{case}: {name}");
-            }
             let first = at(&mut app, "play:0");
             assert!(
                 first.min.y >= list.min.y && first.max.y <= list.max.y,
                 "{case}"
             );
             if factor == 1.0 {
+                let beside = size != UVec2::new(640, 360) && size != UVec2::new(800, 900);
                 let new_world = at(&mut app, "new-world");
                 assert_eq!(new_world.max.x <= list.min.x, beside, "{case}");
                 assert_eq!(new_world.max.y <= list.min.y, !beside, "{case}");
@@ -664,18 +612,17 @@ fn every_action_is_in_the_window_or_in_the_list() {
     }
 }
 
-/// The answers of a question too, in the smallest window.
+/// The answers of a question too, in sight without scrolling in the smallest window.
 #[test]
 fn a_question_can_be_answered_in_a_small_window() {
-    let size = UVec2::new(640, 360);
-    let mut app = shipped_solo(size, scale_to_come(size, 1.0));
+    let mut app = shipped_solo();
     press(&mut app, "delete:0");
-    settle(&mut app);
+    show_in(&mut app, UVec2::new(640, 360), 1.0);
+    assert_reachable(&mut app, "the question");
     let column = column_of_worlds(&mut app);
     let list = bounds(&app, column);
     for name in ["confirm-delete", "cancel-delete"] {
         let place = at(&mut app, name);
-        assert!(is_across(place, list), "{name}: {place:?} {list:?}");
         assert!(place.max.y <= list.max.y, "{name}: {place:?} {list:?}");
     }
 }
@@ -684,7 +631,8 @@ fn a_question_can_be_answered_in_a_small_window() {
 /// focus where it was and in sight, and the list where the player scrolled it.
 #[test]
 fn solo_turns_without_building_anything_again() {
-    let mut app = shipped_solo(UVec2::new(1280, 720), 1.0);
+    let mut app = shipped_solo();
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
     let column = column_of_worlds(&mut app);
     let names = ["new-world", "back", "play:5", "delete:5"];
     let all = |app: &mut App| names.map(|name| button(app, name).unwrap());
@@ -696,10 +644,9 @@ fn solo_turns_without_building_anything_again() {
         .y = 40.0;
     let mut seen = std::collections::BTreeMap::new();
     let mut sides = std::collections::BTreeSet::new();
-    // The content is 94 % of the window less 44: 900 at 1004.3.
-    for width in [1280, 1005, 1004, 1005, 1004, 900, 1004, 1280, 900, 1005].repeat(3) {
-        resize(&mut app, UVec2::new(width, 720));
-        settle(&mut app);
+    // At a scale of 0.8 the content is 94 % of a room of width / 0.8, less 44: 900 at 803.5.
+    for width in [1280, 804, 803, 804, 803, 720, 803, 1280, 720, 804].repeat(3) {
+        show_in(&mut app, UVec2::new(width, 720), 1.0);
         let places = names.map(|name| at(&mut app, name));
         assert_eq!(*seen.entry(width).or_insert(places), places, "{width}");
         assert_eq!(all(&mut app), built, "{width}: built again");
@@ -710,7 +657,7 @@ fn solo_turns_without_building_anything_again() {
         );
         let list = bounds(&app, column);
         let above = places[0].max.y <= list.min.y;
-        assert_eq!(above, width <= 1004, "{width}");
+        assert_eq!(above, width <= 803, "{width}");
         sides.insert(above);
     }
     assert_eq!(sides.len(), 2, "it turned");
@@ -720,10 +667,9 @@ fn solo_turns_without_building_anything_again() {
     app.world_mut()
         .resource_mut::<InputFocus>()
         .set(focused, FocusCause::Navigated);
-    settle(&mut app);
-    for width in [900, 1280, 900] {
-        resize(&mut app, UVec2::new(width, 720));
-        settle(&mut app);
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    for width in [720, 1280, 720] {
+        show_in(&mut app, UVec2::new(width, 720), 1.0);
         assert_eq!(
             app.world().resource::<InputFocus>().get(),
             Some(focused),

@@ -5,6 +5,7 @@ use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 use bevy::image::TextureAtlasPlugin;
 use bevy::input::keyboard::{Key, KeyCode, KeyboardInput, NativeKey};
 use bevy::input::{ButtonState, InputPlugin};
+use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, InputDispatchPlugin, InputFocus, InputFocusPlugin};
 use bevy::picking::DefaultPickingPlugins;
 use bevy::picking::hover::PointerCaptureMap;
@@ -12,9 +13,10 @@ use bevy::prelude::*;
 use bevy::text::TextPlugin;
 use bevy::ui::{UiGlobalTransform, UiPlugin};
 use bevy::ui_widgets::{
-    ButtonPlugin, CheckboxPlugin, ScrollAreaPlugin, SliderPlugin, TabPlugin, ValueChange,
+    ButtonPlugin, CheckboxPlugin, ScrollArea, ScrollAreaPlugin, SliderPlugin, TabPlugin,
+    ValueChange,
 };
-use bevy::window::{ExitCondition, PrimaryWindow};
+use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 
 use super::button::UiButton;
 
@@ -184,4 +186,142 @@ pub(crate) fn bounds(app: &App, entity: Entity) -> Rect {
     let node = app.world().get::<ComputedNode>(entity).unwrap();
     let at = app.world().get::<UiGlobalTransform>(entity).unwrap();
     Rect::from_center_size(at.translation, node.size())
+}
+
+/// The windows of the design review, and the narrow, low and wide ones menus are tried in.
+pub(crate) const WINDOWS: [UVec2; 8] = [
+    UVec2::new(640, 360),
+    UVec2::new(960, 540),
+    UVec2::new(1024, 768),
+    UVec2::new(1280, 720),
+    UVec2::new(1280, 360),
+    UVec2::new(800, 900),
+    UVec2::new(2560, 1080),
+    UVec2::new(5120, 1440),
+];
+
+/// Gives the app the menus and the theme of the content folder, for the menus opened from here on.
+pub(crate) fn wear_shipped(app: &mut App) {
+    let content = crate::content::default_content_dir();
+    let (menus, _, errors) = crate::looks::load(&content);
+    assert_eq!(errors, Vec::<String>::new());
+    app.insert_resource(menus);
+    super::theme::install(app, &content);
+}
+
+/// The parts of the kit that lay a menu out, for an app without the whole kit.
+pub(crate) fn add_layout_of_menus(app: &mut App) {
+    app.add_plugins((
+        super::scroll::plugin,
+        super::responsive::plugin,
+        super::scale::plugin,
+        ScrollAreaPlugin,
+    ));
+}
+
+/// Shows the app in a window of `size`, to a player who chose the interface `factor` as large, and
+/// lets the menu settle: as many frames as its rules are deep, and more.
+pub(crate) fn show_in(app: &mut App, size: UVec2, factor: f32) {
+    resize(app, size);
+    let resolution = WindowResolution::new(size.x, size.y);
+    let world = app.world_mut();
+    let mut windows = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+    if let Ok(mut window) = windows.single_mut(world) {
+        window.resolution = resolution;
+    } else {
+        let window = Window {
+            resolution,
+            ..default()
+        };
+        world.spawn((window, PrimaryWindow));
+    }
+    world
+        .resource_mut::<crate::texts::InterfaceSettings>()
+        .scale = factor;
+    for _ in 0..8 {
+        app.update();
+    }
+}
+
+/// Everything the keyboard or the mouse can use is where it can be reached: whole in the window and over
+/// nothing else, or in a scrolled column, whole across it and no higher than it.
+pub(crate) fn assert_reachable(app: &mut App, case: &str) {
+    let world = app.world_mut();
+    let size = world
+        .query::<&Camera>()
+        .iter(world)
+        .find_map(|camera| camera.computed.target_info.as_ref())
+        .map(|target| target.physical_size.as_vec2())
+        .unwrap();
+    let app: &App = app;
+    let world = app.world();
+    // To the pixel the layout rounds to.
+    let window = Rect::from_corners(Vec2::ZERO, size).inflate(1.0);
+    let label = |entity: Entity| {
+        world
+            .get::<UiButton>(entity)
+            .map_or_else(|| format!("{entity}"), |button| button.name.clone())
+    };
+    let up = |entity: Entity| {
+        std::iter::successors(world.get::<ChildOf>(entity), |parent| {
+            world.get::<ChildOf>(parent.parent())
+        })
+        .map(ChildOf::parent)
+    };
+    let mut widgets = world
+        .try_query_filtered::<Entity, With<TabIndex>>()
+        .unwrap();
+    let mut fixed: Vec<(String, Rect)> = Vec::new();
+    let mut areas: Vec<(Entity, Rect)> = Vec::new();
+    let mut found = 0;
+    for entity in widgets.iter(world) {
+        let place = bounds(app, entity);
+        // Not on the screen shown.
+        if place.is_empty() {
+            continue;
+        }
+        found += 1;
+        let name = label(entity);
+        let area = up(entity).find(|parent| world.get::<ScrollArea>(*parent).is_some());
+        let Some(area) = area else {
+            assert!(
+                window.contains(place.min) && window.contains(place.max),
+                "{case}: `{name}` {place:?} is out of the window"
+            );
+            fixed.push((name, place));
+            continue;
+        };
+        let column = bounds(app, area);
+        assert!(
+            place.min.x >= column.min.x - 1.0 && place.max.x <= column.max.x + 1.0,
+            "{case}: `{name}` {place:?} is cut by its column {column:?}"
+        );
+        assert!(
+            place.height() <= column.height() + 1.0,
+            "{case}: `{name}` {place:?} never shows whole in {column:?}"
+        );
+        if !areas.iter().any(|(known, _)| *known == area) {
+            areas.push((area, column));
+        }
+    }
+    assert!(found > 0, "{case}: nothing to use");
+    for (_, column) in &areas {
+        assert!(
+            window.contains(column.min) && window.contains(column.max),
+            "{case}: a column {column:?} is out of the window"
+        );
+    }
+    for (index, (name, place)) in fixed.iter().enumerate() {
+        let others = fixed[index + 1..]
+            .iter()
+            .map(|(other, at)| (other.as_str(), *at));
+        let columns = areas.iter().map(|(_, column)| ("a column", *column));
+        for (other, at) in others.chain(columns) {
+            let shared = place.intersect(at);
+            assert!(
+                shared.width() <= 1.0 || shared.height() <= 1.0,
+                "{case}: `{name}` {place:?} is over `{other}` {at:?}"
+            );
+        }
+    }
 }

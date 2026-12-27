@@ -1,5 +1,6 @@
 // Mossholm Sanctuary. Native pack layout, ADR 0079.
 (
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -8,12 +9,15 @@
             (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1090), height: Percent(94), gap: 10, padding: 22),
+                layout: (direction: Column, width: Percent(94), max_width: Px(1090), height: Percent(94), gap: 10, padding: 22, responsive: [
+                    // Low: every pixel to what is in it.
+                    (when: (max_height: 520), height: Percent(100), padding: 12),
+                ]),
                 image: "mh_shell", slice: 12,
                 children: [
                     (
                         kind: Panel,
-                        layout: (center: true, gap: 16),
+                        layout: (center: true, gap: 16, responsive: [(when: (max_height: 440), hidden: true)]),
                         children: [
                             (kind: Image(texture: "mh_multi"), layout: (width: Px(24), height: Px(24))),
                             (kind: Text(text: "mossholm.menu.multiplayer", size: 28)),
@@ -41,9 +45,13 @@
                                                 layout: (direction: Column, grow: true),
                                                 children: [
                                                     (
-                                                        kind: Button(on_click: [Do("lan-world")]),
-                                                        layout: (width: Px(440)),
-                                                        children: [(kind: Text(value: "world"))],
+                                                        kind: Panel,
+                                                        layout: (width: Percent(100), max_width: Px(440)),
+                                                        children: [(
+                                                            kind: Button(on_click: [Do("lan-world")]),
+                                                            layout: (width: Percent(100)),
+                                                            children: [(kind: Text(value: "world"))],
+                                                        )],
                                                     ),
                                                     (kind: Text(value: "other", color: "notice_text")),
                                                 ],
@@ -54,14 +62,19 @@
                             ),
                             (
                                 kind: Panel,
-                                layout: (direction: Column, gap: 10, width: Px(400), height: Percent(100)),
+                                layout: (direction: Column, gap: 10, width: Px(400), height: Percent(100), responsive: [
+                                    (when: (max_width: 900), width: Px(340)),
+                                ]),
                                 children: [
-                                    (kind: Image(texture: "mh_night"), layout: (width: Px(396), height: Px(180))),
+                                    (kind: Image(texture: "mh_night", fit: Cover), layout: (width: Percent(100), height: Px(180), responsive: [
+                                        // Not enough for it, the two fields and what went wrong.
+                                        (when: (max_height: 410), hidden: true),
+                                    ])),
                                     (kind: Text(text: "mossholm.join.address")),
-                                    (kind: TextField(of: "server-address"), layout: (width: Px(396))),
+                                    (kind: TextField(of: "server-address"), layout: (width: Percent(100))),
                                     (kind: Text(text: "mossholm.join.code")),
-                                    (kind: TextField(of: "access-code"), layout: (width: Px(396))),
-                                    (kind: Text(value: "error", color: "notice_text"), layout: (max_width: Px(396))),
+                                    (kind: TextField(of: "access-code"), layout: (width: Percent(100))),
+                                    (kind: Text(value: "error", color: "notice_text"), layout: (max_width: Percent(100))),
                                 ],
                             ),
                         ],

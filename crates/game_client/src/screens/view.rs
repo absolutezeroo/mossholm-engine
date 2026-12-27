@@ -124,7 +124,7 @@ fn scale_now(window: &Window, interface: Option<Res<'_, UiScale>>) -> f32 {
     // The integer canvas already adapts to the window. Only apply the
     // player's relative reduction, then compensate for Bevy's global scale.
     let actual = interface.map_or(1.0, |scale| scale.0);
-    let base = crate::ui::scale::baseline(window.size());
+    let base = crate::ui::scale::automatic(window.size());
     if base <= 0.0 || actual <= 0.0 {
         return 1.0;
     }

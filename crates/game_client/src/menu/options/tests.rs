@@ -650,3 +650,23 @@ fn the_buttons_stay_on_screen_under_the_longest_page() {
     assert!(tab.min.y >= 0.0 && tab.max.y < done.min.y, "{tab:?}");
     assert!(done.max.y <= 720.0, "{done:?}");
 }
+
+/// The shipped options in every window, on the pages with the widest rows and the most of them.
+#[test]
+fn everything_of_the_shipped_options_can_be_used() {
+    use crate::ui::test_support::{WINDOWS, assert_reachable, show_in, wear_shipped};
+
+    let (mut app, _) = app(Vec::new());
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    press(&mut app, "options");
+    for page in ["tab:video", "tab:keys", "tab:advanced"] {
+        press(&mut app, page);
+        for size in WINDOWS {
+            for factor in [0.5, 1.0, 1.5] {
+                show_in(&mut app, size, factor);
+                assert_reachable(&mut app, &format!("{page} in {size} at {factor}"));
+            }
+        }
+    }
+}

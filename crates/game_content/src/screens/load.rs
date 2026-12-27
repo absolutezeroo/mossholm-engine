@@ -400,6 +400,9 @@ impl<'a> LookCheck<'a> {
         check.slot_look(&look.slot);
         check.element(&look.root, 1);
         let takes_rules = menu.is_some() && !check.is_hud();
+        if let Some(room) = look.least_room {
+            responsive::check_least(room, takes_rules, &mut |message| check.error(message));
+        }
         responsive::check(&look.root, takes_rules, &mut |message| check.error(message));
         if menu.is_some() && look.root.kind != ElementKind::Panel {
             check.error("a menu's root is a Panel".to_owned());

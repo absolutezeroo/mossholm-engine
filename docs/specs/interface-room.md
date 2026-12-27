@@ -59,22 +59,29 @@ frame, and one more for each element with rules around another.
 two buttons; its picture is hidden where the panel is too low for the three. Under 620, the buttons of a
 row go under the world's name. All four questions stay whole.
 
-### The scale (next)
+The others, all made for 800 x 450: the title's logo and gaps shrink, the pause's padding too; the
+creation form, Multiplayer and the options take the whole height, lose their heading's decoration and
+their picture, and the narrow column gets narrower; the rows of the options put what changes a setting
+under its words.
+
+### The scale (written, not compiled yet)
 
 The automatic part stops at **0.8**: a text of 15 is never under 12 pixels unless the player asks for
-smaller. The room is then 1200 x 675 at 960 x 540 and 800 x 450 at 640 x 360. The player's choice may
-enlarge the interface until 800 x 450 is left, instead of 1280 x 720: 125 % does something in a
-1280 x 720 window, where it does nothing today.
+smaller. The room is then 1200 x 675 at 960 x 540 and 800 x 450 at 640 x 360. The player's choice
+enlarges the interface until 800 x 450 is left, instead of 1280 x 720: 125 % does something in a
+1280 x 720 window, where it did nothing. Under 640 x 360 the interface shrinks again: 800 x 450 is always
+left.
 
-**Order.** The layouts first, then the scale: a least scale alone would push buttons out of the menus
-that are not compact yet. Every menu is looked at in the sizes of the design review before the scale
-changes. Until then no window leaves less than 1280 x 720, so the rules of Solo never hold in the game:
-only the tests, which set the scale to come, show them.
+**A menu made before.** A pack's menu laid out for 1280 x 720 would lose its last buttons in 800 x 450. So
+a menu says in how little it stands, `least_room: (width: 800, height: 450)`; one that says nothing keeps
+1280 x 720, and the whole interface shrinks as before while it is there. It is a promise of the pack's:
+nothing checks it when the file is read. The engine pack's own menus say nothing, but for the console,
+which is over the game.
 
-**Tests.** Solo, at the scale to come, at 640 x 360, 960 x 540, 1024 x 768, 1280 x 720, 1280 x 360,
-800 x 900, 2560 x 1080 and 5120 x 1440 and at 50, 100 and 150 %: each action inside the window, or whole
-across the list. The same width from both sides, again and again: one layout, the same nodes, the same
-focus and scroll. A text half typed and selected through the change. The other menus get the same tests
-with their rules.
+**Tests.** Every widget of the shipped title, pause, Solo, creation form, Multiplayer and options, at
+640 x 360, 960 x 540, 1024 x 768, 1280 x 720, 1280 x 360, 800 x 900, 2560 x 1080 and 5120 x 1440 and at 50,
+100 and 150 %: whole in the window and over nothing else, or whole across its scrolled column and no
+higher than it. Solo across its threshold again and again: one width, one layout, the same nodes, focus
+and scroll. A name half typed and selected in the creation form through the same.
 
 Animations and styles are not part of this step.

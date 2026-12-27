@@ -1,5 +1,6 @@
 // Mossholm Sanctuary. Native pack layout, ADR 0079.
 (
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -8,12 +9,15 @@
             (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1150), height: Percent(94), gap: 10, padding: 22),
+                layout: (direction: Column, width: Percent(94), max_width: Px(1150), height: Percent(94), gap: 10, padding: 22, responsive: [
+                    // Low: every pixel to what is in it.
+                    (when: (max_height: 520), height: Percent(100), padding: 12),
+                ]),
                 image: "mh_shell", slice: 12,
                 children: [
                     (
                         kind: Panel,
-                        layout: (center: true, gap: 16),
+                        layout: (center: true, gap: 16, responsive: [(when: (max_height: 440), hidden: true)]),
                         children: [
                             (kind: Image(texture: "mh_sprout"), layout: (width: Px(28), height: Px(28))),
                             (kind: Text(text: "mossholm.solo.new_world", size: 28)),
@@ -25,14 +29,19 @@
                         children: [
                             (
                                 kind: Panel,
-                                layout: (direction: Column, gap: 9, padding: 16, width: Px(394), height: Percent(100)),
+                                layout: (direction: Column, gap: 9, padding: 16, width: Px(394), height: Percent(100), responsive: [
+                                    (when: (max_width: 900), width: Px(320)),
+                                ]),
                                 image: "mh_page", slice: 8,
                                 children: [
-                                    (kind: Image(texture: "mh_valley"), layout: (width: Px(360), height: Px(200))),
+                                    (kind: Image(texture: "mh_valley", fit: Cover), layout: (width: Percent(100), height: Px(200), responsive: [
+                                        // Not enough for it and the two fields.
+                                        (when: (max_height: 370), hidden: true),
+                                    ])),
                                     (kind: Text(text: "mossholm.create.name")),
-                                    (kind: TextField(of: "world-name"), layout: (width: Px(360))),
+                                    (kind: TextField(of: "world-name"), layout: (width: Percent(100))),
                                     (kind: Text(size: 15, text: "mossholm.create.seed")),
-                                    (kind: TextField(of: "seed"), layout: (width: Px(360))),
+                                    (kind: TextField(of: "seed"), layout: (width: Percent(100))),
                                 ],
                             ),
                             (
@@ -50,13 +59,13 @@
                                         layout: (width: Percent(100), height: Px(44)),
                                         children: [(kind: Image(texture: "mh_spark"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))), (kind: Text(value: "cheats"))],
                                     ),
-                                    (kind: Text(color: "bed2d3", text: "mossholm.create.cheats_note", size: 15)),
+                                    (kind: Text(color: "bed2d3", text: "mossholm.create.cheats_note", size: 15), layout: (responsive: [(when: (max_height: 420), hidden: true)])),
                                     (
                                         kind: Button(on_click: [Do("on-death")]),
                                         layout: (width: Percent(100), height: Px(44)),
                                         children: [(kind: Image(texture: "mh_skull"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))), (kind: Text(value: "on-death"))],
                                     ),
-                                    (kind: Text(color: "bed2d3", text: "mossholm.create.on_death_note", size: 15)),
+                                    (kind: Text(color: "bed2d3", text: "mossholm.create.on_death_note", size: 15), layout: (responsive: [(when: (max_height: 420), hidden: true)])),
                                     (
                                         kind: Panel,
                                         visible_if: "games",

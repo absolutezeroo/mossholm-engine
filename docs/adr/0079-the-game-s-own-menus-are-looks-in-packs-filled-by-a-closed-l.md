@@ -98,4 +98,6 @@ A menu's element may change with the room its parent leaves inside its padding, 
 - A rule that measures a parent whose size follows its content is refused, as it could never settle.
 - Menus only: a mod's screen has its own canvas, and a display of gauges takes none.
 
+**The least room.** The interface's automatic scale stops at 0.8, so a small window leaves a menu less than the 1280 x 720 every menu was made for. A look says in how little it stands with `least_room: (width: 800, height: 450)`, from that to 1280 x 720. One that says nothing keeps 1280 x 720: the interface is then drawn smaller while the menu is there, and a pack made before loses no button.
+
 Packs depend on this format: a bound or a property may be added, none renamed or removed, and the order of priority does not change. Details and limits: `docs/specs/interface-room.md`.

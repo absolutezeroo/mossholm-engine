@@ -257,3 +257,37 @@ fn the_root_a_button_and_a_mods_screen_have_no_rules() {
     check(&screen, false, &mut |message| found.push(message));
     assert_eq!(found, ["only a menu has `responsive` rules"]);
 }
+
+/// The engine puts a template's rows in the scrolled column it is in; elsewhere nobody knows where.
+#[test]
+fn the_rows_of_a_template_are_measured_in_a_scrolled_column() {
+    let template = "(kind: Template(of: \"setting\"), children: [
+        (kind: Panel, layout: (responsive: [(when: (max_width: 600), gap: 2)])),
+    ])";
+    let whole = "layout: (width: Percent(100), height: Percent(100), direction: Column)";
+    let scrolled = format!("(kind: Scroll, layout: (grow: true), children: [{template}])");
+    assert!(nested(whole, &scrolled).is_empty());
+    assert_eq!(nested(whole, template).len(), 1);
+}
+
+#[test]
+fn a_least_room_is_a_menus_and_within_what_the_interface_keeps() {
+    let found = |width, height, menu| {
+        let mut found = Vec::new();
+        check_least(RoomSize { width, height }, menu, &mut |message| {
+            found.push(message);
+        });
+        found.len()
+    };
+    for (width, height, wrong) in [
+        (800, 450, 0),
+        (1280, 720, 0),
+        (799, 450, 1),
+        (800, 449, 1),
+        (1281, 720, 1),
+        (1280, 721, 1),
+    ] {
+        assert_eq!(found(width, height, true), wrong, "{width} x {height}");
+    }
+    assert_eq!(found(800, 450, false), 1);
+}

@@ -37,7 +37,9 @@ pub use look::{
     ImageFit, Layout, Length, Margin, Offset, ScreenLook, SlotLook, TipFact,
 };
 pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
-pub use responsive::{MAX_RESPONSIVE_RULES, ResponsiveRule, Room};
+pub use responsive::{
+    LEAST_ROOM, MAX_RESPONSIVE_RULES, ResponsiveRule, Room, RoomSize, USUAL_ROOM,
+};
 
 /// The most screens of a set of packs.
 pub const MAX_SCREENS: usize = 256;

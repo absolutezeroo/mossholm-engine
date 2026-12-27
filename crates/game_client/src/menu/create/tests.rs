@@ -505,3 +505,95 @@ fn the_form_speaks_the_players_language() {
         assert!(shown.iter().any(|text| text == word), "{word}: {shown:?}");
     }
 }
+
+/// The shipped form in every window, with all it may hold: two games, a mode and packs to add.
+#[test]
+fn everything_of_the_shipped_form_can_be_used() {
+    use crate::ui::test_support::{
+        WINDOWS, add_layout, add_layout_of_menus, assert_reachable, show_in, wear_shipped,
+    };
+
+    let mut app = menu_app(true, None);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    app.add_plugins((
+        bevy::ui_widgets::CheckboxPlugin,
+        crate::ui::switch::plugin,
+        crate::ui::cycler::plugin,
+    ));
+    add_layout(&mut app, UVec2::new(1280, 720));
+    let first = GameChoice {
+        modes: vec![ModeChoice {
+            id: "ns:hard".to_owned(),
+            proposes_cheats: false,
+        }],
+        first_mode: Some("ns:hard".to_owned()),
+        ..game("first", &["trees", "rivers", "caves"])
+    };
+    app.insert_resource(InstalledGames(vec![first, game("second", &[])]));
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::CreateWorld);
+    for size in WINDOWS {
+        for factor in [0.5, 1.0, 1.5] {
+            show_in(&mut app, size, factor);
+            assert_reachable(&mut app, &format!("{size} at {factor}"));
+        }
+    }
+}
+
+/// Half a name typed, its last word selected: the same once the window made the form compact, and again.
+#[test]
+fn a_name_half_typed_stays_through_a_resize() {
+    use bevy::input_focus::{FocusCause, InputFocus};
+    use bevy::text::TextEdit;
+
+    use crate::ui::test_support::{add_layout, add_layout_of_menus, bounds, show_in, wear_shipped};
+
+    let mut app = menu_app(true, None);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    let name = field(&mut app, "world-name");
+    type_in(&mut app, "world-name", "Viking Bay");
+    app.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(name, FocusCause::Navigated);
+    {
+        let mut text = app.world_mut().get_mut::<EditableText>(name).unwrap();
+        text.queue_edit(TextEdit::TextEnd(false));
+        text.queue_edit(TextEdit::WordLeft(true));
+    }
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    let held = |app: &App| {
+        let text = app.world().get::<EditableText>(name).unwrap();
+        let selection = text.editor.raw_selection();
+        (
+            text.value().to_string(),
+            selection.anchor().index(),
+            selection.focus().index(),
+        )
+    };
+    let (before, wide) = (held(&app), bounds(&app, name));
+    assert_eq!(before.0, "Viking Bay");
+    assert_ne!(before.1, before.2, "a word is selected");
+    for size in [
+        (640, 360),
+        (1280, 720),
+        (800, 900),
+        (1280, 360),
+        (1280, 720),
+    ] {
+        show_in(&mut app, UVec2::from(size), 1.0);
+        assert_eq!(held(&app), before, "{size:?}");
+        assert_eq!(field(&mut app, "world-name"), name, "{size:?}: built again");
+        assert_eq!(app.world().resource::<InputFocus>().get(), Some(name));
+    }
+    assert_eq!(bounds(&app, name), wide, "one window, one layout");
+}

@@ -6,6 +6,8 @@
 // `console_echo`, `console_error`, `console_mark` and `text` colours; the field "line"
 // (required) is where a command is typed.
 (
+    // Shares of the window: it stands in a small one, and shrinks nothing when it opens.
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         children: [

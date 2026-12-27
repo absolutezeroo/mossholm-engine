@@ -419,3 +419,33 @@ fn the_buttons_stay_on_screen_under_a_long_list() {
     assert!(join.min.y >= 0.0 && join.max.y <= back.min.y, "{join:?}");
     assert!(back.max.y <= 720.0, "{back:?}");
 }
+
+/// The shipped screen in every window, a world heard on the network in its list.
+#[test]
+fn everything_of_the_shipped_screen_can_be_used() {
+    use game_protocol::{LanAnnouncement, encode_announcement};
+
+    use crate::ui::test_support::{
+        WINDOWS, add_layout, add_layout_of_menus, assert_reachable, show_in, wear_shipped,
+    };
+
+    let mut app = menu_app(true, None);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    open(&mut app, None);
+    let mut worlds = LanWorlds::default();
+    let source = SocketAddr::from(([192, 168, 1, 7], 40_000));
+    let announcement =
+        encode_announcement(&LanAnnouncement::new(5_000, "A world of a long name")).unwrap();
+    assert!(worlds.hear(&announcement, source, Duration::from_secs(3_600)));
+    app.insert_resource(worlds);
+    app.update();
+    assert!(button(&mut app, "lan-world:192.168.1.7:5000").is_some());
+    for size in WINDOWS {
+        for factor in [0.5, 1.0, 1.5] {
+            show_in(&mut app, size, factor);
+            assert_reachable(&mut app, &format!("{size} at {factor}"));
+        }
+    }
+}
