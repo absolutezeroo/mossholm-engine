@@ -72,7 +72,7 @@ fn a_status_given_while_held_is_no_other_things_to_give() {
     assert_eq!(beside(&[CHARM], &[("calm.ron", &*life("each_s: 1"))]), "");
     assert!(beside(&[CHARM], &[]).contains("no loaded pack has the status `mymod:calm`"));
 
-    let tea = r#"(consumed: (gives: [(status: "mymod:calm", lasts_s: 3)]))"#;
+    let tea = r#"(consumed: (takes_s: 1, gives: [(status: "mymod:calm", lasts_s: 3)]))"#;
     let found = beside(&[CHARM, ("tea.ron", tea)], &[("calm.ron", "()")]);
     let said = "item `mymod:tea`: it gives `mymod:calm`, which item `mymod:charm` gives";
     assert!(found.contains(said), "{found}");
@@ -126,7 +126,7 @@ fn an_item_says_where_it_is_worn() {
         ),
         (&*nine, "9 statuses, at most 8"),
         (
-            r#"(consumed: (), worn: (slot: "mymod:neck", by_use: true))"#,
+            r#"(consumed: (takes_s: 1), worn: (slot: "mymod:neck", by_use: true))"#,
             "one use for one item",
         ),
         (
