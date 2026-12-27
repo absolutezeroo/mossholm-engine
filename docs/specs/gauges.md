@@ -23,6 +23,7 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 - `at_min`, `at_max`, `marks`: what is done once as it is reached (give or end a status, harm, die,
   particles, a sound), and what is told to scripts.
 - `spent_by`: `sprint` or `jump`, and whether that needs some left. Predicted.
+- `when_max_moves`: `stay` or `share`, what becomes of the value as a status moves the highest one.
 - `after_death`: `start`, `keep` or a value. `saved`: yes unless said otherwise.
 - `harmless_when_unpaid`: does not go down for a player who builds freely.
 
@@ -40,7 +41,7 @@ The server's alone, neither hashed nor sent: what a client predicts of a status 
 that has it (`Statuses`), and its look is found by name in the client's packs, as an effect's is.
 
 - `lasts_s` or without end; `again`: `replace`, `extend`, `stack(most)` or `ignore`.
-- `gauges`: by name, `each_s`, `once`, and the `harm` it is.
+- `gauges`: by name, `each_s`, `once`, the `harm` it is, and `max`, by how much it moves the highest value.
 - `body`: percent of the walk, sprint, jump (its height), gravity, climb, swim, flight (only down);
   `cannot`: sprint, sneak, jump, climb, swim, fly.
 - `resists`: a percent by harm; 100 is immune. It covers the kinds of that harm.
@@ -48,7 +49,7 @@ that has it (`Statuses`), and its look is found by name in the client's packs, a
 - Given by a harm (`gives`), a fluid's `contact` (`gives`, `ends`), another status and `/status`.
 - Its look is `assets/statuses/<name>.ron`: `name`, `icon`, `harmful`, `hidden`, `tint`, `veil`, and
   the particles and sounds of `starts`, `lasts` and `ends`.
-- Later: an animation's layer; moving a gauge's upper bound; reach, mining, breaking and placing, which the edits read.
+- Later: an animation's layer; reach, mining, breaking and placing, which the edits read.
 
 ## Seeing why
 
@@ -113,7 +114,7 @@ come by `/give` alone until drops and recipes exist (step I5).
 ## Cases, each a test before the code
 
 - **Numbers**: a rate that never ends; both ends reached in one tick; a bound lowered below the
-  value; many statuses pushing a speed past the body's limits; integers only.
+  value, or below the lowest; many statuses pushing a speed past the body's limits; integers only.
 - **Time**: leaving with a poison on (paused, not lost, not run on return); a pause in single
   player; a stamp ahead of the clock.
 - **Death**: harmed twice in one tick (dies once); dying as one leaves, as one teleports, in a
@@ -224,6 +225,38 @@ come by `/give` alone until drops and recipes exist (step I5).
 | The last use of an item that wears | Then only, it leaves its other item |
 | A look with no `consume` entry | Nothing is drawn; the rules are the same |
 | An item gives a status and ends all of them | It ends first, then gives |
+
+## A highest value that moves
+
+Three things are kept apart: what a player has, the most it may have, and what moves that most. The file of the
+gauge says the most (`max`); statuses alone move it (`max` of their `gauges`), so what is worn or held will too,
+by the status it gives. The gauge says what becomes of what its player has (`when_max_moves`).
+
+- `stay`, without it: nothing moves but what is over a bound that came down, which is lost. 20 of 20 is 20 of 24,
+  then 20 of 20 again. A status that should fill what it adds gives it at once too (`max: 4, once: 4`).
+- `share`: as full as it was. 10 of 20 is 12 of 24, then 10 of 20 again. What gives a set amount is then worth
+  more while the bound is low: 2 given at 10 of 20 are worth 2.4 once it is back at 24. A pack that lets its
+  players move a bound at will should prefer `stay`.
+- The client is told each gauge's highest value with its value. A display goes by it: a bar, a mark in percent
+  and `max`; `Text(value: "life max")` writes it. A script reads it by `gauges.max`.
+
+| Case | What happens |
+|---|---|
+| Two statuses, or one held several times | They add up |
+| Lowered below the lowest value | One stays between the two, or all the file leaves if that is less: no bound kills |
+| Raised past a million | A million |
+| Going up while its bound rises | What it could not hold before is not caught up |
+| Its player leaves, and comes back with the status | It has what it had, over the file's bound too |
+| The status's pack is gone meanwhile | Cut at the file's bound |
+| Dead | What does not survive goes; back, the gauge is at its start, or at its bound if that is lower |
+| A status that follows another (`then`) and raises as much | The first goes, then the second comes: what was over is lost |
+| A status that a gauge gives | Refused as the packs load: it is not saved, and could undo its own reason for ever |
+| `/vitals life` | Says which status moves it, and by how much |
+
+```ron
+// statuses/hearty.ron: two more hearts, full, for a minute
+(lasts_s: 60, gauges: [(gauge: "mymod:life", max: 4, once: 4)])
+```
 
 ## What G4b decides: blocks and places
 

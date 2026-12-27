@@ -27,9 +27,12 @@ impl HudShown {
     }
 }
 
-/// A text saying the value of the gauge of this number.
-#[derive(Component, Debug)]
-pub(crate) struct HudText(pub usize);
+/// A text saying the value of the gauge of this number, or the highest it may have now.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct HudText {
+    pub gauge: usize,
+    pub max: bool,
+}
 
 /// The window that reveals as much of a picture or of a bar as a gauge is full.
 #[derive(Component, Debug)]

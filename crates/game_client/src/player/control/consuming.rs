@@ -188,7 +188,7 @@ pub(super) fn consume_in_hand(
             let (_, bounds) = gauges.get(number)?;
             told.as_ref()?.value(number, now, bounds)
         })();
-        value.is_none_or(|value| value < *under)
+        value.is_none_or(|(value, _)| value < *under)
     }) && !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), now);
     let count = players.single().map_or(0, |action| action.consumed);
     if consuming.hold(held, status_ticks(consumed.takes_ms), (now, count, may))

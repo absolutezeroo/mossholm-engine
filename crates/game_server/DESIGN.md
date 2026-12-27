@@ -430,7 +430,7 @@ ADR 0086, `src/gauges.rs`. `PlayerGauges`, on each player, holds `game_sim`'s fl
 so they stand still with the world. `step` (`FixedPostUpdate`, after the movement) gives them what
 the player does; a player being placed waits, and one next to a chunk not loaded goes on as it did.
 `tell` sends `WorldToClient::Gauges` to that player's link alone, when it enters and when a value was
-set or a rate changed. `GaugeSaves` (`src/session/saves.rs`) records the values with the player's
+set, a rate changed or a status moved a highest value. `GaugeSaves` (`src/session/saves.rs`) records the values with the player's
 other rows, when they are not what the database was last given; time away does not count, and a
 gauge whose pack is gone keeps its row. `/gauge` is a cheat. `/vitals [gauge]` (`mossholm.trace`,
 `gauges/explain.rs`) says how fast each goes and by what, what a harm was asked and left (`Harmed::last`): it
@@ -474,7 +474,9 @@ world's numbers. `Lasting` is a player's with all they act on; whatever gives, e
 through it: `/status`, a fluid's `contact`, a harm that `gives` one (noted by `Harmed::take`, given at
 the next step), one that follows another. `gauges::step` runs `Lasting::step` before the gauges.
 `Statuses` is written only when something changed, as each write goes to every client that sees the
-player; `settle` then works out again the `Sway` of the gauges and what `Harmed::take` leaves out. A
+player; `settle` then works out again the `Sway` of the gauges, their highest values included, and what
+`Harmed::take` leaves out. As a player enters, that comes before anything reads its gauges
+(`settle_entering`): what it had over the file's bound is kept if the status that raised it came back. A
 fluid renews its status once a second at most. A death ends those that do not say `survives_death`.
 `Lasting::follow_gauges`, last, gives and ends those the gauges decide of (`gives`), whatever was done to them
 since; `statuses_to_save` leaves them out.

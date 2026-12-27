@@ -459,7 +459,7 @@ ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/
 ADR 0086. `load_gauges` reads every pack's `gauges/` into `PackGauges`, sorted by full name, all
 errors collected; what a file writes in numbers with a point is kept in thousandths, as whole
 numbers. The clients are given `GaugeTable`, the names and the bounds, which both sides number
-alike: it ends the snapshot and is hashed. The changes, their tests, `start` and `shown_to` stay the
+alike: it ends the snapshot and is hashed. The changes, their tests, `start`, `when_max_moves` and `shown_to` stay the
 server's, so changing them asks nothing of a client. `GaugeTable::new` holds a server's list to
 what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snapshot_and_hostile_ones_are_refused`.
 
@@ -503,7 +503,7 @@ Tests: `src/structures/tests.rs`.
 
 ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
-harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
+harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
 
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and

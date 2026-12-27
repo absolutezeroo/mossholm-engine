@@ -78,6 +78,10 @@ pub struct GaugeRules {
     /// What a player has of it as it comes back from death.
     #[serde(default)]
     pub after_death: AfterDeath,
+    /// What becomes of what a player has of it as a status moves its highest value (`max` of a status's
+    /// `gauges`), up as down.
+    #[serde(default)]
+    pub when_max_moves: MaxMoves,
     /// Which players are told of it.
     #[serde(default)]
     pub shown_to: ShownTo,
@@ -129,6 +133,18 @@ pub enum AfterDeath {
     Start,
     /// What it had.
     Keep,
+}
+
+/// What becomes of what a player has of a gauge as its highest value moves.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaxMoves {
+    /// It stays, and what is over a highest value that came down is lost: 10 of 20 is 10 of 40, and 30 of 40
+    /// is 20 of 20.
+    #[default]
+    Stay,
+    /// It is as full as it was: 10 of 20 is 20 of 40, and 30 of 40 is 15 of 20.
+    Share,
 }
 
 /// Which players are told of a gauge.

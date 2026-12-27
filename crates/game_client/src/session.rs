@@ -122,8 +122,14 @@ pub struct Died(pub Option<String>);
 pub struct ToldGauges(pub Option<GaugesNow>);
 
 impl ToldGauges {
-    /// The value at `tick` of the gauge `number`, in thousandths; `None` when it was not told.
-    pub(crate) fn value(&self, number: usize, tick: Tick, bounds: GaugeBounds) -> Option<i32> {
+    /// The value at `tick` of the gauge `number`, in thousandths, and between which it is: `bounds` are the
+    /// registry's, whose highest a status may move. `None` when it was not told.
+    pub(crate) fn value(
+        &self,
+        number: usize,
+        tick: Tick,
+        bounds: GaugeBounds,
+    ) -> Option<(i32, GaugeBounds)> {
         let told = self.0.as_ref()?;
         let gauge =
             (told.gauges.as_slice().iter()).find(|gauge| usize::from(gauge.gauge) == number)?;
@@ -131,7 +137,10 @@ impl ToldGauges {
         let passed = tick.0.wrapping_sub(told.tick);
         let passed = if passed > u32::MAX / 2 { 0 } else { passed };
         let flow = Flow::moving(gauge.value, gauge.rate, 0);
-        Some(flow.value(u64::from(passed), bounds))
+        // Never under the lowest, whatever the server says.
+        let max = gauge.max.max(bounds.min);
+        let bounds = GaugeBounds { max, ..bounds };
+        Some((flow.value(u64::from(passed), bounds), bounds))
     }
 }
 

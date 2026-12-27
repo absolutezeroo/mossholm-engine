@@ -298,6 +298,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zt. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S
     open, then be struck, burn, and stand under a roof that cracks. Are these heard through the noise, and does
     `Warnings lost for want of room` stay away?
+11zu. **More hearts for a while**, neither built nor tested yet: in a copy of the game pack, a file `statuses/hearty.ron` with
+    `(lasts_s: 60, gauges: [(gauge: "mossholm_survival:life", max: 4, once: 4)])`, then `/status` to have it. Ten hearts
+    then stand for 24: does that read well, or should there be more hearts on the screen? Leave and come back with it, let it
+    end: is what is lost what you expect? With `when_max_moves: share` in `gauges/life.ron`, which do you prefer?
 
 ## The player (10 minutes)
 

@@ -128,8 +128,9 @@ fn sound() -> impl Strategy<Value = SoundStarted> {
     reason = "test helper outside #[test]: the length is within the strategy's bound"
 )]
 fn gauges() -> impl Strategy<Value = GaugesNow> {
-    let one = (any::<u8>(), any::<i32>(), any::<i32>()).prop_map(|(gauge, value, rate)| GaugeNow {
+    let one = (any::<u8>(), any::<[i32; 3]>()).prop_map(|(gauge, [value, rate, max])| GaugeNow {
         gauge,
+        max,
         value,
         rate,
     });
@@ -871,7 +872,7 @@ fn golden_wire_format() {
             },
         ),
         (
-            "gauges at tick 90, one at 20 and one at 7.5 that falls by 1 a second",
+            "gauges at tick 90, one at 20 of 24 and one at 7.5 of 15 that falls by 1 a second",
             WorldToClient::Gauges(GaugesNow {
                 tick: 90,
                 gauges: BoundedList::new(vec![
@@ -879,11 +880,13 @@ fn golden_wire_format() {
                         gauge: 0,
                         value: 20_000,
                         rate: 0,
+                        max: 24_000,
                     },
                     GaugeNow {
                         gauge: 1,
                         value: 7_500,
                         rate: -1_000,
+                        max: 15_000,
                     },
                 ])
                 .unwrap(),
@@ -969,6 +972,7 @@ fn gauges_are_bounded_by_their_count() {
         gauge: u8::MAX,
         value: i32::MIN,
         rate: i32::MIN,
+        max: i32::MIN,
     };
     let told = |count| (u32::MAX, vec![widest; count]);
     let message = WorldToClient::Gauges(GaugesNow {

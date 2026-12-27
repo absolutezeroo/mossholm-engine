@@ -30,6 +30,8 @@ pub(crate) struct StatusKind {
     again: Again,
     /// What it moves as time passes, counted once.
     pub(super) moves: Vec<Move>,
+    /// How much the highest value of a gauge goes up, by the gauge's number, in thousandths, counted once.
+    pub(super) raises: Vec<(usize, i32)>,
     /// What it adds to a gauge as it is given, in thousandths, and the kind of harm that is.
     once: Vec<(usize, i32, Option<u16>)>,
     /// What it changes of the body, counted once.
@@ -72,6 +74,10 @@ impl StatusKinds {
                             harm: moved(&gauge.harm),
                         })
                     })
+                    .collect(),
+                raises: (rules.gauges.iter())
+                    .filter(|gauge| gauge.max != 0)
+                    .filter_map(|gauge| Some((gauges.number(&gauge.gauge)?, gauge.max)))
                     .collect(),
                 once: (rules.gauges.iter())
                     .filter(|gauge| gauge.once != 0)
@@ -452,6 +458,7 @@ impl Lasting<'_, '_> {
     /// Works out again what all of them do to the gauges and to what harms.
     pub(super) fn settle(&mut self) {
         let mut moves: Vec<Move> = Vec::new();
+        let mut raises: Vec<(usize, i32)> = Vec::new();
         let mut resists: Vec<(u16, u8)> = Vec::new();
         for held in self.statuses.iter() {
             let Some(kind) = self.bodies.statuses.of(held) else {
@@ -461,6 +468,10 @@ impl Lasting<'_, '_> {
                 each_s: one.each_s.saturating_mul(i32::from(held.times)),
                 ..one.clone()
             }));
+            raises.extend(
+                (kind.raises.iter())
+                    .map(|&(gauge, by)| (gauge, by.saturating_mul(i32::from(held.times)))),
+            );
             for &(harm, percent) in &kind.resists {
                 let percent = percent.saturating_mul(held.times);
                 match resists.iter_mut().find(|(other, _)| *other == harm) {
@@ -475,9 +486,11 @@ impl Lasting<'_, '_> {
         });
         let sway = Sway {
             moves,
+            raises,
             resists: named.collect(),
         };
-        self.gauges.held.set_sway(sway, self.at.clock);
+        let moved = (self.rules).set_sway(&mut self.gauges.held, sway, self.at.clock);
+        self.gauges.told &= !moved;
         self.gauges.harmed.resists = resists;
     }
 

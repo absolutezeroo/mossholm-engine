@@ -110,7 +110,8 @@ pub enum ElementKind {
         #[serde(default)]
         text: Option<String>,
         /// The name of one of the screen's values, a number or a text, shown as it changes. In a
-        /// menu, a text the game gives the menu, or the item of the `List` it is in.
+        /// menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the
+        /// game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now.
         #[serde(default)]
         value: Option<String>,
         /// Its height in look pixels.

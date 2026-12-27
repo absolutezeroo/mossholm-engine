@@ -41,8 +41,8 @@ pub(super) struct Seen {
 /// What a player has of the gauges and the statuses, copied for scripts to read.
 #[derive(Default)]
 pub(super) struct Vitals {
-    /// Each gauge in thousandths, by its number.
-    gauges: Vec<i32>,
+    /// Each gauge and the highest value it may have, in thousandths, by its number.
+    gauges: Vec<(i32, i32)>,
     /// Each status by name, with the seconds it has left when it ends.
     statuses: Vec<(String, Option<f64>)>,
 }
@@ -57,7 +57,7 @@ impl Vitals {
     ) -> Self {
         let gauges = gauges.zip(rules).map_or_else(Vec::new, |(gauges, rules)| {
             (0..)
-                .map_while(|number| gauges.value(rules, number, now))
+                .map_while(|number| (gauges.value(rules, number, now)).zip(gauges.max(number)))
                 .collect()
         });
         let statuses = statuses.map_or_else(Vec::new, |held| {
@@ -222,14 +222,13 @@ impl ScriptWorld for Looked {
     fn gauge(&self, player: u32, gauge: &str) -> Option<f64> {
         let number = self.gauge_names.number(gauge)?;
         let values = &self.players.get(&player)?.vitals.gauges;
-        values.get(number).copied().map(units)
+        values.get(number).map(|(value, _)| units(*value))
     }
 
     fn gauge_max(&self, player: u32, gauge: &str) -> Option<f64> {
         let number = self.gauge_names.number(gauge)?;
-        self.players.get(&player)?;
-        let (_, bounds) = self.gauge_names.get(number)?;
-        Some(units(bounds.max))
+        let values = &self.players.get(&player)?.vitals.gauges;
+        values.get(number).map(|(_, max)| units(*max))
     }
 
     fn has_status(&self, player: u32, status: &str) -> bool {

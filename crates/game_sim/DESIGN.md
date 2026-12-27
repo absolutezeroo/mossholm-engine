@@ -137,7 +137,13 @@ among those `next_change` looks ahead for. The server compares them with what th
 `harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
 there. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
-player's statuses add: gauges moved beside their own rules, and the part of each harm not taken.
+player's statuses add: gauges moved beside their own rules, their highest values raised or lowered, and
+the part of each harm not taken.
+
+A highest value is a player's own (`GaugesHeld::bounds`), the file's until `set_sway` moves it. That reads
+the value under the old bound before it sets the new one, so that nothing past a bound is ever caught up,
+then leaves it or shares it out (`as_full`) as the file says, and never at the lowest value. What was saved
+is kept as it is (`entering`) until the first `set_sway` or `step`: the bound that allowed it is not back yet.
 
 ### Statuses
 

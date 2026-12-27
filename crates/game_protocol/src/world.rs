@@ -201,7 +201,8 @@ pub enum WorldToClient {
     /// What the player has of its gauges (ADR 0086, protocol v44): sent to that player alone, as it
     /// enters the world and when a value was set or a rate changed, never as time passes (the client
     /// computes it). It says all of those the player may see. Decoding bounds their count alone: a
-    /// number the client's registry has not is ignored, and a value is brought within its bounds.
+    /// number the client's registry has not is ignored, and a value is brought within its bounds, the
+    /// registry's lowest and `max`.
     Gauges(GaugesNow),
     /// The player this client plays died (ADR 0086, protocol v44): sent to it alone, once. `words`:
     /// the key of what is said of it, a text of the packs' language files; without it, or when the
@@ -247,6 +248,9 @@ pub struct GaugeNow {
     pub value: i32,
     /// How much it goes up in a second, in thousandths, until it is at one of its bounds.
     pub rate: i32,
+    /// Its highest value for this player now (protocol v56), in thousandths: a status may move it from the
+    /// registry's.
+    pub max: i32,
 }
 
 /// See [`WorldToClient::Particles`].

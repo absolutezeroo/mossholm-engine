@@ -115,8 +115,9 @@ const _: () = assert!(game_content::gauges::MAX_GAUGES <= 64);
 impl PlayerGauges {
     fn ends_at(&self, rules: &Gauges, names: &GaugeNames, now: u64) -> Ends {
         let mut ends = Ends::default();
-        for (number, (_, bounds)) in names.iter().enumerate().take(64) {
-            let Some(value) = self.value(rules, number, now) else {
+        for number in 0..names.iter().len().min(64) {
+            let value = self.value(rules, number, now);
+            let Some((value, bounds)) = value.zip(self.held.bounds(number)) else {
                 break;
             };
             ends.low |= u64::from(value <= bounds.min) << number;

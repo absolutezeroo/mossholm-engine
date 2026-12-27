@@ -312,9 +312,9 @@ fn a_status_moves_a_gauge_until_it_is_taken_away() {
     };
     let sway = |moves| Sway {
         moves,
-        resists: Vec::new(),
+        ..Sway::default()
     };
-    held.set_sway(sway(vec![poison.clone()]), 0);
+    gauges.set_sway(&mut held, sway(vec![poison.clone()]), 0);
     assert!(gauges.step(&mut held, Doing::default(), 0));
     assert_eq!(gauges.value(&held, 0, seconds(1)), Some(8_000));
     // One who builds freely: what gives still does, what takes does not.
@@ -324,7 +324,7 @@ fn a_status_moves_a_gauge_until_it_is_taken_away() {
     assert_eq!(gauges.value(&held, 0, seconds(2)), Some(9_000));
     assert!(gauges.step(&mut held, Doing::default(), seconds(2)));
     // The same again changes nothing.
-    held.set_sway(sway(vec![poison.clone()]), seconds(2));
+    gauges.set_sway(&mut held, sway(vec![poison.clone()]), seconds(2));
     assert!(!gauges.step(&mut held, Doing::default(), seconds(2)));
     assert_eq!(gauges.killed_by(&held, seconds(60)), Some("m:poison"));
     // Half resisted, then whole: it takes that much less, and is no longer what kills.
@@ -332,13 +332,21 @@ fn a_status_moves_a_gauge_until_it_is_taken_away() {
         let mut held = held.clone();
         let resists = vec![("m:poison".into(), percent)];
         let moves = vec![poison.clone()];
-        held.set_sway(Sway { moves, resists }, seconds(3));
+        gauges.set_sway(
+            &mut held,
+            Sway {
+                moves,
+                resists,
+                ..Sway::default()
+            },
+            seconds(3),
+        );
         assert!(gauges.step(&mut held, Doing::default(), seconds(3)));
         assert_eq!(gauges.value(&held, 0, seconds(4)), Some(after), "{percent}");
     }
     // One for a gauge there is not moves none.
     let nowhere = Move { gauge: 7, ..poison };
-    held.set_sway(sway(vec![nowhere]), seconds(3));
+    gauges.set_sway(&mut held, sway(vec![nowhere]), seconds(3));
     assert!(gauges.step(&mut held, Doing::default(), seconds(3)));
     assert_eq!(gauges.value(&held, 0, seconds(4)), Some(8_000));
 }
@@ -351,7 +359,15 @@ fn a_gauge_s_own_harm_is_resisted_too() {
     let mut held = gauges.held(0, |_| None);
     let resists = vec![("m:thirst".into(), 100)];
     let moves = Vec::new();
-    held.set_sway(Sway { moves, resists }, 0);
+    gauges.set_sway(
+        &mut held,
+        Sway {
+            moves,
+            resists,
+            ..Sway::default()
+        },
+        0,
+    );
     assert!(gauges.step(&mut held, Doing::default(), 0));
     assert_eq!(gauges.value(&held, 0, seconds(1)), Some(9_000));
 }
@@ -368,7 +384,15 @@ fn what_moves_a_gauge_is_told_one_by_one() {
         harm: Some("m:poison".into()),
     }];
     let resists = vec![("m:poison".into(), 25)];
-    held.set_sway(Sway { moves, resists }, 0);
+    gauges.set_sway(
+        &mut held,
+        Sway {
+            moves,
+            resists,
+            ..Sway::default()
+        },
+        0,
+    );
     let told = |held: &mut GaugesHeld, doing, now| {
         gauges.step(held, doing, now);
         let pulls = gauges.pulls(held, 0, now);
@@ -401,4 +425,116 @@ fn what_moves_a_gauge_is_told_one_by_one() {
         ]
     );
     assert!(gauges.pulls(&held, 9, 2).is_empty());
+}
+
+/// A sway that moves the highest value of the first gauge by so much, all of `raises` together.
+fn raised(raises: &[i32]) -> Sway {
+    Sway {
+        raises: raises.iter().map(|by| (0, *by)).collect(),
+        ..Sway::default()
+    }
+}
+
+/// What is over a highest value that comes down is lost, and none comes back as it goes up again; a gauge
+/// that shares stays as full as it was.
+#[test]
+fn a_highest_value_that_moves_leaves_what_the_gauge_says() {
+    let stays = gauges(&[("life.ron", "(max: 20)")]);
+    let shares = gauges(&[("life.ron", "(max: 20, when_max_moves: share)")]);
+    for (gauges, up, down) in [(&stays, 10_000, 10_000), (&shares, 20_000, 10_000)] {
+        let mut held = gauges.held(0, |_| Some(10_000));
+        gauges.step(&mut held, Doing::default(), 0);
+        assert!(gauges.set_sway(&mut held, raised(&[15_000, 5_000]), 1));
+        assert_eq!(held.bounds(0).unwrap().max, 40_000);
+        assert_eq!(gauges.value(&held, 0, 1), Some(up));
+        assert!(
+            !gauges.set_sway(&mut held, raised(&[20_000]), 1),
+            "the same bound"
+        );
+        assert!(gauges.set_sway(&mut held, Sway::default(), 2));
+        assert_eq!(gauges.value(&held, 0, 2), Some(down));
+    }
+    for (gauges, down) in [(&stays, 20_000), (&shares, 15_000)] {
+        let mut held = gauges.held(0, |_| None);
+        gauges.step(&mut held, Doing::default(), 0);
+        gauges.set_sway(&mut held, raised(&[20_000]), 1);
+        assert_eq!(gauges.set(&mut held, 0, 30_000, 1), Some(30_000));
+        assert_eq!(gauges.add(&mut held, 0, 90_000, 1), Some(40_000));
+        gauges.set(&mut held, 0, 30_000, 1);
+        gauges.set_sway(&mut held, Sway::default(), 2);
+        assert_eq!(gauges.value(&held, 0, 2), Some(down));
+    }
+}
+
+/// What a gauge would have held past its highest value was never had: it does not come as that value goes up.
+#[test]
+fn a_gauge_that_goes_up_does_not_catch_up_past_its_bound() {
+    let gauges = gauges(&[("life.ron", "(max: 10, changes: [(each_s: 1)])")]);
+    let mut held = gauges.held(0, |_| Some(9_000));
+    gauges.step(&mut held, Doing::default(), 0);
+    assert_eq!(gauges.value(&held, 0, seconds(60)), Some(10_000));
+    gauges.set_sway(&mut held, raised(&[10_000]), seconds(60));
+    assert_eq!(gauges.value(&held, 0, seconds(60)), Some(10_000));
+    gauges.step(&mut held, Doing::default(), seconds(60));
+    assert_eq!(gauges.value(&held, 0, seconds(63)), Some(13_000));
+    assert_eq!(gauges.value(&held, 0, seconds(600)), Some(20_000));
+}
+
+/// A highest value goes as low as one over the lowest and as far as any may, whatever is added up, and
+/// lowering it kills nobody, however little was left.
+#[test]
+fn a_highest_value_stays_over_the_lowest_and_kills_nobody() {
+    for shares in ["stay", "share"] {
+        let life = format!("(min: 1, max: 20, at_min: die, when_max_moves: {shares})");
+        let small = "(max: 0.5)";
+        let gauges = gauges(&[("a.ron", &life), ("b.ron", small)]);
+        let mut held = gauges.held(0, |_| None);
+        gauges.step(&mut held, Doing::default(), 0);
+        gauges.set(&mut held, 0, 1_001, 0);
+        let mut sway = raised(&[i32::MIN, i32::MIN]);
+        sway.raises.extend([(1, -400), (7, 1)]);
+        assert!(gauges.set_sway(&mut held, sway, 0));
+        assert_eq!(held.bounds(0).unwrap().max, 2_000);
+        assert_eq!(held.bounds(1).unwrap().max, 500, "its own room is less");
+        assert!(!gauges.emptied(&held, 0), "{shares}");
+        gauges.set_sway(&mut held, raised(&[i32::MAX, i32::MAX]), 0);
+        assert_eq!(held.bounds(0).unwrap().max, MAX_GAUGE_VALUE);
+        assert!(!gauges.emptied(&held, 0), "{shares}");
+    }
+}
+
+/// What was saved over the bounds of the file is kept when what moved them came back too, and cut when it did
+/// not; what is as full as it was then is not shared again.
+#[test]
+fn a_player_comes_back_with_what_it_had_under_a_raised_bound() {
+    for shares in ["stay", "share"] {
+        let life = format!("(max: 20, when_max_moves: {shares})");
+        let gauges = gauges(&[("life.ron", &life)]);
+        let mut held = gauges.held(5, |_| Some(35_000));
+        assert_eq!(gauges.value(&held, 0, 5), Some(20_000));
+        let mut alone = held.clone();
+        gauges.set_sway(&mut held, raised(&[20_000]), 5);
+        gauges.step(&mut held, Doing::default(), 6);
+        assert_eq!(gauges.value(&held, 0, 6), Some(35_000), "{shares}");
+        gauges.step(&mut alone, Doing::default(), 6);
+        gauges.set_sway(&mut alone, raised(&[20_000]), 7);
+        let after = if shares == "stay" { 20_000 } else { 40_000 };
+        assert_eq!(gauges.value(&alone, 0, 7), Some(after), "{shares}");
+    }
+}
+
+/// Coming back from death, a player has what a new one has, never more than it now may.
+#[test]
+fn a_death_starts_again_within_what_the_bounds_are_now() {
+    let gauges = gauges(&[("life.ron", "(max: 20, at_min: die)")]);
+    let mut held = gauges.held(0, |_| None);
+    gauges.step(&mut held, Doing::default(), 0);
+    gauges.set(&mut held, 0, 0, 1);
+    gauges.stop(&mut held, 1);
+    gauges.set_sway(&mut held, raised(&[-8_000]), 1);
+    assert!(gauges.emptied(&held, 1), "still dead");
+    gauges.come_back(&mut held, 2);
+    assert_eq!(gauges.value(&held, 0, 2), Some(12_000));
+    let told: Vec<_> = gauges.told(&held, 2).collect();
+    assert_eq!(told, [(0, 12_000, 0, 12_000)]);
 }

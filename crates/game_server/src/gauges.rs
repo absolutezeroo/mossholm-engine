@@ -106,6 +106,11 @@ impl PlayerGauges {
         rules.value(&self.held, number, now)
     }
 
+    /// The highest value the gauge `number` may have now, what its statuses move counted.
+    pub fn max(&self, number: usize) -> Option<i32> {
+        self.held.bounds(number).map(|bounds| bounds.max)
+    }
+
     /// Sets a gauge: what it holds then, brought within its bounds.
     pub fn set(&mut self, rules: &Gauges, number: usize, value: i32, now: u64) -> Option<i32> {
         self.told = false;
@@ -503,11 +508,12 @@ fn tell(
 fn now(rules: &Gauges, held: &GaugesHeld, clock: WorldClock, tick: Tick) -> Option<GaugesNow> {
     let gauges: Vec<GaugeNow> = rules
         .told(held, clock.ticks())
-        .filter_map(|(number, value, rate)| {
+        .filter_map(|(number, value, rate, max)| {
             Some(GaugeNow {
                 gauge: u8::try_from(number).ok()?,
                 value,
                 rate,
+                max,
             })
         })
         .collect();

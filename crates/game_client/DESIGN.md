@@ -93,7 +93,7 @@ ADR 0086. `looks::load` reads each pack's `assets/ui/hud/` (`Huds`), added to on
 take another's place with `replaces`. As the player enters, `hud::spawn` builds each with the menus'
 builder, which marks what follows a gauge (`HudShown`, `HudText`, `HudFill`) and leaves out what
 names one the world has not. `hud::follow` computes each value from what the server last told
-(`ToldGauges`), the rate and the ticks since, and writes only what changed. It runs in
+(`ToldGauges`), the rate, the ticks since and the player's own highest value, and writes only what changed. It runs in
 `ClientSet::Scene`, before the interface's stage, whose systems write texts and nodes too. Where,
 which pictures, colours, words and conditions are the packs'; fixed here: a display is under every
 menu and screen, takes no click, and a value reads as a whole number, rounded up. Tests

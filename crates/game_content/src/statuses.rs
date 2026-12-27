@@ -98,6 +98,11 @@ pub struct StatusGauge {
     /// How much it goes up at once as the status is given, or down under 0.
     #[serde(default, deserialize_with = "thousandths")]
     pub once: i32,
+    /// How much the gauge's highest value goes up while the status lasts, or down under 0. The statuses of a
+    /// player add up, and at least 1 stays between its lowest value and its highest. What becomes of what the
+    /// player has is said by the gauge (`when_max_moves`).
+    #[serde(default, deserialize_with = "thousandths")]
+    pub max: i32,
     /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `harms/` that takes from
     /// this gauge: what may be resisted, and what is said of a death by it.
     #[serde(default)]

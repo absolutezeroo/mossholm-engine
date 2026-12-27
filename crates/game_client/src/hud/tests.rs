@@ -64,8 +64,17 @@ fn app(displays: Vec<MenuLook>) -> App {
 fn tell(app: &mut App, tick: u32, gauges: &[(u8, i32, i32)]) {
     let gauges = gauges
         .iter()
-        .map(|&(gauge, value, rate)| GaugeNow { gauge, value, rate })
+        .map(|&(gauge, value, rate)| GaugeNow {
+            gauge,
+            value,
+            rate,
+            max: if gauge == 0 { 15_000 } else { 20_000 },
+        })
         .collect();
+    tell_all(app, tick, gauges);
+}
+
+fn tell_all(app: &mut App, tick: u32, gauges: Vec<GaugeNow>) {
     let gauges = BoundedList::new(gauges).unwrap();
     app.insert_resource(ToldGauges(Some(GaugesNow { tick, gauges })));
 }
@@ -129,6 +138,42 @@ fn what_cannot_be_is_ignored_or_brought_within_the_bounds() {
             assert!((0..=20).contains(&value), "{value} at {tick}");
         }
     }
+}
+
+/// A bar is as full as the player's own bound says, a mark in percent goes by it, a text may say it; and
+/// one that cannot be shows nothing odd.
+#[test]
+fn a_display_goes_by_the_bound_the_player_has_now() {
+    let shown = hud(r#"(root: (kind: Panel, children: [
+        (kind: Text(value: "life"), visible_if: "life < 60%"),
+        (kind: Text(value: "life max")),
+        (kind: Progress(value: "life"), layout: (width: Px(100), height: Px(4))),
+    ]))"#);
+    let mut app = app(vec![shown]);
+    let life = |value, max| GaugeNow {
+        gauge: 1,
+        value,
+        rate: 0,
+        max,
+    };
+    let width = |app: &mut App, told: GaugeNow| {
+        tell_all(app, 0, vec![told]);
+        app.update();
+        let mut fills = app.world_mut().query::<(&HudFill, &Node)>();
+        let (_, node) = fills.single(app.world()).unwrap();
+        (words(app), node.width)
+    };
+    let said = |all: &[&str]| all.iter().map(|&word| word.to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        width(&mut app, life(15_000, 20_000)),
+        (said(&["20"]), Val::Percent(75.0))
+    );
+    assert_eq!(
+        width(&mut app, life(15_000, 30_000)),
+        (said(&["15", "30"]), Val::Percent(50.0))
+    );
+    let (_, none) = width(&mut app, life(15_000, i32::MIN));
+    assert_eq!(none, Val::Percent(0.0));
 }
 
 #[test]

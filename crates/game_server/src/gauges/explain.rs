@@ -109,6 +109,7 @@ impl Explains<'_> {
     /// The gauge `number`, and each thing that moves it or would.
     pub fn one(&self, number: usize) -> Vec<String> {
         let mut lines: Vec<String> = self.gauge(number).into_iter().collect();
+        lines.extend(self.raised(number));
         let given_by = self.given_by();
         let mut waits = Vec::new();
         for pull in self.rules.pulls(&self.gauges.held, number, self.at.clock) {
@@ -134,7 +135,8 @@ impl Explains<'_> {
     }
 
     fn gauge(&self, number: usize) -> Option<String> {
-        let (name, bounds) = self.names.get(number)?;
+        let (name, _) = self.names.get(number)?;
+        let max = self.gauges.max(number)?;
         let value = self
             .gauges
             .value(self.rules, number, self.at.clock)
@@ -145,11 +147,23 @@ impl Explains<'_> {
         } else {
             format!(" {}", a_second(rate))
         };
-        Some(format!(
-            "{} {value} of {}{rate}",
-            short(name),
-            shown(bounds.max)
-        ))
+        Some(format!("{} {value} of {}{rate}", short(name), shown(max)))
+    }
+
+    /// Each status that moves the highest value of the gauge `number`, and by how much.
+    fn raised(&self, number: usize) -> impl Iterator<Item = String> {
+        let held = self.statuses.into_iter().flat_map(|all| all.iter());
+        held.flat_map(move |held| {
+            let raises =
+                (self.bodies.statuses.of(held)).map_or(&[][..], |kind| kind.raises.as_slice());
+            let of_it = raises.iter().filter(move |(gauge, _)| *gauge == number);
+            of_it.map(move |(_, by)| {
+                let by = by.saturating_mul(i32::from(held.times));
+                let sign = if by > 0 { "+" } else { "" };
+                let status = times(short(held.name.as_str()), held.times);
+                format!("{status}: its highest value {sign}{}", shown(by))
+            })
+        })
     }
 
     /// The status each of `Sway::moves` comes from: in the order `Lasting::settle` writes them.

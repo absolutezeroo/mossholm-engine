@@ -108,11 +108,15 @@ pub fn load_statuses<S: AsRef<str>>(
     }
     for (gauge, rules) in loaded.gauges.iter() {
         for status in rules.gives.iter().map(|given| &given.status) {
-            let lasts = written.get(status).and_then(|one| one.rules.lasts_s);
+            let given = written.get(status).map(|one| &one.rules);
             let message = if !known(status) {
                 unknown(status)
-            } else if lasts.is_some() {
+            } else if given.is_some_and(|rules| rules.lasts_s.is_some()) {
                 format!("a gauge gives `{status}` and takes it off: it has no `lasts_s`")
+            } else if given.is_some_and(|rules| rules.gauges.iter().any(|moved| moved.max != 0)) {
+                // It is not saved: its player would come back with a value its bounds have not yet, and one
+                // that decides of a bound it goes by could come and go for ever.
+                format!("a gauge gives `{status}`: it moves no gauge's `max`")
             } else {
                 continue;
             };
@@ -205,8 +209,10 @@ fn problems(rules: &StatusRules) -> Vec<String> {
     }
     for moved in &rules.gauges {
         let gauge = &moved.gauge;
-        if moved.each_s == 0 && moved.once == 0 {
-            found.push(format!("`{gauge}`: give it an `each_s` or a `once`, not 0"));
+        if moved.each_s == 0 && moved.once == 0 && moved.max == 0 {
+            found.push(format!(
+                "`{gauge}`: give it an `each_s`, a `once` or a `max`, not 0"
+            ));
         }
         if moved.harm.is_some() && moved.each_s >= 0 && moved.once >= 0 {
             found.push(format!(
