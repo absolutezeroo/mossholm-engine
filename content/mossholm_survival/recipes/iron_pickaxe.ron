@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:iron_pickaxe` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "MMM",
+        " S ",
+        " S ",
+    ],
+    keys: {
+        "M": (item: "mossholm_survival:iron_ingot"),
+        "S": (item: "mossholm_survival:stick"),
+    },
+    gives: [(item: "mossholm_survival:iron_pickaxe")],
+    group: "tools",
+)

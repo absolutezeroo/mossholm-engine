@@ -1,0 +1,16 @@
+// The recipe `mossholm_survival:signal_not` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+// Every plate that signals go through is laid on three stones; what lies above them says which it is.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "WTW",
+        "SSS",
+    ],
+    keys: {
+        "W": (item: "mossholm_survival:copper_wire"),
+        "T": (item: "mossholm_survival:signal_torch"),
+        "S": (item: "mossholm_survival:stone"),
+    },
+    gives: [(item: "mossholm_survival:signal_not")],
+    group: "signals",
+)

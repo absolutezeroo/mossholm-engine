@@ -1,0 +1,5 @@
+// The item `mossholm_survival:copper_axe`. It wears, so it never stacks.
+(
+    durability: (max: 190),
+    tool: (class: "mossholm_survival:axe", tier: 2, speed: 500),
+)

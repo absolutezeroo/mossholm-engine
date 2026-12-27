@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:torch` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "C",
+        "S",
+    ],
+    keys: {
+        "C": (item: "#mossholm_survival:coals"),
+        "S": (item: "mossholm_survival:stick"),
+    },
+    gives: [(item: "mossholm_survival:torch", count: 4)],
+    group: "things",
+)

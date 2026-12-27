@@ -3,7 +3,7 @@
 Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
 told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
 tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
-the scripts, and the drops of the survival pack, which are L5. L3 is written, neither built nor
+the scripts. L3 is written, neither built nor
 tested yet. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
@@ -325,10 +325,32 @@ nor wears.
 
 ## L5: the survival pack
 
-Leaves give saplings and apples by chance; ores give raw ores; stone gives cobblestone; logs, planks, sticks,
-workbench, chest, torch, stone and metal tools, furnace, charcoal, glass, bread. Missing items get their
-pictures from the owner's texture pack or our own scripts, under the licence rules of `AGENTS.md`.
-Everything given by `/give` alone today gets a way to be made, or is listed here as waiting.
+Written 2026-12-27, pack files only, neither built nor tested yet:
+
+- **Wood.** The wood of a standing tree is a block that nobody places, so it had no item and gave nothing. It gives
+  logs by how thick it is: each thick piece cut by hand, and of what falls about as many as there is wood; the thin
+  ones, and leaves, a stick now and then.
+- **Ores** give coal, or raw iron, copper and gold, smelted into ingots. Iron and copper ask for a pickaxe of stone or
+  copper (tier 2), gold and obsidian for one of iron (tier 3).
+- **Tools** of stone, copper, iron and gold: pickaxe, axe, shovel, hoe, sword. Gold is fast and soon worn. No hammer but
+  the wooden one: it does nothing yet.
+- **Torches**, coal and metal blocks and back, bottles, the golden apple, the amber lamp, sandstone, and all that works
+  by signals, whose wire is made of copper.
+
+**The world holds no ore yet**: `game_worldgen` has nothing that puts veins in rock, and the caves' `scatter` only
+covers their floors and ceilings. Until then ores, and all that is made of metal, come by `/give`. Left for after L5: it
+changes the land of every world.
+
+Still given by `/give` alone, waiting for what would make them:
+
+| What | Waits for |
+|---|---|
+| Bread, mushroom stew, honey | crops, mushrooms, bees |
+| Potions | a place that brews |
+| Slime, and so the sticky piston, which has its recipe | creatures |
+| Bookshelf | paper and leather |
+| Red sandstone, amethyst, crying obsidian | a place in the land |
+| Saplings, which do not exist | trees that grow |
 
 ## Bounds (INV-22, INV-30)
 

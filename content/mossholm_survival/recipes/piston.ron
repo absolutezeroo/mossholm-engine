@@ -1,0 +1,17 @@
+// The recipe `mossholm_survival:piston` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "PPP",
+        "CIC",
+        "CWC",
+    ],
+    keys: {
+        "P": (item: "#mossholm_survival:planks"),
+        "C": (item: "mossholm_survival:cobblestone"),
+        "I": (item: "mossholm_survival:iron_ingot"),
+        "W": (item: "mossholm_survival:copper_wire"),
+    },
+    gives: [(item: "mossholm_survival:piston")],
+    group: "signals",
+)

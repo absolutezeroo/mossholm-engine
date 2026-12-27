@@ -1,0 +1,5 @@
+// The item `mossholm_survival:iron_hoe`. It wears, so it never stacks.
+(
+    durability: (max: 250),
+    tool: (class: "mossholm_survival:hoe", tier: 3, speed: 600),
+)

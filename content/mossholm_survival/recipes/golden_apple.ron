@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:golden_apple` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "GGG",
+        "GAG",
+        "GGG",
+    ],
+    keys: {
+        "G": (item: "mossholm_survival:gold_ingot"),
+        "A": (item: "mossholm_survival:apple"),
+    },
+    gives: [(item: "mossholm_survival:golden_apple")],
+    group: "things",
+)

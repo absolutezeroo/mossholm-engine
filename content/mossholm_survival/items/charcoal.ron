@@ -2,4 +2,5 @@
 (
     stack: (max: 64),
     fuel: (burns_s: 80),
+    tags: ["mossholm_survival:coals"],
 )

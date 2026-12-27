@@ -1,0 +1,5 @@
+// The item `mossholm_survival:stone_pickaxe`. It wears, so it never stacks.
+(
+    durability: (max: 130),
+    tool: (class: "mossholm_survival:pickaxe", tier: 2, speed: 400),
+)

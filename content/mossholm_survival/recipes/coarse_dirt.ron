@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:coarse_dirt` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "DG",
+        "GD",
+    ],
+    keys: {
+        "D": (item: "mossholm_survival:dirt"),
+        "G": (item: "mossholm_survival:gravel"),
+    },
+    gives: [(item: "mossholm_survival:coarse_dirt", count: 4)],
+    group: "building",
+)

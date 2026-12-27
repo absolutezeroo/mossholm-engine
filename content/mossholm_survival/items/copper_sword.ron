@@ -1,0 +1,2 @@
+// The item `mossholm_survival:copper_sword`. It wears, so it never stacks.
+(durability: (max: 190), tags: ["mossholm_survival:swords"])

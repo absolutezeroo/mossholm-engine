@@ -214,6 +214,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the world, come back: it is as far as if you had stayed (a stopped world stands still). Take out what it cooks:
     it begins anew; let the fire die half way: the arrow goes back. Break it: all it held is on the ground. Two
     players with it open see the same. Are the times, the fire's picture and the screen right to you?
+11za. **Metals, tools and torches**, neither built nor tested yet. Fell a tree with an axe, then cut a thick piece by
+    hand: logs, and a few sticks: too many, too few? Make a torch (coal or charcoal over a stick) and put it on a wall, a
+    floor and a ceiling: its light, its sparks, its sound. The land holds no ore yet: place some with `/give`, then mine
+    iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
+    make the tools of each metal. Are their speeds and how long they last right to you?
 
 ## The player (10 minutes)
 
