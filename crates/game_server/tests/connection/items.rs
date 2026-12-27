@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use game_net::IntentChannel;
-use game_persistence::{DbSettings, WorldDb};
-use game_protocol::{ClientIntent, CommandOutcome, Container, ReplyText, UiToClient};
+use game_persistence::{DbSettings, WorldDb, WriterThread};
+use game_protocol::{ClientIntent, CommandOutcome, Container, PlayerId, ReplyText, UiToClient};
 use game_server::{ChunkSaves, Inventory};
 use game_sim::{Items, Tick};
 use game_voxel::{BlockId, BlockPos};
@@ -74,9 +74,14 @@ pub(crate) fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
         .collect()
 }
 
-/// Runs a server on the file at `path` as its host, in a world that allows cheats, does `play`
-/// once the player is saved, lets it leave, waits for its saves and closes the database.
-pub(crate) fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
+/// Whether something of `player` waits for the database.
+fn unconfirmed(net: &Net, player: PlayerId) -> bool {
+    let saves = net.server.world().resource::<ChunkSaves>();
+    saves.is_player_unconfirmed(player)
+}
+
+/// A server on the file at `path`, in a world that allows cheats, with its host in game and saved.
+pub(crate) fn open(path: &std::path::Path) -> (Net, WriterThread, PlayerId) {
     let db = WorldDb::open(path, DbSettings::default()).unwrap();
     let options = NetOptions {
         host_link: true,
@@ -86,23 +91,28 @@ pub(crate) fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
     let (mut net, writer) = Net::with_database(db, options);
     net.step_until(|net| session_player(net).is_some());
     let player = session_player(&mut net).unwrap().0.player;
-    let unconfirmed = |net: &Net| {
-        net.server
-            .world()
-            .resource::<ChunkSaves>()
-            .is_player_unconfirmed(player)
-    };
-    net.step_until(|net| !unconfirmed(net));
-    play(&mut net);
-    net.step_until(|net| !unconfirmed(net));
+    net.step_until(|net| !unconfirmed(net, player));
+    (net, writer, player)
+}
+
+/// `player` leaves, its saves are waited for and the database closes.
+pub(crate) fn close(mut net: Net, writer: WriterThread, player: PlayerId) {
     leave(&mut net);
-    net.step_until(|net| !unconfirmed(net));
+    net.step_until(|net| !unconfirmed(net, player));
     assert!(
         !net.server.world().resource::<ChunkSaves>().halted(),
         "every operation was where the database had it"
     );
     drop(net);
     writer.shutdown().unwrap();
+}
+
+/// Does `play` between [`open`] and [`close`], what it did saved before the player leaves.
+pub(crate) fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
+    let (mut net, writer, player) = open(path);
+    play(&mut net);
+    net.step_until(|net| !unconfirmed(net, player));
+    close(net, writer, player);
 }
 
 /// Sends `line` and returns its answer.
