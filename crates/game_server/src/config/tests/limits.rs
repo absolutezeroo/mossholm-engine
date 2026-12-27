@@ -252,3 +252,20 @@ fn the_metrics_file_is_off_unless_a_path_is_given() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].0, "metrics_interval_ms");
 }
+
+/// Each setting of the stacks lying in the world reaches its own limit; no time at all is for ever.
+#[test]
+fn the_settings_of_lying_stacks_reach_their_limits() {
+    let set = config(
+        Some(
+            "(lying_per_chunk: 20, lying_moved_per_tick: 30, lying_told_radius: 2, \
+             lying_lifetime_s: 10)",
+        ),
+        &[],
+    );
+    let limits = set.lying_limits();
+    assert_eq!((limits.per_chunk, limits.moved_per_tick), (20, 30));
+    assert_eq!((limits.told_radius, limits.lifetime), (2, Some(300)));
+    let ever = config(Some("(lying_lifetime_s: 0)"), &[]);
+    assert_eq!(ever.lying_limits().lifetime, None);
+}

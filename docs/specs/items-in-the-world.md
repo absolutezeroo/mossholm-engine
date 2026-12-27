@@ -1,6 +1,7 @@
 # Items in the world, what blocks give, recipes, blocks that work
 
-Plan, written 2026-12-27. L1 is being written. Roadmap I5, and what is left of B5's furnaces.
+Plan, written 2026-12-27. L1: thrown, moved, picked up, saved, told and drawn are written; what destroys
+items, an item's own time and the drop at death are not. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
 Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and

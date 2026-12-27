@@ -20,7 +20,7 @@ pub(crate) struct Crossing {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Stepped {
     pub crossings: Vec<Crossing>,
-    /// Those that came to rest: others like them may be beside them.
+    /// Those that moved and came to rest: others like them may be beside them.
     pub rested: Vec<LyingId>,
 }
 
@@ -52,8 +52,14 @@ pub(crate) fn step(
             continue;
         };
         if now == was {
-            lying.rest(id);
-            done.rested.push(id);
+            if lying.rest(id) {
+                done.rested.push(id);
+            }
+            continue;
+        }
+        // Only found to be on something, as one that was read: it has not moved.
+        if (now.at, now.vel) == (was.at, was.vel) {
+            lies.body = now;
             continue;
         }
         let (cell, to) = (was.cell(), now.cell());

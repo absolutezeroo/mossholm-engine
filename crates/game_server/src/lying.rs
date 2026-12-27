@@ -2,6 +2,9 @@
 //! look in for one. The stacks themselves are changed by `inventory::ItemSystem` alone (INV-23), which says here
 //! what became of each.
 //!
+//! The chunks that hold some are known from the opening of the world: those of any other are known to be none
+//! without asking. A chunk that has some is [`Lying::ready`] once they were read; nothing is put there before.
+//!
 //! One at rest is in no list that is walked (INV-30): only those that move are stepped (`motion`), and a change
 //! of a cell near one wakes it. Clients are told in `tell`. This module never names `inventory`, which names it.
 
@@ -15,7 +18,8 @@ use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::{LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId};
+use game_persistence::{DbClient, DbError};
+use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId};
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
 
@@ -88,6 +92,7 @@ pub(crate) type LyingSlot = (ChunkPos, u16);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Lies {
     pub at: LyingSlot,
+    pub item: ItemId,
     pub body: LyingBody,
     /// `None` for a type the content no longer has: no client is told of it.
     pub kind: Option<ItemTypeId>,
@@ -101,6 +106,11 @@ pub(crate) struct Lies {
 }
 
 impl Lies {
+    /// The ticks it still lies there at `now`, if it goes by itself.
+    pub fn left(&self, now: u64) -> Option<u64> {
+        self.until.map(|until| until.saturating_sub(now))
+    }
+
     /// Whether `player` may pick it up at `now`.
     pub fn may_be_taken_by(&self, player: PlayerId, now: u64) -> bool {
         let own = self
@@ -125,7 +135,7 @@ enum Happened {
 
 /// Every stack that lies in a loaded chunk, and the lists it is found by.
 #[derive(Resource, Default, Debug)]
-pub(crate) struct Lying {
+pub struct Lying {
     stacks: BTreeMap<LyingId, Lies>,
     chunks: BTreeMap<ChunkPos, BTreeMap<u16, LyingId>>,
     /// By the cell of each one's middle.
@@ -142,34 +152,97 @@ pub(crate) struct Lying {
     happened: Vec<Happened>,
     /// Those that came since then.
     came: BTreeSet<LyingId>,
+    /// The chunks whose stacks are in the world database and not here.
+    stored: BTreeSet<ChunkPos>,
+    /// Those of them that are loaded: their stacks are to be read.
+    wanted: BTreeSet<ChunkPos>,
+    /// The chunks with stacks that left the memory since [`Self::take_left`].
+    left: Vec<ChunkPos>,
 }
 
 impl Lying {
-    pub fn get(&self, id: LyingId) -> Option<&Lies> {
+    /// Of the world `client` serves: the chunks that have some, none of them read yet. Start-up only: it
+    /// blocks.
+    pub fn saved(client: &mut DbClient) -> Result<Self, DbError> {
+        let chunks = client.lying_chunks_blocking()?;
+        Ok(Self::stored_in(chunks.into_iter().map(|key| key.pos())))
+    }
+
+    /// Of a world whose database holds stacks in the chunks `stored`.
+    pub(crate) fn stored_in(stored: impl IntoIterator<Item = ChunkPos>) -> Self {
+        Self {
+            stored: stored.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
+    /// `chunk` is in the world from now on: its stacks, if it has some, are to be read.
+    pub(crate) fn arrived(&mut self, chunk: ChunkPos) {
+        if self.stored.contains(&chunk) {
+            self.wanted.insert(chunk);
+        }
+    }
+
+    /// The loaded chunks whose stacks are to be read.
+    pub(crate) fn wanted(&self) -> &BTreeSet<ChunkPos> {
+        &self.wanted
+    }
+
+    /// The stacks of `chunk` were read: they are put next.
+    pub(crate) fn read(&mut self, chunk: ChunkPos) {
+        self.stored.remove(&chunk);
+        self.wanted.remove(&chunk);
+    }
+
+    /// The stacks of `chunk` cannot be read: they stay where they are, and nothing is put beside them.
+    pub(crate) fn unreadable(&mut self, chunk: ChunkPos) {
+        self.wanted.remove(&chunk);
+    }
+
+    /// Whether what lies in `chunk`, a loaded one, is known here.
+    pub(crate) fn ready(&self, chunk: ChunkPos) -> bool {
+        !self.stored.contains(&chunk)
+    }
+
+    /// The chunks with stacks that left the memory since the last call.
+    pub(crate) fn take_left(&mut self) -> Vec<ChunkPos> {
+        std::mem::take(&mut self.left)
+    }
+
+    pub(crate) fn get(&self, id: LyingId) -> Option<&Lies> {
         self.stacks.get(&id)
     }
 
+    /// Whether it rests.
+    pub(crate) fn is_still(&self, id: LyingId) -> bool {
+        !self.moving.contains_key(&id)
+    }
+
     /// How many lie in `chunk`.
-    pub fn len_in(&self, chunk: ChunkPos) -> usize {
+    pub(crate) fn len_in(&self, chunk: ChunkPos) -> usize {
         self.chunks.get(&chunk).map_or(0, BTreeMap::len)
     }
 
     /// Those of `chunk`, by slot.
-    pub fn in_chunk(&self, chunk: ChunkPos) -> impl Iterator<Item = (u16, LyingId)> + '_ {
+    pub(crate) fn in_chunk(&self, chunk: ChunkPos) -> impl Iterator<Item = (u16, LyingId)> + '_ {
         let slots = self.chunks.get(&chunk).into_iter().flatten();
         slots.map(|(&slot, &id)| (slot, id))
     }
 
-    /// The first slot of `chunk` where nothing lies, among `most`.
-    pub fn free_slot(&self, chunk: ChunkPos, most: usize) -> Option<u16> {
+    /// The first slot of `chunk` where nothing lies, among `most`; `None` too while its stacks are not known,
+    /// and once this run has no number left for another.
+    pub(crate) fn free_slot(&self, chunk: ChunkPos, most: usize) -> Option<u16> {
+        if !self.ready(chunk) || self.named == u32::MAX {
+            return None;
+        }
         let most = u16::try_from(most).unwrap_or(u16::MAX);
         let taken = self.chunks.get(&chunk);
         (0..most).find(|slot| taken.is_none_or(|taken| !taken.contains_key(slot)))
     }
 
-    /// `lies` is there from now on, thrown or given in this tick when `comes`. `None`, and nothing done, when
+    /// `lies` is there from now on, thrown or given in this tick when `comes`, else as it was left. `None`, and nothing done, when
     /// its slot is taken or this run has no number left.
-    pub fn put(&mut self, lies: Lies, comes: bool) -> Option<LyingId> {
+    pub(crate) fn put(&mut self, lies: Lies, comes: bool) -> Option<LyingId> {
         let (chunk, slot) = lies.at;
         let number = self.named.checked_add(1)?;
         let slots = self.chunks.entry(chunk).or_default();
@@ -182,7 +255,8 @@ impl Lying {
         self.cells.insert((lies.body.cell(), id));
         self.ends.extend(lies.until.map(|until| (until, id)));
         self.stacks.insert(id, lies);
-        self.moving.insert(id, true);
+        // One that was left still is said to move once it does.
+        self.moving.insert(id, comes);
         if let Some(stack) = told(id, &lies) {
             let event = if comes {
                 self.came.insert(id);
@@ -196,14 +270,14 @@ impl Lying {
     }
 
     /// It is there no more.
-    pub fn remove(&mut self, id: LyingId, why: LyingEnd) -> Option<Lies> {
+    pub(crate) fn remove(&mut self, id: LyingId, why: LyingEnd) -> Option<Lies> {
         let lies = self.forget(id)?;
         self.happens(&lies, LyingEvent::Gone { id, why });
         Some(lies)
     }
 
     /// Somebody whose middle is at `to` took all of it but `left`.
-    pub fn take(&mut self, id: LyingId, to: SubBlockPos, left: u16) {
+    pub(crate) fn take(&mut self, id: LyingId, to: SubBlockPos, left: u16) {
         let lies = match NonZeroU16::new(left) {
             Some(count) => self.stacks.get_mut(&id).map(|lies| {
                 lies.count = count;
@@ -217,7 +291,7 @@ impl Lying {
     }
 
     /// Another joined it: it is `count` items, and goes no sooner than `until`.
-    pub fn join(&mut self, id: LyingId, count: NonZeroU16, until: Option<u64>) {
+    pub(crate) fn join(&mut self, id: LyingId, count: NonZeroU16, until: Option<u64>) {
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
         };
@@ -236,7 +310,7 @@ impl Lying {
     }
 
     /// It went over the edge of its chunk, as `crossing` says, into the slot `slot` of the other one.
-    pub fn cross(&mut self, crossing: Crossing, slot: u16) {
+    pub(crate) fn cross(&mut self, crossing: Crossing, slot: u16) {
         let Crossing { id, to, body } = crossing;
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
@@ -258,7 +332,7 @@ impl Lying {
 
     /// The other chunk does not take what `crossing` says: it falls straight down on its side of the edge, or
     /// rests there when it was going nowhere else.
-    pub fn stop(&mut self, crossing: Crossing) {
+    pub(crate) fn stop(&mut self, crossing: Crossing) {
         let id = crossing.id;
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
@@ -277,7 +351,7 @@ impl Lying {
     }
 
     /// Those whose middle is in a cell from `low` to `high`, the corners included.
-    pub fn within(&self, low: BlockPos, high: BlockPos) -> Vec<LyingId> {
+    pub(crate) fn within(&self, low: BlockPos, high: BlockPos) -> Vec<LyingId> {
         let mut found = Vec::new();
         let chunks = (low.chunk(), high.chunk());
         if self.chunks_from(chunks).next().is_none() {
@@ -294,7 +368,7 @@ impl Lying {
     }
 
     /// These cells changed: those that rest beside one are stepped again.
-    pub fn wake_around(&mut self, changed: impl IntoIterator<Item = BlockPos>) {
+    pub(crate) fn wake_around(&mut self, changed: impl IntoIterator<Item = BlockPos>) {
         if self.stacks.is_empty() {
             return;
         }
@@ -334,14 +408,20 @@ impl Lying {
     }
 
     /// Those whose time is over at `now`, `most` at most.
-    pub fn ended(&self, now: u64, most: usize) -> Vec<LyingId> {
+    pub(crate) fn ended(&self, now: u64, most: usize) -> Vec<LyingId> {
         let over = self.ends.iter().take_while(|&&(until, _)| until <= now);
         over.take(most).map(|&(_, id)| id).collect()
     }
 
-    /// `chunk` leaves the memory: what lies there goes with it, told to nobody (no client holds it).
-    pub fn unload(&mut self, chunk: ChunkPos) -> Vec<Lies> {
+    /// `chunk` leaves the memory: what lies there goes with it, told to nobody (no client holds it). To be
+    /// read again when it comes back.
+    pub(crate) fn unload(&mut self, chunk: ChunkPos) -> Vec<Lies> {
+        self.wanted.remove(&chunk);
         let ids: Vec<_> = self.in_chunk(chunk).map(|(_, id)| id).collect();
+        if !ids.is_empty() {
+            self.stored.insert(chunk);
+            self.left.push(chunk);
+        }
         ids.into_iter().filter_map(|id| self.forget(id)).collect()
     }
 
@@ -366,14 +446,14 @@ impl Lying {
         }
     }
 
-    fn rest(&mut self, id: LyingId) {
-        // One that never moved since it was woken: nobody was told that it did.
-        if self.moving.remove(&id) == Some(true)
-            && let Some(&lies) = self.stacks.get(&id)
-        {
+    /// It moves no more: whether it did since it was woken. Nobody was told of one that did not.
+    fn rest(&mut self, id: LyingId) -> bool {
+        let moved = self.moving.remove(&id) == Some(true);
+        if moved && let Some(&lies) = self.stacks.get(&id) {
             let at = lies.body.at;
             self.happens(&lies, LyingEvent::Rests { id, at });
         }
+        moved
     }
 
     fn forget(&mut self, id: LyingId) -> Option<Lies> {
@@ -404,6 +484,10 @@ impl Lying {
         }
     }
 }
+
+/// One tick of what lies in the world: after what each player did in it.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct LyingTurn;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<LyingLimits>().init_resource::<Lying>();

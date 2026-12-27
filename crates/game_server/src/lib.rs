@@ -85,6 +85,7 @@ pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
 };
+pub use lying::Lying;
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
     PushRules, RevertRules, TouchRules,

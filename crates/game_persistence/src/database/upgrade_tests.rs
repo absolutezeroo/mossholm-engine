@@ -39,11 +39,12 @@ const PLAYER_GAUGES: i64 = 20_261_226_180_000;
 const PLAYER_STATUSES: i64 = 20_261_226_200_000;
 const CONTAINER_ITEMS: i64 = 20_261_226_210_000;
 const ITEM_DATA: i64 = 20_261_227_120_000;
+const LYING_STACKS: i64 = 20_261_227_180_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 18] = [
+const MIGRATIONS: [(i64, &str); 19] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -115,6 +116,10 @@ const MIGRATIONS: [(i64, &str); 18] = [
     (
         ITEM_DATA,
         "f76d6ba2fa39ca899869e8d14bf19af79dccc145dfbf959c3b9b03008f2c8dede5803bc9da51de97b5793ab5561656de",
+    ),
+    (
+        LYING_STACKS,
+        "cdec73c53080b6dc4e9480c63f14454b8e5513fcfa57a9d277d8199820021a58ede94755d68be534c6cfaf4c19b96db7",
     ),
 ];
 

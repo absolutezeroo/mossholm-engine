@@ -12,10 +12,11 @@ use game_content::screens::SlotHolder;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{ItemId, PlayerId, SlotAction};
-use game_sim::{Blocks, Items};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
+use game_sim::{Blocks, Items, LyingBody};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
 use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
+use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
@@ -103,23 +104,26 @@ impl Changes {
 /// The players' inventories and what changing one needs.
 #[derive(SystemParam)]
 pub(crate) struct ItemSystem<'w, 's> {
-    players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
-    items: Option<Res<'w, Items>>,
+    pub(super) players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
+    pub(super) items: Option<Res<'w, Items>>,
     ids: Option<ResMut<'w, ItemIds>>,
-    limits: Res<'w, InventoryLimits>,
-    saves: ResMut<'w, ChunkSaves>,
+    pub(super) limits: Res<'w, InventoryLimits>,
+    pub(super) saves: ResMut<'w, ChunkSaves>,
+    /// What lies in the world.
+    pub(super) ground: Ground<'w>,
 }
 
 impl ItemSystem<'_, '_> {
     /// Does what `action` asks of the inventory of `player` and of the `container` it has
-    /// open: journaled, then applied, or nothing at all. The hotbar slot now held, if it
-    /// selects one.
+    /// open: journaled, then applied, or nothing at all. What it throws flies as `thrown` says, and
+    /// stays where it is without it. The hotbar slot now held, if it selects one.
     pub(super) fn act(
         &mut self,
         player: Entity,
         action: &SlotAction,
         groups: &[(SlotHolder, u16)],
         container: Option<OpenContainer<'_>>,
+        thrown: Option<LyingBody>,
     ) -> Result<Option<u16>, Rejected> {
         if !self.saves.accepts_edits() {
             return Err(Rejected::NotSaving);
@@ -131,6 +135,12 @@ impl ItemSystem<'_, '_> {
             return Err(Rejected::NoInventory);
         };
         let owner = ItemOwner::Player(session.player);
+        let thrown = thrown.filter(|_| matches!(action, SlotAction::Drop { .. }));
+        let place = thrown.and_then(|body| {
+            let chunk = body.cell().chunk();
+            let at = (self.ground.open()?).slot(chunk, items, &mut self.saves)?;
+            Some((chunk, at, body))
+        });
         let planned = {
             let rules = Rules {
                 items,
@@ -143,6 +153,7 @@ impl ItemSystem<'_, '_> {
                     owner: ItemOwner::Block(open.cell),
                     slots: open.slots,
                 }),
+                ground: place.map(|(_, at, _)| at),
             };
             actions::plan(&inventory, &rules, action, || ids.allocate())?
         };
@@ -150,11 +161,14 @@ impl ItemSystem<'_, '_> {
             Planned::Select(slot) => return Ok(Some(slot)),
             Planned::Ops(ops) => ops,
         };
+        let mut floor = place.and_then(|place| Some((place, self.ground.open()?)));
         let mut sides = Sides {
             own: (owner, &mut inventory),
             other: container.map(|open| (ItemOwner::Block(open.cell), open.inventory)),
+            ground: (floor.as_mut())
+                .map(|((chunk, at, _), floor)| (at.owner, floor.inventory(*chunk))),
         };
-        // Which of the two the operations changed: each has its revision.
+        // Which of the first two the operations changed: each has its revision.
         let mut changed = (false, false);
         for op in ops {
             // Never refused here: the saves accept edits, and only a reply halts them.
@@ -163,11 +177,8 @@ impl ItemSystem<'_, '_> {
             }
             actions::apply_across(&mut sides, &op);
             for holder in op.owners() {
-                if holder == owner {
-                    changed.0 = true;
-                } else {
-                    changed.1 = true;
-                }
+                changed.0 |= holder == owner;
+                changed.1 |= matches!(holder, ItemOwner::Block(_));
             }
         }
         if changed.0 {
@@ -175,6 +186,10 @@ impl ItemSystem<'_, '_> {
         }
         if let Some((_, theirs)) = sides.other.filter(|_| changed.1) {
             theirs.revision = theirs.revision.wrapping_add(1);
+        }
+        if let Some(((chunk, at, body), mut floor)) = floor {
+            let from = (chunk, at.slot);
+            floor.thrown(from, body, session.player, items, &mut self.saves);
         }
         Ok(None)
     }
@@ -191,6 +206,7 @@ impl ItemSystem<'_, '_> {
         let (session, inventory) = self.players.get(player).ok()?;
         let (number, cell, slots, held) = container;
         let owner = ItemOwner::Player(session.player);
+        let ground = ItemOwner::Lying(ChunkPos::new(0, 0, 0));
         let rules = Rules {
             items: self.items.as_deref()?,
             slots: self.limits.slots,
@@ -202,6 +218,11 @@ impl ItemSystem<'_, '_> {
                 owner: ItemOwner::Block(cell),
                 slots,
             }),
+            // Anywhere: what is thrown leaves the container all the same.
+            ground: Some(ItemSlot {
+                owner: ground,
+                slot: 0,
+            }),
         };
         // Nothing is made of this plan: any id will do for a part cut off.
         let ids = || ItemId::new(u64::MAX);
@@ -209,9 +230,11 @@ impl ItemSystem<'_, '_> {
             return Some((session.player, Vec::new()));
         };
         let (mut mine, mut theirs) = (inventory.clone(), held.clone());
+        let mut thrown = Inventory::default();
         let mut sides = Sides {
             own: (owner, &mut mine),
             other: Some((ItemOwner::Block(cell), &mut theirs)),
+            ground: Some((ground, &mut thrown)),
         };
         for op in &ops {
             actions::apply_across(&mut sides, op);

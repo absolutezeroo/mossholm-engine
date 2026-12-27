@@ -10,8 +10,10 @@ use sqlx::sqlite::SqliteQueryResult;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::rollback;
-use crate::item::{ItemOp, ItemOwner, ItemSlot, Stack, item_id_from_db};
-use crate::{DbError, TickBatch};
+use crate::item::{
+    ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, Stack, item_id_from_db, place_to_db,
+};
+use crate::{ChunkKey, DbError, TickBatch};
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +39,43 @@ pub(super) async fn write(
         apply(tx, op, now_ms).await?;
     }
     Ok(())
+}
+
+/// Where the stacks that lie in the world at the end of the tick are, once its operations are done.
+pub(super) async fn write_lying(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[LyingWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        let (x, y, z, left) = place_to_db(write.place);
+        sqlx::query(
+            "INSERT INTO lying (item_id, x, y, z, ticks_left) \
+             SELECT item_id, ?2, ?3, ?4, ?5 FROM item WHERE item_id = ?1 AND owner_kind = ?6 \
+             AND owner_id = ?7 \
+             ON CONFLICT (item_id) DO UPDATE SET x = excluded.x, y = excluded.y, \
+             z = excluded.z, ticks_left = excluded.ticks_left",
+        )
+        .bind(id(write.item)?)
+        .bind(x)
+        .bind(y)
+        .bind(z)
+        .bind(left)
+        .bind(LYING)
+        .bind(write.chunk.get())
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The chunks where stacks lie. A key that is no chunk of the world is left out: nobody ever goes there.
+pub(super) async fn lying_chunks(writer: &SqlitePool) -> Result<Vec<ChunkKey>, DbError> {
+    let keys: Vec<i64> =
+        sqlx::query_scalar("SELECT DISTINCT owner_id FROM item WHERE owner_kind = ?1")
+            .bind(LYING)
+            .fetch_all(writer)
+            .await?;
+    Ok(keys.into_iter().filter_map(ChunkKey::from_raw).collect())
 }
 
 async fn apply(
@@ -372,7 +411,15 @@ async fn place(
     .bind(slot)
     .execute(&mut **tx)
     .await?;
-    one(&done, stack.item)
+    one(&done, stack.item)?;
+    // Picked up: it lies nowhere any more.
+    if from_kind == LYING && to_kind != LYING {
+        sqlx::query("DELETE FROM lying WHERE item_id = ?1")
+            .bind(id(stack.item)?)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 /// `item` as its column. The ids of a block end at `i64::MAX`, the column's.

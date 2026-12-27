@@ -34,6 +34,12 @@ impl ChunkHolders {
         self.0.is_empty()
     }
 
+    /// One client that holds `chunks` (tests).
+    #[cfg(test)]
+    pub(crate) fn of(chunks: impl IntoIterator<Item = ChunkPos>) -> Self {
+        Self(chunks.into_iter().map(|pos| (pos, 1)).collect())
+    }
+
     /// One client more holds `pos`.
     pub(super) fn hold(&mut self, pos: ChunkPos) {
         let count = self.0.entry(pos).or_insert(0);

@@ -461,6 +461,19 @@ only in chunks some client holds. One the step leaves as it was rests and is wal
 chunks). One whose way leads into another chunk is given back as a `Crossing`: it goes there only once it
 is that chunk's.
 
+`inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.
+`lie` runs once a simulated tick, after what each player did in it: reads, motion, crossings, joins, ends,
+then what each player walks over, the nearest first and then the lowest `PlayerId`. What did not fit is not tried again
+until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
+of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
+stays in hand. Nothing of this happens while the saves refuse.
+
+What the database holds: `Lying::saved` names, at the opening, the chunks with stacks. One of them is read once it is in
+memory (`Lying::arrived`), and nothing is put there before (`ready`). A place is written when a stack is thrown,
+crosses, comes to rest or leaves memory with its chunk (`ChunkSaves::record_lying_left`: the chunk is not loaded
+again before that is confirmed). So a crash finds it at the start of its way, never lost, and a time only ever gets
+longer.
+
 `tell::tell_lying` tells each link of the chunks within `lying_told_radius` that it holds: a chunk whole when it
 becomes near (found when something happens there, when the player changes chunk, and every 8 ticks), then
 what happens in it. The tick's events are read with the chunks the client knew before it, then those it leaves are

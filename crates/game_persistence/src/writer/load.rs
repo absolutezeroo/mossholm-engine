@@ -37,6 +37,7 @@ use crate::{
 };
 
 mod container;
+mod lying;
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
 mod player;
@@ -47,6 +48,7 @@ mod tests;
 pub use manual::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
 
 pub use container::{ContainerLoadAnswer, PendingContainerLoad};
+pub use lying::{LyingLoadAnswer, PendingLyingLoad};
 pub use player::{
     PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,
 };
@@ -121,6 +123,10 @@ pub(crate) enum LoadRequest {
     Container {
         cell: BlockPos,
         reply: Sender<ContainerLoadAnswer>,
+    },
+    Lying {
+        chunk: ChunkKey,
+        reply: Sender<LyingLoadAnswer>,
     },
     Surface {
         rect: SurfaceRect,
@@ -351,6 +357,20 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 let result = container::load(&mut connection, cell).await;
                 if let Err(e) = &result {
                     tracing::warn!(?cell, error = %e, "world database: container load failed");
+                }
+                let _ = reply.send(result).await;
+            }
+            LoadRequest::Lying { chunk, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = lying::load(&mut connection, chunk).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        chunk = ?chunk.pos(),
+                        error = %e,
+                        "world database: load of lying stacks failed"
+                    );
                 }
                 let _ = reply.send(result).await;
             }

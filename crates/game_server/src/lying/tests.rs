@@ -30,6 +30,7 @@ pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
     let body = LyingBody::still(SubBlockPos::new(x * U + half, y * U, 16 * U + half));
     Lies {
         at: (body.cell().chunk(), slot),
+        item: ItemId::new(u64::from(slot) + 1).unwrap(),
         body,
         kind: Some(ItemTypeId(1)),
         count: NonZeroU16::new(3).unwrap(),
@@ -88,7 +89,8 @@ fn what_rests_is_stepped_no_more_until_a_cell_near_it_changes() {
     assert!(lying.moving.is_empty());
     lying.wake_around([BlockPos::new(6, 0, 16)]);
     assert_eq!(lying.moving.len(), 1);
-    assert_eq!(run(&mut lying, &land, 5).rested, [id]);
+    assert_eq!(run(&mut lying, &land, 5).rested, []);
+    assert!(lying.is_still(id));
     assert_eq!(lying.happened, []);
 
     // Its floor goes: it falls into the hole, said to move once and to rest once.

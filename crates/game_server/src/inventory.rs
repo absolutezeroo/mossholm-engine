@@ -7,6 +7,7 @@ mod actions;
 mod containers;
 mod data;
 mod ids;
+mod lying;
 mod moves;
 mod requests;
 mod sync;
@@ -169,6 +170,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<EditHolds>()
+        .init_resource::<lying::LyingStacks>()
         .add_systems(
             Update,
             // Before the edits, which must know which blocks hold things.
@@ -238,7 +240,25 @@ pub(crate) fn plugin(app: &mut App) {
             .before(sync::send_inventories)
             .run_if(crate::shutdown::running),
     );
-    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying));
+    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying))
+        .add_systems(
+            FixedPostUpdate,
+            // Every tick, those simulated together in a late frame included, after its movement and what
+            // each player did in it.
+            lying::lie
+                .in_set(crate::lying::LyingTurn)
+                .after(crate::gauges::GaugeStep::Told)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // Every block of the frame changed, and the frame not emptied yet.
+            lying::wake
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::settle_edits)
+                .before(system::wear_tools)
+                .run_if(crate::shutdown::running),
+        );
     app.add_systems(
         Update,
         // What the tick's commands and actions changed, told with the rest of the tick. Before
