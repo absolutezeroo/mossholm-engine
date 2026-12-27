@@ -48,7 +48,10 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
         .insert_resource(Bodies::default())
         .insert_resource(world)
         .insert_resource(ItemIds::default())
-        .insert_resource(InventoryLimits { slots: 36 })
+        .insert_resource(InventoryLimits {
+            slots: 36,
+            ..InventoryLimits::default()
+        })
         .insert_resource(SlotActionLimits {
             burst: 8,
             refill_ticks: 1,
@@ -72,6 +75,8 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
         quantity: NonZeroU16::new(10).unwrap(),
         slot: 0,
         wear: 0,
+        data: None,
+        inside: Vec::new(),
     }]);
     let player = app.world_mut().spawn((session, inventory, feet(0))).id();
     app.update();

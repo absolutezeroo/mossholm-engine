@@ -110,6 +110,8 @@ struct ModelStack {
     name: &'static str,
     quantity: NonZeroU16,
     wear: u16,
+    /// The one byte of its data, `None` for a plain stack.
+    data: Option<u8>,
 }
 
 /// The workload: what the database holds after each tick, and each tick's batch.
@@ -284,36 +286,25 @@ impl Workload {
         }
         for model in &mut self.players {
             let owner = ItemOwner::Player(model.stored.player);
-            let mut held: Vec<StoredStack> = self
-                .items
-                .iter()
-                .filter(|(_, stack)| stack.at.owner == owner)
-                .map(|(&item, stack)| StoredStack {
-                    item,
-                    name: stack.name.to_owned(),
-                    quantity: stack.quantity,
-                    slot: stack.at.slot,
-                    wear: stack.wear,
-                })
-                .collect();
-            held.sort_by_key(|stack| stack.slot);
-            model.stored.items = held;
+            model.stored.items = held_by(&self.items, owner);
         }
     }
 
     /// One operation applied to the model, `None` when the draw has no valid one.
     fn next_item_op(&mut self) -> Option<ItemOp> {
-        let kind = self.item_rng.below(8);
+        let kind = self.item_rng.below(9);
         if kind == 0 || self.items.is_empty() {
             let at = self.free_slot()?;
             let name = ITEM_NAMES[self.item_rng.below(ITEM_NAMES.len() as u64) as usize];
             let quantity = count(1 + self.item_rng.below(NEW_STACK));
             let wear = 0;
+            let data = None;
             let item = self.new_item(ModelStack {
                 at,
                 name,
                 quantity,
                 wear,
+                data,
             });
             let stack = Stack { item, at, quantity };
             let name = name.to_owned();
@@ -323,12 +314,18 @@ impl Workload {
         let held = from.quantity.get();
         match kind {
             1 => {
+                if self.holds(from.item) {
+                    return None;
+                }
                 let taken = count(1 + self.item_rng.below(u64::from(held)));
                 self.take(from.item, taken);
                 Some(ItemOp::Destroy { from, count: taken })
             }
             2 => {
                 let to = self.free_slot()?;
+                if !self.may_go(from.item, to) {
+                    return None;
+                }
                 self.items.get_mut(&from.item)?.at = to;
                 Some(ItemOp::Move { from, to })
             }
@@ -338,13 +335,16 @@ impl Workload {
                 }
                 let to = self.free_slot()?;
                 let moved = count(1 + self.item_rng.below(u64::from(held - 1)));
-                let &ModelStack { name, wear, .. } = self.items.get(&from.item)?;
+                let &ModelStack {
+                    name, wear, data, ..
+                } = self.items.get(&from.item)?;
                 self.take(from.item, moved);
                 let into = self.new_item(ModelStack {
                     at: to,
                     name,
                     quantity: moved,
                     wear,
+                    data,
                 });
                 Some(ItemOp::Split {
                     from,
@@ -355,9 +355,10 @@ impl Workload {
             }
             4 => {
                 let into = self.any_stack();
-                let same = self.items.get(&from.item)?.name == self.items.get(&into.item)?.name;
+                let (a, b) = (self.items.get(&from.item)?, self.items.get(&into.item)?);
+                let same = a.name == b.name && a.data == b.data;
                 let moved = count(1 + self.item_rng.below(u64::from(held)));
-                if into.item == from.item || !same {
+                if into.item == from.item || !same || self.holds(from.item) {
                     return None;
                 }
                 let grown = into.quantity.checked_add(moved.get())?;
@@ -371,7 +372,10 @@ impl Workload {
             }
             5 => {
                 let other = self.any_stack();
-                if other.item == from.item {
+                if other.item == from.item
+                    || !self.may_go(from.item, other.at)
+                    || !self.may_go(other.item, from.at)
+                {
                     return None;
                 }
                 self.items.get_mut(&from.item)?.at = other.at;
@@ -388,6 +392,12 @@ impl Workload {
                 stack.wear = wear.checked_add(1)?;
                 Some(ItemOp::Wear { from, wear })
             }
+            7 => {
+                let data = (self.item_rng.below(3) > 0).then(|| self.item_rng.below(3) as u8);
+                self.items.get_mut(&from.item)?.data = data;
+                let data = data.map(|byte| Box::from([byte]));
+                Some(ItemOp::SetData { from, data })
+            }
             _ => {
                 let added = count(1 + self.item_rng.below(NEW_STACK));
                 let grown = from.quantity.checked_add(added.get())?;
@@ -400,14 +410,36 @@ impl Workload {
         }
     }
 
-    /// A slot of some player with nothing in it, `None` when the draw lands on a full one.
+    /// A slot of some player, or of a stack one holds, with nothing in it; `None` when the draw
+    /// lands on a full one.
     fn free_slot(&mut self) -> Option<ItemSlot> {
-        let index = self.item_rng.below(self.players.len() as u64) as usize;
-        let at = ItemSlot {
-            owner: ItemOwner::Player(self.players[index].stored.player),
-            slot: self.item_rng.below(ITEM_SLOTS) as u16,
+        let slot = self.item_rng.below(ITEM_SLOTS) as u16;
+        let owner = if !self.items.is_empty() && self.item_rng.below(4) == 0 {
+            let holder = self.any_stack();
+            if matches!(holder.at.owner, ItemOwner::Item(_)) {
+                return None;
+            }
+            ItemOwner::Item(holder.item)
+        } else {
+            let index = self.item_rng.below(self.players.len() as u64) as usize;
+            ItemOwner::Player(self.players[index].stored.player)
         };
+        let at = ItemSlot { owner, slot };
         (!self.items.values().any(|stack| stack.at == at)).then_some(at)
+    }
+
+    /// Whether `item` holds stacks.
+    fn holds(&self, item: ItemId) -> bool {
+        let owner = ItemOwner::Item(item);
+        self.items.values().any(|stack| stack.at.owner == owner)
+    }
+
+    /// Whether `item` may be at `to`: inside another stack only empty, and never inside itself.
+    fn may_go(&self, item: ItemId, to: ItemSlot) -> bool {
+        match to.owner {
+            ItemOwner::Item(holder) => holder != item && !self.holds(item),
+            _ => true,
+        }
     }
 
     /// Some stack, as the model holds it. There is at least one.
@@ -779,4 +811,23 @@ fn checkpoint(
         parts,
         fluids,
     }
+}
+
+/// The stacks of `owner` as a load answers them: by slot, each with those it holds.
+fn held_by(items: &BTreeMap<ItemId, ModelStack>, owner: ItemOwner) -> Vec<StoredStack> {
+    let mut held: Vec<StoredStack> = items
+        .iter()
+        .filter(|(_, stack)| stack.at.owner == owner)
+        .map(|(&item, stack)| StoredStack {
+            item,
+            name: stack.name.to_owned(),
+            quantity: stack.quantity,
+            slot: stack.at.slot,
+            wear: stack.wear,
+            data: stack.data.map(|byte| Box::from([byte])),
+            inside: held_by(items, ItemOwner::Item(item)),
+        })
+        .collect();
+    held.sort_by_key(|stack| stack.slot);
+    held
 }

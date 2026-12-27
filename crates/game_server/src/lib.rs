@@ -79,7 +79,7 @@ pub use emotes::{EmoteLimits, EmoteRules};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits,
+    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits, StackData,
 };
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,

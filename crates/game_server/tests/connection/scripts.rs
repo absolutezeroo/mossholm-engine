@@ -204,6 +204,86 @@ fn a_handler_sees_what_was_given_before_it_ran() {
     assert_eq!(holds(&mut net, &item), 1);
 }
 
+/// A call that writes data is made whole or not at all: a take that fails keeps the data written
+/// before it from being written, and a stack with data is not taken by name nor counted.
+#[test]
+fn a_call_that_writes_data_is_made_whole_or_not_at_all() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local where
+        blocks.on_broken(function(event)
+            where = event
+            local p = event.player
+            local kept = items.data(p, 1)
+            if kept == nil then
+                items.give(p, "{item}", 2, {{ n = 1 }})
+            elseif storage.get("asked") then
+                -- One plain item only if the take that failed left the data as it was.
+                items.set_data(p, 1, {{ n = kept.n + 1 }})
+                items.give(p, "{item}", if kept.n == 1 and items.count(p, "{item}") == 3 then 1 else 7)
+            else
+                storage.set("asked", true)
+                items.set_data(p, 1, {{ n = 5 }})
+                items.take(p, "{item}", 1)
+            end
+        end)
+        server.on_refused(function(event)
+            if event.command == "items.take" then
+                items.give(event.player, "{item}", 3)
+                blocks.set(where.at, where.block)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let before = server_block(&net, second).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 2);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    // The refusal is heard: three plain items, in a stack of their own, and the block put back.
+    net.step_until(|net| holds(net, &item) == 5 && told(net, second) == [BlockId::AIR, before]);
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 2, second);
+    net.step_until(|net| holds(net, &item) != 5);
+    assert_eq!(holds(&mut net, &item), 6);
+}
+
+/// What a tick may write of data is counted on every stack it is written on: a gift of several
+/// stacks past it gives nothing.
+#[test]
+fn data_past_what_a_tick_may_write_gives_nothing() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack == 1)
+        .expect("the game has an item that does not stack");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local where
+        blocks.on_broken(function(event)
+            where = event
+            -- Some 15 KiB on each of five stacks, past the 64 KiB of a tick.
+            items.give(event.player, "{item}", 5, string.rep("x", 15000))
+        end)
+        server.on_refused(function(event)
+            blocks.set(where.at, where.block)
+        end)"#
+    );
+    let (mut net, [first, _]) = with_script(&source);
+    let before = server_block(&net, first).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told(net, first) == [BlockId::AIR, before]);
+    assert_eq!(holds(&mut net, &item), 0);
+}
+
 /// The first break protects both cells for nobody: the second is refused.
 #[test]
 fn a_protected_area_keeps_a_player_out() {

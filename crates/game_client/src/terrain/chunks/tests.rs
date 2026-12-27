@@ -57,6 +57,48 @@ fn mesh_size_counts_vertices_and_triangles_until_extraction() {
     assert_eq!(MeshSize::of(&mesh), None);
 }
 
+/// What the meshes are made of follows them as they come, are replaced and go.
+#[test]
+fn the_makeup_follows_the_meshes() {
+    let narrow = |count| {
+        let mut mesh = quads(count);
+        mesh.insert_indices(Indices::U16(vec![0; 9 * count]));
+        mesh
+    };
+    let (key, other) = (
+        (ChunkPos::new(0, 0, 0), Bucket::Opaque),
+        (ChunkPos::new(0, 0, 0), Bucket::Cutout),
+    );
+    let mut entities = ChunkEntities::default();
+    for (key, mesh, on_the_grid) in [(key, quads(3), 8), (other, narrow(2), 8)] {
+        entities.insert(
+            key,
+            Entity::PLACEHOLDER,
+            Handle::default(),
+            MeshSize::default(),
+        );
+        entities.made_of(key, Makeup::of(&mesh, on_the_grid));
+    }
+    let both = Makeup {
+        on_the_grid: 16,
+        mixed: 1,
+        indices: 36,
+        wide_indices: 18,
+    };
+    assert_eq!(entities.makeup(), both);
+    entities.made_of(key, Makeup::of(&narrow(1), 0));
+    let after = Makeup {
+        on_the_grid: 8,
+        mixed: 0,
+        indices: 27,
+        wide_indices: 0,
+    };
+    assert_eq!(entities.makeup(), after);
+    entities.remove(key);
+    entities.remove(other);
+    assert_eq!(entities.makeup(), Makeup::default());
+}
+
 /// After removals (`swap_remove`), the slices still cover every chunk entity exactly once
 /// and each entry's slot is its place in the list.
 #[test]

@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 use game_protocol::ItemId;
 use game_voxel::registry::is_valid_name;
 
-use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, Stack};
+use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, Stack};
 
 /// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are,
 /// only `Wear` how worn one is.
@@ -39,6 +39,11 @@ pub enum ItemOp {
     /// The tool `from`, one item that had taken `wear` uses, takes one more. Its last use is a
     /// `Destroy`, not this.
     Wear { from: Stack, wear: u16 },
+    /// `from` carries `data` from now on, `None` for a plain stack again.
+    SetData {
+        from: Stack,
+        data: Option<Box<[u8]>>,
+    },
 }
 
 impl ItemOp {
@@ -51,7 +56,7 @@ impl ItemOp {
             Self::Merge { from, into, .. } => [from.at.owner, into.at.owner],
             Self::Swap { a, b } => [a.at.owner, b.at.owner],
             Self::Add { into, .. } => [into.at.owner; 2],
-            Self::Wear { from, .. } => [from.at.owner; 2],
+            Self::Wear { from, .. } | Self::SetData { from, .. } => [from.at.owner; 2],
         }
     }
 
@@ -66,6 +71,7 @@ impl ItemOp {
             Self::Swap { .. } => 5,
             Self::Add { .. } => 6,
             Self::Wear { .. } => 7,
+            Self::SetData { .. } => 8,
         }
     }
 
@@ -103,6 +109,9 @@ impl ItemOp {
                 .then_some("items added past what a stack can count"),
             Self::Wear { from, wear } => (from.quantity.get() != 1 || *wear == u16::MAX)
                 .then_some("a worn stack that is not one item, or past what can be counted"),
+            Self::SetData { data, .. } => (data.as_ref())
+                .is_some_and(|data| data.is_empty() || data.len() > MAX_STACK_DATA_LEN)
+                .then_some("data of no byte, or past what a stack carries"),
         }
     }
 }

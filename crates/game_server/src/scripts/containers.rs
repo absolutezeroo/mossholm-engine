@@ -12,7 +12,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
 use crate::edit::EditHolds;
-use crate::inventory::{ContainerBlocks, ContainerSlots, Containers};
+use crate::inventory::{Changes, ContainerBlocks, ContainerSlots, Containers};
 use crate::screens::PackScreens;
 
 /// Cells scripts wait for at once.
@@ -120,24 +120,40 @@ impl ScriptContainers<'_, '_> {
         Ok(())
     }
 
-    /// Does `ask` to the container of `cell`, whose stacks have to be read.
+    /// Works `ask` on the copy `changes` holds of the container of `cell`, whose stacks have to
+    /// be read: [`Self::commit`] makes it so.
     pub fn with(
         &mut self,
         cell: BlockPos,
         world: &VoxelWorld,
-        ask: impl FnOnce(ContainerSlots<'_>) -> Result<(), &'static str>,
+        changes: &mut Changes,
+        ask: impl FnOnce(ContainerSlots<'_>, &mut Changes) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
         let slots = self.slot_count(cell, world)?;
-        let inventory =
+        let held =
             (self.containers.get_mut(cell)).ok_or("its stacks are not read: load it first")?;
-        ask(ContainerSlots {
-            cell,
-            slots,
-            inventory,
-        })?;
-        // The next edit reads whether it is empty now.
-        self.containers.note(cell, &mut self.holds);
-        Ok(())
+        let mut copy = changes.lend_container(cell, held);
+        let done = ask(
+            ContainerSlots {
+                cell,
+                slots,
+                inventory: &mut copy,
+            },
+            changes,
+        );
+        changes.put_container(cell, copy);
+        done
+    }
+
+    /// Makes the containers of `changes` what they hold of them.
+    pub fn commit(&mut self, changes: &mut Changes) {
+        for (cell, copy) in changes.take_containers() {
+            if let Some(inventory) = self.containers.get_mut(cell) {
+                inventory.take_on(copy);
+            }
+            // The next edit reads whether it is empty now.
+            self.containers.note(cell, &mut self.holds);
+        }
     }
 
     fn slot_count(&mut self, cell: BlockPos, world: &VoxelWorld) -> Result<u16, &'static str> {

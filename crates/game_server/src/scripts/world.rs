@@ -131,11 +131,7 @@ impl ScriptWorld for Looked {
         else {
             return 0;
         };
-        (inventory.iter())
-            .filter(|(_, stack)| stack.name == item)
-            .fold(0, |sum, (_, stack)| {
-                sum.saturating_add(u32::from(stack.quantity.get()))
-            })
+        inventory::plain(inventory, u16::MAX, item)
     }
 
     fn gauge(&self, player: u32, gauge: &str) -> Option<f64> {
@@ -161,13 +157,13 @@ impl ScriptWorld for Looked {
 
     fn container_count(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
         let (stacks, slots) = self.container(at)?;
-        Some(inventory::held(stacks, slots, item))
+        Some(inventory::plain(stacks, slots, item))
     }
 
     fn container_space(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
         let (stacks, slots) = self.container(at)?;
         let kind = self.items.get(self.items.id_of(item)?)?;
-        Some(inventory::room(stacks, slots, item, kind.max_stack))
+        Some(inventory::room(stacks, slots, item, None, kind.max_stack))
     }
 
     fn container_items(&self, at: (i32, i32, i32)) -> Vec<String> {
@@ -204,6 +200,16 @@ impl ScriptWorld for Looked {
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack> {
         let (stacks, slots) = self.container(at)?;
         stack_of(stacks, slots, slot)
+    }
+
+    fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
+        let inventory = self.players.get(&player)?.inventory.as_ref()?;
+        data_of(inventory, u16::MAX, pack, slot)
+    }
+
+    fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>> {
+        let (stacks, slots) = self.container(at)?;
+        data_of(stacks, slots, pack, slot)
     }
 
     fn hour(&self) -> f64 {
@@ -253,6 +259,17 @@ fn names(inventory: &Inventory, slots: u16) -> Vec<String> {
         .map(|(_, stack)| stack.name.as_str())
         .collect();
     names.into_iter().map(str::to_owned).collect()
+}
+
+/// What `pack` keeps on the stack of the slot `slot`, counted from 1, of the first `slots`.
+fn data_of(inventory: &Inventory, slots: u16, pack: &str, slot: u32) -> Option<Vec<u8>> {
+    let slot = u16::try_from(slot.checked_sub(1)?).ok()?;
+    let data = inventory
+        .get(slot)
+        .filter(|_| slot < slots)?
+        .data
+        .as_ref()?;
+    data.compartment(pack).map(<[u8]>::to_vec)
 }
 
 /// What the slot `slot`, counted from 1, of the first `slots` of `inventory` holds.

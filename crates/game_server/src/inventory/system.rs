@@ -2,6 +2,7 @@
 //! inventory as the server holds it, applied to it, and recorded as the `ItemOp` of the tick's
 //! batch.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
@@ -16,7 +17,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
 use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
 use super::moves::{self, Holder, SlotChange};
-use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
+use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -52,6 +53,51 @@ pub(crate) struct ContainerSlots<'a> {
     /// The slots its screen counts.
     pub(crate) slots: u16,
     pub(crate) inventory: &'a mut Inventory,
+}
+
+/// Changes worked out on copies of what is held, not yet made: [`ItemSystem::commit`] makes all of
+/// them in the tick's batch, and dropping them makes none. What one asks of them sees what was
+/// asked before it.
+#[derive(Default)]
+pub(crate) struct Changes {
+    ops: Vec<ItemOp>,
+    players: BTreeMap<Entity, Inventory>,
+    containers: BTreeMap<BlockPos, Inventory>,
+}
+
+impl Changes {
+    /// The copy of the container of `cell` to work on, `held` being what it holds if this is the
+    /// first asked of it: [`Self::put_container`] once it is as asked.
+    pub(crate) fn lend_container(&mut self, cell: BlockPos, held: &Inventory) -> Inventory {
+        (self.containers.remove(&cell)).unwrap_or_else(|| held.clone())
+    }
+
+    /// Keeps the copy of the container of `cell` as it was left.
+    pub(crate) fn put_container(&mut self, cell: BlockPos, copy: Inventory) {
+        self.containers.insert(cell, copy);
+    }
+
+    /// Where the operations worked out from now on begin, for [`Self::data_bytes_since`].
+    pub(crate) fn mark(&self) -> usize {
+        self.ops.len()
+    }
+
+    /// The bytes of data the operations from `mark` on write.
+    pub(crate) fn data_bytes_since(&self, mark: usize) -> usize {
+        (self.ops.iter().skip(mark))
+            .map(|op| match op {
+                ItemOp::SetData {
+                    data: Some(data), ..
+                } => data.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// The containers these change, each as it is to be.
+    pub(crate) fn take_containers(&mut self) -> BTreeMap<BlockPos, Inventory> {
+        std::mem::take(&mut self.containers)
+    }
 }
 
 /// The players' inventories and what changing one needs.
@@ -241,7 +287,10 @@ impl ItemSystem<'_, '_> {
         let Some(items) = &self.items else {
             return;
         };
-        let places_it = |held: &HeldStack| placed_by(items, blocks, &held.name) == Some(block);
+        // A stack with data is not spent: no block keeps any yet.
+        let places_it = |held: &HeldStack| {
+            held.data.is_none() && placed_by(items, blocks, &held.name) == Some(block)
+        };
         let found = inventory
             .get(selected)
             .filter(|held| places_it(held))
@@ -265,6 +314,285 @@ impl ItemSystem<'_, '_> {
             actions::apply(&mut inventory, &op);
             inventory.revision = inventory.revision.wrapping_add(1);
         }
+    }
+
+    /// Makes what `changes` hold of the players' inventories, and journals every operation in
+    /// order; the containers are whoever holds them to write back ([`Changes::take_containers`]).
+    /// Nothing is made while the saves refuse.
+    pub(crate) fn commit(&mut self, changes: &mut Changes) -> Result<(), &'static str> {
+        if !self.saves.accepts_edits() {
+            return Err(NOT_SAVING);
+        }
+        for op in changes.ops.drain(..) {
+            // Only halted saves refuse, and only a reply halts them: never part of the way.
+            if !self.saves.record_item_op(op) {
+                return Err(NOT_SAVING);
+            }
+        }
+        for (player, copy) in std::mem::take(&mut changes.players) {
+            // Told apart first: a write would have the player sent its inventory again.
+            if let Ok((_, mut inventory)) = self.players.get_mut(player)
+                && *inventory != copy
+            {
+                inventory.take_on(copy);
+            }
+        }
+        Ok(())
+    }
+
+    /// The copy in `changes` of what `player` holds, with who it is.
+    fn copy<'c>(
+        &self,
+        changes: &'c mut Changes,
+        player: Entity,
+    ) -> Result<(PlayerId, &'c mut Inventory), &'static str> {
+        let Ok((session, inventory)) = self.players.get(player) else {
+            return Err("the player has no inventory");
+        };
+        let copy = changes
+            .players
+            .entry(player)
+            .or_insert_with(|| inventory.clone());
+        Ok((session.player, copy))
+    }
+
+    /// The type `kind` as the content has it.
+    fn kind(&self, kind: ItemTypeId) -> Result<&ItemType, &'static str> {
+        let items = self.items.as_ref().ok_or("the server has no items")?;
+        items.get(kind).ok_or("no such item")
+    }
+
+    /// What new items carry of the value `value` of the pack `pack`, if a stack may carry it.
+    pub(crate) fn carried(
+        &self,
+        pack: &str,
+        value: Option<&[u8]>,
+    ) -> Result<Option<StackData>, &'static str> {
+        let data = value.and_then(|value| StackData::with(None, pack, Some(value)));
+        let most = self.limits.data_bytes;
+        if data.as_ref().is_some_and(|data| data.bytes().len() > most) {
+            return Err("more data than a stack carries");
+        }
+        Ok(data)
+    }
+
+    /// Takes `count` items of type `kind` from the player `player`, all of them or none, from the
+    /// stacks without data: its most worn first, then from its last slots, which leaves the
+    /// hand's to last.
+    pub(crate) fn take(
+        &self,
+        changes: &mut Changes,
+        player: Entity,
+        kind: ItemTypeId,
+        count: u32,
+    ) -> Result<(), &'static str> {
+        let name = &self.kind(kind)?.name;
+        let mut ops = Vec::new();
+        let (owner, inventory) = self.copy(changes, player)?;
+        let held = (ItemOwner::Player(owner), u16::MAX);
+        destroy(&mut ops, inventory, held, name, count)?;
+        changes.ops.append(&mut ops);
+        Ok(())
+    }
+
+    /// Gives `count` new items of type `kind` carrying `data` to the player `player`: into its
+    /// stacks of the type with the same data and room first, then into free slots. How many were
+    /// given, fewer than `count` once the inventory is full.
+    pub(crate) fn give(
+        &mut self,
+        changes: &mut Changes,
+        player: Entity,
+        kind: ItemTypeId,
+        count: u32,
+        data: Option<&StackData>,
+    ) -> Result<u32, Refused> {
+        if !self.saves.accepts_edits() {
+            return Err(Refused::NotSaving);
+        }
+        let mut ops = Vec::new();
+        let (owner, inventory) = (self.copy(changes, player)).map_err(|_| Refused::NoInventory)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err(Refused::NoInventory);
+        };
+        let kind = items.get(kind).ok_or(Refused::NoInventory)?;
+        let into = Room {
+            owner: ItemOwner::Player(owner),
+            merge_below: u16::MAX,
+            free_below: self.limits.slots,
+        };
+        let given = fill(&mut ops, ids, inventory, into, (kind, data), count);
+        changes.ops.append(&mut ops);
+        given
+    }
+
+    /// [`Self::give`] of plain items, made at once: what `/give` does.
+    pub(crate) fn give_now(
+        &mut self,
+        player: Entity,
+        kind: ItemTypeId,
+        count: u32,
+    ) -> Result<u32, Refused> {
+        let mut changes = Changes::default();
+        let given = self.give(&mut changes, player, kind, count, None)?;
+        self.commit(&mut changes).map_err(|_| Refused::NotSaving)?;
+        Ok(given)
+    }
+
+    /// Takes `count` items from the stack of `player` in `slot`, whatever it carries.
+    pub(crate) fn take_slot(
+        &self,
+        changes: &mut Changes,
+        player: Entity,
+        slot: u16,
+        count: u32,
+    ) -> Result<(), &'static str> {
+        let (owner, inventory) = self.copy(changes, player)?;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(owner),
+            slot,
+        };
+        let op = destroy_at(inventory, at, count)?;
+        changes.ops.push(op);
+        Ok(())
+    }
+
+    /// Replaces what `pack` keeps on the stack of `player` in `slot`, `None` taking it away.
+    pub(crate) fn set_data(
+        &self,
+        changes: &mut Changes,
+        player: Entity,
+        slot: u16,
+        (pack, value): (&str, Option<&[u8]>),
+    ) -> Result<(), &'static str> {
+        let most = self.limits.data_bytes;
+        let (owner, inventory) = self.copy(changes, player)?;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(owner),
+            slot,
+        };
+        let op = write_data(inventory, at, (pack, value), most)?;
+        changes.ops.extend(op);
+        Ok(())
+    }
+
+    /// Puts `count` new items of type `kind` carrying `data` in a container, all of them or none:
+    /// into its stacks of the type with the same data and room first, then into free slots. `into`
+    /// is the copy `changes` holds of it.
+    pub(crate) fn give_into(
+        &mut self,
+        changes: &mut Changes,
+        into: ContainerSlots<'_>,
+        kind: ItemTypeId,
+        count: u32,
+        data: Option<&StackData>,
+    ) -> Result<(), &'static str> {
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let kind = items.get(kind).ok_or("no such item")?;
+        if moves::room(into.inventory, into.slots, &kind.name, data, kind.max_stack) < count {
+            return Err("no room for them");
+        }
+        let room = Room {
+            owner: ItemOwner::Block(into.cell),
+            merge_below: into.slots,
+            free_below: into.slots,
+        };
+        let mut ops = Vec::new();
+        let given = fill(&mut ops, ids, into.inventory, room, (kind, data), count);
+        // Room was counted: only the ids can run out.
+        if given != Ok(count) {
+            return Err("no id is left for a new stack");
+        }
+        changes.ops.append(&mut ops);
+        Ok(())
+    }
+
+    /// Takes `count` items of type `kind` out of a container, all of them or none, as
+    /// [`Self::take`].
+    pub(crate) fn take_from(
+        &self,
+        changes: &mut Changes,
+        from: ContainerSlots<'_>,
+        kind: ItemTypeId,
+        count: u32,
+    ) -> Result<(), &'static str> {
+        let name = &self.kind(kind)?.name;
+        let held = (ItemOwner::Block(from.cell), from.slots);
+        destroy(&mut changes.ops, from.inventory, held, name, count)
+    }
+
+    /// Takes `count` items from the stack of a container in `slot`, as [`Self::take_slot`].
+    pub(crate) fn take_slot_from(
+        &self,
+        changes: &mut Changes,
+        from: ContainerSlots<'_>,
+        slot: u16,
+        count: u32,
+    ) -> Result<(), &'static str> {
+        let at = container_slot(&from, slot)?;
+        let op = destroy_at(from.inventory, at, count)?;
+        changes.ops.push(op);
+        Ok(())
+    }
+
+    /// Replaces what `pack` keeps on the stack of a container in `slot`, as [`Self::set_data`].
+    pub(crate) fn set_data_in(
+        &self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        slot: u16,
+        (pack, value): (&str, Option<&[u8]>),
+    ) -> Result<(), &'static str> {
+        let at = container_slot(&in_, slot)?;
+        let op = write_data(in_.inventory, at, (pack, value), self.limits.data_bytes)?;
+        changes.ops.extend(op);
+        Ok(())
+    }
+
+    /// Moves `count` items of type `kind` from the player `player` into a container, or back with
+    /// `withdraw`: all of them or none, each stack moved whole keeping its id, wear and data.
+    pub(crate) fn transfer(
+        &mut self,
+        changes: &mut Changes,
+        player: Entity,
+        container: ContainerSlots<'_>,
+        kind: ItemTypeId,
+        count: u32,
+        withdraw: bool,
+    ) -> Result<(), &'static str> {
+        let (owner, inventory) = self.copy(changes, player)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let kind = items.get(kind).ok_or("no such item")?;
+        // A player's stacks past the limit are still its own; new ones stay below it.
+        let own = Holder {
+            owner: ItemOwner::Player(owner),
+            inventory,
+            slots: if withdraw {
+                self.limits.slots
+            } else {
+                u16::MAX
+            },
+        };
+        let theirs = Holder {
+            owner: ItemOwner::Block(container.cell),
+            inventory: container.inventory,
+            slots: container.slots,
+        };
+        let (from, to) = if withdraw {
+            (theirs, own)
+        } else {
+            (own, theirs)
+        };
+        let ids = || ids.allocate();
+        let (ops, from, to) = moves::plan(from, to, &kind.name, kind.max_stack, count, ids)?;
+        let (mine, theirs) = if withdraw { (to, from) } else { (from, to) };
+        *inventory = mine;
+        *container.inventory = theirs;
+        changes.ops.extend(ops);
+        Ok(())
     }
 
     /// The stack of `player` in `slot`.
@@ -324,7 +652,7 @@ impl ItemSystem<'_, '_> {
                 let freed = next.get(slot).is_none().then_some(slot);
                 let grown = (next.iter())
                     .find(|(_, held)| {
-                        held.name == kind.name && held.quantity.get() < kind.max_stack
+                        held.takes_new(&kind.name, None) && held.quantity.get() < kind.max_stack
                     })
                     .filter(|_| freed.is_none())
                     .map(|(slot, held)| SavedStack {
@@ -390,166 +718,66 @@ impl ItemSystem<'_, '_> {
             *inventory.bypass_change_detection() = lent;
         }
     }
+}
 
-    /// Takes `count` items of type `kind` from the player `player`, all of them or none: from
-    /// its most worn stacks first, then from its last slots, which leaves the hand's to last.
-    /// Why not, in words.
-    pub(crate) fn take(
-        &mut self,
-        player: Entity,
-        kind: ItemTypeId,
-        count: u32,
-    ) -> Result<(), &'static str> {
-        if !self.saves.accepts_edits() {
-            return Err(NOT_SAVING);
-        }
-        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
-            return Err("the player has no inventory");
-        };
-        let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
-            return Err("no such item");
-        };
-        let owner = ItemOwner::Player(session.player);
-        let held = (owner, u16::MAX);
-        destroy(&mut self.saves, &mut inventory, held, &kind.name, count)
+/// The slot `slot` of a container, one its screen counts.
+fn container_slot(of: &ContainerSlots<'_>, slot: u16) -> Result<ItemSlot, &'static str> {
+    if slot >= of.slots {
+        return Err("no such slot");
     }
+    Ok(ItemSlot {
+        owner: ItemOwner::Block(of.cell),
+        slot,
+    })
+}
 
-    /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type
-    /// with room first, then into free slots. How many were given, fewer than `count` once the
-    /// inventory is full.
-    pub(crate) fn give(
-        &mut self,
-        player: Entity,
-        kind: ItemTypeId,
-        count: u32,
-    ) -> Result<u32, Refused> {
-        if !self.saves.accepts_edits() {
-            return Err(Refused::NotSaving);
-        }
-        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
-            return Err(Refused::NoInventory);
-        };
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err(Refused::NoInventory);
-        };
-        let Some(kind) = items.get(kind) else {
-            return Err(Refused::NoInventory);
-        };
-        let into = Room {
-            owner: ItemOwner::Player(session.player),
-            merge_below: u16::MAX,
-            free_below: self.limits.slots,
-        };
-        fill(&mut self.saves, ids, &mut inventory, into, kind, count)
-    }
+/// The stack of `inventory` in the slot `at`, as an operation names it.
+fn stack_at(inventory: &Inventory, at: ItemSlot) -> Result<SavedStack, &'static str> {
+    let held = inventory.get(at.slot).ok_or("no stack there")?;
+    Ok(SavedStack {
+        item: held.item,
+        at,
+        quantity: held.quantity,
+    })
+}
 
-    /// Puts `count` items of type `kind` in a container, all of them or none.
-    pub(crate) fn give_into(
-        &mut self,
-        into: ContainerSlots<'_>,
-        kind: ItemTypeId,
-        count: u32,
-    ) -> Result<(), &'static str> {
-        if !self.saves.accepts_edits() {
-            return Err(NOT_SAVING);
-        }
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
-        };
-        let Some(kind) = items.get(kind) else {
-            return Err("no such item");
-        };
-        if moves::room(into.inventory, into.slots, &kind.name, kind.max_stack) < count {
-            return Err("no room for them");
-        }
-        let room = Room {
-            owner: ItemOwner::Block(into.cell),
-            merge_below: into.slots,
-            free_below: into.slots,
-        };
-        match fill(&mut self.saves, ids, into.inventory, room, kind, count) {
-            Ok(given) if given == count => Ok(()),
-            // Room was counted: only the ids can run out.
-            _ => Err("no id is left for a new stack"),
-        }
-    }
+/// Takes `count` items from the stack in `at`.
+fn destroy_at(inventory: &mut Inventory, at: ItemSlot, count: u32) -> Result<ItemOp, &'static str> {
+    let from = stack_at(inventory, at)?;
+    let count = (u16::try_from(count).ok())
+        .and_then(NonZeroU16::new)
+        .filter(|count| *count <= from.quantity)
+        .ok_or("fewer are held")?;
+    let op = ItemOp::Destroy { from, count };
+    actions::apply(inventory, &op);
+    Ok(op)
+}
 
-    /// Takes `count` items of type `kind` out of a container, all of them or none, as
-    /// [`Self::take`].
-    pub(crate) fn take_from(
-        &mut self,
-        from: ContainerSlots<'_>,
-        kind: ItemTypeId,
-        count: u32,
-    ) -> Result<(), &'static str> {
-        if !self.saves.accepts_edits() {
-            return Err(NOT_SAVING);
-        }
-        let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
-            return Err("no such item");
-        };
-        let held = (ItemOwner::Block(from.cell), from.slots);
-        destroy(&mut self.saves, from.inventory, held, &kind.name, count)
+/// Writes what `pack` keeps on the stack in `at`: the operation, `None` when that is what it
+/// keeps already. All the compartments of a stack together take `most` bytes; taking one away is
+/// never refused for it.
+fn write_data(
+    inventory: &mut Inventory,
+    at: ItemSlot,
+    (pack, value): (&str, Option<&[u8]>),
+    most: usize,
+) -> Result<Option<ItemOp>, &'static str> {
+    let from = stack_at(inventory, at)?;
+    let held = inventory.get(at.slot).and_then(|held| held.data.as_ref());
+    let data = StackData::with(held, pack, value);
+    if data.as_ref() == held {
+        return Ok(None);
     }
-
-    /// Moves `count` items of type `kind` from the player `player` into a container, or back
-    /// with `withdraw`: all of them or none, in one tick's batch, each stack moved whole
-    /// keeping its id and its wear.
-    pub(crate) fn transfer(
-        &mut self,
-        player: Entity,
-        container: ContainerSlots<'_>,
-        kind: ItemTypeId,
-        count: u32,
-        withdraw: bool,
-    ) -> Result<(), &'static str> {
-        if !self.saves.accepts_edits() {
-            return Err(NOT_SAVING);
-        }
-        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
-            return Err("the player has no inventory");
-        };
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
-        };
-        let Some(kind) = items.get(kind) else {
-            return Err("no such item");
-        };
-        // A player's stacks past the limit are still its own; new ones stay below it.
-        let own = Holder {
-            owner: ItemOwner::Player(session.player),
-            inventory: &inventory,
-            slots: if withdraw {
-                self.limits.slots
-            } else {
-                u16::MAX
-            },
-        };
-        let theirs = Holder {
-            owner: ItemOwner::Block(container.cell),
-            inventory: container.inventory,
-            slots: container.slots,
-        };
-        let (from, to) = if withdraw {
-            (theirs, own)
-        } else {
-            (own, theirs)
-        };
-        let ids = || ids.allocate();
-        let (ops, from, to) = moves::plan(from, to, &kind.name, kind.max_stack, count, ids)?;
-        for op in ops {
-            // Only halted saves refuse, and only a reply halts them: never part of the way.
-            if !self.saves.record_item_op(op) {
-                return Err(NOT_SAVING);
-            }
-        }
-        let (mine, theirs) = if withdraw { (to, from) } else { (from, to) };
-        let revision = inventory.revision.wrapping_add(1);
-        *inventory = Inventory { revision, ..mine };
-        let revision = container.inventory.revision.wrapping_add(1);
-        *container.inventory = Inventory { revision, ..theirs };
-        Ok(())
+    let length = data.as_ref().map_or(0, |data| data.bytes().len());
+    if value.is_some() && length > most {
+        return Err("more data than a stack carries");
     }
+    let op = ItemOp::SetData {
+        from,
+        data: data.as_ref().map(|data| data.bytes().into()),
+    };
+    actions::apply(inventory, &op);
+    Ok(Some(op))
 }
 
 /// Where new items may go.
@@ -561,19 +789,20 @@ struct Room {
     free_below: u16,
 }
 
-/// Into `inventory`, `count` items of `kind` as `room` allows: how many went in.
+/// Into `inventory`, `count` items of `kind` as `room` allows, each operation added to `ops`: how
+/// many went in.
 fn fill(
-    saves: &mut ChunkSaves,
+    ops: &mut Vec<ItemOp>,
     ids: &mut ItemIds,
     inventory: &mut Inventory,
     room: Room,
-    kind: &ItemType,
+    (kind, data): (&ItemType, Option<&StackData>),
     count: u32,
 ) -> Result<u32, Refused> {
     let owner = room.owner;
     let mut left = count;
     for (&slot, stack) in &mut inventory.stacks {
-        if slot >= room.merge_below || stack.name != kind.name {
+        if slot >= room.merge_below || !stack.takes_new(&kind.name, data) {
             continue;
         }
         let space = kind.max_stack.saturating_sub(stack.quantity.get());
@@ -588,9 +817,7 @@ fn fill(
             at: ItemSlot { owner, slot },
             quantity: stack.quantity,
         };
-        if !saves.record_item_op(ItemOp::Add { into, count: added }) {
-            break;
-        }
+        ops.push(ItemOp::Add { into, count: added });
         stack.quantity = grown;
         left -= u32::from(added.get());
     }
@@ -609,43 +836,43 @@ fn fill(
             at: ItemSlot { owner, slot },
             quantity,
         };
-        let name = kind.name.clone();
-        if !saves.record_item_op(ItemOp::Create { stack, name }) {
-            break;
-        }
-        let name = kind.name.clone();
-        let held = HeldStack {
-            item,
-            name,
-            quantity,
-            wear: 0,
+        let create = ItemOp::Create {
+            stack,
+            name: kind.name.clone(),
         };
-        inventory.stacks.insert(slot, held);
+        actions::apply(inventory, &create);
+        ops.push(create);
+        if let Some(data) = data {
+            let carry = ItemOp::SetData {
+                from: stack,
+                data: Some(data.bytes().into()),
+            };
+            actions::apply(inventory, &carry);
+            ops.push(carry);
+        }
         left -= u32::from(quantity.get());
     }
     match count - left {
         0 => Err(Refused::Full),
-        given => {
-            inventory.revision = inventory.revision.wrapping_add(1);
-            Ok(given)
-        }
+        given => Ok(given),
     }
 }
 
-/// Destroys `count` items named `name` among the slots of `held`, all of them or none.
+/// Destroys `count` items named `name` among the slots of `held` whose stacks have no data, all of
+/// them or none, each operation added to `ops`.
 fn destroy(
-    saves: &mut ChunkSaves,
+    ops: &mut Vec<ItemOp>,
     inventory: &mut Inventory,
     (owner, slots): (ItemOwner, u16),
     name: &str,
     count: u32,
 ) -> Result<(), &'static str> {
-    if moves::held(inventory, slots, name) < count {
+    if moves::plain(inventory, slots, name) < count {
         return Err("fewer are held");
     }
     let mut found: Vec<(u16, u16, NonZeroU16, ItemId)> = inventory
         .iter()
-        .filter(|(slot, held)| *slot < slots && held.name == name)
+        .filter(|(slot, held)| *slot < slots && held.name == name && held.data.is_none())
         .map(|(slot, held)| (held.wear, slot, held.quantity, held.item))
         .collect();
     found.sort_unstable_by_key(|&(wear, slot, ..)| std::cmp::Reverse((wear, slot)));
@@ -662,14 +889,10 @@ fn destroy(
             },
             count: taken,
         };
-        // Never refused here: the saves accept edits, and only a reply halts them.
-        if !saves.record_item_op(op.clone()) {
-            break;
-        }
         actions::apply(inventory, &op);
+        ops.push(op);
         left -= u32::from(taken.get());
     }
-    inventory.revision = inventory.revision.wrapping_add(1);
     Ok(())
 }
 
@@ -739,7 +962,7 @@ pub(crate) fn count_stocks(
     };
     for (inventory, mut stock) in &mut players {
         stock.0.clear();
-        for (_, held) in inventory.iter() {
+        for (_, held) in inventory.iter().filter(|(_, held)| held.data.is_none()) {
             if let Some(block) = placed_by(&items, &blocks, &held.name) {
                 let left = stock.0.entry(block).or_default();
                 *left = left.saturating_add(u32::from(held.quantity.get()));

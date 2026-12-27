@@ -77,6 +77,14 @@ impl ScriptWorld for Flat {
         })
     }
 
+    fn stack_data(&self, _: &str, _: u32, _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack> {
         self.stack(if at == (1, 2, 3) { 7 } else { 0 }, slot)
     }
@@ -942,6 +950,26 @@ fn a_script_refuses_and_says_why_and_the_next_is_not_asked() {
 }
 
 #[test]
+fn a_decision_that_writes_data_asks_nothing_but_its_refusal() {
+    let mut host = loaded(
+        r#"blocks.on_breaking(function(event)
+            items.take_slot(event.player, 1, 1)
+            items.give(event.player, "ns:item", 1, { n = 1 })
+            players.tell(event.player, "done")
+            if event.player == 9 then blocks.refuse("no") end
+        end)"#,
+    );
+    let (world, refused) = host.decide(Flat, &breaking(7));
+    assert_eq!(refused, None);
+    let tick = run(&mut host);
+    assert!(tick.commands.is_empty(), "{:?}", tick.commands);
+    assert_eq!(tick.lines.len(), 1, "{:?}", tick.lines);
+    let (_, refused) = host.decide(world.expect("given back"), &breaking(9));
+    assert_eq!(refused.expect("refused").why, "no");
+    assert!(run(&mut host).commands.is_empty());
+}
+
+#[test]
 fn a_script_that_decides_and_fails_refuses_until_it_is_loaded_again() {
     let source =
         "blocks.on_breaking(function(event) if event.player == 7 then error('no') end end)";
@@ -1295,4 +1323,68 @@ fn a_script_hears_an_item_used_on_a_block_or_on_none() {
     assert_eq!(tick.failures, []);
     let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
     assert_eq!(lines, ["7\tns:item\t3", "7\tns:item\tnil"]);
+}
+
+/// The bytes a script gives for each `set_data` it asks, in order.
+fn data_set(source: &str) -> Vec<Option<Vec<u8>>> {
+    let mut host = loaded(&format!("blocks.on_broken(function(event) {source} end)"));
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    (tick.commands.into_iter())
+        .filter_map(|asked| match asked.command {
+            Command::ItemsSetData(set) => Some(set.value),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn equal_tables_are_written_as_equal_bytes() {
+    let written = data_set(
+        r#"
+        local one, two = {}, {}
+        for _, key in ipairs({ "b", "a", "c" }) do one[key] = key end
+        for i = 1, 20 do one[i] = i end
+        for i = 20, 1, -1 do two[i] = i end
+        for _, key in ipairs({ "c", "a", "b" }) do two[key] = key end
+        items.set_data(event.player, 1, one)
+        items.set_data(event.player, 1, two)
+        items.set_data(event.player, 1, nil)
+        "#,
+    );
+    assert_eq!(written.len(), 3, "{written:?}");
+    assert!(written[0].is_some());
+    assert_eq!(written[0], written[1]);
+    assert_eq!(written[2], None);
+}
+
+#[test]
+fn a_handler_reads_the_data_it_set() {
+    let written = data_set(
+        r#"
+        assert(items.data(event.player, 1) == nil)
+        items.set_data(event.player, 1, { n = 1 })
+        assert(items.data(event.player, 1).n == 1)
+        assert(items.data(event.player, 2) == nil)
+        items.set_data(event.player, 1, nil)
+        assert(items.data(event.player, 1) == nil)
+        "#,
+    );
+    assert_eq!(written.len(), 2);
+}
+
+#[test]
+fn data_that_cannot_be_kept_stops_the_script() {
+    for source in [
+        "items.set_data(event.player, 1)",
+        "items.set_data(event.player, 1, function() end)",
+        "items.set_data(event.player, 1, { [true] = 1 })",
+        "items.set_data(event.player, 1, string.rep('x', 20000))",
+        "items.set_data(event.player, 0, 1)",
+        "local t = {} t[1] = t items.set_data(event.player, 1, t)",
+        "items.give(event.player, 'ns:item', 1, function() end)",
+    ] {
+        failure_of(source);
+    }
 }

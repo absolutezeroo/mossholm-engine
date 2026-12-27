@@ -182,6 +182,14 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn stack_data(&self, _: &str, _: u32, _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
     fn container_stack(&self, _: (i32, i32, i32), _: u32) -> Option<Stack> {
         None
     }
@@ -255,6 +263,10 @@ fn name(command: &Command) -> &'static str {
         Command::AreasRelease(_) => "areas.release",
         Command::ItemsGive(_) => "items.give",
         Command::ItemsTake(_) => "items.take",
+        Command::ItemsTakeSlot(_) => "items.take_slot",
+        Command::ItemsSetData(_) => "items.set_data",
+        Command::ContainersTakeSlot(_) => "containers.take_slot",
+        Command::ContainersSetData(_) => "containers.set_data",
         Command::ParticlesEmit(_) => "particles.emit",
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",

@@ -13,7 +13,7 @@ use wasmtime::{Collector, Config, Engine};
 use crate::bindings::{Command, Hook, ModPre, TimersFiredEvent};
 use crate::event::Event;
 use crate::limits::{CLOCK_MS, Limits};
-use crate::script::{Script, ScriptWorld, link};
+use crate::script::{Script, ScriptWorld, link, writes_data};
 use crate::storage::{Change, Pack, Space};
 use crate::timers::Timers;
 
@@ -428,10 +428,23 @@ impl<W: ScriptWorld> ScriptHost<W> {
             match answer {
                 Ok(commands) => {
                     let mut why = None;
+                    // What is read before the action and written after it may have changed
+                    // between: a decision that writes data is made of nothing but its refusal.
+                    // Dropping the write alone would give or take what it was to go with.
+                    let writes = commands.iter().any(writes_data);
+                    if writes {
+                        self.said.lines.push((
+                            name.clone(),
+                            "data is not written while an action is decided: nothing it asked \
+                             is made"
+                                .to_owned(),
+                        ));
+                    }
                     for command in commands {
                         match command {
                             Command::BlocksRefuse(refuse) => why = Some(refuse.why),
                             Command::ContainersRefuse(refuse) => why = Some(refuse.why),
+                            _ if writes => {}
                             command => self.deferred.push(Asked {
                                 script: name.clone(),
                                 command,

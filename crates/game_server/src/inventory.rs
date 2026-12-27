@@ -5,6 +5,7 @@
 
 mod actions;
 mod containers;
+mod data;
 mod ids;
 mod moves;
 mod requests;
@@ -18,7 +19,7 @@ use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
+use game_persistence::{MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
 use crate::edit::{BlockStock, EditHolds};
@@ -28,8 +29,9 @@ use crate::screens::{PackScreens, ScreenSession};
 pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};
+pub use data::StackData;
 pub use ids::ItemIds;
-pub(crate) use moves::{held, room};
+pub(crate) use moves::{plain, room};
 pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
@@ -37,7 +39,7 @@ pub(crate) use requests::{
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{
-    ContainerSlots, ItemSystem, Refused, count_stocks, take_placed, wear_tools,
+    Changes, ContainerSlots, ItemSystem, Refused, count_stocks, take_placed, wear_tools,
 };
 
 /// Default of `inventory_slots` in `server.ron`.
@@ -45,12 +47,19 @@ pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
 /// Range of `inventory_slots`: never more than a player's load reads back.
 pub const INVENTORY_SLOTS_RANGE: RangeInclusive<u32> = 1..=MAX_PLAYER_STACKS as u32;
 
+/// Default of `stack_data_bytes` in `server.ron`.
+pub const DEFAULT_STACK_DATA_BYTES: u32 = 16 * 1024;
+/// Range of `stack_data_bytes`: never more than a load reads back.
+pub const STACK_DATA_BYTES_RANGE: RangeInclusive<u32> = 0..=MAX_STACK_DATA_LEN as u32;
+
 /// The limits of an inventory (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct InventoryLimits {
     /// The slots new stacks go into, from 0. Stacks already past them (the setting was lowered)
     /// are kept where they are.
     pub slots: u16,
+    /// The bytes of data one stack carries, all mods' together (`stack_data_bytes`).
+    pub data_bytes: usize,
 }
 
 impl Default for InventoryLimits {
@@ -63,6 +72,7 @@ impl InventoryLimits {
     pub(crate) fn of(slots: u32) -> Self {
         Self {
             slots: u16::try_from(slots).unwrap_or(u16::MAX),
+            data_bytes: DEFAULT_STACK_DATA_BYTES as usize,
         }
     }
 }
@@ -76,6 +86,21 @@ pub struct HeldStack {
     pub quantity: NonZeroU16,
     /// Uses taken from a tool that wears, 0 for the rest.
     pub wear: u16,
+    /// What mods keep on it, `None` for a plain stack.
+    pub data: Option<StackData>,
+}
+
+impl HeldStack {
+    /// Whether `other` may be one stack with this one: of one type, as worn and with the same data.
+    pub fn stacks_with(&self, other: &Self) -> bool {
+        self.name == other.name && self.wear == other.wear && self.data == other.data
+    }
+
+    /// Whether it may be one stack with new items of the type `name` carrying `data`: of that
+    /// type, unworn and with the same data.
+    pub(crate) fn takes_new(&self, name: &str, data: Option<&StackData>) -> bool {
+        self.name == name && self.wear == 0 && self.data.as_ref() == data
+    }
 }
 
 /// What a player holds, by slot: on its entity, loaded with it.
@@ -99,6 +124,7 @@ impl Inventory {
                     name: stored.name,
                     quantity: stored.quantity,
                     wear: stored.wear,
+                    data: stored.data.map(StackData::new),
                 };
                 (stored.slot, stack)
             })
@@ -111,6 +137,14 @@ impl Inventory {
 
     pub fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// Holds what `copy`, worked on from this, holds: one revision on when that differs.
+    pub(crate) fn take_on(&mut self, copy: Self) {
+        if self.stacks != copy.stacks {
+            self.stacks = copy.stacks;
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     pub fn get(&self, slot: u16) -> Option<&HeldStack> {

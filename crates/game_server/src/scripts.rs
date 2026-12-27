@@ -6,6 +6,7 @@
 //! Nothing here exists when no pack has a script.
 
 mod containers;
+mod items;
 mod judge;
 mod log;
 mod reload;

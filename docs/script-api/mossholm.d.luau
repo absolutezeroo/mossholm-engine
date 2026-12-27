@@ -376,12 +376,18 @@ declare items: {
 	all: (player: Player) -> { ItemName },
 	--- What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
 	slot: (player: Player, slot: number) -> Stack?,
-	--- How many of an item a player holds, over all its slots.
+	--- What this mod keeps on the stack in a slot of a player's inventory, nothing for none. A table is a copy. After `set_data` in the same handler, what was set.
+	data: (player: Player, slot: number) -> Value?,
+	--- How many of an item a player holds, over all its slots, those with data (any mod's) left out: what `take` may take.
 	count: (player: Player, item: ItemName) -> number,
 	--- Puts items in a player's inventory: what fits, the rest is not given.
-	give: (player: Player, item: ItemName, count: number) -> (),
-	--- Takes items from a player, worn tools first: all of the count, or none.
+	give: (player: Player, item: ItemName, count: number, data: Value?) -> (),
+	--- Takes items from a player, worn tools first: all of the count, or none. Stacks with data are left alone.
 	take: (player: Player, item: ItemName, count: number) -> (),
+	--- Takes items from the stack in a slot, whatever it carries: all of the count, or none.
+	take_slot: (player: Player, slot: number, count: number) -> (),
+	--- Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+	set_data: (player: Player, slot: number, value: Value?) -> (),
 }
 
 --- The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
@@ -402,14 +408,20 @@ declare containers: {
 	space: (at: Pos, item: ItemName) -> number?,
 	--- What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
 	slot: (at: Pos, slot: number) -> Stack?,
+	--- What this mod keeps on the stack in a slot; nothing for none, or as `count`. After `set_data` in the same handler, what was set.
+	data: (at: Pos, slot: number) -> Value?,
 	--- The items it holds, each named once; none as `count` gives nothing.
 	items: (at: Pos) -> { ItemName },
 	--- Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.
 	load: (at: Pos) -> (),
 	--- Puts new items in a container: all of the count, or none.
-	give: (at: Pos, item: ItemName, count: number) -> (),
-	--- Takes items out of a container, worn tools first: all of the count, or none.
+	give: (at: Pos, item: ItemName, count: number, data: Value?) -> (),
+	--- Takes items out of a container, worn tools first: all of the count, or none. Stacks with data are left alone.
 	take: (at: Pos, item: ItemName, count: number) -> (),
+	--- Takes items from the stack in a slot, whatever it carries: all of the count, or none.
+	take_slot: (at: Pos, slot: number, count: number) -> (),
+	--- Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+	set_data: (at: Pos, slot: number, value: Value?) -> (),
 	--- Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
 	deposit: (player: Player, at: Pos, item: ItemName, count: number) -> (),
 	--- Moves items from a container to a player, as `deposit` the other way.

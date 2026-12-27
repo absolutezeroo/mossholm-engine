@@ -1,6 +1,6 @@
 # Mod data, and the way to mods that add whole systems
 
-Plan, written 2026-12-27. Nothing of it is built.
+Plan, written 2026-12-27. Step 1a (data on item stacks) is written; the rest is not.
 
 The owner's goal (2026-12-27): the freer scripting is the better; someone must be able to remake
 Applied Energistics, Botania or Create in this game. None of the three is possible today. Mods
@@ -27,18 +27,19 @@ Screens that list and search thousands of entries come with step 4.
 
 ```lua
 items.data(player, slot) -> Value?
-items.set_data(player, slot, value) -> boolean      -- nil takes it away
+items.set_data(player, slot, value)                 -- nil takes it away
 containers.data(at, slot) -> Value?
-containers.set_data(at, slot, value) -> boolean
+containers.set_data(at, slot, value)
 blocks.data(at) -> Value?
-blocks.set_data(at, value) -> boolean
+blocks.set_data(at, value)
 items.give(player, item, count, data?)              -- and containers.give
 items.take_slot(player, slot, count)                -- and containers.take_slot
 ```
 
 A block holds data only if its file says so: `components: [keeps_data]`. Any item stack may.
 
-`Value` is what `storage` keeps: numbers, strings, booleans, tables of them.
+`Value` is what `storage` keeps: numbers, strings, booleans, tables of them. A write is asked like
+any change (`items.give`): what cannot be made is told by `server.on_refused`, not answered.
 
 ## Decided, and why
 
@@ -61,13 +62,17 @@ Without this a disk is duplicated: two players take from it in the same tick, bo
 it full. Or the data is emptied and the gift then fails for want of room.
 
 - A handler call that writes data has **all** its commands applied at once, right after it
-  returns and before the next call runs: all of them, or none. They are checked first (room,
-  stack still there, block still there, sizes), then applied in the order asked.
+  returns and before the next call runs. Those about items are worked out on copies, in the order
+  asked, and made together: all of them, or none. They come before the rest of what the handler
+  asked, which is dropped with them.
 - Within the call, a read sees what the call wrote. The next call sees the truth.
 - Dropped for one part, the mod is told (`server.on_refused`, naming that part).
 - `blocks.set` then `blocks.set_data` on the same cell works: the order is kept.
 - A call that writes no data behaves as today.
-- A "before" hook (`on_using`, `on_putting`...) still writes nothing.
+- A "before" hook (`on_using`, `on_putting`...) writes no data: what it read may change before
+  the write is made. When it asks to, nothing it asked is made, its refusal apart.
+- `storage` and timers are not part of a call's transaction: a mod that moves something from a
+  stack into `storage` undoes it in `server.on_refused`.
 
 ## Item stacks: every case
 
@@ -76,8 +81,8 @@ it full. Or the data is emptied and the gift then fails for want of room.
   `/give`, what a consumed item leaves.
 - Equal tables must write equal bytes: the guest sorts a table's keys (numbers, then strings).
   The format does not change; what was saved before still reads.
-- `set_data` on an empty slot, or a slot past the inventory: `false`.
-- Where items are free (cheats), a hand holds no stack: `data` is nil, `set_data` is `false`.
+- `set_data` on an empty slot, or a slot past the inventory: refused.
+- Where items are free (cheats), a hand holds no stack: `data` is nil, `set_data` is refused.
 - A tool that wears keeps its data; destroyed at its last use, the data goes with it.
 - A consumed item: its data goes with the one consumed; the rest of the stack keeps it.
 - `/give` and `give` without data make plain stacks.
@@ -127,6 +132,9 @@ containers.take_inside(at, slot, inner_slot, count)
   most), and comes out in stacks of the usual size.
 - A holder that is not empty goes in no other holder, so nothing holds itself.
 - A holder that is not empty is destroyed by nothing: `take`, placing, consuming and wear leave it.
+- A holder may also be a stack lying on the ground (items in the world, roadmap I5):
+  the server finds where a holder is as a player, a container or a chunk, and what changes inside
+  it is unconfirmed there.
 - It follows the disk everywhere: inventory, chest, restart. Its inside is read with what holds
   the disk (the player, the container), so a script reads it at once.
 - Bounds: `slots` of one holder (1024 at most), and the stacks inside all the holders of one

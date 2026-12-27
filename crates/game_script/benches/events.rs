@@ -60,6 +60,14 @@ impl ScriptWorld for Nowhere {
         None
     }
 
+    fn stack_data(&self, _: &str, _: u32, _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
+        None
+    }
+
     fn container_stack(&self, _: (i32, i32, i32), _: u32) -> Option<Stack> {
         None
     }
