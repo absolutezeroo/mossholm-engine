@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::Resource;
-use game_content::blocks::{ALWAYS, Drops, LootEntry, LootTool, LootWhen, Way};
+use game_content::blocks::{ALWAYS, Drops, LootChoice, LootEntry, LootTool, LootWhen, Way};
 use game_content::items::ItemRegistry;
 use game_content::loot::PackLoot;
 use game_content::worldgen::WorldgenSettings;
@@ -29,7 +29,7 @@ pub(crate) struct LootRules {
     blocks: BTreeMap<BlockType, Given>,
     /// The item of each block that has one.
     itself: BTreeMap<BlockType, ItemTypeId>,
-    /// The lists of the blocks and of the tables.
+    /// The lists of the tables, then those of the blocks and of what gives one of several.
     lists: Vec<Vec<Entry>>,
     /// The tables, each by its list.
     tables: BTreeMap<String, usize>,
@@ -49,6 +49,8 @@ struct Entry {
     most: u16,
     /// In a thousand.
     chance: u16,
+    /// Among the choices it is one of; 0 for an entry read by itself.
+    weight: u16,
     when: Option<When>,
     last: bool,
 }
@@ -58,6 +60,8 @@ enum What {
     Itself,
     Item(ItemTypeId),
     List(usize),
+    /// One entry of this list.
+    OneOf(usize),
 }
 
 /// What an entry asks: all of it.
@@ -95,12 +99,24 @@ pub(crate) struct Asked<'a> {
 /// What came out of some blocks: how many of each item.
 pub(crate) type Drawn = BTreeMap<ItemTypeId, u32>;
 
-/// An entry read: the list it is in, how deep that one was named, and its place there.
+/// Where an entry is: the list it is in, how deep that one was named, and its place there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Step<'a> {
+struct Place {
     list: usize,
     depth: u32,
     entry: usize,
+}
+
+impl Place {
+    fn came(self, came: Came<'_>) -> Step<'_> {
+        Step { at: self, came }
+    }
+}
+
+/// An entry read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Step<'a> {
+    at: Place,
     came: Came<'a>,
 }
 
@@ -111,6 +127,8 @@ enum Came<'a> {
     Barred(Unmet<'a>),
     /// Its chance missed, on this number.
     Missed { drawn: u32 },
+    /// Of the choices left it is the one, on this number of all they weigh.
+    Chosen { drawn: u32, of: u32 },
     /// It gives `count`, and what its table does is read next. The numbers drawn for its chance and its count,
     /// where one was.
     Gave {
@@ -153,9 +171,13 @@ impl LootRules {
             ..Self::default()
         };
         let names = Names { loot, items, land };
-        for table in loot.tables.values() {
+        // Theirs first, at the numbers they are known by: reading one may add the lists of its choices.
+        rules.lists.resize(loot.tables.len(), Vec::new());
+        for (at, table) in loot.tables.values().enumerate() {
             let list = rules.list(&table.entries, &names);
-            rules.lists.push(list);
+            if let Some(empty) = rules.lists.get_mut(at) {
+                *empty = list;
+            }
         }
         for (name, drops) in &loot.blocks {
             let Some(block) = registry.type_of(name) else {
@@ -184,25 +206,63 @@ impl LootRules {
         rules
     }
 
-    fn list(&self, entries: &[LootEntry], names: &Names<'_>) -> Vec<Entry> {
-        let entry = |entry: &LootEntry| {
-            let what = if entry.itself {
-                What::Itself
-            } else if let Some(item) = &entry.item {
-                What::Item(names.items.id_of(item)?)
+    /// `entries` as they are read; the lists of their choices are added to the others.
+    fn list(&mut self, entries: &[LootEntry], names: &Names<'_>) -> Vec<Entry> {
+        let mut list = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let what = if entry.one_of.is_empty() {
+                let (item, table) = (entry.item.as_deref(), entry.table.as_deref());
+                self.what(entry.itself, item, table, names)
             } else {
-                What::List(*self.tables.get(entry.table.as_ref()?)?)
+                let choices = entry.one_of.iter();
+                let choices = choices.filter_map(|choice| self.choice(choice, names));
+                let choices: Vec<Entry> = choices.collect();
+                self.lists.push(choices);
+                Some(What::OneOf(self.lists.len() - 1))
             };
-            Some(Entry {
+            let Some(what) = what else {
+                continue;
+            };
+            list.push(Entry {
                 what,
                 least: entry.count.least,
                 most: entry.count.most,
                 chance: entry.chance,
+                weight: 0,
                 when: entry.when.as_ref().map(|when| names.when(when)),
                 last: entry.last,
-            })
-        };
-        entries.iter().filter_map(entry).collect()
+            });
+        }
+        list
+    }
+
+    fn choice(&self, choice: &LootChoice, names: &Names<'_>) -> Option<Entry> {
+        let (item, table) = (choice.item.as_deref(), choice.table.as_deref());
+        Some(Entry {
+            what: self.what(choice.itself, item, table, names)?,
+            least: choice.count.least,
+            most: choice.count.most,
+            chance: ALWAYS,
+            weight: choice.weight,
+            when: choice.when.as_ref().map(|when| names.when(when)),
+            last: false,
+        })
+    }
+
+    fn what(
+        &self,
+        itself: bool,
+        item: Option<&str>,
+        table: Option<&str>,
+        names: &Names<'_>,
+    ) -> Option<What> {
+        Some(if itself {
+            What::Itself
+        } else if let Some(item) = item {
+            What::Item(names.items.id_of(item)?)
+        } else {
+            What::List(*self.tables.get(table?)?)
+        })
     }
 
     /// Adds to `drawn` what comes out of the block `asked`, as its file says or as the table `table` does.
@@ -256,52 +316,25 @@ impl LootRules {
             return;
         }
         let entries = self.lists.get(list).map_or(&[][..], Vec::as_slice);
-        for (at, entry) in entries.iter().enumerate() {
-            let mut came = |came| {
-                tell(Step {
-                    list,
-                    depth,
-                    entry: at,
-                    came,
-                });
+        for (number, entry) in entries.iter().enumerate() {
+            let at = Place {
+                list,
+                depth,
+                entry: number,
             };
             if let Some(unmet) = (entry.when.as_ref()).and_then(|when| when.unmet(asked, block)) {
-                came(Came::Barred(unmet));
+                tell(at.came(Came::Barred(unmet)));
                 continue;
             }
             let chance = (entry.chance < ALWAYS).then(|| draw(ALWAYS.into()));
             if let Some(drawn) = chance.filter(|&drawn| drawn >= u32::from(entry.chance)) {
-                came(Came::Missed { drawn });
+                tell(at.came(Came::Missed { drawn }));
                 continue;
             }
-            let more = match u32::from(entry.most.saturating_sub(entry.least)) {
-                0 => None,
-                more => Some(draw(more + 1)),
-            };
-            let count = u32::from(entry.least).saturating_add(more.unwrap_or(0));
-            came(Came::Gave {
-                chance,
-                more,
-                count,
-            });
-            match entry.what {
-                What::Itself => self.add_itself(asked, block, count, drawn),
-                What::Item(item) => add(drawn, Some(&item), count),
-                What::List(list) => {
-                    for _ in 0..count {
-                        self.read((asked, block), (list, depth + 1), draw, drawn, tell);
-                    }
-                }
-            }
+            self.give((asked, block), (entry, at, chance), draw, drawn, tell);
             if entry.last {
-                tell(Step {
-                    list,
-                    depth,
-                    entry: at,
-                    came: Came::Stopped {
-                        left: entries.len() - at - 1,
-                    },
-                });
+                let left = entries.len() - number - 1;
+                tell(at.came(Came::Stopped { left }));
                 break;
             }
         }
@@ -309,6 +342,84 @@ impl LootRules {
 }
 
 impl LootRules {
+    /// Gives what `entry` does, met and drawn.
+    fn give<'r>(
+        &'r self,
+        (asked, block): (&Asked<'_>, BlockType),
+        (entry, at, chance): (&'r Entry, Place, Option<u32>),
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+        tell: &mut impl FnMut(Step<'r>),
+    ) {
+        let more = match u32::from(entry.most.saturating_sub(entry.least)) {
+            0 => None,
+            more => Some(draw(more + 1)),
+        };
+        let count = u32::from(entry.least).saturating_add(more.unwrap_or(0));
+        tell(at.came(Came::Gave {
+            chance,
+            more,
+            count,
+        }));
+        let deeper = at.depth + 1;
+        match entry.what {
+            What::Itself => self.add_itself(asked, block, count, drawn),
+            What::Item(item) => add(drawn, Some(&item), count),
+            What::List(list) => {
+                for _ in 0..count {
+                    self.read((asked, block), (list, deeper), draw, drawn, tell);
+                }
+            }
+            What::OneOf(list) => {
+                for _ in 0..count {
+                    self.choose((asked, block), (list, deeper), draw, drawn, tell);
+                }
+            }
+        }
+    }
+
+    /// Gives one entry of `list`, drawn by what they weigh among those that what they ask lets in; nothing when
+    /// none is.
+    fn choose<'r>(
+        &'r self,
+        (asked, block): (&Asked<'_>, BlockType),
+        (list, depth): (usize, u32),
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+        tell: &mut impl FnMut(Step<'r>),
+    ) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        let entries = self.lists.get(list).map_or(&[][..], Vec::as_slice);
+        let mut left: Vec<(Place, &'r Entry)> = Vec::with_capacity(entries.len());
+        for (number, entry) in entries.iter().enumerate() {
+            let at = Place {
+                list,
+                depth,
+                entry: number,
+            };
+            match (entry.when.as_ref()).and_then(|when| when.unmet(asked, block)) {
+                Some(unmet) => tell(at.came(Came::Barred(unmet))),
+                None => left.push((at, entry)),
+            }
+        }
+        let of: u32 = left.iter().map(|(_, entry)| u32::from(entry.weight)).sum();
+        if of == 0 {
+            return;
+        }
+        let number = draw(of);
+        let mut under = 0;
+        let chosen = left.into_iter().find(|(_, entry)| {
+            under += u32::from(entry.weight);
+            number < under
+        });
+        if let Some((at, entry)) = chosen {
+            tell(at.came(Came::Chosen { drawn: number, of }));
+            self.give((asked, block), (entry, at, None), draw, drawn, tell);
+        }
+    }
+
     /// `count` times the item of the block that goes: as many as were placed to make it.
     fn add_itself(&self, asked: &Asked<'_>, block: BlockType, count: u32, drawn: &mut Drawn) {
         let placed = placements_in(asked.registry, asked.block);

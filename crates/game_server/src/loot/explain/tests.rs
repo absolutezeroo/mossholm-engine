@@ -1,8 +1,8 @@
 //! What is told of a draw is what is drawn, and names what a pack's writer looks for.
 
 use super::*;
-use crate::loot::tests::{giving, item, land};
-use game_content::blocks::{LootCount, LootEntry, LootTool, LootWhen};
+use crate::loot::tests::{choice, giving, item, land, one_of};
+use game_content::blocks::{LootChoice, LootCount, LootEntry, LootTool, LootWhen};
 
 const GEM: &str = "mossholm_survival:amethyst_block";
 const LAMP: &str = "mossholm_survival:amber_lamp";
@@ -135,6 +135,38 @@ fn a_chance_is_told_with_its_unit_and_over_many_blocks() {
         .unwrap();
     // 9,500 is expected, give or take 22: ten times that is never met.
     assert!((9_280..=9_720).contains(&empty), "{text}");
+}
+
+/// What was drawn among the choices is told, with those that were not among them; over many blocks each comes as
+/// often as it weighs, and never none.
+#[test]
+fn the_one_chosen_is_told_with_what_it_weighs() {
+    let washed = LootChoice {
+        when: Some(LootWhen {
+            by: vec![Way::Washed],
+            ..LootWhen::default()
+        }),
+        ..choice(PICK, 9)
+    };
+    let entries = vec![one_of(vec![washed, choice(LAMP, 1)])];
+    let text = told(entries, Vec::new(), &of(GEM)).unwrap();
+    let expected = format!(
+        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. one of 2: gives 1\n    1. `{PICK}`: passed over: only washed\n    2. `{LAMP}`: the one: drew 0 of 1, it weighs 1\n    2. `{LAMP}`: gives 1\ngives 1 `{LAMP}` (seed 7)\n"
+    );
+    assert_eq!(text, expected);
+
+    let question = Question {
+        times: 10_000,
+        ..of(GEM)
+    };
+    let entries = vec![one_of(vec![choice(GEM, 3), choice(LAMP, 1)])];
+    let text = told(entries, Vec::new(), &question).unwrap();
+    assert!(text.contains("nothing from 0 blocks"), "{text}");
+    let lamps = text
+        .lines()
+        .find(|line| line.contains("a block, from"))
+        .unwrap();
+    assert!(lamps.contains("`mossholm_survival:am"), "{text}");
 }
 
 /// What breaks a block that requires a tool gives nothing without it, whatever its file says: told before all.

@@ -49,11 +49,11 @@ pub use components::{
     TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, WORK_SPEEDS, WorkGauge, WorkedAbove,
     WorkedRule, WorkingBlock, load_moved, load_sensed, scope,
 };
-pub(crate) use drops::problems as loot_problems;
 pub use drops::{
-    ALWAYS, BlockDrops, Drops, LootCount, LootEntry, LootTool, LootWhen, MAX_DROPS_BYTES,
-    MAX_LOOT_ENTRIES, MAX_LOOT_ITEMS, ToolOfClass, Way,
+    ALWAYS, BlockDrops, Drops, LootChoice, LootCount, LootEntry, LootTool, LootWhen,
+    MAX_DROPS_BYTES, MAX_LOOT_ENTRIES, MAX_LOOT_ITEMS, MAX_LOOT_WEIGHT, ToolOfClass, Way,
 };
+pub(crate) use drops::{Gives, problems as loot_problems};
 pub use idle::{IdleComponent, idle_components};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
