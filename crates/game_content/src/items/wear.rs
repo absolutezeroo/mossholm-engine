@@ -1,9 +1,10 @@
 //! The `durability` section of an item file (ADR 0023): how many uses the item takes, what each thing
-//! done with it costs, and what becomes of it at the end.
+//! done with it costs, what mends it, and what becomes of it at the end.
 //!
 //! The client is told how many uses there are, no more: an item whose wear has reached them does
 //! nothing on both sides ([`ItemType::is_worn_out`]), whatever its end was to be. The costs and the end
-//! are the server's alone: neither in the content hash nor sent.
+//! are the server's alone: neither in the content hash nor sent. What mends it is a recipe like any other
+//! (`crate::recipes`), which both sides know.
 //!
 //! [`ItemType::is_worn_out`]: super::ItemType::is_worn_out
 
@@ -18,6 +19,7 @@ pub const MAX_USE_COST: u16 = 1000;
 ///     durability: (
 ///         max: 750,
 ///         costs: (mine: 2, use: 3),
+///         mends: [(with: "#mymod:blades", percent: 25, at: ["mymod:crafting"])],
 ///         at_end: becomes("mymod:broken_saw"),
 ///     ),
 /// )
@@ -30,10 +32,31 @@ pub struct Durability {
     /// How many of them each thing done with it costs.
     #[serde(default)]
     pub costs: UseCosts,
-    /// What becomes of it once they are all taken: `gone` without this.
+    /// What mends it, at most 8 things. Each makes a recipe that takes the worn item and one of that thing,
+    /// laid in any order: `<item>_mended`, then `<item>_mended_2`..., which a pack may `replaces`.
     #[serde(default)]
-    pub at_end: AtEnd,
+    pub mends: Vec<Mend>,
+    /// What becomes of it once they are all taken. Without this, `broken` for one that something mends and
+    /// that is not `consumed`, `gone` for any other.
+    #[serde(default)]
+    pub at_end: Option<AtEnd>,
 }
+
+/// One thing that mends an item: what mods keep on the item stays on it.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mend {
+    /// The item that mends it, `pack:name`, or any item of a tag, `#pack:name`. One is taken. The item
+    /// itself makes one of two worn ones.
+    pub with: String,
+    /// How many of its `max` uses one gives back, in a hundred: 1 to 100.
+    pub percent: u16,
+    /// The kinds of place it is mended in, `pack:name` (files of `recipe_kinds/`), one at least.
+    pub at: Vec<String>,
+}
+
+/// The most things that mend one item.
+pub const MAX_MENDS: usize = 8;
 
 impl Durability {
     /// One of `max` uses, each thing done costing what it does when nothing is said.
@@ -41,7 +64,21 @@ impl Durability {
         Self {
             max,
             costs: UseCosts::default(),
-            at_end: AtEnd::default(),
+            mends: Vec::new(),
+            at_end: Some(AtEnd::Gone),
+        }
+    }
+
+    /// What becomes of it once its uses are all taken.
+    pub fn at_end(&self) -> &AtEnd {
+        self.at_end.as_ref().unwrap_or(&AtEnd::Gone)
+    }
+
+    /// Settles the end of one that says none, `consumed` or not.
+    pub(super) fn settle(&mut self, consumed: bool) {
+        if self.at_end.is_none() {
+            let kept = !self.mends.is_empty() && !consumed;
+            self.at_end = Some(if kept { AtEnd::Broken } else { AtEnd::Gone });
         }
     }
 }
@@ -66,15 +103,22 @@ impl Default for UseCosts {
 }
 
 /// What becomes of an item whose uses are all taken.
-#[derive(Clone, PartialEq, Eq, Default, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AtEnd {
     /// It is destroyed.
-    #[default]
     Gone,
     /// It stays, worn out: it mines as a hand does and wears no more, until something mends it.
     Broken,
     /// It turns into this item, by full name, unworn, with what mods keep on it and the stacks inside it.
     /// That item stacks to 1, and holds as much if this one `holds`.
     Becomes(String),
+}
+
+/// The wear of an item that takes `max` uses and had lost `wear` of them, once `percent` in a hundred of
+/// the `max` are given back. One that had lost more than its type has since an update counts as worn out.
+#[must_use]
+pub fn mended(wear: u16, max: u16, percent: u16) -> u16 {
+    let back = (u32::from(max) * u32::from(percent)).div_ceil(100);
+    (wear.min(max)).saturating_sub(u16::try_from(back).unwrap_or(u16::MAX))
 }

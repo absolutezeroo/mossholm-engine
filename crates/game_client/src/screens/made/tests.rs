@@ -103,6 +103,32 @@ fn a_larger_recipe_is_made_in_the_larger_grid_alone() {
     assert_eq!(now(&app), Some((kind("wooden_pickaxe"), 1)));
 }
 
+/// What is shown is as worn as what the server will make.
+#[test]
+fn a_worn_tool_is_shown_mended() {
+    let pick = kind("wooden_pickaxe");
+    let uses = shipped().items.get(pick).unwrap().uses().unwrap();
+    let laid = |wear| {
+        let whole = holding(&[("wooden_pickaxe", 1), ("oak_planks", 2)]);
+        let stacks = whole.iter().map(|(slot, stack)| {
+            let mut stack = *stack;
+            if stack.kind == pick {
+                stack.wear = wear;
+            }
+            (slot, stack)
+        });
+        InventoryMirror::with(1, stacks.collect::<Vec<_>>())
+    };
+    let mut app = app("mossholm_survival:inventory", laid(uses));
+    let made = app.world().resource::<MadeNow>().0.unwrap();
+    assert_eq!((made.item, made.count, made.times), (pick, 1, 1));
+    assert_eq!(made.wear, uses - uses.div_ceil(4));
+    // One that has all its uses is not mended.
+    app.insert_resource(laid(0));
+    app.update();
+    assert_eq!(now(&app), None);
+}
+
 #[test]
 fn a_grids_slots_are_the_players_past_its_inventory() {
     let screen = screen("mossholm_survival:workbench");

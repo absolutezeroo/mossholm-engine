@@ -249,6 +249,10 @@ async fn apply(
             // With its type, which is no longer the one its first row says.
             record(tx, event(from.item, 0, from.quantity.get(), from.at, true)).await
         }
+        ItemOp::Mend { from, wear, to } => {
+            mend(tx, from, (wear, to)).await?;
+            record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
+        }
     }
 }
 
@@ -441,6 +445,29 @@ async fn wear_out(
     .bind(i64::from(from.quantity.get()))
     .bind(i64::from(wear))
     .bind(i64::from(by.get()))
+    .execute(&mut **tx)
+    .await?;
+    one(&done, from.item)
+}
+
+/// The tool `from`, found with `wear` uses, has `to` from now on.
+async fn mend(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    (wear, to): (u16, u16),
+) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = from.at.owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET wear = ?7 WHERE item_id = ?1 AND owner_kind = ?2 \
+         AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 AND wear = ?6",
+    )
+    .bind(id(from.item)?)
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(from.at.slot))
+    .bind(i64::from(from.quantity.get()))
+    .bind(i64::from(wear))
+    .bind(i64::from(to))
     .execute(&mut **tx)
     .await?;
     one(&done, from.item)

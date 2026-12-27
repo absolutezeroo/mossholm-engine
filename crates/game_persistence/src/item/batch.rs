@@ -10,7 +10,7 @@ use game_voxel::registry::is_valid_name;
 use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, Stack};
 
 /// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are,
-/// only `Wear` and `Turn` how worn one is.
+/// only `Wear`, `Turn` and `Mend` how worn one is.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ItemOp {
     /// A stack that did not exist: granted by a command, or made by a block or a recipe.
@@ -55,6 +55,9 @@ pub enum ItemOp {
         wear: u16,
         name: String,
     },
+    /// The tool `from`, one item that had taken `wear` uses, has taken no more than `to`, fewer: the same
+    /// stack, with its data and the stacks inside it.
+    Mend { from: Stack, wear: u16, to: u16 },
 }
 
 impl ItemOp {
@@ -67,9 +70,10 @@ impl ItemOp {
             Self::Merge { from, into, .. } => [from.at.owner, into.at.owner],
             Self::Swap { a, b } => [a.at.owner, b.at.owner],
             Self::Add { into, .. } => [into.at.owner; 2],
-            Self::Wear { from, .. } | Self::SetData { from, .. } | Self::Turn { from, .. } => {
-                [from.at.owner; 2]
-            }
+            Self::Wear { from, .. }
+            | Self::SetData { from, .. }
+            | Self::Turn { from, .. }
+            | Self::Mend { from, .. } => [from.at.owner; 2],
         }
     }
 
@@ -86,6 +90,7 @@ impl ItemOp {
             Self::Wear { .. } => 7,
             Self::SetData { .. } => 8,
             Self::Turn { .. } => 9,
+            Self::Mend { .. } => 10,
         }
     }
 
@@ -135,6 +140,8 @@ impl ItemOp {
                 (from.quantity.get() != 1 || name.len() > MAX_ITEM_NAME_LEN || !is_valid_name(name))
                     .then_some("a stack turned that is not one item, or into no item type name")
             }
+            Self::Mend { from, wear, to } => (from.quantity.get() != 1 || to >= wear)
+                .then_some("a mended stack that is not one item, or that is no less worn"),
         }
     }
 }

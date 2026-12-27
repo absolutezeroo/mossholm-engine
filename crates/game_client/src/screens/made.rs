@@ -65,7 +65,7 @@ pub(super) struct Made {
     pub(super) times: u16,
     pub(super) item: ItemTypeId,
     count: u16,
-    /// That of the thing it is made of, for a recipe that hands it on.
+    /// What is left of that of the thing it is made of, for a recipe that hands it on.
     wear: u16,
 }
 
@@ -95,6 +95,7 @@ fn made(
                 item: stack.kind,
                 count: stack.count.get(),
                 uses: uses.map(|uses| uses.saturating_sub(stack.wear)),
+                worn: stack.wear > 0,
             })
         })
         .collect();
@@ -106,15 +107,17 @@ fn made(
     let recipe = recipes.get(number)?;
     let &(item, count) = recipe.gives.first()?;
     let kept = fit.taken.iter().find_map(|&(place, wanted)| {
-        let keeps = recipe.ingredients.get(wanted)?.keeps_data;
-        laid(mirror, place).filter(|_| keeps)
+        let wanted = (recipe.ingredients.get(wanted)).filter(|wanted| wanted.keeps_data)?;
+        let stack = laid(mirror, place)?;
+        let uses = items.get(stack.kind).and_then(ItemType::uses);
+        Some(wanted.hands_on(stack.wear, uses))
     });
     Some(Made {
         recipe: number,
         times: fit.times,
         item,
         count,
-        wear: kept.map_or(0, |stack| stack.wear),
+        wear: kept.unwrap_or(0),
     })
 }
 

@@ -129,6 +129,7 @@ fn covers(winner: &Ingredient, loser: &Ingredient) -> bool {
     let least = if loser.wears > 0 { 1 } else { loser.count };
     let mut each = loser.items.iter();
     (winner.wears > 0 || winner.count <= least)
+        && (winner.mends == 0 || loser.mends > 0)
         && each.all(|item| winner.items.binary_search(item).is_ok())
 }
 
@@ -144,6 +145,7 @@ fn serves_both(one: &Ingredient, other: &Ingredient, items: &ItemRegistry) -> Op
             item,
             count,
             uses: kind.uses(),
+            worn: one.mends > 0 || other.mends > 0,
         })
     })
 }

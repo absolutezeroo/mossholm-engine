@@ -14,6 +14,8 @@ pub struct Laid {
     pub count: u16,
     /// The uses it has left, for an item with a `durability`.
     pub uses: Option<u16>,
+    /// Whether some were taken from it.
+    pub worn: bool,
 }
 
 /// A grid as it stands: its places row by row from the top.
@@ -35,7 +37,7 @@ pub struct Fit {
 impl Ingredient {
     /// How many times `laid` is enough for it. The last use of what `wears` serves too.
     fn times(&self, laid: Laid) -> u16 {
-        if self.items.binary_search(&laid.item).is_err() {
+        if self.items.binary_search(&laid.item).is_err() || self.mends > 0 && !laid.worn {
             0
         } else if self.wears > 0 {
             laid.uses.unwrap_or(0).div_ceil(self.wears)

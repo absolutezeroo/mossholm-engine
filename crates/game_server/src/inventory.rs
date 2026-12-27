@@ -49,7 +49,7 @@ pub(crate) use requests::{
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{
-    Changes, ContainerSlots, ItemSystem, Refused, count_stocks, take_placed, wear_tools,
+    Changes, ContainerSlots, ItemSystem, NotMended, Refused, count_stocks, take_placed, wear_tools,
 };
 pub(crate) use takes::Takes;
 pub use works::WorksLimits;

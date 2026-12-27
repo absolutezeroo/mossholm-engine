@@ -75,6 +75,8 @@ Chosen option: **1**.
 
 **Amendment (2026-12-27):** what uses cost and the end of wear. `durability` gains `costs` (`mine`, 1 without it; `use`, a use told to the scripts, 0 without it) and `at_end`: `gone`, `broken` or `becomes("ns:item")`. Without `at_end` an item is `gone`, as the code has done since step I3 and against the default recorded above ("broken and repairable"): the item guide of 2026-12-27 (`docs/refs/Mossholm_Composants_Items.md`) asks that `durability: (max: 60)` keep its behaviour. The owner's answer (2026-12-27): wait for the features. `gone` stays the default while nothing mends an item, since a broken one could only fill a slot; "broken and repairable" becomes the default with mending. Worn out is no new state: it is a wear that has reached `max`, which the client is already told, so neither the protocol nor the content hash changes. `becomes` keeps the stack (its id, its data, what it holds) through a new operation, `ItemOp::Turn`.
 
+**Amendment (2026-12-27, mending):** `durability` gains `mends: [(with, percent, at)]`. Each entry is a recipe like any other (ADR 0092), made when the content loads, so that grids, the recipe book, `replaces` and blocks that work need nothing of their own. With it comes the default recorded above: without `at_end`, an item that something mends is `broken` at its end, and stays to be mended; one that nothing mends, or that is consumed, is still `gone`. The shipped tools are mended by a quarter with one of what they are made of. `/repair` (capability `mossholm.repair`, a cheat) records the new `ItemOp::Mend`, which keeps the stack's id.
+
 ## Open points and references
 
 - Recipes and loot tables get their own records with steps I5 and I6.

@@ -12,7 +12,7 @@ use super::{
 };
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
-use crate::items::ItemTags;
+use crate::items::{ItemTags, Mend};
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// One pack's `recipes/` and `recipe_kinds/` folders as the caller read them.
@@ -52,6 +52,7 @@ pub fn load_recipes<S: AsRef<str>>(
         read_folder(packs, "recipe_kinds", |pack| pack.kinds, &mut errors);
     let mut files: Folder<'_, RecipeFile> =
         read_folder(packs, "recipes", |pack| pack.recipes, &mut errors);
+    add_mending(packs, loaded, &mut files, &mut errors);
     let names = Names { loaded, tags };
 
     let mut found_kinds = Vec::with_capacity(kinds.written.len());
@@ -91,6 +92,75 @@ pub fn load_recipes<S: AsRef<str>>(
             .map_err(|error| LoadError::Invalid(vec![wrong("recipes", error.to_string())]))
     } else {
         Err(LoadError::Invalid(errors))
+    }
+}
+
+/// The group of the recipes that `mends` makes.
+const MENDING: &str = "mending";
+
+/// Adds to `files` the recipe that each `mends` of an item is, as if its pack had written it: so that its
+/// names are looked for, and a pack may take its place, as for any other.
+fn add_mending<'a, S>(
+    packs: &[RecipeSource<'a, S>],
+    loaded: &LoadedPacks,
+    files: &mut Folder<'a, RecipeFile>,
+    errors: &mut Vec<ContentError>,
+) {
+    for (_, item) in loaded.items.iter() {
+        let mends = item.durability.iter().flat_map(|wears| &wears.mends);
+        for (number, mend) in (1..).zip(mends) {
+            let of = item.name.split_once(':');
+            let Some((source, path)) = of.and_then(|(id, path)| {
+                Some((packs.iter().find(|pack| pack.manifest.id == id)?, path))
+            }) else {
+                continue;
+            };
+            let file = format!("{}/items/{path}.ron", source.dir);
+            let name = match number {
+                1 => format!("{}_mended", item.name),
+                _ => format!("{}_mended_{number}", item.name),
+            };
+            if files.written.contains_key(&name) || files.broken.contains(&name) {
+                let message = format!("its `mends` makes the recipe `{name}`, which has a file");
+                errors.push(wrong(&file, message));
+                continue;
+            }
+            let what = mending(&item.name, mend);
+            let pack = source.manifest;
+            files.written.insert(name, Written { file, pack, what });
+        }
+    }
+}
+
+/// One of `item`, worn, and one of what mends it: the item again, less worn.
+fn mending(item: &str, mend: &Mend) -> RecipeFile {
+    let one = |item: &str| IngredientFile {
+        item: item.to_owned(),
+        count: 1,
+        wears: 0,
+        leaves: None,
+        keeps_data: false,
+        mends: 0,
+    };
+    let worn = IngredientFile {
+        keeps_data: true,
+        mends: mend.percent,
+        ..one(item)
+    };
+    RecipeFile {
+        at: mend.at.clone(),
+        pattern: Vec::new(),
+        keys: BTreeMap::new(),
+        mirrored: true,
+        takes: vec![worn, one(&mend.with)],
+        gives: vec![GivenFile {
+            item: item.to_owned(),
+            count: 1,
+            chance: ALWAYS,
+        }],
+        takes_s: None,
+        group: Some(MENDING.to_owned()),
+        replaces: Vec::new(),
     }
 }
 
@@ -286,6 +356,7 @@ impl Names<'_> {
             wears: file.wears,
             leaves,
             keeps_data: file.keeps_data,
+            mends: file.mends,
         }
     }
 

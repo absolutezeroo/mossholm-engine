@@ -11,7 +11,7 @@ use game_voxel::ItemTypeId;
 use game_voxel::registry::is_valid_name;
 use serde::{Deserialize, Serialize};
 
-use crate::items::{ItemRegistry, MAX_STACK};
+use crate::items::{ItemRegistry, MAX_STACK, mended};
 use crate::screens::MAX_GRID_SIDE;
 
 mod fits;
@@ -111,6 +111,10 @@ pub struct IngredientFile {
     /// ingredient of a recipe at most, and one item, as is what is given.
     #[serde(default)]
     pub keeps_data: bool,
+    /// How many of its uses are given back to the wear it hands on, in a hundred, 1 to 100 (0: none). For one
+    /// that `keeps_data` and has a `durability`; it is then taken only once worn.
+    #[serde(default)]
+    pub mends: u16,
 }
 
 /// One stack a recipe gives.
@@ -197,6 +201,19 @@ pub struct Ingredient {
     pub leaves: Option<ItemTypeId>,
     /// Whether its stack's data goes to the first thing given.
     pub keeps_data: bool,
+    /// How many of its uses are given back to the wear it hands on, in a hundred; 0 when it mends nothing.
+    pub mends: u16,
+}
+
+impl Ingredient {
+    /// The wear that goes to the first thing given, of one that takes `uses` and had lost `wear` of them.
+    #[must_use]
+    pub fn hands_on(&self, wear: u16, uses: Option<u16>) -> u16 {
+        match uses.filter(|_| self.mends > 0) {
+            Some(uses) => mended(wear, uses, self.mends),
+            None => wear,
+        }
+    }
 }
 
 /// How the ingredients of a recipe are laid, with no empty column nor row on its sides.
@@ -379,6 +396,14 @@ fn problem(recipe: &Recipe, kinds: usize, items: &ItemRegistry) -> Option<&'stat
         let mut wearing = ingredient.items.iter().filter_map(|&id| items.get(id));
         if ingredient.wears > 0 && wearing.any(|item| item.durability.is_none()) {
             return Some("an ingredient that `wears` must have a `durability`");
+        }
+        let mut mended = ingredient.items.iter().filter_map(|&id| items.get(id));
+        if ingredient.mends > 0
+            && (ingredient.mends > 100
+                || !ingredient.keeps_data
+                || mended.any(|item| item.durability.is_none()))
+        {
+            return Some("`mends` is 1 to 100, for one that `keeps_data` and has a `durability`");
         }
     }
     let mut keeping = recipe.ingredients.iter().filter(|one| one.keeps_data);

@@ -24,8 +24,8 @@
 //! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
 //! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
 //! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, last of all; version 29
-//! (ADR 0093) the field of each state's motion, last of it. Aliases are never
-//! hashed nor sent (a registry and its
+//! (ADR 0093) the field of each state's motion, last of it; version 30 (ADR 0092) what each thing a
+//! recipe takes gives back of its uses, last of it. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -51,7 +51,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 29;
+pub const CONTENT_HASH_VERSION: u8 = 30;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

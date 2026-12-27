@@ -90,7 +90,16 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     );
     // The item types are the server's too (ADR 0023).
     assert!(!net.items.is_empty());
-    assert_eq!(net.client.world().resource::<Items>().0, net.items);
+    let told: Vec<_> = (net.items.iter())
+        .map(|(_, item)| {
+            let mut item = item.clone();
+            // Of how it wears, only how many uses it takes: the rest is the server's.
+            item.durability = item.uses().map(game_content::items::Durability::of);
+            item
+        })
+        .collect();
+    let items = &net.client.world().resource::<Items>().0;
+    assert!(items.iter().map(|(_, item)| item).eq(&told));
     // And the bodies (ADR 0055), numbered as the server numbers them.
     assert_eq!(
         *net.client.world().resource::<game_sim::Bodies>(),

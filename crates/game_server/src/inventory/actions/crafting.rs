@@ -275,6 +275,7 @@ fn laid(
             item,
             count: held.quantity.get(),
             uses: kind.uses().map(|uses| uses.saturating_sub(held.wear)),
+            worn: held.wear > 0,
         }))
     });
     places.collect()
@@ -418,6 +419,7 @@ fn chosen<'a>(
             *left >= count
                 && u32::from(pool.max_stack) >= count
                 && wanted.items.binary_search(&pool.item).is_ok()
+                && (wanted.mends == 0 || pool.kind.wear > 0)
         });
         let (pool, left) = accepted
             .max_by_key(|(_, left)| *left)
@@ -513,9 +515,10 @@ impl Making {
             let slot = slot_of(place).ok_or(Rejected::Invalid)?;
             let (from, stack) = self.stack(slot).ok_or(Rejected::Stale)?;
             if wanted.keeps_data {
+                let uses = named(items, &stack.name).and_then(|(_, kind)| kind.uses());
                 kept = Kept {
                     data: stack.data.clone(),
-                    wear: stack.wear,
+                    wear: wanted.hands_on(stack.wear, uses),
                 };
             }
             let op = match NonZeroU16::new(wanted.wears.saturating_mul(times)) {

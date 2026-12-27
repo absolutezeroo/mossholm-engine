@@ -1,5 +1,8 @@
 // The item `mossholm_survival:golden_pickaxe`. It wears, so it never stacks.
 (
-    durability: (max: 32),
+    durability: (
+        max: 32,
+        mends: [(with: "mossholm_survival:gold_ingot", percent: 25, at: ["mossholm_survival:crafting"])],
+    ),
     tool: (class: "mossholm_survival:pickaxe", tier: 1, speed: 1200),
 )

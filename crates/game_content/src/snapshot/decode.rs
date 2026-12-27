@@ -23,7 +23,9 @@ use game_voxel::mining::Tool;
 
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
-use crate::items::{Consumed, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES};
+use crate::items::{
+    Consumed, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
+};
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, Recipe, RecipeKind,
     RecipeTable, Shape,
@@ -680,6 +682,7 @@ fn decode_recipes(
                 wears: reader.take()?,
                 leaves: reader.take()?,
                 keeps_data: reader.take()?,
+                mends: reader.take()?,
             });
         }
         let shape = match reader.take::<u8>()? {

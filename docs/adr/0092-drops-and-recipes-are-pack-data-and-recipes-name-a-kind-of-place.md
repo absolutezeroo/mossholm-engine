@@ -108,3 +108,10 @@ nearly says.
 
 - `with_data` (a block's data kept by its item) and the hook `items.on_block_gives`, with the scripts.
 - ADR 0011 and 0040 (packs, tags), ADR 0024 (items and the journal), ADR 0088, ADR 0091.
+
+### Amendment (2026-12-27): a recipe may mend
+
+An ingredient that `keeps_data` may say `mends: N`: the wear it hands on is less by N in a hundred of its uses, and it is
+taken only once it is worn, so that nothing is paid for a tool that has all its uses. An item's own
+`durability.mends` (ADR 0023) makes such recipes. Protocol v55, content hash 30: both sides work out the same wear with
+the same function, `Ingredient::hands_on`.

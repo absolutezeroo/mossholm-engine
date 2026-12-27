@@ -21,6 +21,10 @@ const ITEMS: [(&str, &str); 5] = [
 const TAGS: [(&str, &str); 2] = [("ab.ron", "()"), ("none.ron", "()")];
 
 fn content() -> LoadedPacks {
+    content_of(&ITEMS)
+}
+
+fn content_of(items: &[(&str, &str)]) -> LoadedPacks {
     let engine = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
@@ -36,7 +40,7 @@ fn content() -> LoadedPacks {
         dir: "content/m",
         manifest: MANIFEST,
         block_files: &[],
-        item_files: &ITEMS,
+        item_files: items,
         ..engine
     };
     load_packs(&[engine, pack]).unwrap()
@@ -44,27 +48,134 @@ fn content() -> LoadedPacks {
 
 /// The recipes of the pack `m`, that has the kinds `m:hand` and `m:bench`; or every error, one a line.
 fn load(recipes: &[(&str, &str)]) -> Result<RecipeTable, String> {
-    let loaded = content();
+    load_on(&content(), recipes)
+}
+
+fn load_on(loaded: &LoadedPacks, recipes: &[(&str, &str)]) -> Result<RecipeTable, String> {
     let manifest = parse_manifest(MANIFEST).unwrap();
     let tags = ItemTagSource {
         dir: "content/m",
         manifest: &manifest,
         files: &TAGS,
     };
-    let tags = load_item_tags(&[tags], &loaded).unwrap();
+    let tags = load_item_tags(&[tags], loaded).unwrap();
     let source = RecipeSource {
         dir: "content/m",
         manifest: &manifest,
         recipes,
         kinds: &[("hand.ron", "()"), ("bench.ron", r#"(icon: "m:e")"#)],
     };
-    load_recipes(&[source], &loaded, &tags).map_err(|error| match error {
+    load_recipes(&[source], loaded, &tags).map_err(|error| match error {
         LoadError::Invalid(errors) => {
             let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
             errors.join("\n")
         }
         other => panic!("{other:?}"),
     })
+}
+
+/// As [`load`], with `d` whose file is `item`.
+fn load_with(item: &str, recipes: &[(&str, &str)]) -> Result<RecipeTable, String> {
+    let mut items = ITEMS;
+    items[3].1 = item;
+    load_on(&content_of(&items), recipes)
+}
+
+/// What mends an item is a recipe as any other: found, laid with a worn one alone, and replaced.
+#[test]
+fn what_mends_an_item_is_a_recipe() {
+    let item = r##"(durability: (max: 10, mends: [
+        (with: "#m:ab", percent: 25, at: ["m:hand"]),
+        (with: "m:d", percent: 100, at: ["m:bench"]),
+    ]))"##;
+    let recipes = load_with(item, &[]).unwrap();
+    let names: Vec<&str> = recipes
+        .recipes()
+        .iter()
+        .map(|one| one.name.as_str())
+        .collect();
+    assert_eq!(names, ["m:d_mended", "m:d_mended_2"]);
+    let mended = &recipes.recipes()[0];
+    assert_eq!(mended.group.as_deref(), Some("mending"));
+    assert_eq!(mended.at, [recipes.kind("m:hand").unwrap()]);
+    let one = &mended.ingredients[0];
+    assert_eq!((one.keeps_data, one.mends), (true, 25));
+
+    // Two and a half of ten are three; never below none; one that lost more than there is has them all lost.
+    assert_eq!(
+        [0, 2, 7, 10, 40].map(|wear| one.hands_on(wear, Some(10))),
+        [0, 0, 4, 7, 7]
+    );
+
+    let items = content().items;
+    let laid = |name: &str, worn| {
+        let item = items.id_of(name).unwrap();
+        let uses = items.get(item).unwrap().uses();
+        Some(Laid {
+            item,
+            count: 1,
+            uses,
+            worn,
+        })
+    };
+    let fits = |worn| {
+        let places = [laid("m:b", false), laid("m:d", worn)];
+        let grid = Grid {
+            columns: 2,
+            places: &places,
+        };
+        mended.fits(grid).map(|fit| fit.times)
+    };
+    assert_eq!(fits(true), Some(1));
+    assert_eq!(fits(false), None, "there is nothing to mend");
+    // Two of the same: the one that is worn is mended, wherever it lies.
+    for (first, second, kept) in [(false, true, 1), (true, false, 0), (true, true, 0)] {
+        let places = [laid("m:d", first), laid("m:d", second)];
+        let grid = Grid {
+            columns: 2,
+            places: &places,
+        };
+        let fit = recipes.recipes()[1].fits(grid).unwrap();
+        assert!(fit.taken.contains(&(kept, 0)), "{first} {second}: {fit:?}");
+    }
+
+    let gone = load_with(item, &[("no.ron", r#"(replaces: ["m:d_mended"])"#)]).unwrap();
+    assert_eq!(gone.recipes().len(), 1);
+}
+
+#[test]
+fn what_mends_nothing_is_told_with_the_item() {
+    let mends = |with: &str, at: &str| {
+        format!(r##"(durability: (max: 10, mends: [(with: "{with}", percent: 25, at: [{at}])]))"##)
+    };
+    for (item, expected) in [
+        (
+            mends("m:gone", "\"m:hand\""),
+            "no loaded pack has the item `m:gone`",
+        ),
+        (mends("m:a", "\"m:away\""), "the kind of place `m:away`"),
+        (mends("m:a", ""), "no place it is made in"),
+    ] {
+        let told = load_with(&item, &[]).unwrap_err();
+        assert!(
+            told.contains(expected) && told.contains("items/d.ron"),
+            "{told}"
+        );
+    }
+    let file = hand(r#"takes: [(item: "m:a")], gives: [(item: "m:e")]"#);
+    let told = load_with(&mends("m:a", "\"m:hand\""), &[("d_mended.ron", &file)]).unwrap_err();
+    assert!(told.contains("which has a file"), "{told}");
+    // Written by hand, it is for one that hands on its wear.
+    for wrong in ["mends: 25", "keeps_data: true, mends: 101"] {
+        let file = hand(&format!(
+            r#"takes: [(item: "m:d", {wrong}), (item: "m:a")], gives: [(item: "m:d")]"#
+        ));
+        assert!(
+            load(&[("one.ron", &file)])
+                .unwrap_err()
+                .contains("`mends` is 1 to 100")
+        );
+    }
 }
 
 /// Recipes of every sort on the first items of `items`, for the snapshot's tests.
@@ -75,6 +186,7 @@ pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
         wears: 0,
         leaves: None,
         keeps_data: false,
+        mends: 0,
     };
     let kind = |name: &str, icon| RecipeKind {
         name: name.to_owned(),
@@ -128,6 +240,7 @@ fn grid(rows: &[&str], items: &ItemRegistry) -> (usize, Vec<Option<Laid>>) {
             item,
             count: 1,
             uses,
+            worn: false,
         })
     };
     let places = rows.iter().flat_map(|row| row.chars()).map(laid);
@@ -207,6 +320,7 @@ fn how_many_times_is_what_the_least_allows() {
             item: items.id_of(name).unwrap(),
             count,
             uses,
+            worn: false,
         };
         let places = [
             Some(laid("m:d", 1, Some(uses))),
@@ -400,6 +514,7 @@ fn the_recipes_named_are_looked_at_alone() {
         item: content().items.id_of("m:a").unwrap(),
         count: 1,
         uses: None,
+        worn: false,
     })];
     let grid = Grid {
         columns: 1,
@@ -458,6 +573,7 @@ fn the_shipped_recipes_load_and_are_made() {
             item: ingredient.items[0],
             count: ingredient.count,
             uses: loaded.items.get(ingredient.items[0]).unwrap().uses(),
+            worn: ingredient.mends > 0,
         };
         let (columns, places): (usize, Vec<Option<Laid>>) = match &recipe.shape {
             Some(shape) => {

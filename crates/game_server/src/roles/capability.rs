@@ -27,6 +27,8 @@ pub const NOCLIP: &str = "mossholm.noclip";
 pub const FLUID: &str = "mossholm.fluid";
 /// The capability to put items in one's own inventory: `/give`. A cheat.
 pub const GIVE: &str = "mossholm.give";
+/// The capability to mend the item in one's hand: `/repair`. A cheat.
+pub const REPAIR: &str = "mossholm.repair";
 
 /// The capability to take another body (ADR 0055): `/body`. A cheat: a body may jump higher, run
 /// faster or reach further.
@@ -103,6 +105,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (BODY, "Take another body", "admin", true),
     (GAUGE, "Set one's own gauges", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
+    (REPAIR, "Mend the item in one's hand", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),
     (PARTICLES, "Start particles", "admin", false),

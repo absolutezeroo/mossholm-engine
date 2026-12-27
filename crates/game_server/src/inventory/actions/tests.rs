@@ -488,7 +488,8 @@ fn replay(rows: &mut BTreeMap<u16, (ItemId, String, u16)>, op: &ItemOp) {
         | ItemOp::Add { .. }
         | ItemOp::Wear { .. }
         | ItemOp::SetData { .. }
-        | ItemOp::Turn { .. } => {
+        | ItemOp::Turn { .. }
+        | ItemOp::Mend { .. } => {
             panic!("no slot action makes or destroys items: {op:?}")
         }
     }

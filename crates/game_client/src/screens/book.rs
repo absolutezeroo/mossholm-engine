@@ -127,6 +127,8 @@ struct Held {
     counts: HashMap<ItemTypeId, u32>,
     /// Of those, the tools with no use left.
     worn: HashMap<ItemTypeId, u32>,
+    /// And the ones that lost some, those included.
+    used: HashMap<ItemTypeId, u32>,
 }
 
 /// One thing laid for a recipe.
@@ -135,6 +137,8 @@ struct Pick {
     place: usize,
     item: ItemTypeId,
     count: u16,
+    /// Whether it is laid to be mended: one that lost some of its uses.
+    mended: bool,
     lacks: Option<Lack>,
 }
 
@@ -145,6 +149,8 @@ enum Lack {
     Some,
     /// It is a tool with no use left.
     Worn,
+    /// It has all its uses: there is nothing to mend.
+    Whole,
 }
 
 fn in_list(list: &HashMap<ItemTypeId, u32>, item: &ItemTypeId) -> u32 {
@@ -156,7 +162,11 @@ impl Held {
         let mut held = Self::default();
         for (_, stack) in mirror.into_iter().flat_map(InventoryMirror::iter) {
             let worn = (items.get(stack.kind)).is_some_and(|item| item.is_worn_out(stack.wear));
-            let lists = [Some(&mut held.counts), worn.then_some(&mut held.worn)];
+            let lists = [
+                Some(&mut held.counts),
+                worn.then_some(&mut held.worn),
+                (stack.wear > 0).then_some(&mut held.used),
+            ];
             for list in lists.into_iter().flatten() {
                 let count: &mut u32 = list.entry(stack.kind).or_default();
                 *count = count.saturating_add(u32::from(stack.count.get()));
@@ -182,6 +192,8 @@ impl Held {
                 // One that is worn out serves only where the thing itself is taken.
                 if wanted.wears > 0 {
                     held.saturating_sub(in_list(&self.worn, item))
+                } else if wanted.mends > 0 {
+                    held.min(in_list(&self.used, item))
                 } else {
                     held
                 }
@@ -194,17 +206,21 @@ impl Held {
                 .max_by_key(|&item| left(item));
             let worn = (wanted.items.iter())
                 .find(|item| wanted.wears > 0 && in_list(&self.worn, item) > 0);
-            let lacks = match (most, worn) {
-                (Some(_), _) => None,
-                (None, Some(_)) => Some(Lack::Worn),
-                (None, None) => Some(Lack::Some),
+            let whole = (wanted.items.iter())
+                .find(|item| wanted.mends > 0 && in_list(&self.counts, item) > 0);
+            let lacks = match (most, worn, whole) {
+                (Some(_), ..) => None,
+                (None, Some(_), _) => Some(Lack::Worn),
+                (None, None, Some(_)) => Some(Lack::Whole),
+                (None, None, None) => Some(Lack::Some),
             };
-            let item = *most.or(worn).or(wanted.items.first())?;
+            let item = *most.or(worn).or(whole).or(wanted.items.first())?;
             *used.entry(item).or_default() += u32::from(wanted.count);
             Some(Pick {
                 place,
                 item,
                 count: wanted.count,
+                mended: wanted.mends > 0,
                 lacks,
             })
         });
@@ -232,6 +248,7 @@ fn made_instead(
             item: pick.item,
             count: pick.count,
             uses: items.get(pick.item)?.uses(),
+            worn: pick.mended,
         });
     }
     let places = &places;
@@ -849,6 +866,7 @@ impl BookNames<'_, '_> {
                 None => format!("{count} {name}"),
                 Some(Lack::Some) => texts.say("mossholm.recipes.lacking", &[&count, &name]),
                 Some(Lack::Worn) => texts.say("mossholm.recipes.worn_out", &[&name]),
+                Some(Lack::Whole) => texts.say("mossholm.recipes.not_worn", &[&name]),
             };
             told.push('\n');
             told.push_str(&line);

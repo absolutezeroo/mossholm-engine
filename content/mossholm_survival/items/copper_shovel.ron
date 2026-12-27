@@ -1,5 +1,8 @@
 // The item `mossholm_survival:copper_shovel`. It wears, so it never stacks.
 (
-    durability: (max: 190),
+    durability: (
+        max: 190,
+        mends: [(with: "mossholm_survival:copper_ingot", percent: 25, at: ["mossholm_survival:crafting"])],
+    ),
     tool: (class: "mossholm_survival:shovel", tier: 2, speed: 500),
 )

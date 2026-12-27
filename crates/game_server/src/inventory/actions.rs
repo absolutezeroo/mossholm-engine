@@ -335,7 +335,8 @@ impl<'a> Judge<'a> {
             ItemOp::Destroy { .. }
             | ItemOp::Wear { .. }
             | ItemOp::SetData { .. }
-            | ItemOp::Turn { .. } => true,
+            | ItemOp::Turn { .. }
+            | ItemOp::Mend { .. } => true,
         })
     }
 
@@ -816,7 +817,8 @@ pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
         | ItemOp::Add { .. }
         | ItemOp::Wear { .. }
         | ItemOp::SetData { .. }
-        | ItemOp::Turn { .. } => {}
+        | ItemOp::Turn { .. }
+        | ItemOp::Mend { .. } => {}
     }
 }
 
@@ -893,6 +895,11 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 held.wear = 0;
             }
         }
+        ItemOp::Mend { from, to, .. } => {
+            if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
+                held.wear = to;
+            }
+        }
     }
 }
 
@@ -907,7 +914,7 @@ pub(super) fn used(
     Some(if by < left {
         ItemOp::Wear { from, wear, by }
     } else {
-        match &durability.at_end {
+        match durability.at_end() {
             AtEnd::Gone => ItemOp::Destroy {
                 from,
                 count: from.quantity,

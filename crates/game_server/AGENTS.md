@@ -184,7 +184,7 @@ targeted `pub use` in `lib.rs`.
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
 | Why a block did what it did: the trace, its text, `/why` | `src/mechanisms/trace.rs`, `src/edit/frame/noted.rs`, `src/explain.rs`, `src/commands/why.rs` | Edits, "Why a block did what it did" |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
-| Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
+| Inventories, the item system, item ids, `/give`, `/repair` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs`, `repair.rs` | Inventories |
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
 | What blocks give when they go, containers that spill (ADR 0092): a new way of taking a block away notes it with `FrameEdits::went` or `turned` | `src/edit/gone.rs`, `src/loot.rs`, `src/inventory/lying/gives.rs` | Sessions and players, "What blocks give" |
 | What is made in a grid, grids given back, blocks that open a screen (ADR 0092) | `src/inventory/actions/crafting.rs`, `src/inventory/requests.rs`, `src/inventory/containers.rs` | Sessions and players, "What is made in a grid" |

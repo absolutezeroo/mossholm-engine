@@ -28,6 +28,8 @@ const WORKED: u16 = 1;
 const RENEWED: u16 = 2;
 /// Made in a place that is not this one.
 const ELSEWHERE: u16 = 3;
+/// A pick mended with a lamp, that gives back the half of its uses.
+const MENDED: u16 = 4;
 
 static ITEMS: LazyLock<ItemRegistry> =
     LazyLock::new(|| game_content::test_support::shipped().items);
@@ -43,6 +45,7 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
         wears: 0,
         leaves: None,
         keeps_data: false,
+        mends: 0,
     };
     let recipe = |name: &str, ingredients, gives| Recipe {
         name: name.to_owned(),
@@ -83,6 +86,14 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
         },
         one(BLOCK),
     ];
+    let mended = vec![
+        Ingredient {
+            keeps_data: true,
+            mends: 50,
+            ..one(PICK)
+        },
+        one(LAMP),
+    ];
     let recipes = vec![
         shaped,
         recipe("t:b", worked, (id(BLOCK), 2)),
@@ -91,6 +102,7 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
             at: vec![0],
             ..recipe("t:d", vec![one(BLOCK)], (id(LAMP), 1))
         },
+        recipe("t:e", mended, (id(PICK), 1)),
     ];
     RecipeTable::new(vec![kind("t:away"), kind("t:here")], recipes, &ITEMS).unwrap()
 });
@@ -352,6 +364,25 @@ fn what_keeps_what_it_was_made_of_is_made_once() {
     assert_eq!((made.name.as_str(), made.wear), (PICK, 7));
     assert_eq!(made.data.as_ref().unwrap().bytes(), b"kept");
     assert_eq!(held(&mine), [(0, PICK, 1), (G + 1, BLOCK, 4)]);
+}
+
+#[test]
+fn a_worn_thing_is_mended_and_keeps_what_it_carries() {
+    let uses = ITEMS.get(id(PICK)).unwrap().uses().unwrap();
+    let mended = |wear| {
+        let mut worn = stored(G, PICK, 1, wear);
+        worn.data = Some(Box::from(&b"kept"[..]));
+        let mut mine = Inventory::from_stored(vec![worn, stored(G + 1, LAMP, 5, 0)]);
+        act(&mut mine, &craft(MENDED, u16::MAX))?;
+        let made = mine.get(0).unwrap();
+        assert_eq!(made.data.as_ref().unwrap().bytes(), b"kept");
+        // One at a time, whatever is asked.
+        assert_eq!(held(&mine), [(0, PICK, 1), (G + 1, LAMP, 4)]);
+        Ok(made.wear)
+    };
+    assert_eq!(mended(uses), Ok(uses - uses.div_ceil(2)), "worn out");
+    assert_eq!(mended(1), Ok(0));
+    assert_eq!(mended(0), Err(Rejected::Stale), "nothing to mend");
 }
 
 #[test]

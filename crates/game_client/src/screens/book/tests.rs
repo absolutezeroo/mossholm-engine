@@ -213,6 +213,7 @@ fn a_worn_out_tool_is_no_tool() {
         wears: 1,
         leaves: None,
         keeps_data: false,
+        mends: 0,
     }];
     let lacks = |stack: Option<u16>| {
         let mirror = stack.map(|wear| {
@@ -232,6 +233,32 @@ fn a_worn_out_tool_is_no_tool() {
     stack.wear = uses;
     let mirror = InventoryMirror::with(1, [(0, stack)]);
     assert!(Held::of(Some(&mirror), &items).pays(&recipe, (2, 4)));
+}
+
+/// To be mended, it must have lost some of its uses, and may have lost them all.
+#[test]
+fn only_a_worn_tool_is_laid_to_be_mended() {
+    let (recipes, items) = (shipped_recipes(), shipped().items);
+    let mended = "mossholm_survival:wooden_pickaxe_mended";
+    let mut all = recipes.recipes().iter();
+    let recipe = all.find(|recipe| recipe.name == mended).unwrap();
+    let uses = items.get(kind("wooden_pickaxe")).unwrap().uses().unwrap();
+    let lacks = |wear: Option<u16>| {
+        let mirror = wear.map(|wear| {
+            let mut stack = *holding(0, &[("wooden_pickaxe", 1)]).get(0).unwrap();
+            stack.wear = wear;
+            InventoryMirror::with(1, [(0, stack)])
+        });
+        let picks = Held::of(mirror.as_ref(), &items).picks(recipe, (2, 4));
+        let tool = picks
+            .iter()
+            .find(|pick| pick.item == kind("wooden_pickaxe"));
+        tool.unwrap().lacks
+    };
+    assert_eq!(lacks(None), Some(Lack::Some));
+    assert_eq!(lacks(Some(0)), Some(Lack::Whole));
+    assert_eq!(lacks(Some(1)), None);
+    assert_eq!(lacks(Some(uses)), None);
 }
 
 #[test]

@@ -408,6 +408,38 @@ fn a_worn_item_turns_into_another_with_what_it_carries() {
     });
 }
 
+/// The same stack, less worn, the data it carries with it.
+#[test]
+fn a_worn_item_is_mended() {
+    let temp = TempDir::new("items-mend");
+    block_on(async {
+        let db = world(&temp).await;
+        let from = stack(1, 0, 1);
+        let mend = |wear, to| ItemOp::Mend { from, wear, to };
+        let ops = vec![
+            create(1, ROD, 0, 1),
+            ItemOp::Wear {
+                from,
+                wear: 0,
+                by: count(9),
+            },
+            mend(9, 4),
+        ];
+        commit(&db, of(ops)).await;
+        assert_eq!(stacks(&db).await, [held(1, ROD, 1, 0)]);
+        assert_eq!(wear_of(&db, 1).await, 4);
+        assert_eq!(unbalanced(&db).await, Vec::<i64>::new());
+        // A wear the database does not have: the whole tick fails.
+        let stale = try_commit(&db, of(vec![mend(9, 0)])).await;
+        assert!(
+            matches!(stale, Err(DbError::ItemDiverged { .. })),
+            "{stale:?}"
+        );
+        assert_eq!(wear_of(&db, 1).await, 4);
+        db.close().await.unwrap();
+    });
+}
+
 async fn wear_of(db: &Database, item: i64) -> i64 {
     sqlx::query_scalar("SELECT wear FROM item WHERE item_id = ?1")
         .bind(item)
@@ -472,6 +504,16 @@ fn a_meaningless_operation_is_an_invalid_batch() {
             from: stack(1, 0, 1),
             wear: 0,
             name: "nameless".to_owned(),
+        },
+        ItemOp::Mend {
+            from: stack(1, 0, 1),
+            wear: 3,
+            to: 3,
+        },
+        ItemOp::Mend {
+            from: stack(1, 0, 2),
+            wear: 3,
+            to: 0,
         },
     ];
     for (case, op) in cases.into_iter().enumerate() {

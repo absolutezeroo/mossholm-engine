@@ -217,7 +217,7 @@ fn worn(app: &App, player: Entity) -> Vec<(u16, u16)> {
 }
 
 #[test]
-fn a_tool_loses_a_use_at_a_time_and_goes_at_its_last() {
+fn a_tool_loses_a_use_at_a_time_and_waits_worn_out_to_be_mended() {
     let (mut app, player) = app(3);
     let uses = ITEMS.id_of(AXE).and_then(|kind| ITEMS.get(kind)?.uses());
     let uses = uses.expect("a tool that wears");
@@ -231,11 +231,8 @@ fn a_tool_loses_a_use_at_a_time_and_goes_at_its_last() {
     }
     assert_eq!(worn(&app, player), [(0, uses - 1), (1, 1)]);
     wear(&mut app, player, AXE, 0);
-    assert_eq!(worn(&app, player), [(1, 1)]);
-    assert!(matches!(
-        recorded(&app).last(),
-        Some(ItemOp::Destroy { .. })
-    ));
+    assert_eq!(worn(&app, player), [(0, uses), (1, 1)]);
+    assert!(matches!(recorded(&app).last(), Some(ItemOp::Wear { .. })));
     // A tool the player has none of, and an item that does not wear: nothing.
     let before = recorded(&app).len();
     wear(&mut app, player, PICK, 0);
@@ -265,6 +262,23 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         ..engine
     };
     Items(load_packs(&[engine, pack]).unwrap().items)
+}
+
+/// One that nothing mends is destroyed by its last use.
+#[test]
+fn a_tool_that_nothing_mends_goes_at_its_last_use() {
+    let (mut app, player) = app(1);
+    let pick = r#"(durability: (max: 2), tool: (class: "m:pick", speed: 200))"#;
+    app.insert_resource(with_items(&[("pick.ron", pick)]));
+    assert_eq!(give(&mut app, player, "m:pick", 1), Ok(1));
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(worn(&app, player), [(0, 1)]);
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(worn(&app, player), []);
+    assert!(matches!(
+        recorded(&app).last(),
+        Some(ItemOp::Destroy { .. })
+    ));
 }
 
 #[test]

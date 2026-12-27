@@ -7,8 +7,8 @@ use serde::Deserialize;
 
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, DEFAULT_STACK, Durability, FuelItems, FuelRules, Holds,
-    ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_USE_COST,
-    UseCosts, check,
+    ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS,
+    MAX_USE_COST, Mend, UseCosts, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -197,7 +197,8 @@ pub(crate) fn load_items<S: AsRef<str>>(
             }
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
-                    if item.durability.is_some() {
+                    if let Some(durability) = &mut item.durability {
+                        durability.settle(item.consumed.is_some());
                         wearing.push((file, name.clone()));
                     }
                     items.insert(name, item);
@@ -248,11 +249,12 @@ fn wear_problems(
     let Some(item) = items.get(name) else {
         return Vec::new();
     };
-    let Some(Durability { costs, at_end, .. }) = &item.durability else {
+    let Some(durability) = &item.durability else {
         return Vec::new();
     };
     let mut problems = Vec::new();
-    let UseCosts { mine, told } = *costs;
+    let UseCosts { mine, told } = durability.costs;
+    let at_end = durability.at_end();
     for (cost, of) in [(mine, "mine"), (told, "use")] {
         if cost > MAX_USE_COST {
             problems.push(format!("`{of}` costs {cost}, at most {MAX_USE_COST}"));
@@ -263,6 +265,14 @@ fn wear_problems(
     }
     if item.consumed.is_some() && *at_end != AtEnd::Gone {
         problems.push("one that is `consumed` is `gone` at its end: see its `leaves`".to_owned());
+    }
+    if durability.mends.len() > MAX_MENDS {
+        problems.push(format!("more than {MAX_MENDS} things mend it"));
+    }
+    for Mend { with, percent, .. } in &durability.mends {
+        if !(1..=100).contains(percent) {
+            problems.push(format!("`{with}` mends {percent} percent, not 1 to 100"));
+        }
     }
     if let AtEnd::Becomes(other) = at_end {
         match items.get(other) {

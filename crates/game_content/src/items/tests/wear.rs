@@ -28,13 +28,30 @@ fn an_item_says_what_its_uses_cost_and_its_end() {
     let plain = wears("mymod:plain");
     assert_eq!(plain, Durability::of(60));
     assert_eq!((plain.costs.mine, plain.costs.told), (1, 0));
-    assert_eq!(plain.at_end, AtEnd::Gone);
+    assert_eq!(plain.at_end(), &AtEnd::Gone);
     let saw = wears("mymod:saw");
     assert_eq!((saw.costs.mine, saw.costs.told), (2, 3));
-    assert_eq!(saw.at_end, AtEnd::Becomes("mymod:shard".to_owned()));
+    assert_eq!(saw.at_end(), &AtEnd::Becomes("mymod:shard".to_owned()));
     let wand = wears("mymod:wand");
     assert_eq!((wand.costs.mine, wand.costs.told), (1, 1));
-    assert_eq!(wand.at_end, AtEnd::Broken);
+    assert_eq!(wand.at_end(), &AtEnd::Broken);
+}
+
+/// One that can be mended is there to be mended, unless its file says otherwise or it is consumed.
+#[test]
+fn what_can_be_mended_breaks_and_is_kept() {
+    let mends = r#"mends: [(with: "mymod:bar", percent: 25, at: ["mymod:hand"])]"#;
+    let end = |rest: &str, more: &str| {
+        let file = format!("(durability: (max: 60, {mends}{rest}){more})");
+        let loaded = with_items(&[("bar.ron", "()"), ("pick.ron", &file)]).unwrap();
+        let pick = loaded.items.id_of("mymod:pick").unwrap();
+        let durability = loaded.items.get(pick).unwrap().durability.clone().unwrap();
+        assert_eq!(durability.mends.len(), 1);
+        durability.at_end().clone()
+    };
+    assert_eq!(end("", ""), AtEnd::Broken);
+    assert_eq!(end(", at_end: gone", ""), AtEnd::Gone);
+    assert_eq!(end("", ", consumed: (takes_s: 1)"), AtEnd::Gone);
 }
 
 #[test]
@@ -57,6 +74,15 @@ fn a_wrong_cost_or_end_is_told_with_its_file() {
         ("(durability: (max: 5, costs: (use: 1001)))".to_owned(), "`use` costs 1001"),
         ("(durability: (max: 5, costs: (mine: 2)))".to_owned(), "the cost of a `tool`"),
         ("(durability: (max: 5, costs: (dig: 2)))".to_owned(), "dig"),
+        (
+            r#"(durability: (max: 5, mends: [(with: "mymod:pile", percent: 0, at: [])]))"#.to_owned(),
+            "mends 0 percent",
+        ),
+        (
+            r#"(durability: (max: 5, mends: [(with: "mymod:pile", percent: 101, at: [])]))"#
+                .to_owned(),
+            "mends 101 percent",
+        ),
         (r#"(durability: (max: 5, at_end: becomes("mymod:thing")))"#.to_owned(), "becomes itself"),
         (r#"(durability: (max: 5, at_end: becomes("mymod:none")))"#.to_owned(), "is no item"),
         (r#"(durability: (max: 5, at_end: becomes("mymod:pile")))"#.to_owned(), "stacks to 99"),

@@ -29,7 +29,7 @@ pub use fuel::{FuelItems, FuelRules};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
-pub use wear::{AtEnd, Durability, MAX_USE_COST, UseCosts};
+pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
 
 /// The most item types one registry holds: every [`ItemTypeId`].
 pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;

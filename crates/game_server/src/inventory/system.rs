@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::ItemType;
+use game_content::items::{ItemType, mended};
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
@@ -38,6 +38,21 @@ pub(crate) enum Refused {
     Full,
     /// No id left for a new stack: the database reserved no new block.
     NoIds,
+}
+
+/// Why nothing was mended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum NotMended {
+    /// The world saves nothing now (halted, or its database behind).
+    NotSaving,
+    /// The entity holds no inventory: not a player, or gone (INV-27).
+    NoInventory,
+    /// The slot is empty.
+    Nothing,
+    /// What it holds takes any number of uses.
+    NeverWears,
+    /// It has all its uses.
+    Whole,
 }
 
 /// What an action did.
@@ -346,6 +361,50 @@ impl ItemSystem<'_, '_> {
         if let Some((slot, item)) = found {
             self.take_uses(player, (slot, item), by);
         }
+    }
+
+    /// Gives back `percent` in a hundred of its uses to what is in `slot` of `player`, once: the same stack,
+    /// with all that mods keep on it. Says its type's name and how many uses it has now.
+    pub(crate) fn mend_now(
+        &mut self,
+        player: Entity,
+        slot: u16,
+        percent: u16,
+    ) -> Result<(String, u16), NotMended> {
+        if !self.saves.accepts_edits() {
+            return Err(NotMended::NotSaving);
+        }
+        let (session, mut inventory) =
+            (self.players.get_mut(player)).map_err(|_| NotMended::NoInventory)?;
+        let held = inventory.get(slot).ok_or(NotMended::Nothing)?;
+        let max = (self.items.as_ref())
+            .and_then(|items| items.get(items.id_of(&held.name)?)?.uses())
+            // Stacked before its type had uses: wear is of one.
+            .filter(|_| held.quantity == NonZeroU16::MIN)
+            .ok_or(NotMended::NeverWears)?;
+        if held.wear == 0 {
+            return Err(NotMended::Whole);
+        }
+        let name = held.name.clone();
+        let op = ItemOp::Mend {
+            from: SavedStack {
+                item: held.item,
+                at: ItemSlot {
+                    owner: ItemOwner::Player(session.player),
+                    slot,
+                },
+                quantity: held.quantity,
+            },
+            wear: held.wear,
+            to: mended(held.wear, max, percent),
+        };
+        if !self.saves.record_item_op(op.clone()) {
+            return Err(NotMended::NotSaving);
+        }
+        actions::apply(&mut inventory, &op);
+        inventory.revision = inventory.revision.wrapping_add(1);
+        let left = inventory.get(slot).map_or(0, |held| held.wear);
+        Ok((name, max.saturating_sub(left)))
     }
 
     /// `by` uses more of the stack `item` in `slot` of `player`, one item that wears: the last bring it

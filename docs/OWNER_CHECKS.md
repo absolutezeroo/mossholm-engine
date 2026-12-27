@@ -244,6 +244,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
     Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
     build by? Its look is provisional.
+11zg. **A tool that is mended** (`mends`), neither built nor tested yet. Wear a wooden pickaxe out: it stays in its slot
+    and mines as a hand. Lay it in the grid with any planks: it comes back with a quarter of its uses. The book has a
+    "Mending" tab; a tool with all its uses is told as not worn yet. `/repair` gives all back at once. Is a quarter
+    for one the right price?
 
 ## The player (10 minutes)
 

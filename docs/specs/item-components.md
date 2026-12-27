@@ -1,7 +1,7 @@
 # What an item can do: the components of items
 
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
-improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`),
+improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`),
 2026-12-27, not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
@@ -119,7 +119,7 @@ come with each step, so that it can be tried.
 ```ron
 // items/wooden_pickaxe.ron
 (
-    durability: (max: 60, mends: [(with: "#mossholm_survival:planks", percent: 25)]),
+    durability: (max: 60, mends: [(with: "#mossholm_survival:planks", percent: 25, at: ["mossholm_survival:crafting"])]),
     tool: (class: "mossholm_survival:pickaxe", tier: 1, speed: 200),
 )
 // items/iron_sword.ron: mining is not what it is for
@@ -158,9 +158,10 @@ come with each step, so that it can be tried.
 ADR 0023 says it, the owner's choice of 2026-12-08: at zero a tool is **broken and repairable, never destroyed**.
 The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 
-- `at_end`: `broken`; `gone`, for what is made to be used up; or `becomes("ns:item")`, another item. **As written, the
-  default is `gone`**, what the code does today: the item guide asks that the short form keep its behaviour, and
-  nothing mends an item yet. The owner (2026-12-27): wait for the features; `broken` becomes the default with mending.
+- `at_end`: `broken`; `gone`, for what is made to be used up; or `becomes("ns:item")`, another item. Without it,
+  **`broken` for an item that something `mends`** and that is not `consumed`, `gone` for any other: the item guide
+  asks that the short form keep its behaviour, and one that nothing mends would only fill a slot. The owner
+  (2026-12-27): wait for the features, then `broken`.
 - `broken` is enough for an item to be kept and mended. `becomes` is for one that turns into something else: other
   uses, another place in recipes, a look and a name of its own.
 - `becomes` is one operation, `ItemOp::Turn`: the same stack, with its id, what mods keep on it and its improvements,
@@ -168,9 +169,13 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
   stack to 1, and hold at least as much if the old one `holds`: checked at load.
 - Broken is no new state to save: it is a wear that has reached `max`. No migration, and the client already has the
   wear of each slot.
-- `mends`: what repairs it (an item or a `#tag`) and how much of `max` one gives back, 1 to 100 percent. Two of the
-  same kind are joined by naming the item itself. Until L3: `items.mend(player, slot, uses)`,
-  `containers.mend(at, slot, uses)` and `/repair`, an admin's command.
+- `mends`, at most 8: what repairs it (an item or a `#tag`), how much of `max` one gives back, 1 to 100 percent, and the
+  kinds of place it is done `at`. Each entry **is a recipe**, `<item>_mended`, then `<item>_mended_2`...: the worn item
+  and one of what mends it, in any order. So the book shows it, blocks that work may do it, and another pack
+  `replaces` it. Two of the same kind are joined by naming the item itself: the first worn one is mended, the other
+  is used up. A recipe may also say it by hand: `(item: "ns:pick", keeps_data: true, mends: 25)`.
+- `/repair [percent]`, a cheat, mends what is in the hand. To come: `items.mend(player, slot, uses)` and
+  `containers.mend(at, slot, uses)` for the scripts.
 - A new operation, `ItemOp::Mend { from, wear, to }`, checked against the wear it expects as `Wear` is.
 
 | Case | What happens |
@@ -188,8 +193,9 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 | Broken as fuel | burns as any |
 | A pack lowers `max` below a stack's wear | it is broken, not gone; raised again, it is whole |
 | A pack takes `durability` away | the wear stays saved and means nothing |
-| `mends` past a full repair | full; the ingredient is taken whole; refused on one that has no wear |
-| A stack with data or improvements | mended as it is: same id, same data |
+| `mends` past a full repair | full; the ingredient is taken whole; an item with all its uses fits no such recipe |
+| A stack with data or improvements | same data; same id by `/repair`, a new one in a grid, as all that is made there |
+| The recipe's name has a file already | refused at load, the item's file named |
 | Its last use | a sound and particles (`assets/items/`: `breaks`), told to those near, and the slot drawn broken |
 | Two uses in one tick at the last one | the second finds it broken: nothing is taken |
 | Free builders | nothing wears, as today |
