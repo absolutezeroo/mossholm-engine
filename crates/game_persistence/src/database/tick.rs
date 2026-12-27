@@ -137,6 +137,7 @@ impl Database {
         // In the transaction of the blocks they came from (INV-24), their owners already there.
         items::write(tx, &batch.items, now_ms).await?;
         items::write_lying(tx, &batch.lying).await?;
+        items::write_owed(tx, &batch.owed).await?;
         failpoints::point(failpoints::TICK_ITEMS_WRITTEN);
         // What the scripts noted of the same events: kept or lost with them.
         mod_data::write(tx, batch).await?;

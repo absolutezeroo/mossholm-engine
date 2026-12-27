@@ -8,6 +8,7 @@
 
 mod death;
 mod gives;
+mod owed;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
@@ -37,6 +38,7 @@ use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
 pub(crate) use gives::give_blocks;
+pub use owed::OwedGives;
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.
 const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;

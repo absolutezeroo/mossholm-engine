@@ -8,6 +8,7 @@
 mod batch;
 mod load;
 mod lying;
+mod owed;
 
 use std::num::NonZeroU16;
 
@@ -21,6 +22,8 @@ pub use batch::ItemOp;
 pub(crate) use load::stacks_of;
 pub use lying::{LyingPlace, LyingWrite, StoredLying};
 pub(crate) use lying::{LyingRow, place_from_db, place_to_db};
+pub(crate) use owed::OwedRow;
+pub use owed::{OwedChunk, OwedGive, OwedWhat};
 
 /// The most stacks one player may hold: a bound on what a load allocates from an untrusted file,
 /// 1024 of an inventory, far above any, and 81 of the largest grid (ADR 0092).

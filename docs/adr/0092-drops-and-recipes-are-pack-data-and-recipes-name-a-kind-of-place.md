@@ -71,10 +71,20 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
 - Negative: no function on what is given (its wear, its data) and no weights between entries, but by `last` and
   `chance`.
 - Negative: a client learns that a slot does not take a stack from the server's refusal only.
-- Negative: a stop of the server while a pile waits for its chunk's stacks to be read loses that pile.
+- What blocks are to leave and is no stack yet is saved (amended 2026-12-27, below).
 - What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed; the
   recipes are (protocol 51, content hash 28), but for their time and their chances. Protocol 52 has `ScreenCourse` and `RecipeMade`; the
-  world database has the table `block_work`.
+  world database has the table `block_work`, then `owed`.
+
+### Amendment (2026-12-27): what is owed is saved
+
+A stop of the server while a pile waited (for its chunk's stacks to be read, for the next tick's share, for ids) lost
+it, and left the stacks of a container that went without a way out of their cell. Both are now a list by chunk in the
+world database (`owed`), written in the transaction of the change of the block and written again, shorter, in the one
+that makes the stacks. So a stop loses nothing, gives nothing twice, and what was drawn is never drawn again. Nothing
+is written for what is made in its own tick, which is nearly all of it. A chunk that leaves memory keeps what it is
+owed until it is back, where it used to forget it. What stays given up: a pile whose chunk is in memory and whose
+stacks cannot be read for 30 seconds, and what comes past 4,096 piles owed at once; the log says it once.
 
 ### Confirmation
 

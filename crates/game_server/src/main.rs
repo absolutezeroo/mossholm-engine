@@ -209,7 +209,8 @@ fn main() -> anyhow::Result<()> {
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids)
         .insert_resource(world.item_ids)
-        .insert_resource(world.lying);
+        .insert_resource(world.lying)
+        .insert_resource(world.owed);
     spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();

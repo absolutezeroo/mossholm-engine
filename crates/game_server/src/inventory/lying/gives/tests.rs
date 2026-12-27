@@ -2,7 +2,7 @@
 //! container come out of it whole.
 
 use game_content::blocks::Way;
-use game_persistence::StoredStack;
+use game_persistence::{ChunkKey, OwedChunk, OwedGive, OwedWhat, StoredStack};
 use game_protocol::ItemId;
 use game_voxel::{BlockId, Cell, ChunkStorage};
 
@@ -13,6 +13,7 @@ use super::*;
 use crate::inventory::lying::{LyingStacks, lie};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
+use std::num::NonZeroU32;
 
 const STONE: &str = "mossholm_survival:stone";
 const COBBLE: &str = "mossholm_survival:cobblestone";
@@ -32,6 +33,7 @@ fn giving() -> App {
         .init_resource::<PaidBuilding>()
         .init_resource::<Containers>()
         .init_resource::<FrameEdits>()
+        .init_resource::<OwedGives>()
         .init_resource::<Tick>()
         .add_systems(Update, give_blocks.before(lie));
     app
@@ -282,9 +284,137 @@ fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
     goes(&mut app, AT, STONE, Way::Unsupported, None);
     ticks(&mut app, 3);
     assert_eq!(lying(&app), []);
+    // Written with the change of the block: a stop now loses nothing.
+    assert_eq!(owed(&app), Some(&[gives(AT, COBBLE, 1)][..]));
     app.world_mut().resource_mut::<Lying>().arrived(HERE);
     ticks(&mut app, 2);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    // And owed no more in the batch that makes it.
+    assert_eq!(owed(&app), Some(&[][..]));
+}
+
+/// The list recorded for the chunk of the tests and not sent yet.
+fn owed(app: &App) -> Option<&[OwedGive]> {
+    app.world().resource::<ChunkSaves>().pending_owed(HERE)
+}
+
+fn gives(cell: BlockPos, name: &str, count: u32) -> OwedGive {
+    OwedGive {
+        local: cell.split().1,
+        what: OwedWhat::Items {
+            name: name.to_owned(),
+            count: NonZeroU32::new(count).unwrap(),
+            data: None,
+        },
+    }
+}
+
+fn container(cell: BlockPos) -> OwedGive {
+    OwedGive {
+        local: cell.split().1,
+        what: OwedWhat::Container,
+    }
+}
+
+/// The world opens again with this list for the chunk of the tests.
+fn opened_with(app: &mut App, list: Vec<OwedGive>) {
+    let chunk = ChunkKey::of(HERE).unwrap();
+    let stored = vec![OwedChunk { chunk, list }];
+    app.insert_resource(OwedGives::stored_in(stored, &ITEMS));
+}
+
+/// Nothing is written for what is made in its own tick.
+#[test]
+fn what_is_made_at_once_is_never_owed() {
+    let mut app = giving();
+    holding(&mut app, AT);
+    goes(&mut app, AT, CHEST, Way::Broken, None);
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app).len(), 4);
+    assert_eq!(owed(&app), None);
+}
+
+/// Each tick of a great fall writes what is left with what it made.
+#[test]
+fn what_a_tick_could_not_make_is_written_with_what_it_made() {
+    let mut app = giving();
+    app.insert_resource(LyingLimits {
+        per_chunk: 4096,
+        ..LyingLimits::default()
+    });
+    app.insert_resource(rules_giving(BLOCK, PICK, 600, None));
+    goes(&mut app, AT, BLOCK, Way::Washed, None);
+    let most = u32::try_from(MADE_PER_TICK).unwrap();
+    for left in [600 - most, 600 - 2 * most] {
+        ticks(&mut app, 1);
+        assert_eq!(owed(&app), Some(&[gives(AT, PICK, left)][..]));
+    }
+    ticks(&mut app, 1);
+    assert_eq!(owed(&app), Some(&[][..]));
+}
+
+/// What a run left owed is made by the next one, once, without drawing: no block is paid for there, and none
+/// gives any more.
+#[test]
+fn what_a_stop_left_is_made_once_by_the_next_run() {
+    let mut app = giving();
+    app.world_mut().remove_resource::<PaidBuilding>();
+    let chest = BlockPos::new(20, 0, 5);
+    opened_with(&mut app, vec![container(chest), gives(AT, OTHER, 3)]);
+    holding(&mut app, chest);
+    ticks(&mut app, 1);
+    let mut found = lying(&app);
+    found.sort();
+    let mut expected = vec![here(BLOCK, 7), here(OTHER, 2), here(OTHER, 3)];
+    expected.sort();
+    assert_eq!(found, expected);
+    assert_eq!(owed(&app), Some(&[][..]));
+    ticks(&mut app, 3);
+    assert_eq!(lying(&app).len(), 3);
+    let made = recorded(&app);
+    let made = made.iter().filter(|op| matches!(op, ItemOp::Create { .. }));
+    assert_eq!(made.count(), 1);
+}
+
+/// It waits for its chunk however long that takes: its time begins there.
+#[test]
+fn what_a_stop_left_waits_for_its_chunk() {
+    let mut app = giving();
+    opened_with(&mut app, vec![gives(AT, OTHER, 3)]);
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.remove_chunk(HERE);
+    ticks(&mut app, 2);
+    app.insert_resource(Tick(1_000_000));
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), []);
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.insert_chunk(HERE, ChunkStorage::default());
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(OTHER, 3)]);
+}
+
+/// An item whose pack is gone is owed still, beside what is made.
+#[test]
+fn an_item_the_content_lost_stays_owed() {
+    let mut app = giving();
+    let lost = gives(AT, "ns:gone", 5);
+    opened_with(&mut app, vec![gives(AT, OTHER, 3), lost.clone()]);
+    ticks(&mut app, 2);
+    assert_eq!(lying(&app), [here(OTHER, 3)]);
+    assert_eq!(owed(&app), Some(&[lost][..]));
+}
+
+/// A container that went and was not read before the stop is known to the next run.
+#[test]
+fn a_container_that_is_being_read_is_owed_until_it_is() {
+    let mut app = giving();
+    goes(&mut app, AT, CHEST, Way::Changed, None);
+    ticks(&mut app, 2);
+    assert_eq!(owed(&app), Some(&[container(AT)][..]));
+    holding(&mut app, AT);
+    ticks(&mut app, 1);
+    assert_eq!(owed(&app), Some(&[][..]));
 }
 
 /// In a full chunk, what blocks give takes the place of what would go first.
@@ -343,18 +473,20 @@ fn what_lies_past_the_limit_makes_no_room() {
     assert!(left(&app));
 }
 
-/// What went in a chunk that is there no more is forgotten.
+/// What went in a chunk that is there no more lies there once it is back.
 #[test]
-fn a_chunk_that_left_takes_what_it_was_owed_with_it() {
+fn a_chunk_that_left_is_owed_until_it_is_back() {
     let mut app = giving();
     goes(&mut app, AT, STONE, Way::Unsupported, None);
     let mut world = app.world_mut().resource_mut::<VoxelWorld>();
     world.remove_chunk(HERE);
     ticks(&mut app, 1);
+    assert_eq!(lying(&app), []);
+    assert_eq!(owed(&app), Some(&[gives(AT, COBBLE, 1)][..]));
     let mut world = app.world_mut().resource_mut::<VoxelWorld>();
     world.insert_chunk(HERE, ChunkStorage::default());
     ticks(&mut app, 2);
-    assert_eq!(lying(&app), []);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
 }
 
 /// A rule says two goings of a block it turns and has give: the data goes with what gives.

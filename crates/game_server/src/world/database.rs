@@ -100,6 +100,8 @@ pub struct LoadedWorld {
     pub item_ids: ItemIds,
     /// The chunks with stacks lying in them (ADR 0091): insert it before the spawn area goes in.
     pub lying: crate::lying::Lying,
+    /// What the blocks that went are to leave still (ADR 0092): insert it with [`Self::lying`].
+    pub owed: crate::inventory::OwedGives,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
@@ -460,6 +462,7 @@ pub fn open_world_database(
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
+    let owed = crate::inventory::OwedGives::saved(&mut client, &items).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -501,6 +504,7 @@ pub fn open_world_database(
             player_ids: PlayerIds::starting_at(info.next_player),
             item_ids,
             lying,
+            owed,
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

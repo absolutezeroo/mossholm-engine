@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange, MetaKey, ModWrite,
-    NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
-    WorkRecord,
+    NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave,
+    SurfaceWrite, WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -86,6 +86,14 @@ impl ChunkSaves {
         }
         self.confirmations.recorded(pos);
         self.lying.insert(item, (pos, place));
+    }
+
+    /// All that the blocks gone from the chunk `pos` are to leave there still is `list` (ADR 0092): it rides the
+    /// tick's batch with their change, or with the stacks made of it. Nothing while halted.
+    pub(crate) fn record_owed(&mut self, pos: ChunkPos, list: Vec<OwedGive>) {
+        if !self.halted {
+            self.owed.insert(pos, list);
+        }
     }
 
     /// The block of `local` in the chunk `pos` keeps `data` at the end of the tick: it rides the
@@ -199,6 +207,12 @@ impl ChunkSaves {
     #[cfg(test)]
     pub(crate) fn pending_item_ops(&self) -> Vec<ItemOp> {
         self.players.pending_items()
+    }
+
+    /// The list of `pos` not sent yet, if one was recorded (tests).
+    #[cfg(test)]
+    pub(crate) fn pending_owed(&self, pos: ChunkPos) -> Option<&[OwedGive]> {
+        self.owed.get(&pos).map(Vec::as_slice)
     }
 
     /// The player saves not sent yet (tests).

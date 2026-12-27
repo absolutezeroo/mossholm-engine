@@ -40,6 +40,7 @@ pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use lying::DropsOnDeath;
+pub use lying::OwedGives;
 pub(crate) use moves::{plain, room};
 pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
@@ -234,6 +235,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<ContainerBlocks>()
         .init_resource::<EditHolds>()
         .init_resource::<lying::LyingStacks>()
+        .init_resource::<OwedGives>()
         .init_resource::<WorksLimits>()
         .init_resource::<works::WorkingBlocks>()
         .init_resource::<works::Works>()

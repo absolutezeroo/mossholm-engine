@@ -610,9 +610,17 @@ The block's own item is given as many times as it was placed (`game_sim::placeme
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
 3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
-   (the chunk's stacks being read, no id) is owed for 30 s, 4,096 piles at most, in memory alone. In a full chunk it
+   (the chunk's stacks being read, no id) is owed (`OwedGives`, `src/inventory/lying/owed.rs`), 4,096 piles at most in
+   the chunks in memory, for 30 s there. In a full chunk it
    takes the place of the stack that would go first, never of one past the settings' limit (what a container or a
    dead player left); said once in the log.
+
+What is owed at the end of the tick, piles and containers that did not spill yet, is recorded
+(`ChunkSaves::record_owed`, the chunk's whole list) in the batch of the change of the block, and again, shorter, in the
+batch of the stacks made of it: a stop between the two loses nothing and gives nothing twice, and nothing is drawn
+again. What is made in its own tick is never written. The next run reads all of it at the opening
+(`OwedGives::saved`, inserted by both binaries); a chunk out of memory keeps its list until it comes, its 30 s beginning
+there. An item of a type the content lost stays in the list.
 
 Tests: `src/edit/gone/tests.rs` (each way), `src/loot/tests.rs`, `src/inventory/lying/gives/tests.rs`,
 `edit/frame/flow/tests/washes.rs`, `tests/connection/lying.rs` (broken, picked up, there after a restart).

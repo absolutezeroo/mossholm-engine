@@ -30,8 +30,8 @@ use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
 use crate::request::Envelope;
 use crate::{
-    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId,
-    SendError,
+    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, OwedChunk, Reply, Request,
+    RequestId, SendError,
 };
 pub(crate) use load::load_chunk;
 pub use load::{
@@ -265,6 +265,14 @@ impl DbClient {
         match self.call_blocking(Request::LyingChunks)? {
             Outcome::LyingChunks(chunks) => Ok(chunks),
             other => Err(unexpected("LyingChunks", &other)),
+        }
+    }
+
+    /// What the blocks that went are to leave still, each chunk once (start-up).
+    pub fn owed_blocking(&mut self) -> Result<Vec<OwedChunk>, DbError> {
+        match self.call_blocking(Request::Owed)? {
+            Outcome::Owed(chunks) => Ok(chunks),
+            other => Err(unexpected("Owed", &other)),
         }
     }
 

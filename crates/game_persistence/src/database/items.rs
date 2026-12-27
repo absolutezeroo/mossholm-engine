@@ -3,6 +3,7 @@
 //! (one row affected, else the tick fails and the journal halts) and adding to `item_events`; and
 //! the blocks of ids.
 
+use std::collections::BTreeSet;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use game_protocol::ItemId;
@@ -11,7 +12,8 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::rollback;
 use crate::item::{
-    ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, Stack, item_id_from_db, place_to_db,
+    ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, OwedChunk, OwedGive, OwedRow, OwedWhat, Stack,
+    item_id_from_db, place_to_db,
 };
 use crate::{ChunkKey, DbError, TickBatch};
 
@@ -23,10 +25,24 @@ const PARKED: i64 = -1;
 
 /// Every operation of the batch is one a server could mean.
 pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
-    match batch.items.iter().find_map(ItemOp::fault) {
-        Some(fault) => Err(DbError::InvalidBatch(format!("item operation: {fault}"))),
-        None => Ok(()),
+    if let Some(fault) = batch.items.iter().find_map(ItemOp::fault) {
+        return Err(DbError::InvalidBatch(format!("item operation: {fault}")));
     }
+    let mut chunks = BTreeSet::new();
+    for owed in &batch.owed {
+        let fault = if chunks.insert(owed.chunk) {
+            owed.list.iter().find_map(OwedGive::fault)
+        } else {
+            Some("two lists in one tick")
+        };
+        if let Some(fault) = fault {
+            return Err(DbError::InvalidBatch(format!(
+                "what blocks are to leave in chunk {:?}: {fault}",
+                owed.chunk.pos()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The tick's item operations, in the order the server applied them.
@@ -66,6 +82,74 @@ pub(super) async fn write_lying(
         .await?;
     }
     Ok(())
+}
+
+/// What blocks are to leave still in each of these chunks, in place of what was written of it.
+pub(super) async fn write_owed(
+    tx: &mut Transaction<'static, Sqlite>,
+    chunks: &[OwedChunk],
+) -> Result<(), DbError> {
+    for owed in chunks {
+        sqlx::query("DELETE FROM owed WHERE chunk = ?1")
+            .bind(owed.chunk.get())
+            .execute(&mut **tx)
+            .await?;
+        for (place, give) in (0_i64..).zip(&owed.list) {
+            let (name, quantity, data) = match &give.what {
+                OwedWhat::Container => (None, 0, None),
+                OwedWhat::Items { name, count, data } => {
+                    (Some(name.as_str()), i64::from(count.get()), data.as_deref())
+                }
+            };
+            sqlx::query(
+                "INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .bind(owed.chunk.get())
+            .bind(place)
+            .bind(i64::try_from(give.local.index()).unwrap_or(i64::MAX))
+            .bind(name)
+            .bind(quantity)
+            .bind(data)
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// What blocks are to leave still, by chunk. A row that no server writes is left out and said: never a reason
+/// to refuse the world.
+pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError> {
+    type Row = (i64, i64, Option<String>, i64, Option<Vec<u8>>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT chunk, local, type_name, quantity, data FROM owed ORDER BY chunk, place",
+    )
+    .fetch_all(writer)
+    .await?;
+    let mut chunks: Vec<OwedChunk> = Vec::new();
+    let mut unreadable = 0_usize;
+    for (chunk, local, name, quantity, data) in rows {
+        let row: OwedRow = (local, name, quantity, data);
+        let (Some(chunk), Some(give)) = (ChunkKey::from_raw(chunk), OwedGive::from_row(row)) else {
+            unreadable += 1;
+            continue;
+        };
+        match chunks.last_mut().filter(|last| last.chunk == chunk) {
+            Some(last) => last.list.push(give),
+            None => chunks.push(OwedChunk {
+                chunk,
+                list: vec![give],
+            }),
+        }
+    }
+    if unreadable > 0 {
+        tracing::warn!(
+            unreadable,
+            "world database: items that blocks were to leave cannot be read: they are lost"
+        );
+    }
+    Ok(chunks)
 }
 
 /// The chunks where stacks lie. A key that is no chunk of the world is left out: nobody ever goes there.

@@ -11,7 +11,7 @@
 use crate::chunk::{
     CellWrite, Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite, WorkWrite,
 };
-use crate::item::{ItemOp, LyingWrite};
+use crate::item::{ItemOp, LyingWrite, OwedChunk};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
@@ -22,7 +22,7 @@ use crate::player::{GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
 /// records of the cells time changes, the item operations in the order the server applied them, where
-/// those that lie in the world are,
+/// those that lie in the world are, what blocks are to leave still,
 /// the player saves, their gauges, their statuses, the permission changes, what the world keeps beside
 /// its clock, then the clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -53,6 +53,8 @@ pub struct TickBatch {
     /// Where the stacks that lie in the world came to be (ADR 0091), each stack at most once, written
     /// after the operations.
     pub lying: Vec<LyingWrite>,
+    /// The chunks where what blocks are to leave changed (ADR 0092), at most one write per chunk.
+    pub owed: Vec<OwedChunk>,
     pub player_saves: Vec<PlayerSave>,
     /// What players have of their gauges (ADR 0086), each player at most once.
     pub gauge_saves: Vec<GaugeSave>,
@@ -89,6 +91,7 @@ impl TickBatch {
             && self.work.is_empty()
             && self.items.is_empty()
             && self.lying.is_empty()
+            && self.owed.is_empty()
             && self.player_saves.is_empty()
             && self.gauge_saves.is_empty()
             && self.status_saves.is_empty()

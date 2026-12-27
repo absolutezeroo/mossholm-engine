@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_persistence::{
     CellWrite, Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, LyingWrite, ModWrite, Outcome,
-    Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease,
-    TimedWrite, WorkWrite,
+    OwedChunk, Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch,
+    TimedRelease, TimedWrite, WorkWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_voxel::ChunkPos;
@@ -117,6 +117,15 @@ impl ChunkSaves {
                 })
             })
             .collect();
+        batch.owed = std::mem::take(&mut self.owed)
+            .into_iter()
+            .filter_map(|(pos, list)| {
+                Some(OwedChunk {
+                    chunk: ChunkKey::of(pos)?,
+                    list,
+                })
+            })
+            .collect();
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
             match bytes.current(pos).and_then(checkpoint_from) {
@@ -170,6 +179,7 @@ impl ChunkSaves {
             self.timed.clear();
             self.released.clear();
             self.lying.clear();
+            self.owed.clear();
             self.data.clear();
             self.work.clear();
             self.due.clear();
@@ -246,6 +256,7 @@ impl ChunkSaves {
         self.timed.clear();
         self.released.clear();
         self.lying.clear();
+        self.owed.clear();
         self.data.clear();
         self.work.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));

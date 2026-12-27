@@ -4,13 +4,13 @@
 use std::num::{NonZeroU16, NonZeroU32};
 
 use game_protocol::{ItemId, PlayerId};
-use game_voxel::SubBlockPos;
+use game_voxel::{LocalPos, SubBlockPos};
 
 use crate::database::Database;
 use crate::test_support::{TempDir, block_on, commit, edit, execute, ints, key, open, try_commit};
 use crate::{
-    DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, PlayerSnapshot, Request,
-    Stack, TickBatch,
+    DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, OwedChunk, OwedGive,
+    OwedWhat, PlayerSnapshot, Request, Stack, TickBatch,
 };
 
 const STONE: &str = "ns:stone";
@@ -654,4 +654,105 @@ fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
         commit(&db, of(vec![take, destroy])).await;
         assert_eq!(unbalanced(&db).await, [0_i64; 0]);
     });
+}
+
+/// So many of an item, owed to the first cell of a chunk.
+fn gives(name: &str, count: u32) -> OwedGive {
+    OwedGive {
+        local: LocalPos::default(),
+        what: OwedWhat::Items {
+            name: name.to_owned(),
+            count: NonZeroU32::new(count).unwrap(),
+            data: None,
+        },
+    }
+}
+
+fn owes(chunk: i32, list: Vec<OwedGive>) -> OwedChunk {
+    OwedChunk {
+        chunk: key(chunk),
+        list,
+    }
+}
+
+async fn owed(db: &Database) -> Vec<OwedChunk> {
+    match db.handle(Request::Owed).await {
+        Ok(Outcome::Owed(chunks)) => chunks,
+        other => panic!("what is owed cannot be read: {other:?}"),
+    }
+}
+
+/// The list of a chunk is what was written last, and it goes in the tick that makes the stacks.
+#[test]
+fn what_blocks_are_to_leave_goes_with_the_stacks_that_are_made() {
+    let temp = TempDir::new("owed");
+    let container = OwedGive {
+        local: LocalPos::default(),
+        what: OwedWhat::Container,
+    };
+    block_on(async {
+        let db = world(&temp).await;
+        let mut written = vec![
+            owes(1, vec![gives(STONE, 100_000), container.clone()]),
+            owes(2, vec![gives(ROD, 1)]),
+        ];
+        let batch = TickBatch {
+            owed: written.clone(),
+            ..Default::default()
+        };
+        commit(&db, batch).await;
+        written.sort_by_key(|owed| owed.chunk);
+        assert_eq!(owed(&db).await, written);
+
+        // A tick that fails keeps all of it owed, and makes nothing.
+        let failing = TickBatch {
+            items: vec![create(1, STONE, 0, 64), create(1, STONE, 1, 64)],
+            owed: vec![owes(1, vec![container.clone()])],
+            ..Default::default()
+        };
+        assert!(try_commit(&db, failing).await.is_err());
+        assert_eq!(stacks(&db).await, []);
+        assert_eq!(owed(&db).await, written);
+        db.close().await.unwrap();
+    });
+    // The journal halted with the failed tick: a new run goes on from what is on disk.
+    block_on(async {
+        let db = open(&temp).await;
+        let left = owes(1, vec![gives(STONE, 99_936)]);
+        let made = TickBatch {
+            items: vec![create(2, STONE, 0, 64)],
+            owed: vec![left.clone(), owes(2, Vec::new())],
+            ..Default::default()
+        };
+        commit(&db, made).await;
+        assert_eq!(owed(&db).await, [left]);
+        assert_eq!(stacks(&db).await, [held(2, STONE, 64, 0)]);
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_list_no_server_means_is_refused() {
+    let mut empty_data = gives(STONE, 1);
+    if let OwedWhat::Items { data, .. } = &mut empty_data.what {
+        *data = Some(Vec::new());
+    }
+    let cases = [
+        vec![owes(1, vec![gives("No Name", 1)])],
+        vec![owes(1, vec![empty_data])],
+        vec![owes(1, Vec::new()), owes(1, Vec::new())],
+    ];
+    for (case, lists) in cases.into_iter().enumerate() {
+        let temp = TempDir::new(&format!("owed-invalid-{case}"));
+        block_on(async {
+            let db = world(&temp).await;
+            let batch = TickBatch {
+                owed: lists,
+                ..Default::default()
+            };
+            let error = try_commit(&db, batch).await.unwrap_err();
+            assert!(matches!(error, DbError::InvalidBatch(_)), "case {case}");
+            db.close().await.unwrap();
+        });
+    }
 }

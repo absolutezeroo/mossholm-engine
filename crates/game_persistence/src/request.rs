@@ -10,7 +10,7 @@ use game_voxel::registry::BlockNameRow;
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
-use crate::{DbError, TickBatch};
+use crate::{DbError, OwedChunk, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -92,6 +92,8 @@ pub enum Request {
     ModData,
     /// Reads which chunks have stacks lying in them (start-up): [`Outcome::LyingChunks`].
     LyingChunks,
+    /// Reads what blocks are to leave still (start-up): [`Outcome::Owed`].
+    Owed,
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
@@ -116,6 +118,8 @@ pub enum Outcome {
     ItemIds(ItemId),
     /// Each chunk once.
     LyingChunks(Vec<ChunkKey>),
+    /// Each chunk once.
+    Owed(Vec<OwedChunk>),
 }
 
 impl Outcome {
@@ -134,6 +138,7 @@ impl Outcome {
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
             Self::LyingChunks(_) => "LyingChunks",
+            Self::Owed(_) => "Owed",
         }
     }
 }

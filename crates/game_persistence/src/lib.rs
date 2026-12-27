@@ -51,8 +51,8 @@ pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};
 pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use item::{
     ItemOp, ItemOwner, ItemSlot, LyingPlace, LyingWrite, MAX_CONTAINER_STACKS, MAX_INNER_STACKS,
-    MAX_ITEM_NAME_LEN, MAX_LYING_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, Stack, StoredLying,
-    StoredStack,
+    MAX_ITEM_NAME_LEN, MAX_LYING_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, OwedChunk,
+    OwedGive, OwedWhat, Stack, StoredLying, StoredStack,
 };
 pub use meta::{MetaChange, MetaKey};
 pub use mod_data::{

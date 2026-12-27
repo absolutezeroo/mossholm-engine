@@ -157,6 +157,7 @@ impl Database {
             Request::LyingChunks => items::lying_chunks(&self.writer)
                 .await
                 .map(Outcome::LyingChunks),
+            Request::Owed => items::owed(&self.writer).await.map(Outcome::Owed),
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)
