@@ -25,6 +25,29 @@ struct Progress {
     right: u16,
     /// Some of these are in a chunk not loaded.
     unknown: bool,
+    found: Found,
+}
+
+/// What a look left of a form, so that the next one pays for nothing twice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Found {
+    /// To be gone on with.
+    #[default]
+    Open,
+    /// The cell after the right ones is wrong.
+    Wrong,
+    /// Whole, and up to this one no other core that is `alone` has a block of it.
+    Asking(BlockPos),
+    /// Whole, but this other core has a block of it, both being `alone`.
+    Held(BlockPos),
+}
+
+/// Whether another core has a block of a form.
+enum Asked {
+    Free,
+    Held(BlockPos),
+    /// The tick's cells are spent: up to this one, if any was asked, none has.
+    Later(Option<BlockPos>),
 }
 
 /// What is known of a core.
@@ -35,8 +58,6 @@ struct Kept {
     forms: Vec<Progress>,
     /// The form that stands, as last looked at.
     stands: Option<usize>,
-    /// The other core that has a block this one wants, both being `alone`.
-    yields_to: Option<BlockPos>,
 }
 
 /// What a core found.
@@ -61,6 +82,7 @@ pub(crate) struct Told<'a> {
     /// How many of that form's cells are right, and how many it has.
     pub right: usize,
     pub of: usize,
+    /// The other core that has a block of a form that is whole.
     pub yields_to: Option<BlockPos>,
 }
 
@@ -77,6 +99,9 @@ pub struct MatchUpdates {
     /// Those that have to look, and the last that did: the next goes on after it.
     looks: BTreeSet<BlockPos>,
     cursor: Option<BlockPos>,
+    /// By chunk that left: those that yield to one of its cores. They look again as it comes, which may be
+    /// without that core. Never an empty entry.
+    awaited: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
     /// Those that look again at a tick, their change having been put off.
     waits: BTreeSet<(u32, BlockPos)>,
     /// Cores changed as their structure came or went.
@@ -182,7 +207,6 @@ impl MatchUpdates {
             block,
             forms: vec![Progress::default(); core.plan.forms.len()],
             stands: None,
-            yields_to: None,
         };
         self.chunks.entry(chunk).or_default().insert(local, kept);
         self.looks.insert(pos);
@@ -214,19 +238,41 @@ impl MatchUpdates {
     }
 
     /// What the core at `pos`, of the structure `plan`, keeps from others is no more what it was: those
-    /// that yield to it look again.
+    /// that yield to it, or are asking who has their blocks, look again.
     fn release(&mut self, pos: BlockPos, plan: &Plan) {
         if !plan.alone {
             return;
         }
         for chunk in chunks_of(plan.cells_at(pos)) {
             for &other in self.over.get(&chunk).into_iter().flat_map(BTreeMap::keys) {
-                let kept = self.kept(other);
-                if kept.is_some_and(|kept| kept.yields_to == Some(pos)) {
-                    self.looks.insert(other);
+                let Some(kept) = kept(&mut self.chunks, other).filter(|_| other != pos) else {
+                    continue;
+                };
+                for form in &mut kept.forms {
+                    if form.found == Found::Held(pos) || matches!(form.found, Found::Asking(_)) {
+                        form.found = Found::Open;
+                        self.looks.insert(other);
+                    }
                 }
             }
         }
+    }
+
+    /// Those that yield to the core at `pos`.
+    fn yielding(&self, pos: BlockPos) -> Vec<BlockPos> {
+        let plan = self.state(pos).and_then(|block| self.rules.core(block));
+        let Some(plan) = plan.map(|core| &core.plan).filter(|plan| plan.alone) else {
+            return Vec::new();
+        };
+        let near = chunks_of(plan.cells_at(pos)).filter_map(|chunk| self.over.get(&chunk));
+        near.flat_map(BTreeMap::keys)
+            .copied()
+            .filter(|&other| {
+                let forms = self.kept(other).map(|kept| &kept.forms);
+                let mut forms = forms.into_iter().flatten();
+                forms.any(|form| form.found == Found::Held(pos))
+            })
+            .collect()
     }
 
     /// The cell `pos` holds what `world` says from now on.
@@ -253,8 +299,10 @@ impl MatchUpdates {
                 let is_wrong = core.plan.is_right(world, want, pos) == Some(false);
                 if is_wrong && place < progress.right {
                     progress.right = place;
+                    progress.found = Found::Wrong;
                     self.looks.insert(at);
                 } else if !is_wrong && place == progress.right {
+                    progress.found = Found::Open;
                     self.looks.insert(at);
                 }
             }
@@ -289,6 +337,9 @@ impl MatchUpdates {
     }
 
     /// The core at `pos` goes on through its forms, with `left` cells to look at. `None`: no core there.
+    ///
+    /// What is found of a form is kept until something changes it, so that each look, however few its cells,
+    /// begins where the last one stopped.
     pub(crate) fn look(
         &mut self,
         world: &VoxelWorld,
@@ -298,10 +349,12 @@ impl MatchUpdates {
         let rules = Arc::clone(&self.rules);
         let core = rules.core(self.state(pos)?)?;
         let plan = &core.plan;
-        let (mut stands, mut yields_to, mut unknown) = (None, None, false);
+        let (mut stands, mut is_unknown) = (None, false);
         for (at, form) in plan.forms.iter().enumerate() {
-            let kept = kept(&mut self.chunks, pos)?;
-            let progress = kept.forms.get_mut(at)?;
+            let progress = kept(&mut self.chunks, pos)?.forms.get_mut(at)?;
+            if matches!(progress.found, Found::Wrong | Found::Held(_)) {
+                continue;
+            }
             while let Some(&(cell, want)) = form.cells.get(usize::from(progress.right)) {
                 if *left == 0 {
                     self.looks.insert(pos);
@@ -310,83 +363,103 @@ impl MatchUpdates {
                 *left -= 1;
                 self.looked = self.looked.saturating_add(1);
                 match plan.is_right(world, want, away(pos, cell)) {
-                    Some(false) => break,
+                    Some(false) => {
+                        progress.found = Found::Wrong;
+                        break;
+                    }
                     Some(true) => {}
                     None => progress.unknown = true,
                 }
                 progress.right += 1;
             }
-            if usize::from(progress.right) < form.cells.len() {
+            if progress.found == Found::Wrong {
                 continue;
             }
             if progress.unknown {
-                unknown = true;
+                is_unknown = true;
                 continue;
             }
-            match self.holder(core, form, pos, left) {
-                None => {
-                    stands = Some(at);
-                    break;
+            let after = match progress.found {
+                Found::Asking(after) => Some(after),
+                _ => None,
+            };
+            let (found, is_free) = match self.holder(core, form, (pos, after), left) {
+                Asked::Free => (Found::Open, true),
+                Asked::Held(by) => (Found::Held(by), false),
+                Asked::Later(after) => {
+                    let progress = kept(&mut self.chunks, pos)?.forms.get_mut(at)?;
+                    progress.found = after.map_or(Found::Open, Found::Asking);
+                    self.looks.insert(pos);
+                    return Some(Verdict::Later);
                 }
-                holder => yields_to = yields_to.or(holder),
+            };
+            kept(&mut self.chunks, pos)?.forms.get_mut(at)?.found = found;
+            if is_free {
+                stands = Some(at);
+                break;
             }
         }
-        let kept = kept(&mut self.chunks, pos)?;
-        kept.yields_to = yields_to.filter(|_| stands.is_none());
-        let was = std::mem::replace(&mut kept.stands, stands);
+        let was = std::mem::replace(&mut kept(&mut self.chunks, pos)?.stands, stands);
         if was != stands {
             self.release(pos, plan);
         }
         Some(match stands {
             Some(_) => Verdict::Known(true),
-            None if unknown => Verdict::Unknown,
+            None if is_unknown => Verdict::Unknown,
             None => Verdict::Known(false),
         })
     }
 
-    /// The other core that has a block `form`, around the one at `pos`, wants, both being `alone`: one
-    /// that stands. One that says it does and was not gone through since it came is asked first, unless
-    /// this one says so too.
+    /// Whether another core has a block `form`, around the one at `pos`, wants, both being `alone`: one that
+    /// stands. One that says it does and was not gone through since it came is asked for all its forms,
+    /// unless this one says so too. The cores up to `after` were asked.
     fn holder(
         &self,
         core: &Core,
         form: &Form,
-        pos: BlockPos,
+        (pos, after): (BlockPos, Option<BlockPos>),
         left: &mut usize,
-    ) -> Option<BlockPos> {
+    ) -> Asked {
         if !core.plan.alone {
-            return None;
+            return Asked::Free;
         }
         let cells = form.cells_at(pos);
-        for chunk in chunks_of(cells) {
-            for (&at, &other_cells) in self.over.get(&chunk).into_iter().flatten() {
-                if at == pos || !meet(cells, other_cells) {
-                    continue;
-                }
-                let Some((kept, other)) = self
-                    .kept(at)
-                    .and_then(|kept| Some((kept, self.rules.core(kept.block)?)))
-                else {
-                    continue;
-                };
-                if !other.plan.alone {
-                    continue;
-                }
-                let standing = kept.stands.and_then(|at| other.plan.forms.get(at));
-                let has = match standing {
-                    None => other.shown && !core.shown,
-                    Some(standing) => {
-                        *left = left.saturating_sub(form.cells.len());
-                        let theirs = (&*other.plan, standing, at);
-                        core.plan.shares((form, pos), theirs)
-                    }
-                };
-                if has {
-                    return Some(at);
-                }
+        // Once each, though their boxes are in several chunks: 2,048 at most.
+        let near: BTreeSet<BlockPos> = chunks_of(cells)
+            .filter_map(|chunk| self.over.get(&chunk))
+            .flatten()
+            .filter(|&(&at, &other)| {
+                at != pos && after.is_none_or(|after| at > after) && meet(cells, other)
+            })
+            .map(|(&at, _)| at)
+            .collect();
+        let mut asked = after;
+        for at in near {
+            let Some((kept, other)) = self
+                .kept(at)
+                .and_then(|kept| Some((kept, self.rules.core(kept.block)?)))
+            else {
+                continue;
+            };
+            let standing = match kept.stands.and_then(|at| other.plan.forms.get(at)) {
+                Some(standing) => std::slice::from_ref(standing),
+                None if other.shown && !core.shown => &other.plan.forms[..],
+                None => continue,
+            };
+            if !other.plan.alone {
+                continue;
             }
+            if *left == 0 {
+                return Asked::Later(asked);
+            }
+            *left = left.saturating_sub(form.cells.len().saturating_mul(standing.len()));
+            let has = |theirs: &Form| core.plan.shares((form, pos), (&*other.plan, theirs, at));
+            if standing.iter().any(has) {
+                return Asked::Held(at);
+            }
+            asked = Some(at);
         }
-        None
+        Asked::Free
     }
 
     /// Where the structure of the core at `pos` is at. For whoever asks, not for a tick: when it does not
@@ -421,7 +494,14 @@ impl MatchUpdates {
                 .and_then(|&(cell, want)| Some((away(pos, cell), plan.want(want)?))),
             right,
             of: form.cells.len(),
-            yields_to: kept.yields_to,
+            yields_to: kept
+                .forms
+                .iter()
+                .filter(|_| stands.is_none())
+                .find_map(|form| match form.found {
+                    Found::Held(by) => Some(by),
+                    _ => None,
+                }),
         })
     }
 
@@ -441,6 +521,18 @@ impl MatchUpdates {
             if let Some(kept) = kept(&mut self.chunks, pos) {
                 kept.forms.fill(Progress::default());
                 self.looks.insert(pos);
+            }
+        }
+        // The core they yield to may be there no more.
+        for pos in self.awaited.remove(&chunk).into_iter().flatten() {
+            for form in kept(&mut self.chunks, pos)
+                .into_iter()
+                .flat_map(|kept| &mut kept.forms)
+            {
+                if matches!(form.found, Found::Held(by) if by.chunk() == chunk) {
+                    form.found = Found::Open;
+                    self.looks.insert(pos);
+                }
             }
         }
     }
@@ -471,8 +563,16 @@ impl Mechanism for MatchUpdates {
         let own = self.chunks.get(&chunk).into_iter().flatten();
         let own: Vec<BlockPos> = own.map(|(&local, _)| chunk.block(local)).collect();
         for pos in own {
+            let yielding = self.yielding(pos);
+            if !yielding.is_empty() {
+                self.awaited.entry(chunk).or_default().extend(yielding);
+            }
             self.remove(pos);
         }
+        self.awaited.retain(|_, yielding| {
+            yielding.retain(|pos| pos.chunk() != chunk);
+            !yielding.is_empty()
+        });
         self.waits.retain(|(_, pos)| pos.chunk() != chunk);
     }
 }

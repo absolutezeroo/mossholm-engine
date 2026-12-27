@@ -8,7 +8,8 @@ use crate::blocks::{PackSource, load_packs};
 use crate::pack::parse_manifest;
 use crate::test_support::{GAME_DIR, GAME_MANIFEST, GAME_STRUCTURE_FILES, shipped};
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "^0.1")])"#;
 
 const BLOCKS: [(&str, &str); 6] = [
     ("brick.ron", r#"(color: (1, 1, 1), tags: ["m:bricks"])"#),

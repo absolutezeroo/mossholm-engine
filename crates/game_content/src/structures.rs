@@ -367,7 +367,7 @@ fn resolve(
         });
         keys.insert(one, (key, names));
     }
-    for letter in used.iter().filter(|letter| !keys.contains_key(letter)) {
+    for letter in used.iter().filter(|letter| !keys.contains_key(*letter)) {
         problems.push(format!(
             "the drawing has a `{letter}`, which `keys` does not explain"
         ));

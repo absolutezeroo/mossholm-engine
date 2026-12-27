@@ -395,6 +395,80 @@ fn those_that_are_alone_share_no_block() {
     assert!(is_formed(&game, START), "no block of theirs is the same");
 }
 
+#[test]
+fn each_way_that_another_has_is_free_once_that_one_goes() {
+    // Whole to the east and to the west, each taken by a core that was there first.
+    let (left, right) = (east(START, -3), east(START, 3));
+    let bricks: Vec<(BlockPos, &str)> = [-2, -1, 1, 2].map(|x| (east(START, x), "brick")).into();
+    for gone in [left, right] {
+        let mut game = game();
+        game.tick(&[(left, "rival"), (right, "rival")]);
+        game.tick(&bricks);
+        game.settle();
+        game.tick(&[(START, "rival")]);
+        game.settle();
+        let formed = [left, START, right].map(|pos| is_formed(&game, pos));
+        assert_eq!(formed, [true, false, true]);
+        game.tick(&[(gone, "air")]);
+        game.settle();
+        assert!(is_formed(&game, START), "without the one at {gone:?}");
+    }
+}
+
+#[test]
+fn one_that_yields_looks_again_when_what_it_yielded_to_is_not_there_any_more() {
+    // The core of the first in the chunk to the west, its bricks and the second one to the east of it.
+    let (first, second) = (at(-1, 5, 5), at(2, 5, 5));
+    let bricks = [(at(0, 5, 5), "brick"), (at(1, 5, 5), "brick")];
+    let mut game = game_of_two(first, second, &bricks);
+    let mut west = game.unload(WEST);
+    game.settle();
+    assert!(!is_formed(&game, second), "it is only away");
+    west.set(first.split().1, BlockId::AIR);
+    game.load(WEST, west);
+    game.settle();
+    assert!(is_formed(&game, second));
+}
+
+#[test]
+fn one_that_is_near_and_shares_nothing_takes_nothing() {
+    // The first one's last brick is in a chunk that is away: nobody can tell of it.
+    let first = at(1, 5, 5);
+    let mut game = game();
+    game.tick(&[
+        (first, "rival"),
+        (at(0, 5, 5), "brick"),
+        (at(-1, 5, 5), "brick"),
+    ]);
+    game.settle();
+    assert!(is_formed(&game, first));
+    let (_, here) = (game.unload(WEST), game.unload(HERE));
+    game.load(HERE, here);
+    game.settle();
+    assert!(is_formed(&game, first), "as it was");
+    // Its box, turned any way, holds the bricks of the second one; none of its cells is one of them.
+    let second = at(2, 5, 6);
+    game.tick(&[
+        (second, "rival"),
+        (at(2, 5, 7), "brick"),
+        (at(2, 5, 8), "brick"),
+    ]);
+    game.settle();
+    assert!(is_formed(&game, second));
+}
+
+#[test]
+fn a_core_that_nothing_suits_says_so_with_one_cell_a_tick() {
+    let mut game = game();
+    game.matches.cells = 1;
+    game.tick(&[(START, "core[formed=true]")]);
+    // Four ways, each wrong after the core.
+    game.settle();
+    assert!(!is_formed(&game, START));
+    let looked = game.updates.matches.looked;
+    assert!(looked <= 8, "{looked}: none of them twice");
+}
+
 /// `first` and its bricks, then `second`.
 fn game_of_two(first: BlockPos, second: BlockPos, bricks: &[(BlockPos, &str)]) -> Game {
     let mut game = game();
@@ -595,6 +669,59 @@ proptest! {
                         prop_assert_eq!(is_formed(&game, pos), stands(&game, pos), "{:?}", pos);
                     }
                 }
+            }
+        }
+    }
+
+    /// Those that are `alone`, over random writes: none has a block of another, and one that is not there
+    /// though it is whole yields to one that is.
+    #[test]
+    fn no_block_is_of_two_that_are_alone(
+        writes in proptest::collection::vec(
+            (((3_i32..9), (3_i32..9)).prop_map(|(x, z)| at(x, 5, z)), 0_usize..5, 0_u32..2),
+            1..80,
+        ),
+        cells in 1_usize..20,
+    ) {
+        const NAMES: [&str; 5] = ["air", "brick", "brick", "brick", "rival"];
+        let mut game = game();
+        game.matches.cells = cells;
+        for (pos, name, ticks) in writes {
+            game.tick(&[(pos, NAMES[name])]);
+            game.ticks(ticks);
+        }
+        game.settle();
+        let bricks = |pos: BlockPos, quarters: usize| {
+            let (x, z, _) = TURNS[quarters];
+            [1, 2].map(|by| at(pos.x + by * x, pos.y, pos.z + by * z))
+        };
+        let mut taken: Vec<BlockPos> = Vec::new();
+        let mut others: Vec<BlockPos> = Vec::new();
+        for (x, z) in (3..9).flat_map(|x| (3..9).map(move |z| (x, z))) {
+            let pos = at(x, 5, z);
+            if game.name(pos) != "rival" {
+                continue;
+            }
+            if is_formed(&game, pos) {
+                let (quarters, _) = game.updates.matches.stands(pos).unwrap();
+                for brick in bricks(pos, quarters.into()) {
+                    prop_assert_eq!(game.name(brick), "brick");
+                    prop_assert!(!taken.contains(&brick), "{:?} is of two", brick);
+                    taken.push(brick);
+                }
+            } else {
+                others.push(pos);
+            }
+        }
+        for pos in others {
+            for quarters in 0..4 {
+                let own = bricks(pos, quarters);
+                let is_whole = own.iter().all(|&brick| game.name(brick) == "brick");
+                prop_assert!(
+                    !is_whole || own.iter().any(|brick| taken.contains(brick)),
+                    "{:?} is whole and nobody has its bricks",
+                    pos
+                );
             }
         }
     }
