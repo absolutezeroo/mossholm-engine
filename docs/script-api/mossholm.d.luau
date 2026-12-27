@@ -29,19 +29,19 @@ export type HarmName = string
 export type WeatherName = string
 export type ModeName = string
 --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.
-export type Stack = {{ item: ItemName, count: number, wear: number }}
-export type InnerStack = {{ slot: number, item: ItemName, count: number, wear: number }}
+export type Stack = { item: ItemName, count: number, wear: number }
+export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }
 --- A tooltip's line: a text or a language key, or one with what stands in it.
-export type LabelLine = string | {{ string | number }}
+export type LabelLine = string | { string | number }
 --- What a recipe takes: any of `items`; `wears` uses of a tool, 0 for none.
-export type Ingredient = {{ items: {{ ItemName }}, count: number, wears: number, leaves: ItemName?, keeps_data: boolean }}
+export type Ingredient = { items: { ItemName }, count: number, wears: number, leaves: ItemName?, keeps_data: boolean }
 --- What a recipe gives, `chance` times out of 1000.
-export type Given = {{ item: ItemName, count: number, chance: number }}
-export type Recipe = {{ name: string, at: {{ string }}, takes: {{ Ingredient }}, gives: {{ Given }}, group: string? }}
+export type Given = { item: ItemName, count: number, chance: number }
+export type Recipe = { name: string, at: { string }, takes: { Ingredient }, gives: { Given }, group: string? }
 --- A stack that lies in the world; its `id` is good while it lies there.
-export type GroundStack = {{ id: number, at: Pos, item: ItemName, count: number, wear: number }}
+export type GroundStack = { id: number, at: Pos, item: ItemName, count: number, wear: number }
 --- What `storage` keeps: a table holds these, under strings or numbers.
-export type Value = number | string | boolean | {{ [any]: any }}
+export type Value = number | string | boolean | { [any]: any }
 
 --- A player is about to break a block, or a part of it: asked before, so that `blocks.refuse` keeps it. The server's own rules may still refuse it, and `blocks.on_broken` says what happened.
 export type BlocksBreakingEvent = {

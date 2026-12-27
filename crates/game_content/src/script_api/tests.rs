@@ -84,6 +84,8 @@ fn the_three_files_hold_every_entry() {
         }
     }
     assert!(wit.contains(&format!("package mossholm-script:api@{VERSION};")));
+    // No brace of a Rust format string is left: Luau reads `{{` as a table in a table.
+    assert!(!luau.contains("{{") && !luau.contains("}}"));
 }
 
 #[test]
