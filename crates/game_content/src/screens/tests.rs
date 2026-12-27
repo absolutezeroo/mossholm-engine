@@ -250,6 +250,11 @@ fn a_texture_of_a_dependency_is_named_in_full() {
 fn drawing_a_look_needs_sizes_and_textures() {
     for (from, to, said) in [
         (
+            r#"Toggle("more")])"#,
+            r#"Toggle("more")], textures: (normal: "back"))"#,
+            "needs a width and a height",
+        ),
+        (
             "layout: (width: Px(24), height: Px(16))",
             "layout: (width: Percent(10), height: Px(16))",
             "a width and a height in Px",

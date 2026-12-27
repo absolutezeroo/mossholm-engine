@@ -226,10 +226,11 @@ Modified (one strip from separate tiles by `tools/connected_textures/build.py`; 
   the same names)
 
 Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
-`assets/textures/gui/`, for the preview screen):
+`assets/textures/gui/`, for the preview screen and the menus):
 
 - `panel.png`
 - `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
+- `mh_action_hover.png`, `mh_action_pressed.png`, `mh_action_disabled.png`, and the same of `mh_soft`
 - `arrow.png`, `arrow_empty.png`
 - `fire.png`, `fire_empty.png`
 - the icons of the statuses, `status_*.png`

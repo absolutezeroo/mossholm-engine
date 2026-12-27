@@ -424,6 +424,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
     name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
     small window scroll, with New world and Back staying below; a long line wraps.
+    **The buttons' states** (`mh_action_*`, `mh_soft_*`): in every menu, a button lights up under the
+    mouse and sinks while held, its size and its words not moving; Play of a world open elsewhere, and
+    every action while the game is busy, is grey and still easy to read; Tab's outline shows over each.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
     typing, Enter and Escape; the mode and the cheats buttons say what is chosen; with packs installed, their
     switches, and with two games, the choice of the game.

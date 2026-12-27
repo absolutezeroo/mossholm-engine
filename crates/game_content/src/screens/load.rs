@@ -872,6 +872,8 @@ impl<'a> LookCheck<'a> {
     fn drawing(&mut self, element: &Element) {
         let sizes = (element.layout.width, element.layout.height);
         match &element.kind {
+            // A menu's button is at least as large as the theme says.
+            ElementKind::Button { .. } if self.menu.is_some() => {}
             ElementKind::Image { fill: Some(_), .. }
                 if !matches!(sizes, (Some(Length::Px(_)), Some(Length::Px(_)))) =>
             {

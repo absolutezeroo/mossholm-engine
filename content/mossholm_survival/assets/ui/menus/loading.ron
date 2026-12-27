@@ -16,7 +16,11 @@
                     (kind: Status(size: 28)),
                     (kind: Progress(color: "bcf379", back: "3b535d"), layout: (width: Px(424), height: Px(10))),
                     (
-                        image: "mh_soft", slice: 4, kind: Button(on_click: [Do("cancel-loading")]),
+                        slice: 4,
+                        kind: Button(
+                            on_click: [Do("cancel-loading")],
+                            textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
+                        ),
                         children: [(kind: Text(text: "mossholm.menu.cancel"))],
                     ),
                 ],
