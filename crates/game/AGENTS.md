@@ -25,6 +25,8 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 
 - The server app is built **inside** its thread (`App` is not `Send`; no `unsafe impl Send`):
   only `Send` data crosses.
+- The server's systems never run on Bevy's `ComputeTaskPool`, which the client's frame waits on
+  (`stay_on_this_thread`): a schedule added to the server's app is added before it is called.
 - No blocking work on the client's thread: the world and its database are opened in the server
   thread; the Solo menu's requests run as tasks on `IoTaskPool`, **one at a time**, and a Play
   only when none runs.
