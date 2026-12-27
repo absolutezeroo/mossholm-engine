@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use super::load::{LookCheck, error_at, parse};
 use super::{
-    Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook, SlotGroup,
-    SlotHolder,
+    Accepts, Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook,
+    SlotGroup, SlotHolder,
 };
 use crate::{LoadError, file_stem, pack::PackManifest};
 
@@ -559,6 +559,7 @@ pub fn check_menu(
                 from: SlotHolder::Player,
                 columns: 0,
                 makes: Vec::new(),
+                accepts: Accepts::default(),
             })
             .collect(),
         ..ScreenDef::default()

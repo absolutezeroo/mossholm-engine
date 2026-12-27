@@ -242,6 +242,7 @@ pub(super) fn writes(component: &Component, property: &str) -> bool {
             let mut own = carried.chain(compared).chain(remembered);
             own.any(|own| own == property)
         }
+        Component::Works { state, .. } => state.contains_key(property),
         // Beside a `senses`, which says so of a `matches` too.
         Component::Matches { property: own, .. } => own == property,
         _ => false,

@@ -1,0 +1,22 @@
+// Block `mossholm_survival:torch`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first light a player makes. On a wall, a floor or a ceiling (`mount`: its back, +Z of the local frame,
+// against the block clicked), it falls when that block goes; it stops nobody.
+// `color` is only the map colour; the in-game look is in assets/blocks/torch.ron.
+(
+    mining: (ticks: 1),
+    color: (214, 160, 78),
+    opaque: false,
+    components: [
+        orientable(family: horizontal),
+        mount,
+        shape(collision: empty, selection: boxes([(5, 3, 10, 11, 14, 16)])),
+        requires_support(side: behind, area: area([(7, 6, 9, 10)])),
+        light(level: 14, color: (255, 196, 120)),
+    ],
+    permutations: [
+        (
+            when: { "mount": ["below", "above"] },
+            components: [shape(collision: empty, selection: boxes([(6, 6, 6, 10, 10, 16)]))],
+        ),
+    ],
+)

@@ -14,6 +14,7 @@ mod key;
 mod sky;
 mod surface;
 mod timed;
+mod work;
 
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
@@ -25,6 +26,8 @@ pub(crate) use surface::{MAX_SURFACE_BYTES, check_entries, entries_from_db, entr
 pub use surface::{SURFACE_COLUMNS, SurfaceEntry, SurfaceWrite};
 pub use timed::{StoredTimed, TimedRecord, TimedRelease, TimedWrite};
 pub(crate) use timed::{TimedRow, record_from_db, record_to_db, time_to_db};
+pub use work::{MAX_WORK_NAME_LEN, StoredWork, WorkRecord, WorkWrite};
+pub(crate) use work::{WorkRow, work_from_db, work_to_db};
 
 #[cfg(test)]
 mod tests;

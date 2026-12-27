@@ -144,6 +144,13 @@ Chosen options: **1, a, i**.
 - **Nothing dries, nothing flows**: a block strewn under the sea holds the fluid or is a full cube, checked at load, so the still sea of ADR 0047 holds by construction.
 - **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 20, and existing worlds keep their own copy.
 
+**Amendment (2026-12-27, `docs/specs/veins.md`; status Proposed, the owner asked for the survival loop to close without commands): veins.**
+- **Veins are data** (`veins`): a list of kinds, each a block laid in others, with its heights or depths, size, shape, regions and biomes. Packs add, replace and disable them by salt.
+- **Pulled from cubes.** Each cube of space tries one vein per kind, drawn from a hash; a chunk asks the cubes that may reach it (32 blocks at most). Chosen over a 3D noise per ore, which costs every cell of every deep chunk and gives blobs without a size to set, and over veins walked from chunk to chunk, whose result depends on the order.
+- **A full cube in the place of a full cube, never the top one**, after the caves: supports, pools, tops and the far view hold by construction.
+- **A deep chunk with a vein is no longer uniform**: more memory, more bytes sent, more to mesh. Those without stay so. What it costs is to be measured (`cargo xtask perf gate`).
+- **Versioning**: optional, so `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 21, and existing worlds keep their own copy, without ore.
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.

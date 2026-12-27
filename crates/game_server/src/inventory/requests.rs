@@ -10,14 +10,15 @@ use game_protocol::{Container, FIRST_GRID_SLOT, Seen, SlotAction, SlotRef};
 use game_sim::{Bodies, BodyState, LyingBody, PlayerInput, SimPos, Tick, VoxelWorld};
 use game_voxel::{BlockPos, SubBlockPos};
 
-use super::Inventory;
-use super::actions::{OpenGrid, OpenScreen, Rejected};
+use super::actions::{Made, OpenGrid, OpenScreen, Rejected};
 use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
-use super::system::{ItemSystem, OpenContainer};
+use super::system::{Acted, ItemSystem, OpenContainer};
+use super::{Inventory, Takes};
 use crate::edit::{EditJudge, Moving};
 use crate::gauges::Dead;
+use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
 use crate::session::Placing;
@@ -108,6 +109,7 @@ fn open_screen(
     session: &ScreenSession,
     screens: &PackScreens,
     recipes: Option<&RecipeTable>,
+    works: Option<&BlockWorks>,
 ) -> OpenScreen {
     let shown = session
         .current()
@@ -124,7 +126,25 @@ fn open_screen(
     OpenScreen {
         groups: groups.map(|group| (group.from, group.count)).collect(),
         grid,
+        takes: Takes::of(works, session.current()),
     }
+}
+
+/// What the client is told of `action` when it asks for a recipe: which one, and what became of it. Nothing of
+/// a grid that was filled, which it sees.
+fn told_of_recipe(action: &SlotAction, done: &Result<Acted, Rejected>) -> Option<(u16, Made)> {
+    let (SlotAction::Craft { recipe, .. } | SlotAction::FillGrid { recipe, .. }) = action else {
+        return None;
+    };
+    let made = match done {
+        Ok(Acted::Made(made)) => *made,
+        Ok(_) => return None,
+        Err(why) => Made {
+            times: 0,
+            stop: Some(why.of_recipe()),
+        },
+    };
+    Some((*recipe, made))
 }
 
 /// Where a player is and looks, for what it throws.
@@ -177,7 +197,7 @@ pub(super) fn apply_ui_requests(
     // Who else is asked before a container changes, and the world it reads.
     mut judge: Option<ResMut<'_, EditJudge>>,
     mut world: Option<ResMut<'_, VoxelWorld>>,
-    screens: Res<'_, PackScreens>,
+    (screens, works): (Res<'_, PackScreens>, Option<Res<'_, BlockWorks>>),
     (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
     tick: Res<'_, Tick>,
 ) {
@@ -203,7 +223,7 @@ pub(super) fn apply_ui_requests(
                 _ if refused => false,
                 UiRequest::Slot(ref action) => {
                     let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
-                    let screen = open_screen(&session, &screens, recipes);
+                    let screen = open_screen(&session, &screens, recipes, works.as_deref());
                     let open = session.container().zip(
                         session
                             .current()
@@ -269,12 +289,15 @@ pub(super) fn apply_ui_requests(
                             });
                         }
                     }
+                    if let Some((recipe, made)) = told_of_recipe(action, &done) {
+                        session.tell_made(recipe, made.times, made.stop);
+                    }
                     match done {
-                        Ok(Some(slot)) => {
+                        Ok(Acted::Selected(slot)) => {
                             selected.0 = slot;
                             true
                         }
-                        Ok(None) => true,
+                        Ok(Acted::Moved | Acted::Made(_)) => true,
                         Err(why) => {
                             // Its client moved the stacks already: it is told them again.
                             stale |= matches!(why, Rejected::Stale | Rejected::Refused);
@@ -354,7 +377,7 @@ pub(super) fn give_grids_back(
             continue;
         }
         // Of a grid opened in place of another, all is what the other held.
-        let open = open_screen(&session, &screens, None).grid;
+        let open = open_screen(&session, &screens, None, None).grid;
         let kept = open.filter(|_| !session.just_opened());
         let kept = kept.map_or(0, |grid| grid.count);
         let strays = items.laid_past(player, FIRST_GRID_SLOT.saturating_add(kept));
@@ -398,6 +421,7 @@ impl ItemSystem<'_, '_> {
                 count: slot.saturating_sub(FIRST_GRID_SLOT).saturating_add(1),
                 kinds: Vec::new(),
             }),
+            takes: Takes::default(),
         };
         let seen = |items: &Self| {
             let (_, inventory) = items.players.get(player).ok()?;
@@ -434,7 +458,7 @@ mod tests {
 
     use game_content::items::ItemRegistry;
     use game_persistence::{PlayerSession, StoredStack};
-    use game_protocol::{Container, ItemId, PlayerId, Seen, SlotRef};
+    use game_protocol::{Container, ItemId, PlayerId, RecipeStop, Seen, SlotRef};
     use game_sim::Items;
 
     use super::super::{Inventory, InventoryLimits, ItemIds};
@@ -580,6 +604,60 @@ mod tests {
         ask(&mut app, player, &select, 3);
         app.update();
         assert_eq!(counted(&app, player), (4 + 3 + 1, 0));
+    }
+
+    /// Each recipe asked for on an open screen is answered, done or not; a grid filled is not.
+    #[test]
+    fn what_becomes_of_a_recipe_is_told() {
+        let (mut app, player) = app();
+        app.insert_resource(InventoryLimits {
+            slots: 36,
+            ..InventoryLimits::default()
+        });
+        let shipped = game_content::test_support::shipped();
+        let inventory = shipped.screens.number_of("mossholm_survival:inventory");
+        app.insert_resource(PackScreens {
+            defs: shipped.screens,
+            inventory,
+        });
+        let recipes = game_content::test_support::shipped_recipes();
+        let number = |name: &str| {
+            let mut all = (0..=u16::MAX).zip(recipes.recipes());
+            all.find(|(_, recipe)| recipe.name == format!("mossholm_survival:{name}"))
+                .unwrap()
+                .0
+        };
+        let (bench, pick) = (number("workbench"), number("wooden_pickaxe"));
+        app.insert_resource(game_sim::Recipes(recipes));
+        let planks = StoredStack {
+            item: ItemId::new(2).unwrap(),
+            name: "mossholm_survival:oak_planks".to_owned(),
+            quantity: NonZeroU16::new(8).unwrap(),
+            slot: 1,
+            wear: 0,
+            data: None,
+            inside: Vec::new(),
+        };
+        let mut held = app.world_mut().get_mut::<Inventory>(player).unwrap();
+        *held = Inventory::from_stored(vec![planks]);
+        let fill = |recipe| SlotAction::FillGrid { recipe, times: 2 };
+        let craft = |recipe| SlotAction::Craft {
+            recipe,
+            times: u16::MAX,
+            to: None,
+        };
+        // Nobody to tell without a screen.
+        request(&mut app, player, UiRequest::Slot(craft(bench)));
+        request(&mut app, player, UiRequest::OpenInventory);
+        let mut expected = app.world().get::<ScreenSession>(player).unwrap().clone();
+        for action in [fill(bench), craft(bench), craft(bench), fill(pick)] {
+            app.world_mut().resource_mut::<Tick>().0 += 100;
+            request(&mut app, player, UiRequest::Slot(action));
+        }
+        expected.tell_made(bench, 2, Some(RecipeStop::Lacking));
+        expected.tell_made(bench, 0, Some(RecipeStop::Changed));
+        expected.tell_made(pick, 0, Some(RecipeStop::NotHere));
+        assert_eq!(app.world().get::<ScreenSession>(player), Some(&expected));
     }
 
     /// A quick move goes by the groups of the screen the player has open: none, no move.

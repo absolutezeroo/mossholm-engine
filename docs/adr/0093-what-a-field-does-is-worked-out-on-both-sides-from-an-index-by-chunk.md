@@ -49,7 +49,7 @@ field may reach it from, 8 at most. 64 fields act in a chunk, the lowest cells',
 
 - Positive: at rest, no work; a world whose content has no field pays one test for each write.
 - Negative: `VoxelWorld` holds something worked out, that whoever makes a world has to ask for.
-- What changes: protocol 53, content hash 29. Players are not drawn: their predicted movement would read the same
+- What changes: protocol 54, content hash 29. Players are not drawn: their predicted movement would read the same
   index, which is a step of its own.
 
 ### Confirmation

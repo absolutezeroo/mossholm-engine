@@ -64,7 +64,7 @@ fn options_have_defaults_and_bounds() {
         panic!("a flight");
     };
     assert!(options.still);
-    assert_eq!((options.fly_speed, options.rise_ms), (None, 4_000));
+    assert_eq!((options.fly_speed, options.rise_ms), (None, 8_000));
     assert_eq!(bench_world(&options).1, "bench-machines");
     let Mode::Fly(options) = parse_args(&args(&["game.exe", "--view-distance", "32"])).unwrap()
     else {
@@ -114,13 +114,57 @@ fn a_suite_stays_over_each_scene() {
         panic!("a suite");
     };
     assert!(options.still && options.capture);
-    assert_eq!((options.seconds, options.rise_ms), (30, 4_000));
+    assert_eq!((options.seconds, options.rise_ms), (30, 8_000));
     let longer = parse_args(&args(&["game.exe", "--suite", "--seconds", "45"]));
     assert!(matches!(longer, Ok(Mode::Suite(options)) if options.seconds == 45));
     for own in [&["--world", "water"][..], &["--seed", "1"], &["--fresh"]] {
         let line = [&["game.exe", "--suite"], own].concat();
         assert!(parse_args(&args(&line)).is_err(), "{own:?}");
     }
+}
+
+/// A run that stays over a scene does so from the scenes' place, unless the command line says where.
+#[test]
+fn a_scene_is_watched_from_the_scenes_place() {
+    let placed = |more: &[&str]| match parse_args(&args(&[&["game.exe"], more].concat())) {
+        Ok(Mode::Fly(options) | Mode::Suite(options)) => options.placed,
+        _ => panic!("a flight"),
+    };
+    assert!(placed(&["--suite"]) && placed(&["--world", "water", "--still"]));
+    assert!(!placed(&["--world", "water"]) && !placed(&["--still"]));
+    assert!(!placed(&["--world", "land", "--still"]), "no machines");
+    for own in ["--rise-ms", "--descend-ms", "--yaw", "--pitch"] {
+        assert!(!placed(&["--suite", own, "10"]), "{own}");
+    }
+}
+
+/// The whole of a scene is seen, and all its items work and are drawn, unless the command line says so.
+#[test]
+fn a_scene_has_the_settings_it_needs() {
+    let of = |line: &[&str]| match parse_args(&args(line)) {
+        Ok(Mode::Fly(options)) => with_its_settings(&options),
+        _ => panic!("a flight"),
+    };
+    let items = of(&["game.exe", "--world", "items", "--still"]);
+    assert_eq!(items.view_distance, Some(12));
+    assert!(items.server.unwrap().contains("lying_told_radius"));
+    assert!(items.client.unwrap().contains("distance"));
+    let own = of(&[
+        "game.exe",
+        "--world",
+        "items",
+        "--still",
+        "--client",
+        "",
+        "--view-distance",
+        "8",
+    ]);
+    assert_eq!(
+        (own.client.as_deref(), own.view_distance),
+        (Some(""), Some(8))
+    );
+    let water = of(&["game.exe", "--world", "water", "--still"]);
+    assert_eq!((water.server, water.client), (None, None));
 }
 
 /// Every limit of the server at its default, but for those a flight is about.
@@ -138,33 +182,34 @@ fn a_flight_has_its_own_server_settings() {
 /// A flight measures the game, not the screen, and not the player's own settings.
 #[test]
 fn a_flight_has_its_own_client_settings_without_a_limit() {
-    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--offscreen"])) else {
+    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--offscreen", "--port", "15743"]))
+    else {
         panic!("a flight");
     };
     assert!(options.offscreen);
-    let settings = game::client_ron(true, None, None);
+    let settings = game::client_ron(&options);
     for part in [
         "vsync: false",
         "frame_cap: \"off\"",
         "offscreen: true",
         "offscreen_fps: 1000",
+        "port: 15743",
     ] {
         assert!(settings.contains(part), "{settings}");
     }
-    assert!(game::client_ron(false, None, None).contains("offscreen: false"));
-
     let more = "meshing: (mesh_threads: 4)";
     let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--client", more])) else {
         panic!("a flight");
     };
-    let settings = game::client_ron(false, None, options.client.as_deref());
+    let settings = game::client_ron(&options);
+    assert!(settings.contains("offscreen: false"));
     assert!(settings.ends_with(&format!(", {more})\n")), "{settings}");
 
     let fields = "skip_covered: false";
     let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--video", fields])) else {
         panic!("a flight");
     };
-    let settings = game::client_ron(false, options.video.as_deref(), None);
+    let settings = game::client_ron(&options);
     let video = format!("video: (vsync: false, frame_cap: \"off\", {fields}), ");
     assert!(settings.contains(&video), "{settings}");
 }

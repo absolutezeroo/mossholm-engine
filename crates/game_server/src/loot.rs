@@ -91,6 +91,11 @@ pub(crate) struct Asked<'a> {
 pub(crate) type Drawn = BTreeMap<ItemTypeId, u32>;
 
 impl LootRules {
+    /// The item of the block `block`, when it has one.
+    pub(crate) fn own_item(&self, registry: &BlockRegistry, block: BlockId) -> Option<ItemTypeId> {
+        self.itself.get(&registry.block_type(block)?).copied()
+    }
+
     /// `loot` on the blocks of `registry`, `items` and the biomes of `land`. What these lack gives nothing:
     /// the content's loader checked its own.
     pub fn new(

@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:signal_lamp` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        " W ",
+        "WGW",
+        " W ",
+    ],
+    keys: {
+        "W": (item: "mossholm_survival:copper_wire"),
+        "G": (item: "mossholm_survival:glow_crystal"),
+    },
+    gives: [(item: "mossholm_survival:signal_lamp")],
+    group: "signals",
+)

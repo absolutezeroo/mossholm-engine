@@ -44,7 +44,7 @@ pub use components::{
     SignalCarries, SignalCompared, SignalCompares, SignalDelay, SignalGiven, SignalGives,
     SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads, StateTouch,
     Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses,
-    load_sensed, scope,
+    WORK_SPEEDS, WorkGauge, WorkingBlock, load_sensed, scope,
 };
 pub(crate) use drops::problems as loot_problems;
 pub use drops::{

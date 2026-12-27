@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:glass_smelted` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "#mossholm_survival:sand")],
+    gives: [(item: "mossholm_survival:glass")],
+    group: "building",
+)

@@ -10,7 +10,7 @@ use game_voxel::{
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
     MAX_BIOME_DEPTH, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings,
-    WorldgenSettings, courses, features, fields, surface,
+    WorldgenSettings, courses, features, fields, surface, veins,
 };
 use crate::ContentError;
 
@@ -148,7 +148,8 @@ pub fn validate_worldgen(
                 .iter()
                 .map(|c| ("courses.salt".to_owned(), &c.salt)),
         )
-        .chain(settings.caves.iter().flat_map(CaveSettings::salts));
+        .chain(settings.caves.iter().flat_map(CaveSettings::salts))
+        .chain(veins::salts(&settings.veins));
     for (at, salt) in all_salts {
         if !is_valid_name(salt) {
             errors.push(ContentError::InvalidId {
@@ -257,6 +258,7 @@ pub fn validate_worldgen(
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
     }
+    veins::validate(&settings.veins, &settings.biomes, registry, &mut errors);
     // Last, on settings that hold: their numbers are bounded, so these are exact.
     if errors.is_empty()
         && let Some(graph) = &graph

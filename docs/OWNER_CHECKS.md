@@ -203,18 +203,42 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     break the workbench, quit and come back, die: all is in the inventory, or at your feet when it is full. Are the
     grids well placed in the two screens, the numbers of what is made right to you? Then the **recipe book** (button
     "Recipes"): the search, the tabs, the wheel, a recipe under the pointer shown in the grid, a click, several, one
-    with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window?
-11z. **The crystal that draws items** (`field`, ADR 0093), neither built nor tested yet. `/give` a "pull crystal", put
+    with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window? Type "pickaxe" in
+    the small grid's book: the recipes of the workbench come last, veiled, each with where it is made; a recipe you
+    lack things for marks each missing one. Click what is made with Shift: under its name, "Made: 12"; with an almost
+    full inventory, how many there was room for and "No room for more". Are the words well placed, long enough there?
+11z. **The furnace** (ADR 0092), neither built nor tested yet. Eight cobblestones around an empty middle make one. Put
+    cobblestone or sand above and logs or charcoal below: the fire lights, the block glows, smokes and crackles, the
+    arrow fills in ten seconds and the flame goes down, both without a jump. Try to put sand in the fuel, anything in
+    the result: it goes back. Shift-click sends each thing where it belongs. Leave it full of work, go far away or quit
+    the world, come back: it is as far as if you had stayed (a stopped world stands still). Take out what it cooks:
+    it begins anew; let the fire die half way: the arrow goes back. Break it: all it held is on the ground. Two
+    players with it open see the same. Are the times, the fire's picture and the screen right to you?
+11za. **Metals, tools and torches**, neither built nor tested yet. Fell a tree with an axe, then cut a thick piece by
+    hand: logs, and a few sticks: too many, too few? Make a torch (coal or charcoal over a stick) and put it on a wall, a
+    floor and a ceiling: its light, its sparks, its sound. Then mine
+    iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
+    make the tools of each metal. Are their speeds and how long they last right to you?
+11zb. **Tooltips** (ADR 0088), neither built nor tested yet. In the inventory, a chest and a workbench, rest
+    the pointer on an item: its name, inside the window at every edge, gone while a stack is picked up.
+    With a mod that calls `items.set_label(player, 1, {"A line", {"{0} of {1}", 3, 10}}, 0.3)`: the lines
+    and the bar under the name, no blink when the bar changes, and two such stacks do not merge.
+11zc. **Ore in the land**, neither built nor tested yet. In a **new** world (one made before has none), play without `/give`:
+    coal in a cliff or a cave, torches, a stone pickaxe, copper and iron, then gold deep down near the lava, or not far
+    under a desert. Is there too much or too little of each, are the veins too small or too big, and is what you
+    look for too long to find? Somewhere are regions of great lodes of iron or copper. The amounts are in
+    `content/mossholm_survival/worldgen.ron`, `veins`.
+11zd. **The crystal that draws items** (`field`, ADR 0093), neither built nor tested yet. `/give` a "pull crystal", put
     it down with a lever beside it and throw items around, up to 8 blocks away: nothing moves. Pull the lever: it glows,
     the items leave the ground and come to it, and stay against it; one behind a wall comes to the wall and stops. Push
     the lever back: they fall. Lit again, use the crystal: it turns orange and pushes them away; one thrown over it
     hangs in the air. Say if it draws too fast or too slowly, or if you want players drawn too. Its look is provisional.
-11aa. **The blocks that count** (`senses`), neither built nor tested yet. `/give` a "presence sensor", put copper wire
+11ze. **The blocks that count** (`senses`), neither built nor tested yet. `/give` a "presence sensor", put copper wire
     and a lamp beside it: both light up as you come within three blocks, from the other side of a wall too, and go out a
     second after you left. Then an "item scale" with a wire: throw items on it, the wire carries one step more for
     every four items (F3 shows how strong), and less as you pick them up. Say if the distance and the second are right.
     Their looks are provisional.
-11ab. **A structure built block by block** (`matches`, ADR 0094), neither built nor tested yet. `/give` a "shrine core"
+11zf. **A structure built block by block** (`matches`, ADR 0094), neither built nor tested yet. `/give` a "shrine core"
     and build around it what `content/mossholm_survival/structures/shrine.ron` draws: a floor of five by five in
     cobblestone with a gold block in its middle, the core on it, a post of two stone walls at each corner, a glow
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.

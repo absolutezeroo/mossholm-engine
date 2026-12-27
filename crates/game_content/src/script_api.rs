@@ -68,6 +68,8 @@ pub enum Kind {
     Stack,
     /// A stack inside another: its slot there, then as a [`Kind::Stack`].
     InnerStack,
+    /// A line shown on a stack's tooltip: a text or a language key, and what stands in it.
+    LabelLine,
     /// A quantity of a gauge, in the units its file writes, fractions included.
     Amount,
 }

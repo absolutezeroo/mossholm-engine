@@ -18,13 +18,15 @@ use super::system::part;
 use super::{HeldStack, Inventory, ItemIds};
 
 /// Where the stacks of one inventory or container are moved about.
-pub(super) struct Of {
+pub(super) struct Of<'a> {
     /// Who owns its slots.
     pub(super) owner: ItemOwner,
     /// The slots an item may come into when it comes out.
     pub(super) slots: u16,
     /// The stacks all its holders may hold together.
     pub(super) most: usize,
+    /// Whether a slot takes the items of that name.
+    pub(super) takes: &'a dyn Fn(u16, &str) -> bool,
 }
 
 const EMPTY: &str = "the slot is empty";
@@ -63,11 +65,11 @@ fn saved(owner: ItemOwner, slot: u16, stack: &HeldStack) -> SavedStack {
 }
 
 /// Where `count` items like `like` go among `stacks`: onto those alike that have room, then into
-/// the free slots below `slots`, `most` a stack. Each step as the slot, what is there and how
+/// the free slots below `slots`, `most` a stack, those alone that take them. Each step as the slot, what is there and how
 /// many; `None` when they do not all fit.
 fn places<'a>(
     stacks: &'a BTreeMap<u16, HeldStack>,
-    slots: u16,
+    (slots, takes): (u16, &dyn Fn(u16, &str) -> bool),
     like: &HeldStack,
     most: u16,
     count: u32,
@@ -75,7 +77,7 @@ fn places<'a>(
     let mut left = count;
     let mut steps = Vec::new();
     for (&slot, stack) in stacks.range(..slots) {
-        if !stack.stacks_with(like) {
+        if !stack.stacks_with(like) || !takes(slot, &like.name) {
             continue;
         }
         let Some(added) = part(most.saturating_sub(stack.quantity.get()), left) else {
@@ -84,7 +86,8 @@ fn places<'a>(
         steps.push((slot, Some(stack), added));
         left -= u32::from(added.get());
     }
-    for slot in (0..slots).filter(|slot| !stacks.contains_key(slot)) {
+    let free = |slot: &u16| !stacks.contains_key(slot) && takes(*slot, &like.name);
+    for slot in (0..slots).filter(free) {
         let Some(added) = part(most, left) else {
             break;
         };
@@ -207,7 +210,7 @@ pub(super) fn put(
     items: &Items,
     ids: &mut ItemIds,
     inventory: &mut Inventory,
-    of: &Of,
+    of: &Of<'_>,
     (slot, from, count): (u16, u16, u32),
 ) -> Result<Vec<ItemOp>, &'static str> {
     if slot == from {
@@ -229,7 +232,8 @@ pub(super) fn put(
     let empty = BTreeMap::new();
     let inside = held.inside.as_deref().unwrap_or(&empty);
     let into = ItemOwner::Item(held.item);
-    let steps = places(inside, holds.slots, source, most, count).ok_or("no room inside")?;
+    let steps =
+        places(inside, (holds.slots, &|_, _| true), source, most, count).ok_or("no room inside")?;
     let new = steps.iter().filter(|(_, there, _)| there.is_none()).count();
     if new > 0 && inventory.inside_total().saturating_add(new) > of.most {
         return Err("too many stacks inside its stacks");
@@ -250,7 +254,7 @@ pub(super) fn take_out(
     items: &Items,
     ids: &mut ItemIds,
     inventory: &mut Inventory,
-    of: &Of,
+    of: &Of<'_>,
     (slot, inner, count): (u16, u16, u32),
 ) -> Result<Vec<ItemOp>, &'static str> {
     let (held, _) = holder(items, inventory, slot)?;
@@ -261,8 +265,8 @@ pub(super) fn take_out(
         return Err("fewer are held");
     }
     let most = type_of(items, &source.name)?.max_stack;
-    let steps =
-        places(&inventory.stacks, of.slots, source, most, count).ok_or("no room for them")?;
+    let steps = places(&inventory.stacks, (of.slots, of.takes), source, most, count)
+        .ok_or("no room for them")?;
     let steps = (steps.into_iter())
         .map(|(slot, there, count)| (slot, there.map(|held| saved(of.owner, slot, held)), count))
         .collect();

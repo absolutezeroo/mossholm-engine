@@ -1,0 +1,8 @@
+// The recipe `mossholm_survival:crystal_bud` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+// Set in the ground, it grows (blocks/crystal_bud.ron).
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [(item: "mossholm_survival:glow_crystal")],
+    gives: [(item: "mossholm_survival:crystal_bud", count: 2)],
+    group: "things",
+)

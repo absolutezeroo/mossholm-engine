@@ -139,6 +139,15 @@ pub struct ServerRules {
     pub opens: BTreeMap<String, String>,
     /// The types that declare `keeps_data`, by name.
     pub keeps_data: BTreeSet<String>,
+    /// The types that work by themselves (ADR 0092), by name.
+    pub works: BTreeMap<String, super::components::WorkingBlock>,
+    /// The items that burn in them.
+    pub fuels: crate::items::FuelItems,
+    /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
+    /// for the items.
+    pub accepts: BTreeMap<String, Vec<(std::ops::Range<u16>, crate::screens::Accepts)>>,
+    /// What those slots take, once the server has read the recipes and the tags of items.
+    pub slots: crate::screens::SlotRules,
 }
 
 impl LoadedPacks {
@@ -258,6 +267,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     let mut screens = BTreeMap::new();
+    let mut accepts = BTreeMap::new();
     for index in order {
         let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
             continue;
@@ -272,13 +282,17 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         body_files.push(pack.body_files);
         sky_files.push(pack.sky_files);
         gauge_files.push(pack.gauge_files);
-        for (stem, screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
+        for (stem, mut screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
             let name = format!("{}:{stem}", manifest.id);
             if name.len() > MAX_BLOCK_NAME_LEN {
                 errors.push(ContentError::Screen {
                     at: format!("{}/screens/{stem}.ron", pack.dir),
                     message: format!("`{name}` is past {MAX_BLOCK_NAME_LEN} bytes"),
                 });
+            }
+            let accepted = screen.take_accepted();
+            if !accepted.is_empty() {
+                accepts.insert(name.clone(), accepted);
             }
             screens.insert(name, screen);
         }
@@ -366,7 +380,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying, item_joins) = load_items(&item_packs, &mut errors);
+    let (items, consumed, lying, fuels, item_joins) = load_items(&item_packs, &mut errors);
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -401,6 +415,22 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             Some((block.name.clone(), screen.to_owned()))
         })
         .collect();
+    let mut works = BTreeMap::new();
+    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
+        let screen = super::components::type_container(block).and_then(|name| screens.get(name));
+        match super::components::working(block, screen) {
+            None => {}
+            Some(Ok(working)) => {
+                works.insert(block.name.clone(), working);
+            }
+            Some(Err(wrong)) => {
+                errors.extend(wrong.into_iter().map(|message| ContentError::Screen {
+                    at: block.file.clone(),
+                    message,
+                }));
+            }
+        }
+    }
     let mut opens = BTreeMap::new();
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         let Some(screen) = super::components::type_opens(block) else {
@@ -591,6 +621,10 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             containers,
             opens,
             keeps_data,
+            works,
+            fuels,
+            accepts,
+            slots: crate::screens::SlotRules::default(),
         },
         drops,
         item_joins,

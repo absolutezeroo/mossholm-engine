@@ -15,9 +15,20 @@ pub const MAX_SPLIT_SLOTS: usize = 64;
 pub const FIRST_GRID_SLOT: u16 = 4096;
 /// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
 /// whole inventory is several of them.
-pub const MAX_SLOT_CHANGES: usize = 48;
+pub const MAX_SLOT_CHANGES: usize = 42;
 /// Bytes of a screen's text value.
 pub const MAX_SCREEN_VALUE_BYTES: usize = 256;
+
+/// Text lines of one [`Label`].
+pub const MAX_LABEL_LINES: usize = 4;
+/// Bytes of a label's line, or of the language key it names.
+pub const MAX_LABEL_LINE_BYTES: usize = 64;
+/// Values a label's line puts in its text.
+pub const MAX_LABEL_ARGS: usize = 4;
+/// Bytes of one such value.
+pub const MAX_LABEL_ARG_BYTES: usize = 32;
+/// A label's bar when full.
+pub const LABEL_BAR_FULL: u16 = 10_000;
 
 /// A container the client may name a slot of.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -98,6 +109,26 @@ pub struct WireStack {
     pub count: NonZeroU16,
     /// Uses taken from a tool that wears, 0 for the rest.
     pub wear: u16,
+    /// Tells apart stacks that carry different data, which the client is not sent: 0 for a stack
+    /// with none. What its tooltip shows is the [`UiToClient::Label`] of the same number.
+    pub mark: u32,
+}
+
+/// One line a mod shows under an item's name.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct LabelLine {
+    /// The text, or a language key that the client's languages hold.
+    pub text: BoundedText<MAX_LABEL_LINE_BYTES>,
+    /// What stands for `{0}`, `{1}`... in it.
+    pub args: BoundedList<BoundedText<MAX_LABEL_ARG_BYTES>, MAX_LABEL_ARGS>,
+}
+
+/// What mods show on a stack's tooltip.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Label {
+    pub lines: BoundedList<LabelLine, MAX_LABEL_LINES>,
+    /// A bar, up to [`LABEL_BAR_FULL`].
+    pub bar: Option<u16>,
 }
 
 /// What a slot holds after a change, `None` when it was emptied.
@@ -115,6 +146,23 @@ pub enum ScreenValue {
     Text(BoundedText<MAX_SCREEN_VALUE_BYTES>),
     /// An item type and how many, to show: no stack of anyone's.
     Item(Option<(ItemTypeId, NonZeroU16)>),
+}
+
+/// Why a recipe was not made as many times as asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum RecipeStop {
+    /// There is no more of something it takes.
+    Lacking,
+    /// What it gives has nowhere to go.
+    NoRoom,
+    /// The open screen does not make it, or not into that slot.
+    NotHere,
+    /// The grid does not hold what it takes any more.
+    Changed,
+    /// A mod keeps things as they are, or a slot does not take what would go there.
+    Refused,
+    /// The server can make nothing just now.
+    NotNow,
 }
 
 /// Server -> client messages of the `Ui` channel (reliable ordered): inventories and screens.
@@ -140,4 +188,24 @@ pub enum UiToClient {
     },
     /// The server closed the screen of `session`.
     CloseScreen { session: u16 },
+    /// The number of that index of the screen of `session` is `from` now, and goes evenly to `to`, which it
+    /// is in `ticks` server ticks, 0 for at once: until another word on it.
+    ScreenCourse {
+        session: u16,
+        value: u8,
+        from: i32,
+        to: i32,
+        ticks: u32,
+    },
+    /// What became of the last [`SlotAction::Craft`] on the screen of `session`: the recipe was made `times`
+    /// times, and why not more when fewer than asked. Of a [`SlotAction::FillGrid`] only that nothing was laid,
+    /// `times` being 0.
+    RecipeMade {
+        session: u16,
+        recipe: u16,
+        times: u16,
+        stop: Option<RecipeStop>,
+    },
+    /// What the stacks of that [`WireStack::mark`] show, sent before the slots that hold one.
+    Label { mark: u32, label: Label },
 }

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::{DEFAULT_PORT, Mode, Options, USAGE};
 use crate::Result;
+use crate::bench_world::SUITE;
 
 /// `game/key`'s longest `duration_ms` (`RemoteSettings::max_key_duration_ms`).
 const MAX_HOLD_MS: u32 = 60_000;
@@ -19,8 +20,12 @@ const FLY_SPEED: i8 = 2;
 /// How long a flight lasts, and the stay over each scene of a suite, in seconds.
 const SECONDS: u32 = 60;
 const SUITE_SECONDS: u32 = 30;
-/// The rise of a run that stays where it is, or goes down again.
+/// The rise of a run that goes down again.
 const LOW_RISE_MS: u32 = 4_000;
+/// The rise of a run that stays where it is, 60 blocks, and how many chunks far it sees: the whole of a
+/// scene, which begins two chunks before the player and is eight deep.
+const STILL_RISE_MS: u32 = 8_000;
+const STILL_VIEW_DISTANCE: u8 = 12;
 
 /// How long to rise at a fly speed `level` to be [`RISE_BLOCKS`] up.
 fn rise_ms(level: i8) -> u32 {
@@ -45,6 +50,8 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     }
     let mut exe = None;
     let (mut rise, mut seconds, mut suite) = (None, None, false);
+    // Whether the command line says itself where the player goes and looks.
+    let mut own_place = false;
     let mut options = Options {
         exe: PathBuf::new(),
         seconds: SECONDS,
@@ -63,6 +70,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         seed: None,
         world: None,
         still: false,
+        placed: false,
         fresh: false,
         profile: false,
         capture: false,
@@ -110,6 +118,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             .next()
             .ok_or_else(|| format!("{arg} needs a value\n\n{USAGE}"))?;
         let flag = arg.as_str();
+        own_place |= ["--rise-ms", "--descend-ms", "--yaw", "--pitch"].contains(&flag);
         match flag {
             "--seconds" => seconds = Some(in_range(flag, parse_number(flag, value)?, 1, 60)?),
             "--rise-ms" => {
@@ -165,8 +174,19 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         return Err("--suite plays its own scenes: no --world, --seed nor --fresh".to_owned());
     }
     options.still |= suite;
+    let watched = suite
+        || options
+            .world
+            .as_deref()
+            .is_some_and(|it| SUITE.contains(&it));
+    options.placed = options.still && watched && !own_place;
     options.seconds = seconds.unwrap_or(if suite { SUITE_SECONDS } else { SECONDS });
-    if !options.still {
+    if options.still {
+        options.view_distance.get_or_insert(STILL_VIEW_DISTANCE);
+        if options.descend_ms == 0 {
+            options.rise_ms = STILL_RISE_MS;
+        }
+    } else {
         let level = *options.fly_speed.get_or_insert(FLY_SPEED);
         if options.descend_ms == 0 {
             options.rise_ms = rise_ms(level);

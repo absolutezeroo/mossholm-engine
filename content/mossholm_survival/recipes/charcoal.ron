@@ -1,0 +1,8 @@
+// The recipe `mossholm_survival:charcoal` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+// Logs of any wood: `#` names a tag, of items or of blocks.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "#mossholm_survival:logs")],
+    gives: [(item: "mossholm_survival:charcoal")],
+    group: "things",
+)

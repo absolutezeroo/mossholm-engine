@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:glass_bottle` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "G G",
+        " G ",
+    ],
+    keys: {
+        "G": (item: "mossholm_survival:glass"),
+    },
+    gives: [(item: "mossholm_survival:glass_bottle", count: 3)],
+    group: "things",
+)

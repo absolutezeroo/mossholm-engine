@@ -19,7 +19,7 @@ worldmap -- --help`.
   (`ColumnCache`) and the courses, memos of pure functions of the seed (a `Mutex` held for a lookup,
   never during a computation; a `OnceLock` for the courses, computed once), and the work counters,
   which change no output.
-- Randomness = position hash (`hash::column`). Salts come from a **name** written in
+- Randomness = position hash (`hash::column`, `hash::cell`). Salts come from a **name** written in
   `worldgen.ron` (`hash::salt`), never from a registry index. No `DefaultHasher`, no stateful RNG,
   no `HashMap` iteration (a `HashMap` is looked up, never iterated).
 - Never rename a salt or a biome name: a salt fixes the terrain, and every world keeps a copy of
@@ -49,6 +49,8 @@ worldmap -- --help`.
   borders.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
   breaches the surface.
+- A vein writes a full cube in the place of another and never a column's top block
+  (`src/veins.rs`): what reads tops, supports or seals counts on it.
 - Generated fluid is still (ADR 0047): no source may have a dry cell that lets it in beside or
   under it. What carves or removes blocks near the sea keeps `no_generated_fluid_can_flow`
   passing.
@@ -97,5 +99,6 @@ worldmap -- --help`.
 | Supports | `tests/supports.rs` | Terrain |
 | Features (anchors, views, pipe model, cover) | `src/features.rs`, `src/features/` | Features |
 | Caves, cave biomes, decorations, entrances | `src/caves.rs`, `src/caves/` | Caves |
+| Veins in the rock | `src/veins.rs` | Veins |
 | Far view tiles | `src/far.rs`, `src/far/` | Far view tiles |
 | Map tool, the land from above, benches | `examples/worldmap.rs`, `examples/worldmap/`, `src/overview.rs`, `benches/` | Tools and performance |

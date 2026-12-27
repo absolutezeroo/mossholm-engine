@@ -1,0 +1,35 @@
+// Appearance of `mossholm_survival:furnace` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+// Faithful 32x's textures (CREDITS.md).
+(
+    textures: faces(
+        front: "furnace_front",
+        back: "furnace_side",
+        right: "furnace_side",
+        left: "furnace_side",
+        up: "furnace_top",
+        down: "furnace_top",
+    ),
+    states: [
+        (
+            when: { "lit": true },
+            textures: faces(
+                front: "furnace_front_on",
+                back: "furnace_side",
+                right: "furnace_side",
+                left: "furnace_side",
+                up: "furnace_top",
+                down: "furnace_top",
+            ),
+        ),
+    ],
+    // Lit, it smokes above and spits sparks from its mouth.
+    particles: (given_off: [
+        (effect: "hot_smoke", per_s: 0.6, from: top, when: { "lit": true }),
+        (effect: "torch_spark", per_s: 0.8, point: (8, 5, 0), when: { "lit": true }),
+    ]),
+    sounds: (
+        set: "stone",
+        goes_on: [(sound: "flame", when: {"lit": true}, whole: 3)],
+    ),
+)

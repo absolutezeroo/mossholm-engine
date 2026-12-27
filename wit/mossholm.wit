@@ -35,6 +35,13 @@ interface types {
         count: u32,
         wear: u32,
     }
+    /// A line of a stack's tooltip.
+    record label-line {
+        /// The text, or a language key.
+        text: string,
+        /// What stands for `{0}`, `{1}`... in it.
+        args: list<string>,
+    }
     type storage-key = string;
     /// A saved value as the guest writes it: the server keeps the bytes unread.
     type stored-value = list<u8>;
@@ -172,6 +179,15 @@ interface types {
         /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
         value: option<stored-value>,
     }
+    /// Shows lines and a bar on the tooltip of the item that the block of a cell gives back when broken: one that says `keeps_data`. Kept with the block's data, under the same rules as `set_data`.
+    record blocks-set-label-command {
+        /// The block's cell.
+        at: pos,
+        /// Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.
+        lines: list<label-line>,
+        /// A bar under them, from 0 (empty) to 1 (full); none for no bar.
+        bar: option<f64>,
+    }
     /// Refuses what a player is about to do: from `on_breaking`, `on_placing` or `on_using` alone. The other scripts are not asked.
     record blocks-refuse-command {
         /// Said to the player, 256 bytes at most; nothing is said when empty.
@@ -229,6 +245,10 @@ interface types {
         count: u32,
         /// What this mod keeps on each of them: none for plain items.
         data: option<stored-value>,
+        /// Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.
+        lines: list<label-line>,
+        /// A bar under them, from 0 (empty) to 1 (full); none for no bar.
+        bar: option<f64>,
     }
     /// Takes items from a player, worn tools first: all of the count, or none. Stacks with data are left alone.
     record items-take-command {
@@ -256,6 +276,17 @@ interface types {
         slot: u32,
         /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
         value: option<stored-value>,
+    }
+    /// Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.
+    record items-set-label-command {
+        /// The player.
+        player: player,
+        /// The slot, from 1.
+        slot: u32,
+        /// Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.
+        lines: list<label-line>,
+        /// A bar under them, from 0 (empty) to 1 (full); none for no bar.
+        bar: option<f64>,
     }
     /// Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
     record items-put-inside-command {
@@ -347,6 +378,10 @@ interface types {
         count: u32,
         /// What this mod keeps on each of them: none for plain items.
         data: option<stored-value>,
+        /// Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.
+        lines: list<label-line>,
+        /// A bar under them, from 0 (empty) to 1 (full); none for no bar.
+        bar: option<f64>,
     }
     /// Takes items out of a container, worn tools first: all of the count, or none. Stacks with data are left alone.
     record containers-take-command {
@@ -374,6 +409,17 @@ interface types {
         slot: u32,
         /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
         value: option<stored-value>,
+    }
+    /// Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.
+    record containers-set-label-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot, from 1.
+        slot: u32,
+        /// Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.
+        lines: list<label-line>,
+        /// A bar under them, from 0 (empty) to 1 (full); none for no bar.
+        bar: option<f64>,
     }
     /// Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
     record containers-put-inside-command {
@@ -709,6 +755,7 @@ interface types {
     variant command {
         blocks-set(blocks-set-command),
         blocks-set-data(blocks-set-data-command),
+        blocks-set-label(blocks-set-label-command),
         blocks-refuse(blocks-refuse-command),
         players-tell(players-tell-command),
         players-teleport(players-teleport-command),
@@ -716,6 +763,7 @@ interface types {
         items-take(items-take-command),
         items-take-slot(items-take-slot-command),
         items-set-data(items-set-data-command),
+        items-set-label(items-set-label-command),
         items-put-inside(items-put-inside-command),
         items-take-inside(items-take-inside-command),
         containers-load(containers-load-command),
@@ -723,6 +771,7 @@ interface types {
         containers-take(containers-take-command),
         containers-take-slot(containers-take-slot-command),
         containers-set-data(containers-set-data-command),
+        containers-set-label(containers-set-label-command),
         containers-put-inside(containers-put-inside-command),
         containers-take-inside(containers-take-inside-command),
         containers-deposit(containers-deposit-command),

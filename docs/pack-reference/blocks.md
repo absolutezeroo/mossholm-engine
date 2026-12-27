@@ -854,7 +854,8 @@ its cell. Per type (root list only).
 Mods may keep data on the block (`docs/specs/mod-data.md`): it belongs to the block type
 in the cell, kept through a change of state and gone with any change of type. Needs
 `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
-cell. Per type (root list only).
+cell. The block's own item, when it gives one as it goes, carries the data, and placed
+from the hand puts it back. Per type (root list only).
 
 ## Family
 

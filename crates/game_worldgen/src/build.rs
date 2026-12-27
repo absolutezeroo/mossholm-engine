@@ -11,6 +11,7 @@ use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
 use crate::sea::{Fluid, Sea};
+use crate::veins::Veins;
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
 
 impl WorldGenerator {
@@ -107,6 +108,14 @@ impl WorldGenerator {
             settings.sea.is_some(),
             registry,
         )?;
+        let biome_names: Box<[String]> = settings.biomes.iter().map(|b| b.name.clone()).collect();
+        let veins = Veins::new(
+            seed,
+            &settings.veins,
+            blocks.default_block,
+            &biome_names,
+            registry,
+        )?;
         Ok(Self {
             seed,
             sampler,
@@ -116,8 +125,9 @@ impl WorldGenerator {
             blocks,
             sea_level: settings.sea_level,
             surface_depth: settings.surface_depth,
-            biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
+            biome_names,
             features,
+            veins,
             caves: settings
                 .caves
                 .as_ref()

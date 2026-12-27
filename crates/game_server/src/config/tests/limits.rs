@@ -258,6 +258,12 @@ fn the_metrics_file_is_off_unless_a_path_is_given() {
     assert_eq!(found[0].0, "metrics_interval_ms");
 }
 
+#[test]
+fn the_changes_of_the_blocks_that_work_reach_their_limit() {
+    let set = config(Some("(works_changes_per_tick: 7)"), &[]);
+    assert_eq!(set.works_limits().changes_per_tick, 7);
+}
+
 /// Each setting of the stacks lying in the world reaches its own limit; no time at all is for ever.
 #[test]
 fn the_settings_of_lying_stacks_reach_their_limits() {

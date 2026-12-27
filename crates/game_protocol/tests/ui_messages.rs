@@ -8,9 +8,10 @@ mod wire;
 use std::num::NonZeroU16;
 
 use game_protocol::{
-    BoundedList, BoundedText, ClientIntent, Container, ItemId, MAX_SCREEN_VALUE_BYTES,
-    MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen, SlotAction, SlotChange, SlotRef,
-    UiToClient, WireStack,
+    BoundedList, BoundedText, ClientIntent, Container, ItemId, LABEL_BAR_FULL, Label, LabelLine,
+    MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES,
+    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen,
+    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -23,8 +24,9 @@ const MAX_SEEN_SIZE: usize = MAX_SLOT_REF_SIZE + 10 + 3 + 5;
 /// Largest `ClientIntent::Slot`, a split: variant (1) + action (1) + seen + count of slots (1)
 /// + the slots.
 const MAX_SPLIT_SIZE: usize = 1 + 1 + MAX_SEEN_SIZE + 1 + MAX_SPLIT_SLOTS * MAX_SLOT_REF_SIZE;
-/// Largest `SlotChange`: slot (3) + present (1) + type (3) + item (10) + count (3) + wear (3).
-const MAX_SLOT_CHANGE_SIZE: usize = 3 + 1 + 3 + 10 + 3 + 3;
+/// Largest `SlotChange`: slot (3) + present (1) + type (3) + item (10) + count (3) + wear (3) +
+/// mark (5).
+const MAX_SLOT_CHANGE_SIZE: usize = 3 + 1 + 3 + 10 + 3 + 3 + 5;
 /// Largest `UiToClient`, a full `Slots`: variant (1) + container (4) + revision (5) + clear (1)
 /// + count of changes (1) + the changes.
 const MAX_UI_SIZE: usize = 1 + 4 + 5 + 1 + 1 + MAX_SLOT_CHANGES * MAX_SLOT_CHANGE_SIZE;
@@ -92,13 +94,27 @@ fn client_intent() -> impl Strategy<Value = ClientIntent> {
 }
 
 fn wire_stack() -> impl Strategy<Value = WireStack> {
-    (any::<u16>(), item_id(), count(), any::<u16>()).prop_map(|(kind, item, count, wear)| {
-        WireStack {
-            kind: ItemTypeId(kind),
-            item,
-            count,
-            wear,
-        }
+    let fields = (any::<u16>(), item_id(), count(), any::<u16>(), any::<u32>());
+    fields.prop_map(|(kind, item, count, wear, mark)| WireStack {
+        kind: ItemTypeId(kind),
+        item,
+        count,
+        wear,
+        mark,
+    })
+}
+
+fn label() -> impl Strategy<Value = Label> {
+    let args = proptest::collection::vec(".{0,32}", 0..=MAX_LABEL_ARGS);
+    let line = (".{0,64}", args).prop_map(|(text, args)| LabelLine {
+        text: BoundedText::truncated(&text),
+        args: BoundedList::new(args.iter().map(|a| BoundedText::truncated(a)).collect())
+            .unwrap_or_default(),
+    });
+    let lines = proptest::collection::vec(line, 0..=MAX_LABEL_LINES);
+    (lines, proptest::option::of(any::<u16>())).prop_map(|(lines, bar)| Label {
+        lines: BoundedList::new(lines).unwrap_or_default(),
+        bar,
     })
 }
 
@@ -138,7 +154,47 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
             }
         }),
         any::<u16>().prop_map(|session| UiToClient::CloseScreen { session }),
+        (
+            any::<u16>(),
+            any::<u8>(),
+            any::<i32>(),
+            any::<i32>(),
+            any::<u32>()
+        )
+            .prop_map(
+                |(session, value, from, to, ticks)| UiToClient::ScreenCourse {
+                    session,
+                    value,
+                    from,
+                    to,
+                    ticks,
+                }
+            ),
+        (
+            any::<u16>(),
+            any::<u16>(),
+            any::<u16>(),
+            prop::option::of(recipe_stop())
+        )
+            .prop_map(|(session, recipe, times, stop)| UiToClient::RecipeMade {
+                session,
+                recipe,
+                times,
+                stop,
+            }),
+        (any::<u32>(), label()).prop_map(|(mark, label)| UiToClient::Label { mark, label }),
     ]
+}
+
+fn recipe_stop() -> impl Strategy<Value = RecipeStop> {
+    prop::sample::select(vec![
+        RecipeStop::Lacking,
+        RecipeStop::NoRoom,
+        RecipeStop::NotHere,
+        RecipeStop::Changed,
+        RecipeStop::Refused,
+        RecipeStop::NotNow,
+    ])
 }
 
 proptest! {
@@ -190,6 +246,7 @@ fn largest_messages_hit_the_max_size() {
             item: from.item,
             count: NonZeroU16::MAX,
             wear: u16::MAX,
+            mark: u32::MAX,
         }),
     };
     let slots = UiToClient::Slots {
@@ -207,6 +264,22 @@ fn largest_messages_hit_the_max_size() {
         )),
     };
     assert!(encode(&text).len() <= MAX_UI_SIZE);
+    let widest = LabelLine {
+        text: BoundedText::truncated(&"x".repeat(MAX_LABEL_LINE_BYTES)),
+        args: BoundedList::new(vec![
+            BoundedText::truncated(&"x".repeat(MAX_LABEL_ARG_BYTES));
+            MAX_LABEL_ARGS
+        ])
+        .unwrap(),
+    };
+    let label = UiToClient::Label {
+        mark: u32::MAX,
+        label: Label {
+            lines: BoundedList::new(vec![widest; MAX_LABEL_LINES]).unwrap(),
+            bar: Some(u16::MAX),
+        },
+    };
+    assert!(encode(&label).len() <= MAX_UI_SIZE);
     // Under the 1200-byte fragmentation threshold: one packet each.
     const { assert!(MAX_SPLIT_SIZE < 1200 && MAX_UI_SIZE < 1200) };
 }
@@ -224,17 +297,24 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 11 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 11, 0, 0]).is_err());
-    // UiToClient variant 4 and ScreenValue variant 4 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[4, 0]).is_err());
+    // UiToClient variant 7, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[7, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 5]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 6]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());
     // A split over one slot more than allowed, every slot whole.
     let mut split = vec![8, 1, 0, 0, 42, 5, 1, 65];
     split.extend([0, 0].repeat(MAX_SPLIT_SLOTS + 1));
     assert!(postcard::from_bytes::<ClientIntent>(&split).is_err());
     // One slot change more than allowed, every change whole.
-    let mut slots = vec![0, 0, 1, 1, 49];
+    let mut slots = vec![0, 0, 1, 1, 43];
     slots.extend([0, 0].repeat(MAX_SLOT_CHANGES + 1));
     assert!(postcard::from_bytes::<UiToClient>(&slots).is_err());
+    // One label line more than allowed, every line whole.
+    let mut label = vec![6, 1, 5];
+    label.extend([0, 0].repeat(MAX_LABEL_LINES + 1));
+    label.push(0);
+    assert!(postcard::from_bytes::<UiToClient>(&label).is_err());
     // A text over its bound, its bytes all there.
     let mut text = vec![2, 1, 0, 2, 0x81, 0x02];
     text.extend(std::iter::repeat_n(b'x', MAX_SCREEN_VALUE_BYTES + 1));
@@ -354,6 +434,7 @@ fn golden_wire_format() {
                             item: seen.item,
                             count: five,
                             wear: 0,
+                            mark: 0,
                         }),
                     },
                     SlotChange {
@@ -377,6 +458,7 @@ fn golden_wire_format() {
                         item: ItemId::new(70_000).unwrap(),
                         count: one,
                         wear: 12,
+                        mark: 9,
                     }),
                 }])
                 .unwrap(),
@@ -401,6 +483,48 @@ fn golden_wire_format() {
         ),
         ("value 3 shows nothing", value(3, ScreenValue::Item(None))),
         ("close screen 1", UiToClient::CloseScreen { session: 1 }),
+        (
+            "value 2 goes from -5 to 100 in 300 ticks",
+            UiToClient::ScreenCourse {
+                session: 1,
+                value: 2,
+                from: -5,
+                to: 100,
+                ticks: 300,
+            },
+        ),
+        (
+            "recipe 300 made 3 times, then no room",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 300,
+                times: 3,
+                stop: Some(RecipeStop::NoRoom),
+            },
+        ),
+        (
+            "recipe 2 made once, as asked",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 2,
+                times: 1,
+                stop: None,
+            },
+        ),
+        (
+            "what stacks of mark 9 show: a line with one value, the bar half full",
+            UiToClient::Label {
+                mark: 9,
+                label: Label {
+                    lines: BoundedList::new(vec![LabelLine {
+                        text: BoundedText::truncated("ab"),
+                        args: BoundedList::new(vec![BoundedText::truncated("7")]).unwrap(),
+                    }])
+                    .unwrap(),
+                    bar: Some(LABEL_BAR_FULL / 2),
+                },
+            },
+        ),
     ];
     let mut dump = String::new();
     for (name, action) in actions {

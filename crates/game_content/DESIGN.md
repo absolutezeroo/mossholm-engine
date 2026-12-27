@@ -201,6 +201,24 @@ no grid makes.
 
 Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, and that the shipped recipes are all made).
 
+### Recipes that compete
+
+`rivals` (`src/recipes/rivals.rs`) finds every two recipes of one kind of place that some grid fits both, mirrors and
+tags included, and gives that grid: which is made there, and whether the other ever is. The content report lists them
+among its warnings; a game is not told, an exception to a recipe on a tag being a thing packs do on purpose.
+
+### Blocks that work
+
+**`works`** (`src/blocks/components/works.rs`) makes recipes alone. Its names are looked for in the screen its
+`container` shows once the screens are read: `ServerRules::works` holds slots and values by number, by block type.
+**Fuel** (`src/items/fuel.rs`) is the `fuel` section of an item's file; one may be written for the item of a block, which
+stays as it is otherwise. Durations are seconds in the files and milliseconds here (`src/seconds.rs`). A recipe's
+`takes_ms` and `chances` are the server's: neither hashed nor in the snapshot, which reads them back as none.
+
+**What slots take** (`accepts` of a group `from: Block`, `src/slot_rules.rs`): taken out of the definition before it is
+hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags and recipes are read. A group that
+`makes` and says nothing takes what a recipe with room there takes.
+
 ## Bodies
 
 **Bodies** (`src/bodies.rs`, `src/bodies/`, ADR 0055, bodies step 8): `load_packs` also returns `LoadedPacks::bodies`, a `PackBodies`: every `bodies/<stem>.ron` as the body `pack:stem`, in name order, and the place of the one players have (`player_body` of the game pack's `pack.ron`, a stem of its own `bodies/`; the engine's without). An author writes blocks, blocks per second and shares as decimals, durations in whole milliseconds; `Body` holds integers (`units.rs` converts a format for people, and leaves postcard's as they are, so one serde derive serves the file and the snapshot). A field left out is the engine's exact value, never a rounded one: `()` is the engine's body. `based_on: "pack:name"` takes what that body says, field by field (`Body::over`), inside a posture too; it names a body of the same pack or of a dependency, and bodies based on each other are told once. `load_bodies` collects every error at its file; `Body::out_of_range` holds the ranges (`docs/specs/bodies.md`), told in the author's units.
@@ -316,6 +334,10 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 ### Caves
 
 **Caves** (`src/worldgen/caves.rs`, ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): `worldgen.ron`'s optional `caves: Some((band, region, terms))` (`CaveSettings`, `#[serde(default)]`: `None` carves nothing, so every older snapshot compares equal). `band` (`bottom`, `clearance` 1 to 64: the terrain band's own bottom block may be air, so 0 could carve a column's top) keeps caves between `bottom` (inside the world, above the bedrock layers and the world's lowest layer: `cave_floor`) and `clearance` blocks below each column's own terrain band; `region` gates caves by a 2D noise above a threshold; `terms` (1 to `MAX_CAVE_TERMS` = 8, at least one that carves) are engine kinds (`CaveTerm`): `tunnels` and `noodles` (`max(|a|, |b|) < width`, `width` in (0, 0.5]; noodles gated by a third noise), `chambers` (a noise above `threshold`, the threshold rising to 1 over `taper` blocks, 0 to 256, below the band's top), `pillars` (rock kept where a noise is above `threshold`); each has a `y_scale` (0.25 to 4) and every noise a lacunarity of at least 1 and a finest octave of at least `MIN_CAVE_WAVELENGTH` (16 blocks, vertically scaled: the lattice loses anything finer); all the terms together sample at most `MAX_CAVE_OCTAVES` (32) octaves, the work bound of a chunk (review of C2 to C4). Every error at its path (`caves.terms[2].chambers.taper`); their salts are unique with every other salt (`CaveSettings::salts`). Cave biomes (`src/worldgen/caves/biomes.rs`, step C6): `caves.biomes` (at most `MAX_CAVE_BIOMES` = 16, names unique ids) each with a climate point (temperature, humidity), a depth window (0 to 1024 blocks below the column's top), optional `floor` and `ceiling` covers (`CaveCover`: a block, optional `patches`, a 2D noise above a threshold) and `scatter`s (at most 8: a block on `floor` or `ceiling` with a chance and a salt). Every cover and scatter block is a full opaque cube (it stays rock to supports, light and sight); a scatter of a block that emits light has a chance of at most `MAX_GLOW_CHANCE` (0.02: glow costs the client's light engine); patch and scatter salts are unique with the others. Tests `src/worldgen/caves/biomes/tests.rs`. The shipped packs' `moss_block`, `dripstone_block` and `glow_crystal` (light 11, violet) are their blocks, with provisional tinted textures. Tests `src/worldgen/caves/tests.rs` (a section of every kind, every rule at once, the wavelength and band edges, carving and the cap, salts).
+
+### Veins
+
+**Veins** (`src/worldgen/veins.rs`, plan and format `docs/specs/veins.md`): `worldgen.ron`'s optional `veins` (`VeinSettings`, at most `MAX_VEINS`, empty by default). `reach()` bounds how far a chunk looks; `validate` names each field that breaks a rule, and bounds the work of every pack's kinds together (`MAX_VEIN_WORK`). Blocks go through `check_ground`: the generator writes them without looking at them. Fragments add, replace and disable kinds by salt (`fragments.rs`). Test `the_shipped_land_holds_every_ore`: each block of the survival pack's `ores` tag has a vein.
 
 ## Blocky characters
 

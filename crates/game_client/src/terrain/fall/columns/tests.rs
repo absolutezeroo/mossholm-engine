@@ -319,3 +319,98 @@ fn a_frame_meshes_few_chunks_for_what_goes() {
     assert_eq!(drops.land(late).len(), 4);
     assert!(drops.is_calm() && drops.landed == late);
 }
+
+/// What leaves and what gets there in one frame share its chunks: what got there waits for a frame
+/// in which nothing leaves, a tick at most, its copy still drawn.
+#[test]
+fn what_got_there_leaves_the_frame_to_what_goes() {
+    let mut world = VoxelWorld::default();
+    for x in 0..12 {
+        for y in 0..2 {
+            world.insert_chunk(ChunkPos::new(x, y, 0), ChunkStorage::default());
+        }
+    }
+    let at = |x: i32| BlockPos::new(x * 32 + 5, 10, 5);
+    for x in 0..12 {
+        world.set_block(at(x), STONE).unwrap();
+    }
+    let falls = |xs: std::ops::Range<i32>| -> Vec<FallenColumn> {
+        let fall = |x| FallenColumn {
+            bottom: at(x),
+            height: 1,
+            distance: 4,
+        };
+        xs.map(fall).collect()
+    };
+    let there = NOW + time(4);
+    let drops = |leaving: std::ops::Range<i32>| {
+        let mut drops = Drops::default();
+        assert_eq!(open(&mut drops, &falls(0..4), &world, NOW).len(), 4);
+        drops.leaving.clear();
+        open(&mut drops, &falls(leaving), &world, there);
+        drops
+    };
+
+    // Four chunks for each: they fit.
+    assert_eq!(drops(4..8).land(there).len(), 4);
+
+    let mut crowded = drops(4..12);
+    assert!(crowded.land(there).is_empty());
+    assert!(crowded.landed < there, "their copies are still drawn");
+    assert_eq!(crowded.cells, 12);
+    // Something leaves in every frame: a tick later, all the same.
+    let late = there + MAX_LATE;
+    assert!(crowded.land(late - Duration::from_nanos(1)).is_empty());
+    assert_eq!(crowded.land(late).len(), 4);
+    assert_eq!(crowded.landed, late);
+
+    // Nothing leaves in the next frame: they are there.
+    let mut calm = drops(4..12);
+    assert!(calm.land(there).is_empty());
+    calm.leaving.clear();
+    assert_eq!(calm.land(there + Duration::from_millis(3)).len(), 4);
+}
+
+/// A copy whose blocks are still on their way is hidden until the last copy is gone, however late
+/// that one is: never both.
+#[test]
+fn a_waiting_copy_shows_when_the_last_one_goes() {
+    use bevy::ecs::system::RunSystemOnce;
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).init_resource::<Drops>();
+    let copy = |start: Duration| Dropping {
+        from: Vec3::ZERO,
+        trip: Trip {
+            way: Way::Side(Face::PosX),
+            start,
+            duration: Duration::from_millis(100),
+        },
+        seen: start,
+    };
+    let end = NOW + Duration::from_millis(100);
+    let mut spawn = |copy, visibility| {
+        let place = Transform::default();
+        app.world_mut().spawn((copy, place, visibility)).id()
+    };
+    let last = spawn(copy(NOW), Visibility::Inherited);
+    let next = spawn(copy(end), Visibility::Hidden);
+    let mut frame = |now: Duration, landed: Duration| {
+        app.world_mut().resource_mut::<Drops>().landed = landed;
+        let mut time = Time::<()>::default();
+        time.advance_to(now);
+        app.insert_resource(time);
+        app.world_mut().run_system_once(animate_drops).unwrap();
+        [last, next].map(|copy| {
+            let shown = app.world().get::<Visibility>(copy)?;
+            Some(*shown == Visibility::Inherited)
+        })
+    };
+    let moment = Duration::from_millis(5);
+    assert_eq!(frame(end - moment, end - moment), [Some(true), Some(false)]);
+    // The last one got there; the frame was full.
+    let before = end - Duration::from_nanos(1);
+    assert_eq!(frame(end + moment, before), [Some(true), Some(false)]);
+    let after = end + moment * 2;
+    assert_eq!(frame(after, after), [None, Some(true)]);
+}

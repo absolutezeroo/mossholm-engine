@@ -6,8 +6,8 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    ConsumedItems, ConsumedRules, DEFAULT_STACK, Holds, ItemError, ItemJoins, ItemType, LyingItems,
-    LyingRules, MAX_ITEM_FILE_BYTES, check,
+    ConsumedItems, ConsumedRules, DEFAULT_STACK, FuelItems, FuelRules, Holds, ItemError, ItemJoins,
+    ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -53,6 +53,9 @@ struct ItemFile {
     /// What becomes of its stacks when they lie in the world.
     #[serde(default)]
     lies: Option<LyingRules>,
+    /// How long one of it burns in a block that `works`.
+    #[serde(default)]
+    fuel: Option<FuelRules>,
     /// The groups of items it is in (`pack:name`, a file of `item_tags/`, or of `block_tags/` for a tag
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
@@ -89,11 +92,17 @@ struct Most {
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
 /// a file changing the block item of its name; what consuming them does; what becomes of those
-/// that lie in the world; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
+/// that lie in the world; how long they burn; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
-) -> (Vec<ItemType>, ConsumedItems, LyingItems, Vec<ItemJoins>) {
+) -> (
+    Vec<ItemType>,
+    ConsumedItems,
+    LyingItems,
+    FuelItems,
+    Vec<ItemJoins>,
+) {
     let blocks: BTreeSet<&str> = packs
         .iter()
         .flat_map(|pack| pack.blocks)
@@ -118,9 +127,10 @@ pub(crate) fn load_items<S: AsRef<str>>(
         .collect();
     let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();
     let mut lying: BTreeMap<String, LyingRules> = BTreeMap::new();
+    let mut fuels: BTreeMap<String, FuelRules> = BTreeMap::new();
     let mut joins: Vec<ItemJoins> = Vec::new();
-    // Where the items that leave another were read, and what they leave.
-    let mut leaves: Vec<(String, String, String)> = Vec::new();
+    // Where the items that leave another were read, in which section, and what they leave.
+    let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
     for pack in packs {
         for (path, src) in pack.item_files {
@@ -144,6 +154,12 @@ pub(crate) fn load_items<S: AsRef<str>>(
             };
             let rules = read.consumed.take();
             let lies = read.lies.take();
+            if let Some(rules) = read.fuel.take() {
+                if let Some(left) = &rules.leaves {
+                    leaves.push((file.clone(), name.clone(), "fuel", left.clone()));
+                }
+                fuels.insert(name.clone(), rules);
+            }
             if !read.tags.is_empty() {
                 joins.push(ItemJoins {
                     item: name.clone(),
@@ -162,7 +178,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 }
                 item.consumed = Some(rules.told());
                 if let Some(left) = &rules.leaves {
-                    leaves.push((file.clone(), name.clone(), left.clone()));
+                    leaves.push((file.clone(), name.clone(), "consumed", left.clone()));
                 }
                 consumed.insert(name.clone(), rules);
             }
@@ -187,10 +203,14 @@ pub(crate) fn load_items<S: AsRef<str>>(
             }
         }
     }
-    for (at, name, leaves) in leaves {
+    for (at, name, section, leaves) in leaves {
         // One whose own file is wrong is told already.
         if !items.contains_key(&leaves) && !unread.contains(&leaves) {
-            let error = ItemError::LeavesNothing { name, leaves };
+            let error = ItemError::LeavesNothing {
+                name,
+                section,
+                leaves,
+            };
             errors.push(ContentError::Item { at, error });
         }
     }
@@ -198,6 +218,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         items.into_values().collect(),
         ConsumedItems(consumed),
         LyingItems(lying),
+        FuelItems(fuels),
         joins,
     )
 }

@@ -1,0 +1,16 @@
+// The recipe `mossholm_survival:fan` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        " I ",
+        "IWI",
+        "CCC",
+    ],
+    keys: {
+        "I": (item: "mossholm_survival:iron_ingot"),
+        "W": (item: "mossholm_survival:copper_wire"),
+        "C": (item: "mossholm_survival:cobblestone"),
+    },
+    gives: [(item: "mossholm_survival:fan")],
+    group: "signals",
+)

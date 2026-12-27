@@ -1,0 +1,2 @@
+// The item of the block `mossholm_survival:oak_log`: a log, which burns.
+(fuel: (burns_s: 15))

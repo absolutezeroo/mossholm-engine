@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:conveyor_belt` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "KKK",
+        "IWI",
+    ],
+    keys: {
+        "K": (item: "mossholm_survival:dried_kelp"),
+        "I": (item: "mossholm_survival:iron_ingot"),
+        "W": (item: "mossholm_survival:copper_wire"),
+    },
+    gives: [(item: "mossholm_survival:conveyor_belt", count: 4)],
+    group: "signals",
+)

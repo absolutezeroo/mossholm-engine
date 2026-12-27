@@ -10,7 +10,7 @@ use crate::bindings::mossholm_script::api::{
     blocks, commands, containers, gauges, items, players, screens, statuses, storage, time, timers,
     types, weather,
 };
-use crate::bindings::{Command, Hook, InnerStack, Mod, ModImports, ModPre, Pos, Stack};
+use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
@@ -102,6 +102,9 @@ const MAX_NAME: usize = 256;
 const MAX_OFFERED: usize = 64;
 /// The bytes of a text a screen shows: what one message of it may carry.
 const MAX_SCREEN_TEXT: usize = 256;
+/// A tooltip's lines and their values, and the bytes of each: what one message of it may carry.
+const MAX_LABEL: (usize, usize) = (4, 64);
+const MAX_LABEL_ARG: (usize, usize) = (4, 32);
 /// The bytes of a line a player is told.
 const MAX_TOLD: usize = 256;
 /// The `/name` commands one script may add, and the bytes of each name.
@@ -131,6 +134,14 @@ fn bounded(command: &Command) -> bool {
     let name = |name: &String| name.len() <= MAX_NAME;
     let value =
         |value: &Option<Vec<u8>>| (value.as_ref()).is_none_or(|value| value.len() <= MAX_VALUE);
+    let label = |lines: &Vec<LabelLine>| {
+        lines.len() <= MAX_LABEL.0
+            && (lines.iter()).all(|line| {
+                line.text.len() <= MAX_LABEL.1
+                    && line.args.len() <= MAX_LABEL_ARG.0
+                    && line.args.iter().all(|arg| arg.len() <= MAX_LABEL_ARG.1)
+            })
+    };
     match command {
         Command::BlocksSet(set) => name(&set.block) && set.was.as_ref().is_none_or(name),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
@@ -151,7 +162,10 @@ fn bounded(command: &Command) -> bool {
         Command::ScreensSetItem(set) => {
             name(&set.screen) && name(&set.name) && set.item.as_ref().is_none_or(name)
         }
-        Command::ItemsGive(give) => name(&give.item) && value(&give.data),
+        Command::ItemsGive(give) => name(&give.item) && value(&give.data) && label(&give.lines),
+        Command::ItemsSetLabel(set) => label(&set.lines),
+        Command::ContainersSetLabel(set) => label(&set.lines),
+        Command::BlocksSetLabel(set) => label(&set.lines),
         Command::ItemsTake(take) => name(&take.item),
         Command::ParticlesEmit(emit) => name(&emit.effect),
         Command::SoundsPlay(play) => name(&play.sound),
@@ -168,7 +182,9 @@ fn bounded(command: &Command) -> bool {
         Command::TimeSet(_) | Command::TimeSetRate(_) | Command::WeatherFree => true,
         Command::WeatherSet(set) => name(&set.weather),
         Command::ContainersLoad(_) => true,
-        Command::ContainersGive(give) => name(&give.item) && value(&give.data),
+        Command::ContainersGive(give) => {
+            name(&give.item) && value(&give.data) && label(&give.lines)
+        }
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
         // Slots and counts are the server's to judge.
         Command::ItemsPutInside(_)
@@ -234,8 +250,16 @@ pub fn writes_data(command: &Command) -> bool {
         Command::ItemsSetData(_) | Command::ContainersSetData(_) | Command::BlocksSetData(_) => {
             true
         }
-        Command::ItemsGive(give) => give.data.is_some(),
-        Command::ContainersGive(give) => give.data.is_some(),
+        // A tooltip is kept with the data.
+        Command::ItemsSetLabel(_) | Command::ContainersSetLabel(_) | Command::BlocksSetLabel(_) => {
+            true
+        }
+        Command::ItemsGive(give) => {
+            give.data.is_some() || !give.lines.is_empty() || give.bar.is_some()
+        }
+        Command::ContainersGive(give) => {
+            give.data.is_some() || !give.lines.is_empty() || give.bar.is_some()
+        }
         _ => false,
     }
 }

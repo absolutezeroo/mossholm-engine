@@ -17,7 +17,7 @@ use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::Inventory;
-use super::sync::{differences, messages, shown};
+use super::sync::{differences, labels, leave_out, messages, shown};
 use crate::edit::{EditHolds, reaches};
 use crate::mechanisms::{BlockContainers, BlockScreens};
 use crate::screens::{PackScreens, ScreenSession};
@@ -41,6 +41,11 @@ impl ContainerBlocks {
     pub(crate) fn screens(&self) -> impl Iterator<Item = (BlockId, u16)> {
         (self.holding.iter()).map(|(&block, &screen)| (block, screen))
     }
+
+    /// The screen that shows what `block` holds.
+    pub(crate) fn screen_of(&self, block: BlockId) -> Option<u16> {
+        self.holding.get(&block).copied()
+    }
 }
 
 /// A cell's container, from the moment something needed it until it is found that its chunk
@@ -62,6 +67,9 @@ pub(crate) struct Containers {
     pending: BTreeSet<BlockPos>,
     /// The last cell looked at to be forgotten.
     pruned: Option<BlockPos>,
+    /// Those read, or given to somebody to change, since the blocks that work were last looked at: with the
+    /// revision before the first who might.
+    touched: BTreeMap<BlockPos, Option<u32>>,
 }
 
 impl Containers {
@@ -73,7 +81,16 @@ impl Containers {
         }
     }
 
+    /// The stacks of `cell`, for whoever changes them: a block that works there looks at them again.
     pub(crate) fn get_mut(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
+        if let Some(before) = self.get(cell).map(Inventory::revision) {
+            self.touched.entry(cell).or_default().get_or_insert(before);
+        }
+        self.worked(cell)
+    }
+
+    /// As [`Self::get_mut`], for what the block of `cell` does itself.
+    pub(super) fn worked(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
         match self.held.get_mut(&cell)? {
             Stored::Ready(inventory) => Some(inventory),
             Stored::Ask | Stored::Reading(_) | Stored::Unreadable => None,
@@ -88,6 +105,22 @@ impl Containers {
             Stored::Ready(_) => Some(false),
             Stored::Unreadable => None,
         }
+    }
+
+    /// The cells read since the last call, or whose stacks somebody could change: `true` for those that did
+    /// change.
+    pub(super) fn take_touched(&mut self) -> BTreeMap<BlockPos, bool> {
+        let touched = std::mem::take(&mut self.touched).into_iter();
+        let changed = touched.map(|(cell, before)| {
+            let now = self.get(cell).map(Inventory::revision);
+            (cell, before.is_some() && before != now)
+        });
+        changed.collect()
+    }
+
+    /// Whether what `cell` holds cannot be read.
+    pub(super) fn is_unreadable(&self, cell: BlockPos) -> bool {
+        matches!(self.held.get(&cell), Some(Stored::Unreadable))
     }
 
     pub(crate) fn want(&mut self, cell: BlockPos) {
@@ -137,6 +170,7 @@ impl Containers {
                 }
                 Stored::Ready(_) => {
                     holds.known.insert(cell);
+                    self.touched.entry(cell).or_default();
                 }
                 Stored::Unreadable => {}
             }
@@ -159,6 +193,7 @@ impl Containers {
             if world.chunk(cell.chunk()).is_none() {
                 self.held.remove(&cell);
                 self.pending.remove(&cell);
+                self.touched.remove(&cell);
                 holds.known.remove(&cell);
             }
         }
@@ -344,7 +379,10 @@ pub(super) fn send_containers(
             |told| differences(&told.slots, &now),
         );
         let container = Container::Screen { session: number };
-        for message in messages(container, revision, whole, &changes) {
+        let mut labels = labels(inventory);
+        let held = told.as_deref().filter(|told| told.session == number);
+        leave_out(&mut labels, held.map(|told| &told.slots));
+        for message in messages((container, revision), whole, &changes, &labels) {
             sender.send::<UiChannel>(message);
         }
         let now = ContainerTold {

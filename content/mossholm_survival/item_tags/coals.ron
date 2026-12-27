@@ -1,0 +1,3 @@
+// Item tag `mossholm_survival:coals` (ADR 0092): what burns long and lights a torch. An item of any pack joins it
+// with `tags: [...]` in its own file.
+(description: "Coal, dug out or made of wood.")

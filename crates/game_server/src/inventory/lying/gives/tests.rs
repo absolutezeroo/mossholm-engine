@@ -356,3 +356,107 @@ fn a_chunk_that_left_takes_what_it_was_owed_with_it() {
     ticks(&mut app, 2);
     assert_eq!(lying(&app), []);
 }
+
+/// A rule says two goings of a block it turns and has give: the data goes with what gives.
+#[test]
+fn what_a_turned_block_kept_goes_with_what_it_gives() {
+    let mut app = giving();
+    let kind = BLOCKS.block_type(id(COBBLE)).unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.turned(AT, id(COBBLE), Gives::Nothing);
+    frame.turned(AT, id(COBBLE), Gives::Own);
+    frame.lose_data(AT, kind, &[7]);
+    ticks(&mut app, 1);
+    let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+        .flat_map(Inventory::iter)
+        .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
+        .collect();
+    assert_eq!(carried, [Some(vec![7])]);
+}
+
+/// What mods kept on a block goes to the item of the block itself, and to no other thing it gives.
+#[test]
+fn what_a_block_kept_goes_with_its_own_item() {
+    for (name, data) in [(COBBLE, Some(vec![7])), (STONE, None)] {
+        let mut app = giving();
+        let player = join(&mut app, 1, 50 * U, &[(0, PICK, 1)]);
+        let by = Breaker {
+            player,
+            tool: ITEMS.id_of(PICK),
+        };
+        goes(&mut app, AT, name, Way::Broken, Some(by));
+        let kind = BLOCKS.block_type(id(name)).unwrap();
+        let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+        frame.lose_data(AT, kind, &[7]);
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), [here(COBBLE, 1)], "{name}");
+        let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+            .flat_map(Inventory::iter)
+            .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
+            .collect();
+        assert_eq!(carried, [data], "{name}");
+    }
+}
+
+/// Each ore yields what is smelted, to the pickaxe that is good enough for it and to no lesser one.
+#[test]
+fn an_ore_asks_for_its_pickaxe() {
+    let name = |path: &str| format!("mossholm_survival:{path}");
+    for (ore, lesser, enough, gives) in [
+        ("coal_ore", None, "wooden_pickaxe", "coal"),
+        (
+            "iron_ore",
+            Some("golden_pickaxe"),
+            "stone_pickaxe",
+            "raw_iron",
+        ),
+        (
+            "copper_ore",
+            Some("wooden_pickaxe"),
+            "copper_pickaxe",
+            "raw_copper",
+        ),
+        (
+            "gold_ore",
+            Some("stone_pickaxe"),
+            "iron_pickaxe",
+            "raw_gold",
+        ),
+    ] {
+        for (pick, good) in [(lesser, false), (Some(enough), true)] {
+            let Some(pick) = pick.map(name) else {
+                continue;
+            };
+            let mut app = giving();
+            let player = join(&mut app, 1, 50 * U, &[(0, &pick, 1)]);
+            let by = Breaker {
+                player,
+                tool: ITEMS.id_of(&pick),
+            };
+            goes(&mut app, AT, &name(ore), Way::Broken, Some(by));
+            ticks(&mut app, 1);
+            let lying = lying(&app);
+            assert_eq!(lying.len(), usize::from(good), "{ore} with {pick}");
+            assert!(lying.iter().all(|(_, item, _)| *item == name(gives)));
+        }
+    }
+}
+
+/// The wood of a standing tree is no item: it gives logs, the thick pieces at least.
+#[test]
+fn a_tree_gives_logs_where_it_is_thick() {
+    let log = "mossholm_survival:oak_log";
+    for (radius, way, logs) in [
+        (8, Way::Unsupported, 1),
+        (4, Way::Broken, 1),
+        (1, Way::Broken, 0),
+    ] {
+        let mut app = giving();
+        let branch = format!("mossholm_survival:oak_branch[radius={radius}]");
+        goes(&mut app, AT, &branch, way, None);
+        ticks(&mut app, 1);
+        let lying = lying(&app);
+        let given = lying.iter().filter(|(_, item, _)| item == log);
+        assert_eq!(given.count(), logs, "{radius}, {way:?}");
+    }
+}

@@ -1,7 +1,8 @@
-//! One chunk generated: the early exits that prove it uniform, then its terrain, features, caves
-//! and fluids, in that order.
+//! One chunk generated: the early exits that prove it uniform (or plain rock and its veins), then
+//! its terrain, features, caves, veins and fluids, in that order.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos};
 
@@ -10,6 +11,7 @@ use crate::column::{COLUMNS, ColumnData};
 use crate::density::LatticeColumn;
 use crate::features::{Anchor, FeatureView, Features};
 use crate::sea::{Beside, Seal, Wet};
+use crate::veins::Near;
 use crate::{Generated, WorldGenerator, sea, work};
 
 impl WorldGenerator {
@@ -30,7 +32,6 @@ impl WorldGenerator {
             blocks: ChunkStorage::Uniform(BlockId::AIR),
             fluids: self.sea.as_ref().and_then(|sea| sea.over_air(pos)),
         };
-        let deep = Generated::dry(ChunkStorage::Uniform(self.blocks.default_block));
         if !pos.is_in_world() {
             work::count(&self.work.uniform_by_world_bounds);
             return Generated::dry(ChunkStorage::Uniform(BlockId::AIR));
@@ -58,8 +59,7 @@ impl WorldGenerator {
             .as_ref()
             .is_none_or(|caves| y_max + 1 < caves.bottom());
         if !has_floor && y_max + depth <= self.min_height && below_caves {
-            work::count(&self.work.uniform_by_world_bounds);
-            return deep;
+            return self.deep(pos, &self.work.uniform_by_world_bounds);
         }
 
         // Same early exits with this chunk column's own bounds. A chunk without terrain air
@@ -100,8 +100,7 @@ impl WorldGenerator {
             caves.chunk(pos, &columns, true, self.entrance(pos).as_ref(), seals)
         });
         if !has_floor && y_max + depth <= columns.solid_up_to && cave.is_none() {
-            work::count(&self.work.uniform_by_column_bounds);
-            return deep;
+            return self.deep(pos, &self.work.uniform_by_column_bounds);
         }
         // Features write only into terrain air, and every column is solid up to `solid_up_to`:
         // a chunk wholly below it holds no feature cell, so it never builds the features' view
@@ -117,6 +116,29 @@ impl WorldGenerator {
         }
         work::count(&self.work.filled);
         self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
+    }
+
+    /// A chunk proved to hold the default block alone, by the bounds `proof` counts: uniform, unless
+    /// a vein takes some of it.
+    fn deep(&self, pos: ChunkPos, proof: &AtomicU64) -> Generated {
+        let rock = self.blocks.default_block;
+        if let Some(near) = self.veins_near(pos) {
+            let mut blocks = vec![rock; CHUNK_VOLUME];
+            // Every column's top is above the chunk.
+            if near.lay(None, &mut blocks) {
+                work::count(&self.work.veined);
+                return Generated::dry(ChunkStorage::from_fn(|at| blocks[at.index()]));
+            }
+        }
+        work::count(proof);
+        Generated::dry(ChunkStorage::Uniform(rock))
+    }
+
+    /// The veins that may reach the chunk at `pos`, `None` without any.
+    fn veins_near(&self, pos: ChunkPos) -> Option<Near<'_>> {
+        let veins = self.veins.as_ref()?;
+        work::count(&self.work.vein_draws);
+        veins.near(self.seed, pos, &self.sampler)
     }
 
     /// The features reaching chunk column `pos` and its tops, `None` without features.
@@ -141,7 +163,8 @@ impl WorldGenerator {
 
     /// Every voxel of the chunk, without early exits: the terrain, the features of `view` into its
     /// air, then the caves of `cave` (carved after stratification: a cave floor keeps the rock
-    /// the layers gave it; feature cells never reach the band, written above each column's band).
+    /// the layers gave it; feature cells never reach the band, written above each column's band),
+    /// then the veins in the rock that is left.
     pub(super) fn fill_chunk(
         &self,
         pos: ChunkPos,
@@ -234,6 +257,11 @@ impl WorldGenerator {
                 &mut blocks,
                 true,
             );
+        }
+        if y_min <= columns.highest
+            && let Some(near) = self.veins_near(pos)
+        {
+            near.lay(Some(&columns.columns), &mut blocks);
         }
         // The sea and the courses lie in terrain air, each in its own columns, and the pools in
         // caves: no cell is marked twice.

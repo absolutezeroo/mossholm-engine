@@ -26,6 +26,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Weather => "WeatherName",
         Kind::Stack => "Stack",
         Kind::InnerStack => "InnerStack",
+        Kind::LabelLine => "LabelLine",
         Kind::Amount => "number",
     }
 }
@@ -34,6 +35,8 @@ pub(super) fn of(of: Type) -> String {
     match of {
         Type::One(one) => kind(one).to_owned(),
         Type::Optional(one) => format!("{}?", kind(one)),
+        // A script may leave a tooltip's lines out.
+        Type::List(Kind::LabelLine) => format!("{{ {} }}?", kind(Kind::LabelLine)),
         Type::List(one) => format!("{{ {} }}", kind(one)),
     }
 }
@@ -85,6 +88,8 @@ pub(super) fn write() -> String {
          --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
          export type Stack = {{ item: ItemName, count: number, wear: number }}\n\
          export type InnerStack = {{ slot: number, item: ItemName, count: number, wear: number }}\n\
+         --- A tooltip's line: a text or a language key, or one with what stands in it.\n\
+         export type LabelLine = string | {{ string | number }}\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | {{ [any]: any }}\n",
     );

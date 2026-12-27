@@ -442,6 +442,16 @@ fn one_of_each() -> Vec<Component> {
             screen: "a:b".to_owned(),
         },
         Component::KeepsData,
+        Component::Works {
+            input: "in".to_owned(),
+            output: "out".to_owned(),
+            fuel: None,
+            speed: 100,
+            takes_ms: 10_000,
+            state: BTreeMap::new(),
+            done: None,
+            burning: None,
+        },
     ];
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
@@ -492,6 +502,7 @@ fn one_of_each() -> Vec<Component> {
         Component::Container { .. } => 45,
         Component::Opens { .. } => 46,
         Component::KeepsData => 47,
+        Component::Works { .. } => 48,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

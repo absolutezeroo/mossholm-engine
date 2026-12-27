@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:gold_block` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "III",
+        "III",
+        "III",
+    ],
+    keys: {
+        "I": (item: "mossholm_survival:gold_ingot"),
+    },
+    gives: [(item: "mossholm_survival:gold_block")],
+    group: "building",
+)

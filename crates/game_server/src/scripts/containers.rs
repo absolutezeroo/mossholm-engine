@@ -11,7 +11,8 @@ use game_script::{ContainersLoadedEvent, Event, Pos, ServerRefusedEvent};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
-use crate::inventory::{Changes, ContainerBlocks, ContainerSlots, Containers};
+use crate::inventory::{Changes, ContainerBlocks, ContainerSlots, Containers, Takes};
+use crate::mechanisms::BlockWorks;
 use crate::screens::PackScreens;
 
 /// Cells scripts wait for at once.
@@ -33,6 +34,7 @@ pub(super) struct ScriptContainers<'w, 's> {
     containers: ResMut<'w, Containers>,
     blocks: Res<'w, ContainerBlocks>,
     screens: Res<'w, PackScreens>,
+    works: Option<Res<'w, BlockWorks>>,
     waiting: Local<'s, Vec<Waiting>>,
     slots: Local<'s, BlockSlots>,
 }
@@ -128,14 +130,16 @@ impl ScriptContainers<'_, '_> {
         ask: impl FnOnce(ContainerSlots<'_>, &mut Changes) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
         let slots = self.slot_count(cell, world)?;
-        let held =
-            (self.containers.get_mut(cell)).ok_or("its stacks are not read: load it first")?;
+        let screen = (world.cell(cell)).and_then(|held| self.blocks.screen_of(held.first));
+        let takes = Takes::of(self.works.as_deref(), screen);
+        let held = (self.containers.get(cell)).ok_or("its stacks are not read: load it first")?;
         let mut copy = changes.lend_container(cell, held);
         let done = ask(
             ContainerSlots {
                 cell,
                 slots,
                 inventory: &mut copy,
+                takes,
             },
             changes,
         );

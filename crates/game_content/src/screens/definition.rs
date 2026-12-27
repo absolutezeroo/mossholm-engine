@@ -2,6 +2,7 @@
 //! message will name an entry by its index.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,54 @@ impl ScreenDef {
             .iter()
             .find(|group| group.from == SlotHolder::Grid)
     }
+
+    /// Its groups, each with the slots of its holder that it shows.
+    pub fn groups(&self) -> impl Iterator<Item = (&SlotGroup, Range<u16>)> {
+        let mut next = [0_u16; 3];
+        self.slots.iter().map(move |group| {
+            let [player, block, grid] = &mut next;
+            let next = match group.from {
+                SlotHolder::Player => player,
+                SlotHolder::Block => block,
+                SlotHolder::Grid => grid,
+            };
+            let first = *next;
+            *next = first.saturating_add(group.count);
+            (group, first..*next)
+        })
+    }
+
+    /// Its group `name`, with the slots of its holder that it shows.
+    #[must_use]
+    pub fn group(&self, name: &str) -> Option<(&SlotGroup, Range<u16>)> {
+        self.groups().find(|(group, _)| group.name == name)
+    }
+
+    /// Takes out what its groups accept, for the server alone to know: the slots of the block that do not
+    /// take anything.
+    pub(crate) fn take_accepted(&mut self) -> Vec<(Range<u16>, Accepts)> {
+        let ranges: Vec<Range<u16>> = self.groups().map(|(_, slots)| slots).collect();
+        let groups = self.slots.iter_mut().zip(ranges);
+        let taken = groups.map(|(group, slots)| (slots, std::mem::take(&mut group.accepts)));
+        taken
+            .filter(|(_, accepts)| *accepts != Accepts::Anything)
+            .collect()
+    }
+}
+
+/// What the slots of a container take from players and scripts. What the block itself puts there is not
+/// judged by it.
+#[derive(Clone, PartialEq, Eq, Default, Debug, Deserialize)]
+pub enum Accepts {
+    /// Any item; where the group `makes` something, those that its recipes take.
+    #[default]
+    Anything,
+    /// The items that burn (`fuel` in their files).
+    Fuel,
+    /// None: what is made comes out of them.
+    Nothing,
+    /// These items, `pack:name`, and those of these tags, `#pack:name`: 1 to 64 of them.
+    Items(Vec<String>),
 }
 
 /// A run of slots the screen shows from one container.
@@ -65,14 +114,29 @@ pub struct SlotGroup {
     /// `Grid`, where the player lays what it makes something of. One group at most is a `Grid`.
     #[serde(default)]
     pub from: SlotHolder,
-    /// Of a `Grid` only, where it is needed: how many columns it has, 1 to 9. Its `count` fills whole
-    /// rows, 9 of them at most.
+    /// Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them
+    /// at most. A `Grid` says it; a `Block` that does not is one row.
     #[serde(default)]
     pub columns: u8,
-    /// Of a `Grid` only, where it is needed: the kinds of place it is, `pack:name` (files of
-    /// `recipe_kinds/`), 1 to 8. It makes the recipes that name one of them in `at`.
+    /// The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that
+    /// name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`.
     #[serde(default)]
     pub makes: Vec<String>,
+    /// Of a `Block` only: what its slots take. `Anything`, the default, or those that its recipes take
+    /// where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`.
+    #[serde(default, skip_serializing)]
+    pub accepts: Accepts,
+}
+
+impl SlotGroup {
+    /// How many slots wide what is laid in it is.
+    #[must_use]
+    pub fn width(&self) -> u16 {
+        match self.columns {
+            0 => self.count,
+            columns => u16::from(columns),
+        }
+    }
 }
 
 /// One value the server tells the screen.

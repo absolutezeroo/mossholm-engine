@@ -28,6 +28,7 @@ fn one(blocks: &[(char, &str)], layers: &[&[&str]]) -> Scene {
             .iter()
             .map(|&(letter, name)| (letter, format!("mossholm_survival:{name}")))
             .collect(),
+        centre: (0, 0),
         stacks: BTreeMap::new(),
         stations: vec![Station {
             name: "one".to_owned(),
@@ -250,6 +251,9 @@ fn the_shipped_scenes_are_laid() {
     let (registry, pack) = shipped_content();
     let laid = |name: &str| {
         let scene = shipped(name);
+        // North of the spawn and near it: all of it before a player who comes.
+        let edge = scene.centre.1 + scene.size;
+        assert!(scene.size == 0 || (-3..0).contains(&edge), "{name}: {edge}");
         let origin = ChunkPos::new(0, 0, 0);
         let stacks = scene.stacks_of(&pack.items, origin).unwrap();
         // Room is left for those that go from one chunk to the next.

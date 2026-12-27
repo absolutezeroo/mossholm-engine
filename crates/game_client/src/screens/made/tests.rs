@@ -46,6 +46,7 @@ fn holding(places: &[(&str, u16)]) -> InventoryMirror {
                 item: ItemId::new(u64::from(slot)).unwrap(),
                 count: NonZeroU16::new(count).unwrap(),
                 wear: 0,
+                mark: 0,
             };
             (slot, stack)
         }),
@@ -169,5 +170,33 @@ fn what_is_made_is_dragged_to_a_slot() {
         matches!(asked.as_slice(), [ScreenRequest::Slot(SlotAction::Craft { times: 1, to: Some(slot), .. })]
             if *slot == to),
         "{asked:?}"
+    );
+}
+
+/// What is told is what there is to hold, not how often it was made; asked for as many as can be, that is all.
+#[test]
+fn an_answer_says_how_many_and_why_not_more() {
+    let texts = Texts::default();
+    let words = |times, stop| {
+        let recipe = 0;
+        Answer::words(
+            RecipeMade {
+                recipe,
+                times,
+                stop,
+            },
+            4,
+            &texts,
+        )
+    };
+    assert_eq!(words(3, None), "Made: 12");
+    assert_eq!(words(3, Some(RecipeStop::Lacking)), "Made: 12");
+    assert_eq!(
+        words(3, Some(RecipeStop::NoRoom)),
+        "Made: 12\nNo room for more"
+    );
+    assert_eq!(
+        words(0, Some(RecipeStop::Lacking)),
+        "Something it takes is missing"
     );
 }

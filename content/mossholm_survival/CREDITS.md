@@ -64,6 +64,10 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `fire_coral.png`
 - `fire_coral_block.png`
 - `fire_coral_fan.png`
+- `furnace_front.png`
+- `furnace_front_on.png`
+- `furnace_side.png`
+- `furnace_top.png`
 - `gold_block.png`
 - `gold_ore.png`
 - `grass_block_side_overlay.png`
@@ -116,6 +120,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
+- `torch.png`
 
 From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack for mods
 (<https://github.com/Faithful-Resource-Pack/Faithful-32x-Mods>, `universal_ores`; compared on
@@ -134,9 +139,11 @@ From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack
 
 Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/item/`): `wooden_axe.png`, `wooden_hoe.png`, `wooden_pickaxe.png`,
-`wooden_shovel.png`, `wooden_sword.png`, `apple.png`, `bowl.png`, `bread.png`, `dried_kelp.png`,
-`glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`. `wooden_hammer.png` is
-ours (`tools/item_pictures/hammer.py`).
+`wooden_shovel.png`, `wooden_sword.png`, `apple.png`, `bowl.png`, `bread.png`, `charcoal.png`, `dried_kelp.png`,
+`glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
+`coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
+`gold_ingot.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
+`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
 
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
 (`tools/item_pictures/consumed.py`).
@@ -220,6 +227,7 @@ Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 - `panel.png`
 - `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
 - `arrow.png`, `arrow_empty.png`
+- `fire.png`, `fire_empty.png`
 - the icons of the statuses, `status_*.png`
 
 ## Complete UI Book Styles Pack

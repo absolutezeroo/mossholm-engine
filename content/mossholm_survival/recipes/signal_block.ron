@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:signal_block` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "WWW",
+        "WWW",
+        "WWW",
+    ],
+    keys: {
+        "W": (item: "mossholm_survival:copper_wire"),
+    },
+    gives: [(item: "mossholm_survival:signal_block")],
+    group: "signals",
+)

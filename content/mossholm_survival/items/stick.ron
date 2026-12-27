@@ -1,4 +1,5 @@
 // The item `mossholm_survival:stick`: the handle of what is made of wood.
 (
     stack: (max: 64),
+    fuel: (burns_s: 5),
 )

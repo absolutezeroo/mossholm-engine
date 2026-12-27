@@ -52,10 +52,9 @@ any change (`items.give`): what cannot be made is told by `server.on_refused`, n
   paying for a block from another slot than the one in hand. `count` counts the same stacks, so
   what is counted can be taken. A stack with data is destroyed by naming its slot.
 - **What moves never looks at data**: drag, swap, quick move, sort, `deposit`, `withdraw`.
-- **A broken block's data is lost unless the mod gives it back** in an item: `blocks.on_broken`
-  carries it, from 1d. Before that only a handler that decides the break sees it, and writes
-  nothing. The engine doing it alone comes with loot (roadmap I5): blocks give nothing when
-  broken today.
+- **A block's data follows its item.** The engine does it alone, as part of what a block gives
+  (ADR 0092): no mod has to copy it, and none can double it. A mod that wants a block to keep
+  nothing gives it `drops` without the block itself.
 
 ## A call that writes data is one transaction
 
@@ -113,7 +112,17 @@ it full. Or the data is emptied and the gift then fails for want of room.
   placed is not taken back.
 - Placed from the stack in hand that has data, a `keeps_data` block gets that data; from another
   slot, only plain stacks pay. Placed free, it starts empty. A block that does not keep data is
-  never paid with a stack that has some.
+  never paid with a stack that has some, and a stack that holds stacks is never placed.
+- A placement that would put a block or a chunk past its bound of bytes is refused.
+- A block that goes gives its data to one item of itself among what it gives, however it goes.
+  When it gives no item of itself (another table, the wrong tool, blocks that are free, turned
+  into another by a rule that gives nothing), the data is gone with it.
+- Items of one block with equal data merge, on the ground as in an inventory; with unequal data
+  they stay apart.
+- A block and its data taken away and put back in one tick: each change in the order made, so
+  the data is on one item or on the block, never both.
+- The hand that pays is the one the server holds when it makes the placement: a client that
+  changes slot right after placing may see the new slot's stack pay, with its data.
 
 ## A stack that holds stacks (a disk, a backpack)
 
@@ -172,15 +181,39 @@ never sent to the client with its data. Nothing walks the world.
 
 ## What the player sees (1e)
 
-The client is never sent the data. A mod chooses what shows:
+The client is never sent the data. A mod chooses what shows on a stack's tooltip:
 
 ```lua
-items.set_label(player, slot, { "line", "line" }, fill?)   -- and containers.set_label
+items.set_label(player, slot, { "A line", { "ns.label.stored", 12, 1000 } }, 0.5)
+containers.set_label(at, slot, lines, bar)
+blocks.set_label(at, lines, bar)                 -- what the block's item will show
+items.give(player, item, count, data, lines, bar)
+items.set_label(player, slot, nil)               -- takes it away
 ```
 
-Up to 4 lines of 64 characters under the item's name on hover, and a bar from 0 to 1. The client
-has no hover text today: it comes with this, its look in a `.ron` file. A stack sent to the client
-gains a short number that differs when data differs, for its drag preview. A protocol change.
+- Up to 4 lines under the item's name. A line is a text or a key of the language files (64
+  bytes), with up to 4 values (32 bytes each) that stand for `{0}`, `{1}`... A player reads the
+  text of their own language.
+- A bar from 0 to 1.
+- One label a pack on a stack, kept in the stack's data under a name no script reads as data
+  (`~pack`). Two packs' lines follow one another in the order of their names, 4 in all, and the
+  first bar shows.
+- It is data: stacks whose labels differ do not stack, it goes with the stack everywhere the data
+  goes (containers, the ground, a placed block and back), it is saved with it, and it counts in
+  `stack_data_bytes`, `block_data_bytes` and the writes of a tick. A handler that decides an action
+  writes none.
+- A stack with a label alone has data: `items.take` leaves it, and it places from the hand only.
+- On the wire a stack has a `mark`, 0 without data, the same for the same data; the label of a
+  mark is sent before the slots that show it. The client neither merges nor spreads across marks.
+  Two different data may share a mark (one chance in four billion): their tooltips are then the
+  same until they move, and the server alone decides what stacks.
+
+The tooltip is the one that showed the item's name (`screens/tip.rs`), its look the slot's in the
+screen's `.ron` (`SlotLook`, `tip_*`): text size and colours, padding, the bar's colours and size,
+where it is (above the slot, at an offset from it, or following the pointer: `tip_follows`) and how
+long the pointer waits for it (`tip_delay`, milliseconds). It stays inside the window, over every
+screen, and there is none while a stack is picked up, nor once its slot is gone. The recipe book
+and what a grid makes show their name only. The hotbar in play has none: the cursor is held.
 
 ## Order of work
 
@@ -205,4 +238,4 @@ a world saved before the migration still opens.
 ## Not in step 1
 
 Data on entities and players (players have `storage`). Reading another mod's compartment. Data on
-blocks that move. A block giving itself back when broken (loot). Naming items.
+blocks that move. `blocks.on_broken` telling what the broken block kept. Naming items.

@@ -7,6 +7,7 @@
 //! stored: a save writes the name.
 
 mod consumed;
+mod fuel;
 mod load;
 mod lying;
 mod tags;
@@ -23,6 +24,7 @@ pub use consumed::{
     CONSUMED_MS, Consumed, ConsumedGauge, ConsumedItems, ConsumedRules, ConsumedStatus,
     ConsumedUnder, MAX_CONSUMED_ENTRIES,
 };
+pub use fuel::{FuelItems, FuelRules};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
@@ -106,8 +108,13 @@ pub enum ItemError {
     BadTool(String),
     #[error("item `{name}`: `consumed`: {problem}")]
     BadConsumed { name: String, problem: String },
-    #[error("item `{name}`: `consumed` leaves `{leaves}`, which is no item")]
-    LeavesNothing { name: String, leaves: String },
+    #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
+    LeavesNothing {
+        name: String,
+        /// The section of its file that says so.
+        section: &'static str,
+        leaves: String,
+    },
     #[error("item `{name}`: `lies`: {problem}")]
     BadLies { name: String, problem: String },
     #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]

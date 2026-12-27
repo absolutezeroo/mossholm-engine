@@ -319,7 +319,7 @@ const READ_APART: [(&str, &str, &str); 3] = [
 ];
 
 /// What the functions named by `deserialize_with` read: `None`, what the field's type says.
-const READERS: [(&str, Option<&str>); 9] = [
+const READERS: [(&str, Option<&str>); 11] = [
     ("some", None),
     ("unique_faces", None),
     ("named_fields", None),
@@ -329,6 +329,8 @@ const READERS: [(&str, Option<&str>); 9] = [
     ("half_blocks", Some("number of blocks")),
     ("thousandths", Some("number")),
     ("thousandths_or_none", Some("number")),
+    ("seconds", Some("number of seconds")),
+    ("seconds_or_none", Some("number of seconds")),
 ];
 
 pub fn run(check: bool) -> Result<()> {

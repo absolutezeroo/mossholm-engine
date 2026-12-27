@@ -6,8 +6,9 @@ use game_voxel::ItemTypeId;
 use serde::de::DeserializeOwned;
 
 use super::{
-    GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS, MAX_RECIPE_FILE_BYTES,
-    Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape, problem,
+    ALWAYS, GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS,
+    MAX_RECIPE_FILE_BYTES, Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape,
+    problem,
 };
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
@@ -84,7 +85,7 @@ pub fn load_recipes<S: AsRef<str>>(
         errors.extend(told.map(|message| wrong(&recipe.file, message)));
         recipes.push(made);
     }
-    grids(loaded, &kinds, &mut errors);
+    places_of_screens(loaded, &kinds, &mut errors);
     if errors.is_empty() {
         RecipeTable::new(found_kinds, recipes, &loaded.items)
             .map_err(|error| LoadError::Invalid(vec![wrong("recipes", error.to_string())]))
@@ -152,14 +153,18 @@ fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError>
     })
 }
 
-/// Tells of the kinds of place that the grids of the screens name and that no pack has.
-fn grids(loaded: &LoadedPacks, kinds: &Folder<'_, RecipeKindFile>, errors: &mut Vec<ContentError>) {
+/// Tells of the kinds of place that the groups of the screens name and that no pack has.
+fn places_of_screens(
+    loaded: &LoadedPacks,
+    kinds: &Folder<'_, RecipeKindFile>,
+    errors: &mut Vec<ContentError>,
+) {
     for (screen, definition) in loaded.screens.iter() {
         let at = match screen.split_once(':') {
             Some((pack, name)) => format!("{pack}/screens/{name}.ron"),
             None => screen.to_owned(),
         };
-        for kind in definition.grid().iter().flat_map(|grid| &grid.makes) {
+        for kind in definition.slots.iter().flat_map(|group| &group.makes) {
             if !kinds.written.contains_key(kind) && !kinds.broken.contains(kind) {
                 let message = format!(
                     "`makes`: no loaded pack has the kind of place `{kind}` (a `recipe_kinds/` file)"
@@ -178,6 +183,7 @@ fn only_replaces(recipe: &RecipeFile) -> bool {
         && recipe.keys.is_empty()
         && recipe.takes.is_empty()
         && recipe.gives.is_empty()
+        && recipe.takes_s.is_none()
 }
 
 /// The recipes that others take the place of.
@@ -319,6 +325,21 @@ impl Names<'_> {
             }
         };
         let gives = file.gives.iter().filter_map(given).collect();
+        let mut chances: Vec<u16> = file.gives.iter().map(|given| given.chance).collect();
+        if let Some(chance) = chances
+            .iter()
+            .find(|chance| !(1..=ALWAYS).contains(*chance))
+        {
+            told.push(format!(
+                "`chance: {chance}` is not from 1 to {ALWAYS}, in a thousand"
+            ));
+        }
+        if chances.first().is_some_and(|&chance| chance != ALWAYS) {
+            told.push("the first thing given always is: it has no `chance`".to_owned());
+        }
+        if chances.iter().all(|&chance| chance == ALWAYS) {
+            chances = Vec::new();
+        }
         Recipe {
             name: name.to_owned(),
             at,
@@ -326,6 +347,8 @@ impl Names<'_> {
             shape,
             gives,
             group: file.group.clone(),
+            takes_ms: file.takes_s,
+            chances,
         }
     }
 }

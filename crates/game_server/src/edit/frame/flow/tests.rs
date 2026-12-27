@@ -370,6 +370,26 @@ fn a_source_spreads_seven_cells_and_drains_with_its_source() {
     assert_eq!(game.fluids(), BTreeMap::new());
 }
 
+/// A change beside a fluid that lies as it should gives a turn to none of its cells: a flood is not
+/// late for turns that do nothing. Failed before: each cell around the change had one.
+#[test]
+fn a_fluid_with_nowhere_to_go_has_no_turn() {
+    let mut game = Game::new(&[(0, 0)]);
+    game.pour(at(16, 1, 16), "water");
+    game.settle();
+    let steps = game.flow.steps;
+    for &pos in game.fluids().keys() {
+        game.touch(pos);
+        assert!(game.flow.is_quiet(), "{pos:?}");
+    }
+    // Where there is somewhere to go, it has one.
+    game.put(at(16, 0, 18), "air");
+    game.touch(at(16, 0, 18));
+    game.settle();
+    assert!(game.flow.steps > steps);
+    assert_eq!(game.level(at(16, 0, 18)), Some(8));
+}
+
 /// Lava loses two levels a cell: three cells out.
 #[test]
 fn a_thicker_fluid_reaches_less_far() {
@@ -505,6 +525,15 @@ mod settled {
                 }
                 for _ in 0..ticks {
                     game.tick();
+                }
+                // Mid-flow too, a cell given no turn would have done nothing in it.
+                let view = View::new(&game.world, &game.registry, &game.flow.rules);
+                for &pos in game.fluids().keys() {
+                    if view.wake(pos).is_none() {
+                        let writes =
+                            game.flow.rules.step(&game.world, &game.registry, pos, |_| Some(0));
+                        prop_assert!(writes.is_empty(), "{:?}: {:?}", pos, writes);
+                    }
                 }
             }
             game.settle();

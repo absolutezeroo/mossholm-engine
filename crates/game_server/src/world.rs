@@ -19,6 +19,7 @@
 
 mod acquire;
 mod block_data;
+mod block_work;
 mod check;
 mod clock;
 mod database;
@@ -57,9 +58,11 @@ pub(crate) use acquire::ChunkOrigin;
 pub use acquire::SavedBlocks;
 pub(crate) use block_data::{
     BLOCK_DATA_BYTES_RANGE, BlockData, CHUNK_DATA_BYTES_RANGE, DEFAULT_BLOCK_DATA_BYTES,
-    DEFAULT_CHUNK_DATA_BYTES,
+    DEFAULT_CHUNK_DATA_BYTES, DataGone,
 };
 pub use block_data::{BlockDataLimits, LoadedData};
+pub(crate) use block_work::BlockWork;
+pub use block_work::LoadedWork;
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use clock::AdvanceWorldClock;
 pub use clock::WorldClock;

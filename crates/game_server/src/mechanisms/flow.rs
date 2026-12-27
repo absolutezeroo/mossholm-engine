@@ -41,7 +41,8 @@ pub use updates::{
     MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK, MAX_WAITING_FLUID_BORDERS,
 };
 
-use view::{JUDGED, View};
+use view::JUDGED;
+pub(crate) use view::View;
 
 /// The content's fluids on the world's ids.
 #[derive(Debug, Default, Clone)]
@@ -334,32 +335,6 @@ impl FlowRules {
         Some((index, self.fluids.get(usize::from(index))?))
     }
 
-    /// When the fluid at `pos` has its turn, after a change there or beside it. `None` when the
-    /// cell holds no fluid.
-    #[must_use]
-    pub fn wake(
-        &self,
-        world: &VoxelWorld,
-        registry: &BlockRegistry,
-        pos: BlockPos,
-    ) -> Option<Wake> {
-        let view = View {
-            world,
-            registry,
-            rules: self,
-        };
-        let fluid = view.fluid(pos)?;
-        let (index, rule) = self.rule(fluid)?;
-        let contact = view.reaction(pos, fluid, rule).map(|due| due.contact());
-        if contact.is_some_and(|contact| contact.delay == 0) {
-            return Some(Wake { turn: 1, contact });
-        }
-        let implied = view.implied(pos, index, rule, fluid).fluid;
-        let thins = view.depth(implied) < view.depth(fluid);
-        let turn = if thins { rule.drain_delay } else { rule.delay };
-        Some(Wake { turn, contact })
-    }
-
     /// What the fluid at `pos` does in its turn; nothing when it is settled, or there is none.
     /// At most five writes; it reads at most the cells its slope search reaches.
     ///
@@ -373,11 +348,16 @@ impl FlowRules {
         pos: BlockPos,
         ripe: impl FnOnce(Option<Contact>) -> Option<u64>,
     ) -> Vec<Write> {
-        let view = View {
-            world,
-            registry,
-            rules: self,
-        };
+        self.step_in(&View::new(world, registry, self), pos, ripe)
+    }
+
+    /// [`Self::step`], the world read through `view`.
+    fn step_in(
+        &self,
+        view: &View<'_>,
+        pos: BlockPos,
+        ripe: impl FnOnce(Option<Contact>) -> Option<u64>,
+    ) -> Vec<Write> {
         let Some((fluid, (index, rule))) = view
             .fluid(pos)
             .and_then(|fluid| Some((fluid, self.rule(fluid)?)))
@@ -391,7 +371,7 @@ impl FlowRules {
             return vec![write];
         }
         let implied = view.implied(pos, index, rule, fluid);
-        if implied.fluid != registry.canonical(fluid) {
+        if implied.fluid != view.canonical(fluid) {
             // A chunk not loaded may be feeding it: it waits rather than thins.
             let waits = implied.unsure && view.depth(implied.fluid) < view.depth(fluid);
             // Changed, it has a new turn before it spreads.
@@ -405,9 +385,9 @@ impl FlowRules {
     }
 
     /// Whether the fluid at `pos` has anything to do, now or once a contact has lasted.
-    fn owes(&self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> bool {
+    fn owes(&self, view: &View<'_>, pos: BlockPos) -> bool {
         !self
-            .step(world, registry, pos, |contact| contact.map(|_| 0))
+            .step_in(view, pos, |contact| contact.map(|_| 0))
             .is_empty()
     }
 
@@ -432,17 +412,13 @@ impl FlowRules {
             None => world.insert_chunk(chunk, layers.blocks.clone()),
         };
         world.insert_fluid_layer(chunk, fluids.clone());
-        let view = View {
-            world: &world,
-            registry,
-            rules: self,
-        };
+        let view = View::new(&world, registry, self);
         LocalPos::all()
             .filter(|&at| {
                 let fluid = fluids.get(at);
                 self.index(fluid).is_some()
                     && !view.lies_still(chunk.block(at), fluid)
-                    && self.owes(&world, registry, chunk.block(at))
+                    && self.owes(&view, chunk.block(at))
             })
             .collect()
     }
@@ -465,11 +441,7 @@ impl FlowRules {
         left: &mut usize,
     ) -> Meeting {
         let mut met = Meeting::default();
-        let view = View {
-            world,
-            registry,
-            rules: self,
-        };
+        let view = View::new(world, registry, self);
         if self.is_empty() || view.same_depths(chunk, other) {
             return met;
         }
@@ -508,7 +480,7 @@ impl FlowRules {
                     continue;
                 }
                 *left = left.saturating_sub(JUDGED);
-                if self.owes(world, registry, pos) {
+                if self.owes(&view, pos) {
                     met.owing.push(pos);
                 }
             }

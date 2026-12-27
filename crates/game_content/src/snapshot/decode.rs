@@ -29,8 +29,8 @@ use crate::recipes::{
     RecipeTable, Shape,
 };
 use crate::screens::{
-    MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder,
-    ValueDef, ValueKind, check_definition,
+    Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
+    SlotHolder, ValueDef, ValueKind, check_definition,
 };
 use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
@@ -715,6 +715,8 @@ fn decode_recipes(
             shape,
             gives,
             group,
+            takes_ms: None,
+            chances: Vec::new(),
         });
     }
     Ok((kinds, recipes))
@@ -806,6 +808,7 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
                 from,
                 columns,
                 makes,
+                accepts: Accepts::default(),
             });
         }
         let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;

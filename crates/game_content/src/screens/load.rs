@@ -9,12 +9,12 @@ use game_voxel::registry::is_valid_name;
 use super::hud::{HUD, HudCondition, gauge_name};
 use super::menu::{ListSpec, MenuSpec};
 use super::{
-    Click, Element, ElementKind, Errors, Length, MAX_GRID_KINDS, MAX_SCREEN_DEPTH,
-    MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES,
-    MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef,
-    ScreenLook, ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, ValueKind,
+    Accepts, Click, Element, ElementKind, Errors, Length, MAX_ACCEPTED, MAX_GRID_KINDS,
+    MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
+    MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
+    MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
+    SlotGroup, SlotHolder, SlotLook, ValueKind,
 };
-use crate::recipes::MAX_GRID_SIDE;
 use crate::{
     ContentError, LoadError, file_stem,
     lang::is_text_key,
@@ -181,10 +181,20 @@ fn check_name(file: &str, name: &str, seen: &mut BTreeSet<String>, errors: &mut 
 
 /// Why what `group` says of a grid cannot be.
 fn grid_problem(group: &SlotGroup) -> Option<String> {
-    let (columns, side) = (u16::from(group.columns), u16::from(MAX_GRID_SIDE));
-    if group.from != SlotHolder::Grid {
-        return (columns != 0 || !group.makes.is_empty())
-            .then(|| "`columns` and `makes` are of a group `from: Grid`".to_owned());
+    let (columns, side) = (group.width(), u16::from(MAX_GRID_SIDE));
+    let says = group.columns != 0 || !group.makes.is_empty();
+    match group.from {
+        SlotHolder::Player if says => {
+            return Some(
+                "`columns` and `makes` are of a group `from: Grid` or `from: Block`".to_owned(),
+            );
+        }
+        SlotHolder::Player => return None,
+        SlotHolder::Block if !says => return None,
+        SlotHolder::Grid if group.columns == 0 => {
+            return Some(format!("a grid has 1 to {side} `columns`, that fill rows"));
+        }
+        SlotHolder::Block | SlotHolder::Grid => {}
     }
     let whole = (1..=side).contains(&columns)
         && group.count.checked_rem(columns) == Some(0)
@@ -200,6 +210,26 @@ fn grid_problem(group: &SlotGroup) -> Option<String> {
         && kinds.into_iter().all(is_valid_name);
     (!named).then(|| {
         format!("`makes` has 1 to {MAX_GRID_KINDS} kinds of place, `pack:name`, each once")
+    })
+}
+
+/// Why what `group` says it accepts cannot be; its names are looked for once the items are read
+/// (`slot_rules`).
+fn accepts_problem(group: &SlotGroup) -> Option<String> {
+    if group.accepts != Accepts::Anything && group.from != SlotHolder::Block {
+        return Some("`accepts` is of a group `from: Block`".to_owned());
+    }
+    let Accepts::Items(names) = &group.accepts else {
+        return None;
+    };
+    let each: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    let named = (1..=MAX_ACCEPTED).contains(&names.len())
+        && each.len() == names.len()
+        && (each.into_iter()).all(|name| is_valid_name(name.strip_prefix('#').unwrap_or(name)));
+    (!named).then(|| {
+        format!(
+            "`accepts` has 1 to {MAX_ACCEPTED} items `pack:name` or tags `#pack:name`, each once"
+        )
     })
 }
 
@@ -232,7 +262,10 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
             let message = format!("`{}`: 1 to {MAX_SCREEN_SLOTS} slots", group.name);
             errors.push(error_at(file, message));
         }
-        if let Some(problem) = grid_problem(group) {
+        for problem in grid_problem(group)
+            .into_iter()
+            .chain(accepts_problem(group))
+        {
             errors.push(error_at(file, format!("`{}`: {problem}", group.name)));
         }
     }
@@ -825,6 +858,9 @@ impl<'a> LookCheck<'a> {
             &slot.wear_color,
             &slot.tip_color,
             &slot.tip_background,
+            &slot.tip_line_color,
+            &slot.tip_bar_color,
+            &slot.tip_bar_back,
         ] {
             self.color(color.as_deref());
         }
@@ -839,6 +875,10 @@ impl<'a> LookCheck<'a> {
             ("name_chars", slot.name_chars, 0, MAX_SCREEN_TEXT),
             ("wear_height", slot.wear_height, 1, 64),
             ("tip_size", slot.tip_size, 1, MAX_SCREEN_TEXT_SIZE),
+            ("tip_delay", slot.tip_delay, 0, 5_000),
+            ("tip_padding", slot.tip_padding, 0, 32),
+            ("tip_bar_width", slot.tip_bar_width, 1, SCREEN_CANVAS.0),
+            ("tip_bar_height", slot.tip_bar_height, 1, 64),
         ] {
             if value.is_some_and(|value| !(least..=most).contains(&value)) {
                 self.error(format!("{field}: expected {least} to {most}"));

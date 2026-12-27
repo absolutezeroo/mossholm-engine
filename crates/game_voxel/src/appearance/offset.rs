@@ -34,7 +34,7 @@ pub struct Offset {
 
 /// Where a look stands: moved `by` sixteenths of a block, once turned about the middle of its
 /// cell.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
 pub struct Moved {
     pub by: [i8; 3],
     /// Counter-clockwise seen from above ([`CellTurn::about_y`]), `0..4`.

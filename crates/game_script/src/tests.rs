@@ -1508,6 +1508,59 @@ fn data_set(source: &str) -> Vec<Option<Vec<u8>>> {
 }
 
 #[test]
+fn a_tooltip_is_asked_as_its_lines_and_its_bar() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            items.set_label(event.player, 2, { "plain", { "ns.stored", 12, 0.5 } }, 0.25)
+            items.set_label(event.player, 2, nil)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let set: Vec<_> = (tick.commands.into_iter())
+        .filter_map(|asked| match asked.command {
+            Command::ItemsSetLabel(set) => Some(set),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(set.len(), 2);
+    assert_eq!((set[0].slot, set[0].bar), (2, Some(0.25)));
+    assert_eq!(set[0].lines[0].text, "plain");
+    assert_eq!(set[0].lines[1].text, "ns.stored");
+    assert_eq!(set[0].lines[1].args, ["12", "0.5"]);
+    assert!(set[1].lines.is_empty() && set[1].bar.is_none());
+}
+
+#[test]
+fn a_tooltip_past_its_bounds_is_not_asked() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            local bad = {
+                { "1", "2", "3", "4", "5" },
+                { string.rep("x", 65) },
+                { { "a", 1, 2, 3, 4, 5 } },
+                { { "a", string.rep("x", 33) } },
+                { {} },
+                { true },
+                { "\255" },
+                "not a table",
+            }
+            for _, lines in ipairs(bad) do
+                assert(not pcall(items.set_label, event.player, 1, lines))
+                assert(not pcall(items.give, event.player, "ns:item", 1, { n = 1 }, lines))
+            end
+            assert(not pcall(items.set_label, event.player, 1, nil, "half"))
+            assert(not pcall(items.set_label, event.player, 1))
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert!(tick.commands.is_empty());
+}
+
+#[test]
 fn equal_tables_are_written_as_equal_bytes() {
     let written = data_set(
         r#"

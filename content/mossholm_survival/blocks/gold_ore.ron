@@ -3,5 +3,7 @@
 // assets/blocks/gold_ore.ron (ADR 0022).
 (
     color: (148, 136, 105), tags: ["mossholm_survival:ores"],
-    mining: (ticks: 90, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    drops: [(item: "mossholm_survival:raw_gold")],
+    // `tier`: the least pickaxe it yields to, 2 for stone or copper, 3 for iron.
+    mining: (ticks: 90, tool: "mossholm_survival:pickaxe", tier: 3, requires_tool: true),
 )

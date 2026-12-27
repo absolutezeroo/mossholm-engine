@@ -56,6 +56,8 @@ use bevy::prelude::*;
 use game_content::blocks::BodyDeed;
 use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
 use game_sim::{Applied, Tick};
+#[cfg(test)]
+use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ItemTypeId};
 
 mod check;
@@ -71,7 +73,7 @@ mod requests;
 mod settle;
 mod stock;
 mod systems;
-pub(crate) use stock::{BlockStock, PaidBuilding, ToolStock};
+pub(crate) use stock::{BlockStock, Carried, HandStock, PaidBuilding, ToolStock};
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
@@ -82,7 +84,7 @@ pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 
 use crate::mechanisms::EditRecord;
-use crate::world::{BlockData, ChunkSaves};
+use crate::world::{BlockData, BlockWork, ChunkSaves, DataGone};
 #[cfg(test)]
 use crate::world::{ChunkMessages, changed_chunk_payload};
 #[cfg(test)]
@@ -161,6 +163,8 @@ pub(crate) struct FrameEdits {
     records: Vec<EditRecord>,
     /// How many of `records` the data of the blocks has been told of.
     data_followed: usize,
+    /// What blocks that went or changed type kept, for what they give.
+    data_gone: Vec<DataGone>,
     /// The chunks the frame changed: their cached bytes are old from now on
     /// ([`FrameEdits::mark_stale`]); a change only bumps its chunk's revision.
     touched: BTreeSet<ChunkPos>,
@@ -168,8 +172,9 @@ pub(crate) struct FrameEdits {
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
     /// The tools the granted breaks used, by player, for the item system to wear.
     tools_used: Vec<(Entity, ItemTypeId)>,
-    /// The blocks placed that an item is owed for, by player, for the item system to take.
-    placed: Vec<(Entity, BlockId)>,
+    /// The blocks placed that an item is owed for, by player, and whether the one in the hand
+    /// with data paid: for the item system to take.
+    placed: Vec<(Entity, BlockId, bool)>,
     /// The blocks that went, for the item system to give what comes out of them.
     gone: Vec<Gone>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
@@ -381,13 +386,29 @@ impl FrameEdits {
         std::mem::take(&mut self.tools_used)
     }
 
-    /// `player` placed one `block` out of its inventory.
-    pub(crate) fn placed_block(&mut self, player: Entity, block: BlockId) {
-        self.placed.push((player, block));
+    /// `player` placed one `block` out of its inventory, with the data of the stack in its hand
+    /// when `held`.
+    pub(crate) fn placed_block(&mut self, player: Entity, block: BlockId, held: bool) {
+        self.placed.push((player, block, held));
+    }
+
+    /// The block of `pos`, of the type `kind`, went with `data`.
+    #[cfg(test)]
+    pub(crate) fn lose_data(&mut self, pos: BlockPos, kind: BlockType, data: &[u8]) {
+        self.data_gone.push(DataGone {
+            pos,
+            kind,
+            data: data.into(),
+        });
+    }
+
+    /// What blocks that went or changed type kept since the last taking.
+    pub(crate) fn take_data_gone(&mut self) -> Vec<DataGone> {
+        std::mem::take(&mut self.data_gone)
     }
 
     /// The blocks placed out of an inventory since the last taking.
-    pub(crate) fn take_placed(&mut self) -> Vec<(Entity, BlockId)> {
+    pub(crate) fn take_placed(&mut self) -> Vec<(Entity, BlockId, bool)> {
         std::mem::take(&mut self.placed)
     }
 
@@ -426,8 +447,19 @@ impl FrameEdits {
         saves: &mut ChunkSaves,
     ) {
         let new = self.records.get(self.data_followed..).unwrap_or_default();
-        data.follow(new, registry, saves);
+        self.data_gone.extend(data.follow(new, registry, saves));
         self.data_followed = self.records.len();
+    }
+
+    /// Takes from `work` what the blocks the frame changed were at, when their type changed: once, before
+    /// the frame is journaled.
+    pub(crate) fn follow_block_work(
+        &self,
+        work: &mut BlockWork,
+        registry: &BlockRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        work.follow(&self.records, registry, saves);
     }
 
     /// Whether the frame changed the world, or may have, and never reached the journal: the

@@ -4,6 +4,7 @@
 //! never-reused ids of new stacks (INV-25).
 
 mod actions;
+mod chances;
 mod containers;
 mod data;
 mod ids;
@@ -13,8 +14,10 @@ mod moves;
 mod requests;
 mod sync;
 mod system;
+mod takes;
 #[cfg(test)]
 mod tests;
+mod works;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -26,7 +29,7 @@ use game_content::recipes::MAX_INGREDIENTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
-use crate::edit::{BlockStock, EditHolds, ToolStock};
+use crate::edit::{BlockStock, EditHolds, HandStock, ToolStock};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -34,6 +37,7 @@ pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
+pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use lying::DropsOnDeath;
 pub(crate) use moves::{plain, room};
@@ -46,6 +50,9 @@ pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{
     Changes, ContainerSlots, ItemSystem, Refused, count_stocks, take_placed, wear_tools,
 };
+pub(crate) use takes::Takes;
+pub use works::WorksLimits;
+pub(crate) use works::{DEFAULT_WORKS_CHANGES_PER_TICK, WORKS_CHANGES_PER_TICK_RANGE};
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
@@ -164,6 +171,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     SelectedSlot,
     ScreenSession,
     BlockStock,
+    HandStock,
     ToolStock,
     lying::Footing
 )]
@@ -226,6 +234,28 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<ContainerBlocks>()
         .init_resource::<EditHolds>()
         .init_resource::<lying::LyingStacks>()
+        .init_resource::<WorksLimits>()
+        .init_resource::<works::WorkingBlocks>()
+        .init_resource::<works::Works>()
+        .add_systems(
+            Update,
+            // Once everything the tick does to the containers is done: the players in `Intents`, the
+            // scripts there too, and the edits.
+            (works::follow_content, works::run_works)
+                .chain()
+                .in_set(ServerSet::Commands)
+                .after(requests::give_grids_back)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // After the screen and what it shows, on one path.
+            works::tell_courses
+                .in_set(ServerSet::Send)
+                .after(containers::send_containers)
+                .before(sync::send_inventories)
+                .run_if(crate::shutdown::running),
+        )
         .add_systems(
             Update,
             // Before the edits, which must know which blocks hold things.

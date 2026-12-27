@@ -1,0 +1,3 @@
+// The kind of place `mossholm_survival:smelting` (ADR 0092): what is made by heat, in a block that works
+// alone. A recipe of it may say how long it takes (`takes_s`; else what the block's `works` says).
+(icon: "mossholm_survival:furnace")

@@ -40,7 +40,7 @@ pub(crate) const DEFAULT_LYING_MOVED_PER_TICK: u32 = 512;
 pub(crate) const LYING_MOVED_PER_TICK_RANGE: RangeInclusive<u32> = 16..=16_384;
 /// Default and range of `lying_told_radius`.
 pub(crate) const DEFAULT_LYING_TOLD_RADIUS: u32 = 4;
-pub(crate) const LYING_TOLD_RADIUS_RANGE: RangeInclusive<u32> = 1..=8;
+pub(crate) const LYING_TOLD_RADIUS_RANGE: RangeInclusive<u32> = 1..=16;
 /// Default and range of `lying_lifetime_s`, 0 being for ever.
 pub(crate) const DEFAULT_LYING_LIFETIME_S: u32 = 300;
 pub(crate) const LYING_LIFETIME_S_RANGE: RangeInclusive<u32> = 0..=86_400;

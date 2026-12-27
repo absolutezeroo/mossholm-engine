@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:signal_crossing` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        " W ",
+        "WSW",
+        " W ",
+    ],
+    keys: {
+        "W": (item: "mossholm_survival:copper_wire"),
+        "S": (item: "mossholm_survival:stone"),
+    },
+    gives: [(item: "mossholm_survival:signal_crossing")],
+    group: "signals",
+)

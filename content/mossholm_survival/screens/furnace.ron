@@ -1,0 +1,17 @@
+// The furnace: what it is given to make something of, what it burns, what it made (`works` in
+// blocks/furnace.ron), then the player's hotbar and storage. `accepts` says what may be put in a group:
+// the input takes what a recipe of its kind of place takes. Its look is `assets/screens/furnace.ron`.
+(
+    slots: [
+        (name: "input", count: 1, from: Block, makes: ["mossholm_survival:smelting"]),
+        (name: "fuel", count: 1, from: Block, accepts: Fuel),
+        (name: "output", count: 1, from: Block, accepts: Nothing),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+    values: [
+        // How far what it makes is, and how much is left of what burns: the look reveals an image as far.
+        (name: "done", kind: Number(min: 0, max: 1000)),
+        (name: "burning", kind: Number(min: 0, max: 1000)),
+    ],
+)
