@@ -32,9 +32,12 @@ blocks.on_placed(function(event)
     if not blocks.params(event.block) then
         return
     end
+    local place = place_of(event.origin)
+    -- First what may be left of a block whose going was not told: a full storage still forgets.
+    storage.set(place, nil)
     local number = (storage.get("locks") or 0) + 1
     local kept = storage.set("locks", number)
-        and storage.set(place_of(event.origin), { owner = event.player, number = number })
+        and storage.set(place, { owner = event.player, number = number })
     if not kept then
         players.tell(event.player, "No room for one more lock: anybody may open this.")
     end

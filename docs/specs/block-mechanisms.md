@@ -449,16 +449,21 @@ close the other ways in.
 | A piston, a field | `push(reaction: stays)` |
 | A signal | the door has no `signal` |
 | Breaking the block under the door | the door has no `requires_support` |
-| The script fails | what it decides is refused until it is loaded again |
+| The script stops while it runs | what it decides is refused until it is loaded again |
 
 | Case | What happens |
 |---|---|
 | Broken and placed again, by anybody | another lock, of who placed it: the old keys open nothing |
 | A key used by its owner | a stack without a lock is cut whole; one already cut stays as it is |
 | Who has only the key puts it in the box | refused: it would be locked in |
-| The owner will not come back | `/locks`: an admin passes every lock, until they say so again, leave or the scripts reload |
+| The owner will not come back | `/locks`: an admin passes every lock, until they say so again, leave or the scripts reload (a right taken away meanwhile does not end it) |
+| The script does not load (a mistake in its file) | nobody decides: every lock is open, and the log says why |
+| The block goes and the script is not told (another script took it as it heard of a change, a queue half full) | its lock stays on the cell: whoever places one there next has a new one, a script that sets one there gets the old |
 | Set by a script or the world, or no room left in `storage` | no lock: anybody opens it (the player who placed it is told) |
 | The tick between the placing and the script hearing of it | no lock yet |
+
+The locks share the pack's `storage` (4,096 keys unless the server says otherwise), with no share for each player: enough
+for an example, and a mod for a large server would count them.
 
 **What is missing, found by writing it**: a script does not know how many slots a player has, so a key is looked for in
 the hand alone; a block that holds stacks or has several cells keeps no data of its own (`keeps_data`), so the lock is in

@@ -250,7 +250,14 @@ impl Played {
             Command::StatusesTake(take) => {
                 self.statuses.remove(&(take.player, take.status.clone()));
             }
-            Command::BlocksSet(set) => self.set((set.at.x, set.at.y, set.at.z), &set.block),
+            Command::BlocksSet(set) => {
+                let at = (set.at.x, set.at.y, set.at.z);
+                let there = self.blocks.get(&at);
+                // Refused by the server when the cell holds something else than said.
+                if set.was.is_none() || set.was.as_ref() == there {
+                    self.set(at, &set.block);
+                }
+            }
             Command::BlocksSetData(set) => {
                 let key = ((set.at.x, set.at.y, set.at.z), pack);
                 match &set.value {
