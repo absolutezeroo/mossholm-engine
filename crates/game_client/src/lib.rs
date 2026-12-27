@@ -52,6 +52,8 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 
 /// The client's top-level state: title menu, session, leaving (ADR 0028).
 pub use app_state::AppState;
+/// Why the block aimed at did what it did, for the same inspector: the `game` binary publishes it.
+pub use debug::block_reports;
 /// The integrated server's decisions on the host's edits, for the block inspector (single
 /// player): the `game` binary publishes them.
 pub use debug::edit_decisions;

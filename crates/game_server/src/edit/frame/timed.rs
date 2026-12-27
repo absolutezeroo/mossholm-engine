@@ -18,6 +18,7 @@ use crate::mechanisms::BlockUpdates;
 use crate::mechanisms::around::Around;
 use crate::mechanisms::marks::Marks;
 use crate::mechanisms::timed::{Held, TimedLimits, TimedUpdates, alone};
+use crate::mechanisms::trace::Cause;
 use crate::mechanisms::updates::Judges;
 use crate::world::ServerSky;
 
@@ -137,7 +138,16 @@ impl FrameEdits {
         }
         let fluid = ctx.world.fluid(pos);
         let first = self.records.len();
-        match self.change_by_time(ctx, bodies, pos, held.id, to) {
+        let changing = self.change_by_time(ctx, bodies, pos, held.id, to);
+        self.note_change(
+            ctx,
+            bodies,
+            (pos, [held.id, to]),
+            Cause::Time,
+            first,
+            &changing,
+        );
+        match changing {
             Changing::Made(_) => {}
             // Never given up: where it should be is known, however late.
             Changing::Later | Changing::Gone | Changing::NotCached => {

@@ -12,7 +12,8 @@
 //! The edits: the client's prediction, with a placement's resolver steps, kept apart from the
 //! server's answer ([`EditTrace`](crate::net::edit_trace::EditTrace)): "unknown" before the
 //! ack, the reason "not sent" by a remote server, the integrated server's own reason in single
-//! player. Everything is turned into text here, with the registry, so the overlay and the
+//! player. The integrated server also says why the block did what it did
+//! ([`super::block_reports`]), already in words. Everything else is turned into text here, with the registry, so the overlay and the
 //! agent channel say the same words.
 
 use game_content::describe::{FACE_NAMES, StateDescription, describe_state};
@@ -23,6 +24,7 @@ use game_sim::{
 };
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, spatial::RayHit};
 
+use super::block_reports::BlockReports;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::player::aim::hit_fraction;
 
@@ -67,22 +69,29 @@ pub struct InspectedEdit {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InspectorStatus {
     pub target: Option<InspectedBlock>,
+    /// What the integrated server says of that block: what it hears and waits for, its last decisions.
+    /// Empty against a remote server, and while the overlay is hidden.
+    pub decided: Vec<String>,
     /// Newest first.
     pub edits: Vec<InspectedEdit>,
 }
 
 impl InspectorStatus {
-    /// What the inspector shows now: the block `target` hits in `world`, and every traced
-    /// edit, newest first.
+    /// What the inspector shows now: the block `target` hits in `world`, what `reports` has of it, and
+    /// every traced edit, newest first.
     #[must_use]
     pub fn gather(
         world: &VoxelWorld,
         registry: &BlockRegistry,
         target: Option<&RayHit>,
         trace: Option<&EditTrace>,
+        reports: Option<&BlockReports>,
     ) -> Self {
+        let decided = target.zip(reports);
         Self {
             target: target.and_then(|hit| inspect_block(world, registry, hit)),
+            decided: decided
+                .map_or_else(Vec::new, |(hit, reports)| reports.lines(hit.block).to_vec()),
             edits: trace.map_or_else(Vec::new, |trace| {
                 trace
                     .entries()
@@ -199,6 +208,7 @@ pub fn overlay_lines(status: &InspectorStatus) -> Vec<String> {
         if let Some(other) = &block.other_part {
             lines.push(format!("  other part: {} #{}", other.key, other.id.0));
         }
+        lines.extend(status.decided.iter().map(|line| format!("  {line}")));
     }
     for edit in status.edits.iter().take(OVERLAY_EDITS) {
         let seq = edit
@@ -428,8 +438,10 @@ mod tests {
         assert_eq!(block.other_part, None);
         let lines = overlay_lines(&InspectorStatus {
             target: Some(block),
+            decided: vec!["signal 3".to_owned()],
             edits: Vec::new(),
         });
+        assert_eq!(lines.last().map(String::as_str), Some("  signal 3"));
         assert_eq!(
             lines.first().map(String::as_str),
             Some(

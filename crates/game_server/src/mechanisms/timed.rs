@@ -168,6 +168,19 @@ pub(crate) struct Held {
     pub(crate) turn: Option<u64>,
 }
 
+/// Where a block that changes with time is, for whoever asks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Progress {
+    /// Its stage, from 0, and how many there are.
+    pub stage: usize,
+    pub stages: usize,
+    /// The world's clock when its block is next to change; `None`: not as things are around it.
+    pub turn: Option<u64>,
+    /// How fast it goes ([`FULL_SPEED`]); `None`: what is around it was not looked at yet.
+    pub speed: Option<u16>,
+    pub while_unloaded: bool,
+}
+
 impl Rule {
     /// `content`'s rule for the type `block`; `None` when the world's registry has nothing of what it
     /// names (the content's loader checked it against its own).
@@ -355,6 +368,22 @@ impl TimedRules {
     fn rule(&self, id: BlockId) -> Option<(&Rule, usize)> {
         let (rule, stage) = (*self.of.get(usize::from(id.0))?)?;
         Some((self.rules.get(usize::from(rule))?, stage.into()))
+    }
+
+    /// Where the block `held` is of is.
+    pub(crate) fn progress(&self, registry: &BlockRegistry, held: Held) -> Option<Progress> {
+        let (rule, stage) = self.rule(held.id)?;
+        let stages = rule.property.and_then(|property| {
+            let properties = registry.properties(registry.block_type(held.id)?);
+            Some(properties.get(usize::from(property.0))?.values.len())
+        });
+        Some(Progress {
+            stage,
+            stages: stages.unwrap_or(1),
+            turn: held.turn,
+            speed: held.judged.then_some(held.record.speed),
+            while_unloaded: rule.while_unloaded,
+        })
     }
 
     /// Whether `a` and `b` are states of one type that change.

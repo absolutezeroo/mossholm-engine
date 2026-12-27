@@ -20,6 +20,7 @@ use game_voxel::{SubBlockPos, spatial::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use super::block_reports::BlockReports;
 use super::inspector::InspectorStatus;
 use super::overlay::lines::fly_top_speed;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
@@ -249,6 +250,7 @@ pub struct StatusSource<'w, 's> {
             Option<Res<'w, SkyWeather>>,
             Option<Res<'w, Skies>>,
             Option<Res<'w, Triangles>>,
+            Option<Res<'w, BlockReports>>,
         ),
     ),
 }
@@ -343,7 +345,7 @@ impl StatusSource<'_, '_> {
                     .collect(),
             });
         let sky = self.extras.7.as_ref().and_then(|time| time.moment());
-        let (weather, skies, triangles) = &self.extras.8;
+        let (weather, skies, triangles, reports) = &self.extras.8;
         let weather = sky.and_then(|moment| {
             let present = weather.as_ref()?.at(&moment)?.present;
             let (_, rules) = skies.as_ref()?.world()?;
@@ -398,6 +400,7 @@ impl StatusSource<'_, '_> {
                         blocks,
                         target.as_ref(),
                         self.extras.1.as_deref(),
+                        reports.as_deref(),
                     )
                 }),
             triangles: triangles.as_ref().and_then(|t| t.report().cloned()),

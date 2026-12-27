@@ -14,8 +14,8 @@ mod writes;
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell};
 pub use resolve::{
-    Resolution, part_at, placements_in, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, without_part,
+    Resolution, part_at, placements_in, ray_cell, resolve_interact, resolve_place,
+    resolve_place_traced, selection_in, without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
 pub use writes::{change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct};

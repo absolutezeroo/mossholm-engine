@@ -38,9 +38,11 @@ use crate::coords::chunk_origin;
 pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 #[cfg(test)]
 pub use cells::block_or_air;
-pub use cells::{collision_cell, ray_cell};
+pub use cells::collision_cell;
 pub use count::{ChunkCounter, Counted};
 pub use entities::{Bucket, ChunkEntities, Makeup, MeshSize};
+/// What the crosshair can select in a cell: the server aims by it too.
+pub use game_sim::ray_cell;
 
 /// The meshes made within the frame, for the blocks the player changed.
 static MESH_NOW: Measure = Measure::new("mesh.now");

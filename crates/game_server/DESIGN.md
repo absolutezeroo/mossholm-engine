@@ -11,7 +11,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Worlds on disk](#worlds-on-disk): World folder, World store, World database, A scene laid by hand, Missing content
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
 - [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
-- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Particles and sounds, Adding a block mechanism
+- [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Why a block did what it did, Particles and sounds, Adding a block mechanism
 - [Mods' scripts](#mods-scripts): Mods' scripts
 - [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
@@ -248,6 +248,17 @@ Block updates (`src/mechanisms/updates.rs`, step B1-10b, ADR 0033 and ADR 0029):
 
 What a loss leaves (ADR 0033 amendment of 2026-12-23): `break_if_unsupported` writes what the block's type names for `Loss::Unsupported`, and a wash (`edit/frame/flow.rs` `left_by_wash`, `Write::Wash`) what it names for `Loss::Washed`: nothing where it would not stand or where a player is; where the cell that would hold it is not loaded, the block waits for that chunk (`park`) and the flow for its next try. A washed cell's fluid enters only when the remains hold fluids, else it goes round them; a reaction turning a block into a fluid is `Write::Turn`, which leaves nothing. What is left is judged like any change: it falls when it is one that falls (`BlockUpdates::left`), and what stood on the block asks the remains to hold it. A cut that leaves a block still brings its structure down (`collapse_from`), unless the remains hold it; a break whose remains would go back by themselves counts in the chunk's schedule (`RevertRules::owed_after`). The cells of a fall or a collapse leave nothing. Tests `updates/tests.rs` (`a_lost_support_leaves_another_block`, `nothing_is_left_where_it_cannot_be`, `what_is_left_waits_for_the_chunk_that_holds_it`), `falls/tests.rs` `what_a_lost_support_leaves_comes_down`, `edit/frame/flow/tests/washes.rs` (`a_washed_block_leaves_another`, `a_washed_block_never_closes_on_a_player`, `a_wash_waits_for_the_chunk_that_holds_what_is_left`, `a_block_turned_into_a_fluid_leaves_nothing`), `edit::tests::collapses::a_cut_that_leaves_a_block_is_a_cut`, `scheduled/tests.rs` `a_full_chunk_refuses_a_break_that_leaves_one_more`.
 
+### Why a block did what it did
+
+The trace (`src/mechanisms/trace.rs`): `MechanismTrace` keeps what the mechanisms decide in the boxes somebody watches: at most four watchers (the host's inspector, the console, players), a box of 32 cells a side each, its last 256 entries, the older ones counted. A watch ends five minutes after it was last asked about. In memory only, never in the log.
+
+- **An entry** (`Note`): the block by its first cell, its state before, the cause, the rule by its place in the file, what came of it (a closed list, `Outcome`), and the number of the entry it follows from, when that one was watched. The same decision taken again and again is one entry with a count. A signal is followed through its wires to the block that gives it (`SignalRules::fed_by`); one that is gone follows from what gave it before.
+- **Where it is noted** (`edit/frame/noted.rs`, and `answer`, `push_on`, `revert`, `grow`): each step notes as it decides. What no step said is found among the frame's records once it has settled (`tell_trace`) and has the cause `Other`: a fall, a fluid that washed a block, a lost support, a cover, a script. Neither the strength of each wire nor a change of a fluid alone is noted.
+- **It changes nothing**: the frame copies the boxes (`Notes::follow`), and where nobody watches a step tests one empty list. What the decision itself does not say (which test failed, who gives the signal, why a change was put off) is read again from the same world, for a watched block only. A new mechanism notes with `note_change`, or with a `Cause` of its own.
+- **Who reads it** (`src/explain.rs`, the one text): `/why [x y z]` (`mossholm.trace`), and the host's block inspector through `publish_block_reports`, five times a second at most while it names a block. The text also says what the block hears and waits for at that moment, without any entry. Its words are English and written there, as those of the F3 overlay.
+
+Tests: `mechanisms/trace/tests.rs` (`a_world_is_the_same_with_and_without_a_watcher`, `a_signal_is_followed_to_what_gives_it`), `explain/tests.rs`, `commands/why/tests.rs`.
+
 ### Particles and sounds
 
 A rule's `particles` and `/particle` put an effect's name and place in `ParticlesAsked`, its `sounds` and `/sound` a sound's in `SoundsAsked` (`src/effects.rs`, ADR 0083 and ADR 0084). Of each: 256 a tick from the rules, 512 in all. In stage `Send`, after the tick's changes, each client within 5 chunks that holds the chunk is told 16 of them at most; the rest is lost. The server reads no effect and no sound: it does not know whether one exists.
@@ -263,7 +274,7 @@ What to touch, in order:
 1. `game_content`: the component's file under `blocks/components/`, its entry in the component list (`components.rs`), and its field in `ServerRules` (`blocks/packs.rs`), filled by `load_packs`.
 2. `src/mechanisms/<name>.rs` and its folder: the rules on the world's ids, pure, with the scan of a chunk that comes; its state, a `Mechanism`, with `integrated` when a chunk owes it something and its counters; its bounds, a `Bounded`; its tests, on `edit/test_game.rs`.
 3. Its field in `ContentRules` (`mechanisms/rules.rs`), `BlockUpdates` (`mechanisms/updates.rs`) and `MechanismLimits` (`mechanisms/limits.rs`). The compiler then names the rest: `updates/chunks.rs` (`follow`, `ChunkOwes` when it owes something as it comes, arrival, unload), `updates/counters.rs` (`BlockCounters`, which the metrics and their file read whole), `world/acquire/saved_blocks.rs`, `ServerConfig::mechanism_limits`.
-4. `src/edit/frame/<name>.rs`: the changes it makes in a frame.
+4. `src/edit/frame/<name>.rs`: the changes it makes in a frame, noted for who watches (`edit/frame/noted.rs`).
 5. What no compiler sees: its call in `settle_edits` (`src/edit/systems.rs`; the order is part of the design) and in the `tick` of `edit/test_game.rs`; its settings, in `src/config/settings.rs`; a block of it in `updates/chunk_tests.rs`, which walks every mechanism.
 
 ## Mods' scripts

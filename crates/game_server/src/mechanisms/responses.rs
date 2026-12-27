@@ -488,6 +488,59 @@ impl ResponseRules {
     }
 }
 
+/// What the rules of a block make of an event, for whoever asks why.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Explained {
+    /// The place in the file of the rule that answers, from 0.
+    pub answers: Option<u16>,
+    /// Those before it that name the event and answer in this state, but whose test is not met.
+    pub unmet: Vec<u16>,
+}
+
+impl ResponseRules {
+    /// Which rule [`Self::judge`] has answer `event` at `pos`, and which did not before it. As dear as
+    /// judging it: only for a block somebody watches.
+    pub(crate) fn explain(&self, around: Around<'_>, pos: BlockPos, event: Event) -> Explained {
+        let mut explained = Explained::default();
+        let here = around.world.cell(pos).filter(|cell| !cell.is_mixed());
+        let block = here.map(|here| standing(around.world, around.registry, here.first, pos));
+        let Some(Ok(Some(block))) = block else {
+            return explained;
+        };
+        let of = self.of.get(usize::from(block.state.0)).copied().flatten();
+        let Some((answers, state)) =
+            of.and_then(|(at, state)| Some((self.types.get(usize::from(at))?, usize::from(state))))
+        else {
+            return explained;
+        };
+        let Some(&turn) = answers.turns.get(state) else {
+            return explained;
+        };
+        for (place, rule) in (0..).zip(&answers.rules) {
+            let named = rule.states.get(state).copied().unwrap_or(false);
+            if !named || !rule.answers(event, turn) {
+                continue;
+            }
+            let said = rule.test.as_ref();
+            match said.map_or(Ok(true), |test| test.said(around, &block.cells, turn)) {
+                Ok(true) => {
+                    explained.answers = Some(place);
+                    break;
+                }
+                Ok(false) => explained.unmet.push(place),
+                // The chunk it waits for would tell.
+                Err(_) => break,
+            }
+        }
+        explained
+    }
+
+    /// The word of this number.
+    pub(crate) fn word(&self, word: u16) -> Option<&str> {
+        self.words.get(usize::from(word)).map(String::as_str)
+    }
+}
+
 impl Rule {
     /// `rule` for a type whose states are `own`; `draws`: those of its type's rules before it.
     fn new(

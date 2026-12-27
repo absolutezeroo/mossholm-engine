@@ -597,6 +597,133 @@ impl SignalRules {
         Ok(Some(answer(reader.turns_to, right)))
     }
 
+    /// What comes to the block at `pos` by `way`, for whoever asks why it answers or does not; `None`:
+    /// it hears nothing that way, or a chunk not loaded would tell. As dear as judging it, and its
+    /// carriers followed one by one: only for a block somebody watches.
+    pub(crate) fn comes(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        way: Way,
+    ) -> Option<Comes> {
+        let here = world.cell(pos).filter(|cell| !cell.is_mixed())?;
+        let Standing { state, cells, .. } = standing(world, registry, here.first, pos).ok()??;
+        let part = self.part(state)?;
+        let heard = |ears: Ears| {
+            let level = self.coming(world, &cells, ears, MAX_SIGNAL).ok()?;
+            let mut sides = across(&cells, ears.own, ears.turn);
+            let from = match level {
+                0 => None,
+                _ => sides.find_map(|(at, side)| {
+                    self.giver(world, (at, side.opposite()), ears.hears, level)
+                }),
+            };
+            Some((level, from))
+        };
+        if way == COMPARES {
+            let comparer = part.compares.as_ref()?;
+            let (level, from) = heard(comparer.ears)?;
+            let (against, _) = heard(comparer.against)?;
+            return Some(Comes {
+                level,
+                from,
+                asks: Asks::MoreThan(against),
+            });
+        }
+        let reader = part.reads.get(usize::from(way))?;
+        let (level, from) = heard(reader.ears)?;
+        Some(Comes {
+            level,
+            from,
+            asks: Asks::AtLeast(reader.at_least),
+        })
+    }
+
+    /// The block that gives the signal, as strong as `level`, which comes from the one at `at` across
+    /// `to`, one of its own sides, or through it ([`Self::comes_from`]).
+    fn giver(
+        &self,
+        world: &VoxelWorld,
+        (at, to): (BlockPos, Face),
+        hears: Heard,
+        level: u8,
+    ) -> Option<BlockPos> {
+        let read = |at| cell_in(world, at);
+        let cell = world.cell(at)?;
+        let own = match hears {
+            Heard::Any => self.given(cell, to),
+            Heard::Through | Heard::Beside => self.given_through(cell, to),
+        };
+        if own == level {
+            return Some(at);
+        }
+        if hears == Heard::Through {
+            return None;
+        }
+        if self.carried((cell, at), to, false, read) == Ok(level) {
+            return self.fed_by(world, at);
+        }
+        if hears == Heard::Beside || !self.conducts(Some(cell)) {
+            return None;
+        }
+        self.gives_into(world, at, level).or_else(|| {
+            Face::ALL.into_iter().find_map(|side| {
+                let from = side.neighbor(at);
+                let carrier = (world.cell(from)?, from);
+                let comes = self.carried(carrier, side.opposite(), true, read);
+                (comes == Ok(level))
+                    .then(|| self.fed_by(world, from))
+                    .flatten()
+            })
+        })
+    }
+
+    /// The block that gives a signal as strong as `level` through the one at `at`.
+    fn gives_into(&self, world: &VoxelWorld, at: BlockPos, level: u8) -> Option<BlockPos> {
+        Face::ALL.into_iter().find_map(|side| {
+            let from = side.neighbor(at);
+            let given = self.given_through(world.cell(from)?, side.opposite());
+            (given == level).then_some(from)
+        })
+    }
+
+    /// The block that gives its signal to the carrier at `at`, through the ever stronger ones that lead
+    /// there. `None`: no carrier, one without a signal, or one that does not show what is around it yet.
+    pub(crate) fn fed_by(&self, world: &VoxelWorld, at: BlockPos) -> Option<BlockPos> {
+        let read = |at| cell_in(world, at);
+        let mut met = Met::default();
+        let mut at = at;
+        // Each is stronger than the one before, or the content would have a signal go for ever.
+        for _ in 0..STRENGTHS {
+            let cell = world.cell(at)?;
+            let carrier = self.carrier(cell).filter(|one| one.has_signal())?;
+            let level = carrier.level;
+            let fed = self.look((cell.first, carrier), at, &mut met, read);
+            if fed.ok()? == level {
+                let mut sides = Face::ALL.into_iter();
+                return sides.find_map(|side| {
+                    if carrier.sides & bit(side) == 0 {
+                        return None;
+                    }
+                    let beside = side.neighbor(at);
+                    let cell = world.cell(beside)?;
+                    if self.given(cell, side.opposite()) == level {
+                        return Some(beside);
+                    }
+                    self.conducts(Some(cell))
+                        .then(|| self.gives_into(world, beside, level))
+                        .flatten()
+                });
+            }
+            at = met.0.iter().find_map(|&(to, id)| {
+                let other = self.part(id)?.carries.as_ref()?;
+                (other.level.saturating_sub(carrier.loss) == level).then_some(to)
+            })?;
+        }
+        None
+    }
+
     /// What it costs of the tick's budget to judge what comes to `block` by `way`: one a side,
     /// where a block that conducts has it read some sixty cells (what is around it, and where the wires
     /// among those go).
@@ -659,6 +786,23 @@ fn offset(at: BlockPos, [x, y, z]: [i32; 3]) -> Option<BlockPos> {
         at.y.checked_add(y)?,
         at.z.checked_add(z)?,
     ))
+}
+
+/// What comes to a block that hears signals, and from where.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Comes {
+    pub level: u8,
+    /// The block that gives it, however far; `None`: nothing comes, or it is not known.
+    pub from: Option<BlockPos>,
+    pub asks: Asks,
+}
+
+/// What a block asks of the signal that comes to it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Asks {
+    AtLeast(u8),
+    /// It weighs it against this one.
+    MoreThan(u8),
 }
 
 /// What a block makes of what comes to it.

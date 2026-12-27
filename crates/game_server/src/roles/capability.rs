@@ -51,6 +51,10 @@ pub const SOUNDS: &str = "mossholm.sounds";
 /// (ADR 0050). What a script does is the server owner's choice: no cheat.
 pub const SCRIPTS: &str = "mossholm.scripts";
 
+/// The capability to ask why a block did what it did: `/why`. It tells of cells however far, but
+/// changes nothing: no cheat.
+pub const TRACE: &str = "mossholm.trace";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -104,6 +108,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (PARTICLES, "Start particles", "admin", false),
     (SOUNDS, "Start sounds", "admin", false),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),
+    (TRACE, "Ask why blocks do what they do", "admin", false),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

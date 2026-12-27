@@ -28,6 +28,7 @@ mod consuming;
 mod edit;
 mod effects;
 mod emotes;
+mod explain;
 mod failures;
 mod far;
 mod gauges;
@@ -77,6 +78,8 @@ pub use edit::{
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use emotes::{EmoteLimits, EmoteRules};
+/// Why the block its host aims at did what it did, for the same inspector.
+pub use explain::{BlockReport, publish_block_reports};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
@@ -200,6 +203,7 @@ impl Plugin for ServerPlugin {
                 (
                     skies::plugin,
                     effects::plugin,
+                    explain::plugin,
                     scripts::plugin,
                     lying::plugin,
                 ),

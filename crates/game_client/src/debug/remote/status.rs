@@ -114,6 +114,8 @@ impl From<&InventoryStatus> for InventoryJson {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct InspectorJson {
     pub target: Option<InspectedBlockJson>,
+    /// What the integrated server says of that block, a sentence each, while the overlay is shown.
+    pub decided: Vec<String>,
     pub edits: Vec<InspectedEditJson>,
 }
 
@@ -186,6 +188,7 @@ impl From<&InspectorStatus> for InspectorJson {
                 selection_boxes: block.selection_boxes,
                 collision_boxes: block.collision_boxes,
             }),
+            decided: inspector.decided.clone(),
             edits: inspector
                 .edits
                 .iter()

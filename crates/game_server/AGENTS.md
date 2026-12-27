@@ -182,6 +182,7 @@ targeted `pub use` in `lib.rs`.
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
+| Why a block did what it did: the trace, its text, `/why` | `src/mechanisms/trace.rs`, `src/edit/frame/noted.rs`, `src/explain.rs`, `src/commands/why.rs` | Edits, "Why a block did what it did" |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |

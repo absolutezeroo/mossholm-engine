@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. Nothing of it is written
-yet. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 is written,
+not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -35,7 +35,7 @@ the door is open. K26 puts it right.
 
 | Step | What | Waits for |
 |---|---|---|
-| K25 | A trace of what the mechanisms decide, in the inspector and for an admin | nothing |
+| K25 | A trace of what the mechanisms decide, in the inspector and for an admin | written, to be built and tested |
 | K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | step 1c of `mod-data.md` merged (the same files) |
 | K27 | `field`: stacks, then players, drawn to a point or pushed from it | L1 tested |
 | K28 | The load: waves at once and spread out, delays, time to rest | K25; useful before and after K27 |
@@ -48,14 +48,17 @@ the door is open. K26 puts it right.
 
 ## K25: the mechanisms explain themselves
 
+**Written 2026-12-27, not built nor run yet.** How it works is in `crates/game_server/DESIGN.md`, "Why a block did
+what it did". What differs from the plan is said below.
+
 Aimed at, a door says: which signal reached it and from which cell, the rule that answered, what the state was and
 became, and the boxes of its collision now.
 
 **One trace for all.** `MechanismTrace`, on the server, on the model of `edit/decisions.rs`: off unless somebody
-watches, and then one `Option` tested for each event. Nobody watching, nothing is kept.
+watches, and then one empty list tested for each event. Nobody watching, nothing is kept.
 
-- **Watched**: a box of at most 32 blocks a side around a cell, by at most 4 watchers, and if wanted some kinds
-  only: signal, rule, push, time, fall, flow.
+- **Watched**: a box of at most 32 blocks a side around a cell, by at most 4 watchers. No choice of kinds: the
+  strength of each wire and each cell a fluid enters are not noted, and the rest is little.
 - **An entry**: its number, the tick, the cell (the first of the block), the block, **the cause** (a player's press,
   the change of such a cell, a word told by such a cell, a signal's strength and side, a time over, a chunk loaded),
   the number of the entry it follows from if that was watched, the rule by its place in the file, and what came of it.
@@ -70,7 +73,8 @@ watches, and then one `Option` tested for each event. Nobody watching, nothing i
 - F3's inspector, in single player and for a host: through the mailbox the edits' decisions already use. It shows the
   last entries of the block aimed at, the part aimed at, its properties and, for a `timed` one, its stage, its next
   change in seconds, its speed and why, and what it does while unloaded.
-- The debug channel, `game/blocks` (`watch`, `read`), for tests on the running game.
+- The debug channel, in `game/status` (`inspector.decided`) beside the block aimed at, for tests on the running game:
+  no method of its own.
 - `/why`, for whoever has a right of its own (`mossholm.trace`): the last entries of the block aimed at, as text. It is
   the only way on a remote server, and asks for no new message.
 

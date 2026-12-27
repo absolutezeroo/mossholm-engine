@@ -45,6 +45,7 @@ use bevy::prelude::{
     Res, ResMut, Resource, State, Update, With, World, in_state, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
+use game_client::block_reports::{BlockReportPublisher, BlockWanted, block_reports_feed};
 use game_client::edit_decisions::{EditDecisionPublisher, edit_decisions_feed};
 use game_client::server_metrics::{server_metrics_feed, show_server_metrics};
 use game_client::{
@@ -131,6 +132,9 @@ struct ThreadLinks {
     lan_replies: Sender<LanReply>,
     lan_gate: Arc<AtomicBool>,
     edit_decisions: EditDecisionPublisher,
+    /// The block the host aims at, and where what is said of it goes.
+    block_wanted: BlockWanted,
+    block_reports: BlockReportPublisher,
     /// Those the client's own work behind the frame shares (ADR 0089).
     places: game_client::WorkPlaces,
 }
@@ -288,6 +292,8 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     let (metrics, metrics_feed) = server_metrics_feed();
     // The host's edit decisions, for its block inspector.
     let (edit_decisions, edit_decisions_feed) = edit_decisions_feed();
+    // Why the block it aims at did what it did, for the same inspector.
+    let (block_wanted, block_reports, block_reports_feed) = block_reports_feed();
     // "Open to LAN": requests one way, answers the other, never waited on.
     let (lan_commands, lan_commands_rx) = crossbeam_channel::bounded(4);
     let (lan_replies_tx, lan_replies) = crossbeam_channel::bounded(4);
@@ -298,6 +304,8 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
         lan_replies: lan_replies_tx,
         lan_gate: Arc::new(AtomicBool::new(false)),
         edit_decisions,
+        block_wanted,
+        block_reports,
         // None in the tests whose client draws nothing: no limit then.
         places: client
             .get_resource::<game_client::WorkPlaces>()
@@ -318,6 +326,7 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     // This session's mailbox (`plugin` registered the diagnostics once).
     client.insert_resource(metrics_feed);
     client.insert_resource(edit_decisions_feed);
+    client.insert_resource(block_reports_feed);
     // This session plays a world in this process: the pause menu saves and quits rather than
     // disconnects (removed with the session's other state, `SessionReset`).
     client.insert_resource(LocalWorld);

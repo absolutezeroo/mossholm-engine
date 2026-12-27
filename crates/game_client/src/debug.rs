@@ -4,6 +4,7 @@
 //! are physical positions (`KeyCode`), so they stay put on AZERTY. In single player the
 //! integrated server's metrics come in through [`server_metrics`] (F3+2).
 
+pub mod block_reports;
 pub mod capture;
 pub mod chord;
 pub mod diagnostics;

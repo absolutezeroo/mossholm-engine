@@ -1,5 +1,7 @@
-//! The server's metrics and edit decisions, converted for the client's debug tools.
+//! The server's metrics, its edit decisions and what it says of a block, converted for the client's
+//! debug tools.
 
+use game_client::block_reports::BlockReport;
 use game_client::edit_decisions::{ObservedCell, ServerEditDecision};
 use game_client::server_metrics::{ServerMetricsSample, ServerTickTimes, ServerWork};
 use game_server::{EditDecision, ServerMetrics};
@@ -69,6 +71,12 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
         biome: name(&names.surface, metrics.host_biomes.surface),
         cave_biome: name(&names.caves, metrics.host_biomes.cave),
     }
+}
+
+/// What the server says of the block its host aims at, as the client keeps it.
+pub(super) fn block_report(report: game_server::BlockReport) -> BlockReport {
+    let game_server::BlockReport { pos, lines } = report;
+    BlockReport { pos, lines }
 }
 
 /// The client's view of a server decision on one of its host's edits:

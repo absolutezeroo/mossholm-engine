@@ -196,6 +196,12 @@ impl ScheduledChanges {
         std::mem::take(&mut self.waited)
     }
 
+    /// What `pos` is owed.
+    pub(crate) fn owed(&self, pos: BlockPos) -> Option<Owed> {
+        let (chunk, local) = pos.split();
+        self.chunks.get(&chunk)?.cells.get(&local).copied()
+    }
+
     /// Whether `chunk` has a change due at `now`.
     pub(crate) fn is_due(&self, chunk: ChunkPos, now: u32) -> bool {
         self.chunks

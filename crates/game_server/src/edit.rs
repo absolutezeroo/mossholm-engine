@@ -48,6 +48,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use crate::protected::Areas;
 use bevy::prelude::*;
@@ -124,6 +125,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
         .init_resource::<BlockUpdates>()
         .init_resource::<MechanismLimits>()
+        .init_resource::<MechanismTrace>()
         .add_plugins(systems::plugin);
 }
 
@@ -208,6 +210,8 @@ pub(crate) struct FrameEdits {
     deeds: Vec<Deed>,
     /// The blocks a signal changed, with what each became, for the mods' scripts.
     reached: Vec<(BlockPos, BlockId)>,
+    /// What was decided where somebody watches.
+    notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,

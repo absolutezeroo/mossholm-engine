@@ -30,6 +30,9 @@ pub const MAX_QUEUED_RESPONSES_PER_CHUNK: usize = 4096;
 /// stopped.
 const CHUNKS_LOOKED_AT: usize = 1024;
 
+/// The most blocks a tick says it stopped in a chain without end, for whoever watches them.
+const MAX_ENDED: usize = 64;
+
 /// What the blocks that answer may do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ResponseLimits {
@@ -89,6 +92,8 @@ pub struct ResponseUpdates {
     pub dropped: u64,
     /// Events past the longest chain ([`ResponseLimits::max_chain`]).
     pub ended: u64,
+    /// The blocks of those since the last taking, the first [`MAX_ENDED`].
+    ended_at: Vec<BlockPos>,
 }
 
 /// A chunk's events, by when they are due, and where to find one.
@@ -169,7 +174,15 @@ impl ResponseUpdates {
             );
         }
         self.ended = self.ended.saturating_add(1);
+        if self.ended_at.len() < MAX_ENDED {
+            self.ended_at.push(pos);
+        }
         false
+    }
+
+    /// The blocks stopped in a chain without end since the last taking.
+    pub(crate) fn take_ended(&mut self) -> Vec<BlockPos> {
+        std::mem::take(&mut self.ended_at)
     }
 
     /// `event` of the block at `pos` is judged once `chunk` is loaded.

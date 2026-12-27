@@ -10,6 +10,7 @@ use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
 use super::FlowContext;
 use crate::edit::{FrameEdits, Gives};
 use crate::mechanisms::scheduled::{CHUNKS_LOOKED_AT, Owed};
+use crate::mechanisms::trace::Cause;
 use crate::mechanisms::{ScheduleLimits, ScheduledChanges};
 
 /// What came of a change a block is owed, or that a rule makes of it.
@@ -94,7 +95,11 @@ impl FrameEdits {
             scheduled.add(pos, Owed { due, ..owed });
             return;
         };
-        match self.change(ctx, bodies, pos, owed.state, to) {
+        let first = self.records.len();
+        let changing = self.change(ctx, bodies, pos, owed.state, to);
+        let states = (pos, [owed.state, to]);
+        self.note_change(ctx, bodies, states, Cause::Waited, first, &changing);
+        match changing {
             Changing::Made(cells) => {
                 for at in cells {
                     // Made: what this part was owed.

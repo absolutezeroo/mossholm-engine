@@ -18,6 +18,7 @@ use game_voxel::{
 
 use super::outcome::block_changed;
 use super::{FlowContext, FrameEdits};
+use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{
     ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, ResponseLimits, ScheduleLimits,
     SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules, TimedWorld,
@@ -60,6 +61,8 @@ pub(crate) struct Game {
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
+    /// What is kept for who watches: nobody, unless the test says so.
+    pub trace: MechanismTrace,
     /// The world's clock.
     pub clock: u64,
     /// What the world database would have of the cells time changes.
@@ -202,6 +205,7 @@ impl Game {
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
+            trace: MechanismTrace::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
         };
@@ -350,6 +354,7 @@ impl Game {
     /// [`Self::tick`], given the states.
     pub fn tick_with(&mut self, writes: &[(BlockPos, BlockId)]) -> FrameEdits {
         let mut frame = FrameEdits::default();
+        frame.follow_trace(&self.trace);
         for &(pos, block) in writes {
             let cell = Cell::single(block);
             let (_, [_, fluid]) = self.world.write_cell(&self.registry, pos, cell).unwrap();
@@ -420,6 +425,7 @@ impl Game {
             self.responses.max_chain,
             observed,
         );
+        frame.tell_trace(&ctx, &mut self.updates.responses, &mut self.trace);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,
@@ -487,6 +493,11 @@ impl Game {
         }
         panic!("never calm");
     }
+}
+
+/// What `frame` noted for who watches.
+pub(crate) fn notes(frame: &FrameEdits) -> &Notes {
+    &frame.notes
 }
 
 /// The change `index` of `frame` is of the fluid of its cell alone.

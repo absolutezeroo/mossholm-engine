@@ -12,12 +12,14 @@ use game_protocol::{ParticlesStarted, PlayerId, SoundStarted, StartsAt};
 use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 
+use super::noted::outcome;
 use super::scheduled::Changing;
 use crate::edit::{FlowContext, FrameEdits, Gives};
 use crate::mechanisms::around::Around;
 use crate::mechanisms::responses::{
     Event, Judged, ResponseLimits, ResponseRules, ResponseUpdates, whole,
 };
+use crate::mechanisms::trace::{Note, Outcome};
 use crate::mechanisms::updates::Judges;
 use crate::mechanisms::{BlockUpdates, SignalRules};
 use crate::world::ServerSky;
@@ -183,14 +185,24 @@ impl FrameEdits {
             now: ctx.now,
         };
         let rules = Arc::clone(&responses.rules);
+        // Read before anything comes of it; a block nobody watches is not looked at again.
+        let note = if self.notes.watches(pos) {
+            Note::of(around, (&rules, signals), pos, event)
+        } else {
+            None
+        };
         let judged = match event {
             Event::Signal(way) => signals.judge(around, pos, way),
             Event::Pulse(way) => signals.judge_pulse(around, pos, way),
             _ => rules.judge(around, pos, event),
         };
         let run = match judged {
-            Judged::Nothing => return None,
+            Judged::Nothing => {
+                self.notes_of(note);
+                return None;
+            }
             Judged::Waits(chunk) => {
+                self.notes_of(note.map(|note| note.with(Outcome::Waits(chunk))));
                 responses.park(pos, event, generation, chunk);
                 return None;
             }
@@ -199,7 +211,13 @@ impl FrameEdits {
         let next = generation.saturating_add(1);
         let start = self.records.len();
         if let Some(to) = run.to {
-            match self.change(ctx, bodies, run.at, run.from, to) {
+            let changing = self.change(ctx, bodies, run.at, run.from, to);
+            self.notes.say(start..self.records.len());
+            self.notes_of(note.map(|note| {
+                let states = [run.from, to];
+                note.with(outcome(ctx, bodies, run.at, states, &changing))
+            }));
+            match changing {
                 Changing::Made(_) => {
                     if matches!(event, Event::Signal(_) | Event::Pulse(_)) {
                         self.reached.push((run.at, to));
@@ -214,6 +232,8 @@ impl FrameEdits {
                 }
                 Changing::Gone | Changing::NotCached => return None,
             }
+        } else {
+            self.notes_of(note.map(|note| note.with(Outcome::Stayed)));
         }
         responses.made = responses.made.saturating_add(1);
         for table in run.drops {
@@ -252,6 +272,13 @@ impl FrameEdits {
         run.to
             .filter(|&to| ctx.registry.held_faces(to) != 0)
             .map(|_| run.at)
+    }
+
+    /// Keeps `note`, if there is one.
+    fn notes_of(&mut self, note: Option<Note>) {
+        if let Some(note) = note {
+            self.notes.add(note);
+        }
     }
 
     /// After every change of the frame: the blocks that answer a press, a change of theirs or one

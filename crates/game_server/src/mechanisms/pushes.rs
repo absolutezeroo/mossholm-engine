@@ -121,7 +121,7 @@ pub(crate) enum Judged {
     /// A cell its step reads is in this chunk, not loaded; the blocks looked at before it.
     Unknown(ChunkPos, usize),
     /// Something stops it, and one of these cells has to change first.
-    Stopped(BTreeSet<BlockPos>),
+    Stopped(BTreeSet<BlockPos>, Stopping),
     /// A player is where something would come; what it cost ([`Plan::cost`]).
     Body(usize),
     Steps(Plan),
@@ -145,6 +145,30 @@ pub(crate) struct Plan {
     pub ticks: u32,
     /// The cells it changes, and the blocks it looked at that do not come.
     pub cost: usize,
+    /// What kept from coming the block it would have pulled.
+    pub without: Option<Stopping>,
+}
+
+/// What stops a push: the first cell found that does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Stopping {
+    pub at: BlockPos,
+    pub why: StoppedBy,
+}
+
+/// Why a cell stops a push.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum StoppedBy {
+    /// It is the mover's own.
+    Mover,
+    /// It is past the world's edge.
+    Edge,
+    /// Something took the place of what the mover holds out there.
+    HeldOut,
+    /// Its block stays where it is.
+    Stays,
+    /// With its block the mover has more to move than it can.
+    Weight,
 }
 
 /// What goes with a step.
@@ -178,7 +202,7 @@ enum Stop {
     /// This chunk is not loaded; the blocks found before it.
     Unknown(ChunkPos, usize),
     /// One of these has to change first.
-    Cells(BTreeSet<BlockPos>),
+    Cells(BTreeSet<BlockPos>, Stopping),
 }
 
 /// How a cell is come to.
@@ -525,7 +549,7 @@ impl Step<'_> {
         let gathered = match self.gather(end, toward, None, read) {
             Ok(gathered) => gathered,
             Err(Stop::Unknown(chunk, cost)) => return Judged::Unknown(chunk, cost),
-            Err(Stop::Cells(cells)) => return Judged::Stopped(cells),
+            Err(Stop::Cells(cells, by)) => return Judged::Stopped(cells, by),
         };
         let mut writes = gathered.left();
         writes.extend(gathered.arrivals(toward));
@@ -567,6 +591,7 @@ impl Step<'_> {
         let own = self.holds(read(end), self.pusher.head);
         let mut gathered = Gathered::default();
         let mut left_there = 0;
+        let mut without = None;
         if self.pusher.pulls {
             let beyond = self.at(self.mover.extended.saturating_add(1));
             let comes = match beyond.is_in_world().then(|| read(beyond)) {
@@ -581,7 +606,10 @@ impl Step<'_> {
                 match self.gather(beyond, toward, own.then_some(end), read) {
                     Err(Stop::Unknown(chunk, cost)) => return Judged::Unknown(chunk, cost),
                     // It comes back without what it cannot pull.
-                    Err(Stop::Cells(cells)) => left_there = cells.len(),
+                    Err(Stop::Cells(cells, by)) => {
+                        left_there = cells.len();
+                        without = Some(by);
+                    }
                     Ok(found) => {
                         let come: Vec<(BlockPos, Cell)> = found.arrivals(toward).collect();
                         if obstruct(&come) {
@@ -614,7 +642,11 @@ impl Step<'_> {
             head: (own && comes_in).then_some(end),
             out: BlockId::AIR,
         };
-        self.made(writes, went, toward, &gathered, left_there, obstruct)
+        let mut judged = self.made(writes, went, toward, &gathered, left_there, obstruct);
+        if let Judged::Steps(plan) = &mut judged {
+            plan.without = without;
+        }
+        judged
     }
 
     /// The step that makes `writes`, and the mover's own; unless a player would be in one.
@@ -648,6 +680,7 @@ impl Step<'_> {
             broken: gathered.broken.clone(),
             ticks: self.pusher.step,
             cost,
+            without: None,
         })
     }
 
@@ -670,14 +703,19 @@ impl Step<'_> {
                 continue;
             }
             // What stops them: that cell, or one of those that would go.
-            let stop = || {
+            let stop = |why: StoppedBy| {
                 let mut cells = known.clone();
                 cells.insert(at);
-                Stop::Cells(cells)
+                Stop::Cells(cells, Stopping { at, why })
             };
             if at == self.pos || !at.is_in_world() {
+                let why = if at == self.pos {
+                    StoppedBy::Mover
+                } else {
+                    StoppedBy::Edge
+                };
                 match way {
-                    Way::Ahead | Way::Part => return Err(stop()),
+                    Way::Ahead | Way::Part => return Err(stop(why)),
                     Way::Beside(_) => continue,
                 }
             }
@@ -691,12 +729,14 @@ impl Step<'_> {
             // mover writes these cells itself.
             if self.is_held_out(at) {
                 match way {
-                    Way::Ahead | Way::Part => return Err(stop()),
+                    Way::Ahead | Way::Part => return Err(stop(StoppedBy::HeldOut)),
                     Way::Beside(_) => continue,
                 }
             }
             let goes = match (way, takes.reaction) {
-                (Way::Ahead | Way::Part, PushReaction::Stays) => return Err(stop()),
+                (Way::Ahead | Way::Part, PushReaction::Stays) => {
+                    return Err(stop(StoppedBy::Stays));
+                }
                 (Way::Ahead, PushReaction::Breaks) => {
                     broken.insert(at, cell);
                     false
@@ -712,7 +752,7 @@ impl Step<'_> {
             }
             weight = weight.saturating_add(takes.weight.into());
             if weight > self.pusher.strength {
-                return Err(stop());
+                return Err(stop(StoppedBy::Weight));
             }
             known.insert(at);
             broken.remove(&at);

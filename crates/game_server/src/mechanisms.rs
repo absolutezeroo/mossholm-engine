@@ -36,6 +36,7 @@ pub(crate) mod signals;
 pub(crate) mod spreads;
 pub(crate) mod timed;
 mod touch;
+pub(crate) mod trace;
 pub(crate) mod updates;
 
 /// The state of a mechanism: what blocks are owed, in memory only. All of it is found again by the

@@ -38,6 +38,7 @@ mod sound;
 mod status;
 mod time;
 mod weather;
+mod why;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -469,6 +470,7 @@ pub(crate) fn plugin(app: &mut App) {
     particle::register(app);
     sound::register(app);
     scripts::register(app);
+    why::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

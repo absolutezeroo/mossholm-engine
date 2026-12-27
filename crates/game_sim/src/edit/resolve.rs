@@ -35,6 +35,7 @@ use std::borrow::Cow;
 use game_voxel::{
     Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS,
     shape::{Ramp, Shape, face_axis},
+    spatial::RayCell,
 };
 
 use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
@@ -494,6 +495,40 @@ pub fn selection_in<'r>(
     }
     let variant = registry.variant_at(block, |face| world.cell(face.neighbor(cell)));
     registry.selection_at(block, variant)
+}
+
+/// What an aim can select in `pos` (ADR 0034): its block's selection shape
+/// (any block but air, solid or not: a block without collision is selectable; a half-cell
+/// block only in its own half). The fluid layer is not read: one aims through a fluid at the
+/// block behind (ADR 0047), and a block in a fluid is aimed at as itself.
+/// `Unknown` in an unloaded chunk, so the ray stops there. A block forming corners is aimed at
+/// as the corner its neighbours make ([`selection_in`]).
+#[must_use]
+pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {
+    let Some(cell) = world.cell(pos) else {
+        return RayCell::Unknown;
+    };
+    let block = cell.first;
+    if block == BlockId::AIR {
+        return RayCell::Empty;
+    }
+    // A mixed cell is hit as its whole cell; the hit point names the part ([`part_at`]).
+    if cell.is_mixed() {
+        return RayCell::Full;
+    }
+    let selection = selection_in(world, registry, block, pos);
+    if selection.is_full() {
+        RayCell::Full
+    } else if selection.is_empty() {
+        RayCell::Empty
+    } else if let Some(ramp) = selection.ramp() {
+        RayCell::Ramp(ramp)
+    } else {
+        RayCell::Boxes(match selection {
+            Cow::Borrowed(shape) => Cow::Borrowed(shape.boxes()),
+            Cow::Owned(shape) => Cow::Owned(shape.boxes().to_vec()),
+        })
+    }
 }
 
 /// Whether `hit` (1/256 of the aimed cell per axis, 255 its far side) lies on `face` of one of

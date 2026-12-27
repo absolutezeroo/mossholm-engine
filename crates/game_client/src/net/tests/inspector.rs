@@ -11,6 +11,7 @@ use game_sim::Blocks;
 use game_voxel::{BlockPos, Cell};
 
 use super::edits::Game;
+use crate::debug::block_reports::{BlockReport, BlockReports, block_reports_feed};
 use crate::debug::edit_decisions::{ObservedCell, ServerEditDecision, edit_decisions_feed};
 use crate::debug::inspector::InspectorStatus;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
@@ -106,6 +107,7 @@ fn the_host_learns_why_the_server_refused_and_others_do_not() {
             world.resource::<Blocks>(),
             None,
             Some(world.resource::<EditTrace>()),
+            None,
         )
     };
     let server = &inspector.edits[0].server;
@@ -146,6 +148,54 @@ fn the_host_learns_why_the_server_refused_and_others_do_not() {
             }),
         })
     );
+}
+
+/// The host asks why the block it aims at did what it did, and gets the server's words: the break it
+/// just made there. Without the overlay it asks nothing.
+#[test]
+fn the_host_sees_why_the_block_it_aims_at_changed() {
+    use crate::debug::overlay::OverlayState;
+    use crate::player::aim::TargetedBlock;
+
+    let mut game = single_player_game();
+    let (mut wanted, publisher, reports) = block_reports_feed();
+    // `game::integrated`'s wiring.
+    game_server::publish_block_reports(
+        &mut game.server,
+        move || wanted.read(),
+        move |report| {
+            publisher.publish(BlockReport {
+                pos: report.pos,
+                lines: report.lines,
+            });
+        },
+    );
+    let lines = |game: &Game| {
+        let world = game.clients[0].0.world();
+        world.resource::<BlockReports>().lines(NEAR).to_vec()
+    };
+    let client = &mut game.clients[0].0;
+    client.insert_resource(reports);
+    client.insert_resource(TargetedBlock(Some(game_voxel::spatial::RayHit {
+        block: NEAR,
+        face: Some(game_voxel::Face::PosY),
+        point: [2.5, 1.0, 0.5],
+        distance: 1.0,
+    })));
+    client.insert_resource(OverlayState::default());
+    for _ in 0..30 {
+        game.step();
+    }
+    assert!(lines(&game).is_empty(), "the overlay is hidden");
+    let client = &mut game.clients[0].0;
+    client.world_mut().resource_mut::<OverlayState>().shown = true;
+    game.step_until(|game| !lines(game).is_empty());
+    game.edit(0, Edit::Break { block: NEAR });
+    game.step_until(|game| {
+        let said = lines(game);
+        said.iter()
+            .any(|line| line.contains("broken by a player: it is gone"))
+    });
 }
 
 /// A click the client's own rules refuse is traced as not sent, and sends nothing.

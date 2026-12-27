@@ -28,6 +28,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::Dead;
+use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -156,11 +157,12 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
-    // Who may keep an edit from being made: one parameter, a system taking so many.
-    (areas, mut judge, mut holds): (
+    // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
+    (areas, mut judge, mut holds, trace): (
         Option<Res<'_, Areas>>,
         ResMut<'_, EditJudge>,
         ResMut<'_, EditHolds>,
+        Res<'_, MechanismTrace>,
     ),
 ) {
     let LoadedChunks {
@@ -172,6 +174,7 @@ pub(crate) fn apply_edit_requests(
     // The decisions when a binary asked for them (the `game` binary's
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
+    frame.follow_trace(&trace);
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
@@ -247,7 +250,11 @@ pub(crate) fn apply_edit_requests(
                 holds: Some(&mut holds),
                 limiter: &mut limiter,
             };
+            let first = frame.records.len();
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+            if let Some(applied) = &applied {
+                frame.note_edit(&blocks, edit, applied, first);
+            }
             if let (Some(applied), Some(editor)) = (&applied, editor) {
                 frame.did(Deed::of(edit, editor.player, applied));
             }
@@ -382,6 +389,7 @@ pub(crate) fn settle_edits(
     holders: Res<'_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
+    mut trace: ResMut<'_, MechanismTrace>,
 ) {
     let LoadedChunks {
         mut world,
@@ -399,6 +407,7 @@ pub(crate) fn settle_edits(
     } = followers;
     let limits = limits.clamped();
     frame.begin_settling();
+    frame.follow_trace(&trace);
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
     // blocks settle: what they make is a change of this frame.
@@ -453,6 +462,7 @@ pub(crate) fn settle_edits(
         limits.responses.max_chain,
         observed,
     );
+    frame.tell_trace(&flow, &mut updates.responses, &mut trace);
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(

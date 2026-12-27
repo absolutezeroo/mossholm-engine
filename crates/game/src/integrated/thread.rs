@@ -16,7 +16,7 @@ use game_server::{
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{Link, LinkOf, LinkStart};
 
-use super::metrics::{BiomeNames, host_decision, metrics_sample};
+use super::metrics::{BiomeNames, block_report, host_decision, metrics_sample};
 use super::{Consent, LOCAL_CLIENT_ID, ThreadLinks, WorldSettings};
 use crate::contents::Contents;
 use crate::lan::{LanGate, LanServer, close_lan_on_stop, serve_lan_commands};
@@ -260,6 +260,13 @@ fn run_world(
             edit_decisions.publish(host_decision(decision));
         }
     });
+    // So does what is said of the block it aims at.
+    let (mut block_wanted, block_reports) = (links.block_wanted, links.block_reports);
+    game_server::publish_block_reports(
+        &mut app,
+        move || block_wanted.read(),
+        move |report| block_reports.publish(block_report(report)),
+    );
     spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();
