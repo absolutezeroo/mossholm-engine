@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    CellWrite, Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, LyingWrite, ModWrite, Outcome,
-    Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease,
-    TimedWrite, WorkWrite,
+    CellWrite, Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, FluidWrite, LyingWrite,
+    ModWrite, Outcome, Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch,
+    TimedRelease, TimedWrite, WorkWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_voxel::ChunkPos;
@@ -96,6 +96,16 @@ impl ChunkSaves {
                 })
             })
             .collect();
+        batch.fluids = std::mem::take(&mut self.fluids)
+            .into_iter()
+            .filter_map(|((pos, local), held)| {
+                Some(FluidWrite {
+                    chunk: ChunkKey::of(pos)?,
+                    local,
+                    held,
+                })
+            })
+            .collect();
         batch.meta = std::mem::take(&mut self.meta);
         batch.mod_data = std::mem::take(&mut self.mod_data)
             .into_iter()
@@ -172,6 +182,7 @@ impl ChunkSaves {
             self.lying.clear();
             self.data.clear();
             self.work.clear();
+            self.fluids.clear();
             self.due.clear();
             self.meta.clear();
             self.mod_data.clear();
@@ -199,6 +210,7 @@ impl ChunkSaves {
                     .chain(self.lying.values().map(|&(pos, _)| pos))
                     .chain(self.data.keys().map(|&(pos, _)| pos))
                     .chain(self.work.keys().map(|&(pos, _)| pos))
+                    .chain(self.fluids.keys().map(|&(pos, _)| pos))
                     .collect();
                 for pos in pending {
                     self.confirmations.recorded(pos);
@@ -248,6 +260,7 @@ impl ChunkSaves {
         self.lying.clear();
         self.data.clear();
         self.work.clear();
+        self.fluids.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
         self.meta.clear();
@@ -341,6 +354,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         .chain(batch.lying.iter().map(|write| write.chunk.pos()))
         .chain(batch.data.iter().map(|write| write.chunk.pos()))
         .chain(batch.work.iter().map(|write| write.chunk.pos()))
+        .chain(batch.fluids.iter().map(|write| write.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

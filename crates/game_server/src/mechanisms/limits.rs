@@ -7,8 +7,8 @@ use super::{
     Bounded, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_PUSH_RETRY_TICKS,
     DEFAULT_SUPPORT_CATCH_UP_PER_TICK, FallLimits, FlowBudget, MAX_BLOCK_UPDATES_PER_TICK,
     MAX_COLLAPSE_CELLS, MAX_PUSH_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK,
-    MIN_BLOCK_UPDATES_PER_TICK, MatchLimits, ResponseLimits, ScheduleLimits, SignalLimits,
-    SpreadLimits, TimedLimits,
+    MIN_BLOCK_UPDATES_PER_TICK, MatchLimits, ReservoirLimits, ResponseLimits, ScheduleLimits,
+    SignalLimits, SpreadLimits, TimedLimits,
 };
 
 /// The bounds of every block mechanism, from the server configuration. The systems read them
@@ -54,6 +54,9 @@ pub struct MechanismLimits {
     /// What the cores of structures may do (`structure_cells_per_tick`, and `revert_retry_ticks` before a
     /// change of theirs is tried again, ADR 0094).
     pub matches: MatchLimits,
+    /// What the blocks that keep a fluid may do (`fluid_moves_per_tick`, and `revert_retry_ticks` before a
+    /// level that could not be shown is tried again, ADR 0098).
+    pub reservoirs: ReservoirLimits,
 }
 
 impl Default for MechanismLimits {
@@ -71,6 +74,7 @@ impl Default for MechanismLimits {
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
             matches: MatchLimits::default(),
+            reservoirs: ReservoirLimits::default(),
         }
     }
 }
@@ -91,6 +95,7 @@ impl Bounded for MechanismLimits {
             spreads,
             signals,
             matches,
+            reservoirs,
         } = self;
         Self {
             block_updates_per_tick: block_updates_per_tick
@@ -107,6 +112,7 @@ impl Bounded for MechanismLimits {
             spreads: spreads.clamped(),
             signals: signals.clamped(),
             matches: matches.clamped(),
+            reservoirs: reservoirs.clamped(),
         }
     }
 }

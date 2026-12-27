@@ -241,6 +241,7 @@ impl SavedBlocks {
             cores: self.cores(cells),
             networks: self.networks(cells),
             movers: self.movers(cells),
+            reservoirs: self.reservoirs(cells),
             timed,
         }
     }
@@ -377,6 +378,15 @@ impl SavedBlocks {
         match self {
             Self::Any => Vec::new(),
             Self::Of { rules, .. } => rules.movers.scan(&cells.blocks),
+        }
+    }
+
+    /// The cells that move a fluid or show what they hold
+    /// ([`ReservoirRules::scan`](crate::mechanisms::ReservoirRules)), generated or saved.
+    pub(crate) fn reservoirs(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => rules.reservoirs.scan(&cells.blocks),
         }
     }
 

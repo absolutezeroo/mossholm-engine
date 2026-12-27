@@ -1,0 +1,28 @@
+// Block `mossholm_survival:fluid_tap`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Against a tank, and opened by hand: it fills what is under it from what is behind it, or makes a source there
+// once it has a whole one, where there is none yet (`sources`, ADR 0098).
+// `color` is only the map colour; the in-game look is in assets/blocks/fluid_tap.ron.
+(
+    mining: (ticks: 20),
+    color: (170, 105, 65),
+    opaque: false,
+    properties: { "open": bool },
+    components: [
+        orientable(family: horizontal),
+        shape(collision: boxes([(6, 6, 6, 10, 10, 16), (6, 2, 6, 10, 6, 10), (7, 10, 7, 9, 12, 9)])),
+        push(reaction: stays),
+        interact(property: "open", action: toggle),
+        reservoir(holds: 1000),
+    ],
+    permutations: [
+        (
+            when: { "open": true },
+            components: [
+                draws(from: [back]),
+                drains(to: [down], sources: true),
+                shape(collision: boxes([(6, 6, 6, 10, 10, 16), (6, 2, 6, 10, 6, 10), (7, 10, 7, 9, 12, 9),
+                    (4, 12, 7, 12, 13, 9)])),
+            ],
+        ),
+    ],
+)

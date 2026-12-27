@@ -101,6 +101,8 @@ pub struct BlockUpdates {
     pub networks: super::networks::Networks,
     /// The blocks that move stacks by themselves (ADR 0095): the item system's budget.
     pub movers: super::MoverUpdates,
+    /// The blocks that keep a fluid, and those that move it (ADR 0098): a budget of its own.
+    pub reservoirs: super::ReservoirUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

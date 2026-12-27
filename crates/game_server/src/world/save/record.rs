@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange, MetaKey, ModWrite,
-    NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
-    WorkRecord,
+    ChunkKey, FluidRecord, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange,
+    MetaKey, ModWrite, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave,
+    SurfaceWrite, WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -115,6 +115,24 @@ impl ChunkSaves {
         self.work.insert((pos, local), work);
     }
 
+    /// The block of `local` in the chunk `pos` holds `held` at the end of the tick, as
+    /// [`Self::record_data`].
+    pub(crate) fn record_fluid(
+        &mut self,
+        pos: ChunkPos,
+        local: LocalPos,
+        held: Option<FluidRecord>,
+    ) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        if !self.on_disk.contains(&pos) {
+            self.due.insert(pos);
+        }
+        self.fluids.insert((pos, local), held);
+    }
+
     /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
     /// loaded again before that is confirmed.
     pub(crate) fn record_lying_left(&mut self, pos: ChunkPos, item: ItemId, place: LyingPlace) {
@@ -193,6 +211,12 @@ impl ChunkSaves {
     #[cfg(test)]
     pub(crate) fn pending_work(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>> {
         &self.work
+    }
+
+    /// The fluids blocks hold, set or gone, not sent yet.
+    #[cfg(test)]
+    pub(crate) fn pending_fluids(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>> {
+        &self.fluids
     }
 
     /// The item operations not sent yet (tests).

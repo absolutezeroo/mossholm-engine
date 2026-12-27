@@ -15,8 +15,9 @@ use game_voxel::{BlockId, BlockRegistry};
 
 use super::networks::NetworkRules;
 use super::{
-    CollapseRules, FallRules, FlowRules, MatchRules, MoverRules, PushRules, ResponseRules,
-    RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld, TouchRules,
+    CollapseRules, FallRules, FlowRules, MatchRules, MoverRules, PushRules, ReservoirRules,
+    ResponseRules, RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld,
+    TouchRules,
 };
 
 /// Each block type's `script` component, by type name: what the scripts read of blocks.
@@ -105,6 +106,8 @@ pub struct ContentRules {
     pub networks: Arc<NetworkRules>,
     /// The blocks that move stacks by themselves, and the sides of containers (ADR 0095).
     pub movers: Arc<MoverRules>,
+    /// The blocks that keep a fluid, and those that move it (ADR 0098).
+    pub reservoirs: Arc<ReservoirRules>,
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
     /// with the rest.
     pub touch: Arc<TouchRules>,
@@ -148,6 +151,7 @@ impl ContentRules {
             keeps_data,
             works,
             movers,
+            reservoirs,
             fuels,
             accepts: _,
             slots,
@@ -173,6 +177,7 @@ impl ContentRules {
             matches: Arc::new(MatchRules::new(matches, structures, registry)),
             networks: Arc::new(NetworkRules::new(networks, registry)),
             movers: Arc::new(MoverRules::new(movers, registry)),
+            reservoirs: Arc::new(ReservoirRules::new(reservoirs, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),

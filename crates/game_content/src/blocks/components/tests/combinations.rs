@@ -490,6 +490,24 @@ fn one_of_each() -> Vec<Component> {
             every_ms: 400,
             times: None,
         },
+        Component::Reservoir {
+            holds: 1_000,
+            accepts: Vec::new(),
+            shows: None,
+            sides: Vec::new(),
+        },
+        Component::Draws {
+            from: vec![LocalFace::Up],
+            sources: false,
+            amount: 250,
+            every_ms: 400,
+        },
+        Component::Drains {
+            to: vec![LocalFace::Down],
+            sources: false,
+            amount: 250,
+            every_ms: 400,
+        },
     ];
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
@@ -544,6 +562,9 @@ fn one_of_each() -> Vec<Component> {
         Component::Works { .. } => 49,
         Component::Gathers { .. } => 50,
         Component::Throws { .. } => 51,
+        Component::Reservoir { .. } => 52,
+        Component::Draws { .. } => 53,
+        Component::Drains { .. } => 54,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

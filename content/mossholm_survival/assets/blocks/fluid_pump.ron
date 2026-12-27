@@ -1,0 +1,6 @@
+// Appearance of `mossholm_survival:fluid_pump` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Provisional.
+(
+    textures: top_bottom_side(top: "copper_block", bottom: "hopper_outside", side: "copper_block"),
+    sounds: (set: "metal"),
+)

@@ -33,6 +33,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
         edits,
         data: Default::default(),
         work: Default::default(),
+        held: Default::default(),
     }
 }
 
@@ -191,6 +192,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         edits: vec![mixed_edit(4, b, stone, oak)],
         data: Default::default(),
         work: Default::default(),
+        held: Default::default(),
     };
     let (cells, message) = restore(pos, stored.clone(), &saved).unwrap();
     let parts = cells.parts.expect("a second layer");
@@ -652,6 +654,7 @@ fn a_chunk_comes_where_time_took_it() {
         sky,
         data: _,
         work: _,
+        held: _,
     } = back
     else {
         panic!("not loaded");

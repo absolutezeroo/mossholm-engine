@@ -253,10 +253,24 @@ Moving stacks (ADR 0095): `MoverRules` (`src/mechanisms/movers.rs`) are the pack
 - **`times`**: starts as the state comes, none for a block that comes with its chunk. Used up by a move and by nothing to give, not by a wait. One that turns, or changes otherwise, keeps its date and what is left; one that begins to have `times`, or has them no more, starts anew.
 - **One move** (`ItemSystem::move_at`): `Turn::beside` says what stands on a side (unknown, nothing, closed, being read, or a container with the slots this side leads to); `Filled::takes` finds where a stack goes (onto one that joins, else the first empty slot, in the first group that takes such a thing at all) and gives the one `ItemOp`, recorded, then applied by `apply_across`. `Turn::came` holds what each slot received this tick, which `may_go` leaves there.
 - **With the world** (`inventory/lying/moved.rs`): `lying_for` and `lift` pick up, `cast` throws (`LyingBody::cast`), both by the ground's own rules (`taken_from`, lifetime, places in a chunk).
-- **Areas**: `Areas::lets_through` refuses a pair of cells that a closed area parts.
+- **Areas**: `Areas::lets_through` refuses a block that reaches into a closed area from outside; one inside reaches out.
 - **Bounds**: `moves_per_tick`, moves and looks that find nothing; 1,024 in reach of a chunk (`movers_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `movers_made`, `movers_idle`, `movers_waiting`.
 
 Tests: `mechanisms/movers/tests.rs`; `inventory/movers/tests.rs` (`nothing_appears_nor_goes`, random columns; `a_thing_goes_down_a_row_one_block_at_a_time`).
+
+### Fluids kept in blocks
+
+`BlockFluids` (`src/world/block_fluid.rs`, ADR 0098) is what the blocks of the loaded chunks hold, each the name of a fluid and an amount in thousandths of a source. It comes with its chunk (`LoadedFluids`, judged before time does its work), leaves with it, belongs to the type of its block, and every change is in the tick's batch (`ChunkSaves::record_fluid`). `ReservoirRules` (`src/mechanisms/reservoirs.rs`) are the packs' `reservoir`, `draws` and `drains` on the world's ids. `ReservoirUpdates` (`reservoirs/updates.rs`) keeps the blocks of the loaded chunks that move a fluid or show what they hold: a date for each way of each that is awake, on the world's clock, and those whose level is to be looked at.
+
+- **In the frame** (`edit/frame/reservoirs.rs`): `pour`, right before `flow`, makes the moves due; `show_fluids`, right after it and before the blocks settle, changes the blocks whose level is another (`Cause::Filled`); `follow_reservoirs`, at the end, follows the rest. Both steps first take away what a block that changed type held (`follow_block_fluids`), or one broken and put back in a tick would keep it.
+- **One move**: with the first side that lets one, from the reservoir there (its `sides`, `Reservoir::room`), else, with `sources`, from or into the world. A source is written as the flow writes (`FrameEdits::apply`: modified chunk, revision, record), and counted only if it was. Its records are the first of the flow's (`FrameEdits::poured`), so clients are told of it by the flow's messages.
+- **What wakes one**: a record of the frame at its cell or beside it, a change of what it or one beside it holds (`changed`), a chunk that comes against it. Whatever changes an amount calls `changed`. A move refused for want of room among the modified chunks is tried again a second later (`Went::Later`).
+- **Where**: every loaded chunk, a client near or not, as the stacks that blocks move.
+- **Levels**, those that wait longest first: 0 when empty, the last when full, and neither in between (`Reservoir::showing`). A player in the way, or no room: tried again after `revert_retry_ticks`.
+- **Areas**: `Areas::lets_through` between two blocks, as for stacks; `Areas::lets_flow` for a source, stricter: an area whose blocks anyone may use still keeps its water.
+- **Bounds**: `fluid_moves_per_tick`, moves and looks that find nothing, and as many levels; 4,096 blocks a chunk (`reservoirs_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `reservoirs_made`, `reservoirs_idle`, `reservoirs_put_off`, `reservoirs_waiting`.
+
+Tests: `mechanisms/reservoirs/tests.rs`, `edit/frame/reservoirs/tests.rs` (`a_row_of_blocks_carries_a_fluid_and_loses_none`), `world/block_fluid/tests.rs`.
 
 ### Signals
 

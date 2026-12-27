@@ -402,6 +402,11 @@
     // around a block are there, once one of their cells changed or their chunk came.
     // Past it the others wait for the next ticks. Range: 1 to 65536 (code ceiling).
     structure_cells_per_tick: 4096,
+    // Moves per tick, in all, of the blocks that draw a fluid and drain it by
+    // themselves, those that find nothing to move included, and as many blocks
+    // that show how much they hold. Past it the others wait for the next ticks.
+    // Range: 1 to 4096 (code ceiling).
+    fluid_moves_per_tick: 256,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

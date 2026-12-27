@@ -38,7 +38,7 @@ use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
-use crate::world::{BlockData, BlockWork};
+use crate::world::{BlockData, BlockFluids, BlockWork};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
 };
@@ -400,6 +400,8 @@ pub fn load_content(
         .context("loading what the packs' blocks count")?;
     loaded.rules.movers = game_content::blocks::load_moved(&loaded, &tags)
         .context("loading what the packs' blocks gather and throw")?;
+    loaded.rules.reservoirs = game_content::blocks::load_reservoirs(&loaded)
+        .context("loading the fluids that the packs' blocks keep")?;
     let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
     loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
         .context("loading what the slots of the containers accept")?;
@@ -1001,6 +1003,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(rules.keeping.clone());
     world.init_resource::<BlockData>();
     world.init_resource::<BlockWork>();
+    world.init_resource::<BlockFluids>();
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)

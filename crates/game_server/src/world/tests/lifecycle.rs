@@ -472,6 +472,7 @@ impl Model {
                     edits: Vec::new(),
                     data: Default::default(),
                     work: Default::default(),
+                    held: Default::default(),
                 },
             );
         }

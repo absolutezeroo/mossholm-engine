@@ -1,0 +1,18 @@
+// Block `mossholm_survival:fluid_pipe`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// It carries any fluid from what is before it to what is behind it, the block it was placed against: in a row, each
+// against the last, they go as far as wished (`reservoir`, ADR 0098). One fluid at a time.
+// `color` is only the map colour; the in-game look is in assets/blocks/fluid_pipe.ron.
+(
+    mining: (ticks: 20),
+    color: (170, 105, 65),
+    opaque: false,
+    components: [
+        orientable(family: facing),
+        shape(collision: boxes([(5, 5, 0, 11, 11, 16)])),
+        push(reaction: stays),
+        reservoir(holds: 1000),
+        // Thousandths of a source at once, and how often.
+        draws(from: [front], amount: 250, every_s: 0.4),
+        drains(to: [back], amount: 250, every_s: 0.4),
+    ],
+)

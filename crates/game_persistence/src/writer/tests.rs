@@ -7,7 +7,10 @@ use super::*;
 use crate::test_support::{
     TempDir, block_on, key, next_reply, open_world, row, uniform_checkpoint,
 };
-use crate::{CellWrite, MAX_WORK_NAME_LEN, TickBatch, WorkRecord, WorkWrite};
+use crate::{
+    CellWrite, FluidRecord, FluidWrite, MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, TickBatch,
+    WorkRecord, WorkWrite,
+};
 
 fn open(temp: &TempDir) -> WorldDb {
     open_world(temp, DbSettings::default())
@@ -283,6 +286,75 @@ fn the_work_of_a_cell_round_trips_with_its_chunk() {
     ] {
         // A world each: the first refusal halts its journal, and all that follows is refused.
         let temp = TempDir::new("block-work-refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open(&temp);
+        client.try_send(batch(1, refused)).unwrap();
+        let reply = next_reply(&mut client);
+        assert!(
+            matches!(reply.result, Err(DbError::InvalidBatch(_))),
+            "{reply:?}"
+        );
+        writer.shutdown().unwrap();
+    }
+}
+
+/// The fluid a block holds is written in the tick's batch, over what it held, read with its chunk and deleted
+/// alone; a batch that names a cell twice, or a fluid by no name or too long a one, is refused whole.
+#[test]
+fn the_fluid_of_a_cell_round_trips_with_its_chunk() {
+    let temp = TempDir::new("block-fluid");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open(&temp);
+    let at = LocalPos::from_index(2).unwrap();
+    let write = |held: Option<FluidRecord>| FluidWrite {
+        chunk: key(1),
+        local: at,
+        held,
+    };
+    let batch = |revision, fluids| {
+        Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(key(1), revision, 1)],
+            fluids,
+            ..TickBatch::default()
+        })
+    };
+    let of = |fluid: String, amount: u32| FluidRecord {
+        fluid,
+        amount: amount.try_into().unwrap(),
+    };
+    let stages = [
+        Some(of("ns:flows".to_owned(), 1)),
+        Some(of("é".repeat(MAX_FLUID_NAME_LEN / 2), u32::MAX)),
+        None,
+    ];
+    for (revision, held) in (1..).zip(stages) {
+        client
+            .try_send(batch(revision, vec![write(held.clone())]))
+            .unwrap();
+        let reply = next_reply(&mut client);
+        assert!(
+            matches!(reply.result, Ok(Outcome::TickCommitted(_))),
+            "{reply:?}"
+        );
+        let chunk = loads.load_blocking(key(1)).unwrap().unwrap();
+        let expected: Vec<_> = held.into_iter().map(|held| (at, held)).collect();
+        assert_eq!(chunk.held.cells, expected);
+        assert_eq!(chunk.held.unreadable, 0);
+    }
+    writer.shutdown().unwrap();
+    let long = "a".repeat(MAX_FLUID_NAME_LEN + 1);
+    for refused in [
+        vec![write(None), write(None)],
+        vec![write(Some(of(long, 1)))],
+        vec![write(Some(of(String::new(), 1)))],
+    ] {
+        // A world each: the first refusal halts its journal, and all that follows is refused.
+        let temp = TempDir::new("block-fluid-refused");
         let WorldDb {
             mut client, writer, ..
         } = open(&temp);

@@ -1,0 +1,22 @@
+// Block `mossholm_survival:water_tank`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// It keeps water, eight sources of it (`reservoir`, ADR 0098): a pump or a pipe fills it, a pipe or a tap empties
+// it. Broken, it loses what it holds.
+// `color` is only the map colour; the in-game look is in assets/blocks/water_tank.ron.
+(
+    mining: (ticks: 20),
+    color: (120, 170, 230),
+    opaque: false,
+    render: cutout,
+    properties: { "level": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        push(reaction: stays),
+        // Thousandths of a source: eight of them. `shows` is 0 when it is empty and 15 when it is full. Without
+        // `accepts` it would take any fluid, one at a time; it takes names, or tags of blocks (`#pack:tag`).
+        reservoir(holds: 8000, accepts: ["mossholm_survival:water"], shows: "level"),
+        // One on the other, they fill from the lowest.
+        drains(to: [down], amount: 1000, every_s: 0.2),
+        // As strong as it is full.
+        signal(gives: [(shows: "level")]),
+    ],
+)

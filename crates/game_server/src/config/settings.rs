@@ -1084,6 +1084,16 @@ server_settings! {
                  Past it the others wait for the next ticks. Range: 1 to {} (code ceiling).",
                 crate::mechanisms::MAX_STRUCTURE_CELLS_PER_TICK
             );
+        /// Moves per tick of the blocks that keep a fluid (ADR 0098).
+        fluid_moves_per_tick: usize = crate::mechanisms::DEFAULT_FLUID_MOVES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_FLUID_MOVES_PER_TICK),
+            format!(
+                "Moves per tick, in all, of the blocks that draw a fluid and drain it by\n\
+                 themselves, those that find nothing to move included, and as many blocks\n\
+                 that show how much they hold. Past it the others wait for the next ticks.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::mechanisms::MAX_FLUID_MOVES_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
