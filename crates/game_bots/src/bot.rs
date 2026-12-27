@@ -11,6 +11,7 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
 use game_content::{
     ContentHash,
+    items::ItemRegistry,
     snapshot::{VerifiedContent, verify_snapshot},
 };
 use game_net::{
@@ -29,7 +30,7 @@ use lightyear::prelude::{
     Predicted, ReplicationReceiver, UdpIo,
 };
 
-use crate::behaviour::{Answer, Behaviour};
+use crate::behaviour::{Answer, Behaviour, item_placing};
 
 /// What the bot sends as its movement input at every tick: its behaviour writes it (step
 /// LT-5); the default stands still.
@@ -215,12 +216,16 @@ fn content(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<Ve
     .ok()
 }
 
-/// The first whole block of the server's content that a player may place.
-fn placeable(registry: &BlockRegistry) -> Option<BlockId> {
+/// The first whole block of the server's content that a player may place, and that an item places.
+fn placeable(registry: &BlockRegistry, items: &ItemRegistry) -> Option<BlockId> {
     let whole = BlockFlags::PLACEABLE
         .union(BlockFlags::SOLID)
         .union(BlockFlags::OPAQUE);
-    let block = registry.ids().find(|&id| registry.is(id, whole));
+    let held = |id| {
+        let name = (registry.block_type(id)).and_then(|block| registry.type_name(block));
+        name.is_some_and(|name| item_placing(items, name).is_some())
+    };
+    let block = (registry.ids()).find(|&id| registry.is(id, whole) && held(id));
     if block.is_none() {
         warn!("no block of the server's content is whole and placeable: this bot places nothing");
     }
@@ -272,9 +277,10 @@ fn answer_pre_game(
                             && let Some(content) = content(content_hash, &snapshot)
                         {
                             if behaviour.places() {
-                                block.0 = placeable(content.registry());
+                                block.0 = placeable(content.registry(), content.items());
                             }
                             behaviour.learn(content.registry());
+                            behaviour.stock_up(content.registry(), content.items(), block.0);
                         }
                         sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
                         stats.ready_sent = true;

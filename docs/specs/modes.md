@@ -1,8 +1,8 @@
 # Game modes: survival, creative, and those of packs
 
 Written 2026-12-27 (ADR 0099, research in `reports/Game modes creative and survival.md`). The rules, the change of
-mode, the catalogue and the menus are written and merged; neither tested nor seen yet. The scripts' module is written
-and its guest built, on a branch of its own: its Rust side is neither built nor tested yet.
+mode, the catalogue, the menus and the scripts' module are written, merged and tested; the owner has not said yet how
+they look in play.
 
 A mode is a file of a pack, `modes/<name>.ron`; every field and its range is in `docs/pack-reference/`. A file that is
 empty is survival. The two shipped modes are `mossholm_survival`'s, and the engine knows neither.
@@ -66,6 +66,14 @@ empty is survival. The two shipped modes are `mossholm_survival`'s, and the engi
 - `modes.set` is done in its place among the commands of the handler: what is given after it goes to the new inventory.
   It is no cheat, and needs no right: a mod is trusted with its game, as for harm.
 - A change a script made is not told to scripts; one by `/mode` is, after what the player did before it.
+
+### Load tests
+
+- **Bots hold what they place**: they take a stack of each block from the catalogue as they come in, so a scenario
+  that places names a mode with one (`mode` in `bots.ron`). `play.ron` and `mechanics.ron` are played in creative
+  since: what their bots dig gives nothing, and their runs do not compare with those before.
+- **Flights and scenes made to be measured** stay in the packs' first mode, with cheats: the right to fly is the
+  host's, and neither harm nor hunger reaches one who goes through blocks.
 
 ## Left out
 

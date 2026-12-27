@@ -51,9 +51,16 @@ fn the_runs_server_ron_fits_its_bots() {
         bots: 1_000,
         ..Options::default()
     };
-    let ron = server_ron(&options, false);
-    assert!(!ron.contains("allow_cheats"), "{ron}");
-    assert!(server_ron(&options, true).contains("\n    allow_cheats: true,\n"));
+    let ron = server_ron(&options, false, "");
+    assert!(
+        !ron.contains("allow_cheats") && !ron.contains("mode:"),
+        "{ron}"
+    );
+    let asked = server_ron(&options, true, "ns:free");
+    assert!(
+        asked.ends_with("\n    allow_cheats: true,\n    mode: \"ns:free\",\n)\n"),
+        "{asked}"
+    );
     assert!(ron.contains("max_players: 1008,"), "{ron}");
     // The server refuses a queue smaller than generation_max_tasks (128) + max_players:
     // (1,024 + 1,008) rounded up to a power of two.
@@ -69,6 +76,7 @@ fn the_runs_server_ron_fits_its_bots() {
             ..Options::default()
         },
         false,
+        "",
     );
     assert!(capped.contains("max_players: 1024,"), "{capped}");
     let flags = bots_args(&options).join(" ");
@@ -392,7 +400,7 @@ fn the_simulation_is_judged_per_player_once_there_are_enough() {
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
         "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
-         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"first_id\":7,\"new\":1}}"
+         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"mode\":\"ns:free\",\"first_id\":7,\"new\":1}}"
     ))
     .unwrap()
 }
@@ -403,7 +411,7 @@ fn a_scenario_is_read_from_the_bots_description() {
     assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
     assert_eq!(read.requires, [("server.fluid_steps".to_owned(), 100)]);
     assert!(read.needs_rights);
-    assert_eq!(read.first_id, 7);
+    assert_eq!((read.first_id, read.mode.as_str()), (7, "ns:free"));
     for wrong in [
         "",
         "{}",

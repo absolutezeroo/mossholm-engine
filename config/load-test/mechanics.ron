@@ -8,6 +8,8 @@
 //      --bots-config config/load-test/mechanics.ron --label mechanics
 (
     mix: (settler: 40, script: 60),
+    // Its blocks are free: what the bots place comes from its catalogue.
+    mode: "mossholm_survival:creative",
     behaviours: (
         script: (
             interval_ticks: 10,

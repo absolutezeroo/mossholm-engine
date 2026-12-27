@@ -650,7 +650,8 @@ nothing kept but the last leader and nearest mate, whose places are followed at 
 body in its own, and it steps aside.
 
 **Calls** (`creatures/calls.rs`, `mind/says.rs`). A thought may end with a call, by `voice` or by a step; all are made after every thought
-of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most; they think
+of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most: in a crowd
+the nearest by rings of 8 blocks, and in a ring those that heard nothing for the longest (`Creature::heard`); they think
 at the next tick, where `Mind::heeds` moves their gauges and teaches them who it is about, marked `told`: a call about somebody is only
 made by one that sensed it. For a second, the caller is as loud as its call to all that look about them. The work of a player goes by
 `Noise`, which counts how often it was in the same place.
@@ -665,6 +666,10 @@ client that receives that player (`PlayerInterest::sees`). It spends from the li
 
 `/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them
 for days, for `cargo xtask creature-lab` and the test that no animal of the game starves.
+
+**What many of them cost** (`creatures/lab/load.rs`, `cargo xtask creature-lab --scene`): the server's own ticks and limits, without
+the game. A search is done by the lab's thread and its time put to the account of the server's threads, so that what a
+search takes and how long one waits for it are told apart. Not in it: the clients told, the database, the light of places.
 
 **Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
 already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the

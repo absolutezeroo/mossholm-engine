@@ -332,7 +332,7 @@ furnace of the survival pack with four recipes. **Left for later**: `away: Stops
 container is; the scripts' `recipes.craft` and `works.set_speed`, with the session that owns the
 script API; the recipe book on a screen without a grid, and time, chance and fuel in what the pointer tells.
 
-**Right after**, from the owner's crafting guide (`docs/refs/Mossholm_Crafting.md`), written 2026-12-27: the book says
+**Right after**, from the owner's crafting guide (`docs/design/gameplay/MOSSHOLM_CRAFTING.md`), written 2026-12-27: the book says
 why a recipe cannot be made (another place, a thing missing, a worn tool, another recipe made of the same things); the
 content report names recipes that compete for one grid; the server answers each craft with how often it was made and
 what stopped it (`RecipeMade`, protocol 52), told under the pointer. Next: a thing that a recipe needs and neither takes

@@ -205,6 +205,7 @@ impl<'a> Game<'a> {
         self.mind.doing = Some(Doing {
             deed: 0,
             step: 0,
+            about: None,
             since: self.now,
             until: self.now + 10_000,
             act: Act::Goes {
@@ -723,6 +724,45 @@ fn one_that_is_boxed_in_finds_the_way_out() {
     assert!(far >= 13.0, "{far}");
 }
 
+/// The way out it runs for is shut before it is there, and another is opened behind it: it takes that one.
+#[test]
+fn one_whose_way_out_is_shut_finds_the_new_one() {
+    let shipped = with(
+        "senses: (sees: (range: 40)),",
+        r#"(name: "flee", do: flee(from: player, to: 14))"#,
+    );
+    let mut world = field();
+    let walls = (-3..=9).flat_map(|x| [(x, -4), (x, 4)]);
+    let walls = walls.chain((-4..=4).map(|z| (-3, z)));
+    for (x, z) in walls {
+        for y in 0..3 {
+            world.set_block(BlockPos::new(x, y, z), shipped.stone());
+        }
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    let met = player(feet(3, 0, 0));
+    game.near = vec![met];
+    let (mut shut, mut far) = (false, 0.0_f32);
+    for _ in 0..90 * TICK_HZ {
+        game.tick();
+        if !shut && game.state.pos.x > 5 * U {
+            shut = true;
+            for y in 0..3 {
+                for z in -4..=4 {
+                    game.world
+                        .set_block(BlockPos::new(9, y, z), shipped.stone());
+                }
+                for x in -2..=0 {
+                    game.world.set_block(BlockPos::new(x, y, 4), BlockId::AIR);
+                }
+            }
+        }
+        far = far.max(apart(game.state.pos, met.feet));
+    }
+    assert!(shut, "it never ran for the first");
+    assert!(far >= 13.0, "{far}");
+}
+
 /// It comes near who it is drawn to, and looks at them.
 #[test]
 fn it_comes_near_and_no_nearer() {
@@ -745,6 +785,44 @@ fn it_comes_near_and_no_nearer() {
         .cast_signed()
         .unsigned_abs();
     assert!(off <= 2048, "{off}");
+}
+
+/// The steps of a deed are about one: another that crosses its way and comes nearer changes nothing. Once it is
+/// forgotten, and not before, they are about another; where it went meanwhile is not known.
+#[test]
+fn a_deed_keeps_to_the_one_it_began_with() {
+    let looks = r#"(name: "watch", do: look_at(who: player, s: 2),
+        then: [look_at(who: player, s: 100), look_at(who: player, s: 100)])"#;
+    let shipped = with("senses: (sees: (range: 30)),", looks);
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let at = |number, z| Met {
+        who: Other::Player(PlayerId::new(number).unwrap()),
+        ..player(feet(0, 0, z))
+    };
+    let (first, second) = (at(1, 5).who, at(2, 9).who);
+    let seen = |game: &mut Game<'_>, s: u32| {
+        for _ in 0..s * TICK_HZ {
+            game.tick();
+        }
+        (game.mind.doing.unwrap().step, game.shown.looks_at)
+    };
+    game.near = vec![at(1, 5), at(2, 9)];
+    assert_eq!(seen(&mut game, 1), (0, Some(first)));
+    // They cross between two steps.
+    game.near = vec![at(1, 9), at(2, 3)];
+    assert_eq!(seen(&mut game, 3), (1, Some(first)));
+    let why = game.asked(|mind, ask| mind.why(ask, |who| format!("{who:?}")));
+    assert!(
+        why[0].contains(&format!("look_at about {first:?}")),
+        "{why:?}"
+    );
+    // It is gone: remembered where it was, then forgotten.
+    game.near = vec![at(2, 3)];
+    assert_eq!(seen(&mut game, 5), (1, Some(first)));
+    let known = *game.mind.inner.knows(first).unwrap();
+    assert_eq!(known.met.feet, feet(0, 0, 9));
+    assert_eq!(seen(&mut game, 7), (2, Some(second)));
+    assert_eq!(game.mind.inner.knows(first), None);
 }
 
 /// One of a higher rank that may begin and cannot, for there is no such place: what it does goes to its end.

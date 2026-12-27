@@ -22,6 +22,8 @@ pub struct Scenario {
     pub requires: Vec<(String, u64)>,
     /// Some bots need rights (`grants.rs`): the world must allow cheats.
     pub needs_rights: bool,
+    /// The mode the run's world starts in, empty for the one its packs propose.
+    pub mode: String,
     /// The first bot's client id, the others following it.
     pub first_id: u64,
 }
@@ -55,6 +57,11 @@ impl Scenario {
                 .get("needs_rights")
                 .and_then(Json::as_bool)
                 .ok_or("no `needs_rights`")?,
+            mode: json
+                .get("mode")
+                .and_then(Json::as_str)
+                .ok_or("no `mode`")?
+                .to_owned(),
             first_id: json
                 .get("first_id")
                 .and_then(Json::as_f64)

@@ -52,10 +52,11 @@ pub(crate) use lying::{DropsOnDeath, GroundView, Lain, RestedStacks};
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
 pub(crate) use moves::{plain, room};
+pub use requests::DEFAULT_SLOT_ACTION_REFILL_TICKS;
 pub(crate) use requests::{ContainerUsed, GridsBack};
 pub(crate) use requests::{
-    DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
-    SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
+    DEFAULT_SLOT_ACTION_BURST, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest,
+    UiRequests,
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{

@@ -2,8 +2,10 @@
 //! keeps them within the server's pace and counts them, so that no behaviour does it itself.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 
-use game_protocol::{ClientIntent, CommandLine, Edit, MoveInput};
+use game_protocol::{ClientIntent, CommandLine, Edit, MoveInput, SlotAction};
+use game_voxel::ItemTypeId;
 
 use super::intents::{Answer, IntentKind, IntentTable};
 
@@ -67,6 +69,18 @@ impl<'a> Act<'a> {
         }
         self.desk.last_command = request_id;
         Some(request_id)
+    }
+
+    /// Takes a new stack of `count` items `item` from the catalogue, where the server finds room. Whether it
+    /// was asked for: not if it was held back.
+    pub(super) fn take(&mut self, item: ItemTypeId, count: NonZeroU16) -> bool {
+        self.post(ClientIntent::Slot(SlotAction::Take {
+            item,
+            count,
+            to: None,
+            // Of what a named slot held: none is named.
+            revision: 0,
+        }))
     }
 
     /// Sends any other action. Whether it was sent: not if it was held back. An edit or a

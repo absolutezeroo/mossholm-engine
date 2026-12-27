@@ -2,7 +2,7 @@
 //! its promise.
 
 use game_protocol::{
-    CommandLine, CommandOutcome, Edit, EditResult, MoveInput, PlaceAim, WorldToClient,
+    CommandLine, CommandOutcome, Edit, EditResult, MoveInput, PlaceAim, SlotAction, WorldToClient,
 };
 use game_sim::EDIT_COOLDOWN_TICKS;
 use game_voxel::Face;
@@ -702,4 +702,40 @@ fn a_script_goes_on_without_a_block_the_content_lacks() {
         .map(|(_, edit)| edit)
         .collect();
     assert_eq!(edits, [below()], "once, and nothing after its last step");
+}
+
+/// Placing asks for the item: a full stack of each block it names and of the one it was given, each once, at the
+/// server's pace.
+#[test]
+fn a_bot_takes_each_block_it_places_once() {
+    let items = game_content::test_support::shipped().items;
+    let registry = game_content::test_support::shipped_registry();
+    let place = |block: &str| Step::Place {
+        block: format!("mossholm_survival:{block}"),
+        at: [1, 0, 0],
+        turn: 0,
+    };
+    let mut bot = script(&[place("sand"), place("dirt"), place("sand")], &[]);
+    bot.learn(&registry);
+    let chosen = registry.id_of("mossholm_survival:stone");
+    bot.stock_up(&registry, &items, chosen);
+    let mut taken = Vec::new();
+    for tick in 0..100_u64 {
+        for intent in bot.decide(None, &[], &[], None).intents {
+            let ClientIntent::Slot(SlotAction::Take {
+                item, count, to, ..
+            }) = intent
+            else {
+                panic!("{intent:?}");
+            };
+            let kind = items.get(item).unwrap();
+            assert_eq!((count.get(), to), (kind.max_stack, None));
+            taken.push((tick, kind.places.clone().unwrap()));
+        }
+    }
+    let pace = IntentKind::SlotAction.interval_ticks();
+    let expected = [(0, "stone"), (pace, "sand"), (2 * pace, "dirt")]
+        .map(|(tick, block)| (tick, format!("mossholm_survival:{block}")));
+    assert_eq!(taken, expected);
+    assert_eq!(bot.counts().get(IntentKind::SlotAction).held_back, 0);
 }

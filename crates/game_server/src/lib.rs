@@ -86,8 +86,8 @@ pub use explain::{BlockReport, publish_block_reports};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits, OwedGives, SelectedSlot,
-    SlotActionLimits, StackData, WorksLimits,
+    DEFAULT_SLOT_ACTION_REFILL_TICKS, HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits,
+    OwedGives, SelectedSlot, SlotActionLimits, StackData, WorksLimits,
 };
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
@@ -110,7 +110,7 @@ pub use scripts::{PackScript, ScriptSettings, insert_scripts, watch_scripts};
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
-    SessionPlayer, Sessions, WorldContentError, insert_world_registry,
+    SessionPlayer, Sessions, WorldContentError, WorldMode, insert_world_registry,
 };
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
@@ -156,6 +156,10 @@ pub mod missing_content {
 
 /// Creatures lived in on a flat field, without the game (ADR 0097): `cargo xtask creature-lab`.
 pub mod creature_lab {
+    /// What many of them cost: `cargo xtask creature-lab --scene`.
+    pub use crate::creatures::lab::load::{
+        CreatureLoad, CreatureLoadReport, LoadLine, Scene, run_creature_load,
+    };
     pub use crate::creatures::lab::{
         CreatureLab, CreatureLabError, CreatureLabReport, DeedReport, GaugeReport, KindReport,
         run_creature_lab,

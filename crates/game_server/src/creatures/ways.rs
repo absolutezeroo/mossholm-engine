@@ -26,7 +26,7 @@ static THREADS: Pool = Pool::new("creature ways");
 static SEARCH: Measure = Measure::new("creatures.search_way");
 
 /// How many ticks' worth of searches may be looked for at once: past it, the others wait to begin.
-const TICKS_AT_ONCE: usize = 4;
+pub(super) const TICKS_AT_ONCE: usize = 4;
 
 /// The searches under way.
 #[derive(Resource, Default)]
@@ -62,7 +62,7 @@ impl Search {
 }
 
 /// The chunks of `world` from the corner `low` to the corner `high`, both included, shared with it.
-fn snapshot(world: &VoxelWorld, (low, high): (ChunkPos, ChunkPos)) -> VoxelWorld {
+pub(super) fn snapshot(world: &VoxelWorld, (low, high): (ChunkPos, ChunkPos)) -> VoxelWorld {
     let mut part = VoxelWorld::default();
     let columns = (low.x..=high.x).flat_map(|x| (low.z..=high.z).map(move |z| (x, z)));
     for (x, z) in columns {

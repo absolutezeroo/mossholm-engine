@@ -2,7 +2,7 @@
 [
     Joined(1),
     Used(player: 1, at: (0, 0, 0), block: "examples:stall"),
-    Asks(["transactions.open", "items.take", "items.give"]),
+    Asks(["transactions.open", "items.take", "items.give", "players.tell"]),
     Typed(player: 1, name: "takings"),
     Asks(["players.tell"]),
 ]

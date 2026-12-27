@@ -5,6 +5,8 @@
 (
     mix: (crowd: 25, spread: 20, builder: 10, settler: 45),
     session: (view_distance: 8, far_view: 128),
+    // Its blocks are free: what the settlers place comes from its catalogue.
+    mode: "mossholm_survival:creative",
     requires: {
         "server.chunks_generated": 1000,
         "server.far_tiles_sent": 1000,

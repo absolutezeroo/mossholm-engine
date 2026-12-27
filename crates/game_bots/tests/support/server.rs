@@ -92,23 +92,25 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
     // need not receive a full view's worth of chunks to prove the protocol.
     server
         .insert_resource(join)
-        // Its registry of items is empty: nobody holds a block to place.
+        // What is tested here is not the inventory: the test that is about it takes this away.
         .init_resource::<game_server::AsksNoInventory>()
         .insert_resource(StreamingLimits {
             interest: Interest::new(2, 1).unwrap(),
             ..StreamingLimits::default()
         });
     // The registry first: the world's sky reads its blockers from it.
+    let shipped = game_content::test_support::shipped();
+    server.insert_resource(game_server::ItemIds::default());
     game_server::insert_world_registry(
         &mut server,
         registry,
-        Default::default(),
+        shipped.items,
         &Default::default(),
         Default::default(),
         Default::default(),
         &Default::default(),
         Default::default(),
-        Default::default(),
+        shipped.modes,
         &[],
     )
     .unwrap();

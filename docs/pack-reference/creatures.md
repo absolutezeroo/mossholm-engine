@@ -412,7 +412,7 @@ holds.
 |---|---|---|---|
 | `name` | text | refused | What it is called, `[a-z0-9_]+`, once in the file. |
 | `do` | [Step](#step) | refused | What it does, first. |
-| `then` | list of [Step](#step) | allowed | What it does after that, one after the other, 7 at most. One that cannot be done ends the deed. |
+| `then` | list of [Step](#step) | allowed | What it does after that, one after the other, 7 at most. One that cannot be done ends the deed. The steps that name `player` or `one_of` are about the same one from the first of them on, until it is forgotten. |
 | `rank` | whole number | allowed | Those of a higher rank go before it, whatever the weights, and cut it short: -100 to 100. |
 | `weight` | number | `1.0` | How often it is drawn beside the others of its rank: above 0, to 1000. One of 2 comes twice as often as one of 1. |
 | `by` | list of [Worth](#worth) | allowed | What its weight depends on, 8 at most: each is worth from 0 to 1, and they multiply it. Under a tenth in all, it is not begun. |

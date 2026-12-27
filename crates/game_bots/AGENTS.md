@@ -12,7 +12,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   each app with `update`, one per tick.
 - **No world, and of the content only the blocks it places.** A bot whose behaviour places blocks
   (`Params::places`) looks in the registry snapshot for one it may place (`Placeable`,
-  `Seen::block`), as the real client reads it; no other bot reads the content. A bot never decodes a chunk: it acknowledges `ChunkData` by count
+  `Seen::block`), as the real client reads it; no other bot reads the content. Placing asks for the item in every
+  mode (ADR 0099): it takes a stack of each block it places from the catalogue, once (`Behaviour::stock_up`), so its
+  scenario names a `mode` whose blocks are free and which has one, else its placements are refused. A bot never decodes a chunk: it acknowledges `ChunkData` by count
   in the frame it arrives (`acks`, one `ChunkAck` per `u16::MAX`), which is all the
   server's window needs. Without `Blocks` the client simulation never moves the bot's player
   (`game_sim`'s movement runs only with `Blocks`); the server simulates every input. Inputs go
@@ -91,6 +93,8 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `wait`). It names its blocks (`Params::blocks`, found in the snapshot by `Behaviour::learn`). A
   mechanism that an edit starts needs a scenario file, not a new behaviour:
   `config/load-test/mechanics.ron` (falls, pushes, answers, spreads; its settlers fell trees).
+- **The mode of the run's world** (`mode` of `bots.ron`): in the scenario's description, for `cargo xtask load-test` to
+  write in the server's settings, and in the key when it is said. No code here names a mode.
 - **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
   measure something names a counter that proves it happened. `requires.rs` checks the names it
   can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is

@@ -304,6 +304,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **Listen**: the voices are computed, not recorded. Say which sound false (cow, sheep, pig, hen, wolf, deer, stag, rabbit, crab, bird):
     each is made again alone (`tools/sounds/creatures.py <name>`), or replaced by a recording. Are they too frequent (`every_s` of
     `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
+    **One prey a hunt**: a hungry wolf at dusk, two does: aim at the wolf and `/why`: "stalk", "about" which. Drive the other
+    doe between them: it goes on after the first.
 11zp. **A tool that is mended** (`mends`), neither built nor tested yet. Wear a wooden pickaxe out: it stays in its slot
     and mines as a hand. Lay it in the grid with any planks: it comes back with a quarter of its uses. The book has a
     "Mending" tab; a tool with all its uses is told as not worn yet. `/repair` gives all back at once. Is a quarter
@@ -373,7 +375,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
     1 to 9 pick from the first places of the inventory. In survival, placing a block takes one; nothing is
     placed without it, in creative either.
-14a. **Modes** (ADR 0099), merged, neither tested nor seen yet.
+14a. **Modes** (ADR 0099), merged and tested, not seen yet.
     Create a world in survival and one in creative: the choice in the form, cheats proposed with creative, the mode
     in the list of worlds. Your worlds from before: one with cheats opens in creative, the others in survival, with
     their stacks.

@@ -1,0 +1,37 @@
+// The kiosk of `examples` with this bank: paid from the account, given back when the ticket cannot
+// be given or the answer is late, and never converted. A step that fails says which.
+[
+    Joined(1),
+    // Nothing on the account yet.
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["players.tell"]),
+    Typed(player: 1, name: "deposit", args: "3"),
+    Asks(["transactions.open", "items.take", "players.tell"]),
+    // No room for the ticket: the bank gives the price back.
+    Fails("no room for them"),
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["transactions.open", "items.give", "players.tell", "players.tell"]),
+    // It did: this one is paid with it.
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["transactions.open", "items.give", "players.tell"]),
+    // And the account is empty again.
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["players.tell"]),
+    // A late answer: from here each run of the scripts comes 10 seconds after the last, past the
+    // kiosk's patience. The sale is called off before the bank's answer is heard.
+    Typed(player: 1, name: "deposit", args: "3"),
+    Asks(["transactions.open", "items.take", "players.tell"]),
+    Lag(10),
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["players.tell"]),
+    Lag(0),
+    // Nothing was lost.
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["transactions.open", "items.give", "players.tell"]),
+    // A kiosk that asks in marks: refused, nothing converted.
+    Used(player: 1, at: (1, 0, 0), block: "examples_bank:mark_kiosk"),
+    Asks(["players.tell"]),
+    // From then on it takes coins in hand.
+    Used(player: 1, at: (1, 0, 0), block: "examples_bank:mark_kiosk"),
+    Asks(["transactions.open", "items.take", "items.give", "players.tell"]),
+]

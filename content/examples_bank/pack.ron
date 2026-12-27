@@ -1,0 +1,9 @@
+// The other half of the contract between two mods that `examples` shows: a bank its kiosk takes
+// from. Loaded only when `packs` of server.ron names it, and it brings `examples` with it. Play its
+// scenarios with `cargo xtask mod-test examples_bank`.
+(
+    id: "examples_bank",
+    version: "0.1.0",
+    api_version: 1,
+    depends: [(id: "mossholm", version: "^0.1"), (id: "examples", version: "^0.1")],
+)

@@ -1,8 +1,9 @@
 //! What is written of creatures and when, and how they come back.
 
-use super::super::tests::{MORNING, Shipped, feet, field, shipped};
+use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
 use super::*;
-use crate::creatures::NotMade;
+use crate::creatures::senses::Other;
+use crate::creatures::{Creature, NotMade};
 
 const DAY: u64 = AWAY_AT_MOST;
 
@@ -122,7 +123,7 @@ fn a_new_one_has_a_number_of_its_own() {
 
 #[test]
 fn a_row_is_written_when_it_must_and_no_more() {
-    let shipped = super::super::tests::shipped_and(&[("statue.ron", r#"(body: "cow")"#)]);
+    let shipped = shipped_and(&[("statue.ron", r#"(body: "cow")"#)]);
     let world = field();
     let mut creatures = opened(&[], 0);
     creatures.kept.every = 100;
@@ -306,4 +307,68 @@ fn one_that_passes_is_not_kept() {
     assert!(!wait(&mut creatures, feet(60, 0, 0)));
     assert_eq!(creatures.gone, [id]);
     assert!(creatures.passing.is_empty() && creatures.chunks.is_empty());
+}
+
+/// Whom each follows, by the numbers of their rows, after three seconds near a player.
+fn led(
+    creatures: &mut Creatures,
+    shipped: &Shipped,
+    world: &VoxelWorld,
+) -> BTreeMap<i64, Option<i64>> {
+    creatures.look_who_lives(&[ChunkPos::new(0, 0, 0)], 5);
+    for _ in 0..3 * TICK_HZ {
+        creatures.tick(&shipped.kinds, shipped.land(world), MORNING, 100);
+    }
+    let row = |id: CreatureId| creatures.all[&id].row.unwrap().key.get();
+    let leader = |creature: &Creature| match creature.mind.herd().leader?.who {
+        Other::Creature(id) => Some(row(id)),
+        Other::Player(_) => panic!("led by a player"),
+    };
+    (creatures.all.iter())
+        .map(|(id, creature)| (row(*id), leader(creature)))
+        .collect()
+}
+
+/// A group that lives across two chunks: the same ones, led by the same one, whichever chunk comes back first; the next
+/// oldest leads while the leader is away, and once it is no more.
+#[test]
+fn a_group_across_two_chunks_is_the_same_after_a_restart() {
+    let one = r#"(body: "cow", senses: (hears: 0), group: (within: 20, most: 8),
+        does: [(name: "wait", do: stand(s: 1000))])"#;
+    let (shipped, world) = (shipped_and(&[("one.ron", one)]), field());
+    let mut creatures = opened(&[], 0);
+    for x in [4, -4, 9, -9] {
+        shipped.put(&mut creatures, &world, "one", x, 0);
+    }
+    let together = BTreeMap::from([(1, None), (2, Some(1)), (3, Some(1)), (4, Some(1))]);
+    assert_eq!(led(&mut creatures, &shipped, &world), together);
+    // Left by the players: all of them are written.
+    creatures.look_who_lives(&[], 5);
+    let rows = written(&mut creatures, &shipped);
+    assert_eq!(rows.len(), 4);
+
+    let (left, right) = (ChunkPos::new(-1, 0, 0), ChunkPos::new(0, 0, 0));
+    for order in [[left, right], [right, left]] {
+        let mut again = opened(&rows, creatures.now);
+        for chunk in order {
+            let there: Vec<_> = (rows.iter())
+                .filter(|(_, at, _)| *at == chunk)
+                .cloned()
+                .collect();
+            assert_eq!(there.len(), 2);
+            again.come_back(chunk, stored(&there), &shipped.kinds, shipped.land(&world));
+        }
+        assert_eq!(led(&mut again, &shipped, &world), together, "{order:?}");
+
+        let mut without = again.clone();
+        without.unload(right, &shipped.kinds);
+        let two = BTreeMap::from([(2, None), (4, Some(2))]);
+        assert_eq!(led(&mut without, &shipped, &world), two, "{order:?}");
+
+        let first = (again.all.iter()).find(|(_, one)| one.row.unwrap().key == key(1));
+        let first = *first.unwrap().0;
+        again.remove(first);
+        let three = BTreeMap::from([(2, None), (3, Some(2)), (4, Some(2))]);
+        assert_eq!(led(&mut again, &shipped, &world), three, "{order:?}");
+    }
 }

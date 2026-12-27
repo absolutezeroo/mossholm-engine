@@ -26,7 +26,7 @@ const REMEMBERS: u64 = 10 * TICK_HZ as u64;
 const LOOK_COUNTS: u64 = TICK_HZ as u64;
 /// How far a step, a run and a block broken or placed are heard, in blocks, by one that hears at 1.
 const STEP_HEARD: f32 = 8.0;
-const RUN_HEARD: f32 = 16.0;
+pub(super) const RUN_HEARD: f32 = 16.0;
 pub(super) const WORK_HEARD: f32 = 24.0;
 /// What a wall leaves of how far one is heard.
 const THROUGH_A_WALL: f32 = 0.5;
@@ -358,6 +358,26 @@ impl Inner {
     pub fn knows(&self, who: Other) -> Option<&Known> {
         let group = self.band.leader.iter().chain(&self.band.mate);
         (self.knows.iter().chain(group)).find(|known| known.met.who == who)
+    }
+
+    /// The same for a step of a deed that is about `about`: that one as long as it is known and `whom` says it,
+    /// however near another comes. The first that is chosen among several is noted there, and another once
+    /// that one is forgotten.
+    pub fn find_for(
+        &self,
+        about: &mut Option<Other>,
+        whom: &Whom,
+        ask: &Ask<'_>,
+    ) -> Option<&Known> {
+        let kept = about.and_then(|who| self.knows.iter().find(|known| known.met.who == who));
+        if let Some(kept) = kept.filter(|kept| whom.names(&kept.met)) {
+            return Some(kept);
+        }
+        let found = self.find(whom, ask)?;
+        if kept.is_none() && whom.names(&found.met) {
+            *about = Some(found.met.who);
+        }
+        Some(found)
     }
 
     /// The nearest it knows that `whom` says, or the one that is the cause.

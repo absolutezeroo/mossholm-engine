@@ -74,6 +74,10 @@
         // [(shape: "slim", layers: {"hair": "hair/long"}, colors: {"hair": 2})].
         looks: [],
     ),
+    // The mode the run's new world starts in, by its full name: `cargo xtask load-test`
+    // writes it in the server's settings. Empty: the one the packs propose. The bots
+    // that place blocks take them from the catalogue: a mode without one gives none.
+    mode: "",
     // What a load test must have exercised, or it fails: counters, each with the least
     // it must rise by while every bot plays. "server.fluid_steps": 1000 is a number of
     // the server's metrics rows, "builder.edit_request.accepted": 50 what the bots of

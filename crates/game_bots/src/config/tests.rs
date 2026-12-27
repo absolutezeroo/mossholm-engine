@@ -116,6 +116,22 @@ fn the_example_file_is_the_template_and_reads_back_as_the_defaults() {
     assert_eq!(read.stats_file.value, defaults.stats_file.value);
 }
 
+/// It ends up in a file `cargo xtask load-test` writes: a name, and nothing else.
+#[test]
+fn a_mode_is_a_full_name_or_nothing() {
+    for (text, right) in [
+        ("(mode: \"ns:free\")", true),
+        ("(mode: \"\")", true),
+        ("(mode: \"free\")", false),
+        ("(mode: \"ns:free\\\", seed: 1\")", false),
+    ] {
+        match load(Some(text), &CommandLine::default()) {
+            Ok(_) => assert!(right, "{text}"),
+            Err(errors) => assert_eq!((right, fields(&errors)), (false, vec!["mode".to_owned()])),
+        }
+    }
+}
+
 /// A file written before a behaviour existed does not name it: it keeps its bots.
 #[test]
 fn a_profile_the_mix_does_not_name_is_not_played() {

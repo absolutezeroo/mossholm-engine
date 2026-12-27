@@ -158,8 +158,9 @@ fn to_u32(value: u64, flag: &str) -> Result<u32> {
 /// world to time a block with, and a refused break would not load the server as a broken one
 /// does).
 ///
-/// `cheats`: some bots need rights that only a world with cheats gives (`grants.rs`).
-fn server_ron(options: &Options, cheats: bool) -> String {
+/// `cheats`: some bots need rights that only a world with cheats gives (`grants.rs`). `mode`: the one the world
+/// starts in, empty for the one its packs propose; the bots checked that it is a name.
+fn server_ron(options: &Options, cheats: bool, mode: &str) -> String {
     let max_players = (options.bots + 8).min(MAX_BOTS);
     let queue = (1_024 + max_players).next_power_of_two();
     format!(
@@ -167,11 +168,16 @@ fn server_ron(options: &Options, cheats: bool) -> String {
          (\n    version: 1,\n    bind_addr: \"127.0.0.1:{port}\",\n    max_players: {max_players},\n    \
          worlds_dir: \"worlds\",\n    world_name: \"load\",\n    seed: {seed},\n    \
          db_queue_capacity: {queue},\n    metrics_file: \"server-metrics.jsonl\",\n    \
-         metrics_interval_ms: 1000,\n    mining_tolerance_ticks: 6000,\n{cheats})\n",
+         metrics_interval_ms: 1000,\n    mining_tolerance_ticks: 6000,\n{cheats}{mode})\n",
         cheats = if cheats {
             "    allow_cheats: true,\n"
         } else {
             ""
+        },
+        mode = if mode.is_empty() {
+            String::new()
+        } else {
+            format!("    mode: \"{mode}\",\n")
         },
         port = options.port,
         seed = options.world_seed,
@@ -332,7 +338,7 @@ pub fn run(args: &[String]) -> Result<()> {
             build.join(" ")
         );
         println!("run folder: {}", folder.display());
-        println!("server.ron:\n{}", server_ron(&options, false));
+        println!("server.ron:\n{}", server_ron(&options, false, ""));
         println!(
             "$ {} {}",
             exe("game_bots").display(),
@@ -352,7 +358,7 @@ pub fn run(args: &[String]) -> Result<()> {
     println!("scenario {scenario}");
     fs::write(
         folder.join("server.ron"),
-        server_ron(&options, scenario.needs_rights),
+        server_ron(&options, scenario.needs_rights, &scenario.mode),
     )
     .map_err(|e| format!("writing server.ron: {e}"))?;
     let (server_mask, bots_mask) = affinity_masks(&machine_cores());

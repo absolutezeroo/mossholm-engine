@@ -18,10 +18,11 @@ pub enum IntentKind {
     SetFarView,
     Mine,
     StopMining,
+    SlotAction,
 }
 
 impl IntentKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::EditRequest,
         Self::SetViewDistance,
         Self::Command,
@@ -29,6 +30,7 @@ impl IntentKind {
         Self::SetFarView,
         Self::Mine,
         Self::StopMining,
+        Self::SlotAction,
     ];
 
     /// Its name in the stats' rows (the one `serde` writes: a test compares them).
@@ -41,12 +43,14 @@ impl IntentKind {
             Self::SetFarView => "set_far_view",
             Self::Mine => "mine",
             Self::StopMining => "stop_mining",
+            Self::SlotAction => "slot_action",
         }
     }
 
     /// `None` for the acknowledgements: they are the bot's own (`bot.rs`), never a
     /// behaviour's, since a missed or doubled one changes the load of every scenario. `None`
-    /// too for the inventory's and screens' actions, and for what a hand holds: a bot has no item.
+    /// too for the screens' actions, and for what a hand holds: of items, a bot only has the blocks
+    /// it places.
     ///
     /// No `_` arm: an action added to the protocol does not compile here until it is placed.
     pub fn of(intent: &ClientIntent) -> Option<Self> {
@@ -58,9 +62,9 @@ impl IntentKind {
             ClientIntent::SetFarView { .. } => Some(Self::SetFarView),
             ClientIntent::Mine { .. } => Some(Self::Mine),
             ClientIntent::StopMining { .. } => Some(Self::StopMining),
+            ClientIntent::Slot(_) => Some(Self::SlotAction),
             ClientIntent::ChunkAck { .. }
             | ClientIntent::TileAck { .. }
-            | ClientIntent::Slot(_)
             | ClientIntent::Hold { .. }
             | ClientIntent::Emote { .. }
             | ClientIntent::ComeBack
@@ -80,6 +84,7 @@ impl IntentKind {
             // One start for each block broken, or one stop.
             Self::EditRequest | Self::Mine | Self::StopMining => u64::from(EDIT_COOLDOWN_TICKS),
             Self::Command => 10,
+            Self::SlotAction => 3,
             Self::SetViewDistance | Self::SetFarView => 15,
             Self::SetAppearance => 30,
         }
