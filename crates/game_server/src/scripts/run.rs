@@ -21,10 +21,10 @@ use game_script::{
     Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, Recipes, SimPos, SimVel,
     Statuses, status_ticks,
 };
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SubBlockPos};
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
@@ -33,8 +33,8 @@ use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::sky::Sky;
 use super::tell::Lines;
-use super::world::{Looked, Seen, Vitals, place_in_block};
-use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
+use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
+use super::{Happened, Heard, ScriptSettings, Scripts, hear, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
@@ -119,6 +119,13 @@ impl Present<'_, '_> {
         self.players
             .get(entity)
             .is_ok_and(|(_, _, _, body, ..)| any_in_world(self.bodies.motion(body), feet_of(cell)))
+    }
+
+    /// The middle of the body of the player `entity`, about: where what is given it goes.
+    pub(super) fn waist(&self, entity: Entity) -> Option<SubBlockPos> {
+        let (_, _, at, ..) = self.players.get(entity).ok()?;
+        let SubBlockPos { x, y, z } = at.0;
+        Some(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
     }
 
     pub(super) fn entity(&self, player: u32) -> Option<Entity> {
@@ -294,10 +301,12 @@ pub(super) fn run_scripts(
     mut sky: Sky<'_, '_>,
     mut containers: ScriptContainers<'_, '_>,
     // What scripts read by names, copied once: the world's blocks and gauges never change.
-    (mut registry, mut gauge_names, mut item_types): (
+    (mut registry, mut gauge_names, mut item_types, mut recipe_index, recipes): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
         Local<'_, Option<Arc<Items>>>,
+        Local<'_, Option<Arc<RecipeIndex>>>,
+        Option<Res<'_, Recipes>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
@@ -315,6 +324,13 @@ pub(super) fn run_scripts(
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
     host.set_clock(clock.ticks(), game_sim::TICK_HZ);
+    let rested = inventories.take_rested();
+    if let Some(scripted) = scripted.as_deref().filter(|_| !rested.is_empty()) {
+        hear::rested(&mut heard, &blocks, &chunks.world, scripted, rested);
+    }
+    if recipe_index.is_none() {
+        *recipe_index = recipes.map(|recipes| Arc::new(RecipeIndex::of(&recipes.0)));
+    }
     for happened in heard.0.drain(..) {
         let event = match happened {
             Happened::Did(deed) => event(registry, deed),
@@ -371,6 +387,8 @@ pub(super) fn run_scripts(
         reservoirs: writes.reservoirs(),
         fluids: writes.lend(),
         networks: networks.as_deref().cloned().unwrap_or_default(),
+        ground: inventories.lend_ground(),
+        recipes: recipe_index.clone().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
@@ -387,6 +405,7 @@ pub(super) fn run_scripts(
         *messages.bypass_change_detection() = std::mem::take(&mut looked.messages);
         containers.give_back(std::mem::take(&mut looked.containers));
         writes.give_back(std::mem::take(&mut looked.fluids));
+        inventories.give_back_ground(std::mem::take(&mut looked.ground));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -697,7 +716,15 @@ pub(super) fn run_scripts(
                     | Command::ItemsPutInside(_)
                     | Command::ItemsTakeInside(_)
                     | Command::ContainersPutInside(_)
-                    | Command::ContainersTakeInside(_)) => {
+                    | Command::ContainersTakeInside(_)
+                    | Command::ItemsCraft(_)
+                    | Command::ContainersCraft(_)
+                    | Command::GroundDrop(_)
+                    | Command::GroundTake(_)
+                    | Command::GroundStore(_)
+                    | Command::GroundGive(_)
+                    | Command::GroundEjectContainer(_)
+                    | Command::GroundEjectPlayer(_)) => {
                         let mut hands = Hands {
                             items: items.as_deref(),
                             inventories: &mut inventories,
@@ -874,6 +901,7 @@ pub(super) fn run_scripts(
         looked.messages = std::mem::take(messages.bypass_change_detection());
         looked.containers = containers.lend();
         looked.fluids = writes.lend();
+        looked.ground = inventories.lend_ground();
         (looked, told)
     });
     host.count_refused(trouble.take_refused());
@@ -886,6 +914,7 @@ pub(super) fn run_scripts(
     *messages.bypass_change_detection() = looked.messages;
     containers.give_back(looked.containers);
     writes.give_back(looked.fluids);
+    inventories.give_back_ground(looked.ground);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -1105,6 +1134,41 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ContainersTakeInside(take) => {
             (told.at, told.count) = (Some(take.at), Some(take.count));
             "containers.take_inside"
+        }
+        Command::ItemsCraft(craft) => {
+            (told.player, told.count) = (Some(craft.player), Some(craft.times));
+            told.name = Some(craft.recipe.clone());
+            "items.craft"
+        }
+        Command::ContainersCraft(craft) => {
+            (told.at, told.count) = (Some(craft.at), Some(craft.times));
+            told.name = Some(craft.recipe.clone());
+            "containers.craft"
+        }
+        Command::GroundDrop(drop) => {
+            (told.at, told.count) = (Some(drop.at), Some(drop.count));
+            told.name = Some(drop.item.clone());
+            "ground.drop"
+        }
+        Command::GroundTake(take) => {
+            told.count = Some(take.count);
+            "ground.take"
+        }
+        Command::GroundStore(store) => {
+            (told.at, told.count) = (Some(store.at), Some(store.count));
+            "ground.store"
+        }
+        Command::GroundGive(give) => {
+            (told.player, told.count) = (Some(give.player), Some(give.count));
+            "ground.give"
+        }
+        Command::GroundEjectContainer(eject) => {
+            (told.at, told.count) = (Some(eject.at), Some(eject.count));
+            "ground.eject_container"
+        }
+        Command::GroundEjectPlayer(eject) => {
+            (told.player, told.count) = (Some(eject.player), Some(eject.count));
+            "ground.eject_player"
         }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));

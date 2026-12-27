@@ -20,7 +20,7 @@ use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Containers, Inventory, SelectedSlot, UiRequests};
+use crate::inventory::{Containers, GroundView, Inventory, SelectedSlot, UiRequests};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::screens::{PackScreens, ScreenSession};
@@ -170,6 +170,8 @@ fn ask_scripts(
         fluids: BlockFluids::default(),
         reservoirs: Arc::default(),
         networks: view.networks.clone(),
+        ground: GroundView::default(),
+        recipes: Arc::default(),
     };
     let (back, refused) = host.decide(looked, event);
     match back {

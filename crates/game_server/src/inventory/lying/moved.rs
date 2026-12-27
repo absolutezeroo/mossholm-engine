@@ -32,7 +32,7 @@ pub(in crate::inventory) fn casting(cell: BlockPos, side: Face, item: ItemId) ->
 }
 
 /// The middle of `cell`: where what a block picks up goes.
-fn middle_of(cell: BlockPos) -> SubBlockPos {
+pub(super) fn middle_of(cell: BlockPos) -> SubBlockPos {
     let SubBlockPos { x, y, z } = SubBlockPos::from_block(cell);
     let half = SUB_BLOCK_UNITS / 2;
     SubBlockPos::new(

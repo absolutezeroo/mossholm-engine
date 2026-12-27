@@ -62,6 +62,19 @@ const LABEL_WRITE: &str = "Shows lines and a bar on the tooltip of the stack in 
                            this mod shows there, kept with its data and replaced whole; `nil` \
                            lines and no bar take it away. Stacks whose tooltips differ do not \
                            stack.";
+const RECIPE: Field = field("recipe", Kind::Text, "The recipe, `pack:name`.");
+const TIMES: Field = field("times", Kind::Count, "How many times, from 1 to 1024.");
+/// How a craft asked by a script goes.
+const CRAFT: &str = "Takes what the recipe takes anywhere in it and puts there what it gives: all of \
+     it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The \
+     kind of place the recipe is made at is not asked for.";
+const AFTER_NAME: Field = Field {
+    name: "after",
+    of: Type::Optional(Kind::Text),
+    doc: "Those after this one alone: the last of those given before.",
+};
+const ID: Field = field("id", Kind::Count, "The stack that lies there.");
+const HOW_MANY: Field = field("count", Kind::Count, "How many, 1 or more.");
 const HOLDER: Field = field("slot", Kind::Count, "The slot of what holds them, from 1.");
 const FROM_SLOT: Field = field("from_slot", Kind::Count, "The slot to move from, from 1.");
 const INNER_SLOT: Field = field("inner_slot", Kind::Count, "The slot inside, from 1.");
@@ -170,6 +183,19 @@ pub const API: &[Module] = &[
                     field("was", Kind::Block, "What was there."),
                     field("block", Kind::Block, "What is there now."),
                     REVISION,
+                ],
+            },
+            Event {
+                name: "item_rested",
+                doc: "A stack came to rest in the cell of a block that names this script, or on \
+                      top of it. That script alone hears it. One whose block is taken from under \
+                      it and rests again is heard again.",
+                fields: &[
+                    field("at", Kind::Pos, "Where the script's block is."),
+                    field("block", Kind::Block, "The script's block."),
+                    field("id", Kind::Count, "The stack that lies there."),
+                    field("item", Kind::Item, "What it is."),
+                    field("count", Kind::Count, "How many."),
                 ],
             },
             Event {
@@ -513,6 +539,11 @@ pub const API: &[Module] = &[
                 takes: &[PLAYER, SLOT, DATA_SET],
             },
             Command {
+                name: "craft",
+                doc: CRAFT,
+                takes: &[PLAYER, RECIPE, TIMES],
+            },
+            Command {
                 name: "set_label",
                 doc: LABEL_WRITE,
                 takes: &[PLAYER, SLOT, LINES, BAR],
@@ -689,6 +720,11 @@ pub const API: &[Module] = &[
                 takes: &[AT, SLOT, DATA_SET],
             },
             Command {
+                name: "craft",
+                doc: CRAFT,
+                takes: &[AT, RECIPE, TIMES],
+            },
+            Command {
                 name: "set_label",
                 doc: LABEL_WRITE,
                 takes: &[AT, SLOT, LINES, BAR],
@@ -802,6 +838,135 @@ pub const API: &[Module] = &[
                     field("at", Kind::Pos, "The cell of the one it leaves."),
                     field("to", Kind::Pos, "The cell of the one it goes to."),
                     FLUID_AMOUNT,
+                ],
+            },
+        ],
+    },
+    Module {
+        name: "recipes",
+        doc: "What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers \
+              while an action is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "A recipe, nothing for a name that is none.",
+                takes: &[RECIPE],
+                gives: Type::Optional(Kind::Recipe),
+            },
+            Read {
+                name: "giving",
+                doc: "The recipes that give an item, 64 at most, in name order.",
+                takes: &[field("item", Kind::Item, "What is given."), AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "taking",
+                doc: "The recipes that take an item, 64 at most, in name order.",
+                takes: &[field("item", Kind::Item, "What is taken."), AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "at",
+                doc: "The recipes made at a kind of place, 64 at most, in name order.",
+                takes: &[
+                    field("kind", Kind::Text, "The kind, `pack:name`."),
+                    AFTER_NAME,
+                ],
+                gives: Type::List(Kind::Text),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "ground",
+        doc: "The stacks that lie in the world. Each has an `id`, good while it lies there and \
+              never to be kept: once the server restarts it may name another. Nothing answers \
+              while an edit is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "stack",
+                doc: "The stack an id names, nothing once it is gone.",
+                takes: &[ID],
+                gives: Type::Optional(Kind::GroundStack),
+            },
+            Read {
+                name: "stacks",
+                doc: "The stacks whose middle is in the cells from one corner to the other, 16 \
+                      cells a side at most: 64 at most, by id.",
+                takes: &[
+                    field("from_corner", Kind::Pos, "One corner of the box."),
+                    field("to_corner", Kind::Pos, "The other one."),
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Count),
+                        doc: "Those after this id alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::GroundStack),
+            },
+            Read {
+                name: "data",
+                doc: "What this mod keeps on a stack that lies there, nothing for none. A table \
+                      is a copy.",
+                takes: &[ID],
+                gives: Type::Optional(Kind::Value),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "drop",
+                doc: "Makes items that lie in a cell: all of the count, or none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to make."),
+                    HOW_MANY,
+                    DATA_GIVEN,
+                    LINES,
+                    BAR,
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Destroys items of a stack that lies there: all of the count, or none. A \
+                      stack with stacks inside is left alone.",
+                takes: &[ID, HOW_MANY],
+            },
+            Command {
+                name: "store",
+                doc: "Puts items of a stack that lies there into a container, with what is on \
+                      them: all of the count, or none.",
+                takes: &[ID, AT, HOW_MANY],
+            },
+            Command {
+                name: "give",
+                doc: "Puts items of a stack that lies there into a player's inventory, with what \
+                      is on them: all of the count, or none.",
+                takes: &[ID, PLAYER, HOW_MANY],
+            },
+            Command {
+                name: "eject_container",
+                doc: "Puts items of a container's slot on the ground, with what is on them: all \
+                      of the count, or none.",
+                takes: &[
+                    AT,
+                    SLOT,
+                    HOW_MANY,
+                    field("to", Kind::Pos, "The cell they lie in."),
+                ],
+            },
+            Command {
+                name: "eject_player",
+                doc: "Puts items of a slot of a player's inventory on the ground, with what is on \
+                      them: all of the count, or none.",
+                takes: &[
+                    PLAYER,
+                    SLOT,
+                    HOW_MANY,
+                    field("to", Kind::Pos, "The cell they lie in."),
                 ],
             },
         ],

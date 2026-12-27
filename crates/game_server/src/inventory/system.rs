@@ -8,16 +8,17 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::ItemType;
+use game_content::recipes::{Recipe, RecipeTable};
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
 use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
-use super::actions::{self, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
+use super::actions::{self, Anywhere, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
 use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
-use super::lying::Ground;
+use super::lying::{Ground, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
@@ -78,9 +79,12 @@ pub(crate) struct ContainerSlots<'a> {
 /// asked before it.
 #[derive(Default)]
 pub(crate) struct Changes {
-    ops: Vec<ItemOp>,
-    players: BTreeMap<Entity, Inventory>,
+    pub(super) ops: Vec<ItemOp>,
+    pub(super) players: BTreeMap<Entity, Inventory>,
     containers: BTreeMap<BlockPos, Inventory>,
+    /// What lies in a chunk, and what becomes of the stacks seen lying there.
+    pub(super) ground: BTreeMap<ChunkPos, Inventory>,
+    pub(super) lying: Vec<LyingChange>,
 }
 
 impl Changes {
@@ -432,11 +436,14 @@ impl ItemSystem<'_, '_> {
                 inventory.take_on(copy);
             }
         }
+        if let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) {
+            floor.apply_changes(changes, items, &mut self.saves);
+        }
         Ok(())
     }
 
     /// The copy in `changes` of what `player` holds, with who it is.
-    fn copy<'c>(
+    pub(super) fn copy<'c>(
         &self,
         changes: &'c mut Changes,
         player: Entity,
@@ -474,6 +481,65 @@ impl ItemSystem<'_, '_> {
             return Err("more data than a stack carries");
         }
         Ok(data)
+    }
+
+    /// The recipe `recipe` made `times` times of what `player` holds, all or nothing: asked by a
+    /// mod's script, which is the place it is made at.
+    pub(crate) fn craft_for(
+        &mut self,
+        changes: &mut Changes,
+        player: Entity,
+        (recipe, times): (&str, u32),
+    ) -> Result<(), &'static str> {
+        let drawn = self.chances.next();
+        let slots = self.limits.slots;
+        let (owner, inventory) = self.copy(changes, player)?;
+        let (Some(items), Some(recipes), Some(ids)) = (&self.items, &self.recipes, &mut self.ids)
+        else {
+            return Err("the server has no recipes");
+        };
+        let (recipe, times) = asked_recipe(&recipes.0, recipe, times)?;
+        let anywhere = Anywhere {
+            items,
+            owner: ItemOwner::Player(owner),
+            from: u16::MAX,
+            // As a gift: onto its stacks past the limit too, but never in a grid.
+            merge_below: FIRST_GRID_SLOT,
+            free_below: slots,
+            takes: &|_, _| true,
+        };
+        let (ops, held) = craft(&anywhere, inventory, (recipe, times), drawn, ids)?;
+        *inventory = held;
+        changes.ops.extend(ops);
+        Ok(())
+    }
+
+    /// The same of what a container holds: its slots take what they take.
+    pub(crate) fn craft_in(
+        &mut self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        (recipe, times): (&str, u32),
+    ) -> Result<(), &'static str> {
+        let drawn = self.chances.next();
+        let (Some(items), Some(recipes), Some(ids)) = (&self.items, &self.recipes, &mut self.ids)
+        else {
+            return Err("the server has no recipes");
+        };
+        let (recipe, times) = asked_recipe(&recipes.0, recipe, times)?;
+        let takes = |slot, name: &str| in_.takes.takes(slot, name, items);
+        let anywhere = Anywhere {
+            items,
+            owner: ItemOwner::Block(in_.cell),
+            from: in_.slots,
+            merge_below: in_.slots,
+            free_below: in_.slots,
+            takes: &takes,
+        };
+        let (ops, held) = craft(&anywhere, in_.inventory, (recipe, times), drawn, ids)?;
+        *in_.inventory = held;
+        changes.ops.extend(ops);
+        Ok(())
     }
 
     /// Takes `count` items of type `kind` from the player `player`, all of them or none, from the
@@ -953,6 +1019,45 @@ fn container_slot(of: &ContainerSlots<'_>, slot: u16) -> Result<ItemSlot, &'stat
         owner: ItemOwner::Block(of.cell),
         slot,
     })
+}
+
+/// The most times a script asks a recipe made at once.
+const MOST_TIMES: u32 = 1024;
+
+/// The recipe of that name, and how many times, if it may be asked so.
+fn asked_recipe<'a>(
+    recipes: &'a RecipeTable,
+    name: &str,
+    times: u32,
+) -> Result<(&'a Recipe, u16), &'static str> {
+    let recipe = recipes.named(name).ok_or("no such recipe")?;
+    let times = (u16::try_from(times).ok())
+        .filter(|times| (1..=MOST_TIMES).contains(&u32::from(*times)))
+        .ok_or("a recipe is made 1 to 1024 times at once")?;
+    Ok((recipe, times))
+}
+
+/// What `anywhere` does to `held`: room is asked for all the recipe gives, whatever its chance.
+fn craft(
+    anywhere: &Anywhere<'_>,
+    held: &Inventory,
+    made: (&Recipe, u16),
+    drawn: Drawn,
+    ids: &mut ItemIds,
+) -> Result<(Vec<ItemOp>, Inventory), &'static str> {
+    let why = |why| match why {
+        Rejected::Lacking => "not enough of what it takes",
+        Rejected::NoRoom => "no room for what it gives",
+        Rejected::NoIds => "no id is left for a new stack",
+        Rejected::Invalid => "that recipe cannot be made so",
+        _ => "it cannot be made",
+    };
+    let mut any_id = || ItemId::new(u64::MAX);
+    anywhere
+        .make(held, made, Drawn::ALL, &mut any_id)
+        .map_err(why)?;
+    let mut new_id = || ids.allocate();
+    anywhere.make(held, made, drawn, &mut new_id).map_err(why)
 }
 
 /// The stack of `inventory` in the slot `at`, as an operation names it.

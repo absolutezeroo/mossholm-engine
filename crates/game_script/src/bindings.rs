@@ -13,6 +13,6 @@ wasmtime::component::bindgen!({
 // one command of its own, a line to a player.
 pub use mossholm_script::api::types::{
     BlocksSetCommand, BlocksSetDataCommand, FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand,
-    InnerStack, LabelLine, ModsSendCommand, PlayersTellCommand, Pos, Stack,
-    TransactionsOpenCommand,
+    Given, GroundStack, Ingredient, InnerStack, LabelLine, ModsSendCommand, PlayersTellCommand,
+    Pos, Recipe, Stack, TransactionsOpenCommand,
 };

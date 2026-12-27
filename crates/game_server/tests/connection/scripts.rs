@@ -710,3 +710,96 @@ fn a_script_refuses_a_break_before_it_is_made() {
     send_break(&mut net, 1, second);
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
 }
+
+/// The first break gives what a recipe takes, has it made, and drops two of what it took away from
+/// the player. The second finds them lying and gives them back.
+#[test]
+fn a_script_crafts_and_moves_what_lies_on_the_ground() {
+    let shipped = game_content::test_support::shipped();
+    let recipes = game_content::test_support::shipped_recipes();
+    let name = |item| shipped.items.get(item).expect("an item").name.clone();
+    // One that only takes and gives, what it gives first being none of what it takes.
+    let recipe = (recipes.recipes().iter())
+        .find(|recipe| {
+            let taken = &recipe.ingredients;
+            recipe.chances.is_empty()
+                && taken.iter().all(|wanted| {
+                    wanted.wears == 0 && wanted.leaves.is_none() && !wanted.keeps_data
+                })
+                && !(taken.iter()).any(|wanted| wanted.items.contains(&recipe.gives[0].0))
+        })
+        .expect("the game has such a recipe");
+    let gives: String = (recipe.ingredients.iter())
+        .map(|wanted| {
+            let (item, count) = (name(wanted.items[0]), wanted.count);
+            format!("items.give(event.player, \"{item}\", {count})\n")
+        })
+        .collect();
+    let taken = name(recipe.ingredients[0].items[0]);
+    let (made, count) = (name(recipe.gives[0].0), u32::from(recipe.gives[0].1));
+    let recipe = recipe.name.clone();
+    let source = format!(
+        r#"blocks.on_broken(function(event)
+            local at = event.at
+            local low = {{ x = at.x - 7, y = at.y - 6, z = at.z }}
+            local high = {{ x = at.x + 7, y = at.y + 9, z = at.z + 12 }}
+            if storage.get("made") then
+                local found = ground.stacks(low, high)[1]
+                if found then
+                    ground.give(found.id, event.player, found.count)
+                end
+            else
+                storage.set("made", true)
+                {gives}
+                items.craft(event.player, "{recipe}", 1)
+                ground.drop({{ x = at.x, y = at.y + 3, z = at.z + 6 }}, "{taken}", 2)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &made) == count);
+    assert_eq!(holds(&mut net, &taken), 0, "what it takes was taken");
+    // Past the pause between two breaks, and time to fall.
+    for _ in 0..60 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| holds(net, &taken) == 2);
+}
+
+/// A craft without what it takes, more than a command makes lie, a stack that is not there and an
+/// empty slot: each is refused, and nothing is made to lie.
+#[test]
+fn what_cannot_be_crafted_or_moved_is_refused_and_nothing_lies() {
+    let shipped = game_content::test_support::shipped();
+    let recipes = game_content::test_support::shipped_recipes();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let (item, too_many) = (kind.name.clone(), u32::from(kind.max_stack) * 16 + 1);
+    let recipe = recipes.recipes().first().expect("the game has recipes");
+    let recipe = recipe.name.clone();
+    let source = format!(
+        r#"local where
+        local refused = 0
+        blocks.on_broken(function(event)
+            where = event
+            local at = event.at
+            items.craft(event.player, "{recipe}", 1)
+            ground.drop({{ x = at.x, y = at.y + 3, z = at.z + 6 }}, "{item}", {too_many})
+            ground.take(4294967295, 1)
+            ground.eject_player(event.player, 1, 1, at)
+        end)
+        server.on_refused(function(event)
+            refused = refused + 1
+            local at = where.at
+            local low = {{ x = at.x - 7, y = at.y - 6, z = at.z }}
+            local high = {{ x = at.x + 7, y = at.y + 9, z = at.z + 12 }}
+            if refused == 4 and #ground.stacks(low, high) == 0 then
+                items.give(where.player, "{item}", 1)
+            end
+        end)"#
+    );
+    let (mut net, [first, _]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 1);
+}

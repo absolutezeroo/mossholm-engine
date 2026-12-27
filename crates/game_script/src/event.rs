@@ -1,15 +1,16 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksMatchedEvent,
-    BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSignalledEvent,
-    BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent, ContainersLoadedEvent,
-    ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent,
-    EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
+    BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
+    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
+    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
+    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
+    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
+    WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -32,6 +33,8 @@ pub enum Event {
     BlocksSignalled(BlocksSignalledEvent),
     /// As [`Self::BlocksSignalled`].
     BlocksMatched(BlocksMatchedEvent),
+    /// As [`Self::BlocksSignalled`].
+    BlocksItemRested(BlocksItemRestedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsUsed(ItemsUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
@@ -88,6 +91,7 @@ impl Event {
             Self::BlocksNeighborChanged(_) => Hook::BlocksNeighborChanged,
             Self::BlocksSignalled(_) => Hook::BlocksSignalled,
             Self::BlocksMatched(_) => Hook::BlocksMatched,
+            Self::BlocksItemRested(_) => Hook::BlocksItemRested,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,

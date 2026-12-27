@@ -513,3 +513,70 @@ each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
 
 A change of the script API is checked against them by playing the scenarios.
 
+
+## Step 5: recipes and what lies on the ground
+
+So that a mod can craft by itself and work with items that lie in the world.
+
+### 5a: recipes
+
+Reads, module `recipes`: `get(name)` gives what a recipe takes and gives; `giving(item)`,
+`taking(item)` and `at(kind)` give names, 64 at a time in name order, those after the last one.
+
+Commands: `items.craft(player, recipe, times)` and `containers.craft(at, recipe, times)` take
+what the recipe takes anywhere in the inventory and put what it gives there. The script is the
+place: the kind the recipe is made `at` and the shape of its grid are not asked for, the server
+trusting its mods as it does for `items.give`. In a handler that writes data or opens a
+transaction, it is made with the rest or nothing is.
+
+| Case | What happens |
+|---|---|
+| Unknown recipe | Reads give nothing; the command is refused |
+| `times` is 0 or past 1024 | Refused |
+| Not enough of an ingredient | Refused, nothing taken |
+| No room for all it gives and leaves | Refused, nothing taken |
+| Stacks with data | Never spent by name, except by an ingredient that `keeps_data`, which prefers one: its data and wear go to the first thing given |
+| `keeps_data` with `times` above 1 | Refused |
+| An ingredient that `wears` | Uses are taken from the most worn tools first, a tool breaking at its last |
+| An ingredient that `leaves` something | That is put in the same inventory |
+| Two ingredients that accept the same item | The one that accepts the fewest items is served first |
+| A chance | Drawn by the server; room is asked for all of it, whatever the draw |
+| A container | Its slot rules hold for what is put in it |
+| Items of a holder | A stack with stacks inside is never spent |
+| Saves refusing | Refused |
+
+### 5b: what lies on the ground
+
+Module `ground`. A stack that lies has an `id`, good while it lies there and never to be kept:
+after a restart it may name another.
+
+Reads: `stack(id)`, `stacks(from, to, after)` (a box of 16 cells a side at most, 64 stacks at a
+time by id), `data(id)`.
+
+Commands, each all or nothing and each part of a transaction: `drop` (new items), `take`
+(destroyed), `store` (into a container), `give` (into a player's inventory), `eject_container`
+and `eject_player` (a slot's stack onto the ground, with its data).
+
+Event: `blocks.on_item_rested`, heard by the script of the block a stack came to rest in or on.
+
+| Case | What happens |
+|---|---|
+| The id names nothing (taken, joined, gone, unloaded) | Reads give nothing; the command is refused |
+| Fewer items than asked | Refused |
+| A box too wide, or past the world's edge | Refused |
+| A cell whose chunk is not loaded, or whose stacks are being read | Refused |
+| The chunk has its `lying_per_chunk` stacks | Refused: a script never takes another's place |
+| No room in the inventory or container for all of it | Refused |
+| A stack with stacks inside | Moved whole; never destroyed (`take` refused) |
+| What a player threw a moment ago | A script may take it at once: it judges by itself |
+| Two takes of one stack in a tick | The second sees what the first left |
+| Dropped on what destroys items | Destroyed as any stack |
+| A transaction that fails | Nothing moved, nothing made |
+| Saves refusing | Refused |
+| A stack that joins another as it comes to rest | The event names the one that stays |
+| A stack woken (its block gone) that rests again | Heard again |
+| More than 64 come to rest in a tick on scripted blocks, or 1024 on any | The others are not heard; the operator is told once |
+
+Bounds (INV-30): nothing walks over the ground or the recipes each tick. An event costs two
+block lookups a stack that came to rest, and only while some script hears it. The recipes are
+indexed by item once. A move costs 16 commands of a tick.

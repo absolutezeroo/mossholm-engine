@@ -315,6 +315,13 @@ impl RecipeTable {
         &self.recipes
     }
 
+    /// The recipe named `pack:name`.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<&Recipe> {
+        let found = (self.recipes).binary_search_by(|recipe| recipe.name.as_str().cmp(name));
+        self.recipes.get(found.ok()?)
+    }
+
     #[must_use]
     pub fn get(&self, number: u16) -> Option<&Recipe> {
         self.recipes.get(usize::from(number))

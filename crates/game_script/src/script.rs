@@ -8,10 +8,12 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, fluids, gauges, items, mods, networks, players, screens,
-    statuses, storage, time, timers, types, weather,
+    blocks, commands, containers, fluids, gauges, ground, items, mods, networks, players, recipes,
+    screens, statuses, storage, time, timers, types, weather,
 };
-use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
+use crate::bindings::{
+    Command, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Recipe, Stack,
+};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
@@ -126,6 +128,40 @@ pub trait ScriptWorld: 'static {
     ) -> Vec<(i32, i32, i32)> {
         Vec::new()
     }
+    /// The recipe named `pack:name`.
+    fn recipe(&self, _name: &str) -> Option<Recipe> {
+        None
+    }
+    /// The recipes that give `item`, by name: 64 at most, those after `after`.
+    fn recipes_giving(&self, _item: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those that take it.
+    fn recipes_taking(&self, _item: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those made at the kind of place `kind`.
+    fn recipes_at(&self, _kind: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The stack that lies in the world under `id`.
+    fn ground_stack(&self, _id: u32) -> Option<GroundStack> {
+        None
+    }
+    /// Those in the cells from one corner to the other, by id: 64 at most, those after `after`;
+    /// none for a box of more than 16 cells a side.
+    fn ground_stacks(
+        &self,
+        _from: (i32, i32, i32),
+        _to: (i32, i32, i32),
+        _after: Option<u32>,
+    ) -> Vec<GroundStack> {
+        Vec::new()
+    }
+    /// What the pack `pack` keeps on the stack `id` names, as the guest wrote it.
+    fn ground_data(&self, _pack: &str, _id: u32) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 /// What the guest holds to itself and the host holds it to: it trusts nothing of it.
@@ -224,6 +260,15 @@ fn bounded(command: &Command) -> bool {
             name(&give.item) && value(&give.data) && label(&give.lines)
         }
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        Command::ItemsCraft(craft) => name(&craft.recipe),
+        Command::ContainersCraft(craft) => name(&craft.recipe),
+        Command::GroundDrop(drop) => name(&drop.item) && value(&drop.data) && label(&drop.lines),
+        // Ids, slots and counts are the server's to judge.
+        Command::GroundTake(_)
+        | Command::GroundStore(_)
+        | Command::GroundGive(_)
+        | Command::GroundEjectContainer(_)
+        | Command::GroundEjectPlayer(_) => true,
         Command::FluidsPut(put) => name(&put.fluid),
         Command::FluidsTake(take) => name(&take.fluid),
         Command::FluidsMove(_) => true,
@@ -307,6 +352,9 @@ pub fn made_together(command: &Command) -> bool {
         }
         Command::ContainersGive(give) => {
             give.data.is_some() || !give.lines.is_empty() || give.bar.is_some()
+        }
+        Command::GroundDrop(drop) => {
+            drop.data.is_some() || !drop.lines.is_empty() || drop.bar.is_some()
         }
         _ => false,
     }
@@ -503,6 +551,45 @@ impl<W: ScriptWorld> fluids::Host for State<W> {
 
     fn space(&mut self, at: Pos, fluid: String) -> wasmtime::Result<Option<u32>> {
         Ok(self.read()?.fluid_space((at.x, at.y, at.z), &fluid))
+    }
+}
+
+impl<W: ScriptWorld> recipes::Host for State<W> {
+    fn get(&mut self, recipe: String) -> wasmtime::Result<Option<Recipe>> {
+        Ok(self.read()?.recipe(&recipe))
+    }
+
+    fn giving(&mut self, item: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_giving(&item, after.as_deref()))
+    }
+
+    fn taking(&mut self, item: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_taking(&item, after.as_deref()))
+    }
+
+    fn at(&mut self, kind: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_at(&kind, after.as_deref()))
+    }
+}
+
+impl<W: ScriptWorld> ground::Host for State<W> {
+    fn stack(&mut self, id: u32) -> wasmtime::Result<Option<GroundStack>> {
+        Ok(self.read()?.ground_stack(id))
+    }
+
+    fn stacks(
+        &mut self,
+        from_corner: Pos,
+        to_corner: Pos,
+        after: Option<u32>,
+    ) -> wasmtime::Result<Vec<GroundStack>> {
+        let cell = |at: Pos| (at.x, at.y, at.z);
+        Ok((self.read()?).ground_stacks(cell(from_corner), cell(to_corner), after))
+    }
+
+    fn data(&mut self, id: u32) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.ground_data(pack, id))
     }
 }
 
@@ -811,6 +898,7 @@ impl<W: ScriptWorld> Script<W> {
                 exports.call_blocks_neighbor_changed(store, event)
             }
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
+            Event::BlocksItemRested(event) => exports.call_blocks_item_rested(store, event),
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),

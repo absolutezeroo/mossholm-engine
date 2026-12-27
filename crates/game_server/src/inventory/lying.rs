@@ -9,6 +9,7 @@
 mod death;
 mod gives;
 mod moved;
+mod scripted;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
@@ -39,6 +40,8 @@ use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
 pub(crate) use gives::give_blocks;
 pub(super) use moved::{Lifted, casting};
+pub(super) use scripted::LyingChange;
+pub(crate) use scripted::{GroundView, Lain};
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.
 const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;
@@ -57,6 +60,35 @@ const READ_AGAIN: u64 = TICK_HZ as u64;
 #[derive(Resource, Default, Debug)]
 pub(crate) struct LyingStacks(BTreeMap<ChunkPos, Inventory>);
 
+/// The stacks that came to rest and that no script was told of yet.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct RestedStacks {
+    ids: Vec<LyingId>,
+    /// Whether the operator was told that some were not.
+    told: bool,
+}
+
+/// The stacks noted between two runs of the scripts at most, on whatever they lie: past them, those that
+/// come to rest are not heard.
+const MOST_RESTED: usize = 1024;
+
+impl RestedStacks {
+    fn push(&mut self, id: LyingId) {
+        if self.ids.contains(&id) {
+            return;
+        }
+        if self.ids.len() < MOST_RESTED {
+            self.ids.push(id);
+        } else if !std::mem::replace(&mut self.told, true) {
+            warn!("more stacks come to rest at once than scripts hear of");
+        }
+    }
+
+    fn take(&mut self) -> Vec<LyingId> {
+        std::mem::take(&mut self.ids)
+    }
+}
+
 /// What the item system needs of the stacks that lie somewhere; none of it where no stack can (tests).
 #[derive(SystemParam)]
 pub(super) struct Ground<'w> {
@@ -65,6 +97,7 @@ pub(super) struct Ground<'w> {
     limits: Option<Res<'w, LyingLimits>>,
     rules: Option<Res<'w, LyingRules>>,
     clock: Option<Res<'w, WorldClock>>,
+    rested: Option<ResMut<'w, RestedStacks>>,
 }
 
 impl Ground<'_> {
@@ -75,7 +108,31 @@ impl Ground<'_> {
             limits: **self.limits.as_ref()?,
             rules: self.rules.as_deref(),
             now: self.clock.as_ref()?.ticks(),
+            rested: self.rested.as_deref_mut(),
         })
+    }
+
+    /// Takes the stacks that lie, to be given back: scripts read them in between.
+    fn lend(&mut self) -> (Lying, LyingStacks) {
+        let lying = self.lying.as_mut().map_or_else(Lying::default, |lying| {
+            std::mem::take(lying.bypass_change_detection())
+        });
+        let stacks = self
+            .stacks
+            .as_mut()
+            .map_or_else(LyingStacks::default, |stacks| {
+                std::mem::take(stacks.bypass_change_detection())
+            });
+        (lying, stacks)
+    }
+
+    fn give_back(&mut self, lent: Lying, lent_stacks: LyingStacks) {
+        if let Some(lying) = self.lying.as_mut() {
+            *lying.bypass_change_detection() = lent;
+        }
+        if let Some(stacks) = self.stacks.as_mut() {
+            *stacks.bypass_change_detection() = lent_stacks;
+        }
     }
 }
 
@@ -88,6 +145,8 @@ pub(super) struct Floor<'a> {
     rules: Option<&'a LyingRules>,
     /// Of the `WorldClock`.
     now: u64,
+    /// Where those that come to rest are noted, for scripts.
+    rested: Option<&'a mut RestedStacks>,
 }
 
 impl Floor<'_> {
@@ -316,12 +375,18 @@ impl Floor<'_> {
             };
             record_place(saves, &lies, self.now);
             let around = grown(lies.body.aabb(), JOINED_AROUND, 0);
+            // The one it is from now on: itself, or the one it joined.
+            let mut stays = id;
             for other in (self.lying).within(around.min.block(), around.max.block()) {
                 let beside =
                     (self.lying.get(other)).is_some_and(|other| other.body.aabb().overlaps(around));
                 if beside && self.lying.is_still(other) && self.join(id, other, items, saves) {
+                    stays = other;
                     break;
                 }
+            }
+            if let Some(rested) = self.rested.as_mut() {
+                rested.push(stays);
             }
         }
     }

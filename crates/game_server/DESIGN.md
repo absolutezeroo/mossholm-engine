@@ -396,6 +396,12 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 
 A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
 
+### Recipes and what lies on the ground
+
+A script asks a recipe made of what a player or a container holds (`items.craft`, `containers.craft`): the ingredients are taken wherever they are (`inventory::actions::Anywhere`), the grid's shape and the kind of place not asked for, since the script is the place. All of it or nothing: the whole is worked out first with every chance given, so that a draw never finds no room. The recipes a script reads are indexed once by what they give, take and where they are made (`scripts::world::RecipeIndex`).
+
+Stacks lying in the world are read through a `GroundView`, the resources themselves lent for the length of the calls and given back before commands are made. What scripts ask of them is worked out on copies held by `inventory::system::Changes`, as for the other stacks, and made after the operations are recorded (`inventory::lying::scripted`). An id is good while the stack lies. A stack that comes to rest is noted only where scripts run (`RestedStacks`, 64 at once) and told to the block whose cell it is in, else to the one under: two block lookups, nothing looks at what lies still (INV-30).
+
 ## Sessions and players
 
 ### Pre-game

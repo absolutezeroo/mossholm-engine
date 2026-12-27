@@ -86,6 +86,55 @@ impl ScriptWorld for Flat {
         (at.1 == 2 && fluid == "ns:fluid").then_some(2_500)
     }
 
+    fn recipe(&self, name: &str) -> Option<crate::Recipe> {
+        (name == "ns:made").then(|| crate::Recipe {
+            name: name.to_owned(),
+            at: vec!["ns:place".to_owned()],
+            takes: vec![crate::Ingredient {
+                items: vec!["ns:item".to_owned(), "ns:other".to_owned()],
+                count: 2,
+                wears: 0,
+                leaves: Some("ns:left".to_owned()),
+                keeps_data: false,
+            }],
+            gives: vec![crate::Given {
+                item: "ns:thing".to_owned(),
+                count: 4,
+                chance: 1000,
+            }],
+            group: None,
+        })
+    }
+
+    fn recipes_giving(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        (item == "ns:thing" && after.is_none())
+            .then(|| "ns:made".to_owned())
+            .into_iter()
+            .collect()
+    }
+
+    fn ground_stacks(
+        &self,
+        from: (i32, i32, i32),
+        _: (i32, i32, i32),
+        after: Option<u32>,
+    ) -> Vec<crate::GroundStack> {
+        (after.is_none())
+            .then(|| crate::GroundStack {
+                id: 7,
+                at: Pos {
+                    x: from.0,
+                    y: from.1,
+                    z: from.2,
+                },
+                item: "ns:item".to_owned(),
+                count: 3,
+                wear: 0,
+            })
+            .into_iter()
+            .collect()
+    }
+
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.has_status(player, status).then_some(1.5)
     }
@@ -1462,6 +1511,113 @@ fn a_script_reads_and_changes_the_fluid_a_block_keeps() {
         matches!(asked[1], Command::FluidsTake(take) if take.fluid == "ns:other" && take.at.z == 3)
     );
     assert!(matches!(asked[2], Command::FluidsMove(of) if (of.at.y, of.to.y) == (2, 9)));
+}
+
+#[test]
+fn a_script_reads_recipes_and_asks_them_made() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local recipe = recipes.get("ns:made")
+            local taken, given = recipe.takes[1], recipe.gives[1]
+            print(recipe.name, recipe.at[1], recipe.group)
+            print(#taken.items, taken.count, taken.wears, taken.leaves, taken.keeps_data)
+            print(given.item, given.count, given.chance)
+            print(recipes.get("ns:none"), recipes.giving("ns:thing")[1], #recipes.taking("ns:thing"),
+                #recipes.at("ns:place", "ns:made"))
+            items.craft(e.player, "ns:made", 1024)
+            containers.craft({ x = 1, y = 2, z = 3 }, "ns:made", 1)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "ns:made\tns:place\tnil",
+            "2\t2\t0\tns:left\tfalse",
+            "ns:thing\t4\t1000",
+            "nil\tns:made\t0\t0",
+        ]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::ItemsCraft(of) if of.player == 7 && of.times == 1024));
+    assert!(matches!(asked[1], Command::ContainersCraft(of) if of.recipe == "ns:made"));
+}
+
+#[test]
+fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local at, to = { x = 1, y = 2, z = 3 }, { x = 4, y = 5, z = 6 }
+            local found = ground.stacks(at, to)[1]
+            print(found.id, found.at.y, found.item, found.count, found.wear)
+            print(#ground.stacks(at, to, found.id), ground.stack(found.id), ground.data(found.id))
+            ground.drop(at, "ns:item", 2)
+            ground.take(found.id, 1)
+            ground.store(found.id, to, 1)
+            ground.give(found.id, e.player, 1)
+            ground.eject_container(at, 2, 1, to)
+            ground.eject_player(e.player, 3, 1, to)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0", "0\tnil\tnil"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::GroundDrop(of) if of.count == 2 && of.data.is_none()));
+    assert!(matches!(asked[1], Command::GroundTake(of) if (of.id, of.count) == (7, 1)));
+    assert!(matches!(asked[2], Command::GroundStore(of) if of.at.x == 4));
+    assert!(matches!(asked[3], Command::GroundGive(of) if of.player == 7));
+    assert!(matches!(asked[4], Command::GroundEjectContainer(of) if (of.slot, of.to.z) == (2, 6)));
+    assert!(matches!(asked[5], Command::GroundEjectPlayer(of) if (of.slot, of.to.y) == (3, 5)));
+}
+
+#[test]
+fn what_is_past_the_bounds_of_a_craft_or_of_the_ground_stops_the_script() {
+    let cell = "{ x = 0, y = 0, z = 0 }";
+    for times in ["0", "1025", "0.5", "0/0", "'1'"] {
+        let why = failure_of(&format!("items.craft(event.player, 'ns:made', {times})"));
+        assert!(why.contains("a number of times"), "{times}: {why}");
+    }
+    for count in ["0", "65536", "-1", "1.5"] {
+        for asked in [
+            format!("ground.drop({cell}, 'ns:item', {count})"),
+            format!("ground.take(1, {count})"),
+        ] {
+            let why = failure_of(&asked);
+            assert!(why.contains("a count"), "{asked}: {why}");
+        }
+    }
+    for id in ["-1", "4294967296", "0.5"] {
+        let why = failure_of(&format!("ground.take({id}, 1)"));
+        assert!(why.contains("a stack's id"), "{id}: {why}");
+    }
+    let why = failure_of("containers.craft({ x = 0, y = 0, z = 0 }, string.rep('x', 257), 1)");
+    assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_block_hears_of_a_stack_that_came_to_rest_on_it() {
+    let mut host = loaded(
+        r#"blocks.on_item_rested(function(e)
+            print(e.at.x, e.block, e.id, e.item, e.count)
+        end)"#,
+    );
+    host.tell(
+        "ns:test",
+        Event::BlocksItemRested(crate::BlocksItemRestedEvent {
+            at: Pos { x: 4, y: 0, z: 0 },
+            block: "ns:block".to_owned(),
+            id: u32::MAX,
+            item: "ns:item".to_owned(),
+            count: 3,
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["4\tns:block\t4294967295\tns:item\t3"]);
 }
 
 #[test]
