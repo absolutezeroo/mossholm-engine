@@ -13,7 +13,7 @@ use game_voxel::registry::BlockNameRow;
 
 use super::*;
 use crate::edit::Reached;
-use crate::edit::test_game::{FLOW, Game, apply, at, told};
+use crate::edit::test_game::{FLOW, Game, SPREAD, Wave, apply, at, share, told};
 use crate::mechanisms::{BlockCounters, FlowUpdates};
 use crate::world::{ChunkCells, ModifiedCaps, SavedBlocks};
 
@@ -1406,6 +1406,65 @@ fn switching_measured() {
             signals.written / u64::from(ticks),
             signals.made / u64::from(ticks),
         );
+    }
+}
+
+/// What a thousand and ten thousand blocks cost that a signal comes to, then leaves, all at once or over
+/// ten seconds: lines of carriers with a reader on either side of each. An optimised build tells.
+#[test]
+#[ignore = "measurement: run alone, by name"]
+fn waves_measured() {
+    /// The carriers of a line, and what changes of one with its readers.
+    const LONG: i32 = 14;
+    const CELLS: usize = 42;
+    /// Lines in a row.
+    const ROW: i32 = 8;
+    for cells in [1_000_usize, 10_000] {
+        for (how, ticks) in [("at once", 1), ("over ten seconds", SPREAD)] {
+            let mut game = Game::of(&BLOCKS);
+            game.caps = ModifiedCaps {
+                global: usize::MAX,
+                per_client: usize::MAX,
+            };
+            for (x, y, z) in (0..108).map(|i| (i % 6 - 1, i / 36 - 1, i / 6 % 6 - 1)) {
+                game.load(ChunkPos::new(x, y, z), ChunkStorage::default());
+            }
+            let switches: Vec<BlockPos> = (0..)
+                .take(cells.div_ceil(CELLS))
+                .map(|i| at(i % ROW * 16, 5, i / ROW * 4 + 1))
+                .collect();
+            for &from in &switches {
+                line(&mut game, at(from.x + 1, 5, from.z), LONG, "wire");
+                line(&mut game, at(from.x + 1, 5, from.z - 1), LONG, "lamp");
+                line(&mut game, at(from.x + 1, 5, from.z + 1), LONG, "lamp");
+            }
+            game.settle();
+            for (what, to) in [("comes", ON), ("goes", OFF)] {
+                let mut changes = 0;
+                let mut wave = Wave::default();
+                while wave.ticks() < ticks || !game.is_calm() {
+                    let switched: Vec<(BlockPos, &str)> = share(&switches, ticks, wave.ticks())
+                        .iter()
+                        .map(|&pos| (pos, to))
+                        .collect();
+                    let started = std::time::Instant::now();
+                    let frame = game.tick(&switched);
+                    let took = started.elapsed();
+                    changes += frame.records().count();
+                    let (responses, signals) = (&game.updates.responses, &game.updates.signals);
+                    let waiting = responses.len() + signals.len();
+                    wave.tick(took, waiting, responses.overdue(game.now));
+                }
+                let dropped = game.updates.responses.dropped + game.updates.signals.dropped;
+                wave.print(&format!("readers, {cells} {how}, {what}"), ticks, changes);
+                assert_eq!(dropped, 0, "what is lost is not measured");
+                // Or it measured something else.
+                for &from in &switches {
+                    let last = at(from.x + LONG, 5, from.z + 1);
+                    assert_eq!(on(&game, last), what == "comes", "{last:?}");
+                }
+            }
+        }
     }
 }
 

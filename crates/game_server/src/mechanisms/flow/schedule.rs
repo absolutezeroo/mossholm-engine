@@ -310,6 +310,15 @@ impl Schedule {
         }
     }
 
+    /// How many ticks past its turn the one that has waited longest is, at `now`. Not in the metrics:
+    /// what waits where no player is near is not late, and only the tests know that all is watched.
+    #[cfg(test)]
+    pub(crate) fn overdue(&self, now: u32) -> u32 {
+        let first = |waiting: &Pending| waiting.turns.first().map(|turn| turn.0);
+        let soonest = self.chunks.values().filter_map(first).min();
+        soonest.map_or(0, |due| now.saturating_sub(due))
+    }
+
     /// Cells waiting for their turn.
     #[must_use]
     pub fn len(&self) -> usize {

@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
@@ -494,6 +495,57 @@ impl Game {
             self.tick(&[]);
         }
         panic!("never calm");
+    }
+}
+
+/// Ten seconds of ticks, over which a wave that is spread out goes.
+pub(crate) const SPREAD: usize = 300;
+
+/// What of `all` a wave over `ticks` ticks switches at its tick `tick`: as many at each, in order.
+pub(crate) fn share<T>(all: &[T], ticks: usize, tick: usize) -> &[T] {
+    let upto = |tick: usize| all.len() * tick.min(ticks) / ticks;
+    &all[upto(tick)..upto(tick + 1)]
+}
+
+/// What a wave of changes costs, tick after tick: printed, never judged, a time being a measure of one
+/// machine.
+#[derive(Default)]
+pub(crate) struct Wave {
+    times: Vec<Duration>,
+    /// The most that waited after a tick, and the most ticks one waited past its turn.
+    waiting: usize,
+    overdue: u32,
+}
+
+impl Wave {
+    /// A tick took so long, and left so many waiting, the oldest so many ticks past its turn.
+    pub fn tick(&mut self, took: Duration, waiting: usize, overdue: u32) {
+        self.times.push(took);
+        self.waiting = self.waiting.max(waiting);
+        self.overdue = self.overdue.max(overdue);
+        assert!(self.times.len() < 20_000, "it never comes to rest");
+    }
+
+    /// Ticks so far.
+    pub fn ticks(&self) -> usize {
+        self.times.len()
+    }
+
+    /// Says it of the wave `name`, switched over `ticks` ticks, which made `changes`.
+    pub fn print(mut self, name: &str, ticks: usize, changes: usize) {
+        self.times.sort_unstable();
+        let at = |per_mille: usize| self.times[(self.times.len() - 1) * per_mille / 1000];
+        eprintln!(
+            "{name}: {changes} changes, at rest after {} ticks, {} past the last switch; at most {} \
+             waiting, {} ticks late; a tick {:?} median, {:?} p99, {:?} worst",
+            self.times.len(),
+            self.times.len().saturating_sub(ticks),
+            self.waiting,
+            self.overdue,
+            at(500),
+            at(990),
+            at(1000),
+        );
     }
 }
 

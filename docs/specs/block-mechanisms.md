@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 and K26 are
-written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25, K26 and
+K28 are written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -16,7 +16,7 @@ then what scripts are told of quick changes, then one new mechanism, then the lo
 | P0 `script`, `signal`: before and after, place, revision | before K26, the state as it became, copied at the event; not what it was, nor a revision | K26 |
 | P0 `multi_cell`: one address and the part | before K26, a press gave the cell pressed, a signal the first cell: one door had two addresses. One event for a press already | K26 |
 | P1 `field` | `lift` reaches 16 cells in a line, in one direction; nothing goes towards a point | K27 |
-| Load: 1,000 and 10,000, at once and spread out | six scenes in `perf/scenes/` and what waits in the telemetry; no wave at once, no delay, no time to rest | K28 |
+| Load: 1,000 and 10,000, at once and spread out | before K28, six scenes in `perf/scenes/` and what waits in the telemetry; no wave at once, no delay, no time to rest | K28 |
 | P1 `sensor` | `entered`, `left`, `occupied` for a contact; nothing counts | K29 |
 | P1 `structure_match` | nothing | K30 |
 | P1 `container`: rights by side | nothing goes in or out by a side yet but by script | K31, with L4 |
@@ -37,7 +37,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K25 | A trace of what the mechanisms decide, in the inspector and for an admin | written, to be built and tested |
 | K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | written, the guest and all to be built and tested |
 | K27 | `field`: stacks, then players, drawn to a point or pushed from it | L1 tested |
-| K28 | The load: waves at once and spread out, delays, time to rest | K25; useful before and after K27 |
+| K28 | The load: waves at once and spread out, delays, time to rest | written, to be run by the owner; useful before and after K27 |
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | nothing |
 | K30 | `matches`: a structure built block by block | nothing; its own record |
 | K31 | A container's groups by side | L4 (`gathers`, `throws`) |
@@ -192,10 +192,19 @@ and the protocol take their next numbers, since the client moves things by it.
 `perf/scenes/` holds 1,568 lines of signals, 6,160 lamps, 196 falls of water, 2,016 pistons and 4,032 stacks in the
 air; `fly-bench --suite` plays them. What the guide asks and they do not tell:
 
-- **At once or spread out**: each of water, signal readers and lamps, with 1,000 and 10,000 cells that really change,
-  switched by one lever in one tick, and by a line that reaches them over ten seconds. Twelve runs, two scenes a kind.
-- **Counted**: changes made, changes that wait, **the age of the oldest one that waits**, the tick's P99 and worst, and
-  **the time from the switch until nothing waits**. The first two are in the telemetry; the others are to be added.
+- **At once or spread out**: 1,000 and 10,000 cells that really change, switched in one tick, and by turns over ten
+  seconds; coming, then going. Two measurements of the server alone, without a window, run by name:
+  `waves_measured` (lines of carriers with readers on both sides, `mechanisms/signals/tests.rs`) and `measure_waves`
+  (springs on a floor, `edit/frame/flow/tests/budget.rs`). To the server a lamp is a reader like another: what it costs
+  more is the client's light, which the scene `lamps` plays.
+- **Counted**: changes made, the most that wait, **how late the oldest one is**, the tick's median, P99 and worst, and
+  **the ticks from the switch until nothing waits**. The telemetry has what is made and what waits. The two others stay in the
+  measurements: scenes never rest, and in a game what waits where no player is near is not late.
+- No scene in a game for these waves: wires bring a signal a tenth of a second later at each repeater, so no lever
+  switches ten thousand cells in one tick.
+
+    cargo nextest run --release -p game_server --run-ignored only --no-capture -E 'test(waves)'
+
 - For K27: one field alone, then 10 and 100, over 1,000 stacks at rest, switched on, left on, switched off.
 
 Budgets go in `perf/budgets.json` once the owner has run it: no number is set before a measure.
