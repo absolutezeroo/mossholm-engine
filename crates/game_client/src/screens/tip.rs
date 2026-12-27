@@ -1,6 +1,8 @@
-//! The tooltip of the item under the pointer: its name, the lines and the bar mods write on it,
-//! as the slot's look says; under what a grid makes, or a recipe, what became of it when it was
+//! The tooltip of the item under the pointer: its name, what its pack writes of it, what the game says of it by
+//! itself (`facts`), the lines and the bar mods write on it, as the slot's look says; under what a grid makes, or a recipe, what became of it when it was
 //! asked for.
+
+mod facts;
 
 use std::time::Duration;
 
@@ -8,15 +10,16 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, UiScale};
 use bevy::window::PrimaryWindow;
-use game_content::screens::SlotLook;
+use game_content::screens::{SlotLook, TipFact};
 use game_protocol::{LABEL_BAR_FULL, Label, LabelLine, printable};
-use game_sim::Items;
+use game_sim::{Items, Recipes};
 
+use self::facts::Known;
 use super::ScreenRoot;
 use super::book::{BookNames, RecipeNode, TabNode};
 use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
-use super::slots::inventory_slot;
+use super::slots::{ItemWords, inventory_slot};
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
 use crate::texts::Texts;
@@ -35,6 +38,8 @@ const FROM_POINTER: f32 = 3.0;
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(super) struct Shown {
     name: String,
+    /// The colour of the name, where the item has one of its own.
+    color: Option<String>,
     lines: Vec<String>,
     bar: Option<u16>,
 }
@@ -88,6 +93,7 @@ fn shown(texts: &Texts, name: String, label: Option<&Label>) -> Shown {
     let lines = label.map_or(&[][..], |label| label.lines.as_slice());
     Shown {
         name,
+        color: None,
         lines: lines.iter().map(|line| read(texts, line)).collect(),
         bar: label.and_then(|label| label.bar),
     }
@@ -100,6 +106,7 @@ pub(super) fn name_hovered(
     slots: Query<'_, '_, Named<'_>, HasName>,
     tips: Query<'_, '_, (Entity, &SlotTip, &Node)>,
     (mirror, made): (Option<Res<'_, InventoryMirror>>, Res<'_, MadeNow>),
+    (words, recipes): (Res<'_, ItemWords>, Option<Res<'_, Recipes>>),
     mut answer: ResMut<'_, Answer>,
     book: BookNames<'_, '_>,
     items: Option<Res<'_, Items>>,
@@ -129,17 +136,35 @@ pub(super) fn name_hovered(
             let name = book.name_of(entity, items, &texts, mirror.as_deref())?;
             shown(&texts, name, None)
         } else {
-            let (kind, label) = if let Some(node) = node {
+            let (kind, wear, label) = if let Some(node) = node {
                 let mirror = mirror.as_ref()?;
                 let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
-                (stack.kind, mirror.label(stack.mark))
+                (stack.kind, stack.wear, mirror.label(stack.mark))
             } else if let Some((_, (item, _))) = given {
                 // The grid may be empty since, or make another thing.
-                (item, None)
+                (item, 0, None)
             } else {
-                (made.0?.item, None)
+                let made = made.0?;
+                (made.item, made.wear, None)
             };
-            shown(&texts, item_name(&texts, &items.get(kind)?.name), label)
+            let mut content = shown(&texts, item_name(&texts, &items.get(kind)?.name), label);
+            let own = words.0.get(&kind);
+            // Without the text, its key is read: whoever wrote the file sees what is missing.
+            let text = own.and_then(|own| Some(texts.get(own.words.as_ref()?)));
+            let mut lines: Vec<String> = (text.iter())
+                .flat_map(|text| text.lines().map(str::to_owned))
+                .collect();
+            let known = Known {
+                texts: &texts,
+                items,
+                recipes: recipes.as_ref().map(|recipes| &recipes.0),
+            };
+            let wanted = style.0.tip_facts.as_deref().unwrap_or(&TipFact::ALL);
+            lines.extend(known.lines(wanted, kind, wear));
+            lines.append(&mut content.lines);
+            content.lines = lines;
+            content.color = own.and_then(|own| own.name_color.clone());
+            content
         };
         if let Some((answer, (_, count))) = given {
             content.name.push('\n');
@@ -205,7 +230,8 @@ fn spawn(
             Pickable::IGNORE,
         )
     };
-    let name_color = colour(style.tip_color.as_deref(), theme.text);
+    let own = content.color.as_deref().or(style.tip_color.as_deref());
+    let name_color = colour(own, theme.text);
     let line_color = colour(style.tip_line_color.as_deref(), theme.faint_text);
     let (left, top) = was.unwrap_or((Val::Auto, Val::Auto));
     let node = Node {

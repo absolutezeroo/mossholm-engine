@@ -29,7 +29,9 @@ mod tests;
 mod tip;
 mod view;
 
-pub(crate) use slots::{ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, left};
+pub(crate) use slots::{
+    ItemIcons, ItemWords, Shown, SlotContent, WantedIcons, WordsOf, draw_stack, left,
+};
 pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
 use std::path::PathBuf;
@@ -90,6 +92,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<made::Taken>()
         .init_resource::<book::Book>()
         .init_resource::<ItemIcons>()
+        .init_resource::<ItemWords>()
         .init_resource::<WantedIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()

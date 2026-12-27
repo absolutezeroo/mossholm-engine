@@ -28,6 +28,19 @@ const LABEL_CHARS: u16 = 7;
 #[derive(Resource, Default, Debug)]
 pub(crate) struct ItemIcons(pub HashMap<ItemTypeId, Option<Handle<Image>>>);
 
+/// What the packs write of the items, by type, for those that say something. Filled as [`ItemIcons`] are.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct ItemWords(pub HashMap<ItemTypeId, WordsOf>);
+
+/// What a pack writes of an item.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct WordsOf {
+    /// The key of the text under its name.
+    pub words: Option<String>,
+    /// The colour of its name, as a code.
+    pub name_color: Option<String>,
+}
+
 /// The items that what is on the screen shows and nobody holds: their pictures are drawn too.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct WantedIcons(Vec<ItemTypeId>);

@@ -327,7 +327,10 @@ pub struct SlotLook {
     pub tip_delay: Option<u16>,
     /// The room around what it shows.
     pub tip_padding: Option<u16>,
-    /// The colour of the lines a mod writes under the name.
+    /// The lines the game writes by itself of an item, in this order, under the words of its file and over those of
+    /// mods: `[Uses, Mends, Cooldown]` when left out, none for an empty list.
+    pub tip_facts: Option<Vec<TipFact>>,
+    /// The colour of every line under the name.
     pub tip_line_color: Option<String>,
     /// The colour of a mod's bar, and of what is behind it.
     pub tip_bar_color: Option<String>,
@@ -365,6 +368,7 @@ impl SlotLook {
             tip_background: text(&self.tip_background, &base.tip_background),
             tip_at: self.tip_at.or(base.tip_at),
             tip_follows: self.tip_follows.or(base.tip_follows),
+            tip_facts: self.tip_facts.clone().or_else(|| base.tip_facts.clone()),
             tip_delay: self.tip_delay.or(base.tip_delay),
             tip_padding: self.tip_padding.or(base.tip_padding),
             tip_line_color: text(&self.tip_line_color, &base.tip_line_color),
@@ -385,6 +389,27 @@ pub struct Fill {
     pub value: String,
     /// The way the image is revealed as the number grows.
     pub toward: Direction,
+}
+
+/// A line the game writes of an item under the pointer, where there is something to say.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+pub enum TipFact {
+    /// How many of its uses are left.
+    Uses,
+    /// What mends it, and by how much.
+    Mends,
+    /// How long its player waits before they use it again.
+    Cooldown,
+}
+
+impl TipFact {
+    /// Those of a look that says nothing of them.
+    pub const ALL: [Self; 3] = [Self::Uses, Self::Mends, Self::Cooldown];
+}
+
+/// Whether `code` is a colour: `RRGGBB` or `RRGGBBAA`.
+pub(crate) fn is_color(code: &str) -> bool {
+    matches!(code.len(), 6 | 8) && code.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]

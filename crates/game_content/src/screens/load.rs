@@ -13,7 +13,7 @@ use super::{
     MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
     MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
     MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
-    SlotGroup, SlotHolder, SlotLook, ValueKind,
+    SlotGroup, SlotHolder, SlotLook, ValueKind, is_color,
 };
 use crate::{
     ContentError, LoadError, file_stem,
@@ -827,7 +827,7 @@ impl<'a> LookCheck<'a> {
 
     fn color(&mut self, color: Option<&str>) {
         if let Some(color) = color
-            && !(matches!(color.len(), 6 | 8) && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            && !is_color(color)
         {
             self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
         }
@@ -867,6 +867,10 @@ impl<'a> LookCheck<'a> {
         }
         if let Some(texture) = &slot.image {
             self.texture(texture);
+        }
+        let facts = slot.tip_facts.as_deref().unwrap_or_default();
+        if (facts.iter().enumerate()).any(|(at, fact)| facts[..at].contains(fact)) {
+            self.error("tip_facts: each at most once".to_owned());
         }
         for (field, value, least, most) in [
             ("side", slot.side, 1, SCREEN_CANVAS.1),

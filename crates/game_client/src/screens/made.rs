@@ -66,7 +66,7 @@ pub(super) struct Made {
     pub(super) item: ItemTypeId,
     count: u16,
     /// What is left of that of the thing it is made of, for a recipe that hands it on.
-    wear: u16,
+    pub(super) wear: u16,
 }
 
 /// Whether the primary button was pressed on what is made, and is still held.

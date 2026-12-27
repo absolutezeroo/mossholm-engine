@@ -11,7 +11,7 @@ use game_voxel::ItemTypeId;
 use super::{ItemLooks, shape};
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
-use crate::screens::{ItemIcons, WantedIcons};
+use crate::screens::{ItemIcons, ItemWords, WantedIcons, WordsOf};
 use crate::shading::{ShadingLook, ShadingSettings};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
@@ -89,4 +89,31 @@ pub(super) fn draw_icons(
         let icon = draw(kind).map(|image| images.add(image));
         icons.0.insert(kind, icon);
     }
+}
+
+/// Says what the packs write of each item, when the items or their looks change.
+pub(super) fn say_words(
+    looks: Res<'_, ItemLooks>,
+    items: Option<Res<'_, Items>>,
+    mut words: ResMut<'_, ItemWords>,
+) {
+    let Some(items) = items else {
+        return;
+    };
+    if !looks.is_changed() && !items.is_changed() {
+        return;
+    }
+    words.0 = (items.iter())
+        .filter_map(|(id, item)| {
+            let look = looks.0.looks.get(&item.name)?;
+            let said = look.words.is_some() || look.name_color.is_some();
+            said.then(|| {
+                let of = WordsOf {
+                    words: look.words.clone(),
+                    name_color: look.name_color.clone(),
+                };
+                (id, of)
+            })
+        })
+        .collect();
 }

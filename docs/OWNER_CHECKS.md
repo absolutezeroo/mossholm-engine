@@ -270,6 +270,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `cooldown: (lasts_s: 5)` to one that is eaten (`content/mossholm_survival/items/`). Once eaten, a pale veil covers it
     in the bar and in the inventory and goes down for five seconds; with the button held, the next one begins when it is
     gone. Leave and come back meanwhile: what was left is still to wait. Is the veil's colour right (`cooldown_color`)?
+11zl. **What is written of an item** under the pointer, neither built nor tested yet. In the inventory: a pickaxe says its
+    uses left and what mends it, in the order of `tip_facts`; the golden apple has a golden name and a line of its own
+    (`assets/items/golden_apple.ron`). Is it too much text on every tool?
 
 ## The player (10 minutes)
 

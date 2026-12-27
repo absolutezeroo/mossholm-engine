@@ -29,9 +29,10 @@ pub use hud::{
 };
 pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};
+pub(crate) use look::is_color;
 pub use look::{
     ButtonTextures, Click, Corner, Direction, Element, ElementKind, Fill, Flow, Frame, Layout,
-    Length, Margin, Offset, ScreenLook, SlotLook,
+    Length, Margin, Offset, ScreenLook, SlotLook, TipFact,
 };
 pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
 

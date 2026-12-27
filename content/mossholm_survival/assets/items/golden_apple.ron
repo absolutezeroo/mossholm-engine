@@ -3,4 +3,7 @@
 (
     picture: "assets/textures/items/golden_apple.png",
     hand: (turn: (-50.8, -8.2, -54.6), offset: (-0.093, -0.072, -0.034), size: 0.42),
+    // Under the pointer: a text of its own (`assets/lang/`) under its name, and the colour of the name.
+    words: "mossholm_survival.item.golden_apple.words",
+    name_color: "ffd75e",
 )

@@ -115,6 +115,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<ItemLooks>()
         .init_resource::<lying::ShownLying>()
         .init_resource::<crate::screens::WantedIcons>()
+        .init_resource::<crate::screens::ItemWords>()
         .add_systems(
             Update,
             // What lies in the world before the hands: they count the frames nothing is held.
@@ -126,6 +127,7 @@ pub(super) fn plugin(app: &mut App) {
                     .after(super::PosesCharacters),
                 hold_items,
                 icons::draw_icons,
+                icons::say_words,
             )
                 .chain()
                 .in_set(HoldsItems)

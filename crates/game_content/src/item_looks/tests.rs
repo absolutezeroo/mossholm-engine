@@ -132,3 +132,28 @@ fn what_is_never_seen_is_told() {
         [Err(line)] if line.contains("mod:gone")
     ));
 }
+
+#[test]
+fn an_item_says_its_words_and_the_colour_of_its_name() {
+    let looks = load(&[
+        (
+            "a.ron",
+            r#"(words: "mod.item.a.words", name_color: "ffcc00")"#,
+        ),
+        ("b.ron", "()"),
+    ])
+    .unwrap();
+    let said = |name: &str| {
+        let look = &looks[name];
+        (look.words.as_deref(), look.name_color.as_deref())
+    };
+    assert_eq!(said("mod:a"), (Some("mod.item.a.words"), Some("ffcc00")));
+    assert_eq!(said("mod:b"), (None, None));
+    for (file, expected) in [
+        (r#"(words: "A fine thing")"#, "no key of the language files"),
+        (r#"(name_color: "gold")"#, "expected `RRGGBB`"),
+    ] {
+        let told = refusal("a.ron", file);
+        assert!(told.contains("a.ron") && told.contains(expected), "{told}");
+    }
+}

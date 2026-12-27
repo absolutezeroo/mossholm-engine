@@ -553,6 +553,14 @@ the others it is `OtherPlayer::consuming`, at the moment drawn. `animation/overl
 clip of the item in hand over the body, in first person its own; `character/particles.rs` and `sounds.rs`
 read the same moment (`Consumption`), and what comes at the end when the count of those consumed goes up.
 
+### What is written of an item
+
+`src/screens/tip.rs`, ADR 0023. The box of the item under the pointer has, in this order: its name, in the colour its
+pack gives it, else the slot's; the text of its `words`; the lines the game writes by itself (`screens/tip/facts.rs`:
+uses left, what mends it, the wait between two uses), those the slot's `tip_facts` names; the lines and the bar of the
+mods, which are the stack's. The packs' part is `screens::ItemWords`, filled by `character/held/icons.rs` when the
+items or their looks change. What mends an item is read in the recipes, the only thing of it the client is told.
+
 ### What is waited for
 
 ADR 0023, `src/cooldowns.rs`. `Cooldowns` keeps, by group of items, where the wait starts and ends in the server's

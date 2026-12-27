@@ -330,6 +330,11 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
         (r#"backdrop: "00000080""#, r#"backdrop: "0""#, "color `0`"),
         ("side: 20", "side: 0", "side: expected 1 to"),
         (
+            "side: 20",
+            "side: 20, tip_facts: [Uses, Cooldown, Uses]",
+            "tip_facts: each at most once",
+        ),
+        (
             r#"image: "back", background"#,
             r#"image: "none", background"#,
             "unknown texture `none`",

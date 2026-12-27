@@ -1,7 +1,7 @@
 # What an item can do: the components of items
 
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
-improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`),
+improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name),
 2026-12-27, not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
@@ -230,8 +230,9 @@ share it.
 
 `assets/items/<name>.ron` gains `words` (a text key, ADR 0073: one or several lines under the name on hover),
 `name_color`, `breaks` (sounds, particles) and `light` (the held light of an item that places no block). The hover box
-adds by itself, each line hidden by the pack if it wants: uses left, what mends it (once recipes are sent, L3), what it gives and resists, strike
-and cooldown, improvements. A client's own look: neither hashed nor sent. A script may add lines to one stack later,
+adds by itself, as the slot's look says (`tip_facts: [Uses, Mends, Cooldown]`, a list that hides and orders): uses left, what mends
+it, cooldown; with the steps that bring them, what it gives and resists, strike, improvements. `words`, `name_color`
+and these lines are written; `breaks` and `light` are not yet. A client's own look: neither hashed nor sent. A script may add lines to one stack later,
 with the names of items.
 
 ## C2: `tool`, `places` and `lies` say more

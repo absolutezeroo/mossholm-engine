@@ -2,7 +2,8 @@
 //!
 //! `assets/items/<name>.ron` is about the pack's own item `pack:name`: a model
 //! (`.glb`), or a picture the client gives thickness to, and how the hand holds it. An item that
-//! places a block needs no file: it is drawn as that block.
+//! places a block needs no file: it is drawn as that block. The file also says what is written of the item under
+//! the pointer: a text of its own, and the colour of its name.
 //!
 //! Looks only: neither in the content hash nor sent to clients.
 //!
@@ -15,8 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::{
-    ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, lying_looks::LyingLook,
-    pack::PackManifest, parse_ron_with,
+    ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, lang::is_text_key,
+    lying_looks::LyingLook, pack::PackManifest, parse_ron_with, screens::is_color,
 };
 
 /// The most bytes one item look file may have, checked before it is parsed.
@@ -73,6 +74,13 @@ struct ItemLookFile {
     /// every item.
     #[serde(default)]
     ground: LyingLook,
+    /// What is written under its name while the pointer is on it: a key of the language files, as
+    /// `mymod.item.digger.words`. Its text may have several lines.
+    #[serde(default)]
+    words: Option<String>,
+    /// The colour of its name there, `RRGGBB` or `RRGGBBAA`, instead of the slot's `tip_color`.
+    #[serde(default)]
+    name_color: Option<String>,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -127,6 +135,10 @@ pub struct ItemLook {
     pub icon: IconPlace,
     /// Of a stack that lies in the world.
     pub ground: LyingLook,
+    /// The text under its name, by its key in the language files.
+    pub words: Option<String>,
+    /// The colour of its name, as a code.
+    pub name_color: Option<String>,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -215,6 +227,16 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         size: icon.size,
     };
     check_place(as_held).map_err(|wrong| refused(format!("`icon`: {wrong}")))?;
+    if let Some(words) = read.words.as_ref().filter(|words| !is_text_key(words)) {
+        return Err(refused(format!(
+            "`words`: `{words}` is no key of the language files, as `{pack}.item.name.words`"
+        )));
+    }
+    if let Some(color) = read.name_color.as_ref().filter(|color| !is_color(color)) {
+        return Err(refused(format!(
+            "`name_color`: `{color}`: expected `RRGGBB` or `RRGGBBAA`"
+        )));
+    }
     let ground =
         (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
@@ -223,6 +245,8 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         first_person: read.first_person,
         icon,
         ground,
+        words: read.words,
+        name_color: read.name_color,
         file: file.to_owned(),
     })
 }
