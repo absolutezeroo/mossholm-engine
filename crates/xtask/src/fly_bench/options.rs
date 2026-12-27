@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::{DEFAULT_PORT, Mode, Options, USAGE};
 use crate::Result;
+use crate::bench_world::SUITE;
 
 /// `game/key`'s longest `duration_ms` (`RemoteSettings::max_key_duration_ms`).
 const MAX_HOLD_MS: u32 = 60_000;
@@ -49,6 +50,8 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     }
     let mut exe = None;
     let (mut rise, mut seconds, mut suite) = (None, None, false);
+    // Whether the command line says itself where the player goes and looks.
+    let mut own_place = false;
     let mut options = Options {
         exe: PathBuf::new(),
         seconds: SECONDS,
@@ -67,6 +70,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         seed: None,
         world: None,
         still: false,
+        placed: false,
         fresh: false,
         profile: false,
         capture: false,
@@ -114,6 +118,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             .next()
             .ok_or_else(|| format!("{arg} needs a value\n\n{USAGE}"))?;
         let flag = arg.as_str();
+        own_place |= ["--rise-ms", "--descend-ms", "--yaw", "--pitch"].contains(&flag);
         match flag {
             "--seconds" => seconds = Some(in_range(flag, parse_number(flag, value)?, 1, 60)?),
             "--rise-ms" => {
@@ -169,6 +174,12 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         return Err("--suite plays its own scenes: no --world, --seed nor --fresh".to_owned());
     }
     options.still |= suite;
+    let watched = suite
+        || options
+            .world
+            .as_deref()
+            .is_some_and(|it| SUITE.contains(&it));
+    options.placed = options.still && watched && !own_place;
     options.seconds = seconds.unwrap_or(if suite { SUITE_SECONDS } else { SECONDS });
     if options.still {
         options.view_distance.get_or_insert(STILL_VIEW_DISTANCE);

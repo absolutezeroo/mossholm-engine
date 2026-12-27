@@ -24,6 +24,7 @@ mod analysis;
 mod game;
 mod options;
 mod others;
+mod place;
 mod profile;
 mod ready;
 pub(crate) mod rpc;
@@ -88,7 +89,9 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --server FIELDS    fields of the bench's server.ron, every other at its default, for example
                      --server \"fluid_updates_per_tick: 2048\"
   --still            stay in the air instead of flying forward: what stands there is measured,
-                     not what streams in; view distance 12 unless told otherwise, a whole scene
+                     not what streams in; view distance 12 unless told otherwise, a whole scene.
+                     A scene is watched from perf/place.json, the same for all, unless --rise-ms,
+                     --descend-ms, --yaw or --pitch is given
   --fresh            delete world `bench-N` first: the flight streams freshly generated
                      terrain
   --offscreen        no window: the game draws into a 1280x720 image (ADR 0054); compare such
@@ -139,6 +142,8 @@ struct Options {
     seed: Option<u64>,
     world: Option<String>,
     still: bool,
+    /// Stays at the scenes' place.
+    placed: bool,
     fresh: bool,
     profile: bool,
     capture: bool,
@@ -249,6 +254,7 @@ fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
         }
     }
     fs::create_dir_all(&out_dir).map_err(|e| format!("creating {}: {e}", out_dir.display()))?;
+    let place = options.placed.then(|| place::of(&root)).transpose()?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, options.port));
     if TcpStream::connect_timeout(&address, Duration::from_millis(500)).is_ok() {
         return Err(format!(
@@ -292,7 +298,10 @@ fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
         .and_then(Json::as_str)
         .map(PathBuf::from)
         .ok_or("game/telemetry did not return a path")?;
-    let look = format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch);
+    let look = place.map_or_else(
+        || format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch),
+        |place| place.look(),
+    );
     client.call("game/look", &look)?;
     enable_flight(&mut client)?;
     if options.noclip || options.fly_speed.is_some() {
@@ -311,11 +320,16 @@ fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
             level
         );
     }
+    if let Some(place) = &place {
+        place::go(&mut client, place, options.noclip)?;
+        // What is seen from there has to be there too.
+        wait_ready(&mut client, &mut game, options.ready_timeout)?;
+    }
     for (key, ms) in [
         ("Space", options.rise_ms),
         ("ControlLeft", options.descend_ms),
     ] {
-        if ms > 0 {
+        if ms > 0 && place.is_none() {
             client.call(
                 "game/key",
                 &format!(r#"{{"key":"{key}","duration_ms":{ms}}}"#),

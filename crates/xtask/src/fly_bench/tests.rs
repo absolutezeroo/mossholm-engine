@@ -123,6 +123,21 @@ fn a_suite_stays_over_each_scene() {
     }
 }
 
+/// A run that stays over a scene does so from the scenes' place, unless the command line says where.
+#[test]
+fn a_scene_is_watched_from_the_scenes_place() {
+    let placed = |more: &[&str]| match parse_args(&args(&[&["game.exe"], more].concat())) {
+        Ok(Mode::Fly(options) | Mode::Suite(options)) => options.placed,
+        _ => panic!("a flight"),
+    };
+    assert!(placed(&["--suite"]) && placed(&["--world", "water", "--still"]));
+    assert!(!placed(&["--world", "water"]) && !placed(&["--still"]));
+    assert!(!placed(&["--world", "land", "--still"]), "no machines");
+    for own in ["--rise-ms", "--descend-ms", "--yaw", "--pitch"] {
+        assert!(!placed(&["--suite", own, "10"]), "{own}");
+    }
+}
+
 /// The whole of a scene is seen, and all its items work and are drawn, unless the command line says so.
 #[test]
 fn a_scene_has_the_settings_it_needs() {

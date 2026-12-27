@@ -253,7 +253,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mod_new`, `mod_test`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 32 more
+  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names` and 33 more
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `fly_bench`, `fly_bench::options`, `fly_bench::ready`
@@ -307,7 +307,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `ci`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
-  - uses: `(crate root)`, `bench_world`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::others`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
+  - uses: `(crate root)`, `bench_world`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::others`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
   - used by: `(crate root)`, `fly_bench::game`, `fly_bench::options`, `fly_bench::ready`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
   - uses: `(crate root)`, `fly_bench::others`, `json`
@@ -320,20 +320,23 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `fly_bench`
 - **`fly_bench::others`** `crates/xtask/src/fly_bench/others.rs`: What the machine's other programs take of the processor during a flight: a compiler started half way made the frames of a build look twice as uneven as those of the build before it.
   - used by: `fly_bench`, `fly_bench::analysis`
+- **`fly_bench::place`** `crates/xtask/src/fly_bench/place.rs`: Where the scenes are watched from: one place for all of them, `perf/place.json`, that every run that stays over one flies to (`--still`, `--suite`), so that they are all seen alike, and the same from a run to the next.
+  - uses: `(crate root)`, `fly_bench::ready`, `fly_bench::rpc`, `json`
+  - used by: `fly_bench`
 - **`fly_bench::profile`** `crates/xtask/src/fly_bench/profile.rs`: `fly-bench --profile`: the game's per-system times over the flight (`game/profile`, which needs a build with `bevy/trace`), printed and kept; `--compare-profile a.json b.json` puts two of them side by side, the largest change first (Unity Profile Analyzer's table).
   - uses: `json`
   - used by: `fly_bench`
 - **`fly_bench::ready`** `crates/xtask/src/fly_bench/ready.rs`: From the title to a player in flight: the run's world opened through the menus, the terrain around it meshed, and the flight turned on.
   - uses: `(crate root)`, `bench_world`, `fly_bench`, `fly_bench::game`, `fly_bench::rpc`, `json`, `menu_check`
-  - used by: `fly_bench`, `fly_bench::game`
+  - used by: `fly_bench`, `fly_bench::game`, `fly_bench::place`
 - **`fly_bench::rpc`** `crates/xtask/src/fly_bench/rpc.rs`: JSON-RPC 2.0 calls to the game's local debug channel (ADR 0027): one HTTP/1.1 POST per connection over `std::net::TcpStream` to `127.0.0.1`, with the headers the channel requires (`Host`, bearer token, `Content-Type`, `Content-Length`, no `Origin`).
   - uses: `(crate root)`, `json`
-  - used by: `fly_bench`, `fly_bench::ready`, `menu_check`
+  - used by: `fly_bench`, `fly_bench::place`, `fly_bench::ready`, `menu_check`
 - **`grow`** `crates/xtask/src/grow.rs`: `cargo xtask grow --check` (ADR 0015 amendment of 2026-12-21): grows the program libraries `tools/grower/*.ron` describe into their packs, or checks them, through `game_content`'s `grow_programs` example (this crate is std only), as `families` does.
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
-  - used by: `codemap`, `codemap::model`, `deps_check`, `dist`, `dist::notices`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `load_test::analysis`, `load_test::grants` and 6 more
+  - used by: `codemap`, `codemap::model`, `deps_check`, `dist`, `dist::notices`, `fly_bench`, `fly_bench::analysis`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `load_test::analysis` and 7 more
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
   - uses: `(crate root)`, `fly_bench::game`, `load_test::analysis`, `load_test::grants`, `load_test::requires`, `load_test::scenario`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
   - used by: `(crate root)`
