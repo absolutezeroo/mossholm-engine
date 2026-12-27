@@ -2,14 +2,14 @@
 //! last told them (ADR 0025): copies, changed only by the server's messages. What the server tells of screens (ADR 0071) is passed on to
 //! `screens`, and what the player asks of them is sent from here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient,
-    WireStack,
+    ClientIntent, Container, Label, MAX_SLOT_CHANGES, ScreenValue, Seen, SlotAction, SlotChange,
+    SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use lightyear::prelude::client::Client;
@@ -54,7 +54,12 @@ pub struct InventoryMirror {
     stacks: BTreeMap<u16, WireStack>,
     /// The container of the screen the server opened, once told.
     container: Option<ContainerCopy>,
+    /// What mods show on the stacks of a mark ([`WireStack::mark`]).
+    labels: BTreeMap<u32, Label>,
 }
+
+/// Labels kept past which those of no stack held are dropped.
+const MOST_LABELS: usize = 512;
 
 #[derive(Default, Clone, PartialEq, Eq, Debug)]
 struct ContainerCopy {
@@ -83,6 +88,7 @@ impl InventoryMirror {
             revision: Some(revision),
             stacks: stacks.into_iter().collect(),
             container: None,
+            labels: BTreeMap::new(),
         }
     }
 
@@ -160,6 +166,25 @@ impl InventoryMirror {
         self.stacks.iter().map(|(&slot, stack)| (slot, stack))
     }
 
+    /// What mods show on a stack of that mark.
+    pub(crate) fn label(&self, mark: u32) -> Option<&Label> {
+        self.labels.get(&mark)
+    }
+
+    /// Only once many, and after the last message of what the server tells at once (`told`
+    /// changes, fewer than a full one): a label comes before the slots that hold its mark, and
+    /// the server does not send it again while it thinks it held.
+    fn drop_unused_labels(&mut self, told: usize) {
+        if told >= MAX_SLOT_CHANGES || self.labels.len() <= MOST_LABELS {
+            return;
+        }
+        let container = self.container.iter().flat_map(|copy| copy.stacks.values());
+        let held: BTreeSet<u32> = (self.stacks.values().chain(container))
+            .map(|stack| stack.mark)
+            .collect();
+        self.labels.retain(|mark, _| held.contains(mark));
+    }
+
     /// Applies what is of the inventory; what is of a screen is given back.
     fn apply(&mut self, message: UiToClient) -> Option<ScreenTold> {
         match message {
@@ -171,6 +196,7 @@ impl InventoryMirror {
             } => {
                 change(&mut self.stacks, clear, changes.as_slice());
                 self.revision = Some(revision);
+                self.drop_unused_labels(changes.as_slice().len());
                 None
             }
             UiToClient::Slots {
@@ -187,6 +213,11 @@ impl InventoryMirror {
                 change(&mut copy.stacks, clear, changes.as_slice());
                 copy.revision = revision;
                 self.container = Some(copy);
+                self.drop_unused_labels(changes.as_slice().len());
+                None
+            }
+            UiToClient::Label { mark, label } => {
+                self.labels.insert(mark, label);
                 None
             }
             UiToClient::OpenScreen { session, screen } => {
@@ -274,12 +305,34 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_label_is_kept_under_its_mark_past_a_whole_resend() {
+        let mut mirror = InventoryMirror::default();
+        let label = Label {
+            bar: Some(1),
+            ..Label::default()
+        };
+        mirror.apply(UiToClient::Label {
+            mark: 3,
+            label: label.clone(),
+        });
+        mirror.apply(UiToClient::Slots {
+            container: Container::Player,
+            revision: 1,
+            clear: true,
+            changes: BoundedList::default(),
+        });
+        assert_eq!(mirror.label(3), Some(&label));
+        assert_eq!(mirror.label(4), None);
+    }
+
     fn stack(count: u16) -> WireStack {
         WireStack {
             kind: ItemTypeId(0),
             item: ItemId::new(1).unwrap(),
             count: NonZeroU16::new(count).unwrap(),
             wear: 0,
+            mark: 0,
         }
     }
 

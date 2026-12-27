@@ -17,7 +17,7 @@ use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::Inventory;
-use super::sync::{differences, messages, shown};
+use super::sync::{differences, labels, leave_out, messages, shown};
 use crate::edit::{EditHolds, reaches};
 use crate::mechanisms::{BlockContainers, BlockScreens};
 use crate::screens::{PackScreens, ScreenSession};
@@ -344,7 +344,10 @@ pub(super) fn send_containers(
             |told| differences(&told.slots, &now),
         );
         let container = Container::Screen { session: number };
-        for message in messages(container, revision, whole, &changes) {
+        let mut labels = labels(inventory);
+        let held = told.as_deref().filter(|told| told.session == number);
+        leave_out(&mut labels, held.map(|told| &told.slots));
+        for message in messages((container, revision), whole, &changes, &labels) {
             sender.send::<UiChannel>(message);
         }
         let now = ContainerTold {

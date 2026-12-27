@@ -24,6 +24,22 @@ const DATA_SET: Field = Field {
     of: Type::Optional(Kind::Value),
     doc: "Numbers, strings, booleans and tables of them; `nil` takes away what was there.",
 };
+const LINES: Field = Field {
+    name: "lines",
+    of: Type::List(Kind::LabelLine),
+    doc: "Lines under the item's name, 4 at most: each a text or a language key of 64 bytes, \
+          alone or followed by up to 4 values that stand for `{0}`, `{1}`... in it.",
+};
+const BAR: Field = Field {
+    name: "bar",
+    of: Type::Optional(Kind::Amount),
+    doc: "A bar under them, from 0 (empty) to 1 (full); none for no bar.",
+};
+/// A tooltip written on a stack.
+const LABEL_WRITE: &str = "Shows lines and a bar on the tooltip of the stack in a slot: what \
+                           this mod shows there, kept with its data and replaced whole; `nil` \
+                           lines and no bar take it away. Stacks whose tooltips differ do not \
+                           stack.";
 const HOLDER: Field = field("slot", Kind::Count, "The slot of what holds them, from 1.");
 const FROM_SLOT: Field = field("from_slot", Kind::Count, "The slot to move from, from 1.");
 const INNER_SLOT: Field = field("inner_slot", Kind::Count, "The slot inside, from 1.");
@@ -148,6 +164,13 @@ pub const API: &[Module] = &[
                       of items and data together or none of it: see `server.on_refused`. A \
                       handler that decides an action writes no data.",
                 takes: &[AT, DATA_SET],
+            },
+            Command {
+                name: "set_label",
+                doc: "Shows lines and a bar on the tooltip of the item that the block of a cell \
+                      gives back when broken: one that says `keeps_data`. Kept with the block's \
+                      data, under the same rules as `set_data`.",
+                takes: &[AT, LINES, BAR],
             },
             Command {
                 name: "refuse",
@@ -316,6 +339,8 @@ pub const API: &[Module] = &[
                     field("item", Kind::Item, "What to give."),
                     field("count", Kind::Count, "How many, 1 or more."),
                     DATA_GIVEN,
+                    LINES,
+                    BAR,
                 ],
             },
             Command {
@@ -342,6 +367,11 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[PLAYER, SLOT, DATA_SET],
+            },
+            Command {
+                name: "set_label",
+                doc: LABEL_WRITE,
+                takes: &[PLAYER, SLOT, LINES, BAR],
             },
             Command {
                 name: "put_inside",
@@ -489,6 +519,8 @@ pub const API: &[Module] = &[
                     field("item", Kind::Item, "What to put there."),
                     field("count", Kind::Count, "1 to 65535."),
                     DATA_GIVEN,
+                    LINES,
+                    BAR,
                 ],
             },
             Command {
@@ -511,6 +543,11 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[AT, SLOT, DATA_SET],
+            },
+            Command {
+                name: "set_label",
+                doc: LABEL_WRITE,
+                takes: &[AT, SLOT, LINES, BAR],
             },
             Command {
                 name: "put_inside",

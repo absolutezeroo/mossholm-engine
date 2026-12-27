@@ -28,7 +28,7 @@ use game_voxel::{Aabb, BlockId, BlockPos, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
-use super::items::{self, Hands, Written};
+use super::items::{self, Hands, Written, label_bytes};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::sky::Sky;
@@ -39,7 +39,7 @@ use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
-use crate::inventory::{Changes, ItemSystem, SelectedSlot};
+use crate::inventory::{Changes, ItemSystem, SelectedSlot, label_name};
 use crate::mechanisms::BlockScripts;
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{PackScreens, ScreenSession};
@@ -442,6 +442,18 @@ pub(super) fn run_scripts(
                             saving,
                             &mut written,
                         ),
+                        Command::BlocksSetLabel(set) => {
+                            label_bytes(&set.lines, set.bar).and_then(|label| {
+                                writes.work_out(
+                                    &mut planned,
+                                    (hands.world, ctx.registry),
+                                    block_pos(set.at),
+                                    (&label_name(pack), label.as_deref()),
+                                    saving,
+                                    &mut written,
+                                )
+                            })
+                        }
                         command => {
                             about_items = Some(asked);
                             hands.work_out(&mut changes, command, (pack, true), &mut written)
@@ -494,7 +506,7 @@ pub(super) fn run_scripts(
                         Some("only while an action is decided".to_owned())
                     }
                     // Taken apart above: never among the rest.
-                    Command::BlocksSetData(_) => None,
+                    Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
                     Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
                         Some(to) => frame
                             .set_block(&mut ctx, &boxes, block_pos(set.at), to)
@@ -615,6 +627,8 @@ pub(super) fn run_scripts(
                     | Command::ItemsTake(_)
                     | Command::ItemsTakeSlot(_)
                     | Command::ItemsSetData(_)
+                    | Command::ItemsSetLabel(_)
+                    | Command::ContainersSetLabel(_)
                     | Command::ContainersGive(_)
                     | Command::ContainersTake(_)
                     | Command::ContainersTakeSlot(_)
@@ -954,6 +968,18 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ItemsSetData(set) => {
             told.player = Some(set.player);
             "items.set_data"
+        }
+        Command::BlocksSetLabel(set) => {
+            told.at = Some(set.at);
+            "blocks.set_label"
+        }
+        Command::ItemsSetLabel(set) => {
+            told.player = Some(set.player);
+            "items.set_label"
+        }
+        Command::ContainersSetLabel(set) => {
+            told.at = Some(set.at);
+            "containers.set_label"
         }
         Command::ContainersTakeSlot(take) => {
             (told.at, told.count) = (Some(take.at), Some(take.count));

@@ -316,6 +316,20 @@ pub struct SlotLook {
     pub tip_background: Option<String>,
     /// Where that name is, from the slot's top left corner; above the slot without it.
     pub tip_at: Option<Offset>,
+    /// Whether it follows the pointer instead, `tip_at` then counted from the pointer.
+    pub tip_follows: Option<bool>,
+    /// How long the pointer stays on a slot before it shows, in milliseconds.
+    pub tip_delay: Option<u16>,
+    /// The room around what it shows.
+    pub tip_padding: Option<u16>,
+    /// The colour of the lines a mod writes under the name.
+    pub tip_line_color: Option<String>,
+    /// The colour of a mod's bar, and of what is behind it.
+    pub tip_bar_color: Option<String>,
+    pub tip_bar_back: Option<String>,
+    /// How long and how thick that bar is.
+    pub tip_bar_width: Option<u16>,
+    pub tip_bar_height: Option<u16>,
 }
 
 impl SlotLook {
@@ -343,6 +357,14 @@ impl SlotLook {
             tip_color: text(&self.tip_color, &base.tip_color),
             tip_background: text(&self.tip_background, &base.tip_background),
             tip_at: self.tip_at.or(base.tip_at),
+            tip_follows: self.tip_follows.or(base.tip_follows),
+            tip_delay: self.tip_delay.or(base.tip_delay),
+            tip_padding: self.tip_padding.or(base.tip_padding),
+            tip_line_color: text(&self.tip_line_color, &base.tip_line_color),
+            tip_bar_color: text(&self.tip_bar_color, &base.tip_bar_color),
+            tip_bar_back: text(&self.tip_bar_back, &base.tip_bar_back),
+            tip_bar_width: self.tip_bar_width.or(base.tip_bar_width),
+            tip_bar_height: self.tip_bar_height.or(base.tip_bar_height),
         }
     }
 }

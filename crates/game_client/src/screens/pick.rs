@@ -101,7 +101,7 @@ fn clicked(
     let Some(from) = mirror.seen(pick.slot) else {
         return (None, None);
     };
-    if there.is_some_and(|there| there.kind != stack.kind) {
+    if there.is_some_and(|there| (there.kind, there.mark) != (stack.kind, stack.mark)) {
         // Only a whole stack changes places with another type.
         return if !secondary && count == stack.count {
             (Some(SlotAction::Swap { from, to: slot }), None)
@@ -146,7 +146,8 @@ fn spreads(mirror: &InventoryMirror, pick: Pick, trail: &[SlotRef], slot: SlotRe
         && slot != pick.slot
         && !trail.contains(&slot)
         && trail.len() < MAX_SPLIT_SLOTS.min(usize::from(stack.count.get()))
-        && mirror.at(slot).is_none_or(|there| there.kind == stack.kind)
+        && (mirror.at(slot))
+            .is_none_or(|there| (there.kind, there.mark) == (stack.kind, stack.mark))
 }
 
 /// What a drag of `pick` over `trail` asks: nothing for fewer than two slots.

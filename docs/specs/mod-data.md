@@ -181,15 +181,39 @@ never sent to the client with its data. Nothing walks the world.
 
 ## What the player sees (1e)
 
-The client is never sent the data. A mod chooses what shows:
+The client is never sent the data. A mod chooses what shows on a stack's tooltip:
 
 ```lua
-items.set_label(player, slot, { "line", "line" }, fill?)   -- and containers.set_label
+items.set_label(player, slot, { "A line", { "ns.label.stored", 12, 1000 } }, 0.5)
+containers.set_label(at, slot, lines, bar)
+blocks.set_label(at, lines, bar)                 -- what the block's item will show
+items.give(player, item, count, data, lines, bar)
+items.set_label(player, slot, nil)               -- takes it away
 ```
 
-Up to 4 lines of 64 characters under the item's name on hover, and a bar from 0 to 1. The client
-has no hover text today: it comes with this, its look in a `.ron` file. A stack sent to the client
-gains a short number that differs when data differs, for its drag preview. A protocol change.
+- Up to 4 lines under the item's name. A line is a text or a key of the language files (64
+  bytes), with up to 4 values (32 bytes each) that stand for `{0}`, `{1}`... A player reads the
+  text of their own language.
+- A bar from 0 to 1.
+- One label a pack on a stack, kept in the stack's data under a name no script reads as data
+  (`~pack`). Two packs' lines follow one another in the order of their names, 4 in all, and the
+  first bar shows.
+- It is data: stacks whose labels differ do not stack, it goes with the stack everywhere the data
+  goes (containers, the ground, a placed block and back), it is saved with it, and it counts in
+  `stack_data_bytes`, `block_data_bytes` and the writes of a tick. A handler that decides an action
+  writes none.
+- A stack with a label alone has data: `items.take` leaves it, and it places from the hand only.
+- On the wire a stack has a `mark`, 0 without data, the same for the same data; the label of a
+  mark is sent before the slots that show it. The client neither merges nor spreads across marks.
+  Two different data may share a mark (one chance in four billion): their tooltips are then the
+  same until they move, and the server alone decides what stacks.
+
+The tooltip is the one that showed the item's name (`screens/tip.rs`), its look the slot's in the
+screen's `.ron` (`SlotLook`, `tip_*`): text size and colours, padding, the bar's colours and size,
+where it is (above the slot, at an offset from it, or following the pointer: `tip_follows`) and how
+long the pointer waits for it (`tip_delay`, milliseconds). It stays inside the window, over every
+screen, and there is none while a stack is picked up, nor once its slot is gone. The recipe book
+and what a grid makes show their name only. The hotbar in play has none: the cursor is held.
 
 ## Order of work
 

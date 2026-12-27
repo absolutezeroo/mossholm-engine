@@ -680,7 +680,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::packs`, `items::load`, `loot`, `recipes::load`, `test_support`, `game_server::startup`
 - **`lang`** `crates/game_content/src/lang.rs`: Language files (ADR 0073): the words of a pack, one file per language.
   - uses: `(crate root)`, `pack`
-  - used by: `harms`, `lang::notes`, `lang::plural`, `screens::load`, `status_looks::load`, `game_client::content`, `game_client::texts`, `game_server::commands::console`
+  - used by: `harms`, `lang::notes`, `lang::plural`, `screens::load`, `status_looks::load`, `game_client::content`, `game_client::screens::tip`, `game_client::texts`, `game_server::commands::console`
 - **`lang::notes`** `crates/game_content/src/lang/notes.rs`: What an author should know of the language files that load: what is missing, what nothing uses, and arguments that differ from the English text's.
   - uses: `lang`, `pack`
 - **`lang::plural`** `crates/game_content/src/lang/plural.rs`: How a language counts: the form a text takes after a whole number.
@@ -755,7 +755,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `(crate root)`, `lang`, `pack`, `recipes`, `screens`, `screens::definition`, `screens::hud`, `screens::look`, `screens::menu`
   - used by: `blocks::packs`, `screens::hud`, `screens::menu`, `snapshot::decode`, `game_client::content`
 - **`screens::look`** `crates/game_content/src/screens/look.rs`: `assets/screens/<name>.ron`: how a screen looks: `Element`s nested in one another.
-  - used by: `screens::hud`, `screens::load`, `screens::menu`, `game_client::looks`, `game_client::looks::gauges`, `game_client::screens::book`, `game_client::screens::slots`, `game_client::screens::state`, `game_client::screens::view`, `game_client::ui::look`
+  - used by: `screens::hud`, `screens::load`, `screens::menu`, `game_client::looks`, `game_client::looks::gauges`, `game_client::screens::book`, `game_client::screens::slots`, `game_client::screens::state`, `game_client::screens::tip`, `game_client::screens::view`, `game_client::ui::look`
 - **`screens::menu`** `crates/game_content/src/screens/menu.rs`: The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's (`ScreenLook`), filled by what the engine gives that menu (`MenuSpec`): its actions (`Do`), the conditions its elements may be shown on, and the engine's elements.
   - uses: `(crate root)`, `pack`, `screens`, `screens::definition`, `screens::load`, `screens::look`
   - used by: `screens::hud`, `screens::load`, `game_client::character::held::icons`, `game_client::looks`, `game_client::menu::block_bar`
@@ -943,10 +943,10 @@ Client <-> server network protocol: message types and versioning.
   - uses: `game_voxel::spatial::coords`, `command`
   - used by: `world`, `game_client::net::world_sync::arrivals`, `game_client::skies::biomes`, `game_server::world`, `game_server::world::generation::generator`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `appearance`, `biomes`, `command::text`, `edit`, `pre_game`, `ui`, `world`, `game_sim::appearance`, `game_sim::physics::statuses`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::commander` and 38 more
+  - used by: `appearance`, `biomes`, `command::text`, `edit`, `pre_game`, `ui`, `world`, `game_sim::appearance`, `game_sim::physics::statuses`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::commander` and 40 more
 - **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints.
   - uses: `command`, `lan::discovery`
-  - used by: `game_client::console::text`, `game_server::commands::console`
+  - used by: `game_client::console::text`, `game_client::screens::tip`, `game_server::commands::console`, `game_server::scripts::items`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `appearance`, `command`, `names`, `ui`
   - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::bot`, `game_bots::session` and 34 more
@@ -978,7 +978,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_client::net::server_files`, `game_server::session::assets`
 - **`ui`** `crates/game_protocol/src/ui.rs`: Inventory and screen messages (ADR 0025 and 0071, protocol v22): the slot actions a client asks for, and what the server sends on the `Ui` channel.
   - uses: `game_voxel::item`, `command`, `item`
-  - used by: `edit`, `game_net::protocol`, `game_client::net::inventory`, `game_client::player::control::hotbar`, `game_client::player::control::throwing`, `game_client::screens::book`, `game_client::screens::made`, `game_client::screens::pick`, `game_client::screens::server`, `game_client::screens::slots`, `game_server::inventory::actions`, `game_server::inventory::actions::crafting` and 7 more
+  - used by: `edit`, `game_net::protocol`, `game_client::net::inventory`, `game_client::player::control::hotbar`, `game_client::player::control::throwing`, `game_client::screens::book`, `game_client::screens::made`, `game_client::screens::pick`, `game_client::screens::server`, `game_client::screens::slots`, `game_client::screens::tip`, `game_server::inventory::actions` and 10 more
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `biomes`, `command`, `edit`, `lying`, `names`
   - used by: `game_persistence::chunk::blob`, `game_net::faults`, `game_net::protocol`, `game_bots::behaviour::intents`, `game_bots::bot`, `game_client::net::world_sync`, `game_client::net::world_sync::arrivals`, `game_client::net::world_sync::decode`, `game_client::net::world_sync::inbox`, `game_client::particles::events`, `game_client::session`, `game_client::skies::cover` and 41 more
@@ -1889,7 +1889,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `screens`, `screens::book`, `screens::tip`, `screens::view`
 - **`screens::pick`** `crates/game_client/src/screens/pick.rs`: The clicks on the slots of the open screen (ADR 0025): one picks a stack up, the next puts it down, each move asked of the server as one slot action.
   - uses: `game_protocol::command`, `game_protocol::item`, `game_protocol::ui`, `net::inventory`, `screens`, `screens::slots`, `screens::view`, `ui::look`, `ui::theme`
-  - used by: `screens`, `screens::made`, `sounds::interface`
+  - used by: `screens`, `screens::made`, `screens::tip`, `sounds::interface`
 - **`screens::preview`** `crates/game_client/src/screens/preview.rs`: The development preview (F3+U, `DebugAction::ScreenPreview`): the screens of the packs, one after the other, with made-up values.
   - uses: `game_content::screens`, `game_content::screens::definition`, `content`, `debug`, `net::pre_game`, `player::input_gate`, `schedule`, `screens`, `screens::state`, `screens::view`, `session`
   - used by: `screens`
@@ -1902,8 +1902,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`screens::state`** `crates/game_client/src/screens/state.rs`: What an open screen shows: `ScreenState`, which only `ScreenOp`s change.
   - uses: `game_content::screens`, `game_content::screens::definition`, `game_content::screens::look`
   - used by: `screens::preview`, `screens::server`, `screens::view`
-- **`screens::tip`** `crates/game_client/src/screens/tip.rs`: The name of the item under the pointer, shown by its slot as the slot's look says.
-  - uses: `game_sim::world`, `net::inventory`, `screens`, `screens::book`, `screens::made`, `screens::slots`, `screens::view`, `texts`, `ui::look`, `ui::theme`
+- **`screens::tip`** `crates/game_client/src/screens/tip.rs`: The tooltip of the item under the pointer: its name, the lines and the bar mods write on it, as the slot's look says.
+  - uses: `game_content::lang`, `game_content::screens::look`, `game_protocol::command::text`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::book`, `screens::made`, `screens::pick`, `screens::slots`, `screens::view`, `texts`, `ui::look`, `ui::theme`
   - used by: `screens`, `screens::book`
 - **`screens::view`** `crates/game_client/src/screens/view.rs`: A look as `bevy_ui` nodes, and what keeps them in step with the screen's state.
   - uses: `game_content::screens`, `game_content::screens::look`, `menu::escape`, `net::pre_game`, `player::camera`, `screens`, `screens::book`, `screens::made`, `screens::state`, `texts`, `ui::button`, `ui::look`, `ui::theme`
@@ -2577,7 +2577,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::ui`, `game_persistence::error`, `game_persistence::writer::load::container`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `edit::check`, `edit::holds`, `inventory`, `inventory::sync`, `mechanisms::rules`, `screens`, `streaming::stream`, `world::database`
   - used by: `inventory`, `inventory::lying::gives`, `inventory::requests`, `scripts::containers`, `scripts::judge`, `scripts::world`
 - **`inventory::data`** `crates/game_server/src/inventory/data.rs`: What mods keep on a stack (`docs/specs/mod-data.md`): one compartment for each pack, all of them in one value of bytes, the form saved (`item.data`).
-  - used by: `inventory::actions`, `inventory::actions::crafting`, `inventory::lying`, `inventory::moves`, `inventory::system`, `scripts::block_data`, `scripts::world`
+  - uses: `game_protocol::command`, `game_protocol::ui`
+  - used by: `inventory::actions`, `inventory::actions::crafting`, `inventory::lying`, `inventory::moves`, `inventory::sync`, `inventory::system`, `scripts::block_data`, `scripts::items`, `scripts::run`, `scripts::world`
 - **`inventory::ids`** `crates/game_server/src/inventory/ids.rs`: The item ids this run may give (INV-25, ADR 0024): blocks the world database reserved by a committed transaction, the next one asked for before the current one runs out.
   - uses: `game_protocol::item`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `world::database`
   - used by: `inventory`, `inventory::inside`, `inventory::system`, `world::database`, `world::scene`
@@ -2600,7 +2601,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::recipes`, `game_content::screens::definition`, `game_protocol::ui`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::lying`, `game_sim::physics::movement`, `game_sim::world`, `edit::judge`, `gauges::death`, `inventory`, `inventory::actions`, `inventory::containers`, `inventory::moves`, `inventory::sync`, `inventory::system`, `rate`, `screens`, `session::placement`
   - used by: `config::settings`, `config::settings::limits`, `consuming`, `intents`, `inventory`, `inventory::lying`, `inventory::lying::gives`, `inventory::system`, `item_use`, `scripts`, `scripts::judge`, `scripts::run`
 - **`inventory::sync`** `crates/game_server/src/inventory/sync.rs`: What each client is told of its player's inventory (ADR 0025): the whole of it once the player exists, then the slots that differ from what it was told, at the inventory's revision.
-  - uses: `game_content::items`, `game_protocol::command`, `game_protocol::ui`, `game_sim::world`, `game_net::protocol`, `inventory`, `streaming::stream`
+  - uses: `game_content::items`, `game_protocol::command`, `game_protocol::ui`, `game_sim::world`, `game_net::protocol`, `inventory`, `inventory::data`, `streaming::stream`
   - used by: `inventory`, `inventory::containers`, `inventory::requests`
 - **`inventory::system`** `crates/game_server/src/inventory/system.rs`: The one item system (INV-23): every change to a stack goes through here, checked against the inventory as the server holds it, applied to it, and recorded as the `ItemOp` of the tick's batch.
   - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::items`, `game_protocol::item`, `game_protocol::player`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::mod_data`, `game_sim::physics::lying`, `game_sim::world`, `game_net::building`, `edit`, `edit::stock`, `inventory`, `inventory::actions`, `inventory::data`, `inventory::ids`, `inventory::inside`, `inventory::lying`, `inventory::moves`, `inventory::requests`, `mechanisms::rules`, `session::join`, `world::save`
@@ -2794,7 +2795,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_script::bindings`, `game_script::event`, `game_sim::world`, `inventory::containers`, `inventory::system`, `screens`
   - used by: `scripts::items`, `scripts::run`, `scripts::world`
 - **`scripts::items`** `crates/game_server/src/scripts/items.rs`: The commands about items that a script asks: each worked out on copies of what is held (`Changes`) and then made.
-  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_script::bindings`, `game_sim::world`, `inventory::system`, `scripts::containers`, `scripts::run`
+  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_protocol::command::text`, `game_protocol::ui`, `game_script::bindings`, `game_sim::world`, `inventory::data`, `inventory::system`, `scripts::containers`, `scripts::run`
   - used by: `scripts::block_data`, `scripts::run`
 - **`scripts::judge`** `crates/game_server/src/scripts/judge.rs`: The scripts as judges of the players' edits (`blocks.on_breaking`, `on_placing`, `on_using`, ADR 0050): asked within the edit, before it is made.
   - uses: `game_voxel::registry`, `game_content::gauges`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit::held`, `edit::judge`, `gauges`, `inventory`, `inventory::containers`, `inventory::requests`, `mechanisms::rules`, `screens`, `scripts`, `scripts::sky`, `scripts::world`, `session::join`, `skies::day`, `skies::weather`, `world::block_data`, `world::clock`
@@ -2805,7 +2806,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::pack`, `game_content::scripts`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `edit`, `edit::systems`, `schedule`, `scripts`, `scripts::judge`, `scripts::run`, `scripts::world`, `startup`
   - used by: `commands::scripts`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::run`** `crates/game_server/src/scripts/run.rs`: A tick of the scripts: what happened is queued for them, they run within their budget, then each command they asked is judged as a player's action would be, and made or refused.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::script`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::block_data`, `scripts::containers`, `scripts::items`, `scripts::judge`, `scripts::log`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::screens::definition`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::script`, `game_script::storage`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `edit`, `edit::frame::flow`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory::data`, `inventory::requests`, `inventory::system`, `mechanisms::rules`, `protected`, `screens`, `scripts`, `scripts::block_data`, `scripts::containers`, `scripts::items`, `scripts::judge`, `scripts::log`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
   - used by: `scripts`, `scripts::items`, `scripts::reload`
 - **`scripts::sky`** `crates/game_server/src/scripts/sky.rs`: The hour and the weather as scripts read them, change them and are told of them.
   - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `skies::day`, `skies::weather`, `world::save`

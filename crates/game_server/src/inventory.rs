@@ -34,6 +34,7 @@ pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
+pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use lying::DropsOnDeath;
 pub(crate) use moves::{plain, room};

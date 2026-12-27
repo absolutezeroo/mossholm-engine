@@ -31,6 +31,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Weather => "weather-name",
         Kind::Stack => "stack",
         Kind::InnerStack => "inner-stack",
+        Kind::LabelLine => "label-line",
     }
 }
 
@@ -94,6 +95,9 @@ pub(super) fn write() -> String {
          \x20   /// A stack inside another.\n\
          \x20   record inner-stack {{\n        /// Its slot there, from 1.\n        slot: u32,\n        \
          item: item-name,\n        count: u32,\n        wear: u32,\n    }}\n\
+         \x20   /// A line of a stack's tooltip.\n\
+         \x20   record label-line {{\n        /// The text, or a language key.\n        text: string,\n        \
+         /// What stands for `{{0}}`, `{{1}}`... in it.\n        args: list<string>,\n    }}\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

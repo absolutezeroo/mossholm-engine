@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v52 — 2026-12-27
+
+- What mods show on a stack's tooltip. `WireStack` ends with `mark`, a varint of 32 bits, 0 for a stack with no data: stacks of different data have different marks, and the client neither merges nor spreads across them. New variant 4 of `UiToClient`, `Label { mark, label }`: `lines`, at most 4, each a text of 64 bytes and at most 4 values of 32; `bar`, an option of a varint of 16 bits, 10000 when full. Sent before each message of slots that shows its mark. Under 1,200 bytes.
+- `MAX_SLOT_CHANGES` is 42, no longer 48, so that the largest `Slots` stays under 1,200 bytes.
+- Goldens, for the owner's review: `ui_messages` (the two lines of `Slots` end each stack with its mark, one line added); `PROTOCOL_VERSION` 52: the LAN token request's and announcement's version byte becomes `34` (`tests/lan_golden.rs`).
+
 ## v51 — 2026-12-27
 
 - Making things (ADR 0092). `SlotAction::Craft` (variant 9), never answered until now, is laid out anew: `recipe`, a varint; `times`, a varint of 16 bits, no longer one byte; `to`, an option of a slot. New variant 10, `FillGrid { recipe, times }`, two varints. Both inside `ClientIntent::Slot`, on the same channel and at the same rate as the other slot actions; answered by the slots that change.

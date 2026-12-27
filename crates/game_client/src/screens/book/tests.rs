@@ -50,6 +50,7 @@ fn holding(first: u16, stacks: &[(&str, u16)]) -> InventoryMirror {
             item: ItemId::new(u64::from(slot) + 1).unwrap(),
             count: NonZeroU16::new(count).unwrap(),
             wear: 0,
+            mark: 0,
         };
         (slot, stack)
     });

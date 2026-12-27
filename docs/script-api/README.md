@@ -62,6 +62,7 @@ The blocks of the world.
 
 - `blocks.set(at: Pos, block: BlockName)`: Puts a block in a loaded cell. `mossholm:air` empties it.
 - `blocks.set_data(at: Pos, value: Value?)`: Keeps a value of this mod on the block of a cell, one that says `keeps_data`: it goes with the block, and a change of the cell to another block takes it away. Refused past the server's sizes. In a handler that writes data, `set` of this cell before it is made first, then what it asks of items and data together or none of it: see `server.on_refused`. A handler that decides an action writes no data.
+- `blocks.set_label(at: Pos, lines: { LabelLine }?, bar: number?)`: Shows lines and a bar on the tooltip of the item that the block of a cell gives back when broken: one that says `keeps_data`. Kept with the block's data, under the same rules as `set_data`.
 - `blocks.refuse(why: string)`: Refuses what a player is about to do: from `on_breaking`, `on_placing` or `on_using` alone. The other scripts are not asked.
 
 ## `players`
@@ -113,10 +114,11 @@ The players' things.
 
 ### Commands
 
-- `items.give(player: Player, item: ItemName, count: number, data: Value?)`: Puts items in a player's inventory: what fits, the rest is not given.
+- `items.give(player: Player, item: ItemName, count: number, data: Value?, lines: { LabelLine }?, bar: number?)`: Puts items in a player's inventory: what fits, the rest is not given.
 - `items.take(player: Player, item: ItemName, count: number)`: Takes items from a player, worn tools first: all of the count, or none. Stacks with data are left alone.
 - `items.take_slot(player: Player, slot: number, count: number)`: Takes items from the stack in a slot, whatever it carries: all of the count, or none.
 - `items.set_data(player: Player, slot: number, value: Value?)`: Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+- `items.set_label(player: Player, slot: number, lines: { LabelLine }?, bar: number?)`: Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.
 - `items.put_inside(player: Player, slot: number, from_slot: number, count: number)`: Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
 - `items.take_inside(player: Player, slot: number, inner_slot: number, count: number)`: Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
 
@@ -163,10 +165,11 @@ The stacks a block with a `container` component holds; they belong to its cell. 
 ### Commands
 
 - `containers.load(at: Pos)`: Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.
-- `containers.give(at: Pos, item: ItemName, count: number, data: Value?)`: Puts new items in a container: all of the count, or none.
+- `containers.give(at: Pos, item: ItemName, count: number, data: Value?, lines: { LabelLine }?, bar: number?)`: Puts new items in a container: all of the count, or none.
 - `containers.take(at: Pos, item: ItemName, count: number)`: Takes items out of a container, worn tools first: all of the count, or none. Stacks with data are left alone.
 - `containers.take_slot(at: Pos, slot: number, count: number)`: Takes items from the stack in a slot, whatever it carries: all of the count, or none.
 - `containers.set_data(at: Pos, slot: number, value: Value?)`: Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+- `containers.set_label(at: Pos, slot: number, lines: { LabelLine }?, bar: number?)`: Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.
 - `containers.put_inside(at: Pos, slot: number, from_slot: number, count: number)`: Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
 - `containers.take_inside(at: Pos, slot: number, inner_slot: number, count: number)`: Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
 - `containers.deposit(player: Player, at: Pos, item: ItemName, count: number)`: Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.

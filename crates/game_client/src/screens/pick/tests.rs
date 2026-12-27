@@ -18,6 +18,7 @@ fn inventory() -> InventoryMirror {
         item: ItemId::new(item).unwrap(),
         count: count(n),
         wear: 0,
+        mark: 0,
     };
     InventoryMirror::with(7, [(0, stack(0, 1, 9)), (1, stack(1, 2, 1))])
 }

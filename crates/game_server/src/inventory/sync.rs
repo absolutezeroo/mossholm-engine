@@ -2,16 +2,18 @@
 //! player exists, then the slots that differ from what it was told, at the inventory's revision.
 //! Only an inventory that changed is looked at (ADR 0029).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_net::UiChannel;
-use game_protocol::{BoundedList, Container, MAX_SLOT_CHANGES, SlotChange, UiToClient, WireStack};
+use game_protocol::{
+    BoundedList, Container, Label, MAX_SLOT_CHANGES, SlotChange, UiToClient, WireStack,
+};
 use game_sim::Items;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use super::Inventory;
+use super::{Inventory, StackData};
 use crate::streaming::ChunkStream;
 
 /// What a player's link was last told of its inventory.
@@ -69,7 +71,10 @@ pub(crate) fn send_inventories(
             || differences(&BTreeMap::new(), &now),
             |told| differences(&told.slots, &now),
         );
-        for message in messages(Container::Player, revision, whole, &changes) {
+        let mut labels = labels(inventory);
+        // Even told all again, the client still has the labels of what it was told.
+        leave_out(&mut labels, told.as_deref().map(|told| &told.slots));
+        for message in messages((Container::Player, revision), whole, &changes, &labels) {
             sender.send::<UiChannel>(message);
         }
         let now = Told {
@@ -96,10 +101,30 @@ pub(super) fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16
                 item: held.item,
                 count: held.quantity,
                 wear: held.wear,
+                mark: held.data.as_ref().map_or(0, StackData::mark),
             };
             Some((slot, stack))
         })
         .collect()
+}
+
+/// What the mods show on the stacks of `inventory`, by the mark of each.
+pub(super) fn labels(inventory: &Inventory) -> BTreeMap<u32, Label> {
+    (inventory.iter())
+        .filter_map(|(_, held)| held.data.as_ref())
+        .filter_map(|data| Some((data.mark(), data.label()?)))
+        .collect()
+}
+
+/// Takes out of `labels` those of the marks a client was `told`: it has them for as long as its
+/// stacks show them.
+pub(super) fn leave_out(
+    labels: &mut BTreeMap<u32, Label>,
+    told: Option<&BTreeMap<u16, WireStack>>,
+) {
+    for stack in told.into_iter().flat_map(BTreeMap::values) {
+        labels.remove(&stack.mark);
+    }
 }
 
 /// The slots of `now` that differ from `told`, those emptied first.
@@ -123,12 +148,13 @@ pub(super) fn differences(
 
 /// `changes` as messages of at most [`MAX_SLOT_CHANGES`] each, the first emptying the client's
 /// copy when the inventory is sent whole. One message without a change when there is only the
-/// revision to say.
+/// revision to say. Before each, the `labels` its stacks' marks name: sent with each change of a
+/// slot, so that nothing is remembered of what a client holds.
 pub(super) fn messages(
-    container: Container,
-    revision: u32,
+    (container, revision): (Container, u32),
     whole: bool,
     changes: &[SlotChange],
+    labels: &BTreeMap<u32, Label>,
 ) -> Vec<UiToClient> {
     let mut parts: Vec<&[SlotChange]> = changes.chunks(MAX_SLOT_CHANGES).collect();
     if parts.is_empty() {
@@ -137,14 +163,22 @@ pub(super) fn messages(
     parts
         .into_iter()
         .enumerate()
-        .filter_map(|(index, part)| {
-            Some(UiToClient::Slots {
+        .flat_map(|(index, part)| {
+            let marks: BTreeSet<u32> = (part.iter())
+                .filter_map(|change| Some(change.stack?.mark))
+                .collect();
+            let named = marks.into_iter().filter_map(|mark| {
+                let label = labels.get(&mark)?.clone();
+                Some(UiToClient::Label { mark, label })
+            });
+            // Never past the bound: `chunks` cut at it.
+            let slots = BoundedList::new(part.to_vec()).map(|changes| UiToClient::Slots {
                 container,
                 revision,
                 clear: whole && index == 0,
-                // Never past the bound: `chunks` cut at it.
-                changes: BoundedList::new(part.to_vec())?,
-            })
+                changes,
+            });
+            named.chain(slots).collect::<Vec<_>>()
         })
         .collect()
 }
@@ -164,6 +198,7 @@ mod tests {
             item: ItemId::new(item.into()).unwrap(),
             count: NonZeroU16::new(count).unwrap(),
             wear: 0,
+            mark: 0,
         }
     }
 
@@ -188,18 +223,52 @@ mod tests {
             (0..100).map(|slot| (slot, stack(slot + 1, 1))).collect();
         let changes = differences(&BTreeMap::new(), &now);
         assert_eq!(
-            parts(&messages(Container::Player, 7, true, &changes)),
-            [(7, true, 48), (7, false, 48), (7, false, 4)]
+            parts(&messages(
+                (Container::Player, 7),
+                true,
+                &changes,
+                &BTreeMap::new()
+            )),
+            [(7, true, 42), (7, false, 42), (7, false, 16)]
         );
         // An empty inventory still empties the client's copy.
         assert_eq!(
-            parts(&messages(Container::Player, 0, true, &[])),
+            parts(&messages(
+                (Container::Player, 0),
+                true,
+                &[],
+                &BTreeMap::new()
+            )),
             [(0, true, 0)]
         );
         assert_eq!(
-            parts(&messages(Container::Player, 3, false, &[])),
+            parts(&messages(
+                (Container::Player, 3),
+                false,
+                &[],
+                &BTreeMap::new()
+            )),
             [(3, false, 0)]
         );
+    }
+
+    #[test]
+    fn a_label_comes_before_the_slots_that_show_it_once_a_message() {
+        let marked = |mark| WireStack {
+            mark,
+            ..stack(1, 1)
+        };
+        let now: BTreeMap<u16, WireStack> = (0..50).map(|slot| (slot, marked(5))).collect();
+        let changes = differences(&BTreeMap::new(), &now);
+        let labels = BTreeMap::from([(5, Label::default()), (6, Label::default())]);
+        let told: Vec<Option<u32>> = (messages((Container::Player, 1), true, &changes, &labels)
+            .iter())
+        .map(|message| match message {
+            UiToClient::Label { mark, .. } => Some(*mark),
+            _ => None,
+        })
+        .collect();
+        assert_eq!(told, [Some(5), None, Some(5), None]);
     }
 
     #[test]

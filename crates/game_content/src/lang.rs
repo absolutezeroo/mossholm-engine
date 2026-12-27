@@ -251,7 +251,8 @@ fn arguments(text: &str) -> impl Iterator<Item = usize> {
 }
 
 /// `text` with its arguments, in one pass: an argument that holds `{0}` stays as it is.
-fn fill(text: &str, args: &[String]) -> String {
+#[must_use]
+pub fn fill(text: &str, args: &[String]) -> String {
     let mut filled = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('{') {
