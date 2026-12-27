@@ -100,7 +100,8 @@ impl Component {
             | Self::Script { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
-            | Self::KeepsData => None,
+            | Self::KeepsData
+            | Self::Works { .. } => None,
         }
     }
 

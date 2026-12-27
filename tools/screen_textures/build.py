@@ -1,4 +1,4 @@
-"""Paints the textures of the preview screen and the icons of the statuses
+"""Paints the textures of the preview screen, the fire of a furnace's and the icons of the statuses
 (`assets/textures/gui/`): our own, no third-party pixels.
 
 A bevelled panel and button to nine-slice (their borders are the `slice` of the look), and an
@@ -44,6 +44,38 @@ def arrow(colour):
             shaft = x < 14 and 5 <= y <= 10
             head = x >= 14 and abs(2 * y - 15) <= 2 * (22 - x) - 1
             if shaft or head:
+                image.putpixel((x, y), colour)
+    return image
+
+
+# What burns in a furnace, 16 x 16: revealed from below as far as fuel is left, over its hollow.
+FIRE = ({"r": "#c8371b", "o": "#f07a23", "y": "#ffd45a", "w": "#fff3c4"}, """
+................
+.......r........
+.......rr.......
+...r...rrr......
+...rr.rrorr..r..
+..rrr.rroorr.rr.
+..rorrrooorrrrr.
+.rrorroooorrorr.
+.roorrooyoorror.
+.rooorooyyooror.
+.rooyooyyyyooor.
+.rroyyyywwyyoor.
+..rooyywwwyyor..
+..rrooywwwyorr..
+...rrooyyyorr...
+................""")
+
+
+def fire(hollow):
+    """The fire; `hollow`: all of it one colour, as the empty arrow."""
+    palette, rows = FIRE
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for y, row in enumerate(rows.strip("\n").split("\n")):
+        for x, letter in enumerate(row):
+            if letter != ".":
+                colour = (229, 182, 127, 255) if hollow else (*ImageColor.getrgb(palette[letter]), 255)
                 image.putpixel((x, y), colour)
     return image
 
@@ -259,6 +291,8 @@ def main():
         "button_disabled": bevelled(12, (217, 195, 160, 255), (229, 212, 182, 255), (176, 152, 120, 255), 2),
         "arrow_empty": arrow((229, 182, 127, 255)),
         "arrow": arrow((183, 91, 95, 255)),
+        "fire_empty": fire(True),
+        "fire": fire(False),
     }
     textures |= {name: icon(*drawn) for name, drawn in ICONS.items()}
     icon(*STATUS).save(ENGINE / "status.png", optimize=True)

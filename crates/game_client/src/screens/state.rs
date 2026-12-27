@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::{Element, Screen, ValueKind};
+use game_sim::TICK_HZ;
 
 /// One value of a screen, as told to it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -18,6 +19,13 @@ pub enum ScreenValue {
 pub enum ScreenOp {
     /// A value of the definition takes this.
     Set(String, ScreenValue),
+    /// A number of the definition goes evenly from one to the other, in so many server ticks.
+    Run {
+        value: String,
+        from: i32,
+        to: i32,
+        ticks: u32,
+    },
     /// A named element of the look is shown.
     Show(String),
     /// A named element of the look is hidden.
@@ -43,6 +51,25 @@ pub enum OpError {
 pub struct ScreenState {
     values: BTreeMap<String, (ValueKind, ScreenValue)>,
     shown: BTreeMap<String, bool>,
+    /// The numbers on their way, by name.
+    running: BTreeMap<String, Running>,
+}
+
+/// A number on its way.
+#[derive(Clone, Copy, Debug)]
+struct Running {
+    from: f64,
+    to: f64,
+    /// In seconds.
+    length: f64,
+    gone: f64,
+}
+
+impl Running {
+    fn now(self) -> f64 {
+        let part = (self.gone / self.length).clamp(0.0, 1.0);
+        self.from + (self.to - self.from) * part
+    }
 }
 
 impl ScreenState {
@@ -68,17 +95,63 @@ impl ScreenState {
         if let Some(look) = &screen.look {
             named(&look.root, &mut shown);
         }
-        Self { values, shown }
+        Self {
+            values,
+            shown,
+            running: BTreeMap::new(),
+        }
     }
 
     /// Applies `op`; a number out of its bounds is brought back to them, a text too long is
     /// cut.
     pub fn apply(&mut self, op: ScreenOp) -> Result<(), OpError> {
         match op {
-            ScreenOp::Set(name, value) => self.set(name, value),
+            ScreenOp::Set(name, value) => {
+                self.running.remove(&name);
+                self.set(name, value)
+            }
+            ScreenOp::Run {
+                value,
+                from,
+                to,
+                ticks,
+            } => self.start((value, from, to), ticks),
             ScreenOp::Show(name) => self.element(name).map(|shown| *shown = true),
             ScreenOp::Hide(name) => self.element(name).map(|shown| *shown = false),
             ScreenOp::Toggle(name) => self.element(name).map(|shown| *shown = !*shown),
+        }
+    }
+
+    fn start(&mut self, (name, from, to): (String, i32, i32), ticks: u32) -> Result<(), OpError> {
+        self.running.remove(&name);
+        let first = if ticks == 0 { to } else { from };
+        self.set(name.clone(), ScreenValue::Number(first))?;
+        if ticks > 0 {
+            let running = Running {
+                from: from.into(),
+                to: to.into(),
+                length: f64::from(ticks) / f64::from(TICK_HZ),
+                gone: 0.0,
+            };
+            self.running.insert(name, running);
+        }
+        Ok(())
+    }
+
+    /// Whether a number is on its way.
+    pub(super) fn runs(&self) -> bool {
+        !self.running.is_empty()
+    }
+
+    /// Moves the numbers on their way by `seconds`.
+    pub(super) fn run(&mut self, seconds: f64) {
+        for (name, mut running) in std::mem::take(&mut self.running) {
+            running.gone += seconds;
+            // The bounds are those of an `i32`, so the number is one.
+            let now = ScreenValue::Number(running.now().round() as i32);
+            if self.set(name.clone(), now).is_ok() && running.gone < running.length {
+                self.running.insert(name, running);
+            }
         }
     }
 
@@ -128,8 +201,10 @@ impl ScreenState {
     pub fn fraction(&self, name: &str) -> f32 {
         match self.values.get(name) {
             Some(&(ValueKind::Number { min, max }, ScreenValue::Number(number))) => {
-                let past = f64::from(number) - f64::from(min);
-                (past / (f64::from(max) - f64::from(min))) as f32
+                // Between two whole numbers while it is on its way: a bar moves smoothly.
+                let now = (self.running.get(name)).map_or(f64::from(number), |on| on.now());
+                let past = now - f64::from(min);
+                (past / (f64::from(max) - f64::from(min))).clamp(0.0, 1.0) as f32
             }
             _ => 0.0,
         }

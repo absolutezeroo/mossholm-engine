@@ -15,10 +15,11 @@ use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
 use super::actions::{self, OpenScreen, Other, Planned, Rejected, Rules, Sides};
+use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
-use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData};
+use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding, ToolStock};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -54,6 +55,8 @@ pub(crate) struct ContainerSlots<'a> {
     /// The slots its screen counts.
     pub(crate) slots: u16,
     pub(crate) inventory: &'a mut Inventory,
+    /// What each of them takes.
+    pub(crate) takes: Takes,
 }
 
 /// Changes worked out on copies of what is held, not yet made: [`ItemSystem::commit`] makes all of
@@ -112,6 +115,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
     pub(super) ground: Ground<'w>,
+    pub(super) chances: Local<'s, Chances>,
 }
 
 impl ItemSystem<'_, '_> {
@@ -139,14 +143,17 @@ impl ItemSystem<'_, '_> {
         let thrown = thrown.filter(|_| matches!(action, SlotAction::Drop { .. }));
         let slots = self.limits.slots;
         let recipes = self.recipes.as_deref().map(|recipes| &recipes.0);
+        let drawn = self.chances.next();
         let rules = |ground| Rules {
             items,
             slots,
             groups: &screen.groups,
             grid: screen.grid.as_ref(),
             recipes,
+            drawn,
             owner,
             other: container.as_ref().map(|open| Other {
+                takes: &screen.takes,
                 session: open.session,
                 inventory: open.inventory,
                 owner: ItemOwner::Block(open.cell),
@@ -257,8 +264,10 @@ impl ItemSystem<'_, '_> {
             groups: &screen.groups,
             grid: screen.grid.as_ref(),
             recipes: self.recipes.as_deref().map(|recipes| &recipes.0),
+            drawn: Drawn::ALL,
             owner,
             other: Some(Other {
+                takes: &screen.takes,
                 session: number,
                 inventory: held,
                 owner: ItemOwner::Block(cell),
@@ -483,6 +492,7 @@ impl ItemSystem<'_, '_> {
             // Past the inventory's slots too, but never in a grid.
             merge_below: FIRST_GRID_SLOT,
             free_below: self.limits.slots,
+            takes: &|_| true,
         };
         let mut ids = || ids.allocate();
         let given = fill(&mut ops, &mut ids, inventory, into, (kind, data), count);
@@ -555,13 +565,16 @@ impl ItemSystem<'_, '_> {
             return Err("the server has no items");
         };
         let kind = items.get(kind).ok_or("no such item")?;
-        if moves::room(into.inventory, into.slots, &kind.name, data, kind.max_stack) < count {
+        let takes = |slot| into.takes.takes(slot, &kind.name, items);
+        let slots = (0..into.slots).filter(|&slot| takes(slot));
+        if moves::room_in(into.inventory, slots, &kind.name, data, kind.max_stack) < count {
             return Err("no room for them");
         }
         let room = Room {
             owner: ItemOwner::Block(into.cell),
             merge_below: into.slots,
             free_below: into.slots,
+            takes: &takes,
         };
         let mut ops = Vec::new();
         let mut ids = || ids.allocate();
@@ -639,6 +652,10 @@ impl ItemSystem<'_, '_> {
             return Err("the server has no items");
         };
         let kind = items.get(kind).ok_or("no such item")?;
+        let (all, accepted) = (
+            |_: u16| true,
+            |slot| container.takes.takes(slot, &kind.name, items),
+        );
         // A player's stacks past the limit are still its own; new ones stay below it.
         let own = Holder {
             owner: ItemOwner::Player(owner),
@@ -648,11 +665,13 @@ impl ItemSystem<'_, '_> {
             } else {
                 u16::MAX
             },
+            takes: &all,
         };
         let theirs = Holder {
             owner: ItemOwner::Block(container.cell),
             inventory: container.inventory,
             slots: container.slots,
+            takes: &accepted,
         };
         let (from, to) = if withdraw {
             (theirs, own)
@@ -949,12 +968,14 @@ fn write_data(
 }
 
 /// Where new items may go.
-pub(super) struct Room {
+pub(super) struct Room<'a> {
     pub(super) owner: ItemOwner,
     /// The stacks of these slots are topped up.
     pub(super) merge_below: u16,
     /// New stacks take the free ones of these slots.
     pub(super) free_below: u16,
+    /// Of those, the slots that take the items.
+    pub(super) takes: &'a dyn Fn(u16) -> bool,
 }
 
 /// Into `inventory`, `count` items of `kind` as `room` allows, each operation added to `ops`, `new_id`
@@ -963,14 +984,14 @@ pub(super) fn fill(
     ops: &mut Vec<ItemOp>,
     new_id: &mut dyn FnMut() -> Option<ItemId>,
     inventory: &mut Inventory,
-    room: Room,
+    room: Room<'_>,
     (kind, data): (&ItemType, Option<&StackData>),
     count: u32,
 ) -> Result<u32, Refused> {
     let owner = room.owner;
     let mut left = count;
     for (&slot, stack) in &mut inventory.stacks {
-        if slot >= room.merge_below || !stack.takes_new(&kind.name, data) {
+        if slot >= room.merge_below || !(room.takes)(slot) || !stack.takes_new(&kind.name, data) {
             continue;
         }
         let space = kind.max_stack.saturating_sub(stack.quantity.get());
@@ -990,7 +1011,9 @@ pub(super) fn fill(
         left -= u32::from(added.get());
     }
     while let Some(quantity) = part(kind.max_stack, left) {
-        let Some(slot) = inventory.free_slot(room.free_below) else {
+        let mut slots = 0..room.free_below;
+        let free = slots.find(|&slot| (room.takes)(slot) && inventory.get(slot).is_none());
+        let Some(slot) = free else {
             break;
         };
         let Some(item) = new_id() else {

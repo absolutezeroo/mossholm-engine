@@ -84,6 +84,7 @@ pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles
 pub use intents::IntentLimits;
 pub use inventory::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits, StackData,
+    WorksLimits,
 };
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
@@ -128,7 +129,7 @@ pub use streaming::{
 pub use world::scatter_players;
 pub use world::{
     BlockDataLimits, ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError,
-    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedWorld,
+    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedWork, LoadedWorld,
     MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, OpenedStore, OpenedWorld, PackWorldgen,
     STARTED_FILE, SavedBlocks, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WORLD_FILE,
     WorkPlaces, WorldClock, WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError,

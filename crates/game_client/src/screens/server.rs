@@ -165,23 +165,26 @@ pub(super) fn follow_server(
                 value,
                 now,
             } => {
-                let Some(open) = opened.0.as_mut().filter(|open| open.session == *session) else {
-                    continue;
+                let op = |definition: &ScreenDef| set_value(definition, *value, now);
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::Course {
+                session,
+                value,
+                from,
+                to,
+                ticks,
+            } => {
+                let op = |definition: &ScreenDef| {
+                    let name = definition.values.get(usize::from(*value))?.name.clone();
+                    Some(ScreenOp::Run {
+                        value: name,
+                        from: *from,
+                        to: *to,
+                        ticks: *ticks,
+                    })
                 };
-                let Some(op) = set_value(&open.definition, *value, now) else {
-                    continue;
-                };
-                if let Stage::Reading { pending, .. } = &mut open.stage {
-                    pending.push(op);
-                    continue;
-                }
-                for (_, root, mut state) in &mut roots {
-                    if open.drew(root)
-                        && let Err(error) = state.apply(op.clone())
-                    {
-                        warn!("screen {}: {error}", open.id);
-                    }
-                }
+                change(&mut opened, *session, op, &mut roots);
             }
             ScreenTold::Close { session } => {
                 if opened.0.take_if(|open| open.session == *session).is_none() {
@@ -193,6 +196,41 @@ pub(super) fn follow_server(
                     commands.entity(entity).despawn();
                 }
             }
+        }
+    }
+}
+
+/// Does to the open screen, if it is that of `session`, what `op` makes of its definition: once it is drawn.
+fn change(
+    opened: &mut ServerScreen,
+    session: u16,
+    op: impl FnOnce(&ScreenDef) -> Option<ScreenOp>,
+    roots: &mut Query<'_, '_, (Entity, &ScreenRoot, &mut ScreenState)>,
+) {
+    let Some(open) = opened.0.as_mut().filter(|open| open.session == session) else {
+        return;
+    };
+    let Some(op) = op(&open.definition) else {
+        return;
+    };
+    if let Stage::Reading { pending, .. } = &mut open.stage {
+        pending.push(op);
+        return;
+    }
+    for (_, root, mut state) in roots {
+        if open.drew(root)
+            && let Err(error) = state.apply(op.clone())
+        {
+            warn!("screen {}: {error}", open.id);
+        }
+    }
+}
+
+/// Moves the numbers on their way on every screen.
+pub(super) fn run_numbers(time: Res<'_, Time>, mut screens: Query<'_, '_, &mut ScreenState>) {
+    for mut state in &mut screens {
+        if state.runs() {
+            state.run(time.delta_secs_f64());
         }
     }
 }

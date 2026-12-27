@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange, MetaKey, ModWrite,
     NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
+    WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -101,6 +102,19 @@ impl ChunkSaves {
         self.data.insert((pos, local), data);
     }
 
+    /// The block of `local` in the chunk `pos` is at `work` at the end of the tick, as
+    /// [`Self::record_data`]: with the item operations of the same work.
+    pub(crate) fn record_work(&mut self, pos: ChunkPos, local: LocalPos, work: Option<WorkRecord>) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        if !self.on_disk.contains(&pos) {
+            self.due.insert(pos);
+        }
+        self.work.insert((pos, local), work);
+    }
+
     /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
     /// loaded again before that is confirmed.
     pub(crate) fn record_lying_left(&mut self, pos: ChunkPos, item: ItemId, place: LyingPlace) {
@@ -169,13 +183,19 @@ impl ChunkSaves {
         }
     }
 
-    /// The item operations not sent yet (tests).
     /// What blocks keep, set or gone, not sent yet.
     #[cfg(test)]
     pub(crate) fn pending_data(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>> {
         &self.data
     }
 
+    /// What blocks are at, set or gone, not sent yet.
+    #[cfg(test)]
+    pub(crate) fn pending_work(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>> {
+        &self.work
+    }
+
+    /// The item operations not sent yet (tests).
     #[cfg(test)]
     pub(crate) fn pending_item_ops(&self) -> Vec<ItemOp> {
         self.players.pending_items()

@@ -140,4 +140,13 @@ pub enum UiToClient {
     },
     /// The server closed the screen of `session`.
     CloseScreen { session: u16 },
+    /// The number of that index of the screen of `session` is `from` now, and goes evenly to `to`, which it
+    /// is in `ticks` server ticks, 0 for at once: until another word on it.
+    ScreenCourse {
+        session: u16,
+        value: u8,
+        from: i32,
+        to: i32,
+        ticks: u32,
+    },
 }

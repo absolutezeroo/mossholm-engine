@@ -81,7 +81,7 @@ pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 
 use crate::mechanisms::EditRecord;
-use crate::world::{BlockData, ChunkSaves};
+use crate::world::{BlockData, BlockWork, ChunkSaves};
 #[cfg(test)]
 use crate::world::{ChunkMessages, changed_chunk_payload};
 #[cfg(test)]
@@ -381,6 +381,17 @@ impl FrameEdits {
         let new = self.records.get(self.data_followed..).unwrap_or_default();
         data.follow(new, registry, saves);
         self.data_followed = self.records.len();
+    }
+
+    /// Takes from `work` what the blocks the frame changed were at, when their type changed: once, before
+    /// the frame is journaled.
+    pub(crate) fn follow_block_work(
+        &self,
+        work: &mut BlockWork,
+        registry: &BlockRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        work.follow(&self.records, registry, saves);
     }
 
     /// Whether the frame changed the world, or may have, and never reached the journal: the

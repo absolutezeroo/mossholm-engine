@@ -35,7 +35,7 @@ use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
-    BlockData, ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits,
+    BlockData, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -370,6 +370,8 @@ pub(crate) struct Followers<'w> {
     surface: Option<ResMut<'w, ServerSurface>>,
     saves: ResMut<'w, ChunkSaves>,
     data: Option<ResMut<'w, BlockData>>,
+    work: Option<ResMut<'w, BlockWork>>,
+    holds: Option<ResMut<'w, EditHolds>>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
@@ -405,6 +407,8 @@ pub(crate) fn settle_edits(
         mut surface,
         mut saves,
         mut data,
+        mut work,
+        mut holds,
         mut particles,
         mut sounds,
         mut struck,
@@ -429,6 +433,11 @@ pub(crate) fn settle_edits(
         now: tick.0,
     };
     let observed = |chunk| holders.is_held(chunk);
+    for asked in
+        (holds.as_deref_mut()).map_or_else(Vec::new, |holds| std::mem::take(&mut holds.turned))
+    {
+        frame.turn_block(&mut flow, &bodies, asked);
+    }
     frame.fire(
         &mut flow,
         &mut updates.scheduled,
@@ -513,6 +522,9 @@ pub(crate) fn settle_edits(
     }
     if let Some(data) = data.as_deref_mut() {
         frame.follow_block_data(data, &blocks, &mut saves);
+    }
+    if let Some(work) = work.as_deref_mut() {
+        frame.follow_block_work(work, &blocks, &mut saves);
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
 }

@@ -7,7 +7,7 @@ use bevy::ui::{InteractionDisabled, VisualBox};
 use bevy::ui_widgets::Activate;
 use game_content::{
     pack::parse_manifest,
-    screens::{Screen, ScreenPack, load_screens},
+    screens::{Screen, ScreenPack, ValueKind, load_screens},
 };
 use game_protocol::ScreenValue as WireValue;
 
@@ -495,4 +495,62 @@ fn a_slot_looks_as_the_screens_file_says() {
         borders,
         [(0, of("ff0000")), (1, of("ff0000")), (2, of("00ff00"))]
     );
+}
+
+/// A number told to go somewhere gets there in its time, whole when shown and even when drawn, and another
+/// word on it ends that.
+#[test]
+fn a_number_goes_evenly_where_it_is_told() {
+    let mut state = ScreenState::new(&demo());
+    let (name, min, max) = demo()
+        .definition
+        .values
+        .iter()
+        .find_map(|value| match value.kind {
+            ValueKind::Number { min, max } => Some((value.name.clone(), min, max)),
+            _ => None,
+        })
+        .expect("a number");
+    let run = |from, to, ticks| ScreenOp::Run {
+        value: name.clone(),
+        from,
+        to,
+        ticks,
+    };
+    // Two seconds.
+    state
+        .apply(run(min, max, 60))
+        .expect("a number of the screen");
+    assert!(state.runs());
+    assert_eq!(state.value(&name), Some(&ScreenValue::Number(min)));
+    state.run(1.0);
+    assert!((state.fraction(&name) - 0.5).abs() < 0.001);
+    state.run(1.5);
+    assert_eq!(state.value(&name), Some(&ScreenValue::Number(max)));
+    assert!(!state.runs());
+    // At once.
+    state
+        .apply(run(max, min, 0))
+        .expect("a number of the screen");
+    assert_eq!(state.value(&name), Some(&ScreenValue::Number(min)));
+    assert!(!state.runs());
+    // Told again while it goes.
+    state
+        .apply(run(min, max, 60))
+        .expect("a number of the screen");
+    state
+        .apply(set(&name, ScreenValue::Number(min)))
+        .expect("a number of the screen");
+    state.run(1.0);
+    assert_eq!(state.value(&name), Some(&ScreenValue::Number(min)));
+    let unknown = ScreenOp::Run {
+        value: "none".to_owned(),
+        from: 0,
+        to: 1,
+        ticks: 30,
+    };
+    assert!(matches!(
+        state.apply(unknown),
+        Err(OpError::UnknownValue(_))
+    ));
 }

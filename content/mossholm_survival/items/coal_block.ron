@@ -1,0 +1,2 @@
+// The item of the block `mossholm_survival:coal_block`: it burns for the time of eighty things made.
+(fuel: (burns_s: 800))

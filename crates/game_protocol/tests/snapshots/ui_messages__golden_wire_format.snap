@@ -26,3 +26,4 @@ UiToClient value 1 is the text ab: 02 01 01 02 02 61 62
 UiToClient value 3 shows 5 of type 3: 02 01 03 03 01 03 05
 UiToClient value 3 shows nothing: 02 01 03 03 00
 UiToClient close screen 1: 03 01
+UiToClient value 2 goes from -5 to 100 in 300 ticks: 04 01 02 09 c8 01 ac 02

@@ -492,6 +492,16 @@ pub(super) const RULES: &[Rule] = &[
         ],
         excludes_because: "its data is of one whole cell, and does not move",
     },
+    // ADR 0092.
+    Rule {
+        subject: "works",
+        needs: &[Need {
+            name: "container",
+            why: "it takes what it works on from the stacks it holds, and gives what it makes to them",
+        }],
+        excludes: &[],
+        excludes_because: "",
+    },
 ];
 
 /// Whether `component` answers to `name`: its own name, or for `orientable` its refined name

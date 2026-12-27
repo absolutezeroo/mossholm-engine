@@ -52,6 +52,13 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
 - **A grid is slots of the player**, not of the place: `SlotAction::Craft` and `FillGrid` are item operations in
   the tick's one transaction like any other, and what is left in a grid goes back when its screen does. A block opens
   such a screen with the component `opens`, which holds nothing.
+- **A block that works** (`works`; L4) makes such recipes by itself out of the slots of its container. What is kept is
+  the recipe, how much of it was done, what burns and for how long, and the date on the world's clock at which that was
+  so; the next event is one date in a queue. So a block at work costs nothing between two events, and one whose chunk was
+  away goes through the events it missed, in order, a bounded number a tick for all blocks together: it ends as one that
+  stayed. Its stacks change by the operations of the grids, in the transaction that holds its state. The client is told
+  how a value of its screen moves until when, and draws the way.
+- **What a slot takes** (`accepts`) is a rule of the screen's file that the server alone knows, asked of every way in.
 - Where building is free, no block gives anything. A container's stacks come out all the same (ADR 0088, amended).
 
 > Summary: in the context of what blocks give and what items make, facing packs that must extend one another and an
@@ -63,15 +70,18 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
 - Positive: a block needs no line to give itself; a table is written once for every tree; a machine is a file.
 - Negative: no function on what is given (its wear, its data) and no weights between entries, but by `last` and
   `chance`.
+- Negative: a client learns that a slot does not take a stack from the server's refusal only.
 - Negative: a stop of the server while a pile waits for its chunk's stacks to be read loses that pile.
 - What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed; the
-  recipes are (protocol 51, content hash 28).
+  recipes are (protocol 51, content hash 28), but for their time and their chances. Protocol 52 has `ScreenCourse`; the
+  world database has the table `block_work`.
 
 ### Confirmation
 
 Tests of each way a block goes, of each condition, of a claimed tool, of a chunk not read or full, and that a
 container's stacks come out the very same. Of recipes: every one the packs ship is made by a grid they ship, and by
-no other recipe before it; each refusal of a craft takes nothing. Called into question if packs keep writing scripts for what a list
+no other recipe before it; each refusal of a craft takes nothing. Of blocks that work: two alike, one of which is away
+for any time, hold the same and are at the same. Called into question if packs keep writing scripts for what a list
 nearly says.
 
 ## Pros and cons of the options

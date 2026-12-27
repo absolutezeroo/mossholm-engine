@@ -8,9 +8,9 @@ use game_voxel::{ChunkRevision, LocalPos};
 use sqlx::{Sqlite, Transaction};
 
 use crate::chunk::{
-    CellWrite, Checkpoint, ChunkBlob, ChunkKey, JournalEdit, MAX_CELL_DATA_LEN, SkyWrite,
-    SurfaceWrite, TimedRelease, TimedWrite, check_entries, entries_to_db, mask_to_db, record_to_db,
-    time_to_db,
+    CellWrite, Checkpoint, ChunkBlob, ChunkKey, JournalEdit, MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN,
+    SkyWrite, SurfaceWrite, TimedRelease, TimedWrite, WorkWrite, check_entries, entries_to_db,
+    mask_to_db, record_to_db, time_to_db, work_to_db,
 };
 use crate::{DbError, TickBatch};
 
@@ -66,6 +66,18 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         if too_large || !written.insert((write.chunk, write.local)) {
             return Err(DbError::InvalidBatch(format!(
                 "data of cell {:?} of chunk {:?}: twice in one tick, empty or too large",
+                write.local,
+                write.chunk.pos()
+            )));
+        }
+    }
+    let mut worked = BTreeSet::new();
+    for write in &batch.work {
+        let too_long =
+            (write.work.as_ref()).is_some_and(|work| work.recipe.len() > MAX_WORK_NAME_LEN);
+        if too_long || !worked.insert((write.chunk, write.local)) {
+            return Err(DbError::InvalidBatch(format!(
+                "work of cell {:?} of chunk {:?}: twice in one tick, or a name too long",
                 write.local,
                 write.chunk.pos()
             )));
@@ -289,6 +301,45 @@ pub(super) async fn write_data(
             }
             None => {
                 sqlx::query("DELETE FROM cell_data WHERE chunk = ?1 AND local = ?2")
+                    .bind(write.chunk.get())
+                    .bind(local)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What the blocks that work alone are at: each cell's row set, or deleted.
+pub(super) async fn write_work(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[WorkWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        let local = local_index(write.local);
+        match &write.work {
+            Some(work) => {
+                let (done, burning, burns, at) = work_to_db(work);
+                sqlx::query(
+                    "INSERT INTO block_work (chunk, local, recipe, done, burning, burns, at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                     ON CONFLICT (chunk, local) DO UPDATE SET recipe = excluded.recipe, \
+                     done = excluded.done, burning = excluded.burning, burns = excluded.burns, \
+                     at = excluded.at",
+                )
+                .bind(write.chunk.get())
+                .bind(local)
+                .bind(work.recipe.as_str())
+                .bind(done)
+                .bind(burning)
+                .bind(burns)
+                .bind(at)
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM block_work WHERE chunk = ?1 AND local = ?2")
                     .bind(write.chunk.get())
                     .bind(local)
                     .execute(&mut **tx)

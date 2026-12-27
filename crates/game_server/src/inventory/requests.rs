@@ -10,14 +10,15 @@ use game_protocol::{Container, FIRST_GRID_SLOT, Seen, SlotAction, SlotRef};
 use game_sim::{Bodies, BodyState, LyingBody, PlayerInput, SimPos, Tick, VoxelWorld};
 use game_voxel::{BlockPos, SubBlockPos};
 
-use super::Inventory;
 use super::actions::{OpenGrid, OpenScreen, Rejected};
 use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
 use super::system::{ItemSystem, OpenContainer};
+use super::{Inventory, Takes};
 use crate::edit::{EditJudge, Moving};
 use crate::gauges::Dead;
+use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
 use crate::session::Placing;
@@ -108,6 +109,7 @@ fn open_screen(
     session: &ScreenSession,
     screens: &PackScreens,
     recipes: Option<&RecipeTable>,
+    works: Option<&BlockWorks>,
 ) -> OpenScreen {
     let shown = session
         .current()
@@ -124,6 +126,7 @@ fn open_screen(
     OpenScreen {
         groups: groups.map(|group| (group.from, group.count)).collect(),
         grid,
+        takes: Takes::of(works, session.current()),
     }
 }
 
@@ -177,7 +180,7 @@ pub(super) fn apply_ui_requests(
     // Who else is asked before a container changes, and the world it reads.
     mut judge: Option<ResMut<'_, EditJudge>>,
     mut world: Option<ResMut<'_, VoxelWorld>>,
-    screens: Res<'_, PackScreens>,
+    (screens, works): (Res<'_, PackScreens>, Option<Res<'_, BlockWorks>>),
     (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
     tick: Res<'_, Tick>,
 ) {
@@ -203,7 +206,7 @@ pub(super) fn apply_ui_requests(
                 _ if refused => false,
                 UiRequest::Slot(ref action) => {
                     let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
-                    let screen = open_screen(&session, &screens, recipes);
+                    let screen = open_screen(&session, &screens, recipes, works.as_deref());
                     let open = session.container().zip(
                         session
                             .current()
@@ -354,7 +357,7 @@ pub(super) fn give_grids_back(
             continue;
         }
         // Of a grid opened in place of another, all is what the other held.
-        let open = open_screen(&session, &screens, None).grid;
+        let open = open_screen(&session, &screens, None, None).grid;
         let kept = open.filter(|_| !session.just_opened());
         let kept = kept.map_or(0, |grid| grid.count);
         let strays = items.laid_past(player, FIRST_GRID_SLOT.saturating_add(kept));
@@ -398,6 +401,7 @@ impl ItemSystem<'_, '_> {
                 count: slot.saturating_sub(FIRST_GRID_SLOT).saturating_add(1),
                 kinds: Vec::new(),
             }),
+            takes: Takes::default(),
         };
         let seen = |items: &Self| {
             let (_, inventory) = items.players.get(player).ok()?;

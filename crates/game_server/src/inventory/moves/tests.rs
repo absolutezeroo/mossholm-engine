@@ -55,11 +55,13 @@ fn moved(
         owner: player(),
         inventory: from,
         slots: u16::MAX,
+        takes: &|_| true,
     };
     let into = Holder {
         owner: cell(),
         inventory: into,
         slots,
+        takes: &|_| true,
     };
     plan(from, into, NAME, 10, count, || Some(number(1000)))
 }

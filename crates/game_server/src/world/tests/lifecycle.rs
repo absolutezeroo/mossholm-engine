@@ -471,6 +471,7 @@ impl Model {
                     timed: StoredTimed::default(),
                     edits: Vec::new(),
                     data: Default::default(),
+                    work: Default::default(),
                 },
             );
         }

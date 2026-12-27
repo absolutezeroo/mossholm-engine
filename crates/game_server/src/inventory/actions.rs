@@ -5,7 +5,7 @@
 //! `crafting`.
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
 use game_content::items::ItemRegistry;
@@ -14,9 +14,12 @@ use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
 use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, Seen, SlotAction, SlotRef};
 
-use super::{HeldStack, Inventory, StackData};
+use super::chances::Drawn;
+use super::{HeldStack, Inventory, StackData, Takes};
 
 mod crafting;
+
+pub(super) use crafting::Bench;
 
 /// Why a slot action does nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,7 +41,7 @@ pub(crate) enum Rejected {
     NotSaving,
     /// The entity holds no inventory: not a player, or gone (INV-27).
     NoInventory,
-    /// A mod's script keeps the container as it is.
+    /// A mod's script keeps the container as it is, or a slot does not take the stack.
     Refused,
 }
 
@@ -57,6 +60,8 @@ pub(super) struct OpenScreen {
     /// [`Rules::groups`].
     pub(super) groups: Vec<(SlotHolder, u16)>,
     pub(super) grid: Option<OpenGrid>,
+    /// What the slots of the block that it shows take.
+    pub(super) takes: Takes,
 }
 
 /// The grid of an open screen: the player's slots from [`FIRST_GRID_SLOT`], row by row.
@@ -80,6 +85,8 @@ pub(super) struct Rules<'a> {
     /// The grid of that screen, if it has one.
     pub(super) grid: Option<&'a OpenGrid>,
     pub(super) recipes: Option<&'a RecipeTable>,
+    /// What is given by chance of what is made.
+    pub(super) drawn: Drawn,
     pub(super) owner: ItemOwner,
     /// The container the open screen shows, if it shows one.
     pub(super) other: Option<Other<'a>>,
@@ -90,6 +97,8 @@ pub(super) struct Rules<'a> {
 /// An open container, as actions are judged.
 #[derive(Clone, Copy)]
 pub(super) struct Other<'a> {
+    /// What its slots take.
+    pub(super) takes: &'a Takes,
     /// The screen session whose slots it is.
     pub(super) session: u16,
     pub(super) inventory: &'a Inventory,
@@ -213,6 +222,9 @@ pub(super) fn plan(
         }
         SlotAction::QuickStack => return Err(Rejected::NotYet),
     };
+    if !judge.goes_in(&ops) {
+        return Err(Rejected::Refused);
+    }
     Ok(Planned::Ops(ops))
 }
 
@@ -261,6 +273,40 @@ struct Judge<'a> {
 }
 
 impl<'a> Judge<'a> {
+    /// Whether what `ops` put in the slots of the open container is what these take. What only goes from
+    /// one to another of a kind was there already.
+    fn goes_in(&self, ops: &[ItemOp]) -> bool {
+        let Some(other) = self.rules.other.filter(|other| !other.takes.all()) else {
+            return true;
+        };
+        let held = self.inventory.iter().chain(other.inventory.iter());
+        let mut names: BTreeMap<ItemId, &str> = held
+            .map(|(_, held)| (held.item, held.name.as_str()))
+            .collect();
+        let goes = |name: Option<&&str>, from: Option<ItemSlot>, to: ItemSlot| {
+            let within = from.filter(|from| from.owner == other.owner);
+            to.owner != other.owner
+                || within.is_some_and(|from| other.takes.alike(from.slot, to.slot))
+                || name.is_some_and(|name| other.takes.takes(to.slot, name, self.rules.items))
+        };
+        ops.iter().all(|op| match op {
+            ItemOp::Move { from, to } => goes(names.get(&from.item), Some(from.at), *to),
+            ItemOp::Split { from, into, to, .. } => {
+                let name = names.get(&from.item).copied();
+                names.extend(name.map(|name| (*into, name)));
+                goes(name.as_ref(), Some(from.at), *to)
+            }
+            ItemOp::Merge { from, into, .. } => goes(names.get(&from.item), Some(from.at), into.at),
+            ItemOp::Swap { a, b } => {
+                goes(names.get(&a.item), Some(a.at), b.at)
+                    && goes(names.get(&b.item), Some(b.at), a.at)
+            }
+            ItemOp::Create { stack, name } => goes(Some(&name.as_str()), None, stack.at),
+            ItemOp::Add { into, .. } => goes(names.get(&into.item), None, into.at),
+            ItemOp::Destroy { .. } | ItemOp::Wear { .. } | ItemOp::SetData { .. } => true,
+        })
+    }
+
     fn own(&self) -> Side<'a> {
         Side {
             inventory: self.inventory,
@@ -310,6 +356,12 @@ impl<'a> Judge<'a> {
             })
             .ok_or(Rejected::Stale)?;
         Ok((side, held, side.stack(seen.at.slot, held)))
+    }
+
+    /// Whether the slot `slot` of `side` takes the items `name`.
+    fn may_hold(&self, side: &Side<'_>, slot: u16, name: &str) -> bool {
+        let other = self.rules.other.filter(|other| other.owner == side.owner);
+        other.is_none_or(|other| other.takes.takes(slot, name, self.rules.items))
     }
 
     /// A slot a stack may be put in.
@@ -453,6 +505,7 @@ impl<'a> Judge<'a> {
                 }
             })
             .flat_map(|(side, group)| group.map(move |slot| (side, slot)))
+            .filter(|(side, slot)| self.may_hold(side, *slot, &held.name))
             .collect();
         let empty = others
             .iter()

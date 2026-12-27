@@ -1,5 +1,6 @@
 //! A block set by a mod's script (ADR 0050): judged as what the world would take of a player's,
-//! but for the reach and the items, then a change of the frame like any other.
+//! but for the reach and the items, then a change of the frame like any other. So is the state of a block
+//! that works alone.
 
 use game_sim::stands_at;
 use game_voxel::{Aabb, BlockId, BlockPos};
@@ -72,6 +73,25 @@ impl FrameEdits {
             Changing::Gone | Changing::NotCached => Err(NotSet::Refused),
         }
     }
+
+    /// Turns the block of a cell into another state of its own, if it is still the one named there and alone:
+    /// what the work done in it asks for. Nothing otherwise, nor while a player is in the way: whoever asked
+    /// sees that it was not done.
+    pub(crate) fn turn_block(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        (pos, from, to): (BlockPos, BlockId, BlockId),
+    ) {
+        let same = ctx.registry.block_type(from).is_some()
+            && ctx.registry.block_type(from) == ctx.registry.block_type(to);
+        let there =
+            (ctx.world.cell(pos)).is_some_and(|cell| !cell.is_mixed() && cell.first == from);
+        if same && there && from != to && !self.not_saving {
+            // Done or not, the block says so itself.
+            let _ = self.change_by_time(ctx, bodies, pos, from, to);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -81,9 +101,13 @@ mod tests {
     use super::*;
     use crate::edit::test_game::{FLOW, Game, at, body};
 
-    const FILES: [(&str, &str); 5] = [
+    const FILES: [(&str, &str); 6] = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
         ("cube.ron", "(color: (1, 1, 1))"),
+        (
+            "lamp.ron",
+            "(color: (1, 1, 1), properties: { \"lit\": bool }, default: { \"lit\": \"false\" })",
+        ),
         ("flow.ron", FLOW),
         (
             "hung.ron",
@@ -172,5 +196,34 @@ mod tests {
             Err(NotSet::NotSaving)
         );
         assert_eq!(game.world.block(pos), Some(BlockId::AIR));
+    }
+
+    /// A block turns into a state of its own alone, and only while it is the one that was seen.
+    #[test]
+    fn a_block_is_turned_into_a_state_of_its_own() {
+        let mut game = world();
+        let pos = at(4, 5, 4);
+        let (off, on) = (game.id("lamp[lit=false]"), game.id("lamp[lit=true]"));
+        let cube = game.id("cube");
+        game.world.set_block(pos, off);
+        let turn = |game: &mut Game, from, to| {
+            let mut frame = FrameEdits::default();
+            let mut ctx = FlowContext {
+                world: &mut game.world,
+                registry: &game.registry,
+                residency: &mut game.residency,
+                caps: game.caps,
+                messages: &mut game.messages,
+                now: game.now,
+            };
+            frame.turn_block(&mut ctx, &[], (pos, from, to));
+            game.world.block(pos)
+        };
+        assert_eq!(turn(&mut game, off, cube), Some(off), "another type");
+        assert_eq!(turn(&mut game, on, off), Some(off), "not the one there");
+        assert_eq!(turn(&mut game, off, on), Some(on));
+        assert_eq!(turn(&mut game, cube, off), Some(on));
+        game.world.set_block(pos, BlockId::AIR);
+        assert_eq!(turn(&mut game, on, off), Some(BlockId::AIR), "gone");
     }
 }

@@ -131,6 +131,8 @@ pub fn plugin(app: &mut App) {
                 (
                     server::tell_actions,
                     server::tell_closed,
+                    // Before what is told in this frame, which begins now.
+                    server::run_numbers,
                     server::follow_server,
                     server::draw,
                 )

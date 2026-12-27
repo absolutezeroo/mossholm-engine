@@ -1,0 +1,27 @@
+// Block `mossholm_survival:furnace`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour; the in-game look is in assets/blocks/furnace.ron.
+// It makes the recipes of recipe_kinds/smelting.ron alone (`works`, ADR 0092), out of the slots of
+// screens/furnace.ron: what is put in burns and is made whether anybody looks or not, and what was missed
+// while its chunk was away is caught up.
+(
+    color: (104, 104, 108),
+    mining: (ticks: 105, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    properties: { "lit": bool },
+    default: { "lit": "false" },
+    components: [
+        orientable(family: horizontal),
+        light(level: 13, color: (255, 170, 90)),
+        interact(action: use),
+        container(screen: "mossholm_survival:furnace"),
+        push(reaction: stays),
+        works(
+            input: "input",
+            fuel: "fuel",
+            output: "output",
+            state: { "lit": true },
+            done: "done",
+            burning: "burning",
+        ),
+    ],
+    permutations: [(when: { "lit": false }, components: [light(level: 0)])],
+)

@@ -41,6 +41,11 @@ impl ContainerBlocks {
     pub(crate) fn screens(&self) -> impl Iterator<Item = (BlockId, u16)> {
         (self.holding.iter()).map(|(&block, &screen)| (block, screen))
     }
+
+    /// The screen that shows what `block` holds.
+    pub(crate) fn screen_of(&self, block: BlockId) -> Option<u16> {
+        self.holding.get(&block).copied()
+    }
 }
 
 /// A cell's container, from the moment something needed it until it is found that its chunk
@@ -62,6 +67,9 @@ pub(crate) struct Containers {
     pending: BTreeSet<BlockPos>,
     /// The last cell looked at to be forgotten.
     pruned: Option<BlockPos>,
+    /// Those read, or that somebody may have changed (`true`), since the blocks that work were last
+    /// looked at.
+    touched: BTreeMap<BlockPos, bool>,
 }
 
 impl Containers {
@@ -73,7 +81,14 @@ impl Containers {
         }
     }
 
+    /// The stacks of `cell`, for whoever changes them: a block that works there looks at them again.
     pub(crate) fn get_mut(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
+        self.touched.insert(cell, true);
+        self.worked(cell)
+    }
+
+    /// As [`Self::get_mut`], for what the block of `cell` does itself.
+    pub(super) fn worked(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
         match self.held.get_mut(&cell)? {
             Stored::Ready(inventory) => Some(inventory),
             Stored::Ask | Stored::Reading(_) | Stored::Unreadable => None,
@@ -88,6 +103,16 @@ impl Containers {
             Stored::Ready(_) => Some(false),
             Stored::Unreadable => None,
         }
+    }
+
+    /// The cells read since the last call, or that somebody may have changed: `true` for these.
+    pub(super) fn take_touched(&mut self) -> BTreeMap<BlockPos, bool> {
+        std::mem::take(&mut self.touched)
+    }
+
+    /// Whether what `cell` holds cannot be read.
+    pub(super) fn is_unreadable(&self, cell: BlockPos) -> bool {
+        matches!(self.held.get(&cell), Some(Stored::Unreadable))
     }
 
     pub(crate) fn want(&mut self, cell: BlockPos) {
@@ -137,6 +162,7 @@ impl Containers {
                 }
                 Stored::Ready(_) => {
                     holds.known.insert(cell);
+                    self.touched.entry(cell).or_insert(false);
                 }
                 Stored::Unreadable => {}
             }
@@ -159,6 +185,7 @@ impl Containers {
             if world.chunk(cell.chunk()).is_none() {
                 self.held.remove(&cell);
                 self.pending.remove(&cell);
+                self.touched.remove(&cell);
                 holds.known.remove(&cell);
             }
         }

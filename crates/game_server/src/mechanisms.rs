@@ -80,7 +80,9 @@ pub use responses::{
     MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
 };
 pub use rules::ContentRules;
-pub(crate) use rules::{BlockContainers, BlockScreens, BlockScripts, BlocksKeeping};
+pub(crate) use rules::{
+    BlockContainers, BlockScreens, BlockScripts, BlockWorks, BlocksKeeping, PackWorks,
+};
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
     DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,

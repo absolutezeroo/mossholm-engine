@@ -22,8 +22,8 @@ use game_protocol::ItemId;
 use crate::{
     ColumnKey, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
     StoredCapability, StoredCellData, StoredGauge, StoredGrants, StoredLying, StoredPlayer,
-    StoredStack, StoredStatus, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb,
-    WorldProbe, latest_schema_version,
+    StoredStack, StoredStatus, StoredTimed, StoredWork, SurfaceEntry, TickBatch, TimedRecord,
+    WorkRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -42,11 +42,12 @@ const CONTAINER_ITEMS: i64 = 20_261_226_210_000;
 const ITEM_DATA: i64 = 20_261_227_120_000;
 const LYING_STACKS: i64 = 20_261_227_180_000;
 const CELL_DATA: i64 = 20_261_227_210_000;
+const BLOCK_WORK: i64 = 20_261_227_230_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 20] = [
+const MIGRATIONS: [(i64, &str); 21] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -127,11 +128,15 @@ const MIGRATIONS: [(i64, &str); 20] = [
         CELL_DATA,
         "ccfc2564df7404f4384a0dc436078c564cfaceb64de0efec4d59f9f9501b8adfd978d7204cbe65eb928c625e14257caf",
     ),
+    (
+        BLOCK_WORK,
+        "cc9530e507bbfc2e9fd2db48bf9dc02627d3ab2093f792fe893d481ec79fa359f28e08066854015c984d309729a74c3f",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 13] = [
+const ROWS: [(i64, &[&str]); 14] = [
     (
         WORLD,
         &[
@@ -224,6 +229,13 @@ const ROWS: [(i64, &[&str]); 13] = [
         CELL_DATA,
         &["INSERT INTO cell_data (chunk, local, data) VALUES (4611692615496105984, 2, X'0A0B')"],
     ),
+    (
+        BLOCK_WORK,
+        &[
+            "INSERT INTO block_work (chunk, local, recipe, done, burning, burns, at) \
+             VALUES (4611692615496105984, 2, 'ns:made', 1500, 30, 80, 40)",
+        ],
+    ),
 ];
 
 /// A closed world at `path` as a build whose last migration was `version` left it.
@@ -302,6 +314,18 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             data.cells = vec![(LocalPos::from_index(2).unwrap(), vec![10, 11])];
         }
         assert_eq!(chunk.data, data, "{what}");
+        let mut work = StoredWork::default();
+        if has(BLOCK_WORK) {
+            let record = WorkRecord {
+                recipe: "ns:made".to_owned(),
+                done: 1500,
+                burning: 30,
+                burns: 80,
+                at: 40,
+            };
+            work.cells = vec![(LocalPos::from_index(2).unwrap(), record)];
+        }
+        assert_eq!(chunk.work, work, "{what}");
     }
 
     let player = if has(PLAYERS) {

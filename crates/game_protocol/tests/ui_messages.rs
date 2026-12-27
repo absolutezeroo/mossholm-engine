@@ -138,6 +138,22 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
             }
         }),
         any::<u16>().prop_map(|session| UiToClient::CloseScreen { session }),
+        (
+            any::<u16>(),
+            any::<u8>(),
+            any::<i32>(),
+            any::<i32>(),
+            any::<u32>()
+        )
+            .prop_map(
+                |(session, value, from, to, ticks)| UiToClient::ScreenCourse {
+                    session,
+                    value,
+                    from,
+                    to,
+                    ticks,
+                }
+            ),
     ]
 }
 
@@ -224,8 +240,8 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 11 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 11, 0, 0]).is_err());
-    // UiToClient variant 4 and ScreenValue variant 4 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[4, 0]).is_err());
+    // UiToClient variant 5 and ScreenValue variant 4 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[5, 0, 0, 0, 0, 0]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());
     // A split over one slot more than allowed, every slot whole.
     let mut split = vec![8, 1, 0, 0, 42, 5, 1, 65];
@@ -401,6 +417,16 @@ fn golden_wire_format() {
         ),
         ("value 3 shows nothing", value(3, ScreenValue::Item(None))),
         ("close screen 1", UiToClient::CloseScreen { session: 1 }),
+        (
+            "value 2 goes from -5 to 100 in 300 ticks",
+            UiToClient::ScreenCourse {
+                session: 1,
+                value: 2,
+                from: -5,
+                to: 100,
+                ticks: 300,
+            },
+        ),
     ];
     let mut dump = String::new();
     for (name, action) in actions {

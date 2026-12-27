@@ -1,6 +1,7 @@
 //! What the edits know of the blocks that hold stacks (ADR 0088): one is broken only once what its cell
 //! holds was read, so that its stacks come out of it (ADR 0092). Whoever keeps the containers says which
-//! blocks those are and which cells are known, and reads what was asked and used.
+//! blocks those are and which cells are known, reads what was asked and used, and says which blocks turn
+//! into another state as the work done in them begins and ends.
 
 use std::collections::BTreeSet;
 
@@ -20,6 +21,9 @@ pub(crate) struct EditHolds {
     pub(crate) wanted: Vec<BlockPos>,
     /// The blocks whose use opens a screen that shows nothing of them (ADR 0092).
     pub(crate) opening: BTreeSet<BlockId>,
+    /// The blocks to turn into another state of theirs in the next frame: the cell, the block it holds,
+    /// and what it becomes. Whoever asks looks whether it was done, and asks again.
+    pub(crate) turned: Vec<(BlockPos, BlockId, BlockId)>,
     /// The players who used a block of either sort, with its cell, in order.
     pub(crate) used: Vec<(Entity, BlockPos)>,
 }

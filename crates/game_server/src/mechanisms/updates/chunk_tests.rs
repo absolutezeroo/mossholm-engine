@@ -70,6 +70,7 @@ fn every_rule_goes_where_it_is_read() {
         scripted: _,
         containers: _,
         opens: _,
+        works: _,
         keeping: _,
         collapse,
         flow,

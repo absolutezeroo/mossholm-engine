@@ -1,0 +1,9 @@
+// The recipe `mossholm_survival:dried_kelp_smelted` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:kelp")],
+    // Thin, it dries fast.
+    takes_s: 6,
+    gives: [(item: "mossholm_survival:dried_kelp")],
+    group: "things",
+)

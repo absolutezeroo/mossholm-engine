@@ -53,6 +53,7 @@ mod spreads;
 mod surface;
 mod timed;
 mod touch;
+mod works;
 mod written;
 
 use std::collections::BTreeMap;
@@ -130,6 +131,8 @@ pub use timed::{
 pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
 pub(super) use touch::touches;
 pub use touch::{HURTS_MS_RANGE, Hurts, StateTouch};
+pub(super) use works::working;
+pub use works::{WORK_SPEEDS, WorkGauge, WorkingBlock};
 pub(super) use written::written;
 
 /// The property `mount` generates (`game_sim::placement_state` writes it, `shapes::orientation_of`
@@ -741,6 +744,34 @@ pub enum Component {
     /// `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
     /// cell. Per type (root list only).
     KeepsData,
+    /// The block makes by itself, out of the slots of its container, the recipes of the kinds of place
+    /// that its input `makes` (ADR 0092), whether anybody looks or not. `input`, `output` and `fuel`: the
+    /// groups `from: Block` of its screen that it takes from, gives to and burns from; without `fuel` it
+    /// needs none. `speed` (100): in percent, 1 to 10000. `takes_s` (10): the seconds of a recipe that
+    /// says none. `state` (`{ "lit": true }`): what its properties become while something burns, or while
+    /// it works when it burns nothing; then they are as its `default` says. `done` and `burning`: the
+    /// `Number` values of its screen that show how far the recipe is, and how much of the fuel is left.
+    /// Needs `container`. Per type (root list only).
+    Works {
+        input: String,
+        output: String,
+        #[serde(default)]
+        fuel: Option<String>,
+        #[serde(default = "works::speed")]
+        speed: u16,
+        #[serde(
+            rename = "takes_s",
+            default = "works::takes_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        takes_ms: u32,
+        #[serde(default)]
+        state: BTreeMap<String, Condition>,
+        #[serde(default)]
+        done: Option<String>,
+        #[serde(default)]
+        burning: Option<String>,
+    },
 }
 
 /// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
@@ -933,6 +964,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Container { .. }
         | Component::Opens { .. }
         | Component::KeepsData
+        | Component::Works { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -994,6 +1026,7 @@ impl Component {
             Self::Container { .. } => "container",
             Self::Opens { .. } => "opens",
             Self::KeepsData => "keeps_data",
+            Self::Works { .. } => "works",
         }
     }
 
@@ -1039,7 +1072,8 @@ impl Component {
             | Self::Signal { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
-            | Self::KeepsData => true,
+            | Self::KeepsData
+            | Self::Works { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }

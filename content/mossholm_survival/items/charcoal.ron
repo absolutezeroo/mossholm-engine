@@ -1,0 +1,5 @@
+// The item `mossholm_survival:charcoal`: a log burnt slowly, which then burns long.
+(
+    stack: (max: 64),
+    fuel: (burns_s: 80),
+)

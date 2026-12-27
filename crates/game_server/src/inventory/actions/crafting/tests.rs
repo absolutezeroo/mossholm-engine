@@ -51,6 +51,8 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
         shape: None,
         gives: vec![gives],
         group: None,
+        takes_ms: None,
+        chances: Vec::new(),
     };
     let kind = |name: &str| RecipeKind {
         name: name.to_owned(),
@@ -156,6 +158,7 @@ fn act_in(
         groups: &GROUPS,
         grid,
         recipes: Some(&RECIPES),
+        drawn: Drawn::ALL,
         owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
         other: None,
         ground: None,

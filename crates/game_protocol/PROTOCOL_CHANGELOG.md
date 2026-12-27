@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v52 — 2026-12-27
+
+- Blocks that work alone (ADR 0092). New variant 4 of `UiToClient`, `ScreenCourse { session, value, from, to, ticks }`: a varint, one byte, two zigzag varints and a varint. A number of the open screen goes evenly from `from` to `to` in that many server ticks. Sent on the `Ui` channel to the player whose screen shows the block, at its opening and when the course of the work changes, never as time passes: at most two for a change.
+- What the slots of a container accept, the time a recipe takes, how often it gives a thing and what burns are the server's alone: neither hashed nor sent. A stack put where it does not go is answered by the slots as they are.
+- Goldens, for the owner's review: `ui_messages` (one line added); `PROTOCOL_VERSION` 52: the LAN token request's and announcement's version byte becomes `34` (`tests/lan_golden.rs`).
+
 ## v51 — 2026-12-27
 
 - Making things (ADR 0092). `SlotAction::Craft` (variant 9), never answered until now, is laid out anew: `recipe`, a varint; `times`, a varint of 16 bits, no longer one byte; `to`, an option of a slot. New variant 10, `FillGrid { recipe, times }`, two varints. Both inside `ClientIntent::Slot`, on the same channel and at the same rate as the other slot actions; answered by the slots that change.

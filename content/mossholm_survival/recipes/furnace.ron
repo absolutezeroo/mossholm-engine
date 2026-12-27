@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:furnace` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "CCC",
+        "C C",
+        "CCC",
+    ],
+    keys: {
+        "C": (item: "mossholm_survival:cobblestone"),
+    },
+    gives: [(item: "mossholm_survival:furnace")],
+    group: "things",
+)

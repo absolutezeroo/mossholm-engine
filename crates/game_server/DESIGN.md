@@ -518,6 +518,41 @@ A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its scr
 Tests: `inventory/actions/crafting/tests.rs` (each refusal, wear, what is left, room), `inventory/requests.rs` (given
 back), `inventory/containers/tests.rs` (opened, closed).
 
+### Blocks that work
+
+ADR 0092, `inventory/works.rs`. A block with `works` makes recipes out of its container alone. Two things are kept
+apart:
+
+- its **record** (`WorkRecord`, `world/block_work.rs`): the recipe, how much of it was done, what was left to burn, and
+  the date on the `WorldClock` at which that was so. It comes and leaves with its chunk, belongs to the block type in
+  its cell, is written with the tick's `ItemOp`s and only when the course changes;
+- its **course** (`Works`): from there, how much is done a tick and the date of the next event. Worked out again after a
+  load, never stored.
+
+`run_works` (stage `Commands`, after the grids given back) goes through three lists: the containers somebody changed
+(`Containers::take_touched`), those that came with their chunk (their container is read first), and the events due
+(`Works::due`). `work_at` brings a block from its last date to now, one event after the other: what is finished is
+made, else fuel is lit, else it goes on to the next event. The dates are those of the events, not of the tick that goes
+through them, so one that was away or waited ends as one that was watched. `works_changes_per_tick` bounds the steps,
+all blocks together; a block cut short is `behind` and goes on at the next tick from its record.
+
+- A change by a hand or a script counts from now: with what it holds since, nothing was done before.
+- `Bench` (`actions/crafting.rs`) makes, burns and judges room on a copy, by the code of the grids. Fuel is lit only for
+  a recipe whose whole result, whatever its chance, has room.
+- Without item ids it waits a second with its work done; while the saves refuse, nothing moves.
+- `Turn::show` asks the edits, through `EditHolds::turned`, for the state that shows whether it works, until the cell has
+  it: `FrameEdits::turn_block` does it next tick, in the frame of all edits.
+- `tell_courses` sends the values `done` and `burning` as `ScreenCourse` (from, to, ticks) to who has it open, when a
+  course changes; the client draws the way.
+
+**What slots take** (`inventory/takes.rs`): `Judge::goes_in` looks at the planned operations of any action, so no way
+in is forgotten; a quick move and `ContainerSlots` choose among the slots that take the stack. **Chances**
+(`inventory/chances.rs`) are drawn from a seed of this run, one draw for each making, which does not change however often
+it is asked.
+
+Tests: `inventory/works/tests.rs` (each case of the plan's table, two blocks of which one is away, what a slot takes),
+`world/block_work/tests.rs`.
+
 ### What blocks give
 
 ADR 0092. The edits only note what went: `FrameEdits::went` (`src/edit/gone.rs`) at each place that takes a block

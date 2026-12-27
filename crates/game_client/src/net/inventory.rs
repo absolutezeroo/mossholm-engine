@@ -35,6 +35,14 @@ pub(crate) enum ScreenTold {
     Close {
         session: u16,
     },
+    /// The number goes evenly from one to the other in so many server ticks.
+    Course {
+        session: u16,
+        value: u8,
+        from: i32,
+        to: i32,
+        ticks: u32,
+    },
 }
 
 /// What the player asks of screens.
@@ -207,6 +215,19 @@ impl InventoryMirror {
                 self.container = self.container.take().filter(|copy| copy.session != session);
                 Some(ScreenTold::Close { session })
             }
+            UiToClient::ScreenCourse {
+                session,
+                value,
+                from,
+                to,
+                ticks,
+            } => Some(ScreenTold::Course {
+                session,
+                value,
+                from,
+                to,
+                ticks,
+            }),
         }
     }
 }

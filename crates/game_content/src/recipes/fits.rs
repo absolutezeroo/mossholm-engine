@@ -185,9 +185,27 @@ impl RecipeTable {
     #[must_use]
     pub fn made_in(&self, kinds: &[u16], grid: Grid<'_>) -> Option<(u16, Fit)> {
         let recipes = (0..=u16::MAX).zip(&self.recipes);
-        let fitting = recipes
-            .filter(|(_, recipe)| recipe.at.iter().any(|kind| kinds.contains(kind)))
-            .filter_map(|(number, recipe)| Some((number, recipe, recipe.fits(grid)?)));
+        let made_there =
+            recipes.filter(|(_, recipe)| recipe.at.iter().any(|kind| kinds.contains(kind)));
+        Self::best(made_there, grid)
+    }
+
+    /// What `grid` makes of the recipes of those `numbers`, chosen as [`Self::made_in`] does.
+    #[must_use]
+    pub fn made_among(&self, numbers: &[u16], grid: Grid<'_>) -> Option<(u16, Fit)> {
+        let named = numbers.iter();
+        Self::best(
+            named.filter_map(|&number| Some((number, self.get(number)?))),
+            grid,
+        )
+    }
+
+    fn best<'a>(
+        recipes: impl Iterator<Item = (u16, &'a Recipe)>,
+        grid: Grid<'_>,
+    ) -> Option<(u16, Fit)> {
+        let fitting =
+            recipes.filter_map(|(number, recipe)| Some((number, recipe, recipe.fits(grid)?)));
         fitting
             .min_by_key(|(number, recipe, _)| (recipe.shape.is_none(), recipe.accepts(), *number))
             .map(|(number, _, fit)| (number, fit))
