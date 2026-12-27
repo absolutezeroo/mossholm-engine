@@ -1,0 +1,8 @@
+// A pig or a boar that is afraid.
+(
+    files: ["squeal_1", "squeal_2"],
+    volume: (0.55, 0.75),
+    pitch: (0.92, 1.08),
+    heard_from: 44,
+    category: creatures,
+)

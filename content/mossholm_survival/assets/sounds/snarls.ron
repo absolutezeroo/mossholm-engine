@@ -1,0 +1,8 @@
+// A wolf that wants nobody nearer.
+(
+    files: ["snarl_1", "snarl_2"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+    category: creatures,
+)

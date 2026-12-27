@@ -43,6 +43,18 @@ pub(super) struct Sounding<'w, 's> {
 
 impl Sounding<'_, '_> {
     pub(super) fn start(&mut self, sound: &str, from: Entity) {
+        if let Some(at) = self.place(from) {
+            self.play(sound, at, (1.0, 0.0));
+        }
+    }
+
+    /// Where the last frame drew `bone`.
+    pub(super) fn place(&self, bone: Entity) -> Option<Vec3> {
+        self.bones.get(bone).ok().map(GlobalTransform::translation)
+    }
+
+    /// Starts `sound` at `at`, as high as `pitch` says beside its file, `delay_s` seconds from now.
+    pub(super) fn play(&mut self, sound: &str, at: Vec3, (pitch, delay_s): (f32, f32)) {
         let Some(found) = self.looks.0.sounds.get(sound) else {
             if !self.unknown.contains(sound) {
                 warn!("a character asks for the sound `{sound}`, which no pack here has");
@@ -50,9 +62,11 @@ impl Sounding<'_, '_> {
             }
             return;
         };
-        if let Ok(bone) = self.bones.get(from) {
-            self.plays.push(Play::at(found, bone.translation()));
-        }
+        self.plays.push(Play {
+            pitch,
+            delay_s,
+            ..Play::at(found, at)
+        });
     }
 }
 

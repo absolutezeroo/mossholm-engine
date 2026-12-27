@@ -26,6 +26,7 @@ fn app(most: usize) -> App {
         .init_resource::<VoxelWorld>()
         .init_resource::<CreaturesTold>()
         .init_resource::<Creatures>()
+        .init_resource::<crate::creatures::Called>()
         .init_resource::<Looks>()
         .insert_resource(CreatureSettings {
             distance: 50.0,
@@ -54,6 +55,7 @@ fn here(id: u32, x: i32) -> CreatureEvent {
             ..CreatureState::default()
         },
         input: MoveInput::default(),
+        own: 0,
     }
 }
 
@@ -142,6 +144,11 @@ fn new_looks_make_them_again() {
             plays: Default::default(),
             acts: Default::default(),
             head: None,
+            gives: Default::default(),
+            calls: Default::default(),
+            steps: Default::default(),
+            coats: Vec::new(),
+            sizes: (1.0, 1.0),
         }),
     );
     app.update();

@@ -95,20 +95,24 @@ fn so_many_begin_in_a_tick_the_others_wait() {
     assert!(world.resource::<Creatures>().asks.is_empty());
 }
 
+/// The chunk of `id` leaves the memory.
+fn leave(world: &mut World, id: CreatureId) {
+    world.resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
+        let chunk = creatures.get(id).unwrap().chunk;
+        creatures.unload(chunk, world.resource::<Kinds>());
+    });
+}
+
 /// One that went with its chunk is not looked for, nor told.
 #[test]
 fn one_that_is_gone_asks_nothing_more() {
     let (mut world, ids) = asking(3, CreatureLimits::default());
-    let mut creatures = world.resource_mut::<Creatures>();
-    let chunk = creatures.get(ids[0]).unwrap().chunk;
-    creatures.unload(chunk);
-    let (left, _) = creatures.counts();
+    leave(&mut world, ids[0]);
+    let (left, _) = world.resource::<Creatures>().counts();
     assert!(left > 0);
     world.run_system_once(look_for_ways).unwrap();
     assert_eq!(world.resource::<Ways>().looked_for.len(), left);
-    let mut creatures = world.resource_mut::<Creatures>();
-    let chunk = creatures.get(ids[2]).unwrap().chunk;
-    creatures.unload(chunk);
+    leave(&mut world, ids[2]);
     wait(&mut world);
     assert_eq!(world.resource::<Creatures>().counts(), (0, 0));
 }

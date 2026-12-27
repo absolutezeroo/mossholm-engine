@@ -476,7 +476,8 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
 over, avoids or likes, fluids, how deep it drops); and the deeds, each with a rank, a weight, tests, a rest and steps.
 `creature_tags/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
-with each `#tag` replaced by its members. The server's rules alone: neither hashed nor in the registry snapshot, which
+with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
+or in `heeds` must be one that somebody makes. The server's rules alone: neither hashed nor in the registry snapshot, which
 has the bodies.
 
 `spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
@@ -485,7 +486,9 @@ at the server's start (`unknown_biomes`), once what the packs make of it is know
 
 `load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that
 of each act of its deeds, and the bone of the head with how far it turns; `replaces` gives a look to a creature of another
-pack. The client's alone: an act without a clip is no error, it shows nothing.
+pack. Also what is heard of it (`calls`, `steps`, the sounds and particles of `gives` and of an act) and what its own kind differs
+by: `coat` and `size` of a look give those of a creature from its own number, the same for ever.
+The client's alone: an act without a clip is no error, it shows nothing.
 
 ## Structures
 

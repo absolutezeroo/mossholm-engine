@@ -91,14 +91,16 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
             "[a-z]{1,8}:[a-z_]{1,8}",
             any::<u16>(),
             state(),
-            input()
+            input(),
+            any::<u8>()
         )
-            .prop_map(|(id, name, body, state, input)| CreatureEvent::Here {
+            .prop_map(|(id, name, body, state, input, own)| CreatureEvent::Here {
                 id,
                 kind: kind(&name),
                 body,
                 state,
                 input,
+                own,
             }),
         (id(), state(), input()).prop_map(|(id, state, input)| CreatureEvent::Does {
             id,
@@ -112,6 +114,10 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
                 act: name.map(|name| act(&name)),
                 looks_at,
             }
+        }),
+        (id(), "[a-z0-9_]{1,32}").prop_map(|(id, name)| CreatureEvent::Calls {
+            id,
+            call: act(&name)
         }),
     ]
 }
@@ -157,6 +163,7 @@ fn largest() -> CreatureEvent {
             modes: u8::MAX,
             pitch: i8::MIN,
         },
+        own: u8::MAX,
     }
 }
 
@@ -195,6 +202,10 @@ fn no_event_takes_more_than_it_counts_for() {
             act: Some(act(&"a".repeat(MAX_ACT_NAME_BYTES))),
             looks_at: Some(Looked::Player(state.pos)),
         },
+        CreatureEvent::Calls {
+            id,
+            call: act(&"a".repeat(MAX_ACT_NAME_BYTES)),
+        },
     ] {
         assert_eq!(encode(&event).len(), event.most_bytes(), "{event:?}");
     }
@@ -205,7 +216,7 @@ fn what_no_server_says_is_refused() {
     let refused = |bytes: &[u8]| postcard::from_bytes::<CreaturesToClient>(bytes).is_err();
     // An unknown message, an unknown event, one cut short.
     assert!(refused(&[1, 0]));
-    assert!(refused(&[0, 1, 4, 1]));
+    assert!(refused(&[0, 1, 5, 1]));
     assert!(refused(&[0, 1, 2]));
     // A kind that is no `pack:name`.
     let mut bytes = encode(&message(vec![largest()]));
@@ -221,6 +232,10 @@ fn what_no_server_says_is_refused() {
     long.push(0);
     assert!(refused(&long));
     assert!(refused(&[0, 1, 3, 1, 0, 1, 2, 1]));
+    // A call that is no name, or that says nothing.
+    assert!(!refused(&[0, 1, 4, 1, 1, b'a']));
+    assert!(refused(&[0, 1, 4, 1, 1, b'A']));
+    assert!(refused(&[0, 1, 4, 1, 0]));
     // A posture there is not: the byte after the two places.
     let mut bytes = encode(&message(vec![CreatureEvent::Does {
         id: CreatureId(1),
@@ -263,6 +278,7 @@ fn golden_wire_format() {
                 body: 2,
                 state,
                 input,
+                own: 200,
             }]),
         ),
         (
@@ -299,6 +315,13 @@ fn golden_wire_format() {
                     looks_at: Some(Looked::Creature(id)),
                 },
             ]),
+        ),
+        (
+            "300 calls `alarm`",
+            message(vec![CreatureEvent::Calls {
+                id,
+                call: act("alarm"),
+            }]),
         ),
     ];
     let dump: String = (messages.iter())

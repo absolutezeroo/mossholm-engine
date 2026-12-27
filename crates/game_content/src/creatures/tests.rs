@@ -182,6 +182,51 @@ fn what_it_makes_of_the_ground_is_read() {
     assert_eq!(plain.fluids, FluidWays::Never);
 }
 
+/// Its group is its own kind unless it says others; `group` of what it heeds comes out as those kinds.
+#[test]
+fn those_it_keeps_to_and_what_they_say_come_out_whole() {
+    let herd = with(
+        r##"gauges: { "fear": (max: 9) }, senses: (hears: 1, sees: (range: 20)),
+            group: (most: 5),
+            calls: { "here": (), "alarm": (reaches: 32, about: leader) },
+            voice: [(call: "here", every_s: (20, 60), when: group_of(2))],
+            heeds: [(call: "alarm", gauge: "fear", adds: 2.5)],
+            does: [
+                (name: "rejoin", when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
+                (name: "keeps", do: follow(who: group, least: 2, most: 6, s: 4), then: [call("here")]),
+                (name: "shelter", when: all([under_sky, lit(most: 4)]), do: to_cover(within: 16)),
+            ]"##,
+    );
+    let stalker = with(
+        r##"gauges: { "calm": (max: 9) }, senses: (hears: 1), group: (of: ["#hunters"]),
+            heeds: [(call: "alarm", of: one_of(["herd"]), gauge: "calm", adds: -1)]"##,
+    );
+    let hunter = r#"(body: "walker", tags: ["hunters"])"#;
+    let creatures = load(&[
+        ("herd.ron", herd.as_str()),
+        ("hunter.ron", hunter),
+        ("stalker.ron", stalker.as_str()),
+    ])
+    .unwrap();
+    let herd = creatures.get("mymod:herd").unwrap();
+    let group = herd.group.as_ref().unwrap();
+    assert_eq!((group.within, group.most), (24.0, 5));
+    assert_eq!(group.of, ["mymod:herd"]);
+    assert_eq!(herd.calls["here"].reaches, 24.0);
+    assert_eq!(herd.calls["alarm"].about, Some(Who::Leader));
+    assert_eq!(herd.voice[0].every_s, Between::new(20.0, 60.0));
+    let own = Who::OneOf(vec!["mymod:herd".to_owned()]);
+    assert_eq!((&herd.heeds[0].of, herd.heeds[0].adds), (&own, 2500));
+    assert_eq!(herd.senses.unwrap().sees.unwrap().dark, 0.5);
+    assert_eq!(herd.does[1].step(1), Some(&Step::Call("here".to_owned())));
+    let when = herd.does[2].when.as_ref().unwrap();
+    let lit = CreatureTest::Lit { least: 0, most: 4 };
+    assert_eq!(*when, CreatureTest::All(vec![CreatureTest::UnderSky, lit]));
+    let stalker = creatures.get("mymod:stalker").unwrap();
+    assert_eq!(stalker.group.as_ref().unwrap().of, ["mymod:hunter"]);
+    assert_eq!((&stalker.heeds[0].of, stalker.heeds[0].adds), (&own, -1000));
+}
+
 /// The file with `fields` beside its body.
 fn with(fields: &str) -> String {
     format!(r#"(body: "walker", {fields})"#)
@@ -389,6 +434,92 @@ fn each_rule_of_a_file_is_told() {
         ),
         ("a.ron", with("ways: (drops: 33)"), "`ways.drops` is 33"),
         ("a.ron", with("ways: (fluids: dives)"), "dives"),
+        (
+            "a.ron",
+            with("senses: (sees: (range: 6, dark: 2))"),
+            "`senses.sees.dark` is 2",
+        ),
+        ("a.ron", with("group: ()"), "`group`: it knows nobody"),
+        ("a.ron", whole("group: (within: 2)"), "`group.within` is 2"),
+        ("a.ron", whole("group: (most: 1)"), "`group.most` is 1"),
+        (
+            "a.ron",
+            whole(r#"group: (of: ["ghost"])"#),
+            "no pack has the creature `mymod:ghost`",
+        ),
+        ("a.ron", whole(r#"calls: { "Moo": () }"#), "`calls`: `Moo`"),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": (reaches: 50) }"#),
+            "`calls.moo.reaches` is 50",
+        ),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": (about: group) }"#),
+            "`calls.moo.about`: it keeps to nobody",
+        ),
+        (
+            "a.ron",
+            whole(r#"voice: [(call: "moo", every_s: 9)]"#),
+            "`voice[0].call`: it has no call `moo`",
+        ),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": () }, voice: [(call: "moo", every_s: 0.1)]"#),
+            "`voice[0].every_s`",
+        ),
+        (
+            "a.ron",
+            whole(r#"heeds: [(call: "moo", gauge: "fear", adds: 1)]"#),
+            "`heeds[0].of`: it keeps to nobody",
+        ),
+        (
+            "a.ron",
+            whole(r#"heeds: [(call: "moo", of: player, gauge: "fear", adds: 1)]"#),
+            "say `one_of` or `group`",
+        ),
+        (
+            "a.ron",
+            whole(r#"group: (), heeds: [(call: "moo", gauge: "fear", adds: 1)]"#),
+            "none of those it heeds has the call `moo`",
+        ),
+        (
+            "a.ron",
+            whole(
+                r#"group: (), calls: { "moo": () }, heeds: [(call: "moo", gauge: "fear", adds: 0)]"#,
+            ),
+            "`heeds[0].adds` is 0",
+        ),
+        (
+            "a.ron",
+            does("stand(s: 1), when: group_of(2)"),
+            "without `group`",
+        ),
+        (
+            "a.ron",
+            does("follow(who: leader, most: 6, s: 1)"),
+            "without `group`",
+        ),
+        (
+            "a.ron",
+            does("follow(who: player, least: 7, most: 6, s: 1)"),
+            "the least first",
+        ),
+        ("a.ron", does(r#"call("moo")"#), "it has no call `moo`"),
+        ("a.ron", does("to_cover(within: 40)"), "`a.do.within` is 40"),
+        ("a.ron", when("lit(least: 9, most: 4)"), "the least first"),
+        ("a.ron", when("lit(most: 16)"), "expected 0 to 15"),
+        ("a.ron", when("weather([])"), "`a.when`"),
+        (
+            "a.ron",
+            when(r#"weather(["hail"])"#),
+            "no pack has the weather `mymod:hail`",
+        ),
+        (
+            "a.ron",
+            feels(r#"of: leader, gauge: "fear", within: 4, each_s: 1"#),
+            "it feels for a kind",
+        ),
         ("a.ron", many.clone(), "65 entries"),
         ("a.ron", many, "two are named `a`"),
         ("a.ron", long, "at most 65536"),

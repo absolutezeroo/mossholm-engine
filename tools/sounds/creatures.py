@@ -1,0 +1,235 @@
+"""Makes the voices of the animals (ADR 0084, ADR 0097).
+
+    python3 tools/sounds/creatures.py [name ...]
+
+A voice is a buzz whose overtones a mouth lets through or not, as a throat does it. Computed, from no recording: ours,
+under the repository's own licence. Needs ffmpeg (libvorbis) and numpy. The files written are the ones the repository
+keeps: nothing runs this in a build.
+"""
+
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+from build import GAME, RATE, ROOT, faded, passed, write
+
+DICE = np.random.default_rng(97)
+
+
+def along(points, count):
+    """The curve through `points`, (part of the way, value) each, over `count` samples, without a corner."""
+    at, value = zip(*points)
+    # Smoothed on few points, then drawn on all: the same curve, hundreds of times sooner.
+    x = np.interp(np.linspace(0, 1, 480), at, value)
+    pad = np.pad(x, (20, 20), "edge")
+    smooth = np.convolve(pad, np.hanning(21) / np.hanning(21).sum(), "same")[20:-20]
+    return np.interp(np.linspace(0, 1, count), np.linspace(0, 1, 480), smooth)
+
+
+def slow(count, hz):
+    """Noise that turns about `hz` times a second, about -1 to 1."""
+    knots = max(4, int(count / RATE * hz * 2) + 2)
+    return np.interp(np.linspace(0, 1, count), np.linspace(0, 1, knots), DICE.uniform(-1, 1, knots))
+
+
+def voice(seconds, pitch, mouths, rough=0.0, breath=0.05, shakes=(0, 0), tilt=1.1, top=9000):
+    """`pitch` and `mouths` along the way: (part, Hz), and (part, [(middle, width, gain), ...]), as many each time."""
+    count = int(seconds * RATE)
+    t = np.arange(count) / RATE
+    rate, deep = shakes
+    shake = np.sin(2 * np.pi * rate * t + slow(count, 3)) if rate else np.zeros(count)
+    hz = along(pitch, count) * (1 + 0.012 * slow(count, 18) + 0.25 * deep * shake + 0.05 * rough * slow(count, 90))
+    phase = np.cumsum(hz) / RATE
+    bands = []
+    for n in range(len(mouths[0][1])):
+        bands.append([along([(at, mouth[n][k]) for at, mouth in mouths], count) for k in range(3)])
+
+    def let_through(f):
+        # Skirts wider than a bell's: a mouth is no whistle.
+        return sum(gain / (1 + ((f - middle) / width) ** 2) for middle, width, gain in bands)
+
+    x = np.zeros(count)
+    for k in range(1, int(top / hz.min()) + 1):
+        f = k * hz
+        x += np.sin(2 * np.pi * k * phase + k * k * 0.4) * let_through(f) * np.where(f < top, 1, 0) / k**tilt
+    x /= np.abs(x).max()
+    air = passed(DICE.standard_normal(count)[:, None], low=6000, high=300)[:, 0]
+    air /= np.abs(air).max()
+    x = x * (1 + rough * slow(count, 70)) + breath * air * (0.5 + 0.5 * np.abs(x))
+    return x * (1 + deep * shake)
+
+
+def shape(x, points):
+    return x * along(points, len(x))
+
+
+def joined(*parts):
+    """(seconds, sound) each, laid where they say."""
+    x = np.zeros(max(int(at * RATE) + len(one) for at, one in parts))
+    for at, one in parts:
+        start = int(at * RATE)
+        x[start:start + len(one)] += one
+    return x
+
+
+def tap(hz, low, seconds, hard):
+    """Something hard on something hollow."""
+    t = np.arange(int(seconds * RATE)) / RATE
+    pitch = low + (hz - low) * np.exp(-t / 0.012)
+    body = np.sin(2 * np.pi * np.cumsum(pitch) / RATE) * np.exp(-t / (seconds / 5))
+    snap = DICE.standard_normal(len(t)) * np.exp(-t / 0.003) * hard
+    return (body + snap) * np.minimum(1, t / 0.001)
+
+
+OPEN = [(620, 160, 1.0), (1050, 200, 0.6), (2400, 420, 0.16)]
+SHUT = [(230, 90, 0.9), (800, 200, 0.12), (2100, 420, 0.03)]
+
+
+def moo(turn):
+    up = 1 + 0.07 * (turn - 1)
+    x = voice(1.5 + 0.25 * turn, [(0, 92 * up), (0.25, 128 * up), (0.7, 122 * up), (1, 84 * up)],
+              [(0, SHUT), (0.22, SHUT), (0.45, OPEN), (0.8, OPEN), (1, SHUT)], rough=0.25, breath=0.07)
+    return shape(x, [(0, 0), (0.12, 0.5), (0.4, 1), (0.8, 0.8), (1, 0)])
+
+
+def bleat(turn):
+    up = [1, 1.18, 0.86][turn]
+    mouth = [(780, 200, 1.0), (1650, 260, 0.7), (2700, 420, 0.3)]
+    x = voice(0.75 + 0.14 * turn, [(0, 270 * up), (0.2, 330 * up), (1, 285 * up)],
+              [(0, SHUT), (0.15, mouth), (1, mouth)], rough=0.35, breath=0.09, shakes=(9 + turn, 0.3), tilt=0.9)
+    return shape(x, [(0, 0), (0.12, 1), (0.6, 0.8), (1, 0)])
+
+
+def grunt(turn):
+    nose = [(330, 130, 1.0), (900, 260, 0.5), (1900, 500, 0.25)]
+    one = lambda s, hz: shape(voice(s, [(0, hz * 0.85), (0.4, hz), (1, hz * 0.7)], [(0, nose), (1, nose)], rough=0.95, breath=0.3, tilt=0.8),
+                              [(0, 0), (0.2, 1), (0.6, 0.7), (1, 0)])
+    parts = [(0, one(0.2, 88 + 6 * turn))]
+    if turn % 2:
+        parts.append((0.26, 0.8 * one(0.16, 96 + 5 * turn)))
+    if turn == 3:
+        parts.append((0.48, 0.7 * one(0.24, 84)))
+    return joined(*parts)
+
+
+def squeal(turn):
+    mouth = [(1300, 300, 1.0), (2600, 500, 0.7), (4200, 700, 0.3)]
+    x = voice(0.6 + 0.2 * turn, [(0, 620), (0.2, 1050 + 90 * turn), (0.7, 980), (1, 560)], [(0, mouth), (1, mouth)],
+              rough=0.6, breath=0.12, shakes=(23, 0.12), tilt=0.7)
+    return shape(x, [(0, 0), (0.1, 1), (0.75, 0.9), (1, 0)])
+
+
+CLUCK = [(900, 230, 1.0), (1700, 320, 0.6), (3100, 600, 0.2)]
+
+
+def peep(seconds, start, end, loud=1.0):
+    x = voice(seconds, [(0, start), (0.35, end), (1, start * 0.8)], [(0, CLUCK), (1, CLUCK)], rough=0.5, breath=0.12, tilt=0.8)
+    return loud * shape(x, [(0, 0), (0.15, 1), (0.5, 0.6), (1, 0)])
+
+
+def cluck(turn):
+    at, parts = 0.0, []
+    for k in range(1 + turn):
+        parts.append((at, peep(0.07 + 0.015 * DICE.random(), 340 + 25 * turn, 470 + 40 * DICE.random(), 1 - 0.12 * k)))
+        at += 0.17 + 0.09 * DICE.random()
+    return joined(*parts)
+
+
+def cackle(turn):
+    parts = [(0.15 * k, peep(0.08, 420, 560, 0.75)) for k in range(3 + turn)]
+    parts.append((0.15 * (3 + turn), peep(0.42, 480, 900 + 60 * turn)))
+    return joined(*parts)
+
+
+def howl(turn):
+    round_ = [(480, 170, 1.0), (950, 240, 0.35), (2300, 400, 0.05)]
+    up = [1, 1.15, 0.88][turn]
+    x = voice(3.0 + 0.45 * turn, [(0, 250 * up), (0.14, 410 * up), (0.3, 470 * up), (0.62, 450 * up), (0.8, 400 * up), (1, 270 * up)],
+              [(0, SHUT), (0.16, round_), (0.85, round_), (1, SHUT)], rough=0.06, breath=0.03, shakes=(5, 0.03), tilt=1.7)
+    return shape(x, [(0, 0), (0.12, 0.7), (0.35, 1), (0.7, 0.8), (1, 0)])
+
+
+def snarl(turn):
+    mouth = [(420, 170, 1.0), (1150, 300, 0.6), (2600, 600, 0.3)]
+    x = voice(1.1 + 0.3 * turn, [(0, 62), (0.5, 78 + 6 * turn), (1, 58)], [(0, mouth), (1, mouth)], rough=0.95, breath=0.35, tilt=0.7)
+    return shape(x, [(0, 0), (0.25, 0.8), (0.6, 1), (1, 0)])
+
+
+def bark(turn):
+    """A deer's: short and hoarse."""
+    mouth = [(850, 260, 1.0), (1600, 380, 0.7), (2900, 600, 0.35)]
+    up = [1, 1.12, 0.92][turn]
+    x = voice(0.34, [(0, 420 * up), (0.2, 560 * up), (1, 310 * up)], [(0, mouth), (1, SHUT)], rough=0.8, breath=0.35, tilt=0.7)
+    return shape(x, [(0, 0), (0.08, 1), (0.4, 0.6), (1, 0)])
+
+
+def bellow(turn):
+    """A stag's, in the evening."""
+    x = voice(2.1 + 0.4 * turn, [(0, 105), (0.25, 168 + 12 * turn), (0.7, 150), (1, 88)], [(0, SHUT), (0.2, OPEN), (0.8, OPEN), (1, SHUT)],
+              rough=0.7, breath=0.18, shakes=(17, 0.08), tilt=0.85)
+    return shape(x, [(0, 0), (0.15, 0.9), (0.6, 1), (1, 0)])
+
+
+def thump(turn):
+    """The hind feet of a rabbit on the ground."""
+    parts = [(0, tap(170, 72 + 6 * turn, 0.16, 0.12))]
+    if turn:
+        parts.append((0.19, 0.8 * tap(160, 70, 0.16, 0.1)))
+    return joined(*parts)
+
+
+def claws(turn):
+    count = 2 + turn
+    return joined(*[(0.055 * k + 0.02 * DICE.random(), (1 - 0.15 * k) * tap(2600 + 500 * DICE.random(), 1700, 0.03, 0.5)) for k in range(count)])
+
+
+def tick(turn):
+    """A small bird that saw something."""
+    def one(loud):
+        t = np.linspace(0, 1, int(0.035 * RATE))
+        hz = 5200 + 260 * turn - 2300 * t
+        return loud * np.sin(2 * np.pi * np.cumsum(hz) / RATE) * np.sin(np.pi * t) ** 1.5
+    return joined(*[(0.11 * k, one(1 - 0.1 * k)) for k in range(2 + turn)])
+
+
+def chew(turn):
+    """Teeth in something green."""
+    def one(seconds, high):
+        x = passed(DICE.standard_normal(int(seconds * RATE))[:, None], low=high, high=700)[:, 0]
+        return shape(x / np.abs(x).max() * (0.6 + 0.4 * slow(len(x), 45)), [(0, 0), (0.3, 1), (1, 0)])
+    return joined((0, one(0.12, 3800)), (0.2 + 0.02 * turn, 0.75 * one(0.15, 2600 + 300 * turn)))
+
+
+MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
+        "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
+        "tick": (tick, 3), "chew": (chew, 3)}
+
+
+def ready(name):
+    global DICE
+    make, turns = MADE[name]
+    # Its own dice: one voice made again leaves the others as they were.
+    DICE = np.random.default_rng([97, *name.encode()])
+    told = []
+    for turn in range(turns):
+        x = faded(make(turn)[:, None], 0.002, 0.02)
+        # By a tenth of a second: the ear hears what lasts.
+        window = np.ones(max(1, min(len(x) // 2, RATE // 10)))
+        loud = np.sqrt((np.convolve((x[::8, 0]) ** 2, window[::8], "same") / len(window[::8])).max())
+        x = x * min(0.8 / np.abs(x).max(), 0.22 / loud)
+        path = ROOT / GAME / "assets" / "audio" / f"{name}_{turn + 1}.ogg"
+        write(path, x)
+        spectrum = np.abs(np.fft.rfft(x[:, 0])) ** 2
+        middle = (spectrum * np.fft.rfftfreq(len(x), 1 / RATE)).sum() / spectrum.sum()
+        told.append(f"{path.name:12} {len(x) / RATE:.2f} s  peak {np.abs(x).max():.2f}  about {middle:.0f} Hz  {path.stat().st_size // 1024} KiB")
+    return "\n".join(told)
+
+
+def main():
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        print("\n".join(pool.map(ready, sys.argv[1:] or MADE)))
+
+
+if __name__ == "__main__":
+    main()

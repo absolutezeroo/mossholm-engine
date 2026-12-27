@@ -116,7 +116,7 @@ pub(crate) fn field() -> VoxelWorld {
 }
 
 /// Eight in the morning: all of the game's are awake.
-pub(super) const MORNING: u32 = 8 * HOUR;
+pub(super) const MORNING: Over<'static> = Over::at(8 * HOUR);
 
 /// Each list says the same as the creatures themselves.
 fn agrees(creatures: &Creatures) {
@@ -146,6 +146,7 @@ fn agrees(creatures: &Creatures) {
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.called.clear();
     creatures.gone.clear();
 }
 
@@ -339,7 +340,7 @@ fn a_chunk_that_leaves_takes_its_creatures() {
     let mut creatures = Creatures::default();
     let gone = shipped.put(&mut creatures, &world, "cow", 5, 5);
     let stays = shipped.put(&mut creatures, &world, "cow", -5, 5);
-    creatures.unload(ChunkPos::new(0, 0, 0));
+    creatures.unload(ChunkPos::new(0, 0, 0), &shipped.kinds);
     agrees(&creatures);
     assert!(creatures.get(gone).is_none() && creatures.get(stays).is_some());
     assert_eq!(creatures.gone, [gone]);
@@ -374,6 +375,7 @@ fn player(feet: SubBlockPos) -> Met {
         loud: 8.0,
         sneaks: false,
         is_nothing: false,
+        lit: None,
     }
 }
 

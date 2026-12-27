@@ -55,6 +55,14 @@ pub const MAX_ACT_NAME_BYTES: usize = 32;
 pub const WITHIN_RANGE: RangeInclusive<f32> = 1.0..=64.0;
 /// How far a creature looks for a block to go to, in blocks.
 pub const SEEKS_RANGE: RangeInclusive<f32> = 1.0..=32.0;
+/// The most calls a creature has, and the most it does by itself with them, or makes of those of others.
+pub const MAX_CALLS: usize = 16;
+/// How far the others of its group may be, in blocks.
+pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
+/// How many one group may hold.
+pub const GROUP_MOST_RANGE: RangeInclusive<u8> = 2..=32;
+/// How long between two calls that a creature makes by itself, in seconds.
+pub const VOICE_EVERY_S_RANGE: RangeInclusive<f32> = 0.5..=3600.0;
 /// How far a creature may sense another, in blocks.
 pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 /// How deep a creature may go down at once, in blocks.
@@ -99,6 +107,16 @@ pub struct CreatureTagFile {
 ///     },
 ///     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
 ///     feels: [(of: player, gauge: "fear", within: 8, each_s: 60)],
+///     group: (within: 24, most: 8),
+///     calls: {
+///         "here": (reaches: 24),
+///         "alarm": (reaches: 32, about: cause("fear")),
+///     },
+///     voice: [
+///         (call: "here", every_s: (20, 60)),
+///         (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 6)),
+///     ],
+///     heeds: [(call: "alarm", gauge: "fear", adds: 60)],
 ///     does: [
 ///         (name: "run", rank: 10, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
 ///             do: flee(from: cause("fear"), to: 24)),
@@ -106,6 +124,7 @@ pub struct CreatureTagFile {
 ///             act(name: "graze", s: 3),
 ///             adds(gauge: "hunger", amount: 12),
 ///         ]),
+///         (name: "rejoin", weight: 4, when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
 ///         (name: "roam", weight: 0.3, do: wander(within: 10), again_s: (4, 12)),
 ///     ],
 /// )
@@ -129,6 +148,20 @@ pub struct CreatureFile {
     /// What those it senses do to its gauges, 16 at most.
     #[serde(default)]
     pub feels: Vec<Feeling>,
+    /// Those it keeps to; without it, it lives alone.
+    #[serde(default)]
+    pub group: Option<CreatureGroup>,
+    /// What it says, 16 calls at most, each by a name of its own, `[a-z0-9_]+`: the look of the creature says
+    /// what it sounds like.
+    #[serde(default)]
+    pub calls: BTreeMap<String, CreatureCall>,
+    /// When it says it by itself, whatever it is doing, 16 at most. It says nothing while it sleeps, nor twice
+    /// in half a second.
+    #[serde(default)]
+    pub voice: Vec<Voice>,
+    /// What the calls of others do to its gauges, 16 at most.
+    #[serde(default)]
+    pub heeds: Vec<Heeds>,
     /// What it does by itself, 64 deeds at most. It stands still without any.
     #[serde(default)]
     pub does: Vec<Deed>,
@@ -175,6 +208,82 @@ pub enum FluidWays {
     Swims,
 }
 
+/// Those a creature keeps to. The oldest of them leads, and the next one once it is no more; past `most`, the
+/// others make another group beside it. Nothing of it is chosen for good: one that is alone has the first group
+/// of its kind that it comes near.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureGroup {
+    /// From how far the others are of its group, in blocks: 4 to 48.
+    #[serde(default = "a_herd_away")]
+    pub within: f32,
+    /// How many they are at most, itself counted: 2 to 32.
+    #[serde(default = "a_herd")]
+    pub most: u8,
+    /// The kinds it is of: names of creatures, `name` or `pack:name`, or of groups, `"#pack:name"`. Its own alone
+    /// without it.
+    #[serde(default)]
+    pub of: Vec<String>,
+}
+
+const fn a_herd_away() -> f32 {
+    24.0
+}
+
+const fn a_herd() -> u8 {
+    8
+}
+
+/// Something a creature says. Every creature that senses it knows of the caller by it as by any noise, who hunts
+/// it too.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureCall {
+    /// From how far one that hears at 1 heeds it, in blocks: 1 to 48. No wall stops it.
+    #[serde(default = "a_herd_away")]
+    pub reaches: f32,
+    /// Who it is about: those that heed it know where that one is, as if they had sensed it. It is then said only
+    /// by one that sensed it by itself: an alarm goes no farther than its call.
+    #[serde(default)]
+    pub about: Option<Who>,
+}
+
+/// A call that a creature makes by itself.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    /// Which, one of its `calls`.
+    pub call: String,
+    /// When it makes it; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+    /// How long between two of them, in seconds: a number, or the least and the most, 0.5 to 3600.
+    pub every_s: Between,
+}
+
+/// What hearing a call does to a creature.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heeds {
+    /// Which, a name among the `calls` of those that make it.
+    pub call: String,
+    /// From whom: `one_of([..])`, or `group`, those of its own, near or not.
+    #[serde(default = "its_group")]
+    pub of: Who,
+    /// The gauge it moves.
+    pub gauge: String,
+    /// What the gauge goes up by each time, or down under 0.
+    #[serde(deserialize_with = "thousandths")]
+    pub adds: i32,
+    /// When it does so; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+}
+
+const fn its_group() -> Who {
+    Who::Group
+}
+
 /// How a creature knows that another, or a player, is there. One way is enough. It knows of the 8 nearest
 /// that matter to its file, and forgets one it has not sensed for 10 seconds.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
@@ -184,7 +293,8 @@ pub struct CreatureSenses {
     #[serde(default)]
     pub sees: Option<Sight>,
     /// How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One
-    /// that sneaks or stands makes no noise. It hears half as well while it sleeps.
+    /// that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same
+    /// work in the same place is heard less and less.
     #[serde(default)]
     pub hears: f32,
     /// How far it smells, in blocks, through walls: 0 to 48.
@@ -201,6 +311,14 @@ pub struct Sight {
     /// How wide, in degrees, its front in the middle: above 0, to 360.
     #[serde(default = "all_around")]
     pub angle: f32,
+    /// What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. One in a light of 9 or
+    /// more, of 15, is seen from the whole of it, and one under the night sky, 4, from this part.
+    #[serde(default = "half")]
+    pub dark: f32,
+}
+
+const fn half() -> f32 {
+    0.5
 }
 
 const fn all_around() -> f32 {
@@ -219,6 +337,10 @@ pub enum Who {
     /// The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
     /// is drawn to.
     Cause(String),
+    /// The one that leads its group; none when it leads it itself, or is alone.
+    Leader,
+    /// The nearest of its group.
+    Group,
 }
 
 /// What those it senses do to one of its gauges, for as long as it senses them.
@@ -270,12 +392,29 @@ pub enum CreatureTest {
     On(Vec<String>),
     /// Its body is in a fluid.
     InFluid,
+    /// They are so many in its group at least, itself counted: alone is `not(group_of(2))`.
+    GroupOf(u8),
+    /// The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
+    Lit {
+        #[serde(default)]
+        least: u8,
+        #[serde(default = "brightest")]
+        most: u8,
+    },
+    /// Nothing is over its head: it is rained on when it rains.
+    UnderSky,
+    /// The weather is one of these: names of a sky's `weathers`, `pack:name`.
+    Weather(Vec<String>),
     /// Every one of these holds.
     All(Vec<CreatureTest>),
     /// One of these holds at least.
     Any(Vec<CreatureTest>),
     /// This does not hold.
     Not(Box<CreatureTest>),
+}
+
+const fn brightest() -> u8 {
+    game_voxel::light::MAX_LIGHT_LEVEL
 }
 
 /// Something a creature may do. Among those it can begin, those of the highest rank are kept, and one is
@@ -394,6 +533,34 @@ pub enum Step {
         #[serde(default)]
         pace: Pace,
     },
+    /// Keeps to one it knows, wherever it goes: comes nearer when it is farther than `most`, goes away from it when
+    /// it is nearer than `least`, stands between the two. It cannot when it knows of none; it ends when it loses
+    /// it.
+    Follow {
+        who: Who,
+        /// How near is too near, in blocks: 0 to 48.
+        #[serde(default)]
+        least: f32,
+        /// How far is too far, in blocks: 1 to 48, and above `least`.
+        most: f32,
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Goes under something that hides the sky, the nearest it finds; done at once if it is under some. It cannot
+    /// when there is none, or no way to it.
+    ToCover {
+        /// How far it looks for some, in blocks: 1 to 32.
+        within: f32,
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Makes one of its `calls`, at once. Nothing is heard of one that comes too soon after another, nor of one
+    /// about somebody it did not sense itself.
+    Call(String),
     /// Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
     /// stands on one. It cannot when there is none, or no way to it.
     GoTo {
@@ -457,6 +624,12 @@ pub struct Creature {
     pub gauges: PackGauges,
     pub senses: Option<CreatureSenses>,
     pub feels: Vec<Feeling>,
+    /// Its `of` has a kind at least.
+    pub group: Option<CreatureGroup>,
+    pub calls: BTreeMap<String, CreatureCall>,
+    pub voice: Vec<Voice>,
+    /// `of` is no [`Who::Group`] left: the kinds of its group, by name.
+    pub heeds: Vec<Heeds>,
     pub does: Vec<Deed>,
     pub ways: CreatureWays,
 }

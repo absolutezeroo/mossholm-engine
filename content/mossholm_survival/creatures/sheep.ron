@@ -13,12 +13,34 @@
         (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 90, at_once: 20),
         (of: player, gauge: "fear", within: 4, each_s: 30, at_once: 5),
     ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 24, most: 10),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 24),
+        "alarm": (reaches: 24, about: cause("fear")),
+    },
+    voice: [
+        (call: "here", every_s: (18, 80)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 55),
+    ],
     does: [
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 24)),
         (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
         (name: "sleep", rank: 5, when: hours(from: 20.5, to: 5), do: sleep(s: (60, 180))),
+        // Nobody grazes alone: back to the one that leads when it is far.
+        (name: "rejoin", weight: 7, when: all([knows(who: leader), not(knows(who: leader, within: 7))]),
+            do: approach(who: leader, stops: 3)),
+        // Out of the rain, where something is near to stand under; it stays there a while.
+        (name: "shelter", rank: 3, when: all([under_sky, weather(["mossholm_survival:rain", "mossholm_survival:storm"])]),
+            do: to_cover(within: 16), then: [act(name: "lie", s: (15, 45))], again_s: (20, 60)),
+        (name: "wait", weight: 12, when: all([not(under_sky), weather(["mossholm_survival:rain", "mossholm_survival:storm"])]), do: act(name: "lie", s: (15, 45))),
         (name: "graze", weight: 9, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 12), then: [
             act(name: "graze", s: (6, 16)),
             adds(gauge: "hunger", amount: 10),

@@ -152,7 +152,7 @@ impl Site<'_> {
         let found = match &place.on {
             // Under what grows over it, unless the sky must be open.
             Some(on) if place.under_sky != Some(true) => {
-                self.around(kind, |around| around.floor_of(feet, on, UNDER_TOP))
+                self.around(kind, |around| around.floor_of(feet, Some(on), UNDER_TOP))
             }
             _ => floor_near(land, kind, feet),
         };

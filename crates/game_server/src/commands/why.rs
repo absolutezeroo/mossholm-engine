@@ -17,13 +17,11 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::creatures::{self, Creatures, Kinds, Land};
+use crate::creatures::{Above, Creatures, Kinds, Land};
 use crate::explain::Explains;
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
 use crate::roles::TRACE;
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
-use crate::skies::WorldDay;
-use crate::world::WorldClock;
 
 /// The farthest a block may be, on each axis: past any world.
 const FARTHEST: i64 = 1 << 26;
@@ -67,17 +65,16 @@ type Asking = (
 
 /// The creatures and what they live by, where there are any.
 #[derive(SystemParam)]
-struct Living<'w> {
+struct Living<'w, 's> {
     creatures: Option<Res<'w, Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
-    day: Option<Res<'w, WorldDay>>,
-    clock: Option<Res<'w, WorldClock>>,
+    above: Above<'w, 's>,
 }
 
-impl Living<'_> {
+impl Living<'_, '_> {
     /// What is said of the creature met first within `reach` blocks by the ray from `eyes` towards `way`.
     fn why(
-        &self,
+        &mut self,
         (eyes, way, reach): ([f32; 3], [f32; 3], f32),
         explains: &Explains<'_>,
         bodies: &Bodies,
@@ -91,8 +88,7 @@ impl Living<'_> {
             blocks: &explains.blocks,
             bodies,
         };
-        let hour = creatures::hour(self.day.as_deref(), self.clock.as_deref());
-        let lines = creatures.why(id, kinds, land, hour)?;
+        let lines = creatures.why(id, kinds, land, self.above.over())?;
         Some(format!("{}: {}", name.as_str(), lines.join("; ")))
     }
 }
@@ -111,7 +107,7 @@ fn why(
     players: Query<'_, '_, Asking>,
     bodies: Option<Res<'_, Bodies>>,
     explains: Explains<'_>,
-    living: Living<'_>,
+    mut living: Living<'_, '_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
     let refused = |key: &str| ReplyText::new(key, &[]);

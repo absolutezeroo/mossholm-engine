@@ -578,11 +578,25 @@ hearing), eight are remembered for ten seconds, and `feels` moves its gauges by 
 broken or placed (`FrameEdits::at_work`) wakes at once those that hear it, and is heard for a
 second by those that just looked. A player who builds without paying is known and moves no gauge; the dead are not there.
 
+How far one is seen goes by the light at its place, for those whose file says `dark` (`creatures/over.rs`: the hour, the weather and the
+sky of this tick, and `Lights`, which keeps each cell's light a while); through a wall, what is heard is halved.
+
+**Groups** (`creatures/herd.rs`). Every 45 ticks, and when one of them is gone, a creature with a `group` sorts those of its
+kinds around by age (the number they are saved under) and takes its place: every one of them finds the same leader, with
+nothing kept but the last leader and nearest mate, whose places are followed at each thought. `stands_in` finds an older
+body in its own, and it steps aside.
+
+**Calls** (`creatures/calls.rs`, `mind/says.rs`). A thought may end with a call, by `voice` or by a step; all are made after every thought
+of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most; they think
+at the next tick, where `Mind::heeds` moves their gauges and teaches them who it is about, marked `told`: a call about somebody is only
+made by one that sensed it. For a second, the caller is as loud as its call to all that look about them. The work of a player goes by
+`Noise`, which counts how often it was in the same place.
+
 **Gauges** are `game_sim::Gauges`, held by each creature (`GaugesHeld`) and worked out from the tick: nothing counts them down.
 
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
-after `Here`, `Gone`. A player looked at is said by where they are, never by an id, and only to a
+after `Here`, `Calls` in the tick one is made, to those that know the caller, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a
 client that receives that player (`PlayerInterest::sees`). It spends from the link's budget
 (`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
 

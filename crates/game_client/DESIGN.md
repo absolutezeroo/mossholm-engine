@@ -591,6 +591,15 @@ between; one that sets off is out of it within a quarter of a second, whatever t
 turns towards who it looks at, eased, within what the look allows. `Acts` says a player by a place: `Creatures::told`
 takes the nearest there is and follows that entity; none near it, it looks at nothing.
 
+**Coats and sizes** (`character/creatures/coats.rs`). The kit of a kind waits for the pictures of its coats too; one that never loads is told
+once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the
+kind, the coat and that material (`Coated`, forgotten with the kits). The size scales the model under the root, never the box.
+
+**Heard and raised.** `character/creatures/gives.rs`: along the movement its body is in, and the act while it rests, the look's sounds
+and particles, within 48 blocks; each call of the frame (`creatures::Called`), from its bone or from its eyes when it is not drawn. A small one
+is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),
+with the loudness and the pitch of the look (`PlayerDid::heard`): the blocks' own sounds and particles answer.
+
 ### Statuses and harms
 
 ADR 0086. `statuses::looks` holds the packs' `assets/statuses/` and `assets/harms/`, read as the particles'

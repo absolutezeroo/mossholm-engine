@@ -48,9 +48,14 @@ struct Game<'a> {
     input: MoveInput,
     now: u64,
     next: u64,
-    hour: u32,
-    /// Those around it.
+    over: Over<'static>,
+    /// The light where it is.
+    lit: Option<u8>,
+    /// Those around it, and of its group.
     near: Vec<Met>,
+    herd: Herd,
+    /// The calls it made.
+    called: Vec<(usize, Option<Met>)>,
     shown: Shown,
     /// The way it asked for, and the tick it is told of it.
     asks: Option<(Asked, u64)>,
@@ -83,8 +88,11 @@ impl<'a> Game<'a> {
             input: MoveInput::default(),
             now: 1,
             next: 0,
-            hour: MORNING,
+            over: MORNING,
+            lit: None,
             near: Vec::new(),
+            herd: Herd::default(),
+            called: Vec::new(),
             shown: Shown::default(),
             asks: None,
             searches: 0,
@@ -118,8 +126,9 @@ impl<'a> Game<'a> {
             around,
             state: &self.state,
             now: self.now,
-            hour: self.hour,
+            over: self.over,
             wet: around.wet(self.state.pos).unwrap_or(Wet::Dry),
+            lit: self.lit,
         };
         then(&mut self.mind, &ask)
     }
@@ -130,8 +139,14 @@ impl<'a> Game<'a> {
             .map(|met| (apart(met.feet, at), *met))
             .collect();
         let looks = self.mind.looks(self.rules(), self.now);
-        let near = looks.then_some((near, 8));
-        let thought = self.asked(|mind, ask| mind.think(ask, input, true, near));
+        let about = looks.then_some(About {
+            near,
+            again: 8,
+            herd: self.herd,
+            over: None,
+        });
+        let thought = self.asked(|mind, ask| mind.think(ask, input, true, about));
+        self.called.extend(thought.calls);
         (self.input, self.next, self.shown) = (thought.input, thought.next, thought.shown);
         if let Some(asked) = thought.asks {
             self.asks = Some((asked, self.now + 3));
@@ -223,6 +238,7 @@ fn player(feet: game_voxel::SubBlockPos) -> Met {
         loud: 8.0,
         sneaks: false,
         is_nothing: false,
+        lit: None,
     }
 }
 
@@ -405,10 +421,20 @@ fn one_is_sensed_by_any_way_that_may() {
     assert_eq!(fear_of(silent(-5), wall), 0, "behind a wall");
     assert_eq!(fear_of(silent(5), open), 0, "behind its back");
     assert!(fear_of(player(feet(0, 0, 5)), wall) > 0, "heard");
-    assert!(
-        fear_of(player(feet(0, 0, -5)), wall) > 0,
-        "heard through it"
-    );
+    let through = |z| fear_of(player(feet(0, 0, z)), wall);
+    assert!(through(-3) > 0, "heard through it");
+    assert_eq!(through(-5), 0, "half as far");
+    let dark = |z| Met {
+        lit: Some(4),
+        ..silent(z)
+    };
+    let least = |z| Met {
+        lit: Some(9),
+        ..silent(z)
+    };
+    assert!(fear_of(dark(-5), open) > 0);
+    assert_eq!(fear_of(dark(-10), open), 0, "the dark leaves half");
+    assert!(fear_of(least(-10), open) > 0, "in light enough");
     let sneaks = |z| Met {
         sneaks: true,
         ..silent(z)
@@ -500,7 +526,7 @@ fn a_higher_rank_cuts_and_an_equal_one_waits() {
         let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
         game.tick();
         assert_eq!(game.does(), "wait");
-        game.hour = 12 * HOUR + HOUR / 2;
+        game.over = Over::at(12 * HOUR + HOUR / 2);
         for _ in 0..TICK_HZ {
             game.tick();
         }
@@ -518,7 +544,7 @@ fn it_goes_on_only_while_it_may() {
     let shipped = one(does);
     let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
     let mut at = |hour: u32| {
-        game.hour = hour * HOUR;
+        game.over = Over::at(hour * HOUR);
         for _ in 0..3 * TICK_HZ {
             game.tick();
         }
@@ -795,4 +821,217 @@ proptest! {
             }
         }
     }
+}
+
+/// What one says and heeds.
+const TALKS: &str = r#"
+    gauges: {"fear": (max: 100, start: 0)},
+    senses: (sees: (range: 16), hears: 1),
+    group: (),
+    calls: {"alarm": (about: player), "here": ()},
+"#;
+
+fn call(shipped: &Shipped, call: &str, about: Option<Met>) -> Heard {
+    Heard {
+        call: game_protocol::ActName::new(call).unwrap(),
+        kind: shipped.kinds.named("one").unwrap(),
+        about,
+    }
+}
+
+#[test]
+fn it_says_by_itself_what_is_due_and_nothing_asleep() {
+    let voice = r#"voice: [(call: "here", every_s: 2)],"#;
+    let counts = |does: &str| {
+        let shipped = with(&format!("{TALKS} {voice}"), does);
+        let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+        for _ in 0..60 * TICK_HZ {
+            game.tick();
+        }
+        game.called.len()
+    };
+    let awake = counts(r#"(name: "wait", do: stand(s: 1000))"#);
+    // Every two seconds, and what it takes to think of it.
+    assert!((20..=31).contains(&awake), "{awake}");
+    assert_eq!(counts(r#"(name: "wait", do: sleep(s: 1000))"#), 0);
+}
+
+/// Who it is about must be known by itself: what a call told is not told again.
+#[test]
+fn an_alarm_is_not_passed_on() {
+    let voice = r#"voice: [(call: "alarm", every_s: 1)], heeds: [(call: "alarm", gauge: "fear", adds: 30)],"#;
+    let shipped = with(
+        &format!("{TALKS} {voice}"),
+        r#"(name: "wait", do: stand(s: 1000))"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let far = player(feet(0, 0, 30));
+    for _ in 0..4 * TICK_HZ {
+        game.tick();
+    }
+    game.mind.hear(call(&shipped, "alarm", Some(far)));
+    // Another call is nothing to it.
+    game.mind.hear(call(&shipped, "here", None));
+    for _ in 0..4 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!(game.gauge(0), 30_000);
+    let knows = game.mind.inner.knows.clone();
+    assert!(matches!(&knows[..], [known] if known.told && known.met.feet == far.feet));
+    assert_eq!(game.called, []);
+    // It sees them itself.
+    game.near = vec![player(feet(0, 0, -4))];
+    for _ in 0..4 * TICK_HZ {
+        game.tick();
+    }
+    assert!(!game.called.is_empty());
+    assert!((game.called.iter()).all(|(_, about)| about.unwrap().feet == feet(0, 0, -4)));
+}
+
+#[test]
+fn no_more_calls_wait_than_a_few() {
+    let shipped = with(TALKS, r#"(name: "wait", do: stand(s: 1000))"#);
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let mind = game.mind.clone();
+    for _ in 0..100 {
+        game.mind.hear(call(&shipped, "alarm", None));
+    }
+    let many = game.mind.clone();
+    game.mind.hear(call(&shipped, "alarm", None));
+    assert!(game.mind == many && game.mind != mind);
+}
+
+/// It comes when its leader is far, goes aside when it is too near, and stands between the two.
+#[test]
+fn it_follows_from_neither_too_near_nor_too_far() {
+    let shipped = with(
+        TALKS,
+        r#"(name: "follow", do: follow(who: leader, least: 3, most: 8, s: 1000)),
+           (name: "alone", rank: -1, do: stand(s: 1))"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let leads = |x| Herd {
+        leader: Some(Met {
+            who: Other::Creature(game_protocol::CreatureId(9)),
+            kind: shipped.kinds.named("one"),
+            ..player(feet(x, 0, 0))
+        }),
+        mate: None,
+        count: 2,
+        is_new: true,
+    };
+    let away = |game: &mut Game<'_>, x: i32| {
+        game.herd = leads(x);
+        for _ in 0..30 * TICK_HZ {
+            game.tick();
+        }
+        apart(game.state.pos, feet(x, 0, 0))
+    };
+    let far = away(&mut game, 20);
+    assert!((3.0..=8.0).contains(&far), "{far}");
+    assert_eq!((game.does(), game.input.buttons), ("follow", 0));
+    // It comes upon it.
+    let stood = game.state.pos.block().x;
+    let far = away(&mut game, stood);
+    assert!((2.5..=8.0).contains(&far), "{far}");
+    game.herd = Herd::default();
+    for _ in 0..3 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!(game.does(), "alone");
+}
+
+/// A roof over the cells from `(6, -3)` to `(10, 3)`.
+fn roofed(shipped: &Shipped) -> VoxelWorld {
+    let mut world = field();
+    for (x, z) in (6..=10).flat_map(|x| (-3..=3).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, 3, z), shipped.stone());
+    }
+    world
+}
+
+const SHELTERS: &str = r#"(name: "shelter", rank: 1, when: all([weather(["mossholm_survival:rain"]), under_sky]), do: to_cover(within: 14)),
+    (name: "wait", do: stand(s: 1))"#;
+
+#[test]
+fn it_goes_out_of_the_rain_where_the_sky_is_hidden() {
+    let sky = crate::world::ServerSky::default();
+    // What it is asked with lives as long as the test.
+    let sky: &'static _ = Box::leak(Box::new(sky));
+    let shipped = with("senses: (hears: 1),", SHELTERS);
+    let ends = |weather| {
+        let mut game = Game::new(&shipped, roofed(&shipped), feet(0, 0, 0));
+        game.over = Over {
+            weather: Some(weather),
+            sky: Some(sky),
+            ..MORNING
+        };
+        for _ in 0..60 * TICK_HZ {
+            game.tick();
+        }
+        game.asked(|_, ask| ask.is_under_sky())
+    };
+    assert!(ends("mossholm_survival:clear"));
+    assert!(!ends("mossholm_survival:rain"));
+}
+
+/// Nothing hides the sky: it tries, and does something else.
+#[test]
+fn it_does_something_else_when_there_is_no_cover() {
+    let sky: &'static _ = Box::leak(Box::new(crate::world::ServerSky::default()));
+    let shipped = with("senses: (hears: 1),", SHELTERS);
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    game.over = Over {
+        weather: Some("mossholm_survival:rain"),
+        sky: Some(sky),
+        ..MORNING
+    };
+    for _ in 0..10 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!(game.does(), "wait");
+}
+
+#[test]
+fn it_tells_the_light_and_how_many_it_is_with() {
+    let shipped = with(
+        TALKS,
+        r#"(name: "dark", rank: 2, when: lit(most: 6), do: stand(s: 0.1)),
+           (name: "many", rank: 1, when: group_of(3), do: stand(s: 0.1)),
+           (name: "wait", do: stand(s: 0.1))"#,
+    );
+    assert!(rules_of(&shipped).lit);
+    let does = |lit, count| {
+        let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+        game.lit = Some(lit);
+        game.herd.count = count;
+        for _ in 0..TICK_HZ {
+            game.tick();
+        }
+        game.does()
+    };
+    assert_eq!(
+        [does(6, 0), does(7, 0), does(15, 2), does(15, 3)],
+        ["dark", "wait", "wait", "many"]
+    );
+}
+
+/// Two in one place: one goes out of the other, and stands again.
+#[test]
+fn it_steps_out_of_the_body_of_another() {
+    let shipped = with(
+        "senses: (hears: 1),",
+        r#"(name: "wait", do: stand(s: 1000))"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    game.tick();
+    let (now, over) = (game.now, feet(0, 0, 0));
+    game.mind.stands_in(Some(over), now);
+    game.next = 0;
+    for _ in 0..3 * TICK_HZ {
+        game.tick();
+    }
+    let far = apart(game.state.pos, over);
+    assert!((0.3..3.0).contains(&far), "{far}");
+    assert_eq!((game.does(), game.input.buttons), ("wait", 0));
 }

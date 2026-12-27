@@ -121,12 +121,20 @@ impl Around<'_> {
         })
     }
 
-    /// Where a body's feet would be on, or in, a block of `kinds` in the column of `near`, `aside` blocks up and
-    /// down at most, the nearest first: the middle of its cell.
+    /// The solid block at `at`, if one is.
+    fn solid_at(&self, at: BlockPos) -> Option<BlockId> {
+        let cell = self.world.cell(at)?;
+        [cell.first, cell.second]
+            .into_iter()
+            .find(|&id| self.blocks.is(id, BlockFlags::SOLID))
+    }
+
+    /// Where a body's feet would be on, or in, a block of `kinds`, or on any solid one without them, in the column
+    /// of `near`, `aside` blocks up and down at most, the nearest first: the middle of its cell.
     pub fn floor_of(
         &self,
         near: BlockPos,
-        kinds: &BTreeSet<BlockType>,
+        kinds: Option<&BTreeSet<BlockType>>,
         aside: i32,
     ) -> Option<SubBlockPos> {
         // The floor itself is under the feet.
@@ -137,7 +145,7 @@ impl Around<'_> {
                 -(step / 2 + 1)
             };
             let at = BlockPos::new(near.x, near.y.checked_add(by)?.checked_sub(1)?, near.z);
-            let block = self.is_of(at, kinds)?;
+            let block = kinds.map_or_else(|| self.solid_at(at), |kinds| self.is_of(at, kinds))?;
             let solid = |id| self.blocks.is(id, BlockFlags::SOLID);
             let feet = if solid(block) {
                 BlockPos::new(at.x, at.y + 1, at.z)

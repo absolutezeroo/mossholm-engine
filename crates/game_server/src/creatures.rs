@@ -9,17 +9,21 @@
 //! thinks nor moves, one at rest is not stepped, and a mind is asked only when it said it would think again.
 //! What a creature does is worked out from its number, the ticks and what is around it, in the order of the
 //! numbers. One that senses others looks for them in the chunks around it, among the kinds its file speaks of
-//! alone: a herd costs nothing to its own. One that something stops asks for a way round it, which is looked for on
+//! alone, and now and then for those of its group ([`herd`]). What one says is heard by those that heed it, at the
+//! next tick ([`calls`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
+mod calls;
+mod herd;
 mod kept;
 mod kinds;
 pub(crate) mod lab;
 mod light;
 mod mind;
+mod over;
 mod paths;
 mod rules;
 mod senses;
@@ -34,7 +38,7 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use game_net::PaysForBlocks;
 use game_persistence::CreatureWrite;
-use game_protocol::{CreatureId, MoveInput, PlayerId};
+use game_protocol::{ActName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, MoveState, PlayerState, SimPos,
     SimSet, SimVel, TICK_HZ, VoxelWorld, overlaps_solid, step_player,
@@ -48,11 +52,14 @@ use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
+use calls::{Called, Calls, Noise};
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
-use mind::{Ask, Asked, Mind, Shown, Thought};
+use mind::{About, Ask, Asked, Mind, Shown, Thought};
+use over::Lights;
+pub(crate) use over::{Above, Over};
 use paths::{Found, search};
-use senses::{Met, Other, WORK_HEARD, apart, loudness, reach};
+use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
 use way::{Around, Wet};
 
@@ -96,9 +103,6 @@ const BESIDE: (i32, i32) = (3, 4);
 const LOOKS: [(f32, u64); 2] = [(24.0, 8), (48.0, 15)];
 /// The same with no player so near.
 const LOOKS_FAR: u64 = 30;
-/// How long a block broken or placed is heard, in ticks: one that just looked about it hears it at its next
-/// look.
-const WORK_LASTS: u64 = TICK_HZ as u64;
 /// How many others one look meets at most, before the nearest of them are kept: past it, those of the chunks
 /// that come later in the order of their places are not met.
 const MOST_MET: usize = 256;
@@ -185,6 +189,7 @@ pub(crate) struct Creature {
     told: u64,
     /// What is seen of what it does, besides how it moves.
     shown: Shown,
+    called: Called,
     /// What the database has of it; `None` for one that only passes.
     row: Option<Row>,
 }
@@ -239,8 +244,10 @@ pub struct Creatures {
     chunks: BTreeMap<ChunkPos, InChunk>,
     /// The players they may sense, as the last tick left them.
     players: Vec<Met>,
-    /// Those that broke or placed a block, and the tick until which it is heard.
-    noisy: BTreeMap<PlayerId, u64>,
+    /// Those that broke or placed blocks lately.
+    noisy: BTreeMap<PlayerId, Noise>,
+    /// How much light there is where it was asked for.
+    lights: Lights,
     /// Those whose body is stepped, and whether it moved since it was woken.
     moving: BTreeMap<CreatureId, bool>,
     /// When each that lives thinks next.
@@ -259,6 +266,8 @@ pub struct Creatures {
     changed: BTreeSet<CreatureId>,
     /// Those whose [`Shown`] is another.
     acted: BTreeSet<CreatureId>,
+    /// The calls made.
+    called: Vec<(CreatureId, ActName)>,
     gone: Vec<CreatureId>,
     /// What the database has of them, and is to have.
     kept: Kept,
@@ -354,6 +363,7 @@ impl Creatures {
             thinks: None,
             told: self.now,
             shown: Shown::default(),
+            called: Called::default(),
             row: None,
         };
         self.all.insert(number, creature);
@@ -584,59 +594,6 @@ impl Creatures {
         }
     }
 
-    /// `player` broke or placed a block: it is heard from far, at the next tick.
-    pub(crate) fn hear_work(&mut self, player: PlayerId) {
-        if !self.all.is_empty() {
-            self.noisy.insert(player, self.now + WORK_LASTS);
-        }
-    }
-
-    /// The players as they are now. Those that hear one at work look about them at once.
-    fn meet(&mut self, mut players: Vec<Met>, kinds: &Kinds) {
-        let now = self.now;
-        self.noisy.retain(|_, until| *until > now);
-        let mut alarmed = BTreeSet::new();
-        for met in &mut players {
-            let Other::Player(player) = met.who else {
-                continue;
-            };
-            let Some(&until) = self.noisy.get(&player) else {
-                continue;
-            };
-            met.loud = WORK_HEARD;
-            // Since the last tick.
-            if until < now + WORK_LASTS {
-                continue;
-            }
-            // As far as the one that hears best.
-            let blocks = (WORK_HEARD * MOST_HEARS).ceil() as i32;
-            for (_, there) in self.chunks_from(corners(met.feet.block(), blocks)) {
-                for (&kind, ids) in there {
-                    let hears = (kinds.get(kind))
-                        .filter(|kind| kind.rules.matters.players)
-                        .and_then(|kind| kind.rules.senses.as_ref())
-                        .map_or(0.0, |senses| senses.hears);
-                    alarmed.extend(ids.iter().copied().filter(|id| {
-                        self.all.get(id).is_some_and(|creature| {
-                            apart(creature.state.pos, met.feet) < WORK_HEARD * hears
-                        })
-                    }));
-                }
-            }
-        }
-        self.players = players;
-        let at = self.now + 1;
-        for id in alarmed {
-            let hears = self
-                .all
-                .get_mut(&id)
-                .is_some_and(|creature| creature.thinks.is_some() && creature.mind.alarm(at));
-            if hears {
-                self.thinks_soon(id);
-            }
-        }
-    }
-
     /// `id` thinks at the next tick, if it lives.
     fn thinks_soon(&mut self, id: CreatureId) {
         let at = self.now + 1;
@@ -691,14 +648,13 @@ impl Creatures {
         }
     }
 
-    /// Those that matter to `creature` of `kind` as far as it may sense, each with how far it is, and in how
-    /// many ticks it looks again.
-    fn near(
+    /// Who is near `creature` of `kind`: those that matter to it as far as it may sense, and those of its group.
+    fn about(
         &self,
         (id, creature): (CreatureId, &Creature),
         kind: &Kind,
         (kinds, bodies): (&Kinds, &Bodies),
-    ) -> (Vec<(f32, Met)>, u64) {
+    ) -> About {
         let feet = creature.state.pos;
         let rules = &kind.rules;
         let far = rules.senses.as_ref().map_or(0.0, reach);
@@ -711,7 +667,7 @@ impl Creatures {
                 near.push((away, *met));
             }
         }
-        let every = (LOOKS.iter())
+        let again = (LOOKS.iter())
             .find(|(within, _)| nearest <= *within)
             .map_or(LOOKS_FAR, |(_, every)| *every);
         if !rules.matters.kinds.is_empty() {
@@ -728,10 +684,56 @@ impl Creatures {
                 let there = self.all.get(other)?;
                 let away = apart(there.state.pos, feet);
                 (away <= far).then_some(())?;
-                Some((away, there.met(*other, kinds.get(there.kind)?, bodies)))
+                Some((
+                    away,
+                    there.met((*other, self.now), kinds.get(there.kind)?, bodies),
+                ))
             }));
         }
-        (near, every)
+        keep_nearest(&mut near);
+        let group = rules.group.as_ref();
+        About {
+            near,
+            again,
+            herd: (group.map(|group| self.herd_of((id, creature), group, (kinds, bodies))))
+                .unwrap_or_default(),
+            over: self.stands_in((id, creature), kind, (kinds, bodies)),
+        }
+    }
+
+    /// What `id` is to know before it thinks: who is near, when it is to look about it, and the light where it is,
+    /// for a kind that asks.
+    fn looks_about(
+        &mut self,
+        id: CreatureId,
+        kinds: &Kinds,
+        land: Land<'_>,
+        over: Over<'_>,
+    ) -> (Option<About>, Option<u8>) {
+        let now = self.now;
+        let found = (self.all.get(&id)).and_then(|it| Some((it, kinds.get(it.kind)?)));
+        let Some((creature, kind)) = found else {
+            return (None, None);
+        };
+        let rules = &kind.rules;
+        let looks = creature.mind.looks(rules, now);
+        let mut about = looks.then(|| self.about((id, creature), kind, (kinds, land.bodies)));
+        let feet = creature.state.pos;
+        let body = land.bodies.of(Some(&kind.body_in(creature.state.posture)));
+        let mut light = |feet: SubBlockPos, eyes: i32| {
+            let y = feet.y.saturating_add(eyes);
+            self.lights
+                .at(land, over, SubBlockPos { y, ..feet }.block(), now)
+        };
+        // Nearer than the dark leaves of its sight, one is seen in any light, and past the whole of it in none.
+        if let (Some(about), Some(sight)) = (&mut about, rules.senses.and_then(|by| by.sees)) {
+            for (far, met) in &mut about.near {
+                if (sight.range * sight.dark..=sight.range).contains(&*far) {
+                    met.lit = Some(light(met.feet, met.eyes));
+                }
+            }
+        }
+        (about, rules.lit.then(|| light(feet, body.eyes)))
     }
 
     /// Why the creature `id` does what it does, in lines ([`Mind::why`]).
@@ -740,7 +742,7 @@ impl Creatures {
         id: CreatureId,
         kinds: &Kinds,
         land: Land<'_>,
-        hour: u32,
+        over: Over<'_>,
     ) -> Option<Vec<String>> {
         let creature = self.all.get(&id)?;
         let kind = kinds.get(creature.kind)?;
@@ -756,8 +758,13 @@ impl Creatures {
             around,
             state: &creature.state,
             now: self.now,
-            hour,
+            over,
             wet: around.wet(creature.state.pos).unwrap_or(Wet::Dry),
+            lit: (kind.rules.lit).then(|| {
+                let feet = creature.state.pos;
+                let y = feet.y.saturating_add(body.eyes);
+                over.light(land, SubBlockPos { y, ..feet }.block())
+            }),
         };
         let name = |other: Other| match other {
             Other::Player(_) => "a player".to_owned(),
@@ -800,17 +807,20 @@ impl Creatures {
 
     /// One tick: the minds whose time has come, the longest waiting first, then the bodies that move, those
     /// after the last one moved first; `most` of each at most.
-    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, hour: u32, most: usize) {
+    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, over: Over<'_>, most: usize) {
         self.now += 1;
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
             .take(most)
             .copied()
             .collect();
+        let mut calls = Vec::new();
         for (at, id) in due {
             self.thinks.remove(&(at, id));
-            self.think(id, kinds, land, hour);
+            let made = self.think(id, kinds, land, over);
+            calls.extend(made.map(|(call, about)| Calls { id, call, about }));
         }
+        self.make_calls(calls, kinds);
         let turn: Vec<_> = round_robin(&self.moving, self.stepped).take(most).collect();
         self.stepped = turn.last().copied();
         for id in turn {
@@ -818,21 +828,22 @@ impl Creatures {
         }
     }
 
-    fn think(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>, hour: u32) {
+    /// What `id` does from now on, and the call it makes.
+    fn think(
+        &mut self,
+        id: CreatureId,
+        kinds: &Kinds,
+        land: Land<'_>,
+        over: Over<'_>,
+    ) -> Option<(usize, Option<Met>)> {
         let moves = self.moving.contains_key(&id);
         let now = self.now;
         // Before it is taken to be changed: it looks at the others.
-        let near = self.all.get(&id).and_then(|creature| {
-            let kind = kinds.get(creature.kind)?;
-            (creature.mind.looks(&kind.rules, now))
-                .then(|| self.near((id, creature), kind, (kinds, land.bodies)))
-        });
-        let Some(creature) = self.all.get_mut(&id) else {
-            return;
-        };
+        let (about, lit) = self.looks_about(id, kinds, land, over);
+        let creature = self.all.get_mut(&id)?;
         let Some(kind) = kinds.get(creature.kind) else {
             creature.thinks = None;
-            return;
+            return None;
         };
         let body = land.bodies.of(Some(&kind.body_in(creature.state.posture)));
         let around = Around {
@@ -846,22 +857,24 @@ impl Creatures {
             let next = now + NEAR_EVERY;
             creature.thinks = Some(next);
             self.thinks.insert((next, id));
-            return;
+            return None;
         };
         let ask = Ask {
             rules: &kind.rules,
             around,
             state: &creature.state,
             now,
-            hour,
+            over,
             wet,
+            lit,
         };
         let Thought {
             input,
             shown,
             asks,
+            calls,
             next,
-        } = creature.mind.think(&ask, creature.input, moves, near);
+        } = creature.mind.think(&ask, creature.input, moves, about);
         if let Some(asked) = asks {
             self.asks.insert((now, id), asked);
         }
@@ -880,6 +893,7 @@ impl Creatures {
         if input.buttons != 0 || !creature.state.movement.on_ground {
             self.moving.entry(id).or_insert(false);
         }
+        calls
     }
 
     fn step(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>) {
@@ -924,17 +938,18 @@ impl Creatures {
 }
 
 impl Creature {
-    /// As the others may sense it, `id` being its own.
-    fn met(&self, id: CreatureId, kind: &Kind, bodies: &Bodies) -> Met {
+    /// As the others may sense it at the tick `now`, `id` being its own.
+    fn met(&self, (id, now): (CreatureId, u64), kind: &Kind, bodies: &Bodies) -> Met {
         let state = &self.state;
         Met {
             who: Other::Creature(id),
             kind: Some(self.kind),
             feet: state.pos,
             eyes: bodies.of(Some(&kind.body_in(state.posture))).eyes,
-            loud: loudness(SimVel(state.vel), &state.movement),
+            loud: loudness(SimVel(state.vel), &state.movement).max(self.called.loud(now)),
             sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
             is_nothing: false,
+            lit: None,
         }
     }
 }
@@ -1057,7 +1072,8 @@ type Sensed = (
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
-    (day, clock): (Option<Res<'_, WorldDay>>, Option<Res<'_, WorldClock>>),
+    clock: Option<Res<'_, WorldClock>>,
+    mut above: Above<'_, '_>,
     players: Query<'_, '_, Sensed>,
     mut creatures: ResMut<'_, Creatures>,
 ) {
@@ -1090,14 +1106,10 @@ fn step_creatures(
         loud: loudness(*vel, movement),
         sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
         is_nothing: !pays,
+        lit: None,
     });
     creatures.meet(met.collect(), &kinds);
-    creatures.tick(
-        &kinds,
-        land,
-        hour(day.as_deref(), clock.as_deref()),
-        limits.moved_per_tick,
-    );
+    creatures.tick(&kinds, land, above.over(), limits.moved_per_tick);
 }
 
 /// The hour the creatures of a world live at; noon without a day.

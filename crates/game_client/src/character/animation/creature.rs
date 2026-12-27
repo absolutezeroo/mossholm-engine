@@ -241,6 +241,17 @@ impl CreatureAnimator {
         }
     }
 
+    /// What its body does.
+    pub fn does(&self) -> BodySlot {
+        self.does
+    }
+
+    /// The node `name` of its model, if it is one of those that move.
+    pub fn bone(&self, name: &str) -> Option<Entity> {
+        let at = self.clips.bones().position(|bone| bone == name)?;
+        self.bones.get(at).copied().flatten()
+    }
+
     /// Goes on by `seconds` in `motion`, doing `act` and looking to `faces`.
     fn advance(
         &mut self,

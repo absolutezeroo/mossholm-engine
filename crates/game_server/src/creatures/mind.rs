@@ -9,6 +9,7 @@
 //! worths cross never take turns.
 
 mod route;
+mod says;
 mod steps;
 
 use std::fmt::Write as _;
@@ -18,13 +19,17 @@ use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, TICK_HZ, doing};
 use game_voxel::SubBlockPos;
 use game_worldgen::splitmix64;
 
+use super::herd::{GATHERS_EVERY, Herd};
+use super::over::Over;
 use super::rules::{Deed, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
 use super::way::{Around, Wet};
 pub(super) use route::Asked;
 use route::Route;
+pub(super) use says::Heard;
+use says::Says;
 pub(super) use steps::pace_of;
-use steps::{Act, Goes};
+use steps::{Act, Aside, Goes, Keeps};
 
 /// Every how many ticks one that goes somewhere looks where it is going.
 pub(super) const LOOKS_EVERY: u64 = 4;
@@ -134,6 +139,22 @@ pub(super) struct Mind {
     asked: u32,
     /// In how many ticks one that goes somewhere looks where it is going.
     soon: u64,
+    /// The tick it last looked who is of its group.
+    gathered: Option<u64>,
+    says: Says,
+    aside: Aside,
+}
+
+/// Who is near a creature, gathered as it is to look about it.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct About {
+    /// Those that matter to it, each with how far it is.
+    pub near: Vec<(f32, Met)>,
+    /// In how many ticks it looks again.
+    pub again: u64,
+    pub herd: Herd,
+    /// The feet of one whose body it stands in.
+    pub over: Option<SubBlockPos>,
 }
 
 /// What is seen of what one does, besides how its body moves.
@@ -150,6 +171,8 @@ pub(super) struct Thought {
     pub shown: Shown,
     /// A way to be looked for.
     pub asks: Option<Asked>,
+    /// A call it makes, by its number, and who it is about.
+    pub calls: Option<(usize, Option<Met>)>,
     /// When it is to think again, unless something wakes it before.
     pub next: u64,
 }
@@ -161,9 +184,10 @@ pub(super) struct Ask<'a> {
     pub around: Around<'a>,
     pub state: &'a PlayerState,
     pub now: u64,
-    /// In the units of [`game_sim::HOUR`], under a day.
-    pub hour: u32,
+    pub over: Over<'a>,
     pub wet: Wet,
+    /// The light where it is, from 0 to 15, for a kind that asks.
+    pub lit: Option<u8>,
 }
 
 impl Ask<'_> {
@@ -178,16 +202,37 @@ impl Ask<'_> {
                 let value = self.gauge(*number, inner);
                 at_least.is_none_or(|least| value >= least) && under.is_none_or(|most| value < most)
             }
-            Test::Hours { from, to } => is_between(self.hour, (*from, *to)),
+            Test::Hours { from, to } => is_between(self.over.hour, (*from, *to)),
             Test::Knows { who, within } => inner.find(who, self).is_some_and(|known| {
                 within.is_none_or(|within| apart(known.met.feet, self.state.pos) <= within)
             }),
             Test::On(kinds) => self.around.stands_on(self.state.pos, kinds),
             Test::InFluid => self.wet != Wet::Dry,
+            // Alone, it is one.
+            Test::GroupOf(count) => inner.band.count.max(1) >= *count,
+            Test::Lit { least, most } => {
+                (self.lit).is_some_and(|lit| (*least..=*most).contains(&lit))
+            }
+            Test::UnderSky => self.is_under_sky(),
+            Test::Weather(names) => (self.over.weather).is_some_and(|name| names.contains(name)),
             Test::All(tests) => tests.iter().all(|test| self.holds(test, inner)),
             Test::Any(tests) => tests.iter().any(|test| self.holds(test, inner)),
             Test::Not(test) => !self.holds(test, inner),
         }
+    }
+
+    /// Whether nothing is over the head of its body, its feet at `feet`.
+    fn falls_to(&self, feet: SubBlockPos) -> bool {
+        let Around { world, blocks, .. } = self.around;
+        let eyes = SubBlockPos {
+            y: feet.y.saturating_add(self.around.body.eyes),
+            ..feet
+        };
+        self.over.falls_to((world, blocks), eyes.block())
+    }
+
+    pub fn is_under_sky(&self) -> bool {
+        self.falls_to(self.state.pos)
     }
 
     /// In thousandths.
@@ -228,6 +273,9 @@ impl Mind {
             route: Route::default(),
             asked: 0,
             soon: LOOKS_EVERY,
+            gathered: None,
+            says: Says::default(),
+            aside: Aside::default(),
         }
     }
 
@@ -235,6 +283,22 @@ impl Mind {
     /// gather.
     pub fn looks(&self, rules: &Rules, now: u64) -> bool {
         rules.senses.is_some() && self.inner.looks <= now
+    }
+
+    /// Whether it is to look at the tick `now` who is of its group, and not only where they are.
+    pub fn gathers(&self, now: u64) -> bool {
+        (self.gathered).is_none_or(|gathered| gathered + GATHERS_EVERY <= now)
+    }
+
+    /// Its group, as it last knew of it.
+    pub fn herd(&self) -> Herd {
+        let band = &self.inner.band;
+        Herd {
+            leader: band.leader.as_ref().map(|known| known.met),
+            mate: band.mate.as_ref().map(|known| known.met),
+            count: band.count,
+            is_new: false,
+        }
     }
 
     /// It looks about it at its next thought, unless it just did; whether it does.
@@ -247,20 +311,19 @@ impl Mind {
     }
 
     /// What a creature does from the tick `ask.now` on, its body holding `input`; `moves`: whether its body
-    /// is being moved. `near`: those near it with how far each is, and in how many ticks it looks again, when
-    /// it looks now.
+    /// is being moved. `about`: those near it, when it looks about it now.
     pub fn think(
         &mut self,
         ask: &Ask<'_>,
         input: MoveInput,
         moves: bool,
-        near: Option<(Vec<(f32, Met)>, u64)>,
+        about: Option<About>,
     ) -> Thought {
         let (rules, now) = (ask.rules, ask.now);
         self.rests.resize(rules.does.len(), 0);
         let mut input = input;
         self.move_gauges(ask);
-        if let (Some((near, every)), Some(senses)) = (near, &rules.senses) {
+        if let (Some(about), Some(senses)) = (about, &rules.senses) {
             let from = Sensing {
                 world: ask.around.world,
                 blocks: ask.around.blocks,
@@ -269,9 +332,15 @@ impl Mind {
                 yaw: input.yaw,
                 asleep: self.is_asleep(rules),
             };
-            self.inner.look(ask, (senses, from), near);
-            self.inner.looks = now + every;
+            if about.herd.is_new {
+                self.gathered = Some(now);
+            }
+            self.inner.keep_to(&about.herd, now);
+            self.inner.look(ask, (senses, from), about.near);
+            self.inner.looks = now + about.again;
+            self.stands_in(about.over, now);
         }
+        self.heeds(ask);
         if let Some(mut doing) = self.doing.take() {
             let lasts = |deed: &&Deed| {
                 (deed.lasts.as_ref()).is_none_or(|lasts| ask.holds(lasts, &self.inner))
@@ -294,6 +363,8 @@ impl Mind {
                 self.route = Route::default();
             }
         }
+        self.step_aside(ask, &mut input);
+        self.speak_up(ask);
         if ask.wet == Wet::Swims {
             input.buttons |= MoveInput::JUMP;
         }
@@ -301,6 +372,7 @@ impl Mind {
             input,
             shown: self.shown(rules),
             asks: self.asks(),
+            calls: self.says.now.take(),
             next: self.next(rules, now, moves).max(now + 1),
         }
     }
@@ -338,11 +410,22 @@ impl Mind {
             Some(doing) => match doing.act {
                 Act::Stands | Act::LooksAt { .. } => doing.until,
                 Act::Looks { next } => next.min(doing.until),
-                Act::Goes { .. } | Act::Flees { .. } | Act::Approaches { .. } => {
-                    doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY))
-                }
+                // Where the other is, it learns as it looks about it.
+                Act::Follows {
+                    keeps: Keeps::Stands,
+                    ..
+                } => doing.until,
+                Act::Goes { .. }
+                | Act::Flees { .. }
+                | Act::Approaches { .. }
+                | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
             },
             None => now + IDLE,
+        };
+        let next = if self.aside.is_under_way() {
+            next.min(now + LOOKS_EVERY)
+        } else {
+            next
         };
         let next = if rules.senses.is_some() {
             next.min(self.inner.looks)
@@ -403,7 +486,7 @@ impl Mind {
         rules.does.get(doing.deed)?.steps.get(doing.step)
     }
 
-    fn is_asleep(&self, rules: &Rules) -> bool {
+    pub fn is_asleep(&self, rules: &Rules) -> bool {
         matches!(self.step_of(rules), Some(Step::Act { asleep: true, .. }))
     }
 
@@ -413,7 +496,9 @@ impl Mind {
             _ => None,
         };
         let looks_at = match self.doing.map(|doing| doing.act) {
-            Some(Act::LooksAt { who } | Act::Approaches { who, .. }) => Some(who),
+            Some(Act::LooksAt { who } | Act::Approaches { who, .. } | Act::Follows { who, .. }) => {
+                Some(who)
+            }
             _ => None,
         };
         Shown { act, looks_at }
@@ -523,12 +608,27 @@ impl Mind {
             let value = ask.gauge(number, &self.inner) as f32 / 1000.0;
             lines.push(format!("{gauge} {value:.1}"));
         }
-        for known in &self.inner.knows {
-            let far = apart(known.met.feet, ask.state.pos);
-            let ago = seconds(ask.now.saturating_sub(known.at));
+        let far = |met: &Met| apart(met.feet, ask.state.pos);
+        let band = &self.inner.band;
+        if let Some(leader) = &band.leader {
             lines.push(format!(
-                "knows {} at {far:.0} blocks, sensed {ago} ago",
-                name(known.met.who)
+                "follows {} at {:.0} blocks, {} together",
+                name(leader.met.who),
+                far(&leader.met),
+                band.count
+            ));
+        } else if band.count > 1 {
+            lines.push(format!("leads a group of {}", band.count));
+        } else if rules.group.is_some() {
+            lines.push("alone of its group".to_owned());
+        }
+        for known in &self.inner.knows {
+            let ago = seconds(ask.now.saturating_sub(known.at));
+            let how = if known.told { "told of" } else { "sensed" };
+            lines.push(format!(
+                "knows {} at {:.0} blocks, {how} {ago} ago",
+                name(known.met.who),
+                far(&known.met)
             ));
         }
         let current = self.doing.map(|doing| doing.deed);

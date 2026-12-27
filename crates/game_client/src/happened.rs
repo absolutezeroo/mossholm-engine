@@ -1,9 +1,10 @@
 //! What the client sees happen ([`Happened`]): the blocks that were broken, placed, that changed or went
-//! elsewhere, and what the players do with them: steps, jumps, landings, strikes. Told once a frame; the
+//! elsewhere, and what the players and the creatures do with them: steps, jumps, landings, strikes. Told once a frame; the
 //! particles (`crate::particles`) and the sounds (`crate::sounds`) start from the same list. The server
 //! sends nothing for any of it.
 
 pub mod blocks;
+mod creatures;
 pub mod players;
 
 use bevy::prelude::*;
@@ -18,6 +19,7 @@ use crate::terrain::light::BlocksWritten;
 #[derive(Resource, Default, Debug)]
 pub struct Happened {
     pub blocks: Vec<BlockHappened>,
+    /// By players, and by creatures.
     pub players: Vec<PlayerDid>,
 }
 
@@ -37,6 +39,9 @@ pub fn plugin(app: &mut App) {
                 players::watch
                     // Another player is where this frame draws them.
                     .after(crate::net::players::smoothing::draw_other_players),
+                creatures::watch
+                    .after(crate::creatures::follow)
+                    .run_if(resource_exists::<crate::creatures::Creatures>),
             )
                 .chain()
                 .in_set(Watches)

@@ -14,4 +14,17 @@
         "sleep": (clip: "sleep", fade_ms: 900),
     },
     head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "howl": [(sound: "mossholm_survival:howls", from: "head")],
+        "answer": [(sound: "mossholm_survival:howls", from: "head")],
+        "snarl": [(sound: "mossholm_survival:snarls", from: "head")],
+    },
+    steps: (loud: 0.5, pitch: 1.0, each: 1.0),
+    coats: [
+        (weight: 6),
+        (weight: 3, skin: "models/creatures/wolf_dark.png"),
+        (weight: 1, skin: "models/creatures/wolf_white.png"),
+    ],
+    sizes: (0.93, 1.07),
 )

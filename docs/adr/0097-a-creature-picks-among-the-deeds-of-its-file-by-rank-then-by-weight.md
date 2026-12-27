@@ -48,6 +48,9 @@ Chosen: **1**.
 6. **Chance is drawn from the creature's own number and the tick**: the same world, the same choices, so a test replays it.
 7. **Only the server thinks.** The client is told what is done and shows it.
 8. **Every thought can be explained**: what was picked, what was not and why (`/why`). It comes with the minds, not after.
+9. **A group is found, not kept**: those around, the oldest first, who leads. No list to save, to mend when one dies or to tell.
+10. **Creatures speak by calls**, noises with a name that others heed by moving a gauge of their own: never an order from
+    one mind to another. What one was told of somebody it does not tell again, so an alarm ends by itself.
 
 ### Consequences
 

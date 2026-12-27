@@ -16,4 +16,16 @@
         "sleep": (clip: "sleep", fade_ms: 900),
     },
     head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "song": [(sound: "mossholm_survival:songs", from: "head")],
+        "alarm": [(sound: "mossholm_survival:ticks", from: "head")],
+    },
+    steps: (loud: 0.15, pitch: 2.2, each: 0.35),
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "models/creatures/songbird_red.png"),
+        (weight: 2, skin: "models/creatures/songbird_yellow.png"),
+    ],
+    sizes: (0.92, 1.08),
 )

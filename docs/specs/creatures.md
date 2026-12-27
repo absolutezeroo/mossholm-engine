@@ -1,6 +1,6 @@
 # Creatures: a living world, plan
 
-Plan, written 2026-12-27; steps V1 and V2 are written ("What V1 is", "What V2 is", below), V2 neither compiled nor tested. The owner asked for it that day: the minds of creatures, so that the
+Plan, written 2026-12-27; steps V1 to V5 are written ("What V1 is" and the next ones, below), V3 to V5 neither compiled nor tested. The owner asked for it that day: the minds of creatures, so that the
 world lives. Two decisions, both Proposed: ADR 0096 (whose a creature is, how it moves, how clients know of it) and
 ADR 0097 (how it decides). The sources are at the end.
 
@@ -68,8 +68,8 @@ fears is nobody else's, and no player has it.
 ```
 
 Every field that is read today, with its bounds: `docs/pack-reference/creatures.md`. To come, each with its step: `based_on`
-(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), `group`
-(V5), `gives` (V6), its life (V7).
+(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), `gives` (V6),
+its life (V7).
 
 ### Deciding (ADR 0097)
 
@@ -84,19 +84,21 @@ A **deed** is something the creature may do: a name, a **rank**, a **weight**, a
 4. **It goes to its end**, unless one of a higher rank may begin or its own `while` no longer holds. Two needs whose
    worths cross never make it waver, with no number to say so.
 
-`voice` will be apart (V5): one that walks may call. A state such as "tame", "angry" or "carrying" is a **status**, so it
+`voice` is apart from the deeds: one that walks may call. A state such as "tame", "angry" or "carrying" is a **status**, so it
 has a length, a look, and may be read by any test, a script or another mod.
 
-**Tests** read today: `gauge`, `hours`, `knows(who, within)`, `on(blocks)`, `in_fluid`, `all`, `any`, `not`.
-To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `harmed_within(s)`, `trusted`, `weather`, `under_sky`, `lit`, `in_biome`, `holds`, `alone`, `age`, `random`.
+**Tests** read today: `gauge`, `hours`, `knows(who, within)`, `on(blocks)`, `in_fluid`,
+`group_of`, `lit`, `under_sky`, `weather`, `all`, `any`, `not`.
+To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `harmed_within(s)`, `trusted`, `in_biome`, `holds`, `age`, `random`.
 
 **Who**, today: `player`, `one_of` (kinds and `#groups`), `cause(gauge)`, the one that moves that gauge the most: who it
-fears. To come: `prey` (what it may eat), `striker` (who harmed it last), `leader`, `parent`, `young`, `mate`,
-`owner`. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
+fears; `leader` and `group`, those it keeps to. To come: `prey` (what it may eat), `striker` (who harmed it last), `parent`,
+`young`, `mate`, `owner`. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
 `shelter` (a roof), `sound` (the last heard), `last_seen(who)`.
 
 **Steps**, a closed list. What it cannot say, a script does. Read today: `wander`, `go_to` (blocks), `flee`, `approach`,
-`stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the look), `adds`.
+`follow`, `to_cover`, `call`, `stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the
+look), `adds`.
 
 | Theme | Steps |
 |---|---|
@@ -112,10 +114,10 @@ creature tries an impossible way at every thought.
 
 ### Senses and memory
 
-- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range; dark will too
-  (V5). A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
+- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range, and the dark leaves
+  of it what `dark` says. A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
 - **Heard**: how loud one is comes from what its body does: nothing when it stands or sneaks, a step, a run. A block
-  broken or placed is heard at once, from 24 blocks. Walls do not stop it: to halve it is left for V5.
+  broken or placed is heard at once, from 24 blocks. A wall halves it.
 - **Only those its file speaks of** are looked at: a herd costs nothing to its own.
 - **Remembered**: eight others at most, each with where and when it was last sensed, for ten seconds: one that ran behind
   a wall is still fled. A feeling by individual, that feeding and striking move, comes with V6 and V7, and is saved.
@@ -262,7 +264,6 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   long and how often it did what, how its gauges went and which deeds none ever did: an animal that starves in a field
   is found there, not in play. A test lives a day of each of the game's.
 - A deed that cannot be done rests two seconds at least, and another is tried at once, three in a thought at most.
-- Left for later: noises lessened by walls, the dark, calls (V5).
 
 ### What V3 is
 
@@ -297,6 +298,28 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
 - Left for later: `most_close` (V7), a world's option against danger (V6).
 
+### What V5 is
+
+- **Groups.** `group: (within, most, of)`: the oldest of those around leads, so all of them find the same one and nothing of
+  it is kept nor sent. Past `most`, the next oldest leads another group. `leader` and `group` are read wherever a file says
+  who; `follow(who, least, most, s)` keeps between two distances. Two that stand in one place part: the younger steps aside.
+- **Calls.** `calls` are what it may say, each heard so far and maybe `about` somebody; `voice` says when it says one by
+  itself, whatever it is doing, and the step `call` says one in a deed. `heeds` is what a call of others does to its
+  gauges. A call is a noise as well: who hunts the caller hears it. One that was told of somebody does not tell it again:
+  an alarm goes as far as the call of the one that saw.
+- **Day, night and weather.** The tests `lit`, `under_sky`, `weather` and the step `to_cover`; in the dark one is seen from
+  less far (`sees.dark`), and through a wall one is heard half as far. The same work in one place is heard less and less.
+- **What one hears and sees of it.** In its look: `calls`, sounds and particles with each movement (`gives`) and each act,
+  its `steps` on the sounds of the ground, `coats` (a tint, or another picture on the same model) and `sizes`. The coat and the size
+  go by a number the server tells once, drawn from the number it is saved under: the same after a year.
+- `Here` holds that number and `Calls` is new (protocol 59).
+- **The game's**: cows, sheep, pigs, boars, hens, does and roebucks in herds, wolves in packs, small birds in flocks;
+  deer of the three kinds heed one another's bark; rabbits stamp; one wolf howls in the night and the others answer it once; stags
+  bellow from evening to morning; small birds sing by day when it does not rain; rain sends sheep, pigs, hens, rabbits and birds under
+  something, a storm cows too. Colours of eight kinds are pictures by the same generator, those of deer and boars are tints.
+  The voices are computed by `tools/sounds/creatures.py`, but for the songs, which are recordings the game had.
+- Left for later: a call moves nothing of the body; a size by age (V7); `in_biome` (V10).
+
 ## Cases, each a test before the code
 
 | Case | What happens |
@@ -324,6 +347,16 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | Hundreds shut in a hole | They keep apart by steering; past `most_close` none is born; the budget holds, thoughts wait |
 | Two hunters, one prey | One eats what lies; the other's step fails |
 | The leader dies | The oldest left leads; alone, it looks for another group of its kind |
+| The leader is farther than `within` | It leads no more: the oldest of those near does, until they meet again |
+| Two groups meet | One, led by the oldest of all, up to `most`; the others make the next one |
+| An alarm goes from one to the next for ever | Only one that sensed by itself says it |
+| A call at every tick | Never two in half a second, whatever the file says; 64 hear one at most, and eight wait to be heeded |
+| One that sleeps | Says nothing; hears half as well |
+| It rains and there is nothing to stand under | The deed fails and rests; it goes on in the rain |
+| Two bodies in one place | The one that came last steps aside, unless its deed takes it elsewhere |
+| A client was not told of the caller, or has not drawn it | Not told of the call; or heard from where it is |
+| The picture of a coat is missing | Its model's own, and the log says so |
+| The days in the lab, which has no sky | No weather, in the open, the light of the hour |
 | `/time` jumps, or an unloaded year | One step of catching up, bounded; nobody starves while nobody looks |
 | A noise in a loop to pull them (a door, a machine) | The same noise from the same place is heard less and less |
 | Single player paused | Everything stands: the world's clock does |
