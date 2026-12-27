@@ -38,7 +38,7 @@ pub use gauges::{
     Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
 };
 pub use mining::{MiningOutcome, mining_outcome};
-pub use modes::{Modes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
+pub use modes::{GameModes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
     JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures, SwimMotion,

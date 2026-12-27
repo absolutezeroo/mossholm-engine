@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use game_content::modes::{ModeRules, ModeTable};
 use game_net::{Act, PlayerAction};
 use game_persistence::{ModeSave, StoredMode};
-use game_sim::{Modes, PlayerMode};
+use game_sim::{GameModes, PlayerMode};
 use lightyear::prelude::ControlledBy;
 
 use super::join::SessionPlayer;
@@ -164,7 +164,7 @@ type Changing = (
 /// Changes the modes of players.
 #[derive(SystemParam)]
 pub(crate) struct ModeChanger<'w, 's> {
-    modes: Option<Res<'w, Modes>>,
+    modes: Option<Res<'w, GameModes>>,
     players: Query<'w, 's, Changing>,
     limiters: Query<'w, 's, &'static mut EditLimiter>,
     grids: GridsBack<'w, 's>,

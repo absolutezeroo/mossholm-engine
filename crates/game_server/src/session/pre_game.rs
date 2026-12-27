@@ -45,7 +45,7 @@ use game_protocol::{
     BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
     RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
 };
-use game_sim::{Blocks, Bodies, GaugeNames, Gauges, Items, Modes, Recipes, Skies, Tick};
+use game_sim::{Blocks, Bodies, GameModes, GaugeNames, Gauges, Items, Recipes, Skies, Tick};
 use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -122,7 +122,7 @@ fn told(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
 
 /// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`], the
 /// skies ([`Skies`]), the gauges ([`GaugeNames`], [`GaugeRules`]), the recipes ([`Recipes`]), the
-/// modes ([`Modes`]) and their [`ContentSnapshot`], together, so what the server plays with and what its clients receive can never differ. `packs`:
+/// modes ([`GameModes`]) and their [`ContentSnapshot`], together, so what the server plays with and what its clients receive can never differ. `packs`:
 /// the ids of the packs all this comes from. Both
 /// binaries and every test server call it. Fails when the snapshot does not build or does not
 /// check (content past the snapshot's caps), a body cannot be, or the packs cannot be told: the
@@ -177,7 +177,7 @@ pub fn insert_world_registry(
     .insert_resource(GaugeNames(gauges.table()))
     .insert_resource(GaugeRules(Gauges::new(gauges)))
     .insert_resource(Recipes(recipes))
-    .insert_resource(Modes(modes))
+    .insert_resource(GameModes(modes))
     .insert_resource(bodies);
     Ok(())
 }

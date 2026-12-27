@@ -142,7 +142,7 @@ fn a_mode_whose_pack_is_gone_waits_for_it() {
 /// Player 1 in `a:plain`, holding the stack 1 in its first slot, in an app that has only what a change needs.
 fn game() -> (App, Entity) {
     let mut app = App::new();
-    app.insert_resource(Modes(modes()))
+    app.insert_resource(GameModes(modes()))
         .insert_resource(Items(game_content::items::ItemRegistry::default()))
         .insert_resource(ItemIds::default())
         .init_resource::<InventoryLimits>()

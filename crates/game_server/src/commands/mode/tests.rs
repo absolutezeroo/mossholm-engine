@@ -6,7 +6,7 @@ use game_persistence::{
     IdentityKey, IdentityProvider, PlayerSession, StoredCapability, StoredGrants,
 };
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId, ReplyText};
-use game_sim::{Modes, PlayerMode};
+use game_sim::{GameModes, PlayerMode};
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
@@ -19,7 +19,7 @@ fn server_app(cheats: bool) -> App {
     let named = ["a:free", "a:plain", "b:free"].map(|name| (name.to_owned(), ModeRules::default()));
     let mut app = App::new();
     app.add_plugins(plugin)
-        .insert_resource(Modes(ModeTable::new(named.into(), Some(1)).unwrap()))
+        .insert_resource(GameModes(ModeTable::new(named.into(), Some(1)).unwrap()))
         .init_resource::<ChunkSaves>()
         .init_resource::<Sessions>()
         .init_resource::<InventoryLimits>();

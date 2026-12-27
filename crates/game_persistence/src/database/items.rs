@@ -15,7 +15,7 @@ use crate::item::{
     ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, OwedChunk, OwedGive, OwedRow, OwedWhat, Stack,
     item_id_from_db, place_to_db,
 };
-use crate::{ChunkKey, DbError, TickBatch};
+use crate::{ChunkKey, DbError, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, TickBatch};
 
 #[cfg(test)]
 mod tests;
