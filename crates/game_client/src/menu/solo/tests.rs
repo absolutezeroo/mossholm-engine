@@ -465,7 +465,9 @@ fn restyled(test: &str, replaced: &[(&str, &str)]) -> App {
     assert_eq!(menus.0["solo"].pack, "other");
 
     let mut app = menu_app(true, None);
+    // The buttons' states are painted by the kit, which these menus alone have not.
     app.add_plugins(bevy::asset::AssetPlugin::default())
+        .add_plugins(crate::ui::button::plugin)
         .init_asset::<Image>()
         .insert_resource(menus);
     press(&mut app, "solo");
