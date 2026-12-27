@@ -268,4 +268,35 @@ mod tests {
         let left = set(&mut game, below, (None, "gate[lit=true]"));
         assert_eq!(left, Err(NotSet::Refused));
     }
+
+    /// What stops one of its cells stops the block, and neither is written.
+    #[test]
+    fn a_block_of_several_cells_is_left_whole_when_one_cannot_change() {
+        let mut game = world();
+        let off = |game: &Game, part| {
+            let first = game.id("gate[lit=false]");
+            game.registry.as_part(first, part).unwrap()
+        };
+        let refused = |game: &mut Game, pos, bodies: &[Aabb]| {
+            let mut frame = FrameEdits::default();
+            let why = set(game, &mut frame, bodies, pos, "gate[lit=true]").expect_err("refused");
+            assert!(!frame.has_changes(), "{why:?}");
+            why
+        };
+        let (below, above) = (at(4, 5, 4), at(4, 6, 4));
+        for (pos, part) in [(below, 0), (above, 1)] {
+            let block = off(&game, part);
+            game.world.set_block(pos, block).unwrap();
+        }
+        // A player in the cell that is not named.
+        assert_eq!(refused(&mut game, below, &[body(above)]), NotSet::NoRoom);
+        // Its other cell is in the chunk above, which is not loaded.
+        let top = at(4, 31, 4);
+        let block = off(&game, 0);
+        game.world.set_block(top, block).unwrap();
+        assert_eq!(refused(&mut game, top, &[]), NotSet::NotLoaded);
+        for (pos, part) in [(below, 0), (above, 1), (top, 0)] {
+            assert_eq!(game.world.block(pos), Some(off(&game, part)));
+        }
+    }
 }
