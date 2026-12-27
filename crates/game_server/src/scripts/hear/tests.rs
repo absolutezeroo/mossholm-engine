@@ -124,10 +124,10 @@ fn a_block_beside_a_change_hears_of_it() {
     );
 }
 
-/// The loop rule: what is made quietly is not kept to be told, what only its fluid changes
-/// neither.
+/// The loop rule: what is made quietly is kept, for the networks of blocks, and told to no script; what only
+/// its fluid changes is not even kept.
 #[test]
-fn a_quiet_change_and_one_of_no_block_are_not_kept() {
+fn a_quiet_change_is_not_told_and_one_of_no_block_not_kept() {
     let blocks = blocks();
     let one = cell(&blocks, "mossholm:one");
     let none = cell(&blocks, "mossholm:air");
@@ -139,7 +139,15 @@ fn a_quiet_change_and_one_of_no_block_are_not_kept() {
     frame.record(&mut messages, AT, [none, one], BlockId::AIR);
     frame.quietly(false, false);
     frame.record(&mut messages, AT, [one, one], BlockId::AIR);
-    assert_eq!(frame.take_changed(), []);
+    let quiet = frame.take_changed();
+    let cells: Vec<(Cell, Cell, bool)> = (quiet.iter())
+        .map(|change| (change.was, change.now, change.quiet))
+        .collect();
+    assert_eq!(cells, [(none, one, true)]);
+    let mut heard = Heard::default();
+    let world = world(&blocks, "mossholm:one");
+    changes(&mut heard, &blocks, &world, &scripted(), &quiet);
+    assert_eq!(told(&heard), []);
     frame.record(&mut messages, AT, [one, none], BlockId::AIR);
     let taken = frame.take_changed();
     let cells: Vec<(BlockPos, Cell, Cell)> = (taken.iter())

@@ -15,7 +15,8 @@ One `worldgen/<name>.ron` file of a pack. Every list may be left out.
 | `kinds` | list of [FeatureKind](worldgen.md#featurekind) | allowed | Feature kinds added; one with the name of a kind already there replaces it, whole, in every placement that names it. |
 | `placements` | list of [FeaturePlacement](worldgen.md#featureplacement) | allowed | Placements added; one with the salt of a placement already there replaces it. |
 | `scatters` | list of [FeatureScatter](worldgen.md#featurescatter) | allowed | Scatters added, after those already there; one with the salt of a scatter already there replaces it. |
-| `disable` | list of text | allowed | Placements and scatters removed, by salt; biomes, kinds and surface rules, by name. Everything of that name goes. |
+| `veins` | list of [VeinSettings](worldgen.md#veinsettings) | allowed | Kinds of veins added, after those already there; one with the salt of a kind already there replaces it, in its place. |
+| `disable` | list of text | allowed | Placements, scatters and veins removed, by salt; biomes, kinds and surface rules, by name. Everything of that name goes. |
 | `fields` | map from text to [FieldNode](worldgen.md#fieldnode) | allowed | Fields added (names in the pack's namespace); one with the name of a field of the game pack replaces it, everywhere it is read. |
 | `shape` | list of [ShapeChange](#shapechange) | allowed | What the pack does to the terrain's shape. |
 | `ranges` | [ShapeRanges](#shaperanges) | allowed | Wider ranges for the shape's slots: a land higher or deeper than the game pack's. |

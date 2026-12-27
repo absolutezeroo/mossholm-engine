@@ -173,8 +173,8 @@ It is said by state, as `light` and `lift` are: no `when` of its own.
   client draws the same way. `players` comes second, in the predicted movement, with the owner's look at how it feels.
 - **Which fields**: an index by chunk, made from the chunk's palette as it loads and kept with each change, on both
   sides. A body asks the chunks its reach touches, never the cells around it: a ball of 6 has 900 of them.
-- **Order**: forces are added as whole numbers, so no order counts; then the speed is capped. At most 8 fields act on
-  a body, the nearest, then the lowest cell.
+- **Order**: forces are added as whole numbers, so no order counts; then the speed is capped. All the fields
+  that reach a body act on it, 64 of one chunk at most.
 - **Waking**: a stack at rest is woken today by a change beside it. A field that starts, stops, moves or goes wakes
   the stacks in its reach, by the index of cells, within `lying_moved_per_tick`.
 - **Walls**: the force goes through, the stack does not: its collision is as ever. Pressed against a wall, its speed

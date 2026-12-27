@@ -572,7 +572,7 @@ pub(crate) fn apply_world_messages(
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {
-        mut remesh,
+        remesh,
         mut remesh_later,
         loaded,
         changed,

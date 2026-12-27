@@ -75,6 +75,10 @@ pub struct ScreenAction {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct ScreenView;
 
+/// The systems of the tooltip over a slot: a set for the same reason.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct Tooltips;
+
 pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
     crate::session::reset_on_leave::<server::ServerScreen>(app);
@@ -114,8 +118,8 @@ pub fn plugin(app: &mut App) {
                 book::ghosts.in_set(ScreenView),
                 pick::drag,
                 pick::mark_picked,
-                tip::name_hovered,
-                tip::place_tip,
+                tip::name_hovered.in_set(Tooltips),
+                tip::place_tip.in_set(Tooltips),
                 view::picture_buttons,
             )
                 .chain()

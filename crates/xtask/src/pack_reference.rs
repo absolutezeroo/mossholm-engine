@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 39] = [
+const KINDS: [Kind; 41] = [
     kind(
         "pack",
         "pack.ron",
@@ -290,7 +290,7 @@ const KINDS: [Kind; 39] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 17] = [
+const NOT_IN_PACKS: [(&str, &str); 21] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -314,10 +314,16 @@ const NOT_IN_PACKS: [(&str, &str); 17] = [
         "what the clients are told of a gauge; a pack writes `GaugeRules`",
     ),
     ("GrowthKit", "the settings of `cargo xtask grow`"),
+    ("Ingredient", RECIPE),
+    ("Recipe", RECIPE),
+    ("RecipeKind", RECIPE),
+    ("RecipeShape", RECIPE),
     ("RootKit", "the settings of `cargo xtask grow`"),
     ("Scalar", "one value of a `Condition`, told in its docs"),
     ("SettingValue", "a player's settings, in `client.ron`"),
 ];
+const RECIPE: &str =
+    "a recipe once its names are resolved, for the clients; a pack writes `RecipeFile`";
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.

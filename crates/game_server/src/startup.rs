@@ -1209,16 +1209,7 @@ mod tests {
         )
         .unwrap();
         let renamed = |text: String| text.replace("mossholm_survival:", "stone_age:");
-        // Its blocks and its block tags (ADR 0040: the walls' and fences' groups).
-        for folder in ["blocks", "block_tags"] {
-            std::fs::create_dir_all(game_dir.join(folder)).unwrap();
-            for entry in std::fs::read_dir(shipped_game.join(folder)).unwrap() {
-                let entry = entry.unwrap();
-                let text = std::fs::read_to_string(entry.path()).unwrap();
-                std::fs::write(game_dir.join(folder).join(entry.file_name()), renamed(text))
-                    .unwrap();
-            }
-        }
+        crate::test_support::copy_definitions(&shipped_game, &game_dir, renamed);
         let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
         std::fs::write(game_dir.join("worldgen.ron"), renamed(worldgen)).unwrap();
 

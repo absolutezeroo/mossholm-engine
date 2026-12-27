@@ -31,6 +31,8 @@ fn a_struct_gives_its_fields_and_which_may_be_left_out() {
             half: Option<i32>,
             #[serde(default, alias = "front")]
             north: bool,
+            #[serde(default, skip_serializing)]
+            quiet: bool,
             #[serde(skip)]
             cached: u8,
         }
@@ -54,6 +56,8 @@ fn a_struct_gives_its_fields_and_which_may_be_left_out() {
             // A function that reads it is not asked when the field is missing: serde refuses.
             ("width", "Option<i32>", &Needed::Yes),
             ("north", "bool", &Needed::No(None)),
+            // Not written, but read.
+            ("quiet", "bool", &Needed::No(None)),
         ]
     );
     assert_eq!(fields[0].doc, "How many.");

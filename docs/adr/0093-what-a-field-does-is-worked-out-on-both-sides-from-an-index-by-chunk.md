@@ -32,7 +32,9 @@ how does one at rest learn that a field came or went?
 
 Chosen: **the index**. `VoxelWorld::follow_fields` learns from the registry which states have a field; from then on
 each write of a block, each chunk that comes and each that goes keeps the index. `step_lying` asks the chunks a
-field may reach it from, 8 at most. 64 fields act in a chunk, the lowest cells', and 8 on a stack, the nearest.
+field may reach it from, 8 at most. 64 fields act in a chunk, the lowest cells', and all of those that reach a stack
+(amended on 2026-12-27: only the 8 nearest did. The force changed at once where a field became one of them, and
+stacks went round such places for ever: 57 of 5,000 random worlds, none once all act).
 
 - **Waking**: the server keeps what each chunk's fields were when their stacks last felt them, and compares when a cell
   of the chunk changed, or it came or went. What the difference reaches is stepped again.

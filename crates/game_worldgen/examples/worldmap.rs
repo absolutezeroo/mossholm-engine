@@ -416,11 +416,13 @@ mod census_tests {
     fn the_census_counts_every_chunk_of_its_area() {
         let registry = game_content::test_support::shipped_registry();
         let fluids = game_content::test_support::shipped_fluids();
-        let settings = game_content::worldgen::load_worldgen(
+        let mut settings = game_content::worldgen::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
         .unwrap();
+        // Without the lodes laid in the rock, the deep is one block.
+        settings.veins.clear();
         let run = || {
             let generator = WorldGenerator::with_fluids(42, &settings, &registry, &fluids).unwrap();
             census(&generator, (0, 0), 1, (-11, -9)).unwrap()

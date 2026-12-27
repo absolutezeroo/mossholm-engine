@@ -10,7 +10,8 @@ use lightyear::prelude::MessageSender;
 use crate::commands::{command_replies, send_command};
 use crate::support::{Net, NetOptions, Received, hold_buttons, server_player};
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 
 /// Client: what it was told of its gauges.
 fn told(net: &Net) -> Vec<GaugesNow> {
@@ -153,10 +154,11 @@ fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
         files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
     };
     let harms = game_content::harms::PackHarms::default();
-    // The shipped fluids, items and gauges name statuses of their own pack: none is asked about here.
+    // The shipped fluids, blocks, items and gauges name statuses of their own pack: none is asked about here.
     let mut loaded = shipped;
     loaded.rules.fluids.clear();
     loaded.rules.consumed = Default::default();
+    loaded.rules.responds = Default::default();
     loaded.gauges = Default::default();
     let statuses = game_content::statuses::load_statuses(&[statuses], &loaded, &harms).unwrap();
     game_server::insert_content_rules(

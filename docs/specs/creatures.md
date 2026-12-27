@@ -249,7 +249,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - The file above: gauges of its own, senses, what others do to the gauges, tests, steps one after the other. The twelve
   animals graze or peck, lie down at noon, sleep at night, look up at who comes and run; hunters follow prey, and
   catch nothing before V6.
-- What is seen of it goes to clients as `Acts` (protocol 56): the act it plays, a clip of its look's `acts`, laid over its
+- What is seen of it goes to clients as `Acts` (protocol 57): the act it plays, a clip of its look's `acts`, laid over its
   body at rest, and whom it looks at, to whom the look's `head` turns. A player is said by the place, never by name, and
   only to a client that receives that player.
 - **The reasons**: `/why` aimed at a creature says its deed and since when, its gauges, whom it knows of, and of each other

@@ -37,7 +37,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let centre = net.spawn_chunk();
     let expected: Vec<_> = Net::wanted(interest, centre).into_iter().collect();
     assert!(expected.len() > 13 * 5, "more than the spawn area");
-    // The world messages but the list of commands the player may run.
+    // The world messages but what a player is told of itself, of the hour and of the sky.
     let world_messages = |net: &Net| -> Vec<WorldToClient> {
         net.client
             .world()
@@ -50,6 +50,8 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
                     WorldToClient::CommandNames { .. }
                         | WorldToClient::DayTime(_)
                         | WorldToClient::Weather(_)
+                        | WorldToClient::Gauges(_)
+                        | WorldToClient::EmotesOffered { .. }
                 )
             })
             .cloned()

@@ -5,17 +5,18 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v56 — 2026-12-27
+## v57 — 2026-12-27
 
 - What creatures are doing (ADR 0097). New variant 3 of `CreatureEvent`, last of the enum: `Acts { id, act, looks_at }`: `act`, an option of a name `[a-z0-9_]+` of at most 32 bytes whose form is checked at decode; `looks_at`, an option of a new enum, `Looked`: `Player` (0), the place of a player's feet, three zigzag varints, or `Creature` (1), an id. 57 bytes at most. Sent on `CreatureChannel` when one of the two changes, and after `Here` for a creature that does something. For the client to draw alone.
 - What a creature needs, senses and decides by is the server's alone: neither hashed nor sent. `CONTENT_HASH_VERSION` does not move.
-- Goldens, for the owner's review: `creature_messages` (one line added); `PROTOCOL_VERSION` 56: the LAN token request's and announcement's version byte becomes `38` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `creature_messages` (one line added); `PROTOCOL_VERSION` 57: the LAN token request's and announcement's version byte becomes `39` (`tests/lan_golden.rs`).
 
 ## v55 — 2026-12-27
 
 - Creatures (ADR 0096). A new channel, `CreatureChannel`, ordered and reliable, server to client, registered last (channel 11), with its own message, `CreaturesToClient` (message 11): variant 0, `Events { events }`, at most 10, in order, each a variant byte then: `Here` (0) `id`, a varint number of the server's run, `kind`, a name `pack:name` of at most 64 bytes whose form is checked at decode, `body`, a varint of 16 bits, `state` and `input`; `Does` (1) `id`, `state`, `input`; `Gone` (2) `id`. A `state` is its position and its velocity, three zigzag varints each, then seven bytes: its posture, `on_ground`, `jumping`, `coyote_ticks`, `jump_buffer_ticks`, `prev_buttons`, `prev_modes`. An `input` is a `MoveInput`. Under 1,200 bytes.
 - Sent to the clients whose player is near, when a creature comes, does something else or goes, and every two seconds for one that moves: the client works out the way between with the server's own function. No new client message.
 - What a creature does by itself is the server's alone, and its look the client's: neither hashed nor sent. `CONTENT_HASH_VERSION` does not move.
+- No byte changes, but lying stacks move otherwise: all the fields that reach one act on it, no longer the 8 nearest (ADR 0093, amended). Said here and not in a version of its own while no build of version 55 was given out.
 - Goldens, for the owner's review: `creature_messages` (new); `golden_registration_order` (two lines added); `PROTOCOL_VERSION` 55: the LAN token request's and announcement's version byte becomes `37` (`tests/lan_golden.rs`).
 
 ## v54 — 2026-12-27

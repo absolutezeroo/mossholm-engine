@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 use game_voxel::ItemTypeId;
 
-use super::{Ingredient, Recipe, RecipeTable, Shape};
+use super::{Ingredient, Recipe, RecipeShape, RecipeTable};
 
 /// What lies in one place of a grid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,7 +55,7 @@ impl Recipe {
         }
     }
 
-    fn fits_as(&self, shape: &Shape, grid: Grid<'_>) -> Option<Fit> {
+    fn fits_as(&self, shape: &RecipeShape, grid: Grid<'_>) -> Option<Fit> {
         let (left, top, columns, rows) = grid.used()?;
         if (columns, rows) != (usize::from(shape.columns), shape.rows()) {
             return None;

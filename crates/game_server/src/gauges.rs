@@ -350,9 +350,12 @@ fn step(
             lasting.step(contact);
         }
         let Some((doing, fluid)) = found else {
-            // Next to a cell that is not loaded it goes on as it did, but for what is over.
-            let doing = gauges.held.doing();
-            gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            // Next to a cell that is not loaded it goes on as it did, but for what is over. Emptied of what
+            // keeps it alive, it waits: its rates would bring it back before its death is seen.
+            if !gauges.emptied(&rules, now) {
+                let doing = gauges.held.doing();
+                gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            }
             continue;
         };
         let safe = safe_places.hold(feet.0);

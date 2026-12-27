@@ -13,8 +13,6 @@ use super::surface::per_tick;
 use crate::TICK_HZ;
 use crate::world::{VoxelWorld, within_field};
 
-/// The most fields that act on one body: the nearest, then those of the lowest cells.
-const NEAREST: usize = 8;
 /// How near the middle of a field that draws it a body is held there: half a block.
 const HELD: i32 = SUB_BLOCK_UNITS / 2;
 /// How fast a held body goes to that middle, along each axis: a tenth of a block in a tick.
@@ -45,48 +43,50 @@ pub(super) fn drawn_at(world: &VoxelWorld, point: SubBlockPos) -> Option<Drawn> 
     if !world.has_fields() {
         return None;
     }
-    let mut near = Vec::new();
     let (low, high) = corners(point.block(), MAX_FIELD_REACH);
     let (low, high) = (low.chunk(), high.chunk());
+    // The one that holds it: the nearest, then that of the lowest cell.
+    let mut held: Option<(i64, BlockPos, SubBlockPos)> = None;
+    let mut by = [0_i64; 3];
+    let (mut most, mut weightless) = (0, false);
+    // All that reach it, not the nearest few: the force would change at once where another becomes one of those,
+    // and a body going round such a place gains there at each turn what the air takes from it.
     for x in low.x..=high.x {
         for y in low.y..=high.y {
             for z in low.z..=high.z {
-                let fields = world.acting_fields(ChunkPos::new(x, y, z));
-                near.extend(fields.filter_map(|(cell, field)| {
-                    let (to, distance) = within_field(cell, &field, point)?;
-                    Some((distance, cell, to, field))
-                }));
+                for (cell, field) in world.acting_fields(ChunkPos::new(x, y, z)) {
+                    let Some((to, square)) = within_field(cell, &field, point) else {
+                        continue;
+                    };
+                    if !field.repels
+                        && square <= i64::from(HELD) * i64::from(HELD)
+                        && held.is_none_or(|(least, of, _)| (square, cell) < (least, of))
+                    {
+                        held = Some((square, cell, to));
+                    }
+                    let distance = square.isqrt();
+                    let adds = added(&field, distance);
+                    if adds < LEAST {
+                        continue;
+                    }
+                    most = most.max(per_tick(field.max_speed));
+                    weightless |= !field.repels;
+                    // At the very middle there is no way out but one of our own: up.
+                    let (to, distance) = if distance == 0 {
+                        (SubBlockPos::new(0, -1, 0), 1)
+                    } else {
+                        (to, distance)
+                    };
+                    let signed = if field.repels { -adds } else { adds };
+                    for (sum, along) in by.iter_mut().zip([to.x, to.y, to.z]) {
+                        *sum += i64::from(along) * signed / distance;
+                    }
+                }
             }
         }
     }
-    near.sort_unstable_by_key(|&(distance, cell, ..)| (distance, cell));
-    near.truncate(NEAREST);
-    let holds = |&&(distance, _, _, field): &&(i64, BlockPos, SubBlockPos, Field)| {
-        !field.repels && distance <= i64::from(HELD) * i64::from(HELD)
-    };
-    if let Some(&(_, _, to, _)) = near.iter().find(holds) {
+    if let Some((_, _, to)) = held {
         return Some(Drawn::Held(to));
-    }
-    let mut by = [0_i64; 3];
-    let (mut most, mut weightless) = (0, false);
-    for (square, _, to, field) in near {
-        let distance = square.isqrt();
-        let adds = added(&field, distance);
-        if adds < LEAST {
-            continue;
-        }
-        most = most.max(per_tick(field.max_speed));
-        weightless |= !field.repels;
-        // At the very middle there is no way out but one of our own: up.
-        let (to, distance) = if distance == 0 {
-            (SubBlockPos::new(0, -1, 0), 1)
-        } else {
-            (to, distance)
-        };
-        let signed = if field.repels { -adds } else { adds };
-        for (sum, along) in by.iter_mut().zip([to.x, to.y, to.z]) {
-            *sum += i64::from(along) * signed / distance;
-        }
     }
     let [x, y, z] = by.map(units);
     // One that acts has a speed to give.
@@ -121,7 +121,7 @@ fn corners(cell: BlockPos, far: u8) -> (BlockPos, BlockPos) {
     (by(-far), by(far))
 }
 
-/// A sum of a few speeds, far below what an `i32` holds.
+/// A sum of at most 512 speeds (64 fields in each of 8 chunks), far below what an `i32` holds.
 fn units(value: i64) -> i32 {
     i32::try_from(value).unwrap_or(0)
 }

@@ -59,7 +59,9 @@ pub fn plugin(app: &mut App) {
                 // The bar and the crosshair are not the same thing shown.
                 .ambiguous_with(super::crosshair::show_crosshair)
                 // And a mod screen its own texts.
-                .ambiguous_with(crate::screens::ScreenView),
+                .ambiguous_with(crate::screens::ScreenView)
+                // A tooltip is no part of the bar.
+                .ambiguous_with(crate::screens::Tooltips),
         )
         .add_observer(cancel_loading);
 }

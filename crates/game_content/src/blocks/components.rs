@@ -629,7 +629,7 @@ pub enum Component {
     /// left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
     /// 20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
     /// there, or against the block when that one is solid; what is pushed away keeps its weight, so
-    /// that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+    /// that lifting it takes a `strength` past 28. All that reach a stack add up; of one chunk, 64
     /// act. Per state: a permutation switches it on and off.
     Field {
         mode: FieldMode,
