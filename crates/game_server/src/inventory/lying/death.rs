@@ -9,7 +9,7 @@ use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 use super::super::Inventory;
 use super::super::actions::{Sides, apply_across};
 use super::super::system::ItemSystem;
-use super::{ItemSlot, With};
+use super::{Changing, ItemSlot};
 use crate::gauges::Dead;
 use crate::lying::LyingRules;
 use crate::session::{Placing, SessionPlayer};
@@ -121,7 +121,7 @@ impl ItemSystem<'_, '_> {
                 continue;
             }
             // Past the settings' limit: a death never finds a full chunk before the engine's own.
-            let with = With {
+            let with = Changing {
                 items,
                 saves: &mut *saves,
             };

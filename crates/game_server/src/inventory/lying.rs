@@ -94,12 +94,12 @@ impl Floor<'_> {
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) -> Option<ItemSlot> {
-        self.slot_among(chunk, self.limits.per_chunk, With { items, saves })
+        self.slot_among(chunk, self.limits.per_chunk, Changing { items, saves })
     }
 
     /// The same, in a chunk that holds `most`.
-    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: With<'_>) -> Option<ItemSlot> {
-        let With { items, saves } = with;
+    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: Changing<'_>) -> Option<ItemSlot> {
+        let Changing { items, saves } = with;
         if !chunk.is_in_world() || !self.lying.ready(chunk) {
             return None;
         }
@@ -277,9 +277,9 @@ impl Floor<'_> {
         &mut self,
         crossings: Vec<crate::lying::Crossing>,
         world: &VoxelWorld,
-        with: With<'_>,
+        with: Changing<'_>,
     ) {
-        let With { items, saves } = with;
+        let Changing { items, saves } = with;
         // Those with no room, as long as nothing left them: asked once.
         let mut full = BTreeSet::new();
         for crossing in crossings {
@@ -429,7 +429,7 @@ impl Floor<'_> {
 }
 
 /// What every operation on the ground asks for.
-struct With<'a> {
+struct Changing<'a> {
     items: &'a ItemRegistry,
     saves: &'a mut ChunkSaves,
 }
@@ -678,7 +678,7 @@ pub(crate) fn lie(
         floor.cross(
             stepped.crossings,
             &world,
-            With {
+            Changing {
                 items,
                 saves: &mut *saves,
             },

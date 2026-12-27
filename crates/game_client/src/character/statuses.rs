@@ -103,7 +103,7 @@ fn tint(
 
 /// On a character: its statuses at the last frame, each with how many times it counted.
 #[derive(Component, Default, PartialEq, Debug)]
-struct Had(BTreeMap<String, u8>);
+pub(super) struct Had(BTreeMap<String, u8>);
 
 /// What came to a character and what left it since the last frame.
 #[derive(Default, PartialEq, Debug)]
