@@ -16,12 +16,13 @@ use crate::streaming::{ChunkStream, distance_squared};
 const MAX_ASKED: usize = 512;
 /// The most of each a client is told in a tick.
 const MAX_TOLD: usize = 16;
-/// How far from its own chunk a client is told of them, in chunks: nothing is seen or heard from
-/// farther than 128 blocks.
-const NEAR: i64 = 5;
 
 /// What starts somewhere.
 pub(crate) trait Starts: Clone + Send + Sync + 'static {
+    /// How far from its own chunk a client is told of it, in chunks: nothing is seen or heard from farther
+    /// than 128 blocks.
+    const NEAR: i64 = 5;
+
     fn at(&self) -> StartsAt;
     /// What tells a client of it.
     fn message(self) -> WorldToClient;
@@ -48,6 +49,9 @@ impl Starts for SoundStarted {
 }
 
 impl Starts for ItemBroke {
+    /// It says where a player is: only to those near enough to hear it.
+    const NEAR: i64 = 2;
+
     fn at(&self) -> StartsAt {
         StartsAt::Point(self.at)
     }
@@ -133,7 +137,7 @@ fn told<T: Starts>(
         .filter_map(|started| {
             let chunk = chunk_of(started);
             let far = distance_squared(centre, chunk);
-            (far <= NEAR * NEAR && holds(chunk)).then_some((far, started))
+            (far <= T::NEAR * T::NEAR && holds(chunk)).then_some((far, started))
         })
         .collect();
     // The nearest; those as near, in the order they were asked for.
@@ -189,6 +193,13 @@ mod tests {
         let first = told(&crowd, here, |_| true);
         assert_eq!(first.len(), MAX_TOLD);
         assert_eq!(first[0], &at(0), "the nearest, whenever it was asked for");
+        // An item that broke says where its player is: to fewer.
+        let broke = |chunk: i32| ItemBroke {
+            item: game_voxel::ItemTypeId(0),
+            at: game_voxel::SubBlockPos::new(32 * 4096 * chunk, 0, 0),
+        };
+        let told = told(&[broke(2), broke(3)], here, |_| true).len();
+        assert_eq!(told, 1);
     }
 
     #[test]

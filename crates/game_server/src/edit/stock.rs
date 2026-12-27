@@ -7,7 +7,7 @@
 //! counts: what one takes of it is taken from the other, or it would pay twice in a frame. The
 //! dependency stays one way: the edits never read an inventory.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -58,9 +58,39 @@ pub(crate) enum Spent {
     Held(Arc<[u8]>),
 }
 
-/// On a player: the tools with a use left that its inventory held at the end of the last frame.
+/// On a player: the tools with a use left that its inventory held at the end of the last frame, less what they
+/// worked since: how many uses those of each type have together, `u32::MAX` for one that never wears.
 #[derive(Component, Default, PartialEq, Eq, Debug)]
-pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
+pub(crate) struct ToolStock(pub BTreeMap<ItemTypeId, u32>);
+
+/// On a player: the uses already spent that are taken later in the frame, by type of item: those of the blocks it
+/// mined, once they are journaled, and those told to the scripts, once these have run. Nothing else is done with
+/// them meanwhile.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct OwedUses(BTreeMap<ItemTypeId, u32>);
+
+impl OwedUses {
+    pub(crate) fn of(&self, kind: ItemTypeId) -> u32 {
+        self.0.get(&kind).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn add(&mut self, kind: ItemTypeId, uses: u16) {
+        if uses > 0 {
+            let owed = self.0.entry(kind).or_default();
+            *owed = owed.saturating_add(uses.into());
+        }
+    }
+
+    /// `uses` of them are taken, or never will be.
+    pub(crate) fn settled(&mut self, kind: ItemTypeId, uses: u16) {
+        let left = self.of(kind).saturating_sub(uses.into());
+        if left == 0 {
+            self.0.remove(&kind);
+        } else {
+            self.0.insert(kind, left);
+        }
+    }
+}
 
 /// On a player: the stack in its hand, when it may work blocks, as it was at the end of the last frame, less what
 /// that took since.
@@ -108,7 +138,8 @@ pub(crate) struct Purse<'w, 's> {
     paid: Option<Res<'w, PaidBuilding>>,
     stocks: Query<'w, 's, &'static mut BlockStock>,
     hands: Query<'w, 's, &'static mut HandStock>,
-    tools: Query<'w, 's, &'static ToolStock>,
+    tools: Query<'w, 's, &'static mut ToolStock>,
+    owed: Query<'w, 's, &'static mut OwedUses>,
     in_use: Query<'w, 's, &'static mut UseStock>,
     /// What the clients say they hold, which counts only where nothing is paid for.
     said: Query<'w, 's, &'static SaidHand>,
@@ -137,13 +168,30 @@ impl Purse<'_, '_> {
         (hand.block == block && hand.left > 0).then_some(hand)
     }
 
-    /// Whether `player` has the tool `kind` its client says it mines with; whatever it says, where blocks are
-    /// free, as they give nothing there.
+    /// Whether `player` has the tool `kind` its client says it mines with, a use of it left; whatever it says,
+    /// where blocks are free, as they give nothing there.
     pub(super) fn has_tool(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
         self.paid.is_none()
             || player
-                .and_then(|player| self.tools.get(player).ok())
-                .is_some_and(|tools| tools.0.contains(&kind))
+                .and_then(|player| Some((player, self.tools.get(player).ok()?)))
+                .and_then(|(player, tools)| Some((player, *tools.0.get(&kind)?)))
+                .is_some_and(|(player, left)| left > self.owed(player, kind))
+    }
+
+    /// The uses that `player` owes of its items of type `kind`.
+    fn owed(&self, player: Entity, kind: ItemTypeId) -> u32 {
+        self.owed.get(player).map_or(0, |owed| owed.of(kind))
+    }
+
+    /// The tool `kind` of `player` broke a block: the uses that costs are owed until they are taken
+    /// ([`FrameEdits::used_tool`](super::FrameEdits::used_tool)).
+    pub(super) fn mined(&mut self, player: Entity, kind: ItemTypeId, items: Option<&ItemRegistry>) {
+        let wears = items.and_then(|items| items.get(kind)?.durability.as_ref());
+        if let Some(wears) = wears
+            && let Ok(mut owed) = self.owed.get_mut(player)
+        {
+            owed.add(kind, wears.costs.mine);
+        }
     }
 
     /// What `player` may work a block with at `now`: what the server counts in its hand, or what its client says it
@@ -157,6 +205,10 @@ impl Purse<'_, '_> {
         let player = player?;
         let hand = if self.paid.is_some() {
             let held = self.in_use.get(player).ok()?.0?;
+            let owed = self.owed(player, held.kind);
+            if held.uses.is_some_and(|uses| u32::from(uses) <= owed) {
+                return None;
+            }
             InHand {
                 item: held.kind,
                 count: Some(held.left),
@@ -205,6 +257,12 @@ impl Purse<'_, '_> {
         } else {
             let by = (kind.durability.as_ref()).map_or(0, |durability| durability.costs.work);
             held.uses = held.uses.map(|uses| uses.saturating_sub(by));
+            if held.uses.is_some()
+                && let Ok(mut tools) = self.tools.get_mut(player)
+                && let Some(left) = tools.0.get_mut(&hand.item)
+            {
+                *left = left.saturating_sub(by.into());
+            }
             let ends = held.uses == Some(0);
             if ends {
                 stock.0 = None;
@@ -316,7 +374,10 @@ mod tests {
     fn only_a_tool_that_is_held_works_where_blocks_are_paid_for() {
         const TOOL: ItemTypeId = ItemTypeId(3);
         let mut app = App::new();
-        let holds = app.world_mut().spawn(ToolStock([TOOL].into())).id();
+        let holds = app
+            .world_mut()
+            .spawn(ToolStock(BTreeMap::from([(TOOL, 1)])))
+            .id();
         let has_none = app.world_mut().spawn(ToolStock::default()).id();
         let has = |app: &mut App, player| {
             app.world_mut()
@@ -551,5 +612,60 @@ mod tests {
                 "takes {takes}, data {carries}, places first {places_first}"
             );
         }
+    }
+
+    /// A tool at its last use serves once in a frame, to break a block or to work one, whichever comes first.
+    #[test]
+    fn a_last_use_is_spent_once_mining_or_working() {
+        for (uses, mines_first, expected) in
+            [(1, true, 1), (1, false, 1), (2, true, 2), (2, false, 2)]
+        {
+            let mut app = App::new();
+            app.init_resource::<PaidBuilding>()
+                .init_resource::<ChunkSaves>();
+            let held = InUse {
+                uses: Some(uses),
+                ..stack()
+            };
+            let player = (app.world_mut())
+                .spawn((
+                    UseStock(Some(held)),
+                    ToolStock(BTreeMap::from([(TOOL, u32::from(uses))])),
+                    OwedUses::default(),
+                ))
+                .id();
+            let (items, work) = works(0);
+            let run = move |mut purse: Purse<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
+                let mut served = 0;
+                for mines in [mines_first, !mines_first] {
+                    if mines {
+                        if purse.has_tool(Some(player), TOOL) {
+                            purse.mined(player, TOOL, Some(&items));
+                            served += 1;
+                        }
+                    } else if let Some(hand) = purse.hand(Some(player), Some(&items), (Tick(1), 0))
+                    {
+                        let block = (BlockPos::new(1, 2, 3), BLOCK);
+                        let by = (player, hand);
+                        purse.work(by, &work, block, &items, (Tick(1), &mut saves));
+                        served += 1;
+                    }
+                }
+                served
+            };
+            let served = app.world_mut().run_system_once(run).unwrap();
+            assert_eq!(served, expected, "{uses} left, mines first {mines_first}");
+        }
+    }
+
+    #[test]
+    fn what_is_owed_is_forgotten_once_taken() {
+        let mut owed = OwedUses::default();
+        owed.add(TOOL, 2);
+        owed.add(TOOL, 1);
+        owed.settled(TOOL, 2);
+        assert_eq!(owed.of(TOOL), 1);
+        owed.settled(TOOL, 9);
+        assert_eq!(owed, OwedUses::default());
     }
 }

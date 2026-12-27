@@ -25,7 +25,7 @@ use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
-use crate::edit::{EditLimits, edit_rights, is_ahead, reaches, settle_edits};
+use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{Inventory, ItemSystem, SelectedSlot, take_placed};
 use crate::lying::LyingTurn;
@@ -55,6 +55,7 @@ pub(crate) struct UsingItem {
 struct Owed {
     slot: u16,
     item: ItemId,
+    kind: ItemTypeId,
     uses: u16,
 }
 
@@ -120,7 +121,7 @@ type User = (
     &'static SimPos,
     Option<&'static BodyState>,
     (&'static SessionPlayer, Option<&'static ControlledBy>),
-    Option<&'static Inventory>,
+    (Option<&'static Inventory>, Option<&'static mut OwedUses>),
     Option<&'static SelectedSlot>,
     Has<PaysForBlocks>,
     Has<Dead>,
@@ -148,7 +149,7 @@ fn answer_uses(
         pos,
         body,
         (session, link),
-        inventory,
+        (inventory, mut all_owed),
         slot,
         pays,
         dead,
@@ -184,8 +185,9 @@ fn answer_uses(
                     .ok_or("its player holds none")?;
                 let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
                 let id = held.item;
-                let before = using.owed.iter().filter(|owed| owed.item == id);
-                let wear = before.fold(held.wear, |wear, owed| wear.saturating_add(owed.uses));
+                // Those of the blocks it mined too.
+                let before = all_owed.as_ref().map_or(0, |owed| owed.of(kind));
+                let wear = (held.wear).saturating_add(u16::try_from(before).unwrap_or(u16::MAX));
                 if uses > 0 && item.is_worn_out(wear) {
                     return Err("it is worn out");
                 }
@@ -195,6 +197,7 @@ fn answer_uses(
                 (uses > 0).then_some(Owed {
                     slot,
                     item: id,
+                    kind,
                     uses,
                 })
             } else {
@@ -214,6 +217,9 @@ fn answer_uses(
         })();
         match used {
             Ok((item, owed)) => {
+                if let Some((owed, all)) = owed.zip(all_owed.as_mut()) {
+                    all.add(owed.kind, owed.uses);
+                }
                 using.owed.extend(owed);
                 // The others see the hand move (ADR 0074).
                 action.used = action.used.wrapping_add(1);
@@ -234,41 +240,51 @@ fn answer_uses(
     }
 }
 
+/// A player that owes uses, and what is counted of them.
+type Owing = (
+    Entity,
+    &'static mut UsingItem,
+    Option<&'static mut OwedUses>,
+);
+
 /// Takes what the uses of the frame cost, in their order.
-fn take_owed(mut players: Query<'_, '_, (Entity, &mut UsingItem)>, mut items: ItemSystem<'_, '_>) {
-    for (player, using) in &mut players {
-        pays(player, using, &mut items);
+fn take_owed(mut players: Query<'_, '_, Owing>, mut items: ItemSystem<'_, '_>) {
+    for owing in &mut players {
+        pays(owing, &mut items);
     }
 }
 
 /// One who died in a later tick of the same frame pays before their stacks lie on the ground.
-fn take_owed_by_dead(
-    mut dead: Query<'_, '_, (Entity, &mut UsingItem), With<Dead>>,
-    mut items: ItemSystem<'_, '_>,
-) {
-    for (player, using) in &mut dead {
-        pays(player, using, &mut items);
+fn take_owed_by_dead(mut dead: Query<'_, '_, Owing, With<Dead>>, mut items: ItemSystem<'_, '_>) {
+    for owing in &mut dead {
+        pays(owing, &mut items);
     }
 }
 
 /// And one whose link goes before the frame's uses are paid.
 fn take_owed_by_who_leaves(
     left: On<'_, '_, Remove<UsingItem>>,
-    mut players: Query<'_, '_, &mut UsingItem>,
+    mut players: Query<'_, '_, Owing>,
     mut items: ItemSystem<'_, '_>,
 ) {
-    if let Ok(using) = players.get_mut(left.entity) {
-        pays(left.entity, using, &mut items);
+    if let Ok(owing) = players.get_mut(left.entity) {
+        pays(owing, &mut items);
     }
 }
 
-fn pays(player: Entity, mut using: Mut<'_, UsingItem>, items: &mut ItemSystem<'_, '_>) {
+fn pays(
+    (player, mut using, mut all): (Entity, Mut<'_, UsingItem>, Option<Mut<'_, OwedUses>>),
+    items: &mut ItemSystem<'_, '_>,
+) {
     // Read first: a mutable access marks it changed.
     if using.owed.is_empty() {
         return;
     }
-    for Owed { slot, item, uses } in std::mem::take(&mut using.owed) {
-        items.take_uses(player, (slot, item), uses);
+    for owed in std::mem::take(&mut using.owed) {
+        items.take_uses(player, (owed.slot, owed.item), owed.uses);
+        if let Some(all) = all.as_mut() {
+            all.settled(owed.kind, owed.uses);
+        }
     }
 }
 

@@ -24,8 +24,8 @@ use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
 };
 use crate::edit::{
-    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, PaidBuilding, ToolStock, UseStock,
-    WorkCost, Worked,
+    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, PaidBuilding, ToolStock,
+    UseStock, WorkCost, Worked,
 };
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
@@ -455,9 +455,11 @@ impl ItemSystem<'_, '_> {
         let Some(op) = actions::used(from, (held.wear, durability), by) else {
             return false;
         };
-        // One that holds stacks is destroyed by nothing: it stays at its last use.
+        // One that holds stacks is destroyed by nothing: it stays at its last use, which pays for nothing, and
+        // is counted anew.
         if matches!(op, ItemOp::Destroy { .. }) && held.holds_stacks() {
-            return true;
+            inventory.set_changed();
+            return false;
         }
         let recorded = self.saves.record_item_op(op.clone());
         if recorded {
@@ -1298,9 +1300,16 @@ fn destroy(
 pub(crate) fn wear_tools(
     mut frame: ResMut<'_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
+    mut owed: Query<'_, '_, &mut OwedUses>,
     mut items: ItemSystem<'_, '_>,
 ) {
     let used = frame.take_tools_used();
+    for &(player, kind) in &used {
+        let wears = (items.items.as_ref()).and_then(|items| items.get(kind)?.durability.as_ref());
+        if let Some((wears, mut owed)) = wears.zip(owed.get_mut(player).ok()) {
+            owed.settled(kind, wears.costs.mine);
+        }
+    }
     // A frame that never reached the journal stops the saves: nothing more joins them.
     if frame.is_unjournaled() {
         return;
@@ -1323,15 +1332,16 @@ pub(crate) fn take_placed(
     let Some(blocks) = blocks else {
         return;
     };
-    for (player, block, held) in placed {
-        let slot = selected.get(player).map_or(0, |selected| selected.0);
-        items.take_placed(&blocks, player, block, (slot, held));
-    }
+    // First what one stack alone pays: a placement is paid by any that places its block, and would take that one.
     for worked in frame.take_worked() {
         let (at, block) = worked.block;
         for gives in items.pay_work(&worked) {
             frame.turned(at, block, gives);
         }
+    }
+    for (player, block, held) in placed {
+        let slot = selected.get(player).map_or(0, |selected| selected.0);
+        items.take_placed(&blocks, player, block, (slot, held));
     }
 }
 
@@ -1401,9 +1411,15 @@ pub(crate) fn count_stocks(
             .filter_map(|(_, held)| {
                 let id = items.id_of(&held.name)?;
                 let kind = items.get(id)?;
-                (kind.tool.is_some() && !kind.is_worn_out(held.wear)).then_some(id)
+                let left = (kind.durability.as_ref())
+                    .map_or(u32::MAX, |wears| wears.max.saturating_sub(held.wear).into());
+                (kind.tool.is_some() && left > 0).then_some((id, left))
             })
-            .collect();
+            .fold(BTreeMap::new(), |mut tools, (id, left)| {
+                let all: &mut u32 = tools.entry(id).or_default();
+                *all = all.saturating_add(left);
+                tools
+            });
         stock.0.clear();
         for (_, held) in inventory.iter().filter(|(_, held)| held.is_plain()) {
             if let Some(block) = placed_by(&items, &blocks, &held.name) {

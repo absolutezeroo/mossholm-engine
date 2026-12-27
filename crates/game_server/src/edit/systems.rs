@@ -296,7 +296,9 @@ pub(crate) fn apply_edit_requests(
             };
             // Before the break: granted, it ends the mining that says what worked.
             let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
-                limiter.tool_at_work(&blocks, edit.targeted(), cell, block)
+                let tool = limiter.tool_at_work(&blocks, edit.targeted(), cell, block);
+                // Its last use may have gone to something else since.
+                tool.filter(|&tool| purse.has_tool(player, tool))
             });
             // Before the press too: granted, the block is another.
             let work = worked(&ctx, edit, editor).map(|(work, _)| work);
@@ -364,6 +366,7 @@ pub(crate) fn apply_edit_requests(
                     && let Some((player, kind)) = player.zip(at_work)
                 {
                     frame.used_tool(player, kind);
+                    purse.mined(player, kind, items.as_deref().map(|items| &items.0));
                 }
             } else if applied.is_some() {
                 if let Some(action) = action.as_mut() {

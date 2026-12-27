@@ -268,6 +268,22 @@ fn what_worked_a_block_is_paid_once() {
     assert_eq!(pay(&mut app, player, taken(2)), only_table);
     let expected = [(0, BLOCK.to_owned(), 3), (1, OTHER.to_owned(), 1)];
     assert_eq!(held(&app, player), expected);
+
+    // The last of the hand works a block, and one of another stack is placed in the same frame: each pays its
+    // own, though the hand's would pay for either.
+    let (mut app, player) = app_of(2);
+    give(&mut app, player, BLOCK, 100).unwrap();
+    let mut inventory = app.world_mut().get_mut::<Inventory>(player).unwrap();
+    inventory.stacks.get_mut(&0).unwrap().quantity = std::num::NonZeroU16::MIN;
+    let blocks = app.world().resource::<Blocks>();
+    let block = blocks
+        .default_state(blocks.type_of(BLOCK).unwrap())
+        .unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.placed_block(player, block, false);
+    let cost = WorkCost::Taken(std::num::NonZeroU16::MIN, None);
+    assert_eq!(pay(&mut app, player, cost), only_table);
+    assert_eq!(held(&app, player), []);
 }
 
 /// Only a world where blocks are paid for tells its players so.
@@ -382,7 +398,7 @@ fn a_tool_kept_at_its_end_works_and_wears_no_more() {
             .get::<ToolStock>(player)
             .unwrap()
             .0
-            .contains(&kind)
+            .contains_key(&kind)
     };
     for expected in [2, 4] {
         wear(&mut app, player, "m:pick", 0);

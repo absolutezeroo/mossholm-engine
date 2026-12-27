@@ -74,7 +74,8 @@ mod settle;
 mod stock;
 mod systems;
 pub(crate) use stock::{
-    BlockStock, Carried, HandStock, InUse, PaidBuilding, ToolStock, UseStock, WorkCost, Worked,
+    BlockStock, Carried, HandStock, InUse, OwedUses, PaidBuilding, ToolStock, UseStock, WorkCost,
+    Worked,
 };
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
