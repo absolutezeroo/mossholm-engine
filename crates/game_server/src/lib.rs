@@ -83,8 +83,8 @@ pub use explain::{BlockReport, publish_block_reports};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits, StackData,
-    WorksLimits,
+    HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits, SelectedSlot, SlotActionLimits,
+    StackData, WorksLimits,
 };
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,

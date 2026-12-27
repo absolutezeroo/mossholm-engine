@@ -13,7 +13,7 @@ use game_voxel::{Aabb, BlockPos};
 
 use super::scheduled::Changing;
 use crate::edit::{FlowContext, FrameEdits};
-use crate::lying::Lying;
+use crate::lying::{Lying, Watcher};
 use crate::mechanisms::senses::Wait;
 use crate::mechanisms::timed::alone;
 use crate::mechanisms::trace::Cause;
@@ -50,7 +50,7 @@ impl FrameEdits {
         self.follow_senses(ctx.world, senses);
         senses.follow_players(players);
         if let Some(lying) = lying.as_deref_mut() {
-            let (cells, chunks) = lying.take_stirred(senses.has_any());
+            let (cells, chunks) = lying.take_stirred(Watcher::Counting, senses.has_any());
             senses.stirred(cells);
             for chunk in chunks {
                 senses.known(chunk);

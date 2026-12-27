@@ -28,6 +28,7 @@ pub(crate) mod flow;
 mod limits;
 pub(crate) mod marks;
 pub(crate) mod matches;
+pub(crate) mod movers;
 pub(crate) mod pushes;
 mod record;
 pub(crate) mod responses;
@@ -78,6 +79,7 @@ pub use matches::{
     DEFAULT_STRUCTURE_CELLS_PER_TICK, MAX_STRUCTURE_CELLS_PER_TICK, MatchLimits, MatchRules,
     MatchUpdates,
 };
+pub use movers::{MoverRules, MoverUpdates};
 pub use pushes::{DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, PushRules, PushUpdates};
 pub use record::EditRecord;
 pub(crate) use responses::BodiesStruck;

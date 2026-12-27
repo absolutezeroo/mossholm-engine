@@ -141,6 +141,9 @@ pub struct ServerRules {
     pub keeps_data: BTreeSet<String>,
     /// The types that work by themselves (ADR 0092), by name.
     pub works: BTreeMap<String, super::components::WorkingBlock>,
+    /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
+    /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
+    pub movers: super::components::Movers,
     /// The items that burn in them.
     pub fuels: crate::items::FuelItems,
     /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
@@ -431,6 +434,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             }
         }
     }
+    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
+        let screen = super::components::type_container(block).map(|name| screens.get(name));
+        let wrong = super::components::group_problems(block, screen).into_iter();
+        errors.extend(wrong.map(|message| ContentError::Screen {
+            at: block.file.clone(),
+            message,
+        }));
+    }
     let mut opens = BTreeMap::new();
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         let Some(screen) = super::components::type_opens(block) else {
@@ -573,6 +584,16 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let senses =
         super::components::senses_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
+    let movers = super::components::moving(
+        loaded
+            .iter()
+            .flat_map(|(_, blocks)| blocks)
+            .filter_map(|block| {
+                let screen = super::components::type_container(block)?;
+                Some((block, screens.get(screen)?))
+            }),
+        &registry,
+    );
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let touch = super::components::touches(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let scripted = loaded
@@ -622,6 +643,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             opens,
             keeps_data,
             works,
+            movers,
             fuels,
             accepts,
             slots: crate::screens::SlotRules::default(),

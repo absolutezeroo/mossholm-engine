@@ -1,0 +1,33 @@
+// Block `mossholm_survival:hopper`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// It takes one item after the other from the container over it, picks up what falls on it, and puts them into
+// the container under it (`gathers` and `throws`, ADR 0095). `side_hopper` does so before it.
+// `color` is only the map colour; the in-game look is in assets/blocks/hopper.ron.
+(
+    color: (74, 74, 78),
+    mining: (ticks: 60, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    opaque: false,
+    properties: { "powered": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        shape(collision: boxes([(0, 10, 0, 16, 16, 16), (4, 4, 4, 12, 10, 12), (6, 0, 6, 10, 4, 10)])),
+        interact(action: use),
+        container(
+            screen: "mossholm_survival:hopper",
+            sides: [(from: [up, down, front, back, left, right], group: "hopper", may: [put, take])],
+        ),
+        push(reaction: stays),
+        // A signal beside it stops it: neither of the two below is said of that state.
+        signal(reads: [(remembers: "powered")]),
+    ],
+    permutations: [
+        (
+            when: { "powered": false },
+            components: [
+                // From the container over it, or else what lies there. Also `only`, the items or tags of items it
+                // takes; `count: 1`, how many at once; `every_s: 0.4`.
+                gathers(into: "hopper", from: [up], box: (0, 1, 0, 0, 1, 0)),
+                throws(out_of: "hopper", to: [down]),
+            ],
+        ),
+    ],
+)

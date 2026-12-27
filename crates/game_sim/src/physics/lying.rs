@@ -42,6 +42,8 @@ const BELOW_EYES: i32 = 3 * SUB_BLOCK_UNITS / 10;
 /// The fastest to a side that one leaves a block, and how fast it jumps out of it.
 const TOSS_SPREAD: i32 = SUB_BLOCK_UNITS / 15;
 const TOSS_RISE: i32 = 2 * SUB_BLOCK_UNITS / 15;
+/// How fast a block throws one by a side: 4 blocks per second.
+const CAST_SPEED: i32 = 2 * SUB_BLOCK_UNITS / 15;
 
 /// What the functions made for players read of it: its size, and how the engine's body falls.
 const AS_BODY: BodyMotion = BodyMotion {
@@ -105,6 +107,20 @@ impl LyingBody {
             ),
             vel: SubBlockPos::new(side(a), TOSS_RISE, side(b)),
             grounded: false,
+        }
+    }
+
+    /// One that a block at `cell` throws by its side `side`: from the middle of the cell beside it, that way
+    /// and a little to a side that `draw` picks.
+    #[must_use]
+    pub fn cast(cell: BlockPos, side: Face, draw: u32) -> Self {
+        let tossed = Self::tossed(side.neighbor(cell), draw);
+        let [x, y, z] = side.offset().map(|along| along * CAST_SPEED);
+        // Upwards and downwards there is nothing to jump over.
+        let rise = if y == 0 { tossed.vel.y } else { y };
+        Self {
+            vel: SubBlockPos::new(tossed.vel.x + x, rise, tossed.vel.z + z),
+            ..tossed
         }
     }
 

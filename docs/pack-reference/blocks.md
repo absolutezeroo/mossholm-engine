@@ -844,10 +844,14 @@ used: as many slots as the screen's groups `from: Block` count. The stacks belon
 cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
 and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
 its cell. Per type (root list only).
+`sides`: what may pass by each side without a player (ADR 0095), `(from: [up], group: "input", may:
+[put])`, the first entry of a side that takes the item being the one it goes by; without it, nothing
+goes in or out by itself. A player's hand asks nothing of it.
 
 | Field | Value | Left out |
 |---|---|---|
 | `screen` | text | refused |
+| `sides` | list of [ContainerSide](#containerside) | allowed |
 
 ### `keeps_data`
 
@@ -856,6 +860,45 @@ in the cell, kept through a change of state and gone with any change of type. Ne
 `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
 cell. The block's own item, when it gives one as it goes, carries the data, and placed
 from the hand puts it back. Per type (root list only).
+
+### `gathers`
+
+The block takes stacks by itself into the group `into` of its own container (ADR 0095), one move
+`every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `from`: its sides, in
+their order, where it takes from the container that stands against it, by what the `sides` of that one
+let it `take`. `box`: the cells where it picks up what lies in the world, as a `senses` writes them;
+what a container gives comes first. `only`: which items, full names or tags of them (`#ns:tag`); none
+named: all. In a permutation, it does so in these states alone. Needs a `container`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `into` | text | refused |
+| `from` | list of [LocalFace](#localface) | allowed |
+| `box` | `(…)` of 6 × whole number, -128 to 127 | allowed |
+| `only` | list of text | allowed |
+| `count` | whole number, 0 to 65535 | allowed |
+| `every_s` | number of seconds | allowed |
+
+### `throws`
+
+The block gives by itself what lies in the group `out_of` of its own container (ADR 0095), one move
+`every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `to`: its sides, in their
+order; it puts into the container that stands there, by what the `sides` of that one let it `put`, or
+goes on to its next side when nothing goes in. `on_ground` (false): where no container stands and
+nothing is in the way, it throws into the world. `only`: which items, full names or tags of them (`#ns:tag`); none named: all.
+`times`: it does so that many times, the first at once, each time the block turns to a state that
+throws, and no more; without it, as long as it is in one. In a permutation, it does so in these states
+alone. Needs a `container`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `out_of` | text | refused |
+| `to` | list of [LocalFace](#localface) | refused |
+| `on_ground` | `true` or `false` | allowed |
+| `only` | list of text | allowed |
+| `count` | whole number, 0 to 65535 | allowed |
+| `every_s` | number of seconds | allowed |
+| `times` | whole number, 0 to 255 | allowed |
 
 ## Family
 
@@ -1612,6 +1655,25 @@ What a `senses` counts.
 | `players` | The players any part of whose body is in the box: those a block feels under their feet. |
 | `stacks` | The stacks of items lying with their middle in the box. |
 | `items` | The items these stacks hold, all together. |
+
+## ContainerSide
+
+Some sides of a container, and the slots they lead to.
+
+| Field | Value | Left out | What it is |
+|---|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
+| `group` | text | refused | The group `from: Block` of the block's screen that these sides lead to. |
+| `may` | list of [Passes](#passes) | refused | `put`, `take`, or both. |
+
+## Passes
+
+What may pass by a side of a container without a player.
+
+| Written | What it is |
+|---|---|
+| `put` | What another block puts there goes in. |
+| `take` | Another block may take what is there. |
 
 ## PermutationFile
 

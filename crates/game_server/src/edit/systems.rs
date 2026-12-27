@@ -557,6 +557,7 @@ pub(crate) fn settle_edits(
     frame.tell_trace(&flow, &mut updates.responses, &mut trace);
     frame.follow_senses(&world, &mut updates.senses);
     frame.follow_matches(&world, &mut updates.matches);
+    frame.follow_movers(&world, &mut updates.movers);
     {
         let _scope = WAKE.scope();
         frame.wake(&world, &blocks, &mut updates.flow, tick.0);

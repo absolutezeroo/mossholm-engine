@@ -244,6 +244,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
     Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
     build by? Its look is provisional.
+11zg. **Items that move by themselves** (`gathers`, `throws`, ADR 0095), neither built nor tested yet. Put a chest, a
+    "hopper" under it, a chest under that, and things in the first: they go down one at a time, about two and a half a
+    second, and stop when all is below. Throw something onto a hopper: it takes it. A furnace with a hopper above (what
+    is to be smelted), a "side hopper" against its side (coal) and a hopper under it runs alone. A lever beside a hopper
+    stops it. A "dropper" with a button gives one thing a press, by its front, into a chest or onto the ground. Say if
+    the pace is right. The two hoppers are drawn as plain boxes, without a hollow.
 
 ## The player (10 minutes)
 

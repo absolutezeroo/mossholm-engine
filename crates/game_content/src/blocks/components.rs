@@ -43,6 +43,7 @@ mod interact;
 mod light;
 mod matches;
 mod motion;
+mod movers;
 mod multi_cell;
 mod named;
 mod parse;
@@ -94,6 +95,11 @@ pub(super) use light::{type_dampens, type_light, type_sky_cap};
 pub(super) use matches::matches_of;
 pub use matches::{MatchRule, Matches};
 pub(super) use motion::type_motion;
+pub use movers::{
+    ContainerSide, MAX_CONTAINER_SIDES, MAX_MOVED, MAX_THROWN_TIMES, MoveRule, Movers, MovingBlock,
+    Passes, SideRule, SidedBlock, load_moved,
+};
+pub(super) use movers::{group_problems, moving};
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
 pub use parse::Condition;
@@ -787,7 +793,14 @@ pub enum Component {
     /// cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
     /// and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
     /// its cell. Per type (root list only).
-    Container { screen: String },
+    /// `sides`: what may pass by each side without a player (ADR 0095), `(from: [up], group: "input", may:
+    /// [put])`, the first entry of a side that takes the item being the one it goes by; without it, nothing
+    /// goes in or out by itself. A player's hand asks nothing of it.
+    Container {
+        screen: String,
+        #[serde(default)]
+        sides: Vec<ContainerSide>,
+    },
     /// Using the block opens the screen `screen` (`pack:name`), which shows nothing of the block: a place
     /// to work at, with a slot group `from: Grid` (ADR 0092), or a panel of buttons for a script. It
     /// closes when the block goes or the player walks away. For a block that holds stacks, `container`.
@@ -826,6 +839,55 @@ pub enum Component {
         done: Option<String>,
         #[serde(default)]
         burning: Option<String>,
+    },
+    /// The block takes stacks by itself into the group `into` of its own container (ADR 0095), one move
+    /// `every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `from`: its sides, in
+    /// their order, where it takes from the container that stands against it, by what the `sides` of that one
+    /// let it `take`. `box`: the cells where it picks up what lies in the world, as a `senses` writes them;
+    /// what a container gives comes first. `only`: which items, full names or tags of them (`#ns:tag`); none
+    /// named: all. In a permutation, it does so in these states alone. Needs a `container`.
+    Gathers {
+        into: String,
+        #[serde(default)]
+        from: Vec<LocalFace>,
+        #[serde(default, rename = "box")]
+        cells: Option<[i8; 6]>,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(default = "movers::one")]
+        count: u16,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+    },
+    /// The block gives by itself what lies in the group `out_of` of its own container (ADR 0095), one move
+    /// `every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `to`: its sides, in their
+    /// order; it puts into the container that stands there, by what the `sides` of that one let it `put`, or
+    /// goes on to its next side when nothing goes in. `on_ground` (false): where no container stands and
+    /// nothing is in the way, it throws into the world. `only`: which items, full names or tags of them (`#ns:tag`); none named: all.
+    /// `times`: it does so that many times, the first at once, each time the block turns to a state that
+    /// throws, and no more; without it, as long as it is in one. In a permutation, it does so in these states
+    /// alone. Needs a `container`.
+    Throws {
+        out_of: String,
+        to: Vec<LocalFace>,
+        #[serde(default)]
+        on_ground: bool,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(default = "movers::one")]
+        count: u16,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+        #[serde(default)]
+        times: Option<u8>,
     },
 }
 
@@ -966,7 +1028,7 @@ pub(in crate::blocks) fn type_container(block: &BlockEntry) -> Option<&str> {
         .components
         .iter()
         .find_map(|placed| match &placed.component {
-            Component::Container { screen } => Some(screen.as_str()),
+            Component::Container { screen, .. } => Some(screen.as_str()),
             _ => None,
         })
 }
@@ -1041,6 +1103,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Opens { .. }
         | Component::KeepsData
         | Component::Works { .. }
+        | Component::Gathers { .. }
+        | Component::Throws { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -1108,6 +1172,8 @@ impl Component {
             Self::Opens { .. } => "opens",
             Self::KeepsData => "keeps_data",
             Self::Works { .. } => "works",
+            Self::Gathers { .. } => "gathers",
+            Self::Throws { .. } => "throws",
         }
     }
 
@@ -1172,6 +1238,8 @@ impl Component {
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
+            | Self::Gathers { .. }
+            | Self::Throws { .. }
             | Self::Script { .. } => false,
         }
     }

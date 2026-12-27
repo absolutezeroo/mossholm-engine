@@ -97,6 +97,8 @@ pub struct BlockUpdates {
     pub senses: super::SenseUpdates,
     /// The cores of the structures players build (ADR 0094): a budget of its own.
     pub matches: super::MatchUpdates,
+    /// The blocks that move stacks by themselves (ADR 0095): the item system's budget.
+    pub movers: super::MoverUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

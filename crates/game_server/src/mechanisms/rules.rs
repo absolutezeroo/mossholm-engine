@@ -14,8 +14,8 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry};
 
 use super::{
-    CollapseRules, FallRules, FlowRules, MatchRules, PushRules, ResponseRules, RevertRules,
-    SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld, TouchRules,
+    CollapseRules, FallRules, FlowRules, MatchRules, MoverRules, PushRules, ResponseRules,
+    RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld, TouchRules,
 };
 
 /// Each block type's `script` component, by type name: what the scripts read of blocks.
@@ -100,6 +100,8 @@ pub struct ContentRules {
     pub senses: Arc<SenseRules>,
     /// The cores of the structures players build (ADR 0094).
     pub matches: Arc<MatchRules>,
+    /// The blocks that move stacks by themselves, and the sides of containers (ADR 0095).
+    pub movers: Arc<MoverRules>,
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
     /// with the rest.
     pub touch: Arc<TouchRules>,
@@ -141,6 +143,7 @@ impl ContentRules {
             opens,
             keeps_data,
             works,
+            movers,
             fuels,
             accepts: _,
             slots,
@@ -164,6 +167,7 @@ impl ContentRules {
             ),
             senses: Arc::new(SenseRules::new(senses, registry)),
             matches: Arc::new(MatchRules::new(matches, structures, registry)),
+            movers: Arc::new(MoverRules::new(movers, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),

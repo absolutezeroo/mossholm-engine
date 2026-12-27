@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:hopper` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "I I",
+        "ICI",
+        " I ",
+    ],
+    keys: {
+        "I": (item: "mossholm_survival:iron_ingot"),
+        "C": (item: "mossholm_survival:chest"),
+    },
+    gives: [(item: "mossholm_survival:hopper")],
+    group: "things",
+)

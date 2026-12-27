@@ -525,6 +525,20 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // ADR 0095. Both need a `container`: told once the screens are read (`movers::group_problems`), a need here
+    // being of what is one for the whole type.
+    Rule {
+        subject: "gathers",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "throws",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
 ];
 
 /// Whether `component` answers to `name`: its own name, or for `orientable` its refined name

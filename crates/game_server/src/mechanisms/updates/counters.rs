@@ -113,6 +113,12 @@ pub struct BlockCounters {
     pub matches_put_off: u64,
     pub matches_dropped: u64,
     pub matches_waiting: usize,
+    /// Stacks moved by blocks since the start (ADR 0095), and looks that moved none; blocks that move
+    /// nothing, past what a chunk may have; those with something to do, now or later.
+    pub movers_made: u64,
+    pub movers_idle: u64,
+    pub movers_dropped: u64,
+    pub movers_waiting: usize,
 }
 
 impl BlockCounters {
@@ -138,6 +144,7 @@ impl BlockCounters {
             signals,
             senses,
             matches,
+            movers,
         } = updates;
         Self {
             blocks_broken: *broken,
@@ -207,6 +214,10 @@ impl BlockCounters {
             matches_put_off: matches.put_off,
             matches_dropped: matches.dropped,
             matches_waiting: matches.len(),
+            movers_made: movers.made,
+            movers_idle: movers.idle,
+            movers_dropped: movers.dropped,
+            movers_waiting: movers.len(),
         }
     }
 }

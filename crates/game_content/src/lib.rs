@@ -375,9 +375,13 @@ pub enum ContentError {
     /// names it.
     #[error("{at}: {message}")]
     Recipe { at: String, message: String },
-    /// An item or a tag of items that the `senses` of a block names, and that nothing has.
-    #[error("block `{block}`: `senses`: {message}")]
-    Sensed { block: String, message: String },
+    /// An item or a tag of items that a component of a block names, and that nothing has.
+    #[error("block `{block}`: `{component}`: {message}")]
+    ItemNamed {
+        block: String,
+        component: &'static str,
+        message: String,
+    },
     /// A structure that cannot be, or that nothing has (ADR 0094); `at` is what names it.
     #[error("{at}: {message}")]
     Structure { at: String, message: String },

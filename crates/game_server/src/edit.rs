@@ -213,6 +213,8 @@ pub(crate) struct FrameEdits {
     sensed: usize,
     /// How many of the records what is kept of the structures players build follows.
     matched: usize,
+    /// The same for the blocks that move stacks.
+    moved: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.

@@ -91,6 +91,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.slot_action_limits())
         .insert_resource(config.lying_limits())
         .insert_resource(config.works_limits())
+        .insert_resource(config.movers_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
         .insert_resource(config.appearance_limits())
@@ -390,6 +391,8 @@ pub fn load_content(
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
         .context("loading what the packs' blocks count")?;
+    loaded.rules.movers = game_content::blocks::load_moved(&loaded, &tags)
+        .context("loading what the packs' blocks gather and throw")?;
     let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
     loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
         .context("loading what the slots of the containers accept")?;
