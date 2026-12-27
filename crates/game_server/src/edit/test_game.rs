@@ -376,6 +376,7 @@ impl Game {
         let bodies = [&self.bodies[..], &self.visitors].concat();
         let seen = self.observed;
         let observed = |_: ChunkPos| seen;
+        frame.note_rest(&self.registry);
         frame.arrive(&self.world, &self.registry, &mut self.updates);
         let mut ctx = FlowContext {
             world: &mut self.world,
@@ -417,6 +418,7 @@ impl Game {
             &players,
             &bodies,
         );
+        frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
             &mut ctx,

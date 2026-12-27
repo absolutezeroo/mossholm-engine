@@ -5,7 +5,7 @@
 
 use game_protocol::Edit;
 use game_sim::{Applied, EditError, change_whole, writes_obstruct};
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry};
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell};
 
 use super::FlowContext;
 use super::scheduled::Changing;
@@ -111,6 +111,57 @@ impl FrameEdits {
         }
     }
 
+    /// Notes the changes made since the last call that no mechanism said: before the blocks are judged
+    /// by them, so that what these make of it comes after.
+    pub(in crate::edit) fn note_rest(&mut self, registry: &BlockRegistry) {
+        if !self.notes.is_on() {
+            return;
+        }
+        let looked = std::mem::replace(&mut self.notes.looked, self.records.len());
+        for (index, record) in self.records.iter().enumerate().skip(looked) {
+            let is_said = self.signalled.records.contains(&index)
+                || self.answered.is_fluid_alone(index)
+                || self.notes.says(index);
+            // A block of several cells is said once, by its first.
+            let is_first = first_part(registry, record.block, record.pos).0 == record.pos;
+            if is_said || !is_first || !self.notes.watches(record.pos) {
+                continue;
+            }
+            let here = (record.pos, record.block);
+            let became = Outcome::Became(record.block);
+            self.notes
+                .add(Note::new(registry, here, Cause::Other, became));
+        }
+    }
+
+    /// The push of the block at `mover` wrote `changes`: each block that came to a cell, and those it
+    /// crushed, as they were.
+    pub(super) fn note_moved(
+        &mut self,
+        registry: &BlockRegistry,
+        mover: BlockPos,
+        changes: &[(BlockPos, Cell)],
+        crushed: &[(BlockPos, Cell)],
+    ) {
+        if !self.notes.is_on() {
+            return;
+        }
+        for &(at, cell) in crushed {
+            if self.notes.watches(at) {
+                let gone = Outcome::Became(BlockId::AIR);
+                self.notes
+                    .add(Note::new(registry, (at, cell.first), Cause::Moved, gone));
+            }
+        }
+        for &(at, cell) in changes {
+            let id = cell.first;
+            let came = id != BlockId::AIR && at != mover;
+            if came && self.notes.watches(at) && first_part(registry, id, at).0 == at {
+                self.notes.add(Note::moved(registry, (at, id), mover));
+            }
+        }
+    }
+
     /// Once the frame has settled at the tick `now`: hands over to `trace` what it noted, with the
     /// changes no mechanism said and the blocks stopped in a chain without end.
     pub(in crate::edit) fn tell_trace(
@@ -130,20 +181,7 @@ impl FrameEdits {
                 self.notes.add(note);
             }
         }
-        for (index, record) in self.records.iter().enumerate() {
-            let is_said = self.signalled.records.contains(&index)
-                || self.answered.is_fluid_alone(index)
-                || self.notes.says(index);
-            // A block of several cells is said once, by its first.
-            let is_first = first_part(ctx.registry, record.block, record.pos).0 == record.pos;
-            if is_said || !is_first || !self.notes.watches(record.pos) {
-                continue;
-            }
-            let here = (record.pos, record.block);
-            let became = Outcome::Became(record.block);
-            self.notes
-                .add(Note::new(ctx.registry, here, Cause::Other, became));
-        }
+        self.note_rest(ctx.registry);
         trace.take(&mut self.notes, ctx.now);
     }
 }

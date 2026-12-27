@@ -503,6 +503,13 @@ impl ResponseRules {
     pub(crate) fn explain(&self, around: Around<'_>, pos: BlockPos, event: Event) -> Explained {
         let mut explained = Explained::default();
         let here = around.world.cell(pos).filter(|cell| !cell.is_mixed());
+        // As in `judge`: it left the state whose time is over.
+        let canonical = |id| around.registry.canonical(id);
+        if let (Event::After(state), Some(here)) = (event, here)
+            && canonical(state) != canonical(here.first)
+        {
+            return explained;
+        }
         let block = here.map(|here| standing(around.world, around.registry, here.first, pos));
         let Some(Ok(Some(block))) = block else {
             return explained;

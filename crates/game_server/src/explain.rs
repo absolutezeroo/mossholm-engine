@@ -134,6 +134,7 @@ fn stopping(Stopping { at, why }: Stopping) -> String {
         StoppedBy::HeldOut => format!("something stands where it holds out its arm, at {at}"),
         StoppedBy::Stays => format!("the block at {at} does not move"),
         StoppedBy::Weight => format!("too heavy, from {at} on"),
+        StoppedBy::Body => format!("a player is in the way of the block at {at}"),
     }
 }
 
@@ -226,7 +227,7 @@ impl Explains<'_> {
         let own = trace.entries(who).rev().filter(|entry| entry.note.at == at);
         let own: Vec<&Entry> = own.take(TOLD).collect();
         if own.is_empty() {
-            lines.push("nothing seen here yet: watched from now on".to_owned());
+            lines.push("nothing happened here since it is watched".to_owned());
         }
         for (rank, entry) in own.iter().enumerate() {
             lines.push(self.entry(entry));
@@ -280,6 +281,7 @@ impl Explains<'_> {
             Cause::Waited => return "its time in this state is over".to_owned(),
             Cause::Time => return "its time has come".to_owned(),
             Cause::Push => return "it pushes or pulls".to_owned(),
+            Cause::Moved => return "moved by another block".to_owned(),
             Cause::Chain => return "blocks answer each other without end".to_owned(),
             Cause::Other => {
                 return "a fall, a fluid, a lost support, a cover or a script".to_owned();

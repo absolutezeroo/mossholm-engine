@@ -68,6 +68,8 @@ pub(crate) enum Cause {
     Time,
     /// It is not where it wants to be, and pushes or pulls.
     Push,
+    /// Another one pushed or pulled it there, or put it there as it went.
+    Moved,
     /// Blocks answer each other without end.
     Chain,
     /// What notes nothing of its own: a fall, a fluid, a lost support, a cover, a script.
@@ -152,6 +154,11 @@ impl Note {
         outcome: Outcome,
     ) -> Self {
         let (at, block) = first_part(registry, id, pos);
+        let outcome = match outcome {
+            // What its first cell holds, as `block`.
+            Outcome::Became(to) => Outcome::Became(first_part(registry, to, pos).1),
+            other => other,
+        };
         let sources = match cause {
             // They begin something, or do not say what they follow from.
             Cause::Placed | Cause::Broken | Cause::Pressed | Cause::Time | Cause::Other => {
@@ -166,6 +173,18 @@ impl Note {
             sources,
             rule: None,
             outcome,
+        }
+    }
+
+    /// The block whose part `id` is at `pos` from now on came there with the push of the one at `mover`.
+    pub(crate) fn moved(
+        registry: &BlockRegistry,
+        (pos, id): (BlockPos, BlockId),
+        mover: BlockPos,
+    ) -> Self {
+        Self {
+            sources: vec![mover],
+            ..Self::new(registry, (pos, id), Cause::Moved, Outcome::Became(id))
         }
     }
 
@@ -252,6 +271,8 @@ pub(crate) struct Notes {
     lost: u64,
     /// The records of the frame that a note says already, in order.
     said: Vec<Range<usize>>,
+    /// Those before this one were looked at, for what no note says.
+    pub looked: usize,
 }
 
 impl Notes {
@@ -345,14 +366,39 @@ impl Watch {
             .map(|entry| entry.number)
     }
 
+    /// Whether `note` only says that a block is right after what it made of the same signal: one that
+    /// answers is judged again for its own change, which would hide what it did.
+    fn is_known(&self, note: &Note) -> bool {
+        if note.outcome != Outcome::Right || !matches!(note.cause, Cause::Signal(_)) {
+            return false;
+        }
+        let own = self.entries.iter().rev().map(|entry| &entry.note);
+        let mut heard =
+            own.filter(|before| before.at == note.at && matches!(before.cause, Cause::Signal(_)));
+        heard
+            .next()
+            .is_some_and(|before| before.cause == note.cause && before.outcome.acts())
+    }
+
     fn add(&mut self, number: u64, now: u32, note: &Note) {
-        let mut before = self.entries.iter_mut().rev();
-        // One put off at each try is one entry.
-        if let Some(last) = before.find(|entry| entry.note.at == note.at)
-            && last.note == *note
+        let last = self
+            .entries
+            .iter()
+            .rposition(|entry| entry.note.at == note.at);
+        // One put off at each try is one entry, at the place of its last time.
+        if let Some(last) = last
+            && self
+                .entries
+                .get(last)
+                .is_some_and(|last| last.note == *note)
+            && let Some(mut again) = self.entries.remove(last)
         {
-            last.times = last.times.saturating_add(1);
-            last.tick = now;
+            again.times = again.times.saturating_add(1);
+            again.tick = now;
+            self.entries.push_back(again);
+            return;
+        }
+        if self.is_known(note) {
             return;
         }
         let follows = self.followed(note);

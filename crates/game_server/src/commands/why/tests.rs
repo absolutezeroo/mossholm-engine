@@ -103,7 +103,7 @@ fn refused(outcome: &CommandOutcome, why: &str) {
 #[test]
 fn the_block_aimed_at_or_named_is_told_of() {
     let (mut app, link, player) = owner_app();
-    let expected = "mossholm:rock at 8 9 6; nothing seen here yet: watched from now on";
+    let expected = "mossholm:rock at 8 9 6; nothing happened here since it is watched";
     assert_eq!(said(&command(&mut app, link, "why")), expected);
     assert_eq!(said(&command(&mut app, link, "why 8 9 6")), expected);
     // It looks the other way: nothing there.
@@ -173,19 +173,35 @@ fn a_fifth_is_told_to_wait() {
     refused(&command(&mut app, link, "why"), "too_many");
 }
 
+/// One who leaves gives their place to another.
+#[test]
+fn a_player_who_leaves_watches_no_more() {
+    let (mut app, link, player) = owner_app();
+    let who = Watcher::Player(PlayerId::new(1).unwrap());
+    said(&command(&mut app, link, "why"));
+    let mut trace = app.world_mut().resource_mut::<MechanismTrace>();
+    for id in 2..=4 {
+        let other = Watcher::Player(PlayerId::new(id).unwrap());
+        assert!(trace.watch(other, AIMED, 0));
+    }
+    assert!(!trace.watch(Watcher::Host, AIMED, 0), "four watch");
+    assert!(trace.watch(who, AIMED, 0));
+    app.world_mut().despawn(player);
+    let mut trace = app.world_mut().resource_mut::<MechanismTrace>();
+    assert!(trace.watch(Watcher::Host, AIMED, 0));
+}
+
 #[test]
 fn a_long_answer_is_cut_and_says_so() {
     let most = MAX_REPLY_ARGS * MAX_REPLY_ARG_BYTES;
-    for text in [
-        String::new(),
-        "a".repeat(500),
-        "a".repeat(most - MAX_REPLY_ARG_BYTES),
-    ] {
+    for text in [String::new(), "a".repeat(500), "a".repeat(most)] {
         let cut = pieces(&text);
         assert_eq!(cut.len(), MAX_REPLY_ARGS);
         assert_eq!(cut.concat(), text);
     }
-    for text in ["a".repeat(most), "é".repeat(most)] {
+    // The last two fill no argument to its last byte, or do.
+    let odd = format!("a{}", "é".repeat(most));
+    for text in ["a".repeat(most + 1), "é".repeat(most), odd] {
         let cut = pieces(&text);
         assert_eq!(cut.len(), MAX_REPLY_ARGS);
         assert!(cut.iter().all(|piece| piece.len() <= MAX_REPLY_ARG_BYTES));

@@ -408,6 +408,7 @@ pub(crate) fn settle_edits(
     let limits = limits.clamped();
     frame.begin_settling();
     frame.follow_trace(&trace);
+    frame.note_rest(&blocks);
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
     // blocks settle: what they make is a change of this frame.
@@ -452,6 +453,7 @@ pub(crate) fn settle_edits(
         struck.add(player, does);
     }
     frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    frame.note_rest(&blocks);
     frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
     // from it, at the next tick.

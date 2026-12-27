@@ -33,7 +33,19 @@ pub(super) fn register(app: &mut App) {
             args: axes.to_vec(),
         },
         why,
-    );
+    )
+    .add_observer(stop_watching);
+}
+
+/// A player who leaves watches no more: their place is free.
+fn stop_watching(
+    left: On<'_, '_, Remove<SessionPlayer>>,
+    players: Query<'_, '_, &SessionPlayer>,
+    trace: Option<ResMut<'_, MechanismTrace>>,
+) {
+    if let (Ok(session), Some(mut trace)) = (players.get(left.entity), trace) {
+        trace.leave(Watcher::Player(session.player));
+    }
 }
 
 /// A player who asks: where its eyes are and look, and who it is.
@@ -89,9 +101,11 @@ fn why(
     let Some(cell) = explains.world.cell(pos) else {
         return Err(refused("not_loaded"));
     };
-    let who = player.map_or(Watcher::Console, |(_, _, session, ..)| {
-        Watcher::Player(session.player)
-    });
+    let who = match (call.link(), player) {
+        (None, _) => Watcher::Console,
+        (Some(_), Some((_, _, session, ..))) => Watcher::Player(session.player),
+        (Some(_), None) => return Err(refused("no_player")),
+    };
     if !trace.watch(who, pos, explains.tick.0) {
         return Err(refused("too_many"));
     }
@@ -116,23 +130,18 @@ fn look(input: MoveInput) -> [f32; 3] {
 }
 
 /// `text` cut to what a reply carries: every argument there is, each as long as one may be, the last
-/// ones empty. What does not fit is lost, and `...` says so.
+/// ones empty. What does not fit is lost, and `...` in the last one says so.
 fn pieces(text: &str) -> Vec<String> {
-    let most = MAX_REPLY_ARG_BYTES * MAX_REPLY_ARGS;
     let mut pieces = vec![String::new()];
-    let mut said = 0;
-    let is_whole = text.len() <= most - MAX_REPLY_ARG_BYTES;
     for one in text.chars() {
-        said += one.len_utf8();
-        // Room for the mark, and for what a cut between two characters leaves unused.
-        if !is_whole && said > most - MAX_REPLY_ARG_BYTES {
-            pieces.push("...".to_owned());
-            break;
-        }
         match pieces.last_mut() {
             Some(piece) if piece.len() + one.len_utf8() <= MAX_REPLY_ARG_BYTES => piece.push(one),
             _ => pieces.push(one.to_string()),
         }
+    }
+    if pieces.len() > MAX_REPLY_ARGS {
+        pieces.truncate(MAX_REPLY_ARGS - 1);
+        pieces.push("...".to_owned());
     }
     pieces.resize(MAX_REPLY_ARGS, String::new());
     pieces

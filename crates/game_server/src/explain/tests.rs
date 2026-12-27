@@ -107,7 +107,7 @@ fn a_rule_is_counted_from_one() {
 #[test]
 fn a_block_that_did_nothing_or_is_not_loaded_says_so() {
     let mut app = app(game());
-    let watched = "nothing seen here yet: watched from now on";
+    let watched = "nothing happened here since it is watched";
     assert_eq!(lines(&mut app, PRESS), [watched]);
     let far = at(8, 999, 8);
     assert_eq!(lines(&mut app, far), ["not loaded now", watched]);

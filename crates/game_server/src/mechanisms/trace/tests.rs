@@ -144,7 +144,7 @@ fn nothing_is_kept_where_nobody_watches() {
     assert_eq!(game.value(lamp, "on"), 1);
     assert_eq!(game.trace.entries(WHO).count(), 0);
     // Watched, but far from there.
-    let far = at(MIDDLE.x + WATCHED_HALF + 1, 8, 8);
+    let far = at(MIDDLE.x + WATCHED_HALF + 2, 8, 8);
     assert!(game.trace.watch(WHO, far, game.now));
     game.tick(&[(MIDDLE, "switch[on=false]")]);
     game.settle();
@@ -254,6 +254,7 @@ fn a_signal_is_followed_to_what_gives_it() {
         Outcome::Became(game.world.block(gate).unwrap())
     );
     assert_eq!(numbered(&game, opened.follows).note.at, switch);
+    assert_eq!(last(&game, gate), opened, "right since: not said again");
     assert!(entries(&game, at(8, 8, 8)).is_empty(), "by its first cell");
     assert!(
         entries(&game, at(6, 8, 8)).is_empty(),
@@ -379,7 +380,13 @@ fn a_push_says_what_stops_it_and_who_is_in_the_way() {
             }
         )
     };
-    assert!(kept.iter().any(moved), "{kept:?}");
+    let pushed = kept.iter().find(|entry| moved(entry));
+    let pushed = pushed.unwrap_or_else(|| panic!("{kept:?}"));
+    // The block it moved says by whom.
+    let came = last(&game, at(6, 8, 8));
+    assert_eq!(came.note.cause, Cause::Moved);
+    assert_eq!(came.note.outcome, Outcome::Became(game.id("rock")));
+    assert_eq!(came.follows, Some(pushed.number));
 }
 
 #[test]

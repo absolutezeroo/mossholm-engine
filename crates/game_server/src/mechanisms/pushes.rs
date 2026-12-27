@@ -169,6 +169,8 @@ pub(crate) enum StoppedBy {
     Stays,
     /// With its block the mover has more to move than it can.
     Weight,
+    /// A player is where it would come.
+    Body,
 }
 
 /// What goes with a step.
@@ -614,6 +616,8 @@ impl Step<'_> {
                         let come: Vec<(BlockPos, Cell)> = found.arrivals(toward).collect();
                         if obstruct(&come) {
                             left_there = come.len();
+                            let why = StoppedBy::Body;
+                            without = Some(Stopping { at: beyond, why });
                         } else {
                             gathered = found;
                         }

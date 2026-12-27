@@ -118,6 +118,7 @@ impl FrameEdits {
             without: plan.without,
         };
         self.note_push(registry, pos, mover, pushed);
+        self.note_moved(registry, pos, &changes, &plan.broken);
         for &(at, cell) in &plan.broken {
             let cells = [cell, Cell::single(BlockId::AIR)];
             self.went(registry, at, cells, Way::Crushed, None);
