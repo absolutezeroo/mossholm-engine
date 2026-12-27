@@ -2,6 +2,7 @@
 // The stem of a kelp, as many cells high as it grew; `kelp` ends it. Cut, all that stood on it
 // goes. `color` is only the map colour; the in-game look is in assets/blocks/kelp_plant.ron.
 (
+    drops: [(item: "mossholm_survival:kelp")],
     color: (87, 130, 43),
     solid: false,
     opaque: false,

@@ -144,6 +144,10 @@ fn run() -> Result<bool, String> {
             result: check_statuses(&packs, &loaded),
         },
         Check {
+            name: "loot",
+            result: check_loot(&packs, &loaded),
+        },
+        Check {
             name: "appearances",
             result: appearances
                 .as_ref()
@@ -426,6 +430,45 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
         })
         .collect::<Result<Vec<_>, String>>()?;
     game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())
+}
+
+/// What the packs' blocks give, and their tables and tags of items, as a server reads them (ADR 0092).
+fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let read = |folder: &str| {
+        let folders = packs.iter().map(|pack| {
+            let dir = pack.path.join(folder);
+            if dir.is_dir() {
+                read_folder(&dir)
+            } else {
+                Ok(Vec::new())
+            }
+        });
+        folders.collect::<Result<Vec<_>, String>>()
+    };
+    let (tag_files, table_files) = (read("item_tags")?, read("loot")?);
+    let (mut tags, mut tables) = (Vec::new(), Vec::new());
+    for ((pack, tag_files), table_files) in packs.iter().zip(&tag_files).zip(&table_files) {
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        tags.push(game_content::items::ItemTagSource {
+            dir: &pack.dir,
+            manifest,
+            files: tag_files,
+        });
+        tables.push(game_content::loot::LootSource {
+            dir: &pack.dir,
+            manifest,
+            files: table_files,
+        });
+    }
+    let tags = game_content::items::load_item_tags(&tags, loaded).map_err(|e| e.to_string())?;
+    let loot = game_content::loot::load_loot(&tables, loaded, tags).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "ok, {} tables, {} blocks that do not give themselves",
+        loot.tables.len(),
+        loot.blocks.len()
+    ))
 }
 
 /// The packs' statuses, as a server reads them, and how many there are (ADR 0086).

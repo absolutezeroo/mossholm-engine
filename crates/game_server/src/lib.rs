@@ -37,6 +37,7 @@ mod inventory;
 mod item_use;
 mod lan;
 pub mod log_writer;
+mod loot;
 mod lying;
 mod mechanisms;
 mod metrics;
@@ -110,9 +111,9 @@ pub use shutdown::{
 pub use skies::{WorldDay, WorldWeather};
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_emotes, insert_initial_admins, insert_world_rules,
-    installed_packs, load_content, load_player_looks, log_packs, log_world, packs_to_load,
-    start_netcode,
+    insert_default_role_flight, insert_emotes, insert_initial_admins, insert_loot,
+    insert_world_rules, installed_packs, load_content, load_player_looks, log_packs, log_world,
+    packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,

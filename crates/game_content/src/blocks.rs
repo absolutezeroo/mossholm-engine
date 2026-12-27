@@ -2,6 +2,7 @@
 //! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
 
 mod components;
+mod drops;
 mod idle;
 mod ids;
 mod packs;
@@ -41,6 +42,11 @@ pub use components::{
     SignalCompared, SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads,
     SignalRule, Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed,
     TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, scope,
+};
+pub(crate) use drops::problems as loot_problems;
+pub use drops::{
+    ALWAYS, BlockDrops, Drops, LootCount, LootEntry, LootTool, LootWhen, MAX_DROPS_BYTES,
+    MAX_LOOT_ENTRIES, MAX_LOOT_ITEMS, ToolOfClass, Way,
 };
 pub use idle::{IdleComponent, idle_components};
 pub use ids::{
@@ -106,6 +112,8 @@ pub struct BlockEntry {
     pub item: BlockItem,
     /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
     pub mining: Option<game_voxel::mining::Mining>,
+    /// What it gives when it goes; `None`: itself.
+    pub drops: Option<BlockDrops>,
     /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
     pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
@@ -239,6 +247,14 @@ fn parse_block_files<S: AsRef<str>>(
             errors.push(ContentError::InvalidMining { file });
             continue;
         }
+        let drops = match shell.drops.map(|raw| drops::read(&file, src, raw)) {
+            Some(Err(error)) => {
+                errors.push(error);
+                None
+            }
+            Some(Ok(drops)) => Some(drops),
+            None => None,
+        };
         match components::components_of(&file, src, &shell.components, shell.permutations) {
             Ok((components, permutations)) => blocks.push(BlockEntry {
                 name: format!("{}:{stem}", pack.id),
@@ -249,6 +265,7 @@ fn parse_block_files<S: AsRef<str>>(
                 placeable: shell.placeable,
                 item: shell.item,
                 mining,
+                drops,
                 render: shell.render,
                 color: shell.color,
                 properties: shell.properties,

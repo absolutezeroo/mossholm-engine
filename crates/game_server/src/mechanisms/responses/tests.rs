@@ -519,6 +519,7 @@ fn a_missing_block_leaves_no_rule() {
         tells: Vec::new(),
         particles: Vec::new(),
         sounds: Vec::new(),
+        drops: Vec::new(),
         bodies: Vec::new(),
     };
     let answers = |block: &str| TypeResponses {
@@ -560,6 +561,7 @@ fn a_missing_block_leaves_no_rule() {
             tells: Vec::new(),
             particles: Vec::new(),
             sounds: Vec::new(),
+            drops: Vec::new(),
             struck: Vec::new(),
         })
     );

@@ -208,6 +208,10 @@ impl<'a> Asked<'a> {
                 ResponseAction::Sounds { sound } => {
                     problems.extend(shown_problem("sounds", sound));
                 }
+                ResponseAction::Drops { table } => {
+                    let named = table.iter();
+                    problems.extend(named.filter_map(|table| shown_problem("drops", table)));
+                }
                 ResponseAction::Harm { .. }
                 | ResponseAction::Give { .. }
                 | ResponseAction::End { .. } => problems.extend(body_problems(action)),
@@ -343,8 +347,8 @@ pub(in crate::blocks::components) fn side_problems(
         .collect()
 }
 
-/// What is wrong with the name of an effect or of a sound: whether a pack has it is known to the clients alone, whose
-/// looks they are.
+/// What is wrong with the name of an effect, of a sound or of a table: whether a pack has the first two is
+/// known to the clients alone, whose looks they are, and the third once the tables are read.
 fn shown_problem(field: &str, name: &str) -> Option<String> {
     let whole = is_valid_name(name) && name.len() <= MAX_EFFECT_NAME_BYTES;
     (!whole).then(|| {

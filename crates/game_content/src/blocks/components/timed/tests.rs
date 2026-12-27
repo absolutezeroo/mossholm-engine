@@ -80,8 +80,11 @@ fn a_block_goes_through_its_stages() {
         TimedEnd::Becomes {
             block: "mossholm_survival:stone".to_owned(),
             keeps: Some(false),
+            gives: false,
         }
     );
+    let gives = every(r#"becomes(block: "mossholm_survival:stone", gives: true)"#);
+    assert!(matches!(gives.end, TimedEnd::Becomes { gives: true, .. }));
     // The values of a property are its stages whatever they are.
     let two = rule(&aging(r#"property: "on", stages: [ms(1500)]"#));
     assert_eq!(two.lasts_ms, [1_500]);

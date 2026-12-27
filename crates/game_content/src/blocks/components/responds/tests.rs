@@ -114,6 +114,30 @@ fn a_rule_does_things_to_players() {
     );
 }
 
+/// What a rule gives is the block's own or a table's, whatever else it does.
+#[test]
+fn a_rule_gives_items() {
+    let text = answering(
+        r#"(on: [pressed], when: { "on": true },
+            do: [drops(), drops(table: "ns:pods"), change(property: "on", action: set(value: "false"))]),
+           (on: [pressed], when: { "on": false }, do: [drops()])"#,
+    );
+    let all = read(&text);
+    let read = all.types.get("mossholm_survival:one").unwrap();
+    let drops: Vec<&[Option<String>]> = read.rules.iter().map(|rule| &rule.drops[..]).collect();
+    assert_eq!(
+        drops,
+        [&[None, Some("ns:pods".to_owned())][..], &[None][..]]
+    );
+    let tables: Vec<_> = all.tables().collect();
+    assert_eq!(
+        tables,
+        [(&"mossholm_survival:one".to_owned(), &"ns:pods".to_owned())]
+    );
+    let error = refused(&answering(r#"(on: [pressed], do: [drops(table: "Pods")])"#));
+    assert!(error.contains("drops"), "{error}");
+}
+
 /// A word alone changes nothing, another block takes the place with or without what both have, and
 /// the sides are turned with the state.
 #[test]

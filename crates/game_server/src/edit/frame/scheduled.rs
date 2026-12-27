@@ -8,7 +8,7 @@ use game_sim::{EditError, change_whole, writes_obstruct};
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
 
 use super::FlowContext;
-use crate::edit::FrameEdits;
+use crate::edit::{FrameEdits, Gives};
 use crate::mechanisms::scheduled::{CHUNKS_LOOKED_AT, Owed};
 use crate::mechanisms::{ScheduleLimits, ScheduledChanges};
 
@@ -177,6 +177,8 @@ impl FrameEdits {
             );
             return Changing::NotCached;
         }
+        // Another block stands there: what the one before gives is for its rule to say.
+        let another = ctx.registry.block_type(from) != ctx.registry.block_type(to);
         let mut made = Vec::with_capacity(writes.len());
         for (at, cell) in writes {
             let before = ctx.world.cell(at);
@@ -191,6 +193,9 @@ impl FrameEdits {
                 self.answered.linked_alike(self.records.len());
             }
             self.record(ctx.messages, at, cell, fluid);
+            if let Some(before) = before.filter(|_| another) {
+                self.turned(at, before.first, Gives::Nothing);
+            }
             made.push(at);
         }
         Changing::Made(made)

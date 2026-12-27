@@ -44,9 +44,10 @@ The cell (ADR 0088). `item.owner_kind` 1, `owner_id` the cell's chunk and place 
 block says only whether the cell can be opened, and with how many slots.
 
 So no change of the block, whatever made it, destroys or duplicates a stack: what a piston, a
-collapse or a script's `blocks.set` takes away keeps its stacks in the database, and the next
-container placed in that cell shows them again. A slot past what the screen counts is kept and
-not shown.
+collapse or a script's `blocks.set` takes away keeps its stacks in the database until they are
+moved to the ground of the cell (ADR 0088, amended: `inventory/lying/gives.rs`), and where that
+could not be, the next container placed in that cell shows them again. A slot past what the
+screen counts is kept and not shown, and comes out with the others.
 
 ## Reading a container
 
@@ -95,12 +96,13 @@ no longer that container (broken earlier in the same tick).
 
 ## Breaking
 
-A container that holds a stack is not broken: the edit is refused (`Forbidden`) and the player
-empties it first. So is one whose stacks are not read yet, and the refusal starts the read:
-breaking a moment later works. An empty one breaks as any block. A stack that is not shown (a
-type the content lost, a slot past a screen that was shrunk) counts too: the block stays until
-the content that shows it is back. Dropping what it holds on the
-ground waits for dropped items (roadmap I5).
+A container breaks as any block once its stacks are read, and what it holds then lies where it was
+(ADR 0088, amended; `docs/specs/items-in-the-world.md`), a stack that is not shown (a type the
+content lost, a slot past a screen that was shrunk) included. One whose stacks are not read yet
+refuses (`Forbidden`), and the refusal starts the read: breaking a moment later works.
+
+So a script that keeps hands out of a container (`containers.refuse`) must refuse its breaking
+too (`blocks.refuse`): broken, it gives what it held to whoever is there.
 
 ## Cost and bounds (INV-30)
 
@@ -113,7 +115,7 @@ rate, slot actions by the action rate, a cell's read by 256 stacks.
 Content: each refusal at load. Persistence: stacks of a cell committed, read back, moved to a
 player and back. Planner: every action across two holders against conservation; a stale
 revision on either side; a slot past the count. Server: open, two players on one container,
-out of reach, block gone, break refused full and allowed empty. Client: container slots drawn
+out of reach, block gone, break refused until read, and what is spilled. Client: container slots drawn
 from their copy, clicks that name the right side.
 
 ## Not in this step

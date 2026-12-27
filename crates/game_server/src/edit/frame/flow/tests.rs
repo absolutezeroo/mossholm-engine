@@ -214,7 +214,12 @@ impl Game {
         self.tick_seen(|_| true, &[]);
     }
 
-    fn tick_seen(&mut self, seen: impl Fn(ChunkPos) -> bool, bodies: &[Aabb]) {
+    /// The blocks that went.
+    fn tick_seen(
+        &mut self,
+        seen: impl Fn(ChunkPos) -> bool,
+        bodies: &[Aabb],
+    ) -> Vec<crate::edit::Gone> {
         let mut frame = FrameEdits::new(false);
         let mut ctx = FlowContext {
             world: &mut self.world,
@@ -230,6 +235,7 @@ impl Game {
             self.follow(message);
         }
         self.now += 1;
+        frame.take_gone()
     }
 
     /// Applies a message as a client does, its revisions without a gap.

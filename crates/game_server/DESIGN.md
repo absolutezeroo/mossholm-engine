@@ -449,7 +449,7 @@ Inventories (step I2, ADR 0024, `src/inventory.rs` and `inventory/`): a player's
 
 **Screens** (`src/screens.rs`, ADR 0071): only the server opens one. `PackScreens` holds the packs' definitions, in the order of the content hash, and the number of the game pack's `inventory_screen`; `insert_world_registry` inserts it. A player's `ScreenSession` holds the one open screen and the number of its session, a new one at each opening, never 0. `OpenInventory` opens the inventory screen (nothing without one) and sends `UiToClient::OpenScreen` on `UiChannel`, never to a link cut off. `ScreenAction` is taken when it names the open session and an action its definition lists (nothing runs actions yet: mod code will); `CloseScreen` of another session changes nothing. Refusals are counted with the slot actions', in the same bucket. A screen shown by a block is a container's, below. Tests: `screens.rs`, `inventory/requests.rs`, `tests/connection/slots.rs` (over the link).
 
-**Containers** (`inventory/containers.rs`, ADR 0088, `docs/specs/containers.md`): a block with `container(screen: ...)` holds stacks, which belong to its **cell** (`ItemOwner::Block`). `follow_content` finds the ids of those blocks on the world's ids. `Containers` holds only the cells somebody needed: the edits ask through `EditHolds` (mining, a use, a placement, a break) and `serve_containers` (stage `Intents`, after the edits, before the slot actions) reads each from the world database on the chunk readers' queue, moves the pending reads on, and forgets a few cells a tick whose chunk left. No database: empty. A read that fails for a passing reason is asked again at the next need; rows that cannot be read leave it closed and unbreakable, never empty. **Breaking**: `EditHolds::may_break` refuses (`Forbidden`) a container that holds something or is not read yet, and the refusal starts the read. **Opening**: the use sets `ScreenSession::opening`; once read and still within reach (`edit::reaches`, as an edit), the screen opens on it, and it is closed when the player is out of reach or the cell is no longer a container of that screen. Several players may have one open. `send_containers` (stage `Send`, after the screens) tells each what changed, as `UiToClient::Slots { container: Screen { session } }`. **Actions** (`actions.rs`): a screen group says whose slots it shows (`from: Player|Block`), each holder's following one another from its slot 0; move, swap, split and gather act across the two, a quick move goes to the other one, a sort orders the side asked. Each side has its own revision; `apply_across` does to the two what the database does. A chunk with an unconfirmed container write is not unloaded (`record_item_op`). Tests: `inventory/containers/tests.rs`, `inventory/actions/tests.rs` (across two, a proptest of conservation), `game_persistence` `writer/load/tests.rs`.
+**Containers** (`inventory/containers.rs`, ADR 0088, `docs/specs/containers.md`): a block with `container(screen: ...)` holds stacks, which belong to its **cell** (`ItemOwner::Block`). `follow_content` finds the ids of those blocks on the world's ids. `Containers` holds only the cells somebody needed: the edits ask through `EditHolds` (mining, a use, a placement, a break) and `serve_containers` (stage `Intents`, after the edits, before the slot actions) reads each from the world database on the chunk readers' queue, moves the pending reads on, and forgets a few cells a tick whose chunk left. No database: empty. A read that fails for a passing reason is asked again at the next need; rows that cannot be read leave it closed and unbreakable, never empty. **Breaking**: `EditHolds::may_break` refuses (`Forbidden`) a container that is not read yet, and the refusal starts the read; one that goes, however it does, spills what it holds ("What blocks give"). **Opening**: the use sets `ScreenSession::opening`; once read and still within reach (`edit::reaches`, as an edit), the screen opens on it, and it is closed when the player is out of reach or the cell is no longer a container of that screen. Several players may have one open. `send_containers` (stage `Send`, after the screens) tells each what changed, as `UiToClient::Slots { container: Screen { session } }`. **Actions** (`actions.rs`): a screen group says whose slots it shows (`from: Player|Block`), each holder's following one another from its slot 0; move, swap, split and gather act across the two, a quick move goes to the other one, a sort orders the side asked. Each side has its own revision; `apply_across` does to the two what the database does. A chunk with an unconfirmed container write is not unloaded (`record_item_op`). Tests: `inventory/containers/tests.rs`, `inventory/actions/tests.rs` (across two, a proptest of conservation), `game_persistence` `writer/load/tests.rs`.
 
 ### Stacks lying in the world
 
@@ -470,6 +470,35 @@ then what each player walks over, the nearest first and then the lowest `PlayerI
 until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
+
+### What blocks give
+
+ADR 0092. The edits only note what went: `FrameEdits::went` (`src/edit/gone.rs`) at each place that takes a block
+away, with the way it went and, for a break, who did it and the tool said to be at work; `turned` for a block that a
+rule or time makes another, which gives only if that says so. A block of several cells gives by its first part. A new
+way of taking blocks away calls one of the two.
+
+`LootRules` (`src/loot.rs`, inserted by `insert_loot` in both binaries) is the packs' `drops` and tables on the world's
+ids. `draw` is pure: it is given the block, the way, the tool, the biomes (worked out only if asked) and the numbers.
+The block's own item is given as many times as it was placed (`game_sim::placements_in`: two halves that fill a cell).
+
+`inventory::lying::give_blocks` runs once the frame is journaled, before the tools wear:
+
+1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
+   (`Floor::take_all`, which the dead use too), once read. A container there again, or a chunk that left, keeps them
+   with the cell.
+2. Where blocks are paid for (`PaidBuilding`), each block gone is drawn. For a broken one the tool is the one that
+   did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
+   wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
+3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
+   (the chunk's stacks being read, no id) is owed for 30 s, 4,096 piles at most, in memory alone. In a full chunk it
+   takes the place of the stack that would go first, never of one past the settings' limit (what a container or a
+   dead player left); said once in the log.
+
+Tests: `src/edit/gone/tests.rs` (each way), `src/loot/tests.rs`, `src/inventory/lying/gives/tests.rs`,
+`edit/frame/flow/tests/washes.rs`, `tests/connection/lying.rs` (broken, picked up, there after a restart).
+
+### What destroys lying stacks
 
 `LyingRules` (`src/lying/rules.rs`) holds what the packs say: a stack stepped in a tick that touches a block, or whose
 bottom is in a fluid, that `destroys_items` is destroyed, unless its item survives that harm. One at rest is woken by the

@@ -242,8 +242,8 @@ pub(crate) struct Plan {
     /// What clients are told, from the lowest.
     pub columns: Vec<FallenColumn>,
     pub cells: usize,
-    /// Of those, the ones that broke.
-    pub broken: usize,
+    /// Of those, the ones that broke, each with the cell it broke in.
+    pub broken: Vec<(BlockPos, BlockId)>,
     /// The cell over the run: what it holds stands on nothing now.
     pub over: BlockPos,
     /// The lowest block where it stopped short, and what it is judged again after.
@@ -408,7 +408,7 @@ impl Fall {
             writes: BTreeMap::new(),
             columns: Vec::new(),
             cells: run.blocks.len(),
-            broken: 0,
+            broken: Vec::new(),
             over: run.pos,
             again: again.map(|again| (to, again)),
         };
@@ -462,7 +462,7 @@ impl Fall {
                     on = Some(Cell::single(state));
                     to = Face::PosY.neighbor(to);
                 }
-                None => plan.broken += 1,
+                None => plan.broken.push((to, block)),
             }
             plan.over = Face::PosY.neighbor(from);
         }

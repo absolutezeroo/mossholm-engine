@@ -138,9 +138,9 @@ pub(crate) struct Plan {
     pub out: BlockId,
     /// The side they went to.
     pub toward: Face,
-    /// Blocks that went along, and those that broke.
+    /// Blocks that went along, and the cells whose blocks broke, as they were.
     pub moved: usize,
-    pub broken: usize,
+    pub broken: Vec<(BlockPos, Cell)>,
     /// Ticks the step takes: the mover does nothing else before they are over.
     pub ticks: u32,
     /// The cells it changes, and the blocks it looked at that do not come.
@@ -152,7 +152,7 @@ pub(crate) struct Plan {
 struct Gathered {
     /// Each block that goes, as it was, in the order they were found.
     moved: Vec<(BlockPos, Cell)>,
-    broken: usize,
+    broken: Vec<(BlockPos, Cell)>,
 }
 
 impl Gathered {
@@ -645,7 +645,7 @@ impl Step<'_> {
             out: went.out,
             toward,
             moved: gathered.moved.len(),
-            broken: gathered.broken,
+            broken: gathered.broken.clone(),
             ticks: self.pusher.step,
             cost,
         })
@@ -662,7 +662,7 @@ impl Step<'_> {
     ) -> Result<Gathered, Stop> {
         let mut gathered = Gathered::default();
         let mut known: BTreeSet<BlockPos> = BTreeSet::new();
-        let mut broken: BTreeSet<BlockPos> = BTreeSet::new();
+        let mut broken: BTreeMap<BlockPos, Cell> = BTreeMap::new();
         let mut weight: u32 = 0;
         let mut ways = std::collections::VecDeque::from([(first, Way::Ahead)]);
         while let Some((at, way)) = ways.pop_front() {
@@ -698,7 +698,7 @@ impl Step<'_> {
             let goes = match (way, takes.reaction) {
                 (Way::Ahead | Way::Part, PushReaction::Stays) => return Err(stop()),
                 (Way::Ahead, PushReaction::Breaks) => {
-                    broken.insert(at);
+                    broken.insert(at, cell);
                     false
                 }
                 (Way::Ahead, PushReaction::Moves | PushReaction::Pushed) | (Way::Part, _) => true,
@@ -733,7 +733,7 @@ impl Step<'_> {
                 ways.extend(beside);
             }
         }
-        gathered.broken = broken.len();
+        gathered.broken = broken.into_iter().collect();
         Ok(gathered)
     }
 }

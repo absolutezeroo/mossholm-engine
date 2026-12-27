@@ -92,7 +92,7 @@ pub(super) use motion::type_motion;
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
 pub use parse::Condition;
-pub(super) use parse::{BlockFile, components_of};
+pub(super) use parse::{BlockFile, components_of, start_of};
 pub use pushes::{
     EXTENDED, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, PushReaction, Pushed, PusherRule, PusherState,
     Pushes, Sticks,

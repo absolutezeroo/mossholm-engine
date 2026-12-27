@@ -75,11 +75,14 @@ pub enum TimedEnd {
     /// It comes back to the first, for the same times again.
     Restarts,
     /// Another block takes its place, with the values of the properties both have (`keeps`, true
-    /// when left out).
+    /// when left out). With `gives`, what the block gives when it goes comes out of it (its `drops`,
+    /// with `by: [changed]`); else nothing does.
     Becomes {
         block: String,
         #[serde(default)]
         keeps: Option<bool>,
+        #[serde(default)]
+        gives: bool,
     },
 }
 

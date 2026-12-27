@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::log::error;
+use game_content::blocks::Way;
 use game_protocol::{BoundedList, ChangedCell, MAX_CHANGED_CELLS, WorldToClient};
 use game_sim::{TICK_HZ, VoxelWorld, obstructs_player, stands_at};
 use game_voxel::{
@@ -17,8 +18,8 @@ use game_voxel::{
 };
 use game_worldgen::splitmix64;
 
-use crate::edit::FrameEdits;
 use crate::edit::outcome::block_changed;
+use crate::edit::{FrameEdits, Gives};
 use crate::mechanisms::flow::Write;
 use crate::mechanisms::{EditRecord, FlowBudget, FlowUpdates};
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps};
@@ -222,10 +223,15 @@ impl FrameEdits {
         };
         if let Some(block) = block {
             cell = Cell::single(block);
-            let Some((_, [_, held])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
+            let Some((before, [_, held])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
                 return false;
             };
             self.record(ctx.messages, pos, cell, held);
+            if matches!(write, Write::Wash(..)) {
+                self.went(ctx.registry, pos, [before, cell], Way::Washed, None);
+            } else {
+                self.turned(pos, before.first, Gives::Nothing);
+            }
             fluid_only.push(false);
             self.reshaped.push(pos);
         }

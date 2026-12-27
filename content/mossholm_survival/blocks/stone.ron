@@ -2,6 +2,8 @@
 // `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
 // assets/blocks/stone.ron (ADR 0022).
 (
+    // What it gives when it goes (ADR 0092); a block without `drops` gives itself.
+    drops: [(item: "mossholm_survival:cobblestone")],
     color: (140, 145, 158), tags: ["mossholm_survival:rock"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

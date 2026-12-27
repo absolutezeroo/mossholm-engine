@@ -23,6 +23,7 @@ fn entry(name: &str) -> BlockEntry {
         placeable: true,
         item: crate::blocks::BlockItem::Made,
         mining: None,
+        drops: None,
         render: crate::blocks::Render::Opaque,
         color: [1, 2, 3],
         file: format!("{ENGINE_DIR}/blocks/test.ron"),

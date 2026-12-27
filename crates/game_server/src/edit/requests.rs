@@ -73,7 +73,7 @@ impl FrameEdits {
                 } else {
                     let actor = editor.map(|editor| editor.aabb());
                     let made_at = limiter.made_at(asked_at, ctx.now);
-                    // A container that holds something stays.
+                    // A container stays until what it holds is known.
                     let pinned = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
                         && holds.is_some_and(|holds| {
                             broken(ctx, edit)
