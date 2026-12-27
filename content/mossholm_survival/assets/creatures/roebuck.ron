@@ -9,9 +9,20 @@
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
-        "graze": (clip: "graze"),
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", at_s: 0.6, every_s: 1.4)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
     },
     head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "alarm": [(sound: "mossholm_survival:barks", from: "head")],
+    },
+    steps: (loud: 0.65, pitch: 1.05, each: 1.1),
+    coats: [
+        (weight: 4),
+        (tint: (236, 226, 214)),
+        (tint: (210, 194, 178)),
+    ],
+    sizes: (0.94, 1.05),
 )

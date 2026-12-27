@@ -350,7 +350,10 @@ pub(crate) fn collect_generated(
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_>,
-    mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    (mut lying, mut creatures): (
+        Option<ResMut<'_, crate::lying::Lying>>,
+        Option<ResMut<'_, crate::creatures::Creatures>>,
+    ),
     mut kept: BlockDataInputs<'_>,
 ) {
     let cap = limits.results_per_tick();
@@ -435,6 +438,9 @@ pub(crate) fn collect_generated(
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
                 }
+                if let Some(creatures) = &mut creatures {
+                    creatures.arrived(pos);
+                }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(
                     pos,
@@ -475,6 +481,9 @@ pub(crate) fn collect_generated(
                 kept.arrived(pos, (data, work, held), &world, &mut saves);
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
+                }
+                if let Some(creatures) = &mut creatures {
+                    creatures.arrived(pos);
                 }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(

@@ -17,8 +17,16 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
         walk: (clip: "walk", stride: 1.2),
         run: (clip: "gallop", stride: 2.4),
     },
-    acts: { "graze": (clip: "graze"), "sleep": (clip: "sleep", fade_ms: 600) },
+    acts: {
+        "graze": (clip: "graze", sounds: [(sound: "mymod:chews", from: "head", every_s: 1.5)]),
+        "sleep": (clip: "sleep", fade_ms: 600),
+    },
     head: (bone: "head", side: 70),
+    gives: { run: (particles: [(effect: "mymod:dust", every_s: 0.4)]) },
+    calls: { "alarm": [(sound: "mymod:barks", from: "head")] },
+    steps: (loud: 1.4, pitch: 0.8),
+    coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
+    sizes: (0.9, 1.1),
 )
 ```
 
@@ -29,6 +37,11 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `plays` | map from [BodySlot](characters.md#bodyslot) to [PartClip](characters.md#partclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
 | `acts` | map from text to [ActClip](#actclip) | allowed | The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's name, 32 at most. It plays over and over while the creature rests; one left out shows nothing. |
 | `head` | [TurningHead](#turninghead) | allowed | What of the model turns to who it looks at: nothing does without it. |
+| `gives` | map from [BodySlot](characters.md#bodyslot) to [MovementGives](#movementgives) | allowed | The sounds and the particles that go with each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`... Its steps are not here: see `steps`. |
+| `calls` | map from text to list of [ClipSounds](#clipsounds) | allowed | What each of its calls sounds like, by the names of the `calls` of its file in `creatures/`; one left out is not heard. One whose `from` is left out comes from its head. `every_s` says nothing here: a call is made once. |
+| `steps` | [CreatureSteps](#creaturesteps) | allowed | The sound of its steps, on what each ground says a step sounds like. |
+| `coats` | list of [Coat](#coat) | allowed | The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long as it lives. As its model is painted without any. |
+| `sizes` | `(…)` of number, number | allowed | How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for each creature. Its body stays that of its file in `bodies/`. |
 
 ## ActClip
 
@@ -38,6 +51,31 @@ The clip of an act.
 |---|---|---|---|
 | `clip` | text | refused | Its name in the model. |
 | `fade_ms` | whole number, 0 to 65535 | `400` | How long it takes to come in and to go, in milliseconds: 0 to 5000. |
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds that go with it, 8 at most. |
+| `particles` | list of [ClipParticles](#clipparticles) | allowed | The particles that go with it, 8 at most. |
+
+## ClipSounds
+
+A sound that goes with a movement or an emote. The steps are not here: they come with the ground.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sound` | text | refused | The sound, `pack:name` of `assets/sounds/<name>.ron`. |
+| `from` | text | allowed | The bone or attach point it comes from; the feet when left out. |
+| `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
+| `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
+
+## ClipParticles
+
+Particles that go with a movement or an emote.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `effect` | text | refused | The effect, `pack:name` of `assets/particles/<name>.ron`. |
+| `from` | text | allowed | The bone or attach point it starts from; the feet when left out. |
+| `offset` | `(…)` of number, number, number | allowed | How far from it, in blocks along the bone's own sides: -8 to 8 each. |
+| `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
+| `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
 
 ## TurningHead
 
@@ -49,3 +87,32 @@ The part of a creature that turns to who it looks at.
 | `side` | number | `70.0` | How far it turns to each side, in degrees: 0 to 180. |
 | `up` | number | `40.0` | How far it turns up and down, in degrees: 0 to 90. |
 | `rate` | number | `7.0` | How fast it turns, a second: 0.1 to 60, the higher the faster. |
+
+## MovementGives
+
+What goes with a movement of a creature.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | Its sounds, 8 at most. |
+| `particles` | list of [ClipParticles](#clipparticles) | allowed | Its particles, 8 at most. |
+
+## CreatureSteps
+
+How the steps of a creature sound, beside those of a player on the same ground.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `loud` | number | `1.0` | How loud: 0, for none, to 4. |
+| `pitch` | number | `1.0` | How high: 0.25 to 4, 1 being as the ground says. |
+| `each` | number | `1.2` | How far it goes between two, in blocks: 0.2 to 8. |
+
+## Coat
+
+A colour that a kind of creature comes in: as its model is painted, unless it says more.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `weight` | number | `1.0` | How often it comes, beside the others: above 0, to 1000. |
+| `tint` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | allowed | What the colours of its model are multiplied by, `(red, green, blue)`, each 0 to 255; white changes nothing. |
+| `skin` | text | allowed | The picture its model is painted with in place of its own, a `.png` file from the pack's folder, laid out as its own is. |

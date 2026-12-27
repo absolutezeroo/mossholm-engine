@@ -1,9 +1,9 @@
 //! The tick commit: one [`TickBatch`] in one `BEGIN IMMEDIATE`
 //! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
-//! columns, stored surfaces, records of the cells time changes, item operations, player saves,
+//! columns, stored surfaces, records of the cells time changes, item operations, creatures, player saves,
 //! their gauges and statuses, permission changes, the world's clock; the commit tried again while its failure may pass (a lock, a full disk), the journal halted by any
 //! other one; the kill points between the steps; the rows' timestamps.
-//! What each step writes is in `chunks.rs`, `items.rs`, `players.rs`, `permissions.rs` and
+//! What each step writes is in `chunks.rs`, `items.rs`, `creatures.rs`, `players.rs`, `permissions.rs` and
 //! `clock.rs`.
 
 use std::sync::atomic::Ordering;
@@ -12,7 +12,7 @@ use std::time::Duration;
 use sqlx::{Sqlite, Transaction};
 use tokio::time::{Instant, sleep};
 
-use super::{Database, chunks, clock, items, mod_data, permissions, players, rollback};
+use super::{Database, chunks, clock, creatures, items, mod_data, permissions, players, rollback};
 use crate::chunk::SavedChunk;
 use crate::{DbError, TickBatch, failpoints};
 
@@ -89,6 +89,7 @@ impl Database {
         chunks::check(batch)?;
         players::check(batch)?;
         items::check(batch)?;
+        creatures::check(batch)?;
         permissions::check(batch)?;
         clock::check(batch)?;
         mod_data::check(batch)?;
@@ -138,6 +139,8 @@ impl Database {
         // In the transaction of the blocks they came from (INV-24), their owners already there.
         items::write(tx, &batch.items, now_ms).await?;
         items::write_lying(tx, &batch.lying).await?;
+        // What one that is gone gives is among the items above: both or neither.
+        creatures::write(tx, batch).await?;
         failpoints::point(failpoints::TICK_ITEMS_WRITTEN);
         // What the scripts noted of the same events: kept or lost with them.
         mod_data::write(tx, batch).await?;

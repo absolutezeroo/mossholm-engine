@@ -6,10 +6,25 @@
         "fear": (max: 100, start: 0, changes: [(each_s: -7)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
     },
+    // It leaps fences, and swims where it must.
+    ways: (fluids: swims, drops: 3),
     senses: (sees: (range: 24, angle: 310), hears: 1.8, smells: 14),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 120, at_once: 30),
         (of: player, gauge: "fear", within: 9, each_s: 70, at_once: 15),
+    ],
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "alarm": (reaches: 40, about: cause("fear")),
+        "bellow": (reaches: 48),
+    },
+    voice: [
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+        (call: "bellow", when: hours(from: 17.5, to: 7.5), every_s: (60, 240)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", of: one_of(["doe", "roebuck", "stag"]), gauge: "fear", adds: 50),
     ],
     does: [
         // Away from who it fears, until it is calm.

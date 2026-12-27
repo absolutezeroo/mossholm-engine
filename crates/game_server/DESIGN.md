@@ -563,8 +563,23 @@ file speaks of. A mind (`creatures/mind.rs`) picks among the deeds of its kind: 
 then a draw by weight, seeded by the creature. A deed goes to its end, through its steps (`creatures/mind/steps.rs`): only one
 of a higher rank cuts it, once begun, or its own `while`; one that cannot be done rests, and another is tried in the same thought, three
 at most. A mind writes a `MoveInput` and what is seen of it (`Shown`: an act, whom it looks at), and says when it is to
-think again. One that goes somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or
-shut).
+think again. One that goes somewhere looks where it is going every 4 ticks at most (`creatures/way.rs`: `Around::way` says
+open, jump, into a fluid, wall or shut, a block at a time as far as it goes until it looks again).
+
+**Ways.** `Around::reaches` is one step of a body: where it comes to be once it went so far, on the same ground, a step or a
+jump higher or as deep as it goes down, by the box and the collisions it moves with. A fluid it does not go into, a
+block or a fluid that harms (`what_hurts`, of the world's rules) and what its file says it `never` goes over are closed.
+`creatures/paths.rs` searches (A*) over the middles of the cells with that same step, so what is found is what can be
+walked: diagonals only between two flat cells, 48 blocks and `creature_way_places` places at most. It says `Whole`, `Part`
+(it was stopped by a limit and came nearer) or `Nowhere` (all that can be reached was looked at).
+
+A mind (`creatures/mind/route.rs`) goes straight on while it may; stopped, or no nearer after a second, it asks
+(`Asked`, by a number) and stands. `Creatures` keeps what is asked by tick, and `creatures/ways.rs` starts
+`creature_ways_per_tick` of them a tick, the oldest first, each a task on a pool of its own (`creature_way_threads`, `Kind::Ways` of
+`game_work`) with a snapshot: the shared chunks of the box the search may read. The answer wakes the mind, which walks from
+place to place with the same look ahead; shut or stuck, it asks again, three times in all. A target that moved asks for
+another way while the first is walked. One that flees asks when it is shut in or gains no ground. Without a server (the lab,
+the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways/tests.rs`, `mind/tests.rs`.
 
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
@@ -573,18 +588,48 @@ hearing), eight are remembered for ten seconds, and `feels` moves its gauges by 
 broken or placed (`FrameEdits::at_work`) wakes at once those that hear it, and is heard for a
 second by those that just looked. A player who builds without paying is known and moves no gauge; the dead are not there.
 
+How far one is seen goes by the light at its place, for those whose file says `dark` (`creatures/over.rs`: the hour, the weather and the
+sky of this tick, and `Lights`, which keeps each cell's light a while); through a wall, what is heard is halved.
+
+**Groups** (`creatures/herd.rs`). Every 45 ticks, and when one of them is gone, a creature with a `group` sorts those of its
+kinds around by age (the number they are saved under) and takes its place: every one of them finds the same leader, with
+nothing kept but the last leader and nearest mate, whose places are followed at each thought. `stands_in` finds an older
+body in its own, and it steps aside.
+
+**Calls** (`creatures/calls.rs`, `mind/says.rs`). A thought may end with a call, by `voice` or by a step; all are made after every thought
+of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most; they think
+at the next tick, where `Mind::heeds` moves their gauges and teaches them who it is about, marked `told`: a call about somebody is only
+made by one that sensed it. For a second, the caller is as loud as its call to all that look about them. The work of a player goes by
+`Noise`, which counts how often it was in the same place.
+
 **Gauges** are `game_sim::Gauges`, held by each creature (`GaugesHeld`) and worked out from the tick: nothing counts them down.
 
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
-after `Here`, `Gone`. A player looked at is said by where they are, never by an id, and only to a
+after `Here`, `Calls` in the tick one is made, to those that know the caller, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a
 client that receives that player (`PlayerInterest::sees`). It spends from the link's budget
 (`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
 
 `/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them
 for days, for `cargo xtask creature-lab` and the test that no animal of the game starves.
 
-Nothing is saved: one goes with its chunk (`Creatures::unload`), and with the server.
+**Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
+already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the
+tick, puts each back, and records what is due. A creature's `Row` says the chunk its row is in and by which tick it is to be
+written (`Kept::due`, one queue): made, in another chunk or left by the players, at once; alive, every
+`creature_save_interval_ticks`; one that waits is written already, so it costs nothing. `ChunkSaves::record_creature` merges the writes of one in
+a tick, and keeps every chunk its row was in unconfirmed: none of them is read, nor loaded again, before the commit.
+`Creatures::now` begins at the world's clock and goes on when that stands still; a gauge read back is held at `now` less the time away,
+a day at most. What cannot be brought back (no such kind, no room) stays in its row.
+
+**Where they come from** (`creatures/spawns.rs`, `make_spawns` after the ways). `Spawns` is the packs' `spawns/` for this world. With the
+land: `arrived` notes the column; four pieces a tick at most, `give_piece` draws from the seed, the file and the piece whether some
+are there and where; the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
+loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
+full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
+(`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
+
+`Creatures::remove` is the end of one, its row with it.
 
 ### Stacks lying in the world
 
@@ -774,7 +819,7 @@ The tick (30 Hz, ADR 0002) never blocks:
 
 ### Where a tick's time goes
 
-For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation` and `far tile building`. `game_worldgen` reads no clock: its callers measure around it.
+For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation`, `far tile building` and `creature ways` (`creatures.search_way`: one search). `game_worldgen` reads no clock: its callers measure around it.
 
 ### Scale
 

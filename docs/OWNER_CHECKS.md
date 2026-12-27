@@ -278,6 +278,32 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     stops it; a copper wire beside a tank carries more as it fills. A "lava tank" does the same with lava, and neither
     takes the other's. Leave and come back: the levels are the same. Look at: the water behind the glass (does it
     flicker, does it rise smoothly?), the pace, and whether the pipe goes the way you expect. Their looks are provisional.
+11zl. **A lock** (`content/examples`, script `lock`), its scenario not played yet. In a world made with the pack
+    `examples`: `/give` a "strongbox", an "iron door" and a few "key"; their looks (a keyhole at the front, the door's leaf
+    that swings), the strongbox's screen. Use one with the keys in hand: the tooltip says "Opens lock 1". A lever beside
+    the door does nothing, a hopper under the strongbox takes nothing, a piston moves neither. Whether it keeps others out
+    needs a second player (open to LAN): refused without the key, let in with it, and never able to break them.
+11zm. **Animals that find their way** (step V3), neither built nor tested yet. A pen of fences one block high, on grass, with
+    `/creature cow 3` in it: none jumps out, even when you run at them. Open a gap: they find it when they flee. A doe in the
+    same pen leaps it. Put a hungry cow on bare stone behind a long wall, grass on the other side: it stops at the wall, waits
+    less than a second, then goes round. Block its way as it walks: it stops and looks for another. A ring of magma: none crosses.
+    A wolf and a river: it swims across to follow, and never goes in for a mere walk. Aim at one and `/why`: "goes round by".
+    Look at: do they cut corners cleanly, or rub against them? Is the halt before they turn too long?
+11zn. **A land that has its animals** (step V4), neither built nor tested yet. Copy a world you care about first: its database gets
+    a migration. Open a new world and walk ten minutes through plains, woods, snow and shore: herds, a stag alone, crabs on
+    the sand, now and then wolves. Open an old world: its land has them too. Look at how many there are, and say too many or too few,
+    and of which (`one_in` and `group` of `content/mossholm_survival/spawns/`). Shut two cows in a pen, note where they stand, go 300
+    blocks away and come back; then quit and open the world again: they are there, once each. Leave the game shut for a night: they are
+    hungry and alive. Stand in a meadow for ten minutes: a rabbit or birds may come, never before your eyes.
+    `/creature_remove 30` takes away those around you.
+11zo. **Herds, voices, colours** (step V5), neither built nor tested yet. `/creature cow 6`, `/creature sheep 8`, `/creature hen 5` in a
+    field: are they of several colours and sizes, the same ones when you come back? They stay together: walk the oldest away
+    (it runs from you) and the others come after it within a minute. Run at one sheep of a scattered herd: it bleats, and those that did not
+    see you lift their heads. `/creature doe 4`, then frighten one: she barks, all run. At night, `/creature wolf 3`: wait for a howl; the
+    others answer once, and it is heard from far. `/weather` rain beside a house or a wood: sheep, pigs and hens go under.
+    **Listen**: the voices are computed, not recorded. Say which sound false (cow, sheep, pig, hen, wolf, deer, stag, rabbit, crab, bird):
+    each is made again alone (`tools/sounds/creatures.py <name>`), or replaced by a recording. Are they too frequent (`every_s` of
+    `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
 
 ## The player (10 minutes)
 

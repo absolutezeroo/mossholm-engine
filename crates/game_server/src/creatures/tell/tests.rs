@@ -39,6 +39,9 @@ impl Client {
                 CreatureEvent::Acts { id, .. } => {
                     assert!(self.states.contains_key(id), "{event:?}");
                 }
+                CreatureEvent::Calls { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
+                }
                 CreatureEvent::Gone { id } => {
                     assert!(self.states.remove(id).is_some(), "{event:?}");
                 }
@@ -51,6 +54,7 @@ impl Client {
 fn heard(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.called.clear();
     creatures.gone.clear();
 }
 
@@ -81,7 +85,7 @@ fn one_is_told_once_its_chunk_is_held_then_when_it_changes_then_gone() {
     assert!(matches!(told[..], [CreatureEvent::Does { .. }]), "{told:?}");
     heard(&mut creatures);
 
-    creatures.unload(HOME);
+    creatures.unload(HOME, &shipped.kinds);
     let told = client.hears((&creatures, &shipped), near, all, true);
     assert_eq!(told, [CreatureEvent::Gone { id }]);
 }
@@ -177,6 +181,34 @@ fn what_one_does_is_told_when_it_changes() {
     assert_eq!(told, [nothing]);
 }
 
+/// A call is told once, to who knows the caller; and what tells one from another stays the same.
+#[test]
+fn a_call_is_told_to_who_knows_the_caller() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let call = game_protocol::ActName::new("alarm").unwrap();
+    let calls = |creatures: &mut Creatures| creatures.called.push((id, call.clone()));
+    let (mut near, mut far) = (Client::default(), Client::default());
+    let known = (HOME, 4);
+    let away = (ChunkPos::new(40, 0, 0), 4);
+    calls(&mut creatures);
+    assert_eq!(far.hears((&creatures, &shipped), away, |_| true, true), []);
+    let told = near.hears((&creatures, &shipped), known, |_| true, true);
+    let [CreatureEvent::Here { own: first, .. }] = told[..] else {
+        panic!("told of a call before it was near: {told:?}");
+    };
+    heard(&mut creatures);
+    calls(&mut creatures);
+    let told = near.hears((&creatures, &shipped), known, |_| true, true);
+    let call = call.clone();
+    assert_eq!(told, [CreatureEvent::Calls { id, call }]);
+    heard(&mut creatures);
+    let mut again = Client::default();
+    let told = again.hears((&creatures, &shipped), known, |_| true, true);
+    assert!(matches!(told[..], [CreatureEvent::Here { own, .. }] if own == first));
+}
+
 /// Where a player is that a creature looks at, only to a client that receives that player.
 #[test]
 fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
@@ -194,6 +226,7 @@ fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
             loud: 0.0,
             sneaks: false,
             is_nothing: false,
+            lit: None,
         });
     }
     for (player, told) in [(seen, true), (hidden, false)] {

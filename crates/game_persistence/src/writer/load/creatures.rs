@@ -1,0 +1,104 @@
+//! The creatures of one chunk (ADR 0096), read on the chunk readers' queue once the chunk is in memory, as the
+//! stacks that lie in it are ([`super::lying`]): the server knows from the opening which chunks have some, and
+//! the tick polls the answer.
+
+use std::collections::BTreeMap;
+
+use async_channel::{Receiver, TryRecvError, TrySendError};
+use sqlx::Connection;
+use sqlx::sqlite::SqliteConnection;
+
+use super::{ChunkLoads, LoadRequest, TryLoadError};
+use crate::creature::{
+    CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, StoredCreatures, creature_from_db,
+};
+use crate::{ChunkKey, DbError, StoredGauge};
+
+/// The answer to one load. Rows this build cannot read are counted and left; [`DbError::Closed`]: the
+/// database stopped; any other error is transient.
+pub type CreatureLoadAnswer = Result<StoredCreatures, DbError>;
+
+/// A load on its way. Dropping it gives the answer up.
+#[derive(Debug)]
+#[must_use = "dropping a pending load gives its answer up"]
+pub struct PendingCreatureLoad {
+    answer: Receiver<CreatureLoadAnswer>,
+}
+
+impl PendingCreatureLoad {
+    /// The answer if it came, else the load itself back (still pending). Never waits.
+    pub fn try_answer(self) -> Result<CreatureLoadAnswer, Self> {
+        match self.answer.try_recv() {
+            Ok(answer) => Ok(answer),
+            Err(TryRecvError::Empty) => Err(self),
+            Err(TryRecvError::Closed) => Ok(Err(DbError::Closed)),
+        }
+    }
+}
+
+impl ChunkLoads {
+    /// Starts loading the creatures of `chunk` without waiting: for a system (INV-09). Never for a chunk
+    /// with writes that are not committed.
+    pub fn try_load_creatures(&self, chunk: ChunkKey) -> Result<PendingCreatureLoad, TryLoadError> {
+        let (reply, answer) = async_channel::bounded(1);
+        match self
+            .requests
+            .try_send(LoadRequest::Creatures { chunk, reply })
+        {
+            Ok(()) => Ok(PendingCreatureLoad { answer }),
+            Err(TrySendError::Full(_)) => Err(TryLoadError::Full),
+            Err(TrySendError::Closed(_)) => Err(TryLoadError::Closed),
+        }
+    }
+}
+
+/// The creatures of `chunk` and their gauges, from one snapshot.
+pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> CreatureLoadAnswer {
+    let bound = |most: usize| i64::try_from(most).unwrap_or(i64::MAX);
+    let mut tx = connection.begin().await?;
+    let there: i64 = sqlx::query_scalar("SELECT count(*) FROM creature WHERE chunk = ?1")
+        .bind(chunk.get())
+        .fetch_one(&mut *tx)
+        .await?;
+    let rows: Vec<CreatureRow> = sqlx::query_as(
+        "SELECT creature_id, CASE WHEN length(CAST(kind AS BLOB)) <= 64 THEN kind END, \
+         x, y, z, yaw, born, saved \
+         FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2",
+    )
+    .bind(chunk.get())
+    .bind(bound(MAX_CHUNK_CREATURES))
+    .fetch_all(&mut *tx)
+    .await?;
+    let gauges: Vec<(i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT creature, CASE WHEN length(CAST(gauge AS BLOB)) <= 64 THEN gauge END, value \
+         FROM creature_gauge WHERE creature IN \
+         (SELECT creature_id FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2) \
+         ORDER BY creature, gauge LIMIT ?3",
+    )
+    .bind(chunk.get())
+    .bind(bound(MAX_CHUNK_CREATURES))
+    .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_SAVED_GAUGES))
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mut held: BTreeMap<i64, Vec<StoredGauge>> = BTreeMap::new();
+    for (creature, gauge, value) in gauges {
+        // One that cannot be read begins again as its file says.
+        if let Ok(gauge) = StoredGauge::from_db("creature_gauge", gauge, value) {
+            held.entry(creature).or_default().push(gauge);
+        }
+    }
+    let creatures: Vec<_> = (rows.into_iter())
+        .filter_map(creature_from_db)
+        .map(|(key, mut record)| {
+            record.gauges = held.remove(&key.get()).unwrap_or_default();
+            (key, record)
+        })
+        .collect();
+    Ok(StoredCreatures {
+        left: usize::try_from(there)
+            .unwrap_or_default()
+            .saturating_sub(creatures.len()),
+        creatures,
+    })
+}

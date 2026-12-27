@@ -11,6 +11,7 @@ use game_voxel::spatial::raycast_cells;
 use game_voxel::{BlockFlags, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos, spatial::RayCell};
 
 use super::KindId;
+use super::herd::Herd;
 use super::mind::Ask;
 use super::rules::Whom;
 use super::way::yaw_to;
@@ -27,10 +28,15 @@ const LOOK_COUNTS: u64 = TICK_HZ as u64;
 const STEP_HEARD: f32 = 8.0;
 const RUN_HEARD: f32 = 16.0;
 pub(super) const WORK_HEARD: f32 = 24.0;
+/// What a wall leaves of how far one is heard.
+const THROUGH_A_WALL: f32 = 0.5;
+/// The light under which one is seen the least far, and from which it is seen as far as may be.
+const DARK: u8 = 4;
+const LIT: u8 = 9;
 /// What sneaking leaves of how far one is seen.
 const SNEAKING_SEEN: f32 = 0.5;
 /// What sleep leaves of how well it hears.
-const ASLEEP_HEARS: f32 = 0.5;
+pub(super) const ASLEEP_HEARS: f32 = 0.5;
 
 /// One that a creature may know of.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -53,6 +59,8 @@ pub(crate) struct Met {
     pub sneaks: bool,
     /// A player that builds freely: watched, and nothing else.
     pub is_nothing: bool,
+    /// The light where it is, from 0 to 15, when that says whether it is seen.
+    pub lit: Option<u8>,
 }
 
 /// How far the body that moved so is heard.
@@ -76,6 +84,28 @@ pub(super) struct Known {
     pub at: u64,
     /// Which of its feelings had their `at_once` for it, a bit each.
     struck: u16,
+    /// A call told it of this one since it last sensed it: it tells nobody of it.
+    pub told: bool,
+}
+
+impl Known {
+    fn new(met: Met, at: u64) -> Self {
+        Self {
+            met,
+            at,
+            struck: 0,
+            told: false,
+        }
+    }
+}
+
+/// The group of one, as it knows of it.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct Band {
+    pub leader: Option<Known>,
+    pub mate: Option<Known>,
+    /// Itself counted; 0 before it looked.
+    pub count: usize,
 }
 
 /// Distance between two places in blocks.
@@ -101,11 +131,20 @@ fn share(far: f32, within: f32) -> f32 {
     ((within - far) / half).clamp(0.0, 1.0)
 }
 
+/// Keeps of `near` those that one looks at, the nearest first, each with how far it is.
+pub(super) fn keep_nearest(near: &mut Vec<(f32, Met)>) {
+    near.sort_by(|(far, one), (farther, other)| {
+        far.total_cmp(farther).then(one.who.cmp(&other.who))
+    });
+    near.truncate(MOST_LOOKED_AT);
+}
+
 /// What a creature needs and knows: what its mind decides from.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Inner {
     pub needs: GaugesHeld,
     pub knows: Vec<Known>,
+    pub band: Band,
     /// The tick of its last look about it, and of the next.
     pub looked: u64,
     pub looks: u64,
@@ -125,57 +164,81 @@ pub(super) struct Sensing<'a> {
 impl Sensing<'_> {
     /// Whether `met` is sensed, at `far` blocks.
     fn senses(&self, by: &CreatureSenses, met: &Met, far: f32) -> bool {
-        let hears = by.hears * if self.asleep { ASLEEP_HEARS } else { 1.0 };
+        let hears = met.loud * by.hears * if self.asleep { ASLEEP_HEARS } else { 1.0 };
         far <= by.smells
-            || far <= met.loud * hears
+            || far <= hears * THROUGH_A_WALL
+            || (far <= hears && self.nothing_hides(met))
             || (!self.asleep && by.sees.is_some_and(|sight| self.sees(sight, met, far)))
     }
 
     fn sees(&self, sight: Sight, met: &Met, far: f32) -> bool {
-        let range = sight.range * if met.sneaks { SNEAKING_SEEN } else { 1.0 };
-        if far > range {
-            return false;
-        }
-        let (x, z) = (
-            met.feet.x.saturating_sub(self.feet.x),
-            met.feet.z.saturating_sub(self.feet.z),
-        );
-        // Right over or under it, no way is before nor behind.
-        let aside = if (x, z) == (0, 0) {
-            0
-        } else {
-            let off = yaw_to(x, z).wrapping_sub(self.yaw).cast_signed();
-            off.unsigned_abs()
-        };
-        if f32::from(aside) / 65_536.0 * 360.0 > sight.angle / 2.0 {
-            return false;
-        }
-        let place = |feet: SubBlockPos, eyes: i32| {
-            [feet.x, feet.y.saturating_add(eyes), feet.z]
-                .map(|axis| axis as f32 / SUB_BLOCK_UNITS as f32)
-        };
-        let (from, to) = (place(self.feet, self.eyes), place(met.feet, met.eyes));
-        let way = [0, 1, 2].map(|axis: usize| {
-            to.get(axis).copied().unwrap_or_default() - from.get(axis).copied().unwrap_or_default()
-        });
-        let long = (way.iter().map(|axis| axis * axis).sum::<f32>()).sqrt();
-        let mut unknown = false;
-        let hidden = raycast_cells(from, way, long, |cell| match self.world.cell(cell) {
-            None => {
-                unknown = true;
-                RayCell::Unknown
-            }
-            Some(cell) => {
-                let hides = |id| self.blocks.is(id, BlockFlags::OPAQUE);
-                if hides(cell.first) || hides(cell.second) {
-                    RayCell::Full
-                } else {
-                    RayCell::Empty
-                }
-            }
-        });
-        hidden.is_none() && !unknown
+        let sneaks = if met.sneaks { SNEAKING_SEEN } else { 1.0 };
+        let range = sight.range * sneaks * shown(sight.dark, met.lit);
+        far <= range
+            && turned_from((self.feet, self.yaw), met.feet) <= sight.angle / 2.0
+            && self.nothing_hides(met)
     }
+
+    fn nothing_hides(&self, met: &Met) -> bool {
+        sees_through(
+            (self.world, self.blocks),
+            (self.feet, self.eyes),
+            (met.feet, met.eyes),
+        )
+    }
+}
+
+/// What is left of how far one is seen, `lit` being the light where it is, for one of whose sight the dark leaves
+/// `dark`.
+fn shown(dark: f32, lit: Option<u8>) -> f32 {
+    lit.map_or(1.0, |lit| {
+        let share = f32::from(lit.saturating_sub(DARK)) / f32::from(LIT - DARK);
+        dark + (1.0 - dark) * share.min(1.0)
+    })
+}
+
+/// How far aside of the way `yaw` one at `from` would turn to face `to`, in degrees.
+pub(super) fn turned_from((from, yaw): (SubBlockPos, u16), to: SubBlockPos) -> f32 {
+    let (x, z) = (to.x.saturating_sub(from.x), to.z.saturating_sub(from.z));
+    // Right over or under it, no way is before nor behind.
+    if (x, z) == (0, 0) {
+        return 0.0;
+    }
+    let off = yaw_to(x, z).wrapping_sub(yaw).cast_signed();
+    f32::from(off.unsigned_abs()) / 65_536.0 * 360.0
+}
+
+/// Whether nothing hides one place from the other, each some units over feet, and all between is loaded.
+pub(super) fn sees_through(
+    (world, blocks): (&VoxelWorld, &BlockRegistry),
+    (from, eyes): (SubBlockPos, i32),
+    (to, up): (SubBlockPos, i32),
+) -> bool {
+    let place = |feet: SubBlockPos, over: i32| {
+        [feet.x, feet.y.saturating_add(over), feet.z]
+            .map(|axis| axis as f32 / SUB_BLOCK_UNITS as f32)
+    };
+    let (from, to) = (place(from, eyes), place(to, up));
+    let way = [0, 1, 2].map(|axis: usize| {
+        to.get(axis).copied().unwrap_or_default() - from.get(axis).copied().unwrap_or_default()
+    });
+    let long = (way.iter().map(|axis| axis * axis).sum::<f32>()).sqrt();
+    let mut unknown = false;
+    let hidden = raycast_cells(from, way, long, |cell| match world.cell(cell) {
+        None => {
+            unknown = true;
+            RayCell::Unknown
+        }
+        Some(cell) => {
+            let hides = |id| blocks.is(id, BlockFlags::OPAQUE);
+            if hides(cell.first) || hides(cell.second) {
+                RayCell::Full
+            } else {
+                RayCell::Empty
+            }
+        }
+    });
+    hidden.is_none() && !unknown
 }
 
 impl Inner {
@@ -183,6 +246,7 @@ impl Inner {
         Self {
             needs,
             knows: Vec::new(),
+            band: Band::default(),
             looked: 0,
             looks: 0,
         }
@@ -197,10 +261,7 @@ impl Inner {
         mut near: Vec<(f32, Met)>,
     ) {
         let now = ask.now;
-        near.sort_by(|(far, one), (farther, other)| {
-            far.total_cmp(farther).then(one.who.cmp(&other.who))
-        });
-        near.truncate(MOST_LOOKED_AT);
+        keep_nearest(&mut near);
         for (far, met) in near {
             if !from.senses(by, &met, far) {
                 continue;
@@ -209,12 +270,9 @@ impl Inner {
             if let Some(known) = known {
                 known.met = met;
                 known.at = now;
+                known.told = false;
             } else {
-                self.knows.push(Known {
-                    met,
-                    at: now,
-                    struck: 0,
-                });
+                self.knows.push(Known::new(met, now));
             }
         }
         self.knows.retain(|known| known.at + REMEMBERS > now);
@@ -232,6 +290,32 @@ impl Inner {
             now.saturating_sub(self.looked).min(LOOK_COUNTS),
         );
         self.looked = now;
+    }
+
+    /// A call says where `met` is, at the tick `now`: it knows it as if it had sensed it, unless it just did.
+    pub fn learn(&mut self, met: Met, now: u64) {
+        let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
+        match known {
+            Some(known) if !known.told && known.at + LOOK_COUNTS > now => {}
+            Some(known) => (known.met, known.at, known.told) = (met, now, true),
+            None => {
+                self.knows.truncate(MOST_KNOWN - 1);
+                self.knows.push(Known {
+                    told: true,
+                    ..Known::new(met, now)
+                });
+            }
+        }
+    }
+
+    /// Its group is `herd` at the tick `now`.
+    pub fn keep_to(&mut self, herd: &Herd, now: u64) {
+        let known = |met: Option<Met>| met.map(|met| Known::new(met, now));
+        self.band = Band {
+            leader: known(herd.leader),
+            mate: known(herd.mate),
+            count: herd.count,
+        };
     }
 
     /// What those it senses now do to its gauges, in `ticks`.
@@ -272,7 +356,8 @@ impl Inner {
     }
 
     pub fn knows(&self, who: Other) -> Option<&Known> {
-        self.knows.iter().find(|known| known.met.who == who)
+        let group = self.band.leader.iter().chain(&self.band.mate);
+        (self.knows.iter().chain(group)).find(|known| known.met.who == who)
     }
 
     /// The nearest it knows that `whom` says, or the one that is the cause.
@@ -282,6 +367,8 @@ impl Inner {
             Whom::Player | Whom::Kinds(_) => (self.knows.iter())
                 .filter(|known| whom.names(&known.met))
                 .min_by(|one, other| far(one).total_cmp(&far(other))),
+            Whom::Leader => self.band.leader.as_ref(),
+            Whom::Group => self.band.mate.as_ref(),
             Whom::Cause(gauge) => {
                 let moves = |known: &Known| {
                     let feels = ask.rules.feels.iter().filter(|feels| {
@@ -310,12 +397,12 @@ impl Inner {
 }
 
 impl Whom {
-    /// Whether `met` is one of these; nobody is a cause by itself.
+    /// Whether `met` is one of these; nobody is a cause, nor of a group, by itself.
     fn names(&self, met: &Met) -> bool {
         match self {
             Self::Player => met.kind.is_none(),
             Self::Kinds(kinds) => met.kind.is_some_and(|kind| kinds.contains(&kind)),
-            Self::Cause(_) => false,
+            Self::Cause(_) | Self::Leader | Self::Group => false,
         }
     }
 }

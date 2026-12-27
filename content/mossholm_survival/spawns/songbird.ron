@@ -1,0 +1,19 @@
+// Wherever there are trees, and soon back. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "songbird",
+    with_land: (one_in: 16, group: (1, 4)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 600, most_near: 3),
+    hours: (5, 20),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:cherry_grove",
+            "core:savanna",
+            "core:jungle",
+        ],
+        on: ["#pasture"],
+    ),
+)

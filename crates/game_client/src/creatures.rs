@@ -24,6 +24,8 @@ pub(crate) mod looks;
 
 /// The most creatures kept, whatever the server tells: far above what lives in the chunks it tells of.
 const MOST_KEPT: usize = 8 * 1024;
+/// The most calls heard in a frame.
+const MOST_CALLS: usize = 256;
 /// Past this many creatures to step in a frame, threads share them, so many each.
 const SHARE: usize = 64;
 /// How fast a correction fades, by second.
@@ -61,6 +63,8 @@ impl Default for CreatureSettings {
 #[derive(Clone, Debug)]
 pub(crate) struct Creature {
     pub kind: CreatureName,
+    /// What tells it from the others of its kind: its coat and its size go by it.
+    pub own: u8,
     body: BodyId,
     pub state: PlayerState,
     pub input: MoveInput,
@@ -83,6 +87,10 @@ pub(crate) enum LooksAt {
     Creature(CreatureId),
 }
 
+/// The calls that creatures made since the last frame, by the names of their kinds.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Called(pub Vec<(CreatureId, ActName)>);
+
 /// Every creature this client was told of.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct Creatures {
@@ -100,6 +108,12 @@ impl Creatures {
 
     pub fn get(&self, id: CreatureId) -> Option<&Creature> {
         self.all.get(&id)
+    }
+
+    /// Where the feet of `id` are drawn in this frame.
+    pub fn feet(&self, id: CreatureId) -> Option<Vec3> {
+        let creature = self.all.get(&id)?;
+        Some(creature.drawn(self.turns.part_of(id.0)))
     }
 
     /// The boxes of their bodies: no block is placed in one.
@@ -123,6 +137,7 @@ impl Creatures {
                 body,
                 state,
                 input,
+                own,
             } => {
                 let Some(state) = state_of(state) else {
                     return;
@@ -130,7 +145,7 @@ impl Creatures {
                 let body = BodyId(body);
                 let part = self.turns.part_of(id.0);
                 if let Some(known) = self.all.get_mut(&id) {
-                    known.kind = kind;
+                    (known.kind, known.own) = (kind, own);
                     known.body = body;
                     known.put(state, input, part);
                     return;
@@ -141,6 +156,7 @@ impl Creatures {
                 }
                 let creature = Creature {
                     kind,
+                    own,
                     body,
                     state,
                     input,
@@ -170,6 +186,8 @@ impl Creatures {
                     });
                 }
             }
+            // Heard, and nothing else ([`follow`]).
+            CreatureEvent::Calls { .. } => {}
         }
     }
 
@@ -299,6 +317,7 @@ fn state_of(state: CreatureState) -> Option<PlayerState> {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CreatureSettings>()
         .init_resource::<Creatures>()
+        .init_resource::<Called>()
         .init_resource::<looks::Looks>()
         .init_resource::<looks::Reading>()
         .add_systems(
@@ -314,6 +333,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ClientSet::Scene),
         );
     crate::session::reset_on_leave::<Creatures>(app);
+    crate::session::reset_on_leave::<Called>(app);
 }
 
 /// Takes what the server told, and moves what moves.
@@ -323,8 +343,11 @@ pub(crate) fn follow(
     mut told: ResMut<'_, CreaturesTold>,
     // Where the server has them: a little ahead of where the others are drawn, which no head shows.
     players: Query<'_, '_, (Entity, &SimPos)>,
-    mut creatures: ResMut<'_, Creatures>,
+    (mut creatures, mut called): (ResMut<'_, Creatures>, ResMut<'_, Called>),
 ) {
+    if !called.0.is_empty() {
+        called.0.clear();
+    }
     if told.0.is_empty() && creatures.all.is_empty() {
         return;
     }
@@ -335,6 +358,12 @@ pub(crate) fn follow(
     };
     creatures.advance(time.delta_secs(), land);
     for event in std::mem::take(&mut told.0) {
+        if let CreatureEvent::Calls { id, call } = event {
+            if called.0.len() < MOST_CALLS {
+                called.0.push((id, call));
+            }
+            continue;
+        }
         creatures.told(event, || {
             players.iter().map(|(player, feet)| (player, feet.0))
         });

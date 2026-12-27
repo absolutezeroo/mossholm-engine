@@ -1,0 +1,17 @@
+// How `screens/strongbox.ron` looks: colours only, no picture.
+(
+    backdrop: "1c2026b3",
+    slot: (background: "2b3038", border: "59616d", picked: "ffd071", item_inset: 1),
+    root: (
+        kind: Panel,
+        frame: (background: "3d444f", border: "77818f"),
+        layout: (direction: Column, gap: 6, padding: 12),
+        children: [
+            (kind: Text(text: "examples.screen.strongbox.title", color: "e6e9ee")),
+            (kind: SlotGrid(group: "box", columns: 9)),
+            (kind: Text(text: "examples.screen.strongbox.yours", color: "e6e9ee")),
+            (kind: SlotGrid(group: "storage", columns: 9)),
+            (kind: SlotGrid(group: "hotbar", columns: 9)),
+        ],
+    ),
+)

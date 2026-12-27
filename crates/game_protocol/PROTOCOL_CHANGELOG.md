@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v59 — 2026-12-27
+
+- What creatures say, and what tells one from another (ADR 0097, amended). `CreatureEvent::Here` ends with `own`, one byte: the same for a creature as long as it lives, the client draws its coat and its size by it. New variant 4 of `CreatureEvent`, last of the enum: `Calls { id, call }`, `call` being a name `[a-z0-9_]+` of 1 to 32 bytes whose form is checked at decode. 39 bytes at most, and 119 for `Here`: 10 events stay under 1,200 bytes. Sent on `CreatureChannel`, once for each call of a creature the client was told of; for it to play, nothing else. No new client message.
+- Groups, calls, what one makes of the light and the weather are the server's alone, and coats, sizes and sounds the client's: neither hashed nor sent. `CONTENT_HASH_VERSION` does not move.
+- 58 is another branch's: this one never was it.
+- Goldens, for the owner's review: `creature_messages` (one byte ends the first line, one line added); `PROTOCOL_VERSION` 59: the LAN token request's and announcement's version byte becomes `3b` (`tests/lan_golden.rs`).
+
 ## v57 — 2026-12-27
 
 - What creatures are doing (ADR 0097). New variant 3 of `CreatureEvent`, last of the enum: `Acts { id, act, looks_at }`: `act`, an option of a name `[a-z0-9_]+` of at most 32 bytes whose form is checked at decode; `looks_at`, an option of a new enum, `Looked`: `Player` (0), the place of a player's feet, three zigzag varints, or `Creature` (1), an id. 57 bytes at most. Sent on `CreatureChannel` when one of the two changes, and after `Here` for a creature that does something. For the client to draw alone.

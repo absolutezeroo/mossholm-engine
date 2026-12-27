@@ -1,0 +1,143 @@
+//! Where the creatures of a pack come from (`spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
+
+use std::ops::RangeInclusive;
+
+use serde::Deserialize;
+
+use super::PackCreatures;
+use crate::ContentError;
+use crate::between::Between;
+use crate::worldgen::{WorldgenSettings, biomes_of};
+
+/// The most `spawns/` files a set of packs may have.
+pub const MAX_SPAWNS: usize = 1024;
+/// How many come together at most.
+pub const MAX_SPAWN_GROUP: u8 = 16;
+/// Of how many pieces of land one is given creatures, at most.
+pub const MAX_ONE_IN: u32 = 100_000;
+/// How long it is between two that come over time, on average, in seconds.
+pub const SPAWN_EVERY_S_RANGE: RangeInclusive<f32> = 1.0..=86_400.0;
+/// How far from a player they come over time, in blocks.
+pub const SPAWN_AWAY_RANGE: RangeInclusive<f32> = 8.0..=128.0;
+/// How far those already there are counted, in blocks.
+pub const SPAWN_NEAR_RANGE: RangeInclusive<f32> = 8.0..=128.0;
+/// How far from every player one that is not kept goes, in blocks, and after how long, in seconds.
+pub const LEAVES_BEYOND_RANGE: RangeInclusive<f32> = 16.0..=512.0;
+pub const LEAVES_AFTER_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
+
+/// Contents of a `spawns/<name>.ron` file: where a kind of creature comes from. A kind may have several files,
+/// one for each kind of place; one that has none comes only by a command.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnFile {
+    /// The creature that comes: `name` of this pack, or `pack:name`.
+    pub creature: String,
+    /// Some come with the land: once and for all, when a piece of it first comes into the view of a player, in
+    /// worlds made before the pack too.
+    #[serde(default)]
+    pub with_land: Option<SpawnWithLand>,
+    /// Some come over time, out of sight of the players.
+    #[serde(default)]
+    pub over_time: Option<SpawnOverTime>,
+    /// The places they come to: all that is written must hold.
+    #[serde(default, rename = "where")]
+    pub place: SpawnPlace,
+    /// The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without
+    /// it.
+    #[serde(default)]
+    pub hours: Option<(f32, f32)>,
+    /// They are not kept with the world, and go when the players do. Without it, each stays for as long as the
+    /// world lasts.
+    #[serde(default)]
+    pub leaves: Option<SpawnLeaves>,
+}
+
+/// Creatures that are there from the first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnWithLand {
+    /// One piece of land in so many has a group of them, on average: a piece is 64 blocks by 64. One that has no
+    /// fit place gets none.
+    pub one_in: u32,
+    /// How many are together: `(least, most)`.
+    #[serde(default = "alone")]
+    pub group: (u8, u8),
+}
+
+/// Creatures that come while somebody plays.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnOverTime {
+    /// How long it is between two times, for each player, in seconds, on average: drawn anew at every second.
+    pub every_s: f32,
+    /// None comes where there are as many of the kind already.
+    pub most_near: u16,
+    /// How far around the place these are counted, in blocks.
+    #[serde(default = "near")]
+    pub near: f32,
+    /// How far from the player they come, in blocks: `(least, most)`.
+    #[serde(default = "away")]
+    pub away: Between,
+    /// How many come together: `(least, most)`.
+    #[serde(default = "alone")]
+    pub group: (u8, u8),
+}
+
+/// Where a creature may come: a floor its body has room on, dry and harmless to it, and all of this.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnPlace {
+    /// The biomes of the land or of the caves, by the names the land gives them. Any without it.
+    #[serde(default)]
+    pub biomes: Vec<String>,
+    /// The blocks it stands on: `name`, `pack:name`, or `"#tag"`. Any without it.
+    #[serde(default)]
+    pub on: Vec<String>,
+    /// `true`: under the open sky alone. `false`: under something alone.
+    #[serde(default)]
+    pub under_sky: Option<bool>,
+    /// How high its feet are, `(lowest, highest)`, 0 being the height of the seas.
+    #[serde(default)]
+    pub height: Option<(i32, i32)>,
+    /// How much light there is, `(least, most)`, from 0 to 15: what blocks give, and the day where it falls.
+    #[serde(default)]
+    pub lit: Option<(u8, u8)>,
+}
+
+/// When one that is not kept goes.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnLeaves {
+    /// Farther than this from every player, in blocks...
+    pub beyond: f32,
+    /// ...for so many seconds.
+    #[serde(default)]
+    pub after_s: f32,
+}
+
+const fn alone() -> (u8, u8) {
+    (1, 1)
+}
+
+const fn near() -> f32 {
+    64.0
+}
+
+const fn away() -> Between {
+    Between::new(24.0, 64.0)
+}
+
+/// The biomes that the `spawns/` files name and that none of `lands` has: `lands` are the generation of the
+/// game and what the packs make of it, since a pack may take a biome out.
+pub fn unknown_biomes(creatures: &PackCreatures, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
+    let known = biomes_of(lands);
+    let named = (creatures.spawns())
+        .flat_map(|(name, spawn)| spawn.place.biomes.iter().map(move |biome| (name, biome)));
+    named
+        .filter(|(_, biome)| !known.contains(biome.as_str()))
+        .map(|(name, biome)| ContentError::Creature {
+            at: format!("spawn `{name}`"),
+            message: format!("biome `{biome}`: the land has none of this name"),
+        })
+        .collect()
+}

@@ -1,0 +1,8 @@
+// A hen that saw something.
+(
+    files: ["cackle_1", "cackle_2"],
+    volume: (0.5, 0.7),
+    pitch: (0.95, 1.08),
+    heard_from: 36,
+    category: creatures,
+)

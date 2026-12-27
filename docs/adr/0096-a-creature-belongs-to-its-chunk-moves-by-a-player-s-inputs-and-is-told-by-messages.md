@@ -36,7 +36,7 @@ Chosen: **1**.
 
 1. **On the server**, a creature is an entry of one resource, as a stack that lies is, not an entity: no system written
    for players meets one by accident, and what moves them is a function that tests call. It holds what a body has. How
-   the gauges' code, today written for players, serves them is settled with step V4.
+   the gauges' code, today written for players, serves them is settled: `GaugesHeld`, worked out from the tick.
 2. **Its mind writes a `MoveInput`**, and `step_player` moves it. It is granted no ability a file does not give.
 3. **At rest it is not stepped** until it decides something or a cell near it changes, as a stack that lies (ADR 0091).
 4. **Clients** hold those of the columns near them. A message gives the exact state and the input held from
@@ -47,16 +47,18 @@ Chosen: **1**.
    content snapshot has. So the files of creatures are the server's alone, and out of the content hash.
 5. **A channel of its own**, ordered and reliable, so that a flow of chunks does not hold creatures back. It asks the
    link's budget, as every bulk does.
-6. **Saved with its chunk**: one row by an identity never used again, written when it crosses, at the chunk's saves and
-   when it dies. Death, and what it gives, are one commit. This amends ADR 0006 ("Not persisted: NPCs and mobs").
-7. **Far from every player it is still**, and caught up in one bounded step when someone comes back.
+6. **Saved with its chunk**: one row by an identity never used again, written when it crosses, when the players leave it,
+   now and then while it lives, and when it dies; not at the chunk's saves, which follow edits. Death, and what it gives, are one commit. This amends ADR 0006 ("Not persisted: NPCs and mobs").
+7. **Where they come from** is the packs' (`spawns/`): with the land, once for each piece, which is recorded in the commit of
+   the creatures themselves; or over time, around players, out of sight. One a pack says `leaves` is never saved.
+8. **Far from every player it is still**, and caught up in one bounded step when someone comes back.
 
 ### Consequences
 
 - Positive: nothing at rest, no bytes for one that walks straight; belts, currents, ladders and statuses act on it.
 - Negative: a client that lacks a chunk draws a way that differs until the next word; the movement of creatures costs the
   clients too; two creatures never push one another (they steer apart).
-- What changes: a protocol version, a channel, a migration (step V4), `docs/ARCHITECTURE.md`.
+- What changes: a protocol version, a channel, a migration, `docs/ARCHITECTURE.md`.
 
 ### Confirmation
 

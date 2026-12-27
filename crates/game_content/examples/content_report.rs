@@ -637,17 +637,19 @@ fn optional_files(
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
     let tags = optional_files(packs, "creature_tags")?;
+    let spawns = optional_files(packs, "spawns")?;
     let looks = optional_files(packs, "assets/creatures")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
     };
-    let sources = (packs.iter().zip(files.iter().zip(&tags)))
-        .map(|(pack, (files, tags))| {
+    let sources = (packs.iter().zip(files.iter().zip(&tags)).zip(&spawns))
+        .map(|((pack, (files, tags)), spawns)| {
             Ok(CreatureSource {
                 dir: &pack.dir,
                 manifest: of(pack)?,
                 files,
                 tags,
+                spawns,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -676,7 +678,11 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         }
     }
     if wrong.is_empty() {
-        Ok(format!("ok, {} of them", creatures.iter().len()))
+        Ok(format!(
+            "ok, {} of them, {} files say where some come from",
+            creatures.iter().len(),
+            creatures.spawns().len()
+        ))
     } else {
         Err(wrong.join("\n"))
     }

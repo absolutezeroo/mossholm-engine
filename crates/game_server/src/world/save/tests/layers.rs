@@ -367,3 +367,35 @@ fn rows_of_timed_cells_ride_the_batch() {
     assert!(!saves.has_unsent());
     assert!(!saves.is_unconfirmed(pos) && !saves.is_unconfirmed(left));
 }
+
+/// Two writes of one creature in a tick are one, which keeps unconfirmed every chunk its row was in.
+#[test]
+fn the_last_write_of_a_creature_stands_for_those_before_it() {
+    use game_persistence::{ChunkKey, CreatureKey, CreatureRecord, CreatureWrite};
+
+    let chunk = |x| ChunkPos::new(x, 0, 0);
+    let key = |x| ChunkKey::of(chunk(x)).unwrap();
+    let goes = |from: Vec<i32>, to: i32| CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: from.into_iter().map(key).collect(),
+        now: Some((
+            key(to),
+            CreatureRecord {
+                kind: "a:grazer".to_owned(),
+                at: game_voxel::SubBlockPos::new(to, 0, 0),
+                yaw: 0,
+                born: 0,
+                saved: 0,
+                gauges: Vec::new(),
+            },
+        )),
+    };
+    let mut saves = ChunkSaves::default();
+    saves.record_creature(goes(vec![0], 1), |_| true);
+    saves.record_creature(goes(vec![1], 2), |chunk| chunk.x != 2);
+    assert!((0..=2).all(|x| saves.is_unconfirmed(chunk(x))));
+    assert!(!saves.is_unconfirmed(chunk(3)));
+    assert_eq!(saves.leaving, BTreeSet::from([chunk(2)]));
+    let batch = (saves.take_batch(&ChunkMessages::default(), DUE_ONLY)).unwrap();
+    assert_eq!(batch.creatures, [goes(vec![0, 1], 2)]);
+}

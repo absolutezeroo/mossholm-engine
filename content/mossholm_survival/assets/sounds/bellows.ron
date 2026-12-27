@@ -1,0 +1,8 @@
+// A stag in the evening.
+(
+    files: ["bellow_1", "bellow_2"],
+    volume: (0.65, 0.85),
+    pitch: (0.94, 1.06),
+    heard_from: 96,
+    category: creatures,
+)

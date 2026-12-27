@@ -1,13 +1,16 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
 use game_content::creatures::{CreatureSource, PackCreatures, load_creatures};
+use game_content::harms::{HarmSource, load_harms};
 use game_content::test_support::{
-    GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_PACK_ID,
+    GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
+    GAME_SPAWN_FILES,
 };
 use game_sim::HOUR;
 use game_voxel::{BlockId, ChunkStorage};
 
 use super::*;
+use crate::mechanisms::{FlowRules, TouchRules};
 
 const U: i32 = SUB_BLOCK_UNITS;
 
@@ -20,11 +23,16 @@ pub(crate) struct Shipped {
 }
 
 pub(crate) fn shipped() -> Shipped {
-    shipped_and(&GAME_CREATURE_FILES[..])
+    shipped_with(&GAME_CREATURE_FILES[..], &GAME_SPAWN_FILES[..])
 }
 
 /// The game's blocks and bodies, with the creatures of `files`.
 pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
+    shipped_with(files, &[])
+}
+
+/// The same, that come as `spawns` says.
+pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &str)]) -> Shipped {
     let loaded = game_content::test_support::shipped();
     let files: Vec<(&str, &str)> = (files.iter())
         .map(|(name, text)| (name.as_ref(), text.as_ref()))
@@ -34,11 +42,22 @@ pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
         manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
         files: &files,
         tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns,
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let (rules, blocks) = (&loaded.rules, &loaded.registry);
+    let touch = TouchRules::new(&rules.touch, &harms, blocks);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    let hurts = what_hurts(blocks, (&flow, &touch));
     Shipped {
-        kinds: Kinds::new(&creatures, Some(&bodies), Some(&loaded.registry)),
+        kinds: Kinds::new(&creatures, Some(&bodies), Some(blocks), &hurts),
         blocks: loaded.registry,
         bodies,
         creatures,
@@ -97,7 +116,7 @@ pub(crate) fn field() -> VoxelWorld {
 }
 
 /// Eight in the morning: all of the game's are awake.
-pub(super) const MORNING: u32 = 8 * HOUR;
+pub(super) const MORNING: Over<'static> = Over::at(8 * HOUR);
 
 /// Each list says the same as the creatures themselves.
 fn agrees(creatures: &Creatures) {
@@ -127,6 +146,7 @@ fn agrees(creatures: &Creatures) {
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.called.clear();
     creatures.gone.clear();
 }
 
@@ -320,7 +340,7 @@ fn a_chunk_that_leaves_takes_its_creatures() {
     let mut creatures = Creatures::default();
     let gone = shipped.put(&mut creatures, &world, "cow", 5, 5);
     let stays = shipped.put(&mut creatures, &world, "cow", -5, 5);
-    creatures.unload(ChunkPos::new(0, 0, 0));
+    creatures.unload(ChunkPos::new(0, 0, 0), &shipped.kinds);
     agrees(&creatures);
     assert!(creatures.get(gone).is_none() && creatures.get(stays).is_some());
     assert_eq!(creatures.gone, [gone]);
@@ -355,6 +375,7 @@ fn player(feet: SubBlockPos) -> Met {
         loud: 8.0,
         sneaks: false,
         is_nothing: false,
+        lit: None,
     }
 }
 

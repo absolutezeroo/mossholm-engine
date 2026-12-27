@@ -1,0 +1,186 @@
+//! What is over the creatures at a tick: the hour, the weather and the sky, and the light that reaches them.
+
+use std::collections::BTreeMap;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_sim::{Skies, TICK_HZ, VoxelWorld};
+use game_voxel::light::MAX_LIGHT_LEVEL;
+use game_voxel::{BlockPos, BlockRegistry};
+
+use super::light::{level, of_the_sky};
+use super::{Land, hour};
+use crate::skies::{Stretch, WorldDay, WorldWeather};
+use crate::world::{ServerSky, WorldClock};
+
+/// How long the light worked out at a place holds, in ticks.
+const LIT_FOR: u64 = 2 * TICK_HZ as u64;
+/// How many cells on each side of a place share its light, as a shift: 4.
+const SHARED: u32 = 2;
+/// How many times a tick it is worked out from the blocks around.
+const LOOKED_FOR: u8 = 2;
+/// Past so many places, those that hold no more are let go.
+const MOST_PLACES: usize = 512;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Over<'a> {
+    /// In the units of [`game_sim::HOUR`], under a day.
+    pub hour: u32,
+    /// The name of the weather, where there is one.
+    pub weather: Option<&'a str>,
+    /// `None`: open everywhere.
+    pub sky: Option<&'a ServerSky>,
+}
+
+impl Over<'static> {
+    /// An open sky at `hour`, without any weather.
+    pub(crate) const fn at(hour: u32) -> Self {
+        Self {
+            hour,
+            weather: None,
+            sky: None,
+        }
+    }
+}
+
+impl Over<'_> {
+    /// Whether nothing is over the cell `at`.
+    pub(super) fn falls_to(
+        &self,
+        (world, blocks): (&VoxelWorld, &BlockRegistry),
+        at: BlockPos,
+    ) -> bool {
+        (self.sky).is_none_or(|sky| sky.falls_to(world, blocks, at))
+    }
+
+    /// The light at `at`, from 0 to 15, worked out from the blocks around.
+    pub(super) fn light(&self, land: Land<'_>, at: BlockPos) -> u8 {
+        let falls = of_the_sky(self.hour);
+        (self.sky).map_or(falls, |sky| level(land, sky, at, falls))
+    }
+}
+
+/// The light at the places where it was asked for lately: a crowd in the dark asks it of the same ones.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct Lights {
+    /// By the place, its cells shared: the tick it was worked out, and how much.
+    places: BTreeMap<(i32, i32, i32), (u64, u8)>,
+    /// The tick of the last question, and how many were worked out then.
+    now: u64,
+    looked_for: u8,
+}
+
+impl Lights {
+    /// The light at `at` at the tick `now`: as it is, or was a moment ago nearby.
+    pub fn at(&mut self, land: Land<'_>, over: Over<'_>, at: BlockPos, now: u64) -> u8 {
+        let sky = of_the_sky(over.hour);
+        let open = over.falls_to((land.world, land.blocks), at);
+        if open && sky >= MAX_LIGHT_LEVEL {
+            return sky;
+        }
+        if self.now != now {
+            (self.now, self.looked_for) = (now, 0);
+        }
+        let place = (at.x >> SHARED, at.y >> SHARED, at.z >> SHARED);
+        let known = self.places.get(&place).copied();
+        if let Some((when, light)) = known
+            && now < when + LIT_FOR
+        {
+            return light;
+        }
+        if self.looked_for >= LOOKED_FOR {
+            // Its turn comes.
+            let falls = if open { sky } else { 0 };
+            return known.map_or(falls, |(_, light)| light);
+        }
+        self.looked_for += 1;
+        if self.places.len() >= MOST_PLACES {
+            self.places.retain(|_, (when, _)| now < *when + LIT_FOR);
+        }
+        let light = over.light(land, at);
+        self.places.insert(place, (now, light));
+        light
+    }
+}
+
+/// Reads what is over the creatures of the world.
+#[derive(SystemParam)]
+pub(crate) struct Above<'w, 's> {
+    day: Option<Res<'w, WorldDay>>,
+    clock: Option<Res<'w, WorldClock>>,
+    weather: Option<Res<'w, WorldWeather>>,
+    skies: Option<Res<'w, Skies>>,
+    sky: Option<Res<'w, ServerSky>>,
+    /// The weather as it was last worked out: it is drawn from numbers, at some cost.
+    stretch: Local<'s, Option<Stretch>>,
+}
+
+impl Above<'_, '_> {
+    pub(crate) fn over(&mut self) -> Over<'_> {
+        self.look();
+        let rules = (self.skies.as_deref()).and_then(|skies| skies.world());
+        let weather = rules.zip(*self.stretch).and_then(|((_, rules), stretch)| {
+            let (name, _) = rules.weathers.get(usize::from(stretch.weather))?;
+            Some(name.as_str())
+        });
+        Over {
+            hour: hour(self.day.as_deref(), self.clock.as_deref()),
+            weather,
+            sky: self.sky.as_deref(),
+        }
+    }
+
+    /// Works the weather out again once it may be another.
+    fn look(&mut self) {
+        let (Some(clock), Some(weather), Some(skies)) = (&self.clock, &self.weather, &self.skies)
+        else {
+            *self.stretch = None;
+            return;
+        };
+        let now = clock.ticks();
+        let holds = |stretch: &Stretch| {
+            stretch.from <= now && stretch.until.is_none_or(|until| now < until)
+        };
+        if self.stretch.as_ref().is_some_and(holds) && !weather.is_changed() && !skies.is_changed()
+        {
+            return;
+        }
+        *self.stretch = (skies.world()).and_then(|(_, rules)| weather.at(rules, now));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_sim::HOUR;
+
+    use super::super::tests::{field, shipped};
+    use super::*;
+
+    #[test]
+    fn light_is_worked_out_a_few_times_a_tick_and_kept_a_moment() {
+        let (shipped, mut world) = (shipped(), field());
+        // A roof wide enough for a dark place under it.
+        for (x, z) in (-20..=20).flat_map(|x| (-20..=20).map(move |z| (x, z))) {
+            world.set_block(BlockPos::new(x, 3, z), shipped.stone());
+        }
+        let sky = ServerSky::default();
+        let over = Over {
+            sky: Some(&sky),
+            ..Over::at(12 * HOUR)
+        };
+        let mut lights = Lights::default();
+        let mut at =
+            |world: &_, x, now| lights.at(shipped.land(world), over, BlockPos::new(x, 0, 0), now);
+        assert_eq!((at(&world, 40, 1), at(&world, 0, 1)), (15, 0));
+        let lamp = (shipped.blocks.ids())
+            .find(|&id| shipped.blocks.emission(id).red() == 15)
+            .unwrap();
+        world.set_block(BlockPos::new(1, 0, 1), lamp);
+        assert_eq!(at(&world, 0, 2), 0, "as it was");
+        // The second of this tick, then no more: dark until its turn comes.
+        assert!(at(&world, 8, 1 + LIT_FOR) > 0);
+        assert!(at(&world, 0, 1 + LIT_FOR) > 0);
+        assert_eq!(at(&world, -8, 1 + LIT_FOR), 0);
+        assert!(at(&world, -8, 2 + LIT_FOR) > 0);
+    }
+}

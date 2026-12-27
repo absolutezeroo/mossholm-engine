@@ -1,12 +1,13 @@
 """Builds the animals of the game pack: `content/mossholm_survival/models/creatures/<name>.glb`, each with its boxes
-painted on one texture, legs of one piece that bend, and its clips. For review only (git-ignored): a sheet of all of
-them and of their clips in `target/creature_models/`.
+painted on one texture, legs of one piece that bend, and its clips; and beside it `<name>_<coat>.png`, that texture in
+the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
+their coats in `target/creature_models/`.
 
 What each is made of is in `beasts.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only]
 """
-import math, os, sys
+import io, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -18,7 +19,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from beasts import PLAIN, all_beasts  # noqa: E402
+from beasts import COATS, PLAIN, all_beasts  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
@@ -382,8 +383,13 @@ def build(beast):
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
     made, strides = clips(beast)
     made += acts(beast, joint)
-    skin = paint(beast, boxes, place, size, joint)
-    return glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}), strides
+    skins = {"": paint(beast, boxes, place, size, joint)}
+    own = beast.ramps
+    for coat, ramps in COATS.get(beast.name, {}).items():
+        beast.ramps = {**own, **ramps}
+        skins[coat] = paint(beast, boxes, place, size, joint)
+    beast.ramps = own
+    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}) for coat, skin in skins.items()}, skins, strides
 
 
 def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
@@ -400,11 +406,20 @@ def made(job):
     name, where = job
     beast = next(b for b in all_beasts() if b.name == name)
     try:
-        glb, strides = build(beast)
+        glbs, skins, strides = build(beast)
     except AssertionError as problem:
-        return str(problem), None, None
-    path = os.path.join(where, f"{name}.glb")
+        return str(problem), None, None, None
+    path, glb = os.path.join(where, f"{name}.glb"), glbs[""]
     blocky.write_if_changed(path, glb)
+    worn = [path]
+    for coat, skin in skins.items():
+        if coat:
+            bytes_ = io.BytesIO()
+            skin.save(bytes_, "PNG", optimize=True)
+            blocky.write_if_changed(os.path.join(where, f"{name}_{coat}.png"), bytes_.getvalue())
+            # Only to be drawn on the sheet: the game lays the picture on the one model.
+            worn.append(os.path.join(SHEETS, f"{name}_{coat}.glb"))
+            blocky.write_if_changed(worn[-1], glbs[coat])
     tall = max(b.b[3] for b in beast.boxes)
     long = max(b.b[5] for b in beast.boxes) - min(b.b[4] for b in beast.boxes)
     dist = max(tall, long) * 3.4 + 12
@@ -414,19 +429,21 @@ def made(job):
                    for c in ("walk", "run") for k in range(4)]
                   # At 0.35 s, the beak of a bird that pecks is at the ground.
                   + [shot(path, c, 0.35, yaw, (170, 150), dist, f"{name} {c}" if yaw == 90 else "") for c in ("graze", "lie", "sleep") for yaw in (90, 35)])
-    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves
+    coats = R.row([shot(one, None, 0, 38, (250, 200), dist, os.path.basename(one)[:-4]) for one in worn])
+    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves, coats
 
 
 def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     with ProcessPoolExecutor(6) as pool:
-        told, lines, moves = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
+        told, lines, moves, coats = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
     print("\n".join(told))
     assert all(lines), "an animal is not as it must be"
     half = (len(lines) + 1) // 2
     R.row([R.column(lines[:half]), R.column(lines[half:])]).save(os.path.join(SHEETS, "creatures.png"))
     R.column(moves).save(os.path.join(SHEETS, "moves.png"))
+    R.column(coats).save(os.path.join(SHEETS, "coats.png"))
     print(os.path.join(SHEETS, "creatures.png"))
 
 

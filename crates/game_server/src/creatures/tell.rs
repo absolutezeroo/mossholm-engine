@@ -11,6 +11,7 @@ use game_protocol::{
     PlayerId,
 };
 use game_voxel::ChunkPos;
+use game_worldgen::splitmix64;
 use lightyear::prelude::MessageSender;
 
 use super::mind::Shown;
@@ -77,6 +78,12 @@ impl KnownCreatures {
                 events.push(acts(creatures, (id, creature), &sees));
             }
         }
+        for (id, call) in &creatures.called {
+            if self.known.contains(id) {
+                let (id, call) = (*id, call.clone());
+                events.push(CreatureEvent::Calls { id, call });
+            }
+        }
         self.wait = self.wait.saturating_sub(1);
         if self.wait == 0 || self.centre != centre {
             self.wait = LOOKED_AT_EVERY;
@@ -115,6 +122,7 @@ impl KnownCreatures {
                     body: kind.body.0,
                     state: creature.state.into(),
                     input: creature.input,
+                    own: own(id, creature),
                 });
                 if creature.shown != Shown::default() {
                     events.push(acts(creatures, (id, creature), &sees));
@@ -123,6 +131,14 @@ impl KnownCreatures {
         }
         events
     }
+}
+
+/// What says of `creature` how it is unlike the others of its kind: the same as long as it lives, whenever it
+/// comes back.
+fn own(id: CreatureId, creature: &Creature) -> u8 {
+    let seed = (creature.row).map_or(u64::from(id.0), |row| row.key.get().unsigned_abs());
+    let [own, ..] = splitmix64(seed).to_be_bytes();
+    own
 }
 
 /// What `creature` does now, for a client to draw that receives the players for which `sees` is true.
@@ -143,6 +159,16 @@ fn acts(
         id,
         act: creature.shown.act.clone(),
         looks_at,
+    }
+}
+
+impl Creatures {
+    /// Whether anything happened that clients are to be told of.
+    fn has_news(&self) -> bool {
+        !(self.changed.is_empty()
+            && self.acted.is_empty()
+            && self.called.is_empty()
+            && self.gone.is_empty())
     }
 }
 
@@ -198,9 +224,10 @@ pub(super) fn tell_creatures(
         }
     }
     // Read first: a write would mark it changed at every tick.
-    if !(creatures.changed.is_empty() && creatures.acted.is_empty() && creatures.gone.is_empty()) {
+    if creatures.has_news() {
         creatures.changed.clear();
         creatures.acted.clear();
+        creatures.called.clear();
         creatures.gone.clear();
     }
 }

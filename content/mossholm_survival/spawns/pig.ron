@@ -1,0 +1,14 @@
+// In the woods and beside them. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "pig",
+    with_land: (one_in: 28, group: (2, 4)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:jungle",
+        ],
+        on: ["#pasture"],
+    ),
+)

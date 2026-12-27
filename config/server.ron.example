@@ -587,7 +587,7 @@
     // The same for what a player who dies leaves there, in the worlds where they do.
     // Range: 0 to 86400.
     death_drop_lifetime_s: 1800,
-    // Creatures there may be in the world: past it, none is added. Range: 0 to 20000.
+    // Creatures there may be in the world: past it, only saved ones still come back. Range: 0 to 20000.
     creatures_most: 2000,
     // Creatures moved per tick, in all, and creatures that think: past it they do in
     // turn. One that stands still counts for none. Range: 16 to 16384.
@@ -599,6 +599,18 @@
     // moves. At least one more than creatures_told_radius, whatever is written.
     // Range: 1 to 32.
     creatures_alive_radius: 5,
+    // Ways round an obstacle that begin to be looked for per tick, for the creatures
+    // that ask for one: past it they wait their turn. Range: 1 to 256.
+    creature_ways_per_tick: 16,
+    // Places a creature may stand on that one search looks at, at most. Past it, it
+    // goes as near as it found, and looks again from there. Range: 100 to 20000.
+    creature_way_places: 4000,
+    // Threads that look for the creatures' ways, beside the tick. Range: 1 to 8.
+    creature_way_threads: 1,
+    // Ticks (30 a second) between two saves of a creature near a player: what a crash
+    // takes back of it. One that goes into another chunk, or that the players leave, is
+    // saved at once. Range: 30 to 108000.
+    creature_save_interval_ticks: 9000,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

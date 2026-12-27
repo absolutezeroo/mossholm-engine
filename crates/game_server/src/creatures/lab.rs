@@ -12,7 +12,11 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
 
 use super::rules::{Rules, Step, Test};
-use super::{Creature, Creatures, KindId, Kinds, Land, floor_near};
+use super::{
+    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, KindId, Kinds, Land, Over, floor_near,
+    what_hurts,
+};
+use crate::mechanisms::{FlowRules, TouchRules};
 use crate::skies::WorldDay;
 use crate::world::PackWorldgen;
 
@@ -66,6 +70,8 @@ pub struct KindReport {
     pub gauges: Vec<GaugeReport>,
     /// How far one went in a day, in blocks.
     pub travelled: f32,
+    /// How many calls one made in a day.
+    pub calls: f32,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -105,7 +111,11 @@ pub fn run_creature_lab(
 ) -> Result<CreatureLabReport, CreatureLabError> {
     let bodies = Bodies::of_packs(&content.bodies)
         .map_err(|error| CreatureLabError::Bodies(error.to_string()))?;
-    let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks));
+    let rules = &content.rules;
+    let touch = TouchRules::new(&rules.touch, &rules.harms, blocks);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    let hurts = what_hurts(blocks, (&flow, &touch));
+    let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks), &hurts);
     let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
     live(&kinds, (blocks, &bodies), day.anchor(), lab)
 }
@@ -123,6 +133,7 @@ struct Lived {
     gauges: Vec<(i32, i64, i32)>,
     read: i64,
     travelled: f64,
+    calls: u32,
 }
 
 /// [`run_creature_lab`] with what is read of the content.
@@ -184,6 +195,7 @@ fn live(
             gauges: vec![(i32::MAX, 0, i32::MIN); kind.rules.measures.len()],
             read: 0,
             travelled: 0.0,
+            calls: 0,
         };
         lived.insert(number, new);
     }
@@ -194,10 +206,16 @@ fn live(
     };
     let ticks = ((f64::from(lab.days) * f64::from(day_ticks)).ceil() as u64).max(1);
     for tick in 0..ticks {
-        creatures.tick(kinds, land, day.hour(tick), usize::MAX);
+        creatures.tick(kinds, land, Over::at(day.hour(tick)), usize::MAX);
+        creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // Nobody is told.
         creatures.changed.clear();
         creatures.acted.clear();
+        for (id, _) in creatures.called.drain(..) {
+            if let Some(lived) = lived.get_mut(&id) {
+                lived.calls += 1;
+            }
+        }
         for (&id, lived) in &mut lived {
             if let Some(creature) = creatures.all.get(&id) {
                 lived.goes_on(creature, kinds, creatures.now);
@@ -298,6 +316,7 @@ fn report(
         idle: these.iter().map(|lived| lived.idle).sum::<u64>() as f32 / whole,
         gauges: gauges.collect(),
         travelled: (travelled / f64::from(game_voxel::SUB_BLOCK_UNITS)) as f32 / whole_days,
+        calls: these.iter().map(|lived| lived.calls as f32).sum::<f32>() / whole_days,
     }
 }
 
@@ -332,7 +351,11 @@ impl CreatureLabReport {
                     gauge.name, gauge.lowest, gauge.highest, gauge.mean
                 );
             }
-            let _ = writeln!(text, "  goes {:.0} blocks a day", kind.travelled);
+            let _ = writeln!(
+                text,
+                "  goes {:.0} blocks and calls {:.0} times a day",
+                kind.travelled, kind.calls
+            );
             let never: Vec<&str> = (kind.deeds.iter())
                 .filter(|deed| deed.a_day == 0.0)
                 .map(|deed| deed.name.as_str())

@@ -466,6 +466,12 @@ impl ServerConfig {
                 self.creatures_told_radius.value,
                 self.creatures_alive_radius.value,
             ),
+            (
+                self.creature_ways_per_tick.value,
+                self.creature_way_places.value,
+                self.creature_way_threads.value,
+            ),
+            self.creature_save_interval_ticks.value,
         )
     }
 

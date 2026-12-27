@@ -364,6 +364,47 @@ impl ServerSky {
             .is_some_and(|predicted| predicted.contains(x, z))
     }
 
+    /// The highest block of the column `(x, z)` that stops the sky's fall; `None` when it is in no chunk of
+    /// `world`, as far as the server knows.
+    pub(crate) fn top_of(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        (x, z): (i32, i32),
+    ) -> Option<i32> {
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        let (bottom, top) = layers();
+        let pos = (bottom..=top)
+            .rev()
+            .map(|y| ChunkPos::new(chunk.x, y, chunk.z))
+            .find(|pos| {
+                (self.blockers.get(pos)).is_some_and(|there| there.contains(local.x(), local.z()))
+            })?;
+        if self.column_covered(pos, local.x(), local.z()) {
+            return None;
+        }
+        let floor = pos.block(LocalPos::default()).y;
+        (floor..floor + CHUNK_SIZE as i32).rev().find(|&y| {
+            (world.cell(BlockPos::new(x, y, z))).is_some_and(|cell| cell_blocks(registry, cell))
+        })
+    }
+
+    /// Whether the sky falls down to the cell `at` of `world`: nothing over it stops it.
+    pub(crate) fn falls_to(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        at: BlockPos,
+    ) -> bool {
+        let (chunk, local) = at.split();
+        let top = chunk.block(LocalPos::default()).y + CHUNK_SIZE as i32;
+        let stops = |y| {
+            (world.cell(BlockPos::new(at.x, y, at.z)))
+                .is_some_and(|cell| cell_blocks(registry, cell))
+        };
+        !self.column_covered(chunk, local.x(), local.z()) && !(at.y + 1..top).any(stops)
+    }
+
     /// The chunks it knows as loaded (tests).
     #[cfg(test)]
     pub(crate) fn loaded(&self) -> usize {

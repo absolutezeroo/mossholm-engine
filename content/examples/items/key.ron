@@ -1,0 +1,4 @@
+// Opens the lock it was cut for: see `scripts/lock.luau`, which keeps on it which one.
+(
+    stack: (max: 16),
+)

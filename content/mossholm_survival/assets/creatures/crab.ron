@@ -9,8 +9,15 @@
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
-        "graze": (clip: "graze"),
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:claws", at_s: 0.4, every_s: 1.7)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
     },
+    steps: (loud: 0.35, pitch: 1.9, each: 0.35),
+    coats: [
+        (weight: 5),
+        (weight: 3, skin: "models/creatures/crab_brown.png"),
+        (weight: 1, skin: "models/creatures/crab_blue.png"),
+    ],
+    sizes: (0.85, 1.15),
 )

@@ -1,0 +1,13 @@
+// Flocks on the grass, up to the mountains. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "sheep",
+    with_land: (one_in: 18, group: (3, 7)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:cherry_grove",
+            "core:mountains",
+        ],
+        on: ["#pasture"],
+    ),
+)

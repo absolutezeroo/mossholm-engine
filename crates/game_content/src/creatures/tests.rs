@@ -6,13 +6,20 @@ use crate::blocks::{PackSource, load_packs};
 use crate::pack::parse_manifest;
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
-    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, shipped,
+    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,
 };
+use crate::worldgen::load_worldgen;
+
+const SHIPPED_WORLDGEN: &str = include_str!("../../../../content/mossholm_survival/worldgen.ron");
 
 const MANIFEST: &str = r#"(id: "mymod", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
 
 fn load(files: &[(&str, &str)]) -> Result<PackCreatures, String> {
+    load_with(files, &[])
+}
+
+fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCreatures, String> {
     let engine = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
@@ -48,6 +55,7 @@ fn load(files: &[(&str, &str)]) -> Result<PackCreatures, String> {
             ("hunters.ron", r#"(description: "They eat others.")"#),
             ("nobody.ron", "()"),
         ],
+        spawns,
     };
     load_creatures(&[source], &loaded).map_err(|error| match error {
         LoadError::Invalid(errors) => {
@@ -159,6 +167,64 @@ fn what_a_file_names_comes_out_whole() {
         Some(Step::Adds { amount: 12_500, .. })
     ));
     assert_eq!(eats.step(3), None);
+}
+
+#[test]
+fn what_it_makes_of_the_ground_is_read() {
+    let file = with(r##"ways: (never: ["hay"], avoids: ["#pasture"], fluids: wades, drops: 6)"##);
+    let creatures = load(&[("a.ron", file.as_str()), ("b.ron", &with(""))]).unwrap();
+    let ways = &creatures.get("mymod:a").unwrap().ways;
+    assert_eq!(ways.avoids, ["mymod:clover", "mymod:hay"]);
+    assert_eq!(ways.never, ["mymod:hay"]);
+    assert_eq!((ways.fluids, ways.drops), (FluidWays::Wades, Some(6.0)));
+    let plain = &creatures.get("mymod:b").unwrap().ways;
+    assert_eq!(*plain, CreatureWays::default());
+    assert_eq!(plain.fluids, FluidWays::Never);
+}
+
+/// Its group is its own kind unless it says others; `group` of what it heeds comes out as those kinds.
+#[test]
+fn those_it_keeps_to_and_what_they_say_come_out_whole() {
+    let herd = with(
+        r##"gauges: { "fear": (max: 9) }, senses: (hears: 1, sees: (range: 20)),
+            group: (most: 5),
+            calls: { "here": (), "alarm": (reaches: 32, about: leader) },
+            voice: [(call: "here", every_s: (20, 60), when: group_of(2))],
+            heeds: [(call: "alarm", gauge: "fear", adds: 2.5)],
+            does: [
+                (name: "rejoin", when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
+                (name: "keeps", do: follow(who: group, least: 2, most: 6, s: 4), then: [call("here")]),
+                (name: "shelter", when: all([under_sky, lit(most: 4)]), do: to_cover(within: 16)),
+            ]"##,
+    );
+    let stalker = with(
+        r##"gauges: { "calm": (max: 9) }, senses: (hears: 1), group: (of: ["#hunters"]),
+            heeds: [(call: "alarm", of: one_of(["herd"]), gauge: "calm", adds: -1)]"##,
+    );
+    let hunter = r#"(body: "walker", tags: ["hunters"])"#;
+    let creatures = load(&[
+        ("herd.ron", herd.as_str()),
+        ("hunter.ron", hunter),
+        ("stalker.ron", stalker.as_str()),
+    ])
+    .unwrap();
+    let herd = creatures.get("mymod:herd").unwrap();
+    let group = herd.group.as_ref().unwrap();
+    assert_eq!((group.within, group.most), (24.0, 5));
+    assert_eq!(group.of, ["mymod:herd"]);
+    assert_eq!(herd.calls["here"].reaches, 24.0);
+    assert_eq!(herd.calls["alarm"].about, Some(Who::Leader));
+    assert_eq!(herd.voice[0].every_s, Between::new(20.0, 60.0));
+    let own = Who::OneOf(vec!["mymod:herd".to_owned()]);
+    assert_eq!((&herd.heeds[0].of, herd.heeds[0].adds), (&own, 2500));
+    assert_eq!(herd.senses.unwrap().sees.unwrap().dark, 0.5);
+    assert_eq!(herd.does[1].step(1), Some(&Step::Call("here".to_owned())));
+    let when = herd.does[2].when.as_ref().unwrap();
+    let lit = CreatureTest::Lit { least: 0, most: 4 };
+    assert_eq!(*when, CreatureTest::All(vec![CreatureTest::UnderSky, lit]));
+    let stalker = creatures.get("mymod:stalker").unwrap();
+    assert_eq!(stalker.group.as_ref().unwrap().of, ["mymod:hunter"]);
+    assert_eq!((&stalker.heeds[0].of, stalker.heeds[0].adds), (&own, -1000));
 }
 
 /// The file with `fields` beside its body.
@@ -356,6 +422,104 @@ fn each_rule_of_a_file_is_told() {
             "`senses.sees.angle` is 0",
         ),
         ("a.ron", with("senses: (hears: 4)"), "`senses.hears` is 4"),
+        (
+            "a.ron",
+            with(r#"ways: (avoids: ["straw"])"#),
+            "no pack has the block `mymod:straw`",
+        ),
+        (
+            "a.ron",
+            with(r##"ways: (avoids: ["hay"], likes: ["#pasture"])"##),
+            "both avoids and likes `mymod:hay`",
+        ),
+        ("a.ron", with("ways: (drops: 33)"), "`ways.drops` is 33"),
+        ("a.ron", with("ways: (fluids: dives)"), "dives"),
+        (
+            "a.ron",
+            with("senses: (sees: (range: 6, dark: 2))"),
+            "`senses.sees.dark` is 2",
+        ),
+        ("a.ron", with("group: ()"), "`group`: it knows nobody"),
+        ("a.ron", whole("group: (within: 2)"), "`group.within` is 2"),
+        ("a.ron", whole("group: (most: 1)"), "`group.most` is 1"),
+        (
+            "a.ron",
+            whole(r#"group: (of: ["ghost"])"#),
+            "no pack has the creature `mymod:ghost`",
+        ),
+        ("a.ron", whole(r#"calls: { "Moo": () }"#), "`calls`: `Moo`"),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": (reaches: 50) }"#),
+            "`calls.moo.reaches` is 50",
+        ),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": (about: group) }"#),
+            "`calls.moo.about`: it keeps to nobody",
+        ),
+        (
+            "a.ron",
+            whole(r#"voice: [(call: "moo", every_s: 9)]"#),
+            "`voice[0].call`: it has no call `moo`",
+        ),
+        (
+            "a.ron",
+            whole(r#"calls: { "moo": () }, voice: [(call: "moo", every_s: 0.1)]"#),
+            "`voice[0].every_s`",
+        ),
+        (
+            "a.ron",
+            whole(r#"heeds: [(call: "moo", gauge: "fear", adds: 1)]"#),
+            "`heeds[0].of`: it keeps to nobody",
+        ),
+        (
+            "a.ron",
+            whole(r#"heeds: [(call: "moo", of: player, gauge: "fear", adds: 1)]"#),
+            "say `one_of` or `group`",
+        ),
+        (
+            "a.ron",
+            whole(r#"group: (), heeds: [(call: "moo", gauge: "fear", adds: 1)]"#),
+            "none of those it heeds has the call `moo`",
+        ),
+        (
+            "a.ron",
+            whole(
+                r#"group: (), calls: { "moo": () }, heeds: [(call: "moo", gauge: "fear", adds: 0)]"#,
+            ),
+            "`heeds[0].adds` is 0",
+        ),
+        (
+            "a.ron",
+            does("stand(s: 1), when: group_of(2)"),
+            "without `group`",
+        ),
+        (
+            "a.ron",
+            does("follow(who: leader, most: 6, s: 1)"),
+            "without `group`",
+        ),
+        (
+            "a.ron",
+            does("follow(who: player, least: 7, most: 6, s: 1)"),
+            "the least first",
+        ),
+        ("a.ron", does(r#"call("moo")"#), "it has no call `moo`"),
+        ("a.ron", does("to_cover(within: 40)"), "`a.do.within` is 40"),
+        ("a.ron", when("lit(least: 9, most: 4)"), "the least first"),
+        ("a.ron", when("lit(most: 16)"), "expected 0 to 15"),
+        ("a.ron", when("weather([])"), "`a.when`"),
+        (
+            "a.ron",
+            when(r#"weather(["hail"])"#),
+            "no pack has the weather `mymod:hail`",
+        ),
+        (
+            "a.ron",
+            feels(r#"of: leader, gauge: "fear", within: 4, each_s: 1"#),
+            "it feels for a kind",
+        ),
         ("a.ron", many.clone(), "65 entries"),
         ("a.ron", many, "two are named `a`"),
         ("a.ron", long, "at most 65536"),
@@ -378,6 +542,7 @@ fn the_shipped_creatures_load() {
         manifest: &manifest,
         files: &GAME_CREATURE_FILES[..],
         tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns: &GAME_SPAWN_FILES[..],
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
@@ -387,4 +552,137 @@ fn the_shipped_creatures_load() {
         assert!(creature.gauges.iter().len() > 0, "{name}");
         assert!(creature.senses.is_some(), "{name}");
     }
+}
+
+/// What a `spawns/` file names comes out whole; what it does not say is not asked.
+#[test]
+fn a_file_says_where_a_creature_comes_from() {
+    let statue = ("statue.ron", r#"(body: "walker")"#);
+    let creatures = load_with(
+        &[statue],
+        &[
+            (
+                "meadow.ron",
+                r##"(creature: "statue", with_land: (one_in: 8, group: (2, 5)),
+                    where: (biomes: ["core:plains"], on: ["#pasture"], height: (0, 90), lit: (9, 15)))"##,
+            ),
+            (
+                "night.ron",
+                r#"(creature: "mymod:statue", over_time: (every_s: 60, most_near: 3), hours: (20, 5),
+                    where: (under_sky: false), leaves: (beyond: 64))"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let spawns: Vec<_> = creatures.spawns().collect();
+    let [(meadow, one), (night, other)] = &spawns[..] else {
+        panic!("{spawns:?}");
+    };
+    assert_eq!((*meadow, *night), ("mymod:meadow", "mymod:night"));
+    assert_eq!(
+        (&*one.creature, &*other.creature),
+        ("mymod:statue", "mymod:statue")
+    );
+    assert_eq!(one.with_land.unwrap().group, (2, 5));
+    assert_eq!(one.place.on, ["mymod:clover", "mymod:hay"]);
+    let over_time = other.over_time.unwrap();
+    assert_eq!((over_time.near, over_time.group), (64.0, (1, 1)));
+    assert_eq!(over_time.away, Between::new(24.0, 64.0));
+    assert_eq!(other.leaves.unwrap().after_s, 0.0);
+}
+
+#[test]
+fn a_file_that_says_nothing_sound_of_where_is_refused() {
+    let statue = ("statue.ron", r#"(body: "walker")"#);
+    for (says, said) in [
+        ("", "none ever comes"),
+        ("with_land: (one_in: 0)", "`with_land.one_in` is 0"),
+        ("with_land: (one_in: 5, group: (0, 2))", "`with_land.group`"),
+        ("with_land: (one_in: 5, group: (3, 2))", "`with_land.group`"),
+        (
+            "with_land: (one_in: 5, group: (1, 17))",
+            "`with_land.group`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (under_sky: false)",
+            "on the surface",
+        ),
+        ("with_land: (one_in: 5), leaves: (beyond: 64)", "come once"),
+        ("with_land: (one_in: 5), hours: (1, 2)", "`hours`"),
+        (
+            "over_time: (every_s: 0, most_near: 1)",
+            "`over_time.every_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 0)",
+            "`over_time.most_near`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1, away: (40, 20))",
+            "`over_time.away`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1, near: 900)",
+            "`over_time.near`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), hours: (3, 25)",
+            "`hours` is 25",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), leaves: (beyond: 1)",
+            "`leaves.beyond`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (height: (9, 1))",
+            "`where.height`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (lit: (3, 16))",
+            "`where.lit`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (on: [\"nothing\"])",
+            "no pack has the block",
+        ),
+        (
+            "with_land: (one_in: 5), where: (biomes: [\"Plains\"])",
+            "`where.biomes`",
+        ),
+    ] {
+        let text = format!(r#"(creature: "statue", {says})"#);
+        let error = load_with(&[statue], &[("a.ron", &text)]).unwrap_err();
+        assert!(error.contains(said), "{says}: {error}");
+        assert!(error.contains("content/mymod/spawns/a.ron"), "{error}");
+    }
+    let error = load_with(
+        &[statue],
+        &[("a.ron", r#"(creature: "ghost", with_land: (one_in: 5))"#)],
+    );
+    assert!(
+        error
+            .unwrap_err()
+            .contains("no pack has the creature `mymod:ghost`")
+    );
+}
+
+/// Every shipped creature comes from somewhere, in biomes the land has.
+#[test]
+fn the_shipped_creatures_come_from_the_land() {
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let source = CreatureSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_CREATURE_FILES[..],
+        tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns: &GAME_SPAWN_FILES[..],
+    };
+    let creatures = load_creatures(&[source], &loaded).unwrap();
+    for (name, _) in creatures.iter() {
+        let from = creatures.spawns().find(|(_, spawn)| spawn.creature == name);
+        assert!(from.is_some(), "{name}");
+    }
+    let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
+    assert_eq!(unknown_biomes(&creatures, &[&land]), []);
 }

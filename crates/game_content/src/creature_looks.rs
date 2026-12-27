@@ -1,5 +1,6 @@
 //! What creatures look like (ADR 0096): `assets/creatures/<name>.ron` ([`CreatureLookFile`]) is the look of the
-//! pack's creature of that name, a model and the clips it plays as it moves.
+//! pack's creature of that name: a model, the clips it plays as it moves, what it sounds like, and what its own
+//! kind differs by, colours and sizes.
 //!
 //! Read by the client alone, checked by [`load_creature_looks`]: neither in the content hash nor sent. A
 //! creature without a look, or whose model does not load, is drawn as a box of its body's size.
@@ -11,9 +12,11 @@ use serde::Deserialize;
 
 use crate::animations::BodySlot;
 use crate::checks::Checks;
-use crate::creatures::MAX_ACT_NAME_BYTES;
+use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
+use crate::particles::ClipParticles;
 use crate::skins::PartClip;
+use crate::sounds::ClipSounds;
 use crate::{ContentError, LoadError, file_stem, is_pack_path, parse_ron_with};
 
 /// The most bytes one look may have, checked before it is parsed.
@@ -22,6 +25,9 @@ pub const MAX_CREATURE_LOOK_BYTES: usize = 16 * 1024;
 pub const MAX_CREATURE_ACTS: usize = 32;
 /// The most looks of creatures a set of packs has.
 pub const MAX_CREATURE_LOOKS: usize = 1024;
+
+/// The most coats of a creature.
+pub const MAX_COATS: usize = 16;
 
 /// The longest an act takes to come in, in milliseconds.
 const MOST_FADE_MS: u16 = 5000;
@@ -47,8 +53,16 @@ pub struct CreatureLookPack<'a, S> {
 ///         walk: (clip: "walk", stride: 1.2),
 ///         run: (clip: "gallop", stride: 2.4),
 ///     },
-///     acts: { "graze": (clip: "graze"), "sleep": (clip: "sleep", fade_ms: 600) },
+///     acts: {
+///         "graze": (clip: "graze", sounds: [(sound: "mymod:chews", from: "head", every_s: 1.5)]),
+///         "sleep": (clip: "sleep", fade_ms: 600),
+///     },
 ///     head: (bone: "head", side: 70),
+///     gives: { run: (particles: [(effect: "mymod:dust", every_s: 0.4)]) },
+///     calls: { "alarm": [(sound: "mymod:barks", from: "head")] },
+///     steps: (loud: 1.4, pitch: 0.8),
+///     coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
+///     sizes: (0.9, 1.1),
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -72,6 +86,95 @@ pub struct CreatureLookFile {
     /// What of the model turns to who it looks at: nothing does without it.
     #[serde(default)]
     pub head: Option<TurningHead>,
+    /// The sounds and the particles that go with each movement: `idle`, `walk`, `run`, `jump_start`, `fall`,
+    /// `land`, `swim`... Its steps are not here: see `steps`.
+    #[serde(default)]
+    pub gives: BTreeMap<BodySlot, MovementGives>,
+    /// What each of its calls sounds like, by the names of the `calls` of its file in `creatures/`; one left out
+    /// is not heard. One whose `from` is left out comes from its head. `every_s` says nothing here: a call is made
+    /// once.
+    #[serde(default)]
+    pub calls: BTreeMap<String, Vec<ClipSounds>>,
+    /// The sound of its steps, on what each ground says a step sounds like.
+    #[serde(default)]
+    pub steps: CreatureSteps,
+    /// The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long
+    /// as it lives. As its model is painted without any.
+    #[serde(default)]
+    pub coats: Vec<Coat>,
+    /// How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for
+    /// each creature. Its body stays that of its file in `bodies/`.
+    #[serde(default = "as_it_is")]
+    pub sizes: (f32, f32),
+}
+
+const fn as_it_is() -> (f32, f32) {
+    (1.0, 1.0)
+}
+
+/// What goes with a movement of a creature.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovementGives {
+    /// Its sounds, 8 at most.
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
+    /// Its particles, 8 at most.
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
+}
+
+/// How the steps of a creature sound, beside those of a player on the same ground.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureSteps {
+    /// How loud: 0, for none, to 4.
+    #[serde(default = "as_a_player")]
+    pub loud: f32,
+    /// How high: 0.25 to 4, 1 being as the ground says.
+    #[serde(default = "as_a_player")]
+    pub pitch: f32,
+    /// How far it goes between two, in blocks: 0.2 to 8.
+    #[serde(default = "a_stride")]
+    pub each: f32,
+}
+
+const fn as_a_player() -> f32 {
+    1.0
+}
+
+const fn a_stride() -> f32 {
+    1.2
+}
+
+impl Default for CreatureSteps {
+    fn default() -> Self {
+        Self {
+            loud: as_a_player(),
+            pitch: as_a_player(),
+            each: a_stride(),
+        }
+    }
+}
+
+/// A colour that a kind of creature comes in: as its model is painted, unless it says more.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Coat {
+    /// How often it comes, beside the others: above 0, to 1000.
+    #[serde(default = "as_a_player")]
+    pub weight: f32,
+    /// What the colours of its model are multiplied by, `(red, green, blue)`, each 0 to 255; white changes nothing.
+    #[serde(default = "white")]
+    pub tint: (u8, u8, u8),
+    /// The picture its model is painted with in place of its own, a `.png` file from the pack's folder, laid out
+    /// as its own is.
+    #[serde(default)]
+    pub skin: Option<String>,
+}
+
+const fn white() -> (u8, u8, u8) {
+    (255, 255, 255)
 }
 
 /// The part of a creature that turns to who it looks at.
@@ -104,7 +207,7 @@ const fn head_rate() -> f32 {
 }
 
 /// The clip of an act.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActClip {
     /// Its name in the model.
@@ -112,6 +215,12 @@ pub struct ActClip {
     /// How long it takes to come in and to go, in milliseconds: 0 to 5000.
     #[serde(default = "act_fade")]
     pub fade_ms: u16,
+    /// The sounds that go with it, 8 at most.
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
+    /// The particles that go with it, 8 at most.
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
 }
 
 const fn act_fade() -> u16 {
@@ -127,6 +236,36 @@ pub struct CreatureLook {
     pub plays: BTreeMap<BodySlot, PartClip>,
     pub acts: BTreeMap<String, ActClip>,
     pub head: Option<TurningHead>,
+    pub gives: BTreeMap<BodySlot, MovementGives>,
+    pub calls: BTreeMap<String, Vec<ClipSounds>>,
+    pub steps: CreatureSteps,
+    pub coats: Vec<Coat>,
+    pub sizes: (f32, f32),
+}
+
+impl CreatureLook {
+    /// The place among the coats of the one of a creature whose own number is `own`; `None` without coats.
+    #[must_use]
+    pub fn coat(&self, own: u8) -> Option<usize> {
+        let whole: f32 = self.coats.iter().map(|coat| coat.weight).sum();
+        let mut left = f32::from(own) / 256.0 * whole;
+        for (at, coat) in self.coats.iter().enumerate() {
+            left -= coat.weight;
+            if left < 0.0 {
+                return Some(at);
+            }
+        }
+        self.coats.len().checked_sub(1)
+    }
+
+    /// How large a creature whose own number is `own` is drawn.
+    #[must_use]
+    pub fn size(&self, own: u8) -> f32 {
+        let (least, most) = self.sizes;
+        // Mixed, or each colour would have its sizes: any odd number goes through all of them.
+        let share = f32::from(own.wrapping_mul(151).wrapping_add(89)) / 255.0;
+        least + (most - least) * share
+    }
 }
 
 /// The looks of a set of packs, by the name of the creature they show (`pack:name`).
@@ -177,6 +316,11 @@ pub fn load_creature_looks<S: AsRef<str>>(
                 plays: written.plays,
                 acts: written.acts,
                 head: written.head,
+                gives: written.gives,
+                calls: written.calls,
+                steps: written.steps,
+                coats: written.coats,
+                sizes: written.sizes,
             };
             match replaces {
                 None => {
@@ -258,6 +402,52 @@ impl Checks<'_> {
                     "`acts.{name}.fade_ms` is {ms}, expected 0 to {MOST_FADE_MS}"
                 ));
             }
+            self.goes_with(&format!("acts.{name}"), &act.sounds, &act.particles);
+        }
+        for (slot, gives) in &file.gives {
+            let at = format!("gives.{}", slot.name());
+            self.goes_with(&at, &gives.sounds, &gives.particles);
+        }
+        self.count("calls", file.calls.len(), 0..=MAX_CALLS);
+        for (name, sounds) in &file.calls {
+            if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+                self.refuse(format!(
+                    "`calls`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
+                ));
+            }
+            self.goes_with(&format!("calls.{name}"), sounds, &[]);
+            if sounds.iter().any(|sound| sound.every_s.is_some()) {
+                self.refuse(format!(
+                    "`calls.{name}`: `every_s`, but a call is made once"
+                ));
+            }
+        }
+        let CreatureSteps { loud, pitch, each } = file.steps;
+        self.within("steps.loud", loud, 0.0..=4.0);
+        self.within("steps.pitch", pitch, 0.25..=4.0);
+        self.within("steps.each", each, 0.2..=8.0);
+        self.count("coats", file.coats.len(), 0..=MAX_COATS);
+        for (at, coat) in file.coats.iter().enumerate() {
+            // Not `<=`: no number is refused too.
+            if !(coat.weight > 0.0 && coat.weight <= 1000.0) {
+                let weight = coat.weight;
+                self.refuse(format!(
+                    "`coats[{at}].weight` is {weight}, expected above 0, to 1000"
+                ));
+            }
+            if let Some(skin) = &coat.skin
+                && !is_pack_path(skin, "png")
+            {
+                self.refuse(format!(
+                    "`coats[{at}].skin` is `{skin}`, expected a `.png` file from the pack's folder"
+                ));
+            }
+        }
+        let (least, most) = file.sizes;
+        self.within("sizes.0", least, 0.8..=1.25);
+        self.within("sizes.1", most, 0.8..=1.25);
+        if least > most {
+            self.refuse("`sizes`: expected the least first".to_owned());
         }
         if let Some(head) = &file.head {
             if head.bone.is_empty() {
@@ -266,6 +456,13 @@ impl Checks<'_> {
             self.within("head.side", head.side, 0.0..=180.0);
             self.within("head.up", head.up, 0.0..=90.0);
             self.within("head.rate", head.rate, 0.1..=60.0);
+        }
+    }
+
+    fn goes_with(&mut self, at: &str, sounds: &[ClipSounds], particles: &[ClipParticles]) {
+        let sounds = crate::sounds::clip_problems(sounds);
+        for problem in sounds.chain(crate::particles::clip_problems(particles)) {
+            self.refuse(format!("`{at}`: {problem}"));
         }
     }
 }
@@ -320,6 +517,32 @@ mod tests {
         assert_eq!(fades, [400, 900]);
         let head = look.head.as_ref().unwrap();
         assert_eq!((&*head.bone, head.side, head.up), ("skull", 30.0, 40.0));
+        assert_eq!(look.steps, CreatureSteps::default());
+        assert_eq!((look.coat(9), look.size(9)), (None, 1.0));
+    }
+
+    #[test]
+    fn a_look_says_what_is_heard_and_how_one_differs_from_another() {
+        let text = r#"(model: "m.glb",
+            gives: { run: (particles: [(effect: "a:dust", every_s: 0.4)], sounds: [(sound: "a:pants")]) },
+            acts: { "graze": (clip: "g", sounds: [(sound: "a:chews", every_s: 1)]) },
+            calls: { "alarm": [(sound: "a:barks", from: "head")] }, steps: (pitch: 0.5),
+            coats: [(weight: 3), (tint: (150, 110, 80))], sizes: (0.9, 1.1))"#;
+        let looks = load(&[("walker.ron", text)], &[]).unwrap();
+        let look = &looks["a:walker"];
+        assert_eq!(look.gives[&BodySlot::Run].particles[0].effect, "a:dust");
+        assert_eq!(look.acts["graze"].sounds.len(), 1);
+        assert_eq!(look.calls["alarm"][0].sound, "a:barks");
+        assert_eq!((look.steps.loud, look.steps.pitch), (1.0, 0.5));
+        // Three in four, and the same for the same one.
+        let first = (0..=255).filter(|&own| look.coat(own) == Some(0)).count();
+        assert_eq!(first, 192);
+        assert_eq!(look.coat(255), Some(1));
+        let sizes: Vec<f32> = (0..=255).map(|own| look.size(own)).collect();
+        assert!(sizes.iter().all(|size| (0.899..=1.101).contains(size)));
+        // Those of one coat are of every size.
+        let small = (0..192).filter(|&own| look.size(own) < 1.0).count();
+        assert!((80..112).contains(&small), "{small}");
     }
 
     #[test]
@@ -377,6 +600,48 @@ mod tests {
                 "a.ron",
                 r#"(model: "m.glb", head: (bone: "h", side: 181))"#,
                 "head.side",
+            ),
+            ("a.ron", r#"(model: "m.glb", calls: {"Moo": []})"#, "`Moo`"),
+            (
+                "a.ron",
+                r#"(model: "m.glb", calls: {"moo": [(sound: "a:moo", every_s: 1)]})"#,
+                "a call is made once",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", calls: {"moo": [(sound: "moo")]})"#,
+                "`calls.moo`: sounds: `moo`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", gives: {run: (particles: [(effect: "dust")])})"#,
+                "`gives.run`: particles: `dust`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", acts: {"nap": (clip: "n", sounds: [(sound: "a:b", at_s: -1)])})"#,
+                "`acts.nap`: sounds: `at_s`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", steps: (loud: 5))"#,
+                "steps.loud",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", coats: [(weight: 0)])"#,
+                "`coats[0].weight` is 0",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", coats: [(skin: "../a.png")])"#,
+                "`coats[0].skin`",
+            ),
+            ("a.ron", r#"(model: "m.glb", sizes: (0.5, 1))"#, "sizes.0"),
+            (
+                "a.ron",
+                r#"(model: "m.glb", sizes: (1.1, 0.9))"#,
+                "the least first",
             ),
             ("a.ron", &long, "bytes"),
             ("A.ron", PLAIN, "A.ron"),

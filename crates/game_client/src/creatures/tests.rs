@@ -57,6 +57,7 @@ impl Field {
             body: self.cow().0,
             state: standing(pos),
             input,
+            own: 0,
         }
     }
 }
@@ -198,6 +199,7 @@ fn a_step_up_is_seen_going_up() {
         body: 1,
         state: standing(middle()),
         input: walks(),
+        own: 0,
     });
     let mut last = at(&creatures);
     let mut highest: f32 = 0.0;
@@ -243,6 +245,7 @@ fn a_server_may_say_anything() {
             body: 0,
             state,
             input: walks(),
+            own: 0,
         });
         creatures.hears(CreatureEvent::Does {
             id: ID,
@@ -265,6 +268,7 @@ fn a_server_may_say_anything() {
             modes: u8::MAX,
             ..MoveInput::default()
         },
+        own: 0,
     });
     for _ in 0..60 {
         creatures.advance(FRAME, field.land());
@@ -279,6 +283,7 @@ fn a_server_may_say_anything() {
             body: 0,
             state: standing(middle()),
             input: MoveInput::default(),
+            own: 0,
         });
     }
     assert_eq!(many.all.len(), MOST_KEPT);

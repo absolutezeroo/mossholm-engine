@@ -15,7 +15,7 @@ use crate::blocks::{
 };
 use crate::gauges::may_name;
 use crate::items::ItemTags;
-use crate::worldgen::WorldgenSettings;
+use crate::worldgen::{WorldgenSettings, biomes_of};
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 #[cfg(test)]
@@ -159,12 +159,7 @@ pub fn load_loot<S: AsRef<str>>(
 /// The biomes that entries of `loot` name and that none of `lands` has: `lands` are the generation of the
 /// game and what the packs make of it, since a pack may take a biome out.
 pub fn unknown_biomes(loot: &PackLoot, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
-    let mut known: BTreeSet<&str> = BTreeSet::new();
-    for land in lands {
-        known.extend(land.biomes.iter().map(|biome| biome.name.as_str()));
-        let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
-        known.extend(caves.map(|biome| biome.name.as_str()));
-    }
+    let known = biomes_of(lands);
     let of_tables = (loot.tables.iter()).map(|(name, table)| ("table", name, &table.entries));
     let of_blocks = loot.blocks.iter().filter_map(|(name, drops)| match drops {
         Drops::Entries(entries) => Some(("block", name, entries)),
