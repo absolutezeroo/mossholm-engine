@@ -19,6 +19,16 @@ Contents of a `creatures/<name>.ron` file.
     },
     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
     feels: [(of: player, gauge: "fear", within: 8, each_s: 60)],
+    group: (within: 24, most: 8),
+    calls: {
+        "here": (reaches: 24),
+        "alarm": (reaches: 32, about: cause("fear")),
+    },
+    voice: [
+        (call: "here", every_s: (20, 60)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 6)),
+    ],
+    heeds: [(call: "alarm", gauge: "fear", adds: 60)],
     does: [
         (name: "run", rank: 10, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 24)),
@@ -26,6 +36,7 @@ Contents of a `creatures/<name>.ron` file.
             act(name: "graze", s: 3),
             adds(gauge: "hunger", amount: 12),
         ]),
+        (name: "rejoin", weight: 4, when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
         (name: "roam", weight: 0.3, do: wander(within: 10), again_s: (4, 12)),
     ],
 )
@@ -38,7 +49,12 @@ Contents of a `creatures/<name>.ron` file.
 | `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `gauges/`, without `gives`, `at_min` and `harm`. The other places of this file name one by the same name. |
 | `senses` | [CreatureSenses](#creaturesenses) | allowed | How it knows of others; without it, of nobody. |
 | `feels` | list of [Feeling](#feeling) | allowed | What those it senses do to its gauges, 16 at most. |
+| `group` | [CreatureGroup](#creaturegroup) | allowed | Those it keeps to; without it, it lives alone. |
+| `calls` | map from text to [CreatureCall](#creaturecall) | allowed | What it says, 16 calls at most, each by a name of its own, `[a-z0-9_]+`: the look of the creature says what it sounds like. |
+| `voice` | list of [Voice](#voice) | allowed | When it says it by itself, whatever it is doing, 16 at most. It says nothing while it sleeps, nor twice in half a second. |
+| `heeds` | list of [Heeds](#heeds) | allowed | What the calls of others do to its gauges, 16 at most. |
 | `does` | list of [Deed](#deed) | allowed | What it does by itself, 64 deeds at most. It stands still without any. |
+| `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
 
 ## GaugeRules
 
@@ -186,7 +202,7 @@ that matter to its file, and forgets one it has not sensed for 10 seconds.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `sees` | [Sight](#sight) | allowed | What it sees, no block between; it sees nothing without it, nor while it sleeps. |
-| `hears` | number | allowed | How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One that sneaks or stands makes no noise. It hears half as well while it sleeps. |
+| `hears` | number | allowed | How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same work in the same place is heard less and less. |
 | `smells` | number | allowed | How far it smells, in blocks, through walls: 0 to 48. |
 
 ## Sight
@@ -197,6 +213,7 @@ What a creature sees.
 |---|---|---|---|
 | `range` | number | refused | How far, in blocks: 0 to 48. Half of it for one that sneaks. |
 | `angle` | number | `360.0` | How wide, in degrees, its front in the middle: above 0, to 360. |
+| `dark` | number | `0.5` | What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. One in a light of 9 or more, of 15, is seen from the whole of it, and one under the night sky, 4, from this part. |
 
 ## Feeling
 
@@ -232,6 +249,14 @@ Written `cause(…)`, with text.
 
 The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
 is drawn to.
+
+### `leader`
+
+The one that leads its group; none when it leads it itself, or is alone.
+
+### `group`
+
+The nearest of its group.
 
 ## CreatureTest
 
@@ -275,6 +300,31 @@ It stands on one of these blocks: names, `pack:name`, or tags, `"#pack:name"`.
 
 Its body is in a fluid.
 
+### `group_of`
+
+Written `group_of(…)`, with whole number, 0 to 255.
+
+They are so many in its group at least, itself counted: alone is `not(group_of(2))`.
+
+### `lit`
+
+The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
+
+| Field | Value | Left out |
+|---|---|---|
+| `least` | whole number, 0 to 255 | allowed |
+| `most` | whole number, 0 to 255 | allowed |
+
+### `under_sky`
+
+Nothing is over its head: it is rained on when it rains.
+
+### `weather`
+
+Written `weather(…)`, with list of text.
+
+The weather is one of these: names of a sky's `weathers`, `pack:name`.
+
 ### `all`
 
 Written `all(…)`, with list of [CreatureTest](#creaturetest).
@@ -292,6 +342,55 @@ One of these holds at least.
 Written `not(…)`, with [CreatureTest](#creaturetest).
 
 This does not hold.
+
+## CreatureGroup
+
+Those a creature keeps to. The oldest of them leads, and the next one once it is no more; past `most`, the
+others make another group beside it. Nothing of it is chosen for good: one that is alone has the first group
+of its kind that it comes near.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `within` | number | `24.0` | From how far the others are of its group, in blocks: 4 to 48. |
+| `most` | whole number, 0 to 255 | `8` | How many they are at most, itself counted: 2 to 32. |
+| `of` | list of text | allowed | The kinds it is of: names of creatures, `name` or `pack:name`, or of groups, `"#pack:name"`. Its own alone without it. |
+
+## CreatureCall
+
+Something a creature says. Every creature that senses it knows of the caller by it as by any noise, who hunts
+it too.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `reaches` | number | `24.0` | From how far one that hears at 1 heeds it, in blocks: 1 to 48. No wall stops it. |
+| `about` | [Who](#who) | allowed | Who it is about: those that heed it know where that one is, as if they had sensed it. It is then said only by one that sensed it by itself: an alarm goes no farther than its call. |
+
+## Voice
+
+A call that a creature makes by itself.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `call` | text | refused | Which, one of its `calls`. |
+| `when` | [CreatureTest](#creaturetest) | allowed | When it makes it; always without it. |
+| `every_s` | [Between](#between) | refused | How long between two of them, in seconds: a number, or the least and the most, 0.5 to 3600. |
+
+## Between
+
+A number, `0.5`, or a pair of them, `(0.2, 0.8)`: what starts then has its own, drawn between the
+two.
+
+## Heeds
+
+What hearing a call does to a creature.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `call` | text | refused | Which, a name among the `calls` of those that make it. |
+| `of` | [Who](#who) | `Who::Group` | From whom: `one_of([..])`, or `group`, those of its own, near or not. |
+| `gauge` | text | refused | The gauge it moves. |
+| `adds` | number | refused | What the gauge goes up by each time, or down under 0. |
+| `when` | [CreatureTest](#creaturetest) | allowed | When it does so; always without it. |
 
 ## Deed
 
@@ -379,7 +478,8 @@ Goes away from one it knows. It cannot when it knows of none.
 
 ### `approach`
 
-Goes to one it knows, wherever it goes. It cannot when it knows of none.
+Goes to one it knows, wherever it goes, round what stands in its way. It cannot when it knows of none,
+or when there is no way.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -387,10 +487,41 @@ Goes to one it knows, wherever it goes. It cannot when it knows of none.
 | `stops` | number | refused | How near is enough, in blocks: 1 to 48. |
 | `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
 
+### `follow`
+
+Keeps to one it knows, wherever it goes: comes nearer when it is farther than `most`, goes away from it when
+it is nearer than `least`, stands between the two. It cannot when it knows of none; it ends when it loses
+it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `who` | [Who](#who) | refused |  |
+| `least` | number | allowed | How near is too near, in blocks: 0 to 48. |
+| `most` | number | refused | How far is too far, in blocks: 1 to 48, and above `least`. |
+| `s` | [Between](#between) | refused | How long, in seconds: a number, or the least and the most, 0 to 3600. |
+| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+
+### `to_cover`
+
+Goes under something that hides the sky, the nearest it finds; done at once if it is under some. It cannot
+when there is none, or no way to it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `within` | number | refused | How far it looks for some, in blocks: 1 to 32. |
+| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+
+### `call`
+
+Written `call(…)`, with text.
+
+Makes one of its `calls`, at once. Nothing is heard of one that comes too soon after another, nor of one
+about somebody it did not sense itself.
+
 ### `go_to`
 
-Goes onto one of these blocks, the nearest it finds; done at once if it stands on one. It cannot when
-there is none.
+Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
+stands on one. It cannot when there is none, or no way to it.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -415,11 +546,6 @@ How fast a creature goes.
 |---|---|
 | `walk` | The default. At its body's `walk.speed`. |
 | `run` | At its body's sprint. |
-
-## Between
-
-A number, `0.5`, or a pair of them, `(0.2, 0.8)`: what starts then has its own, drawn between the
-two.
 
 ## Worth
 
@@ -455,3 +581,26 @@ Written `high(…)`, with text.
 |---|---|---|
 | `who` | [Who](#who) | refused |
 | `blocks` | number | refused |
+
+## CreatureWays
+
+What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
+opens anything.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `never` | list of text | allowed | The blocks it neither goes over nor jumps, however low: what keeps it in a pen. Names, `pack:name`, or tags, `"#pack:name"`, 64 at most. |
+| `avoids` | list of text | allowed | The blocks it goes over only when there is no other way but a much longer one: names, `pack:name`, or tags, `"#pack:name"`, 64 at most. |
+| `likes` | list of text | allowed | The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most. |
+| `fluids` | [FluidWays](#fluidways) | allowed | The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads it there. |
+| `drops` | number | allowed | How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps. |
+
+## FluidWays
+
+How far into a fluid a creature goes by itself. One that is in a fluid already goes through it.
+
+| Written | What it is |
+|---|---|
+| `never` | The default. Into none. |
+| `wades` | As long as it stands on the bottom. |
+| `swims` | Over any. |
