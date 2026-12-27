@@ -73,10 +73,11 @@ pub use config::{
     LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, check_exposure,
     env, load_dedicated, load_integrated, process_env,
 };
+pub use creatures::Creatures;
+/// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{
     EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection, MAX_EDIT_REQUESTS_PER_FRAME,
 };
-/// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use emotes::{EmoteLimits, EmoteRules};
 /// Why the block its host aims at did what it did, for the same inspector.

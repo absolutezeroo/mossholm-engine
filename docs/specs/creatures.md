@@ -336,7 +336,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | A hundred ask at once | So many a tick, the oldest first; the others stand |
 | It dies as the server stops | Its row goes and what it gives is written in one commit: never both, never neither |
 | It is struck twice in one tick, by two | Dies once; both are told |
-| It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved |
+| It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved (the kill tests of `game_persistence`, whose creatures cross chunks; restarts of the real server: `tests/connection/creatures.rs`) |
 | Its old chunk is loaded before its new row is written | Not before that is confirmed; a number that is here is never read twice |
 | Its rows cannot be read | Tried again each second; one that is damaged stays as it is, and the chunk without it |
 | A piece of land comes while its ground is not loaded, or the server is full | Given later; hunted out or without a fit place, never again |
