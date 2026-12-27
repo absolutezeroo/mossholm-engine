@@ -203,7 +203,7 @@ fn a_block_set_where_data_is_written_later_goes_with_it() {
         asked(set(1)),
         asked(Command::WeatherFree),
     ];
-    let (together, rest) = part(batch);
+    let (together, rest) = part(batch, false);
     let together: Vec<Command> = together.into_iter().map(|asked| asked.command).collect();
     assert!(matches!(
         together.as_slice(),

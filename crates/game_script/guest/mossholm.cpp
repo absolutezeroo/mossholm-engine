@@ -1212,6 +1212,17 @@ int mods_send(lua_State* L) {
     return 0;
 }
 
+int transactions_open(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TRANSACTIONS_OPEN);
+    bool named = !lua_isnoneornil(L, 2);
+    out.val.transactions_open.player.is_some = named;
+    if (named)
+        out.val.transactions_open.player.val = player(L, 2);
+    out.val.transactions_open.tag = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 uint32_t network_number(lua_State* L, int index) {
     return static_cast<uint32_t>(whole(L, index, 0, UINT32_MAX, "a network"));
 }
@@ -1714,6 +1725,9 @@ const std::vector<Module>& modules() {
         {"mods",
          {{"on_message", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE}},
          {{"has", mods_has}, {"read", mods_read}, {"send", mods_send}}},
+        {"transactions",
+         {{"on_ended", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TRANSACTIONS_ENDED}},
+         {{"open", transactions_open}}},
         {"particles", {}, {{"emit", particles_emit}}},
         {"sounds", {}, {{"play", sounds_play}}},
         {"time",
@@ -2077,6 +2091,22 @@ extern "C" bool exports_mod_mods_message(mod_mods_message_event_t* e, mod_list_c
     }
     mossholm_script_api_types_mods_message_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE, ret, err);
+}
+
+extern "C" bool exports_mod_transactions_ended(mod_transactions_ended_event_t* e,
+                                               mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 4);
+    word("tag", e->tag);
+    lua_pushboolean(script, e->done);
+    lua_setfield(script, -2, "done");
+    if (e->why.is_some)
+        word("why", e->why.val);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    mossholm_script_api_types_transactions_ended_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TRANSACTIONS_ENDED, ret, err);
 }
 
 extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_command_t* ret,

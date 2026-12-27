@@ -1393,6 +1393,51 @@ pub const API: &[Module] = &[
         commands: &[],
     },
     Module {
+        name: "transactions",
+        doc: "An exchange that is one operation: what a call asks of items, containers, blocks \
+              and their data is made at once or not at all.",
+        experimental: false,
+        events: &[Event {
+            name: "ended",
+            doc: "A transaction a call of this script opened was made, or was not.",
+            fields: &[
+                field("tag", Kind::Text, "The tag it was opened with."),
+                field("done", Kind::Flag, "Whether all of it was made."),
+                Field {
+                    name: "why",
+                    of: Type::Optional(Kind::Text),
+                    doc: "Why nothing was made, in words.",
+                },
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it was opened for, if one was named.",
+                },
+            ],
+        }],
+        reads: &[],
+        commands: &[Command {
+            name: "open",
+            doc: "Makes what this call asks at once or not at all, wherever in the call it is \
+                  asked: items, containers, blocks and their data, a gift whole and the blocks set \
+                  all of them, each cell once. What the handler writes in `storage`, its timers \
+                  and `mods.send` follow it. What else it asks is made only if it is. Once in a \
+                  call, and never while an action is decided.",
+            takes: &[
+                field(
+                    "tag",
+                    Kind::Text,
+                    "What `transactions.on_ended` names it, 256 bytes at most.",
+                ),
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "A player to be told of it with the end.",
+                },
+            ],
+        }],
+    },
+    Module {
         name: "mods",
         doc: "Reaching other mods: a message heard by one of their scripts, and what a pack \
               publishes. No script runs inside another.",
