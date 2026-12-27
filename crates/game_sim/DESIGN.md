@@ -158,6 +158,10 @@ height by the square root of the change, and never speeds up a body that `MAX_BO
 refuse. What it does to a flight waits until a body that goes through blocks is out of them. The
 server alone writes the component. Tests: `physics/statuses/tests.rs`.
 
+`HandsChange` is what they change of the hands: `mining` gives the ticks a block takes them, `on` a body with its
+reach. Both sides call them, the server for its verdict and the client for its aim and its progress; their bounds
+(a tenth of the speed to five times, 8 blocks further) are here and hold for any sum.
+
 ### Touching and falling
 
 ADR 0086, `src/physics/touch.rs`. `touched` visits the blocks against a body, under it, or around it

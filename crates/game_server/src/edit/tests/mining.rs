@@ -1,7 +1,7 @@
 //! A block that takes time breaks only once it has been mined (ADR 0023).
 
 use game_protocol::Edit;
-use game_sim::{EditError, part_at};
+use game_sim::{EditError, HandsChange, part_at};
 use game_voxel::{Cell, Face, ItemTypeId, mining::Tool};
 
 use super::{Fixture, NOW, brk, editor, fixture_with};
@@ -308,4 +308,39 @@ fn a_start_long_over_times_nothing() {
     let late = needed + START_KEPT_TICKS;
     assert_eq!(f.break_after(&mut limiter, 3, late + 1), not_mined(3));
     assert_eq!(f.break_after(&mut limiter, 3, late), None);
+}
+
+/// What a status changes of the hands counts from the start or at the end, the better of the two: the client
+/// may have learnt of it, or of its end, a little later.
+#[test]
+fn the_hands_change_how_long_a_block_takes() {
+    let hands = |mine| HandsChange { mine, reach: 0 };
+    let (fast, plain) = (hands(100), hands(0));
+    let needed = TICKS * 3;
+    for (at_first, at_last, takes) in [
+        (plain, plain, needed),
+        (fast, fast, needed / 2),
+        (fast, plain, needed / 2),
+        (plain, fast, needed / 2),
+        (hands(-50), hands(-50), needed * 2),
+    ] {
+        let f = slow_stone();
+        let mut limiter = limiter();
+        let block = BlockPos::new(3, 0, 0);
+        let by = Editor {
+            hands: at_first,
+            ..editor(f.feet).unwrap()
+        };
+        limiter.start_mining(&f.world, Some(by), block, None, NOW);
+        let cell = f.world.cell(block).unwrap();
+        let mined = |after: u32| {
+            let now = Tick(NOW.0 + after);
+            limiter.has_mined(&f.registry, block, (cell, cell.first), at_last, now)
+        };
+        let early = takes - MINING_TOLERANCE_TICKS - 1;
+        assert!(
+            !mined(early) && mined(early + 1),
+            "{at_first:?} {at_last:?}"
+        );
+    }
 }

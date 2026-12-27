@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v63 — 2026-12-27
+
+- What a status changes of the hands (ADR 0086). In `Statuses` (component 10), each status ends with `hands`, after `body`: `mine`, a zigzag varint of 16 bits, how much faster in percent, then `reach`, a zigzag varint of 32 bits, how much further in 1/4096 of a block. The client works out how long it mines and what it reaches with the function the server judges by, which bounds their sum. `CONTENT_HASH_VERSION` does not move: which statuses an item gives while it is held is the server's alone.
+- Goldens, for the owner's review: `golden_component_bytes` (the line of two `Statuses`: two values more for each); `PROTOCOL_VERSION` 63: the LAN token request's and announcement's version byte becomes `3f` (`tests/lan_golden.rs`).
+
 ## v62 — 2026-12-27
 
 - The highest value of a gauge as a player has it (ADR 0086). In `WorldToClient::Gauges`, each gauge ends with `max`, a zigzag `i32` in thousandths: a status may move it from the registry's. The client takes one under the gauge's lowest value for that value. Sent with the values, when it moves too. `CONTENT_HASH_VERSION` does not move.

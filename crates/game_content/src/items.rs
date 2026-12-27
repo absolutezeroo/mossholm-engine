@@ -9,6 +9,7 @@
 mod consumed;
 mod cooldown;
 mod fuel;
+mod held;
 mod load;
 mod lying;
 mod pours;
@@ -29,6 +30,7 @@ pub use consumed::{
 };
 pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
+pub use held::{HeldItems, HeldRules, MAX_GIVEN};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
@@ -140,6 +142,8 @@ pub enum ItemError {
     BadTool(String),
     #[error("item `{name}`: `consumed`: {problem}")]
     BadConsumed { name: String, problem: String },
+    #[error("item `{name}`: `held`: {problem}")]
+    BadHeld { name: String, problem: String },
     #[error("item `{name}`: `cooldown`: {problem}")]
     BadCooldown { name: String, problem: String },
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]

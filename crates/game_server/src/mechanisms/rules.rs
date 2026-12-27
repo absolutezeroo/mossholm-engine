@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
-use game_content::items::{ConsumedItems, FuelItems, LyingItems};
+use game_content::items::{ConsumedItems, FuelItems, HeldItems, LyingItems};
 use game_content::screens::SlotRules;
 use game_content::statuses::PackStatuses;
 use game_voxel::registry::BlockType;
@@ -115,6 +115,8 @@ pub struct ContentRules {
     pub statuses: Arc<PackStatuses>,
     /// What the items that are consumed do (ADR 0086), by name: likewise.
     pub consumed: Arc<ConsumedItems>,
+    /// What the items do for whoever has them in hand (ADR 0086), by name: likewise.
+    pub held: Arc<HeldItems>,
     /// What becomes of the items that lie in the world (ADR 0091), by name: likewise.
     pub lying: Arc<LyingItems>,
     /// The blocks that work alone, and what slots take: likewise.
@@ -144,6 +146,7 @@ impl ContentRules {
             harms,
             statuses,
             consumed,
+            held,
             lying,
             scripted,
             containers,
@@ -184,6 +187,7 @@ impl ContentRules {
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),
+            held: Arc::new(held.clone()),
             lying: Arc::new(lying.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),

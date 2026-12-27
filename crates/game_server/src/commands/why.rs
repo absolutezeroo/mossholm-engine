@@ -11,7 +11,10 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
-use game_sim::{Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, body_in, ray_cell};
+use game_sim::{
+    Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, Statuses, body_in, hands_of,
+    ray_cell,
+};
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, spatial::raycast_cells};
 use lightyear::prelude::ControlledBy;
 
@@ -62,6 +65,7 @@ type Asking = (
     Option<&'static BodyState>,
     Option<&'static PlayerInput>,
     Option<&'static PlayerMode>,
+    Option<&'static Statuses>,
 );
 
 /// The creatures and what they live by, where there are any.
@@ -127,12 +131,13 @@ fn why(
     let pos = match *axes.as_slice() {
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
-            let (at, _, _, body, input, mode) =
+            let (at, _, _, body, input, mode, statuses) =
                 player.ok_or_else(|| refused("mossholm.why.no_player"))?;
             let bodies = bodies
                 .as_deref()
                 .ok_or_else(|| refused("mossholm.why.no_player"))?;
-            let body = body_in(modes.rules(mode), bodies.of(body));
+            let hands = hands_of(statuses, *explains.tick);
+            let body = hands.on(body_in(modes.rules(mode), bodies.of(body)));
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
             let eyes = [at.0.x, at.0.y.saturating_add(body.eyes), at.0.z].map(units);

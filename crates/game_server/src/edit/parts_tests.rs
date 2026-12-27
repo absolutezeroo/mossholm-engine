@@ -150,6 +150,7 @@ impl Server {
             may_interact: true,
             breaks_at_once: false,
             hand: None,
+            hands: game_sim::HandsChange::default(),
         }
     }
 

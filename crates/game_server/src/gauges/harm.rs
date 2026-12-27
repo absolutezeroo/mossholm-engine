@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_content::items::ConsumedItems;
+use game_content::items::{ConsumedItems, HeldItems};
 use game_content::statuses::PackStatuses;
 use game_protocol::ContentName;
 use game_sim::{
@@ -15,6 +15,7 @@ use game_sim::{
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::consumed::ConsumedKinds;
+use super::given::GivenKinds;
 use super::news::{self, News, Source};
 use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
@@ -34,6 +35,8 @@ pub(crate) struct BodyRules {
     gives: Vec<Option<u16>>,
     /// What the items that are consumed do.
     pub consumed: ConsumedKinds,
+    /// What the items give for as long as they are held.
+    pub given: GivenKinds,
 }
 
 impl BodyRules {
@@ -47,6 +50,7 @@ impl BodyRules {
             statuses: StatusKinds::default(),
             gives: Vec::new(),
             consumed: ConsumedKinds::default(),
+            given: GivenKinds::default(),
         }
     }
 
@@ -65,6 +69,13 @@ impl BodyRules {
     #[must_use]
     pub fn with_consumed(mut self, packs: &ConsumedItems, names: &GaugeNames) -> Self {
         self.consumed = ConsumedKinds::new(packs, &self.touch, &self.statuses, names);
+        self
+    }
+
+    /// These, with what the packs' items give whoever holds them: after the statuses, which they name.
+    #[must_use]
+    pub fn with_held(mut self, packs: &HeldItems) -> Self {
+        self.given = GivenKinds::new(packs, &self.statuses);
         self
     }
 

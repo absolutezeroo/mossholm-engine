@@ -284,7 +284,7 @@ mod tests {
     use game_content::particles::Rgb;
     use game_content::status_looks::{StatusLook, Tint};
     use game_protocol::{BoundedList, ContentName};
-    use game_sim::{BodyChange, Status};
+    use game_sim::{BodyChange, HandsChange, Status};
 
     use super::*;
 
@@ -332,6 +332,7 @@ mod tests {
                 times: 1,
                 until: None,
                 body: BodyChange::default(),
+                hands: HandsChange::default(),
             };
             Statuses(BoundedList::new(names.iter().map(status).collect()).unwrap())
         };

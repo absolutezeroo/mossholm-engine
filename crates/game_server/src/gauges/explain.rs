@@ -89,9 +89,13 @@ impl Explains<'_> {
             .flat_map(|statuses| statuses.iter())
             .map(|held| {
                 let left = held.left(self.at.next);
-                let left = left.map_or_else(String::new, |left| {
-                    format!(" for {}", seconds(u64::from(left)))
-                });
+                let kind = self.bodies.statuses.number(held.name.as_str());
+                let by_items = kind.is_some_and(|kind| self.bodies.given.decides(kind));
+                let left = match left {
+                    Some(left) => format!(" for {}", seconds(u64::from(left))),
+                    None if by_items => " by what it holds".to_owned(),
+                    None => String::new(),
+                };
                 format!("{}{left}", times(short(held.name.as_str()), held.times))
             })
             .collect();

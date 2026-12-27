@@ -21,7 +21,10 @@ use bevy::log::debug;
 use bevy::prelude::*;
 use game_net::PlayerAction;
 use game_protocol::ItemId;
-use game_sim::{Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, TICK_HZ, Tick, body_in};
+use game_sim::{
+    Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, body_in,
+    hands_of,
+};
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
 
@@ -125,7 +128,7 @@ type User = (
     (&'static SessionPlayer, Option<&'static ControlledBy>),
     (Option<&'static Inventory>, Option<&'static mut OwedUses>),
     Option<&'static SelectedSlot>,
-    Option<&'static PlayerMode>,
+    (Option<&'static PlayerMode>, Option<&'static Statuses>),
     Has<Dead>,
 );
 
@@ -153,7 +156,7 @@ fn answer_uses(
         (session, link),
         (inventory, mut all_owed),
         slot,
-        mode,
+        (mode, statuses),
         dead,
     ) in &mut players
     {
@@ -207,7 +210,8 @@ fn answer_uses(
                 })
             };
             if let Some(at) = at {
-                if !reaches(pos.0, &body_in(rules, bodies.of(body)), at) {
+                let body = hands_of(statuses, now).on(body_in(rules, bodies.of(body)));
+                if !reaches(pos.0, &body, at) {
                     return Err("the block is out of reach");
                 }
                 let kept = (areas.as_deref())

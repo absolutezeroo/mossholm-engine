@@ -344,6 +344,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `(lasts_s: 60, gauges: [(gauge: "mossholm_survival:life", max: 4, once: 4)])`, then `/status` to have it. Ten hearts
     then stand for 24: does that read well, or should there be more hearts on the screen? Leave and come back with it, let it
     end: is what is lost what you expect? With `when_max_moves: share` in `gauges/life.ron`, which do you prefer?
+11zzb. **What an item in hand gives**, neither built nor tested yet: in a world with the pack `examples`, `/give
+    examples:charm`. In hand, blocks take two thirds of the time and are reached two blocks further; put away, no more.
+    Scroll the bar while you mine: does a block ever come back? `/vitals` says "by what it holds".
 
 ## The player (10 minutes)
 

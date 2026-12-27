@@ -9,8 +9,8 @@ use game_content::statuses::{Again, Cannot, PackStatuses, StatusBody, StatusRule
 use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
 use game_protocol::{BoundedList, ContentName};
 use game_sim::{
-    BodyChange, GaugeNames, Gauges, MAX_STATUS_TICKS, MAX_STATUSES, Move, Status, Statuses, Sway,
-    TICK_HZ, Tick, status_ticks,
+    BodyChange, GaugeNames, Gauges, HandsChange, MAX_STATUS_TICKS, MAX_STATUSES, Move, Status,
+    Statuses, Sway, TICK_HZ, Tick, status_ticks,
 };
 
 use super::harm::{BodyRules, Hit};
@@ -36,10 +36,22 @@ pub(crate) struct StatusKind {
     once: Vec<(usize, i32, Option<u16>)>,
     /// What it changes of the body, counted once.
     body: BodyChange,
+    /// What it changes of the hands, counted once.
+    hands: HandsChange,
     /// The part of each kind of harm it takes away, in hundredths, counted once.
     resists: Vec<(u16, u8)>,
     survives_death: bool,
     then: Option<u16>,
+}
+
+impl StatusKind {
+    /// How many times it may count.
+    fn most(&self) -> u8 {
+        match self.again {
+            Again::Stack(most) => most.max(1),
+            Again::Replace | Again::Extend | Again::Ignore => 1,
+        }
+    }
 }
 
 /// The packs' statuses, sorted by name: the place of one is its number.
@@ -87,6 +99,10 @@ impl StatusKinds {
                     })
                     .collect(),
                 body: change(rules.body, &rules.cannot),
+                hands: HandsChange {
+                    mine: rules.hands.mine,
+                    reach: rules.hands.reach_units(),
+                },
                 resists: (0..)
                     .zip(touch.kinds())
                     .filter_map(|(number, kind)| {
@@ -248,6 +264,7 @@ impl Lasting<'_, '_> {
                     held.until = until;
                     held.times = held.times.saturating_add(1).min(most.max(1));
                     held.body = kind.body.times(held.times);
+                    held.hands = kind.hands.times(held.times);
                 }
             }
         } else if list.len() < MAX_STATUSES {
@@ -257,6 +274,7 @@ impl Lasting<'_, '_> {
                 times: 1,
                 until,
                 body: kind.body,
+                hands: kind.hands,
             });
         } else {
             return false;
@@ -268,6 +286,40 @@ impl Lasting<'_, '_> {
         }
         self.move_gauges(&kind.once, Source::Status);
         true
+    }
+
+    /// Has the player have the status `kind`, `times` times or as many as its file allows, until it is taken
+    /// off. With as many statuses as there may be, it waits for one to go.
+    pub(super) fn hold(&mut self, kind: u16, times: u8) {
+        let bodies = self.bodies;
+        let Some((number, kind)) = Some(kind).zip(bodies.statuses.get(kind)) else {
+            return;
+        };
+        let times = times.min(kind.most()).max(1);
+        let held = self.statuses.iter().find(|held| held.name == kind.name);
+        if held.is_some_and(|held| held.times == times && held.until.is_none()) {
+            return;
+        }
+        let started = held.is_none();
+        if started && self.statuses.iter().len() >= MAX_STATUSES {
+            return;
+        }
+        let status = Status {
+            name: kind.name.clone(),
+            times,
+            until: None,
+            body: kind.body.times(times),
+            hands: kind.hands.times(times),
+        };
+        let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        match list.iter_mut().find(|held| held.name == kind.name) {
+            Some(held) => *held = status,
+            None => list.push(status),
+        }
+        self.write(list);
+        if started {
+            self.gauges.harmed.note(News::Started { status: number });
+        }
     }
 
     /// What the rule of a block does to the player. A harm or a status that is not there does nothing: the
@@ -432,7 +484,7 @@ impl Lasting<'_, '_> {
     }
 
     /// Keeps those `kept` says, the others ending for `why`; whether one went.
-    fn keep(&mut self, why: Why, kept: impl Fn(&Status) -> bool) -> bool {
+    pub(super) fn keep(&mut self, why: Why, kept: impl Fn(&Status) -> bool) -> bool {
         if self.statuses.iter().all(&kept) {
             return false;
         }
@@ -539,17 +591,14 @@ pub(crate) fn entering(
         if held.len() >= MAX_STATUSES || (dead && !kind.survives_death) {
             continue;
         }
-        let most = match kind.again {
-            Again::Stack(most) => most.max(1),
-            Again::Replace | Again::Extend | Again::Ignore => 1,
-        };
-        let times = row.times.min(most).max(1);
+        let times = row.times.min(kind.most()).max(1);
         held.push(Status {
             name: kind.name.clone(),
             times,
             // One whose file has given it an end since gets it.
             until: row.left.or(kind.lasts).map(|left| at.plus(left)),
             body: kind.body.times(times),
+            hands: kind.hands.times(times),
         });
     }
     let held = BoundedList::new(held).unwrap_or_default();

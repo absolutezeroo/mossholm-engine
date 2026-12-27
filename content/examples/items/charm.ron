@@ -1,0 +1,5 @@
+// Whoever has it in hand mines faster and reaches further, for as long: `statuses/deft.ron` (ADR 0086).
+(
+    stack: (max: 1),
+    held: (gives: ["examples:deft"]),
+)

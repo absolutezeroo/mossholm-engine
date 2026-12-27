@@ -32,7 +32,7 @@ use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 use super::cooldowns::Cooldowns;
 use super::join::{JoinLimits, SessionPlayer};
 use super::placement::{Placing, Teleported};
-use crate::gauges::{GaugeRules, Moment, PlayerGauges};
+use crate::gauges::{BodyRules, GaugeRules, Moment, PlayerGauges};
 use crate::world::{ChunkSaves, WorldClock};
 
 #[cfg(test)]
@@ -86,6 +86,7 @@ fn save_if_changed(
 #[derive(SystemParam)]
 pub(crate) struct GaugeSaves<'w> {
     rules: Option<Res<'w, GaugeRules>>,
+    bodies: Option<Res<'w, BodyRules>>,
     names: Option<Res<'w, GaugeNames>>,
     clock: Option<Res<'w, WorldClock>>,
     tick: Option<Res<'w, Tick>>,
@@ -118,8 +119,11 @@ impl GaugeSaves<'_> {
         };
         let rules = self.rules.as_deref().map(|rules| &**rules);
         if let Some((tick, held)) = self.tick.as_ref().zip(statuses)
-            && let Some(statuses) =
-                gauges.statuses_to_save(rules, held, Moment::after(**tick, **clock))
+            && let Some(statuses) = gauges.statuses_to_save(
+                (rules, self.bodies.as_deref()),
+                held,
+                Moment::after(**tick, **clock),
+            )
         {
             let save = StatusSave {
                 player,

@@ -4,9 +4,9 @@
 //! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
 //! it had.
 //!
-//! What lasts on a player is in [`status`], what harms it in [`harm`], what an item it consumes does in
-//! [`consumed`], what becomes of one whose gauge
-//! that kills is empty in [`death`]. What became of each player is told once a tick ([`Became`],
+//! What lasts on a player is in [`status`], what its items give it in [`given`], what harms it in [`harm`],
+//! what an item it consumes does in [`consumed`], what becomes of one whose gauge that kills is empty in
+//! [`death`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
 use std::collections::BTreeMap;
@@ -32,6 +32,7 @@ use crate::world::WorldClock;
 mod consumed;
 pub(crate) mod death;
 mod explain;
+mod given;
 mod harm;
 mod news;
 mod status;
@@ -41,6 +42,7 @@ mod tests;
 pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use explain::{Explains, shown};
+pub(crate) use given::{GivenKinds, ItemsGive};
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
 use news::Ends;
@@ -208,17 +210,23 @@ impl PlayerGauges {
         self.saved.clear();
     }
 
-    /// The same as [`Self::gauges_to_save`] of its statuses `held`, all but those its gauges give: saved, one
-    /// would stay for good once its gauge gives it no more.
+    /// The same as [`Self::gauges_to_save`] of its statuses `held`, all but those its gauges give and those
+    /// that are its items' to give: saved, one would stay for good once nothing gives it any more.
     pub fn statuses_to_save(
         &mut self,
-        rules: Option<&Gauges>,
+        (rules, bodies): (Option<&Gauges>, Option<&BodyRules>),
         held: &Statuses,
         at: Moment,
     ) -> Option<Vec<StoredStatus>> {
         let mut rows = status::rows(held, &self.strangers, at);
         if let Some(rules) = rules {
             rows.retain(|row| !(rules.given(&self.held)).any(|(name, _)| name == row.status));
+        }
+        if let Some(bodies) = bodies {
+            rows.retain(|row| {
+                let kind = bodies.statuses.number(&row.status);
+                !kind.is_some_and(|kind| bodies.given.decides(kind))
+            });
         }
         let known = self.statuses_saved.as_ref();
         if known.is_some_and(|known| *known == rows) {
@@ -318,6 +326,7 @@ fn step(
             Option<&mut Statuses>,
             Option<&mut MoveAbilities>,
             &mut PlayerHurt,
+            Option<&ItemsGive>,
         ),
         (Without<Placing>, Without<Dead>),
     >,
@@ -331,7 +340,7 @@ fn step(
     }
     let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
-    for (entity, body, mode, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
+    for (entity, body, mode, mut gauges, mut statuses, abilities, mut hurt, gives) in &mut players {
         let (feet, before, movement, state) = body;
         let own = bodies.of(state);
         // As it moved in the tick that is over: what a status forbids it did not do.
@@ -408,6 +417,9 @@ fn step(
                     at,
                 };
                 lasting.follow_gauges();
+                if let Some(gives) = gives {
+                    lasting.follow_items(gives);
+                }
             }
             continue;
         };

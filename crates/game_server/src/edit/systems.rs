@@ -14,8 +14,8 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
 use game_sim::{
-    Applied, Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, Recipes, SimPos, Tick,
-    VoxelWorld, body_in, breaks_at_once, exchanged,
+    Applied, Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, Recipes, SimPos, Statuses,
+    Tick, VoxelWorld, body_in, breaks_at_once, exchanged, hands_of,
 };
 use game_voxel::{Aabb, BlockId, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -102,7 +102,7 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
 }
 
 /// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, its mode,
-/// and whether it is dead.
+/// whether it is dead, and its statuses.
 type Asking = (
     &'static SimPos,
     Option<&'static BodyState>,
@@ -110,6 +110,7 @@ type Asking = (
     Option<&'static SessionPlayer>,
     Option<&'static PlayerMode>,
     Has<Dead>,
+    Option<&'static Statuses>,
 );
 
 /// Who asks for the edits, and what each may do.
@@ -132,32 +133,35 @@ impl Editors<'_, '_> {
         link: Entity,
         identity: Option<&LinkIdentity>,
         rights: Option<&Rights>,
+        now: Tick,
     ) -> Option<(Entity, Editor)> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
             let (_, _, owner, ..) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, body, _, session, mode, dead) = self.players.get(player).ok()?;
+        let (pos, body, _, session, mode, dead, statuses) = self.players.get(player).ok()?;
         if dead {
             return None;
         }
         let rules = self.modes.rules(mode);
         let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights, rules);
+        let hands = hands_of(statuses, now);
         let editor = Editor {
             feet: pos.0,
-            body: body_in(rules, self.bodies.of(body)),
+            body: hands.on(body_in(rules, self.bodies.of(body))),
             player: session?.player,
             may_build,
             may_interact,
             breaks_at_once: false,
             hand: None,
+            hands,
         };
         Some((player, editor))
     }
 
     /// Every player's box, but the dead ones', which nobody sees: no block is placed in one.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().filter(|(.., dead)| !dead);
+        let boxes = self.players.iter().filter(|(.., dead, _)| !dead);
         boxes
             .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
@@ -241,7 +245,7 @@ pub(crate) fn apply_edit_requests(
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
-            let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights));
+            let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights, *tick));
             let (player, mut editor) = asking.unzip();
             let mut action = player.and_then(|player| actions.get_mut(player).ok());
             let mut show = |act: Act, broke: bool| {

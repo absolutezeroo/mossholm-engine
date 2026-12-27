@@ -9,6 +9,7 @@ mod broken;
 mod chances;
 mod containers;
 mod data;
+mod given;
 mod ids;
 mod inside;
 mod lying;
@@ -184,7 +185,8 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     UseStock,
     RoomStock,
     OwedUses,
-    lying::Footing
+    lying::Footing,
+    crate::gauges::ItemsGive
 )]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
@@ -364,6 +366,13 @@ pub(crate) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
     );
     app.add_systems(PostUpdate, system::count_stocks)
+        .add_systems(
+            FixedPostUpdate,
+            // What was in hand while the tick went is what counts in it.
+            given::count_given
+                .before(crate::gauges::GaugeStep::Goes)
+                .run_if(crate::shutdown::running),
+        )
         .add_systems(
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included, after its movement and what

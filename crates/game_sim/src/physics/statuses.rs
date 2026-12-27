@@ -1,12 +1,15 @@
 //! What lasts on a player's body (ADR 0086): the statuses it has ([`Statuses`]), each with the tick it
-//! ends at and what it changes of the way the body moves ([`BodyChange`]). The server sets them; they
-//! are replicated and predicted, so that a client moves as the server does up to the very tick one ends.
+//! ends at, what it changes of the way the body moves ([`BodyChange`]) and of what its hands do
+//! ([`HandsChange`]). The server sets them; they are replicated and predicted, so that a client moves and
+//! mines as the server does up to the very tick one ends.
 //!
 //! What a status changes comes with it, so a client needs none of the packs' `statuses/` files. What it
 //! does to gauges is the server's.
 
 use bevy::prelude::*;
+use game_content::modes::MAX_MORE_REACH;
 use game_protocol::{BoundedList, ContentName};
+use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};
 
 use crate::physics::body::{BodyMotion, Modes};
@@ -27,6 +30,10 @@ const MOST: i32 = 500;
 /// would bounce for ever.
 const LEAST_GRAVITY: i32 = 10;
 
+/// The least speed statuses leave hands that mine, in percent of their own: ten times as long, never for
+/// ever.
+const LEAST_MINING: i32 = 10;
+
 /// The statuses of a player, in the order it got them.
 ///
 /// Wire format: postcard, field order is part of the protocol.
@@ -44,6 +51,8 @@ pub struct Status {
     pub until: Option<u32>,
     /// What it changes of the body, all its times together.
     pub body: BodyChange,
+    /// What it changes of the hands, all its times together.
+    pub hands: HandsChange,
 }
 
 impl Status {
@@ -75,6 +84,71 @@ impl Statuses {
         self.iter()
             .filter(|status| status.holds(now))
             .fold(BodyChange::default(), |all, status| all.and(status.body))
+    }
+
+    /// What those that hold in the tick `now` change of the hands, together.
+    #[must_use]
+    pub fn hands(&self, now: Tick) -> HandsChange {
+        self.iter()
+            .filter(|status| status.holds(now))
+            .fold(HandsChange::default(), |all, status| all.and(status.hands))
+    }
+}
+
+/// What the statuses of a player, when it has some, change of its hands in the tick `now`.
+#[must_use]
+pub fn hands_of(statuses: Option<&Statuses>, now: Tick) -> HandsChange {
+    statuses.map_or_else(HandsChange::default, |statuses| statuses.hands(now))
+}
+
+/// How what the hands do is changed.
+///
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct HandsChange {
+    /// How fast they mine, in percent more, under 0 for less.
+    pub mine: i16,
+    /// How much further they reach, in 1/4096 of a block, under 0 for less.
+    pub reach: i32,
+}
+
+impl HandsChange {
+    /// This and `other`, added up.
+    #[must_use]
+    pub const fn and(self, other: Self) -> Self {
+        Self {
+            mine: self.mine.saturating_add(other.mine),
+            reach: self.reach.saturating_add(other.reach),
+        }
+    }
+
+    /// This, `times` over.
+    #[must_use]
+    pub fn times(self, times: u8) -> Self {
+        Self {
+            mine: self.mine.saturating_mul(i16::from(times)),
+            reach: self.reach.saturating_mul(i32::from(times)),
+        }
+    }
+
+    /// How long what takes `ticks` to mine takes these hands: rounded up, so that what takes time always
+    /// does.
+    #[must_use]
+    pub fn mining(self, ticks: u32) -> u32 {
+        let speed = (100 + i32::from(self.mine)).min(MOST).max(LEAST_MINING);
+        let took = (u64::from(ticks) * 100).div_ceil(u64::from(speed.unsigned_abs()));
+        u32::try_from(took).unwrap_or(u32::MAX)
+    }
+
+    /// `body` with these hands: it reaches a block at least, or as far as it did when that is less, and
+    /// never further past its own reach than a mode may give.
+    #[must_use]
+    pub fn on(self, body: BodyMotion) -> BodyMotion {
+        let reach = (body.reach).saturating_add(self.reach.min(MAX_MORE_REACH));
+        BodyMotion {
+            reach: reach.max(SUB_BLOCK_UNITS.min(body.reach)),
+            ..body
+        }
     }
 }
 

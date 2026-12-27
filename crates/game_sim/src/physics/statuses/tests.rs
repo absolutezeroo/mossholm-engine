@@ -15,6 +15,7 @@ fn status(name: &str, until: Option<u32>, body: BodyChange) -> Status {
         times: 1,
         until,
         body,
+        hands: HandsChange::default(),
     }
 }
 
@@ -189,4 +190,45 @@ fn a_status_that_ends_a_flight_leaves_no_one_in_the_blocks() {
     assert!(!movement(&app).flying());
     let at = app.world().get::<SimPos>(player).unwrap().0;
     assert_eq!((at.y, movement(&app).on_ground), (0, true));
+}
+
+/// Hands that are changed mine and reach by the sum of their statuses, until each ends.
+#[test]
+fn the_hands_are_changed_by_all_that_holds() {
+    let with = |mine, reach, until| Status {
+        hands: HandsChange { mine, reach },
+        ..status("m:a", until, BodyChange::default())
+    };
+    let held = statuses(vec![with(50, SUB_BLOCK_UNITS, None), with(50, 0, Some(5))]);
+    assert_eq!(hands_of(Some(&held), Tick(4)).mining(30), 15);
+    assert_eq!(hands_of(Some(&held), Tick(5)).mining(30), 20);
+    assert_eq!(hands_of(None, Tick(5)), HandsChange::default());
+    let body = BodyMotion::DEFAULT;
+    let further = hands_of(Some(&held), Tick(5)).on(body);
+    assert_eq!(further.reach, body.reach + SUB_BLOCK_UNITS);
+    assert_eq!(HandsChange::default().on(body), body);
+}
+
+/// What takes no time still takes none, what takes some always does, and no sum of statuses stops hands, nor
+/// makes them reach across the world.
+#[test]
+fn the_hands_are_never_changed_past_their_bounds() {
+    let body = BodyMotion::DEFAULT;
+    for all in [i16::MIN, -100, -99, 0, 400, i16::MAX] {
+        let hands = HandsChange {
+            mine: all,
+            reach: i32::from(all) * SUB_BLOCK_UNITS,
+        };
+        assert_eq!(hands.mining(0), 0);
+        assert!((1..=10).contains(&hands.mining(1)), "{all}");
+        assert!((60..=3_000).contains(&hands.mining(300)), "{all}");
+        let reach = hands.on(body).reach;
+        assert!((SUB_BLOCK_UNITS..=body.reach + MAX_MORE_REACH).contains(&reach));
+    }
+    let most = HandsChange {
+        mine: 400,
+        reach: 8 * SUB_BLOCK_UNITS,
+    };
+    assert_eq!(most.times(u8::MAX).mine, i16::MAX);
+    assert_eq!(most.times(3).reach, 24 * SUB_BLOCK_UNITS);
 }

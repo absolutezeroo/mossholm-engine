@@ -9,7 +9,7 @@ use game_content::recipes::{InHand, Work, WorkedTable};
 use game_protocol::{Edit, PlayerId};
 #[cfg(test)]
 use game_sim::{Actor, Applied, try_edit_by};
-use game_sim::{BodyMotion, EditError, Tick, VoxelWorld, part_at, worked_by};
+use game_sim::{BodyMotion, EditError, HandsChange, Tick, VoxelWorld, part_at, worked_by};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -112,6 +112,8 @@ pub struct Editor {
     /// What it may work a block with, as the server knows it: `None` for nothing, or what still waits for its
     /// cooldown.
     pub hand: Option<InHand>,
+    /// What its statuses change of its hands: its reach has it already.
+    pub hands: HandsChange,
 }
 
 /// What an edit is checked against and applied to: the server's world and the state the rules
@@ -293,7 +295,7 @@ pub(super) fn check(
     // (a part not hit, a plain break of a mixed cell) is the rules' to refuse.
     if let Some((cell, block)) = broken(ctx, edit)
         && !editor.breaks_at_once
-        && !limiter.has_mined(ctx.registry, targeted, cell, block, ctx.now)
+        && !limiter.has_mined(ctx.registry, targeted, (cell, block), editor.hands, ctx.now)
     {
         return Err(EditRejection::NotMined(targeted));
     }

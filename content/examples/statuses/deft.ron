@@ -1,0 +1,3 @@
+// Hands half as fast again, that reach two blocks further. An item gives it, so it has no `lasts_s`: it is had for
+// as long as the item is held.
+(hands: (mine: 50, reach: 2))

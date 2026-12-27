@@ -19,8 +19,8 @@ use game_net::{
 };
 use game_protocol::{ContentName, EmoteName, MoveInput};
 use game_sim::{
-    BodyChange, BodyId, BodyState, MoveAbilities, MoveState, PlayerMode, Posture, SimPos, SimVel,
-    Status, Statuses,
+    BodyChange, BodyId, BodyState, HandsChange, MoveAbilities, MoveState, PlayerMode, Posture,
+    SimPos, SimVel, Status, Statuses,
 };
 use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
@@ -281,11 +281,12 @@ fn golden_component_bytes() {
         dump += &format!("{mode:?} -> {}\n", hex(&mode));
     }
     // v45 (ADR 0086): what lasts on a player.
-    let status = |times, until, body| Status {
+    let status = |times, until, body, hands| Status {
         name: ContentName::new("my_mod:slow").unwrap(),
         times,
         until,
         body,
+        hands,
     };
     let slower = BodyChange {
         walk: -30,
@@ -297,9 +298,14 @@ fn golden_component_bytes() {
         fly: -4,
         cannot: BodyChange::NO_SPRINT | BodyChange::NO_FLY,
     };
+    // v63: and of the hands.
+    let defter = HandsChange {
+        mine: 30,
+        reach: -4096,
+    };
     let held = [
-        status(1, None, BodyChange::default()),
-        status(3, Some(300), slower),
+        status(1, None, BodyChange::default(), HandsChange::default()),
+        status(3, Some(300), slower, defter),
     ];
     for held in [Vec::new(), held.to_vec()] {
         let names = held.len();

@@ -5,8 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Again, MAX_BODY_PERCENT, MAX_PACK_STATUSES, MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES,
-    MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusRules,
+    Again, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES, MAX_STATUS_FILE_BYTES,
+    MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusHands,
+    StatusRules,
 };
 use crate::blocks::{BodyDeed, LoadedPacks};
 use crate::gauges::may_name;
@@ -132,6 +133,7 @@ pub fn load_statuses<S: AsRef<str>>(
             errors.push(problem(&format!("block `{block}`"), unknown(status)));
         }
     }
+    errors.extend(given_by_items(&written, &broken, loaded, harms));
     let consumed = &loaded.rules.consumed;
     for (item, message) in consumed.unknown_names(loaded, harms, known) {
         errors.push(problem(&format!("item `{item}`"), message));
@@ -146,6 +148,79 @@ pub fn load_statuses<S: AsRef<str>>(
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// What is wrong with the statuses items give for as long as they are held, which nothing else may give.
+fn given_by_items(
+    written: &BTreeMap<String, Written<'_>>,
+    broken: &BTreeSet<String>,
+    loaded: &LoadedPacks,
+    harms: &PackHarms,
+) -> Vec<ContentError> {
+    let by_items = loaded.rules.held.statuses();
+    let mut found = Vec::new();
+    for (&status, &item) in &by_items {
+        let Some(rules) = written.get(status).map(|one| &one.rules) else {
+            if !broken.contains(status) {
+                found.push(problem(&format!("item `{item}`"), unknown(status)));
+            }
+            continue;
+        };
+        let mut wrong = Vec::new();
+        if rules.lasts_s.is_some() {
+            wrong.push("it has no `lasts_s`");
+        }
+        // Put away and taken out again, it would do it again: life for a turn of the wheel.
+        if rules.gauges.iter().any(|moved| moved.once != 0) {
+            wrong.push("it moves no gauge at `once`");
+        }
+        if rules.gauges.iter().any(|moved| moved.max != 0) {
+            wrong.push("it moves no gauge's `max`");
+        }
+        for wrong in wrong {
+            let message = format!("it gives `{status}` as long as it is held: {wrong}");
+            found.push(problem(&format!("item `{item}`"), message));
+        }
+    }
+    let gauges = loaded.gauges.iter().flat_map(|(gauge, rules)| {
+        let given = rules.gives.iter().map(|given| &*given.status);
+        given.map(move |status| (format!("gauge `{gauge}`"), status))
+    });
+    let of_harms = harms.iter().filter_map(|(harm, rules)| {
+        let status = rules.gives.as_deref()?;
+        Some((format!("harm `{harm}`"), status))
+    });
+    let fluids = loaded.rules.fluids.iter().filter_map(|(block, rule)| {
+        let status = rule.contact.gives.as_deref()?;
+        Some((format!("block `{block}`"), status))
+    });
+    let blocks = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
+        BodyDeed::Give { status, .. } => Some((format!("block `{block}`"), &**status)),
+        BodyDeed::End { .. } | BodyDeed::Harm { .. } => None,
+    });
+    let consumed = loaded.rules.consumed.iter().flat_map(|(item, rules)| {
+        let given = rules.gives.iter().map(|given| &*given.status);
+        given.map(move |status| (format!("item `{item}`"), status))
+    });
+    let followed = written.values().filter_map(|one| {
+        let then = one.rules.then.as_deref()?;
+        Some((one.file.clone(), then))
+    });
+    let others = (gauges.chain(of_harms).chain(fluids))
+        .chain(blocks)
+        .chain(consumed)
+        .chain(followed);
+    // A block says the same in each of its states.
+    let twice: BTreeSet<(String, &str)> = others
+        .filter(|(_, status)| by_items.contains_key(status))
+        .collect();
+    for (at, status) in twice {
+        let item = by_items.get(status).copied().unwrap_or_default();
+        let message =
+            format!("it gives `{status}`, which item `{item}` gives as long as it is held");
+        found.push(problem(&at, message));
+    }
+    found
 }
 
 fn unknown(status: &str) -> String {
@@ -243,6 +318,19 @@ fn problems(rules: &StatusRules) -> Vec<String> {
                 "`body.{field}: {percent}` is not from -100 to {most}"
             ));
         }
+    }
+    let StatusHands { mine, reach } = rules.hands;
+    if !(-90..=MAX_BODY_PERCENT).contains(&mine) {
+        found.push(format!(
+            "`hands.mine: {mine}` is not from -90 to {MAX_BODY_PERCENT}"
+        ));
+    }
+    if !HANDS_REACH_RANGE.contains(&reach) {
+        let (least, most) = (
+            HANDS_REACH_RANGE.start() / 1000,
+            HANDS_REACH_RANGE.end() / 1000,
+        );
+        found.push(format!("`hands.reach` is from {least} to {most}"));
     }
     for (harm, percent) in &rules.resists {
         if !(1..=100).contains(percent) {

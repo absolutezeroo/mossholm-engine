@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use game_content::status_looks::StatusLook;
 use game_protocol::{BoundedList, ContentName};
-use game_sim::BodyChange;
+use game_sim::{BodyChange, HandsChange};
 
 use super::*;
 use crate::app_state::AppState;
@@ -71,6 +71,7 @@ fn has(app: &mut App, player: Entity, statuses: &[(&str, u8, Option<u32>)]) {
             times,
             until,
             body: BodyChange::default(),
+            hands: HandsChange::default(),
         })
         .collect();
     let statuses = Statuses(BoundedList::new(statuses).unwrap());

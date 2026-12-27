@@ -1,6 +1,9 @@
 //! What a player is mining (ADR 0023): where the server saw it start, and the judgement of the
 //! break that follows.
 //!
+//! What the player's statuses change of its hands (ADR 0086) counts at both ends, the better of the two: one
+//! that ends or begins on the way is not known to the client at the same tick.
+//!
 //! The time is the server's: from the tick it applies the client's `ClientIntent::Mine` to the
 //! tick it applies the break, the two in the order they were sent ([`HeldEdits`]). The client
 //! claims no duration, only what it holds, until the hand is read from the inventory.
@@ -14,7 +17,7 @@
 //! [`HeldEdits`]: super::held::HeldEdits
 
 use game_net::Act;
-use game_sim::{TICK_HZ, Tick, VoxelWorld, mining_outcome};
+use game_sim::{HandsChange, TICK_HZ, Tick, VoxelWorld, mining_outcome};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, mining::Tool};
 
 use super::check::{REACH_SLACK, within_reach};
@@ -32,6 +35,8 @@ pub(super) struct MiningStart {
     cell: Cell,
     /// The item held, if it is a tool, and its tool.
     held: Option<(ItemTypeId, Tool)>,
+    /// What its statuses changed of its hands then.
+    hands: HandsChange,
     at: Tick,
 }
 
@@ -63,6 +68,7 @@ impl EditLimiter {
                 pos,
                 cell,
                 held,
+                hands: editor.map_or_else(HandsChange::default, |editor| editor.hands),
                 at: now,
             });
     }
@@ -79,7 +85,7 @@ impl EditLimiter {
         self.mining.as_ref().map_or(Act::Nothing, |start| {
             let ticks = |block| mining_outcome(registry.mining(block), start.tool()).ticks;
             let needed = ticks(start.cell.first).max(ticks(start.cell.second));
-            Act::mining(start.at, needed)
+            Act::mining(start.at, start.hands.mining(needed))
         })
     }
 
@@ -101,15 +107,15 @@ impl EditLimiter {
         (mining_outcome(registry.mining(block), start.tool()).ticks > 0).then_some(kind)
     }
 
-    /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at
-    /// `now`: when the time it takes, less the tolerance, has passed since the same cell holding
-    /// the same blocks was started (none, without a start).
+    /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at `now` by one whose
+    /// `hands` are so: when the time it takes, less the tolerance, has passed since the same cell holding the
+    /// same blocks was started (none, without a start).
     pub(super) fn has_mined(
         &self,
         registry: &BlockRegistry,
         pos: BlockPos,
-        cell: Cell,
-        block: BlockId,
+        (cell, block): (Cell, BlockId),
+        hands: HandsChange,
         now: Tick,
     ) -> bool {
         let Some(rules) = registry.mining(block) else {
@@ -122,6 +128,8 @@ impl EditLimiter {
         // With no start, nothing was spent on it and nothing is known to be held: a block the
         // tolerance covers whole still goes.
         let needed = mining_outcome(Some(rules), start.and_then(MiningStart::tool)).ticks;
+        let at_first = start.map_or(hands, |start| start.hands);
+        let needed = hands.mining(needed).min(at_first.mining(needed));
         let spent = start
             .map(|start| now.0.wrapping_sub(start.at.0))
             .filter(|&spent| spent <= needed.saturating_add(START_KEPT_TICKS))

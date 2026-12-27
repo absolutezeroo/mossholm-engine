@@ -23,7 +23,7 @@ const HARMS: [(&str, &str); 3] = [
     ),
     ("cold.ron", r#"(takes_from: "m:life")"#),
 ];
-const STATUSES: [(&str, &str); 12] = [
+const STATUSES: [(&str, &str); 14] = [
     ("weak.ron", "(body: (walk: -10))"),
     (
         "fire.ron",
@@ -46,6 +46,11 @@ const STATUSES: [(&str, &str); 12] = [
         r#"(lasts_s: 9, again: stack(2), gauges: [(gauge: "m:life", max: 4, once: 4)])"#,
     ),
     ("upright.ron", "(cannot: [sneak])"),
+    (
+        "deft.ron",
+        "(again: stack(2), hands: (mine: 25, reach: 0.5))",
+    ),
+    ("heavy.ron", "(body: (walk: -10))"),
     (
         "blow.ron",
         r#"(lasts_s: 1, gauges: [(gauge: "m:life", once: -5, harm: "m:burn")], then: "m:calm")"#,
@@ -81,6 +86,7 @@ impl Game {
             dir: "content/m",
             manifest: MANIFEST,
             block_files: &[],
+            item_files: &[("charm.ron", r#"(held: (gives: ["m:deft", "m:heavy"]))"#)],
             gauge_files: &[
                 ("life.ron", "(max: 20, at_min: die)"),
                 (
@@ -110,7 +116,8 @@ impl Game {
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
         let names = GaugeNames(loaded.gauges.table());
         let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
-            .with_statuses(&statuses, &names);
+            .with_statuses(&statuses, &names)
+            .with_held(&loaded.rules.held);
         let mut app = app();
         app.insert_resource(bodies)
             .insert_resource(names)
@@ -252,7 +259,9 @@ fn a_gauge_gives_and_takes_off_its_status() {
     assert!(!weak(&game), "given, it goes");
     set(&mut game, power, 1_000);
     assert!(weak(&game));
-    let saved = game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at));
+    let saved = game.act(|on| {
+        (on.gauges).statuses_to_save((Some(on.rules), Some(on.bodies)), on.statuses, on.at)
+    });
     assert_eq!(saved, Some(Vec::new()), "the gauge says it, not the save");
     set(&mut game, life, 0);
     assert!(!weak(&game), "dead");
@@ -452,8 +461,10 @@ fn a_player_comes_back_with_what_was_left() {
 fn statuses_are_saved_when_they_changed() {
     let mut game = Game::new();
     let save = |game: &mut Game| {
-        game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at))
-            .map(|rows| rows.len())
+        game.act(|on| {
+            (on.gauges).statuses_to_save((Some(on.rules), Some(on.bodies)), on.statuses, on.at)
+        })
+        .map(|rows| rows.len())
     };
     // One who entered without any.
     game.act(|lasting| {
@@ -534,6 +545,7 @@ fn no_more_statuses_than_a_player_may_have() {
             times: 1,
             until: None,
             body: game_sim::BodyChange::default(),
+            hands: game_sim::HandsChange::default(),
         })
         .collect();
     let many = Statuses(BoundedList::new(many).unwrap());
@@ -699,4 +711,84 @@ fn what_gauges_do_is_told_in_words() {
         "last struck by lava (block) 0.0 s ago: 3 asked, 100% resisted, 0 taken"
     );
     assert!(all.contains(&"dead: all of them stand still".to_owned()));
+}
+
+/// What is in hand gives its statuses for as long as it is there: whatever else gives one or takes one off is
+/// undone, and none of them is saved.
+#[test]
+fn what_is_held_decides_alone_of_its_statuses() {
+    let mut game = Game::new();
+    let gives = |game: &mut Game, names: &[&str]| {
+        let bodies = game.app.world().resource::<BodyRules>();
+        let kinds = names
+            .iter()
+            .map(|name| bodies.statuses.number(name).unwrap());
+        let gives = ItemsGive::of(kinds.collect::<Vec<_>>());
+        game.app.world_mut().entity_mut(game.player).insert(gives);
+        game.ticks(1);
+    };
+    let bodies = game.app.world().resource::<BodyRules>();
+    let of_charm = bodies.given.held("m:charm").to_vec();
+    assert_eq!(of_charm.len(), 2);
+    assert!(bodies.given.held("m:other").is_empty());
+
+    // One in each of two hands counts twice, and no more than its file allows.
+    gives(&mut game, &["m:deft", "m:heavy"]);
+    assert_eq!(game.held(), [("deft", 1, None), ("heavy", 1, None)]);
+    let hands = |game: &Game| game_sim::hands_of(Some(game.statuses()), Tick(1));
+    assert_eq!((hands(&game).mine, hands(&game).reach), (25, 2048));
+    gives(&mut game, &["m:deft", "m:deft", "m:deft"]);
+    assert_eq!(game.held(), [("deft", 2, None)]);
+    assert_eq!((hands(&game).mine, hands(&game).reach), (50, 4096));
+
+    // Taken off, or given for a time, it is as the items say from the next tick.
+    let deft = |on: &Lasting<'_, '_>| on.bodies.statuses.number("m:deft").unwrap();
+    game.act(|on| assert!(on.end(deft(on))));
+    game.ticks(1);
+    assert_eq!(game.held(), [("deft", 2, None)]);
+    game.act(|on| on.give(deft(on), Some(3)));
+    game.ticks(5);
+    assert_eq!(game.held(), [("deft", 2, None)]);
+    assert!(game.give("heavy"));
+    game.ticks(1);
+    assert_eq!(game.held(), [("deft", 2, None)]);
+
+    let saved = game
+        .act(|on| {
+            (on.gauges).statuses_to_save((Some(on.rules), Some(on.bodies)), on.statuses, on.at)
+        })
+        .unwrap();
+    assert_eq!(saved, []);
+
+    // What else gave a status of its own keeps it.
+    game.give("wet");
+    gives(&mut game, &[]);
+    assert_eq!(game.held(), [("wet", 1, None)]);
+}
+
+/// With as many statuses as there may be, what is held waits for room, and gets it.
+#[test]
+fn what_is_held_waits_for_room() {
+    let mut game = Game::new();
+    let status = |number: usize| game_sim::Status {
+        name: game_protocol::ContentName::new(&format!("x:s{number}")).unwrap(),
+        times: 1,
+        until: (number == 0).then_some(4),
+        body: game_sim::BodyChange::default(),
+        hands: game_sim::HandsChange::default(),
+    };
+    let many: Vec<_> = (0..game_sim::MAX_STATUSES).map(status).collect();
+    let many = Statuses(BoundedList::new(many).unwrap());
+    let heavy = game.app.world().resource::<BodyRules>();
+    let heavy = ItemsGive::of(heavy.statuses.number("m:heavy"));
+    game.app
+        .world_mut()
+        .entity_mut(game.player)
+        .insert((many, heavy));
+    let has = |game: &Game| game.held().iter().any(|(name, ..)| *name == "heavy");
+    game.ticks(1);
+    assert!(!has(&game));
+    game.ticks(4);
+    assert!(has(&game));
+    assert_eq!(game.statuses().iter().len(), game_sim::MAX_STATUSES);
 }

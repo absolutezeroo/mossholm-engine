@@ -529,7 +529,7 @@ Tests: `src/structures/tests.rs`.
 
 ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
-harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
+harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
 
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and

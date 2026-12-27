@@ -225,3 +225,20 @@ fn a_fluid_gives_a_status_of_a_second_at_least() {
     assert!(error.contains("a second at least"), "{error}");
     assert!(load(Some("(lasts_s: 1)")).is_ok() && load(Some("()")).is_ok());
 }
+
+#[test]
+fn a_status_changes_the_hands_within_bounds() {
+    let deft = r#"(hands: (mine: 30, reach: 1.5))"#;
+    let statuses = load(&[], &[("deft.ron", deft)]).unwrap();
+    let hands = statuses.iter().next().unwrap().1.hands;
+    assert_eq!((hands.mine, hands.reach_units()), (30, 6_144));
+    for (hands, said) in [
+        ("mine: -91", "`hands.mine: -91` is not from -90 to 400"),
+        ("mine: 401", "`hands.mine: 401`"),
+        ("reach: 8.5", "`hands.reach` is from -4 to 8"),
+        ("reach: -5", "`hands.reach` is from -4 to 8"),
+    ] {
+        let error = load(&[], &[("deft.ron", &*format!("(hands: ({hands}))"))]).unwrap_err();
+        assert!(error.contains(said), "{hands}: {error}");
+    }
+}

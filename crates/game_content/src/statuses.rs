@@ -1,6 +1,6 @@
 //! Statuses (ADR 0086): what lasts on a body for a time, `statuses/<name>.ron` ([`StatusRules`]) being
-//! the status `pack:name`. It moves gauges, changes how the body moves, keeps it from doing some things
-//! and resists harms.
+//! the status `pack:name`. It moves gauges, changes how the body moves and what the hands do, keeps the
+//! body from doing some things and resists harms.
 //!
 //! Read by the server alone, once the harms are ([`load_statuses`]), and neither hashed nor sent: what a
 //! client predicts of a status comes with the player that has it.
@@ -8,6 +8,8 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+
+use game_voxel::SUB_BLOCK_UNITS;
 
 use crate::gauges::{thousandths, thousandths_or_none};
 
@@ -30,6 +32,8 @@ pub const MAX_STATUS_MS: i32 = 1_000_000_000;
 pub const MAX_STATUS_GAUGES: usize = 16;
 /// The furthest a status may change how a body moves, in percent more; 100 percent less is not at all.
 pub const MAX_BODY_PERCENT: i16 = 400;
+/// The furthest a status may lengthen or shorten a reach, in thousandths of a block.
+pub const HANDS_REACH_RANGE: std::ops::RangeInclusive<i32> = -4_000..=8_000;
 
 /// Contents of a `statuses/<name>.ron` file.
 ///
@@ -56,6 +60,9 @@ pub struct StatusRules {
     /// How it changes the way the body moves.
     #[serde(default)]
     pub body: StatusBody,
+    /// How it changes what the hands do.
+    #[serde(default)]
+    pub hands: StatusHands,
     /// What it keeps the body from doing.
     #[serde(default)]
     pub cannot: Vec<Cannot>,
@@ -128,6 +135,31 @@ pub struct StatusBody {
     pub swim: i16,
     /// Its speed in flight; only down, from -100 to 0.
     pub fly: i16,
+}
+
+/// How a status changes what the hands do. The statuses of a player add up.
+///
+/// ```ron
+/// // content/mymod/statuses/deft.ron: a third faster at mining, and a block further
+/// (lasts_s: 60, hands: (mine: 30, reach: 1))
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StatusHands {
+    /// How fast they mine, in percent: 30 for a third faster, -50 for twice as long, from -90 to 400. What
+    /// takes no time still takes none, and what takes some always does.
+    pub mine: i16,
+    /// How much further they reach, in blocks, or less far under 0: from -4 to 8.
+    #[serde(deserialize_with = "thousandths")]
+    pub reach: i32,
+}
+
+impl StatusHands {
+    /// How much further they reach, in 1/4096 of a block.
+    #[must_use]
+    pub fn reach_units(self) -> i32 {
+        self.reach.saturating_mul(SUB_BLOCK_UNITS) / 1000
+    }
 }
 
 /// What a status keeps a body from doing.

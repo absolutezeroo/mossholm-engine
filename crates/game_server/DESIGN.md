@@ -511,6 +511,12 @@ fluid renews its status once a second at most. A death ends those that do not sa
 `Lasting::follow_gauges`, last, gives and ends those the gauges decide of (`gives`), whatever was done to them
 since; `statuses_to_save` leaves them out.
 
+**Given by what is held** (`held.gives` of an item, `src/gauges/given.rs`): `inventory/given.rs` writes the player's
+`ItemsGive` when its inventory or its selected slot changes, before the gauges' step; `Lasting::follow_items` compares
+it with the statuses there are, every tick, a handful for each player. What is held alone decides of them: another's
+gift goes, one taken off comes back, `stack(most)` counts the items that give it, and one more than a player may have
+waits for room. A worn-out item gives none. They are never saved.
+
 Saved by name with the ticks left (`GaugeSaves`), all in place of the last; those of packs that are
 gone are kept on the player and saved again. Tests: `src/gauges/tests/lasting.rs`,
 `src/commands/status/tests.rs`, `tests/connection/gauges.rs`.

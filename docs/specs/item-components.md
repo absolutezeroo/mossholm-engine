@@ -1,8 +1,9 @@
 # What an item can do: the components of items
 
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
-improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name),
-2026-12-27, not built yet. It follows ADR 0023 (one file per item,
+improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
+`use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
+tested; then the first part of C4 (`held.gives`, `hands` of a status), neither built nor tested yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -486,6 +487,23 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 | Two in one tick on one slot | in order; the second's `expect` is wrong, refused and sent again |
 | A script | `items.on_wearing`, `on_taking_off` before (may refuse); `on_worn`, `on_taken_off` after |
 
+### In what order
+
+| Part | What | State |
+|---|---|---|
+| C4a | `held.gives`; `hands` with `mine` and `reach` | written 2026-12-27 |
+| C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | next |
+| C4c | the looks of what is worn, told to who sees the player | after C4b |
+| C4d | `allows`: `fly`, `glide` | after C4b |
+
+`strike` and `recover` of `hands` come with C6, where something reads them. As written, C4a differs in this:
+
+- What is in hand gives no status that moves a gauge's `max`: scrolling the bar past it would cost life at each
+  turn. What is worn may (C4b), its status given before the player's gauges are brought within their bounds.
+- Nor one that acts at `once`: put away and taken out again, it would do it again. The same for what is worn.
+- A block's time counts the hands at the start and at the end, the better of the two: the client learns of a change
+  of its hand a little after the server.
+
 ## C5: bags, quivers, belts
 
 `holds` exists: real stacks inside a stack, moved by scripts alone (`mod-data.md`, step 1b). This makes it useful
@@ -717,6 +735,18 @@ Before the code, one for each row of the tables above. Beyond them:
 6. What an item costs to use is said in `durability.costs` alone, as the owner proposed, not in each section.
 7. Names follow the files that exist: `mine`, `strike`, `guard`, `use` for mining, attack, blocking and secondary
    use; `at_end: becomes(..)` for `on_break`; `on` for `requires`; percent in place of 0.15.
+
+## From the guide of 2026-12-27
+
+`docs/design/gameplay/MOSSHOLM_ITEM_COMPONENTS.md`, revision `51aab77`, keeps C4 to C8 as they are here. Its checks are
+tests of the steps: boots taken off during a potion's effect leave the potion's (C4b), a slot switched during a
+drawn attack costs the new item nothing (C7), a quiver moved in part and a player who leaves and comes back (C5).
+Its two proposals, neither started:
+
+- **I1, what an update makes overflow**: `cargo xtask world-check` says, for each inventory, bag and chest, how many more
+  slots the stacks need under the incoming packs, and drops nothing.
+- **I2, why two stacks stay apart**: asked for, the server's own rule of merging says which it is of capacity, wear,
+  what is inside or data, never which data.
 
 ## Not in it
 

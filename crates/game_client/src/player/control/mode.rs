@@ -1,10 +1,10 @@
-//! The rules this client's player lives by (ADR 0099): those of the mode the server says it is in, which the
-//! client predicts by and shows.
+//! The rules this client's player lives by (ADR 0099): those of the mode the server says it is in, and what its
+//! statuses change of its hands (ADR 0086), which the client predicts by and shows.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeRules;
-use game_sim::{PlayModes, PlayerMode, Tick};
+use game_sim::{HandsChange, PlayModes, PlayerMode, Statuses, Tick, hands_of};
 
 use super::LocalPlayer;
 use super::consuming::{self, Consuming};
@@ -16,11 +16,17 @@ use super::mining::Mining;
 pub(crate) struct OwnMode<'w, 's> {
     modes: PlayModes<'w>,
     players: Query<'w, 's, &'static PlayerMode, With<LocalPlayer>>,
+    statuses: Query<'w, 's, &'static Statuses, With<LocalPlayer>>,
 }
 
 impl OwnMode<'_, '_> {
     pub fn rules(&self) -> &ModeRules {
         self.modes.rules(self.players.single().ok())
+    }
+
+    /// What its statuses change of its hands in the tick `now`.
+    pub fn hands(&self, now: Tick) -> HandsChange {
+        hands_of(self.statuses.single().ok(), now)
     }
 }
 

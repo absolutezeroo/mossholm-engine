@@ -243,7 +243,9 @@ pub(crate) fn edit_from_mouse(
         mining.gone(item);
         return Some(edit);
     }
-    let needed = mining_outcome(blocks.mining(block), tool).ticks;
+    let needed = mode
+        .hands(*tick)
+        .mining(mining_outcome(blocks.mining(block), tool).ticks);
     if needed == 0 {
         // A block that takes no time goes at the press, one for each.
         stop_mining(&mut mining, *tick, &mut senders);

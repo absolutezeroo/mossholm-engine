@@ -60,7 +60,8 @@ pub(crate) use physics::player::{
     PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb,
 };
 pub use physics::statuses::{
-    BodyChange, MAX_STATUS_TICKS, MAX_STATUSES, Status, Statuses, status_ticks,
+    BodyChange, HandsChange, MAX_STATUS_TICKS, MAX_STATUSES, Status, Statuses, hands_of,
+    status_ticks,
 };
 pub use physics::surface::{climbs_at, surface_at};
 pub use physics::swim::{FluidContact, fluid_at, fluid_contact};

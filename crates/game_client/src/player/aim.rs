@@ -16,7 +16,9 @@ use game_voxel::{
 use crate::player::camera::{CameraTarget, OrbitCamera};
 use crate::player::control::{Hotbar, Mining, OwnMode, SelectedBlock};
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, Bodies, BodyState, Recipes, Tick, VoxelWorld, body_in, worked_by};
+use game_sim::{
+    Blocks, Bodies, BodyState, HandsChange, Recipes, Tick, VoxelWorld, body_in, worked_by,
+};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
@@ -76,13 +78,14 @@ fn update_target(
         Option<Res<'_, Hotbar>>,
         Option<Res<'_, Recipes>>,
     ),
-    mode: OwnMode<'_, '_>,
+    (mode, tick): (OwnMode<'_, '_>, Option<Res<'_, Tick>>),
     (mut targeted, mut source): (ResMut<'_, TargetedBlock>, ResMut<'_, TargetedSource>),
 ) {
     let (Ok(camera), Ok((target, correction, body))) = (cameras.single(), targets.single()) else {
         return;
     };
-    let body = body_in(mode.rules(), bodies.of(body));
+    let hands = tick.map_or_else(HandsChange::default, |tick| mode.hands(*tick));
+    let body = hands.on(body_in(mode.rules(), bodies.of(body)));
     // The reach is measured from where the player is, not from where it is still drawn.
     let feet = target.translation - correction.map_or(Vec3::ZERO, EasedCorrection::offset);
     let eye = feet + Vec3::Y * to_blocks_f32(body.eyes);

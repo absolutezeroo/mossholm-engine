@@ -1059,7 +1059,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)
             .with_statuses(&rules.statuses, &names)
-            .with_consumed(&rules.consumed, &names);
+            .with_consumed(&rules.consumed, &names)
+            .with_held(&rules.held);
     world.insert_resource(bodies);
     let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
     world.insert_resource(lying);

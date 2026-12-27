@@ -44,6 +44,8 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 11. **What a gauge shows is a status it gives** (`gives`), as long as a test holds, decided by that gauge alone and not saved. No value of a gauge goes to the others for it (2). How a status is borne is an entry of the character's animations (ADR 0074).
 12. **A status alone moves a gauge's highest value** (`max`, protocol v62), and what is worn or held will by the status it gives. The gauge says what becomes of what its player has: it stays, cut at the bound, or it stays as full as it was. The client is told the bound with the value. No bound kills, and a status that a gauge gives moves none.
 
+13. **What is in hand gives statuses** (`held.gives` of `items/<name>.ron`, protocol v63), as a gauge does: it alone decides of them, they are not saved, and a status given so is given by nothing else. So a potion and a ring have each their own. A status may change **the hands** (`hands`: how fast they mine, how far they reach); it travels with the status, and one shared function bounds it for both sides. There is no second system of bonuses.
+
 ### Consequences
 
 - Positive: a gauge at rest costs nothing; rules hold with no script; a script adds what the files cannot say.

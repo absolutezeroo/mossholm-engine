@@ -196,6 +196,7 @@ impl Scene {
                 may_interact: true,
                 breaks_at_once: false,
                 hand: None,
+                hands: game_sim::HandsChange::default(),
             };
             frame.request(
                 &mut ctx,
@@ -368,6 +369,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
                 may_interact: true,
                 breaks_at_once: false,
                 hand: None,
+                hands: game_sim::HandsChange::default(),
             }),
             limiter: &mut limiter,
         },
