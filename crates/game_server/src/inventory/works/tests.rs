@@ -42,7 +42,7 @@ const RECIPES: [(&str, &str); 3] = [
 const MAKES: u64 = 60;
 const BURNS: u64 = 120;
 
-const ITEMS: [(&str, &str); 8] = [
+const ITEMS: [(&str, &str); 9] = [
     ("ore.ron", "()"),
     ("sand.ron", "()"),
     ("bar.ron", "(stack: (max: 4))"),
@@ -54,6 +54,7 @@ const ITEMS: [(&str, &str); 8] = [
         "oil.ron",
         r#"(stack: (max: 1), fuel: (burns_s: 4, leaves: "m:cup"))"#,
     ),
+    ("wax.ron", r#"(fuel: (burns_s: 4, leaves: "m:cup"))"#),
 ];
 
 /// The slots of an oven: one it takes from, one it burns from, two it gives to.
@@ -404,22 +405,53 @@ fn one_with_no_place_for_what_it_makes_waits_and_burns_on() {
 fn without_fire_the_work_comes_undone_twice_as_fast() {
     let mut shop = Shop::new("m:oven", 1);
     let oven = cell(0);
+    let full = [(OUT, "plate", 1), (OUT + 1, "plate", 1)];
     // Two sands make one glass: the third is left.
     shop.puts(oven, &[(IN, "sand", 5), (FIRE, "coal", 1)]);
-    shop.goes(1 + MAKES + 9);
-    shop.puts(oven, &[(OUT + 1, "plate", 1), (OUT, "plate", 1)]);
-    shop.goes(BURNS - MAKES - 9);
-    // Ten ticks of work, now without fire.
+    shop.goes(1 + MAKES + 10);
+    // A part of the fire is lost for want of room.
+    shop.puts(oven, &full);
+    shop.goes(39);
+    shop.puts(oven, &[(OUT, "plate", 0)]);
+    shop.goes(BURNS - MAKES - 49);
+    // Eleven ticks of work before, ten after, now without fire.
     let done = shop.work(oven).unwrap().done;
-    assert_eq!(done, 10 * PER_TICK);
-    shop.goes(4);
+    assert_eq!(done, 21 * PER_TICK);
+    shop.goes(10);
     assert!(shop.work(oven).is_some());
     shop.goes(1);
     assert_eq!(shop.work(oven), None);
-    shop.check(
-        oven,
-        &[(IN, "sand", 3), (OUT, "plate", 1), (OUT + 1, "plate", 1)],
-    );
+    shop.check(oven, &[(IN, "sand", 3), (OUT + 1, "plate", 1)]);
+}
+
+/// What it holds back for want of room is kept whole, the fire out or not.
+#[test]
+fn a_full_output_keeps_the_work_without_fire() {
+    let mut shop = Shop::new("m:oven", 1);
+    let oven = cell(0);
+    shop.puts(oven, &[(IN, "ore", 2), (FIRE, "coal", 1)]);
+    shop.goes(1 + MAKES + 10);
+    shop.puts(oven, &[(OUT, "plate", 1), (OUT + 1, "plate", 1)]);
+    shop.goes(10 * BURNS);
+    let work = shop.work(oven).unwrap();
+    assert_eq!((work.done, work.burning), (11 * PER_TICK, 0));
+    shop.puts(oven, &[(OUT, "plate", 0), (FIRE, "coal", 1)]);
+    shop.goes(1 + MAKES - 11);
+    shop.check(oven, &[(OUT, "bar", 1), (OUT + 1, "plate", 1)]);
+}
+
+/// Lit only if what it makes still has room beside what held the fuel.
+#[test]
+fn a_fuel_whose_rest_takes_the_last_place_is_not_lit() {
+    let mut shop = Shop::new("m:oven", 1);
+    let oven = cell(0);
+    let held = [(IN, "ore", 1), (FIRE, "wax", 2), (OUT, "plate", 1)];
+    shop.puts(oven, &held);
+    shop.goes(BURNS);
+    shop.check(oven, &held);
+    shop.puts(oven, &[(OUT, "plate", 0)]);
+    shop.goes(1);
+    shop.check(oven, &[(IN, "ore", 1), (FIRE, "wax", 1), (OUT, "cup", 1)]);
 }
 
 #[test]
@@ -492,6 +524,72 @@ fn without_ids_it_waits_with_its_work_done() {
     shop.app.insert_resource(ItemIds::of(500..600));
     shop.goes(TRIED_AGAIN);
     shop.check(oven, &[(OUT, "bar", 1)]);
+}
+
+/// With no fire to end, nothing else would look at it again.
+#[test]
+fn a_press_without_ids_tries_again() {
+    let mut shop = Shop::new("m:press", 1);
+    let press = cell(0);
+    shop.puts(press, &[(IN, "bar", 1)]);
+    shop.app.insert_resource(ItemIds::of(1..1));
+    shop.goes(1 + 2 * MAKES);
+    shop.check(press, &[(IN, "bar", 1)]);
+    shop.app.insert_resource(ItemIds::of(500..600));
+    shop.goes(TRIED_AGAIN);
+    shop.check(press, &[(OUT, "plate", 1)]);
+}
+
+/// An action refused, or a look, changes nothing: one with much to catch up goes on from where it is.
+#[test]
+fn what_changes_nothing_costs_no_time() {
+    let mut shop = Shop::new("m:oven", 1);
+    shop.app.insert_resource(WorksLimits {
+        changes_per_tick: 1,
+    });
+    let oven = cell(0);
+    shop.puts(oven, &[(IN, "ore", 7), (FIRE, "coal", 3)]);
+    shop.goes(2);
+    let work = shop.leaves(oven);
+    shop.goes(10 * BURNS);
+    shop.is_back(oven, "m:oven", work);
+    for _ in 0..40 {
+        let mut containers = shop.app.world_mut().resource_mut::<Containers>();
+        assert!(containers.get_mut(oven).is_some());
+        shop.goes(1);
+    }
+    shop.check(
+        oven,
+        &[(IN, "ore", 1), (OUT, "bar", 4), (OUT + 1, "bar", 2)],
+    );
+}
+
+/// The record of one that stops is kept until its block shows it: the server stopped between the two, the
+/// block is turned back when it returns.
+#[test]
+fn one_that_stops_is_forgotten_once_its_block_shows_it() {
+    let mut shop = Shop::new("m:press", 1);
+    let press = cell(0);
+    let (idle, lit) = (block("m:press"), state("m:press[lit=true]"));
+    shop.puts(press, &[(IN, "bar", 1)]);
+    shop.goes(1);
+    let shows = |shop: &mut Shop, block| {
+        let mut world = shop.app.world_mut().resource_mut::<VoxelWorld>();
+        world.set_block(press, block);
+    };
+    shows(&mut shop, lit);
+    shop.goes(MAKES);
+    shop.check(press, &[(OUT, "plate", 1)]);
+    let work = shop.leaves(press);
+    assert!(work.as_ref().is_some_and(is_nothing), "{work:?}");
+    shop.goes(1);
+    shop.turned();
+    shop.is_back(press, "m:press", work);
+    shop.goes(1);
+    assert_eq!(shop.turned(), [(press, lit, idle)]);
+    shows(&mut shop, idle);
+    shop.goes(1);
+    assert_eq!((shop.work(press), shop.turned()), (None, Vec::new()));
 }
 
 #[test]

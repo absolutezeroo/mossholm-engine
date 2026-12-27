@@ -130,8 +130,8 @@ pub(in crate::blocks) fn working(
     }
     let mut gauge = |field: &str, name: &Option<String>| {
         let name = name.as_ref()?;
-        let found = (0..=u8::MAX).zip(&screen.values);
-        let found = found.filter_map(|(at, value)| match value.kind {
+        let mut values = (0..=u8::MAX).zip(&screen.values);
+        let found = values.find_map(|(at, value)| match value.kind {
             ValueKind::Number { min, max } if &value.name == name => Some(WorkGauge {
                 value: at,
                 min,
@@ -139,7 +139,6 @@ pub(in crate::blocks) fn working(
             }),
             _ => None,
         });
-        let found = found.last();
         if found.is_none() {
             wrong.push(format!(
                 "`works`: `{field}: \"{name}\"` is no value `Number` of the block's screen"

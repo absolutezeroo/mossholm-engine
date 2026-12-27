@@ -275,14 +275,23 @@ fn the_work_of_a_cell_round_trips_with_its_chunk() {
         assert_eq!(chunk.work.cells, expected);
         assert_eq!(chunk.work.unreadable, 0);
     }
+    writer.shutdown().unwrap();
     let long = "a".repeat(MAX_WORK_NAME_LEN + 1);
     for refused in [
         vec![write(None), write(None)],
         vec![write(Some(made(long, 0)))],
     ] {
-        client.try_send(batch(9, refused)).unwrap();
+        // A world each: the first refusal halts its journal, and all that follows is refused.
+        let temp = TempDir::new("block-work-refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open(&temp);
+        client.try_send(batch(1, refused)).unwrap();
         let reply = next_reply(&mut client);
-        assert!(reply.result.is_err(), "{reply:?}");
+        assert!(
+            matches!(reply.result, Err(DbError::InvalidBatch(_))),
+            "{reply:?}"
+        );
+        writer.shutdown().unwrap();
     }
-    writer.shutdown().unwrap();
 }

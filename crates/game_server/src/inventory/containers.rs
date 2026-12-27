@@ -67,9 +67,9 @@ pub(crate) struct Containers {
     pending: BTreeSet<BlockPos>,
     /// The last cell looked at to be forgotten.
     pruned: Option<BlockPos>,
-    /// Those read, or that somebody may have changed (`true`), since the blocks that work were last
-    /// looked at.
-    touched: BTreeMap<BlockPos, bool>,
+    /// Those read, or given to somebody to change, since the blocks that work were last looked at: with the
+    /// revision before the first who might.
+    touched: BTreeMap<BlockPos, Option<u32>>,
 }
 
 impl Containers {
@@ -83,7 +83,9 @@ impl Containers {
 
     /// The stacks of `cell`, for whoever changes them: a block that works there looks at them again.
     pub(crate) fn get_mut(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
-        self.touched.insert(cell, true);
+        if let Some(before) = self.get(cell).map(Inventory::revision) {
+            self.touched.entry(cell).or_default().get_or_insert(before);
+        }
         self.worked(cell)
     }
 
@@ -105,9 +107,15 @@ impl Containers {
         }
     }
 
-    /// The cells read since the last call, or that somebody may have changed: `true` for these.
+    /// The cells read since the last call, or whose stacks somebody could change: `true` for those that did
+    /// change.
     pub(super) fn take_touched(&mut self) -> BTreeMap<BlockPos, bool> {
-        std::mem::take(&mut self.touched)
+        let touched = std::mem::take(&mut self.touched).into_iter();
+        let changed = touched.map(|(cell, before)| {
+            let now = self.get(cell).map(Inventory::revision);
+            (cell, before.is_some() && before != now)
+        });
+        changed.collect()
     }
 
     /// Whether what `cell` holds cannot be read.
@@ -162,7 +170,7 @@ impl Containers {
                 }
                 Stored::Ready(_) => {
                     holds.known.insert(cell);
-                    self.touched.entry(cell).or_insert(false);
+                    self.touched.entry(cell).or_default();
                 }
                 Stored::Unreadable => {}
             }

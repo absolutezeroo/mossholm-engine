@@ -706,7 +706,12 @@ impl ItemSystem<'_, '_> {
             return Err("the server has no items");
         };
         let owner = ItemOwner::Player(owner);
-        let of = Of { owner, slots, most };
+        let of = Of {
+            owner,
+            slots,
+            most,
+            takes: &|_, _| true,
+        };
         let ops = inside::put(items, ids, inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
         Ok(())
@@ -726,7 +731,12 @@ impl ItemSystem<'_, '_> {
             return Err("the server has no items");
         };
         let owner = ItemOwner::Player(owner);
-        let of = Of { owner, slots, most };
+        let of = Of {
+            owner,
+            slots,
+            most,
+            takes: &|_, _| true,
+        };
         let ops = inside::take_out(items, ids, inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);
         Ok(())
@@ -741,13 +751,14 @@ impl ItemSystem<'_, '_> {
     ) -> Result<(), &'static str> {
         container_slot(&in_, slot)?;
         container_slot(&in_, from)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
         let of = Of {
             owner: ItemOwner::Block(in_.cell),
             slots: in_.slots,
             most: self.limits.inner_stacks,
-        };
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
+            takes: &|_, _| true,
         };
         let ops = inside::put(items, ids, in_.inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
@@ -762,13 +773,14 @@ impl ItemSystem<'_, '_> {
         (slot, inner, count): (u16, u16, u32),
     ) -> Result<(), &'static str> {
         container_slot(&in_, slot)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
         let of = Of {
             owner: ItemOwner::Block(in_.cell),
             slots: in_.slots,
             most: self.limits.inner_stacks,
-        };
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
+            takes: &|slot, name| in_.takes.takes(slot, name, &items.0),
         };
         let ops = inside::take_out(items, ids, in_.inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);

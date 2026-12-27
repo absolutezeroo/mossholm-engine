@@ -540,6 +540,7 @@ all blocks together; a block cut short is `behind` and goes on at the next tick 
 - `Bench` (`actions/crafting.rs`) makes, burns and judges room on a copy, by the code of the grids. Fuel is lit only for
   a recipe whose whole result, whatever its chance, has room.
 - Without item ids it waits a second with its work done; while the saves refuse, nothing moves.
+- The record of one that stops goes only once its block shows it: a server stopped between the two finds it again.
 - `Turn::show` asks the edits, through `EditHolds::turned`, for the state that shows whether it works, until the cell has
   it: `FrameEdits::turn_block` does it next tick, in the frame of all edits.
 - `tell_courses` sends the values `done` and `burning` as `ScreenCourse` (from, to, ticks) to who has it open, when a

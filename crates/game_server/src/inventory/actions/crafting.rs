@@ -13,7 +13,7 @@ use game_protocol::{FIRST_GRID_SLOT, ItemId, SlotRef};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::super::chances::Drawn;
-use super::super::system::{Room, fill};
+use super::super::system::{Refused, Room, fill};
 use super::super::{HeldStack, Inventory, StackData};
 use super::{Judge, OpenGrid, Rejected, Side, apply, used};
 
@@ -561,6 +561,11 @@ impl Making {
         let new = (kind, None);
         match fill(&mut self.ops, new_id, &mut self.held, room, new, count) {
             Ok(given) if given == count => Ok(()),
+            Err(Refused::NoIds) => Err(Rejected::NoIds),
+            // Some went in, and there is a slot for more: no id was left.
+            Ok(_) if (first..self.slots).any(|slot| self.held.get(slot).is_none()) => {
+                Err(Rejected::NoIds)
+            }
             _ => Err(Rejected::NoRoom),
         }
     }

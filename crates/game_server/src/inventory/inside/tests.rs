@@ -70,11 +70,12 @@ impl Moving {
         }
     }
 
-    fn of(&self) -> Of {
+    fn of(&self) -> Of<'static> {
         Of {
             owner: HELD,
             slots: 6,
             most: self.most,
+            takes: &|_, _| true,
         }
     }
 

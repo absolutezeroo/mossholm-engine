@@ -315,7 +315,7 @@ impl Workshop<'_> {
             }
         }
         if room && work.burning == 0 {
-            match self.light(held, new_id) {
+            match self.light(held, (recipe, &fit), new_id) {
                 Ok(Some((ticks, ops, after))) => {
                     (work.burning, work.burns) = (ticks, ticks);
                     return Next::Does(ops, after);
@@ -325,15 +325,21 @@ impl Workshop<'_> {
             }
         }
         let speed = i64::try_from(self.working.speed).unwrap_or(i64::MAX);
-        let rate = if self.working.fuel.is_some() && work.burning == 0 {
-            // Comes undone twice as fast as it is done.
-            if work.done == 0 { 0 } else { -2 * speed }
-        } else if room {
-            speed
-        } else {
+        let rate = if !room || (work.done == 0 && self.is_out(work)) {
+            // What has no room for its result keeps its work, whatever burns.
             0
+        } else if self.is_out(work) {
+            // Comes undone twice as fast as it is done.
+            -2 * speed
+        } else {
+            speed
         };
         Next::Goes { rate, need }
+    }
+
+    /// Whether it needs a fire and has none.
+    fn is_out(&self, work: &WorkRecord) -> bool {
+        self.working.fuel.is_some() && work.burning == 0
     }
 
     /// The recipe that what lies in the input makes.
@@ -349,11 +355,12 @@ impl Workshop<'_> {
         Some((self.recipes.get(number)?, fit))
     }
 
-    /// The first thing there that burns, lit: how long it does, the operations, and what is held after.
-    /// `None` when nothing may be; an error for want of ids.
+    /// The first thing there that burns, lit for `made`: how long it does, the operations, and what is held
+    /// after. `None` when nothing may be; an error for want of ids.
     fn light(
         &self,
         held: &Inventory,
+        made: (&Recipe, &Fit),
         new_id: &mut dyn FnMut() -> Option<ItemId>,
     ) -> Result<Option<(u32, Vec<ItemOp>, Inventory)>, Rejected> {
         for slot in self.working.fuel.clone().into_iter().flatten() {
@@ -365,14 +372,21 @@ impl Workshop<'_> {
                 continue;
             };
             match self.bench.burn(held, (slot, leaves), &mut *new_id) {
-                Ok((ops, after)) => return Ok(Some((ticks, ops, after))),
+                // What it leaves may take the place of what is to be made: another may leave nothing.
+                Ok((ops, after)) if self.bench.has_room(&after, made) => {
+                    return Ok(Some((ticks, ops, after)));
+                }
                 Err(Rejected::NoIds) => return Err(Rejected::NoIds),
-                // What it leaves has no place: another may leave nothing.
-                Err(_) => {}
+                Ok(_) | Err(_) => {}
             }
         }
         Ok(None)
     }
+}
+
+/// Whether `work` says nothing: nothing done, nothing that burns.
+fn is_nothing(work: &WorkRecord) -> bool {
+    work.done == 0 && work.burning == 0
 }
 
 /// The name of `recipe` as a record keeps it: none for one too long to be stored.
@@ -465,8 +479,9 @@ pub(super) fn run_works(
         turn.works.waiting.insert(cell);
     }
     for (cell, changed) in turn.containers.take_touched() {
-        // One that waits and was only read goes on from its record, below.
-        if changed || !turn.works.waiting.contains(&cell) {
+        // One that waits goes on from its record, below, and one at work as it was going.
+        let known = turn.works.waiting.contains(&cell) || turn.works.courses.contains_key(&cell);
+        if changed || !known {
             turn.works.waiting.remove(&cell);
             system.work_at(&mut turn, cell, Since::Now);
         }
@@ -488,12 +503,13 @@ pub(super) fn run_works(
     {
         system.work_at(&mut turn, cell, Since::Event(date));
     }
-    turn.show(&mut holds);
+    turn.show(&mut holds, &mut system.saves);
 }
 
 impl Turn<'_> {
-    /// Asks for the blocks to be turned into the state that shows what they do, until each is.
-    fn show(&mut self, holds: &mut EditHolds) {
+    /// Asks for the blocks to be turned into the state that shows what they do, until each is. The record of one
+    /// at nothing goes only then: whatever stops the server before, its block is looked at again.
+    fn show(&mut self, holds: &mut EditHolds, saves: &mut ChunkSaves) {
         for (cell, works) in std::mem::take(&mut self.works.turning) {
             let there = self.world.cell(cell).map(|held| held.first);
             let working = there.and_then(|block| Some((block, self.kinds.of(block, self.blocks)?)));
@@ -505,6 +521,10 @@ impl Turn<'_> {
             if let Some(shows) = shows.filter(|&shows| shows != self.blocks.canonical(block)) {
                 holds.turned.push((cell, block, shows));
                 self.works.turning.insert(cell, works);
+            } else if !self.works.courses.contains_key(&cell)
+                && self.stored.get(cell).is_some_and(is_nothing)
+            {
+                self.stored.clear(cell, saves);
             }
         }
     }
@@ -618,20 +638,20 @@ impl ItemSystem<'_, '_> {
             revision = inventory.revision();
         }
         course.revision = revision;
-        let idle = work.done == 0 && work.burning == 0 && course.rate <= 0 && !course.behind;
+        // At nothing, and nothing to wait for.
+        let idle = is_nothing(&work) && course.next.is_none();
         let same = before.is_some_and(|before| {
             let as_before = Course { revision, ..before };
             as_before == course && !changed && !course.behind
         });
         let same = same && saved.is_some_and(|saved| saved.recipe == work.recipe);
-        if idle {
-            turn.stored.clear(cell, &mut self.saves);
-        } else if !same {
+        // The record of one at nothing goes once its block shows it (`Turn::show`): at once if it does.
+        let written = if idle { saved.is_some() } else { !same };
+        if written {
             turn.stored.set(cell, kind, work, &mut self.saves);
         }
         turn.works.turning.insert(cell, course.works);
-        let kept = !idle || course.next.is_some();
-        turn.works.follow(cell, kept.then_some(course));
+        turn.works.follow(cell, (!idle).then_some(course));
     }
 }
 

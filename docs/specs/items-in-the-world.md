@@ -292,9 +292,9 @@ as `timed` does (ADR 0053), and the stacks change in one transaction with that s
 | Input taken away or changed for another | the work starts again from zero |
 | Input added to | goes on |
 | Fuel runs out half way | what is done goes back at twice the speed |
-| Fuel is lit | only when there is something to make and room for it |
+| Fuel is lit | only when there is something to make and room for it beside what the fuel leaves |
 | Fuel left when there is nothing more to make | burns on, lost |
-| Output full, or another item in it | waits, the work kept, no fuel lit |
+| Output full, or another item in it | waits, the work kept even once the fire is out, no fuel lit |
 | Fuel that `leaves` (a bucket) | the bucket stays in the fuel slot, or goes in the output if there are others |
 | A result by chance | drawn when it is finished |
 | Two players with it open | both see it, as for chests |
