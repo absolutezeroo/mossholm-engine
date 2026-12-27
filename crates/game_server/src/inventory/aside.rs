@@ -72,7 +72,7 @@ impl AsideSets {
         let own = ItemOwner::Player(player);
         let come = coming.and_then(|number| Some((number, self.0.remove(&number)?.1)));
         let mut record = |stacks: &Inventory, from: ItemOwner, to: ItemOwner| {
-            for (slot, stack) in stacks.iter() {
+            for (slot, stack) in stacks.all() {
                 let from = Stack {
                     item: stack.item,
                     at: ItemSlot { owner: from, slot },

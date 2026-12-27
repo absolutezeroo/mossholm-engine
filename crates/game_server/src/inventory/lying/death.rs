@@ -90,7 +90,7 @@ impl ItemSystem<'_, '_> {
     fn holds_nothing(&self, player: Entity) -> bool {
         let held = self.players.get(player);
         held.is_ok_and(|(_, inventory): (&SessionPlayer, &Inventory)| {
-            inventory.iter().next().is_none()
+            inventory.all().next().is_none()
         })
     }
 

@@ -123,8 +123,11 @@ fn run() -> Result<bool, String> {
 
     let packs = chosen_packs(read_content(&content)?, game)?;
     // Without blocks there is no registry, so no report: the error alone.
-    let loaded =
+    let mut loaded =
         load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
+
+    // Before anything reads the screens: they show these.
+    let worn_slots = settle_worn_slots(&packs, &mut loaded);
 
     // Appearances are client files: every pack's, checked together.
     let appearances = load_appearances(&packs, &loaded);
@@ -145,6 +148,10 @@ fn run() -> Result<bool, String> {
             name: "harms",
             result: check_harms(&packs, &loaded)
                 .map(|harms| format!("ok, {} of them", harms.iter().len())),
+        },
+        Check {
+            name: "slots to wear in",
+            result: worn_slots,
         },
         Check {
             name: "statuses",
@@ -558,6 +565,31 @@ fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, Stri
         loot.tables.len(),
         loot.blocks.len()
     ))
+}
+
+/// The slots where the packs' items are worn, as a server reads them, and how many there are.
+fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<String, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("worn_slots");
+        files.push(if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        });
+    }
+    let sources = (packs.iter().zip(&files))
+        .map(|(pack, files)| {
+            Ok(game_content::worn::WornSlotSource {
+                dir: &pack.dir,
+                manifest: manifest_of(pack, loaded)?,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let slots = game_content::worn::load_worn_slots(&sources).map_err(|e| e.to_string())?;
+    game_content::worn::settle(loaded, &slots).map_err(|e| e.to_string())?;
+    Ok(format!("ok, {} of them", slots.count()))
 }
 
 /// The packs' statuses, as a server reads them, and how many there are (ADR 0086).

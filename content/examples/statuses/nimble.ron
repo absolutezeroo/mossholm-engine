@@ -1,0 +1,5 @@
+// A swifter body, once for each ring worn. An item gives it, so it has no `lasts_s`.
+(
+    again: stack(2),
+    body: (walk: 20),
+)

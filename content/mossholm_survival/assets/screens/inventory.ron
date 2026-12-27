@@ -80,6 +80,8 @@
                             ),
                         ],
                     ),
+                    // Nothing is drawn while no pack has anything to wear.
+                    (kind: SlotGrid(group: "worn", columns: 9)),
                     (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "493333")),
                     (kind: SlotGrid(group: "storage", columns: 9)),
                     (kind: SlotGrid(group: "hotbar", columns: 9)),

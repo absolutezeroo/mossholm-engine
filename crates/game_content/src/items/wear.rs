@@ -8,6 +8,8 @@
 //!
 //! [`ItemType::is_worn_out`]: super::ItemType::is_worn_out
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 /// The most uses one thing done may cost.
@@ -85,7 +87,7 @@ impl Durability {
 
 /// What each thing done with an item costs, in uses, 0 to 1000. One that costs more than what is left
 /// is done all the same, and is the last.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct UseCosts {
     /// A `tool` broke a block that takes time: 1 without this.
@@ -96,6 +98,9 @@ pub struct UseCosts {
     pub told: u16,
     /// It worked a block (`worked`), which did not take the item itself: 1 without this.
     pub work: u16,
+    /// Worn, a harm took something from its player: by harm, `pack:name`, the nearest counting for the kinds of
+    /// it, `{"mymod:blow": 1}`. Nothing for a harm it does not say.
+    pub harmed: BTreeMap<String, u16>,
 }
 
 impl Default for UseCosts {
@@ -104,6 +109,7 @@ impl Default for UseCosts {
             mine: 1,
             told: 0,
             work: 1,
+            harmed: BTreeMap::new(),
         }
     }
 }

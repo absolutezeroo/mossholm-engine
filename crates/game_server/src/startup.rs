@@ -309,6 +309,7 @@ pub fn load_content(
     let mut creature_files = Vec::with_capacity(wanted.len());
     let mut harm_files = Vec::with_capacity(wanted.len());
     let mut status_files = Vec::with_capacity(wanted.len());
+    let mut worn_slot_files = Vec::with_capacity(wanted.len());
     let mut structure_files = Vec::with_capacity(wanted.len());
     let mut item_tag_files = Vec::with_capacity(wanted.len());
     let mut loot_files = Vec::with_capacity(wanted.len());
@@ -355,6 +356,7 @@ pub fn load_content(
         script_files.push((id.clone(), optional("scripts")?));
         harm_files.push((id.clone(), optional("harms")?));
         status_files.push((id.clone(), optional("statuses")?));
+        worn_slot_files.push((id.clone(), optional("worn_slots")?));
         structure_files.push((id.clone(), optional("structures")?));
         item_tag_files.push((id.clone(), optional("item_tags")?));
         loot_files.push((id.clone(), optional("loot")?));
@@ -413,6 +415,9 @@ pub fn load_content(
             .collect();
         anyhow::bail!("loading the content packs:{list}");
     }
+    let worn_slots = load_worn_slots(content_dir, &worn_slot_files, &loaded)?;
+    game_content::worn::settle(&mut loaded, &worn_slots)
+        .context("loading where the packs' items are worn")?;
     loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     loaded.rules.structures = load_structures(content_dir, &structure_files, &loaded)?;
@@ -664,6 +669,25 @@ fn load_statuses(
         .collect();
     game_content::statuses::load_statuses(&sources, loaded, &loaded.rules.harms)
         .context("loading the packs' statuses")
+}
+
+/// The slots where things are worn of `loaded`, from each pack's `worn_slots/` files, by its id.
+fn load_worn_slots(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<game_content::worn::WornSlots> {
+    let packs = of_packs(content_dir, files, loaded);
+    let sources: Vec<_> = (packs.iter())
+        .map(
+            |(dir, manifest, files)| game_content::worn::WornSlotSource {
+                dir,
+                manifest,
+                files,
+            },
+        )
+        .collect();
+    game_content::worn::load_worn_slots(&sources).context("loading the packs' slots to wear in")
 }
 
 /// The packs of `files`, those of each by its id, with their folders as messages show them.
@@ -1062,6 +1086,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
             .with_consumed(&rules.consumed, &names)
             .with_held(&rules.held);
     world.insert_resource(bodies);
+    world.insert_resource(crate::inventory::WornItems(Arc::clone(&rules.held)));
     let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
     world.insert_resource(lying);
     let mut distrusts = false;

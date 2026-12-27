@@ -8,11 +8,13 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
-use game_content::items::{AtEnd, Durability, ItemRegistry};
+use game_content::items::{AtEnd, Durability, HeldItems, ItemRegistry};
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
-use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, RecipeStop, Seen, SlotAction, SlotRef};
+use game_protocol::{
+    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, ItemId, RecipeStop, Seen, SlotAction, SlotRef,
+};
 
 use super::chances::Drawn;
 use super::{HeldStack, Inventory, StackData, Takes};
@@ -83,6 +85,8 @@ impl Rejected {
 pub(super) struct OpenScreen {
     /// [`Rules::groups`].
     pub(super) groups: Vec<(SlotHolder, u16)>,
+    /// [`Rules::shown`].
+    pub(super) worn: Vec<u16>,
     pub(super) grid: Option<OpenGrid>,
     /// What the slots of the block that it shows take.
     pub(super) takes: Takes,
@@ -108,6 +112,10 @@ pub(super) struct Rules<'a> {
     /// holder's follow one another from its slot 0. Empty with no screen open. The player's
     /// first is the one the held slot is in.
     pub(super) groups: &'a [(SlotHolder, u16)],
+    /// The slots where things are worn that it shows, by number.
+    pub(super) shown: &'a [u16],
+    /// Where the items are worn: nowhere without it.
+    pub(super) worn: Option<&'a HeldItems>,
     /// The grid of that screen, if it has one.
     pub(super) grid: Option<&'a OpenGrid>,
     pub(super) recipes: Option<&'a RecipeTable>,
@@ -151,14 +159,17 @@ pub(super) fn plan(
             if side.at(to) == from.at || *count > from.quantity {
                 return Err(Rejected::Invalid);
             }
+            // One of a stack is put on, the rest stays.
+            let one = side.is_worn(to).then_some(NonZeroU16::MIN);
+            let moved = one.unwrap_or(*count);
             let op = match side.inventory.get(to) {
-                None if *count == from.quantity => ItemOp::Move {
+                None if moved == from.quantity => ItemOp::Move {
                     from,
                     to: side.at(to),
                 },
                 None => ItemOp::Split {
                     from,
-                    count: *count,
+                    count: moved,
                     into: new_id().ok_or(Rejected::NoIds)?,
                     to: side.at(to),
                 },
@@ -221,7 +232,7 @@ pub(super) fn plan(
         }
         SlotAction::QuickMove { from } => {
             let (_, held, from) = judge.source(from)?;
-            judge.quick_move(held, from)?
+            judge.quick_move(held, from, &mut new_id)?
         }
         SlotAction::Sort { container } => judge.sort(judge.side(*container)?)?,
         SlotAction::Drop { from, count } => {
@@ -284,12 +295,18 @@ struct Side<'a> {
     slots: u16,
     /// How many slots of a grid it has too, from [`FIRST_GRID_SLOT`].
     grid: u16,
+    /// Whether things are worn there, from [`FIRST_WORN_SLOT`]: [`Judge::goes_in`] says which goes where.
+    wears: bool,
 }
 
 impl Side<'_> {
     /// Whether a stack may be put in `slot`.
     fn has(&self, slot: u16) -> bool {
-        slot < self.slots || self.grid_slots().contains(&slot)
+        slot < self.slots || self.grid_slots().contains(&slot) || self.is_worn(slot)
+    }
+
+    fn is_worn(&self, slot: u16) -> bool {
+        self.wears && slot >= FIRST_WORN_SLOT
     }
 
     fn grid_slots(&self) -> Group {
@@ -318,36 +335,59 @@ struct Judge<'a> {
 }
 
 impl<'a> Judge<'a> {
-    /// Whether what `ops` put in the slots of the open container is what these take. What only goes from
-    /// one to another of a kind was there already.
+    /// Whether what `ops` put in the slots of the open container is what these take, what only goes from
+    /// one to another of a kind being there already; and whether what they put on is one item, in a slot it
+    /// is worn in.
     fn goes_in(&self, ops: &[ItemOp]) -> bool {
-        let Some(other) = self.rules.other.filter(|other| !other.takes.all()) else {
-            return true;
-        };
-        let held = self.inventory.iter().chain(other.inventory.iter());
+        let theirs = self.rules.other.map(|other| other.inventory);
+        let held = (self.inventory.all()).chain(theirs.into_iter().flat_map(Inventory::iter));
         let mut names: BTreeMap<ItemId, &str> = held
             .map(|(_, held)| (held.item, held.name.as_str()))
             .collect();
-        let goes = |name: Option<&&str>, from: Option<ItemSlot>, to: ItemSlot| {
+        let own = self.own();
+        let one = |count: NonZeroU16| count == NonZeroU16::MIN;
+        // `alone`: it is one item, and nothing is there.
+        let goes = |name: Option<&&str>, from: Option<ItemSlot>, to: ItemSlot, alone: bool| {
+            if to.owner == own.owner && own.is_worn(to.slot) {
+                return alone && name.is_some_and(|name| self.is_worn_in(name, to.slot));
+            }
+            let Some(other) =
+                (self.rules.other).filter(|other| other.owner == to.owner && !other.takes.all())
+            else {
+                return true;
+            };
             let within = from.filter(|from| from.owner == other.owner);
-            to.owner != other.owner
-                || within.is_some_and(|from| other.takes.alike(from.slot, to.slot))
+            within.is_some_and(|from| other.takes.alike(from.slot, to.slot))
                 || name.is_some_and(|name| other.takes.takes(to.slot, name, self.rules.items))
         };
         ops.iter().all(|op| match op {
-            ItemOp::Move { from, to } => goes(names.get(&from.item), Some(from.at), *to),
-            ItemOp::Split { from, into, to, .. } => {
+            ItemOp::Move { from, to } => goes(
+                names.get(&from.item),
+                Some(from.at),
+                *to,
+                one(from.quantity),
+            ),
+            ItemOp::Split {
+                from,
+                count,
+                into,
+                to,
+            } => {
                 let name = names.get(&from.item).copied();
                 names.extend(name.map(|name| (*into, name)));
-                goes(name.as_ref(), Some(from.at), *to)
+                goes(name.as_ref(), Some(from.at), *to, one(*count))
             }
-            ItemOp::Merge { from, into, .. } => goes(names.get(&from.item), Some(from.at), into.at),
+            ItemOp::Merge { from, into, .. } => {
+                goes(names.get(&from.item), Some(from.at), into.at, false)
+            }
             ItemOp::Swap { a, b } => {
-                goes(names.get(&a.item), Some(a.at), b.at)
-                    && goes(names.get(&b.item), Some(b.at), a.at)
+                goes(names.get(&a.item), Some(a.at), b.at, one(a.quantity))
+                    && goes(names.get(&b.item), Some(b.at), a.at, one(b.quantity))
             }
-            ItemOp::Create { stack, name } => goes(Some(&name.as_str()), None, stack.at),
-            ItemOp::Add { into, .. } => goes(names.get(&into.item), None, into.at),
+            ItemOp::Create { stack, name } => {
+                goes(Some(&name.as_str()), None, stack.at, one(stack.quantity))
+            }
+            ItemOp::Add { into, .. } => goes(names.get(&into.item), None, into.at, false),
             ItemOp::Destroy { .. }
             | ItemOp::Wear { .. }
             | ItemOp::SetData { .. }
@@ -356,12 +396,20 @@ impl<'a> Judge<'a> {
         })
     }
 
+    /// Whether the items `name` are worn in the player's slot `slot`.
+    fn is_worn_in(&self, name: &str, slot: u16) -> bool {
+        let places = self.rules.worn.and_then(|worn| worn.places_of(name));
+        let number = slot.checked_sub(FIRST_WORN_SLOT);
+        (places.zip(number)).is_some_and(|(places, number)| places.contains(&number))
+    }
+
     fn own(&self) -> Side<'a> {
         Side {
             inventory: self.inventory,
             owner: self.rules.owner,
             slots: self.rules.slots,
             grid: self.rules.grid.map_or(0, |grid| grid.count),
+            wears: true,
         }
     }
 
@@ -371,6 +419,7 @@ impl<'a> Judge<'a> {
             owner: other.owner,
             slots: other.slots,
             grid: 0,
+            wears: false,
         })
     }
 
@@ -519,6 +568,8 @@ impl<'a> Judge<'a> {
                     SlotHolder::Player => (mine, Some(own)),
                     SlotHolder::Block => (theirs, other),
                     SlotHolder::Grid => return Some(Some((own, own.grid_slots()))),
+                    // Of no use to a move that names no slot: each takes only some items.
+                    SlotHolder::Worn => return Some(None),
                 };
                 let start = *first;
                 *first = start.saturating_add(count);
@@ -530,18 +581,41 @@ impl<'a> Judge<'a> {
 
     /// `from` sent away, in the order of the screen's groups: with a container open, from the
     /// player into it and from it to the player; else to the groups it is not in. Never into a grid,
-    /// and out of one always to the player's other groups. Onto the stacks of its type with room, then
-    /// what is left into the first empty slot.
-    fn quick_move(&self, held: &HeldStack, mut from: Stack) -> Result<Vec<ItemOp>, Rejected> {
+    /// and out of one always to the player's other groups, as what is worn. Onto the stacks of its type with
+    /// room, then what is left into the first empty slot. With no container open, one of what is worn in an
+    /// empty slot of the screen is put on instead.
+    fn quick_move(
+        &self,
+        held: &HeldStack,
+        mut from: Stack,
+        new_id: &mut impl FnMut() -> Option<ItemId>,
+    ) -> Result<Vec<ItemOp>, Rejected> {
         let own = from.at;
         let within =
             |side: &Side<'_>, group: &Group| side.owner == own.owner && group.contains(&own.slot);
-        if !self.groups().any(|(side, group)| within(&side, &group)) {
+        let mine = own.owner == self.rules.owner;
+        let worn = mine && self.own().is_worn(own.slot);
+        if !worn && !self.groups().any(|(side, group)| within(&side, &group)) {
             return Err(Rejected::Invalid);
         }
         let of_grid = |side: &Side<'_>, group: &Group| *group == side.grid_slots();
-        let laid = own.owner == self.rules.owner && self.own().grid_slots().contains(&own.slot);
+        let laid = worn || (mine && self.own().grid_slots().contains(&own.slot));
         let across = self.rules.other.is_some() && !laid;
+        if !across
+            && !laid
+            && let Some(to) = self.free_to_wear(&held.name)
+        {
+            return Ok(vec![if from.quantity == NonZeroU16::MIN {
+                ItemOp::Move { from, to }
+            } else {
+                ItemOp::Split {
+                    from,
+                    count: NonZeroU16::MIN,
+                    into: new_id().ok_or(Rejected::NoIds)?,
+                    to,
+                }
+            }]);
+        }
         let others: Vec<(Side<'a>, u16)> = self
             .groups()
             .filter(|(side, group)| {
@@ -594,6 +668,17 @@ impl<'a> Judge<'a> {
             None => {}
         }
         Ok(ops)
+    }
+
+    /// The first empty slot of the open screen where the items `name` are worn.
+    fn free_to_wear(&self, name: &str) -> Option<ItemSlot> {
+        let places = self.rules.worn?.places_of(name)?;
+        let own = self.own();
+        (self.rules.shown.iter())
+            .filter(|number| places.contains(number))
+            .map(|&number| FIRST_WORN_SLOT.saturating_add(number))
+            .find(|&slot| own.inventory.get(slot).is_none())
+            .map(|slot| own.at(slot))
     }
 
     /// Each of the holder's groups of the open screen put in order, except a grid and the player's first

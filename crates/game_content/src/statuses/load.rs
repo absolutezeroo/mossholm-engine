@@ -158,6 +158,7 @@ fn given_by_items(
     harms: &PackHarms,
 ) -> Vec<ContentError> {
     let by_items = loaded.rules.held.statuses();
+    let in_hand = loaded.rules.held.in_hand();
     let mut found = Vec::new();
     for (&status, &item) in &by_items {
         let Some(rules) = written.get(status).map(|one| &one.rules) else {
@@ -174,11 +175,12 @@ fn given_by_items(
         if rules.gauges.iter().any(|moved| moved.once != 0) {
             wrong.push("it moves no gauge at `once`");
         }
-        if rules.gauges.iter().any(|moved| moved.max != 0) {
+        // Worn, it may: that takes more than a turn of the wheel.
+        if in_hand.contains_key(status) && rules.gauges.iter().any(|moved| moved.max != 0) {
             wrong.push("it moves no gauge's `max`");
         }
         for wrong in wrong {
-            let message = format!("it gives `{status}` as long as it is held: {wrong}");
+            let message = format!("it gives `{status}` as long as it is held or worn: {wrong}");
             found.push(problem(&format!("item `{item}`"), message));
         }
     }
@@ -206,8 +208,9 @@ fn given_by_items(
     for (block, rule) in &loaded.rules.fluids {
         for status in &rule.contact.ends {
             if let Some(item) = by_items.get(status.as_str()) {
-                let message =
-                    format!("it ends `{status}`, which item `{item}` gives as long as it is held");
+                let message = format!(
+                    "it ends `{status}`, which item `{item}` gives as long as it is held or worn"
+                );
                 found.push(problem(&format!("block `{block}`"), message));
             }
         }
@@ -227,7 +230,7 @@ fn given_by_items(
     for (at, status) in twice {
         let item = by_items.get(status).copied().unwrap_or_default();
         let message =
-            format!("it gives `{status}`, which item `{item}` gives as long as it is held");
+            format!("it gives `{status}`, which item `{item}` gives as long as it is held or worn");
         found.push(problem(&at, message));
     }
     found

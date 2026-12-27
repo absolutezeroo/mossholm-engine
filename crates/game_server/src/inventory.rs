@@ -23,6 +23,7 @@ mod takes;
 #[cfg(test)]
 mod tests;
 mod works;
+mod worn;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -31,8 +32,9 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::recipes::MAX_INGREDIENTS;
+use game_content::worn::MAX_WORN_SLOTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
-use game_protocol::ItemId;
+use game_protocol::{FIRST_WORN_SLOT, ItemId};
 
 use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolStock, UseStock};
 use crate::schedule::ServerSet;
@@ -62,12 +64,14 @@ pub(crate) use system::{
 pub(crate) use takes::Takes;
 pub use works::WorksLimits;
 pub(crate) use works::{DEFAULT_WORKS_CHANGES_PER_TICK, WORKS_CHANGES_PER_TICK_RANGE};
+pub(crate) use worn::{WornItems, given_by, settle as settle_worn};
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
-/// Range of `inventory_slots`: never more than a player's load reads back, with the largest grid full.
+/// Range of `inventory_slots`: never more than a player's load reads back, with the largest grid full and
+/// something worn in every slot.
 pub const INVENTORY_SLOTS_RANGE: RangeInclusive<u32> =
-    1..=(MAX_PLAYER_STACKS - MAX_INGREDIENTS) as u32;
+    1..=(MAX_PLAYER_STACKS - MAX_INGREDIENTS - MAX_WORN_SLOTS as usize) as u32;
 
 /// Default of `stack_data_bytes` in `server.ron`.
 pub const DEFAULT_STACK_DATA_BYTES: u32 = 16 * 1024;
@@ -228,8 +232,19 @@ impl Inventory {
         self.stacks.get(&slot)
     }
 
-    /// Every stack, in slot order.
+    /// Every stack that is carried, in slot order: not what a player wears, which nothing is made of, paid
+    /// with or counted ([`Self::all`]).
     pub fn iter(&self) -> impl Iterator<Item = (u16, &HeldStack)> {
+        (self.stacks.range(..FIRST_WORN_SLOT)).map(|(&slot, stack)| (slot, stack))
+    }
+
+    /// What its player wears, by the number of the slot in the content.
+    pub(crate) fn worn(&self) -> impl Iterator<Item = (u16, &HeldStack)> {
+        (self.stacks.range(FIRST_WORN_SLOT..)).map(|(&slot, stack)| (slot - FIRST_WORN_SLOT, stack))
+    }
+
+    /// Every stack, carried or worn, in slot order.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (u16, &HeldStack)> {
         self.stacks.iter().map(|(&slot, stack)| (slot, stack))
     }
 
@@ -240,6 +255,7 @@ impl Inventory {
 }
 
 pub(crate) fn plugin(app: &mut App) {
+    app.add_observer(worn::wear_by_harm);
     app.init_resource::<InventoryLimits>()
         .init_resource::<SlotActionLimits>()
         .init_resource::<PackScreens>()
@@ -267,7 +283,7 @@ pub(crate) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(ServerSet::Commands)
-                .after(requests::give_grids_back)
+                .after(worn::put_in_place)
                 .run_if(crate::shutdown::running),
         )
         .add_systems(
@@ -316,7 +332,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             // Once what the tick opened, closed and asked is done, whoever did it.
-            requests::give_grids_back
+            (requests::give_grids_back, worn::put_in_place)
+                .chain()
                 .in_set(ServerSet::Commands)
                 // Where the dead that come back stand, and after every command.
                 .after(crate::session::follow_rights)

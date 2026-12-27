@@ -1,0 +1,3 @@
+// Two slots `examples:finger`, which the inventory of any game that shows a group `from: Worn` has once this pack
+// is there. The engine and the game know nothing of them.
+(order: 40, count: 2)

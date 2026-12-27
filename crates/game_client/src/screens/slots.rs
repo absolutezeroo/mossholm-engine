@@ -7,7 +7,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::items::{Cooldown, ItemType};
 use game_content::screens::{Direction, SlotHolder, SlotLook};
-use game_protocol::{Container, FIRST_GRID_SLOT, SlotRef};
+use game_protocol::{Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, SlotRef};
 use game_sim::{Items, Tick};
 use game_voxel::ItemTypeId;
 
@@ -278,7 +278,15 @@ pub(super) fn inventory_slot(
     mirror: &InventoryMirror,
 ) -> Option<SlotRef> {
     let groups = &screen.screen.definition.slots;
-    let holder = groups.iter().find(|group| group.name == slot.group)?.from;
+    let group = groups.iter().find(|group| group.name == slot.group)?;
+    let holder = group.from;
+    if holder == SlotHolder::Worn {
+        let number = *group.worn.get(usize::from(slot.index))?;
+        return Some(SlotRef {
+            container: Container::Player,
+            slot: FIRST_WORN_SLOT.checked_add(number)?,
+        });
+    }
     let first = groups
         .iter()
         .take_while(|group| group.name != slot.group)
@@ -291,6 +299,8 @@ pub(super) fn inventory_slot(
             let session = mirror.session()?;
             (Container::Screen { session }, 0)
         }
+        // Numbered one by one, above.
+        SlotHolder::Worn => return None,
     };
     Some(SlotRef {
         container,

@@ -5,9 +5,11 @@
 //! are read.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use serde::Deserialize;
 
+use super::WornRules;
 use crate::gauges::may_name;
 use crate::pack::PackManifest;
 
@@ -48,18 +50,51 @@ impl HeldRules {
     }
 }
 
-/// What the items of a set of packs do for whoever holds them, by the item's name.
+/// What the items of a set of packs do for whoever holds or wears them, by the item's name.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct HeldItems(pub(super) BTreeMap<String, HeldRules>);
+pub struct HeldItems {
+    pub(super) held: BTreeMap<String, HeldRules>,
+    pub(super) worn: BTreeMap<String, WornRules>,
+    /// The numbers of the slots each of those is worn in, once every pack is read (`crate::worn::settle`).
+    pub(crate) places: BTreeMap<String, Range<u16>>,
+}
 
 impl HeldItems {
-    /// Each with the name of its item, sorted by it.
+    /// Those held, each with the name of its item, sorted by it.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &HeldRules)> {
-        self.0.iter().map(|(name, rules)| (name.as_str(), rules))
+        self.held.iter().map(|(name, rules)| (name.as_str(), rules))
     }
 
-    /// Each status an item gives, with the first item by name that does.
+    /// Those worn, each with the name of its item, sorted by it.
+    pub fn worn(&self) -> impl ExactSizeIterator<Item = (&str, &WornRules)> {
+        self.worn.iter().map(|(name, rules)| (name.as_str(), rules))
+    }
+
+    /// The numbers of the slots the item `name` is worn in.
+    #[must_use]
+    pub fn places_of(&self, name: &str) -> Option<Range<u16>> {
+        self.places.get(name).cloned()
+    }
+
+    /// Whether the use of the item `name` puts it on.
+    #[must_use]
+    pub fn worn_by_use(&self, name: &str) -> bool {
+        self.worn.get(name).is_some_and(|rules| rules.by_use)
+    }
+
+    /// Each status an item gives, with the first item by name that does: in hand before worn.
     pub(crate) fn statuses(&self) -> BTreeMap<&str, &str> {
+        let mut found = self.in_hand();
+        for (item, rules) in self.worn() {
+            for status in &rules.gives {
+                found.entry(status.as_str()).or_insert(item);
+            }
+        }
+        found
+    }
+
+    /// The same of what is in hand alone.
+    pub(crate) fn in_hand(&self) -> BTreeMap<&str, &str> {
         let mut found = BTreeMap::new();
         for (item, rules) in self.iter() {
             for status in &rules.gives {

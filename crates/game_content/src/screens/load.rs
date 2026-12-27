@@ -20,6 +20,7 @@ use crate::{
     lang::is_text_key,
     pack::{PackManifest, is_valid_pack_id},
     parse_ron_with,
+    worn::MAX_WORN_SLOTS,
 };
 
 /// Every screen of `packs` by `pack:name`.
@@ -189,7 +190,10 @@ fn grid_problem(group: &SlotGroup) -> Option<String> {
                 "`columns` and `makes` are of a group `from: Grid` or `from: Block`".to_owned(),
             );
         }
-        SlotHolder::Player => return None,
+        SlotHolder::Worn if says => {
+            return Some("`columns` and `makes` are not of a group `from: Worn`".to_owned());
+        }
+        SlotHolder::Player | SlotHolder::Worn => return None,
         SlotHolder::Block if !says => return None,
         SlotHolder::Grid if group.columns == 0 => {
             return Some(format!("a grid has 1 to {side} `columns`, that fill rows"));
@@ -233,6 +237,27 @@ fn accepts_problem(group: &SlotGroup) -> Option<String> {
     })
 }
 
+/// Why the slots that `group` shows of those where things are worn cannot be. A file names them, and a snapshot
+/// numbers them: `crate::worn` goes from one to the other.
+fn worn_problem(group: &SlotGroup) -> Option<String> {
+    if group.from != SlotHolder::Worn {
+        let says = !group.slots.is_empty() || !group.worn.is_empty();
+        return says.then(|| "`slots` is of a group `from: Worn`".to_owned());
+    }
+    if usize::from(group.count) != group.worn.len() {
+        return Some("a group `from: Worn` has as many slots as it shows: no `count`".to_owned());
+    }
+    let numbers: BTreeSet<u16> = group.worn.iter().copied().collect();
+    if numbers.len() != group.worn.len() || numbers.iter().any(|slot| *slot >= MAX_WORN_SLOTS) {
+        return Some(format!("shows a slot twice, or one past {MAX_WORN_SLOTS}"));
+    }
+    let names: BTreeSet<&str> = group.slots.iter().map(String::as_str).collect();
+    let named = names.len() == group.slots.len()
+        && names.len() <= usize::from(MAX_WORN_SLOTS)
+        && names.into_iter().all(is_valid_name);
+    (!named).then(|| format!("`slots` has {MAX_WORN_SLOTS} slots `pack:name` at most, each once"))
+}
+
 /// The rules a definition is held to, from a file or from a snapshot.
 pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
     for (list, len) in [
@@ -258,13 +283,14 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     for group in &definition.slots {
         check_name(file, &group.name, &mut groups, errors);
         total = total.saturating_add(u32::from(group.count));
-        if group.count == 0 {
+        if group.count == 0 && group.from != SlotHolder::Worn {
             let message = format!("`{}`: 1 to {MAX_SCREEN_SLOTS} slots", group.name);
             errors.push(error_at(file, message));
         }
         for problem in grid_problem(group)
             .into_iter()
             .chain(accepts_problem(group))
+            .chain(worn_problem(group))
         {
             errors.push(error_at(file, format!("`{}`: {problem}", group.name)));
         }
@@ -961,7 +987,12 @@ impl<'a> LookCheck<'a> {
             self.error(format!("unknown slot group `{group}`"));
             return;
         };
-        let size = found.count.min(MAX_SCREEN_SLOTS);
+        // How many there are is known once every pack is read: past them, a look shows nothing.
+        let size = if found.from == SlotHolder::Worn {
+            MAX_WORN_SLOTS
+        } else {
+            found.count.min(MAX_SCREEN_SLOTS)
+        };
         let end = match count {
             Some(count) => first.checked_add(count),
             None => Some(size),

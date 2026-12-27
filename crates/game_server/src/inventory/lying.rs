@@ -188,7 +188,7 @@ impl Floor<'_> {
         lies: impl Fn(&Self, &HeldStack) -> (LyingBody, Option<u64>),
     ) {
         let Changing { items, saves } = with;
-        let stacks = inventory.iter();
+        let stacks = inventory.all();
         let stacks: Vec<(u16, HeldStack)> =
             stacks.map(|(slot, held)| (slot, held.clone())).collect();
         let mut left = false;

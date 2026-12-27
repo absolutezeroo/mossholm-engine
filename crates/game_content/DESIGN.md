@@ -529,7 +529,7 @@ Tests: `src/structures/tests.rs`.
 
 ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
-harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
+harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` or `worn.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`; one worn may move a `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
 
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and
@@ -537,6 +537,14 @@ harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by
 those of the particles and sounds (`src/checks.rs`). That the effects and sounds named are there is not
 asked: a client says once which are not. The shipped pack's are held to it by
 `the_shipped_looks_name_what_is_there`, which also wants one for each status and harm.
+
+## What is worn
+
+ADR 0100. `load_worn_slots` (`src/worn.rs`) reads every pack's `worn_slots/` and numbers the slots by `order` then name.
+Then `settle`, before anything reads the screens, tells each group `from: Worn` the numbers it shows and each item
+those where it goes (`HeldItems::places_of`), or refuses a slot that no pack has. An item's section is `WornRules`
+(`src/items/worn.rs`), the server's alone; the numbers a group shows are sent and hashed with the screens. The harms of
+`costs.harmed` are checked with the harms. Tests: `src/worn/tests.rs`, `src/items/tests/held.rs`.
 
 ## Screens
 

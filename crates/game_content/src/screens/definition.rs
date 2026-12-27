@@ -32,6 +32,8 @@ pub enum SlotHolder {
     /// The grid where the player looking lays what it makes something of (ADR 0092): its own, given back
     /// to its inventory when the screen closes.
     Grid,
+    /// Where the player looking wears things, the slots that packs declare (`worn_slots/`).
+    Worn,
 }
 
 impl ScreenDef {
@@ -55,13 +57,15 @@ impl ScreenDef {
 
     /// Its groups, each with the slots of its holder that it shows.
     pub fn groups(&self) -> impl Iterator<Item = (&SlotGroup, Range<u16>)> {
-        let mut next = [0_u16; 3];
+        let mut next = [0_u16; 4];
         self.slots.iter().map(move |group| {
-            let [player, block, grid] = &mut next;
+            let [player, block, grid, worn] = &mut next;
             let next = match group.from {
                 SlotHolder::Player => player,
                 SlotHolder::Block => block,
                 SlotHolder::Grid => grid,
+                // Counted, not numbered: `SlotGroup::worn` says which each is.
+                SlotHolder::Worn => worn,
             };
             let first = *next;
             *next = first.saturating_add(group.count);
@@ -108,10 +112,12 @@ pub enum Accepts {
 pub struct SlotGroup {
     /// What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen.
     pub name: String,
-    /// How many slots, at least 1.
+    /// How many slots, at least 1. A group `from: Worn` does not say it: it has as many as it shows.
+    #[serde(default)]
     pub count: u16,
-    /// Whose they are: `Player`, the default, `Block`, the container the screen was opened on, or
-    /// `Grid`, where the player lays what it makes something of. One group at most is a `Grid`.
+    /// Whose they are: `Player`, the default, `Block`, the container the screen was opened on,
+    /// `Grid`, where the player lays what it makes something of, or `Worn`, where it wears things. One group
+    /// at most is a `Grid`.
     #[serde(default)]
     pub from: SlotHolder,
     /// Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them
@@ -126,6 +132,14 @@ pub struct SlotGroup {
     /// where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`.
     #[serde(default, skip_serializing)]
     pub accepts: Accepts,
+    /// Of a `Worn` only: the slots it shows, `pack:name` (files of `worn_slots/`), in this order. Left out, all
+    /// those that no other group of the screen names, in their own order: also those of packs it knows nothing
+    /// of. One group at most leaves it out.
+    #[serde(default, skip_serializing)]
+    pub slots: Vec<String>,
+    /// The numbers of those slots, one for each of its `count`: found once every pack is read.
+    #[serde(skip_deserializing)]
+    pub worn: Vec<u16>,
 }
 
 impl SlotGroup {
@@ -189,6 +203,11 @@ impl ScreenDefs {
     pub fn get(&self, number: u16) -> Option<(&str, &ScreenDef)> {
         let (name, screen) = self.0.get(usize::from(number))?;
         Some((name, screen))
+    }
+
+    /// Each with its name, for what only the whole content tells of them.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&str, &mut ScreenDef)> {
+        (self.0.iter_mut()).map(|(name, screen)| (name.as_str(), screen))
     }
 
     pub fn number_of(&self, name: &str) -> Option<u16> {

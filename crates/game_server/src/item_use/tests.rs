@@ -1,9 +1,11 @@
 //! Items used in a headless app: what is told, and what a client may not do.
 
 use game_content::blocks::{PackSource, load_packs};
+use game_content::pack::parse_manifest;
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
+use game_content::worn::{WornSlotSource, load_worn_slots};
 use game_persistence::{IdentityProvider, ItemOp, PlayerSession, StoredGrants, StoredStack};
-use game_protocol::{ItemId, PlayerId};
+use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
 use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
@@ -52,10 +54,20 @@ impl Game {
                 ("stick.ron", "()"),
                 ("horn.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
                 ("pipe.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
+                ("ring.ron", r#"(worn: (slot: "m:finger", by_use: true))"#),
             ],
             ..engine
         };
-        let items = Items(load_packs(&[engine, pack]).unwrap().items);
+        let mut loaded = load_packs(&[engine, pack]).unwrap();
+        let slots = WornSlotSource {
+            dir: "content/m",
+            manifest: &parse_manifest(MANIFEST).unwrap(),
+            files: &[("finger.ron", "()")],
+        };
+        let slots = load_worn_slots(&[slots]).unwrap();
+        game_content::worn::settle(&mut loaded, &slots).unwrap();
+        let worn = WornItems(loaded.rules.held.clone().into());
+        let items = Items(loaded.items);
         let (held, other) = (
             items.id_of("m:rod").unwrap(),
             items.id_of("m:stick").unwrap(),
@@ -64,6 +76,7 @@ impl Game {
         let rights = server.rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0);
         let mut app = App::new();
         app.insert_resource(items)
+            .insert_resource(worn)
             .insert_resource(server)
             .init_resource::<Bodies>()
             .init_resource::<Told>()
@@ -391,4 +404,26 @@ fn a_use_refused_starts_no_cooldown() {
     let cooldowns = game.app.world().get::<Cooldowns>(game.player).unwrap();
     let now = *game.app.world().resource::<Tick>();
     assert_eq!(cooldowns.left("m:horns", now), 0);
+}
+
+/// One press does one thing: it is put on, and no script is told of a use.
+#[test]
+fn what_is_worn_by_its_use_is_put_on_and_told_to_nobody() {
+    let mut game = Game::new();
+    let ring = hold(&mut game, "m:ring");
+    game.use_it(ring, None, 1);
+    let inventory = |game: &Game| {
+        game.app
+            .world()
+            .get::<Inventory>(game.player)
+            .unwrap()
+            .clone()
+    };
+    let held = inventory(&game);
+    assert!(held.get(0).is_none());
+    assert_eq!(held.get(FIRST_WORN_SLOT).unwrap().name, "m:ring");
+    assert_eq!((game.told().len(), game.refused()), (0, 0));
+    // It is no longer in the hand.
+    game.use_it(ring, None, 20);
+    assert_eq!((inventory(&game), game.refused()), (held, 1));
 }

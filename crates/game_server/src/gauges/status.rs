@@ -52,6 +52,18 @@ impl StatusKind {
             Again::Replace | Again::Extend | Again::Ignore => 1,
         }
     }
+
+    /// As a player has it `times` times, or as many as its file allows, until it is taken off.
+    pub(super) fn held_on(&self, times: u8) -> Status {
+        let times = times.min(self.most()).max(1);
+        Status {
+            name: self.name.clone(),
+            times,
+            until: None,
+            body: self.body.times(times),
+            hands: self.hands.times(times),
+        }
+    }
 }
 
 /// The packs' statuses, sorted by name: the place of one is its number.
@@ -295,22 +307,15 @@ impl Lasting<'_, '_> {
         let Some((number, kind)) = Some(kind).zip(bodies.statuses.get(kind)) else {
             return;
         };
-        let times = times.min(kind.most()).max(1);
+        let status = kind.held_on(times);
         let held = self.statuses.iter().find(|held| held.name == kind.name);
-        if held.is_some_and(|held| held.times == times && held.until.is_none()) {
+        if held.is_some_and(|held| held.times == status.times && held.until.is_none()) {
             return;
         }
         let started = held.is_none();
         if started && self.statuses.iter().len() >= MAX_STATUSES {
             return;
         }
-        let status = Status {
-            name: kind.name.clone(),
-            times,
-            until: None,
-            body: kind.body.times(times),
-            hands: kind.hands.times(times),
-        };
         let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
         match list.iter_mut().find(|held| held.name == kind.name) {
             Some(held) => *held = status,

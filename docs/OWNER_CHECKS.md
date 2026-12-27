@@ -347,6 +347,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzb. **What an item in hand gives**, neither built nor tested yet: in a world with the pack `examples`, `/give
     examples:charm`. In hand, blocks take two thirds of the time and are reached two blocks further; put away, no more.
     Scroll the bar while you mine: does a block ever come back? `/vitals` says "by what it holds".
+11zzc. **What is worn**, neither built nor tested yet: in the same world, `/give examples:ring 3`. Two slots are over the
+    crafting grid, and none without the pack: is that their place? Put one on by dragging it, one with Shift, one by its
+    use in hand: each makes you walk faster, two at most. Take one off by Shift; die with one on; change mode and back;
+    leave and join. Then take the pack's file `worn_slots/finger.ron` and `ring.ron` out: the rings are in your inventory.
 
 ## The player (10 minutes)
 

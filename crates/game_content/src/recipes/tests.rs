@@ -553,6 +553,8 @@ fn a_recipe_no_grid_makes_is_found() {
         columns: 2,
         makes: vec!["m:hand".to_owned(), "m:gone".to_owned()],
         accepts: Accepts::default(),
+        slots: Vec::new(),
+        worn: Vec::new(),
     };
     assert_eq!(recipes.kinds_of(&grid), [recipes.kind("m:hand").unwrap()]);
     let screen = ScreenDef {

@@ -7,8 +7,10 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v63 — 2026-12-27
 
-- What a status changes of the hands (ADR 0086). In `Statuses` (component 10), each status ends with `hands`, after `body`: `mine`, a zigzag varint of 16 bits, how much faster in percent, then `reach`, a zigzag varint of 32 bits, how much further in 1/4096 of a block. The client works out how long it mines and what it reaches with the function the server judges by, which bounds their sum. `CONTENT_HASH_VERSION` does not move: which statuses an item gives while it is held is the server's alone.
-- Goldens, for the owner's review: `golden_component_bytes` (the line of two `Statuses`: two values more for each); `PROTOCOL_VERSION` 63: the LAN token request's and announcement's version byte becomes `3f` (`tests/lan_golden.rs`).
+- What a status changes of the hands (ADR 0086). In `Statuses` (component 10), each status ends with `hands`, after `body`: `mine`, a zigzag varint of 16 bits, how much faster in percent, then `reach`, a zigzag varint of 32 bits, how much further in 1/4096 of a block. The client works out how long it mines and what it reaches with the function the server judges by, which bounds their sum. Which statuses an item gives while it is held or worn is the server's alone.
+- What a player wears (ADR 0100) is in slots of its inventory from 8192 on, one item each, one for each slot of the content's packs, 32 at most: told by `UiToClient::Slots` and moved by the same `SlotAction`s as the others. The server refuses there what is not worn there.
+- In the registry snapshot, a screen's group of slots may be `from: Worn` (a new holder, after the others), and each group ends with a list: the numbers of the worn slots it shows, a count, 32 at most, then a varint of 16 bits each, none for another holder. `CONTENT_HASH_VERSION` 32.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `20`); `golden_component_bytes` (the line of two `Statuses`: two values more for each); `PROTOCOL_VERSION` 63: the LAN token request's and announcement's version byte becomes `3f` (`tests/lan_golden.rs`).
 
 ## v62 — 2026-12-27
 

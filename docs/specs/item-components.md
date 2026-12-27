@@ -3,7 +3,7 @@
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
 improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
 `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
-tested; then the first part of C4 (`held.gives`, `hands` of a status), neither built nor tested yet. It follows ADR 0023 (one file per item,
+tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), neither built nor tested yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -444,7 +444,7 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 
 ```ron
 // worn_slots/head.ron: the slot `mossholm_survival:head`
-(accepts: "#mossholm_survival:hats", order: 10)
+(order: 10)
 // items/iron_helmet.ron
 (
     durability: (max: 165, costs: (harmed: {"mossholm_survival:blow": 1})),
@@ -454,10 +454,10 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 (worn: (parts: ["iron_helmet"], hides: ["hair_overlay"]))
 ```
 
-- **Slots belong to packs.** The engine knows none; a mod adds `mymod:back` for its wings, in its own file. `accepts`
-  may be left out: an item that names the slot goes in it. At most 32 slots in all.
-- **Real slots**, saved: a new owner of stacks, `Worn(player)`. The number of a slot is given once by the world to its
-  name and never reused, so that adding or removing a pack moves nothing.
+- **Slots belong to packs.** The engine knows none; a mod adds `mymod:back` for its wings, in its own file. An
+  item names its slot; a slot does not say what it takes. `count` makes several of one. At most 32 slots in all.
+- **Real slots**, saved: those of the player's inventory from 8192 on (ADR 0100). Their numbers follow the content and
+  are never kept: what a change of packs moved is put back where its item says.
 - A group of a screen says `from: Worn`, with `slots: [...]` for some, or none for all of them in `order`: the
   game's inventory then shows the slot of a mod it has never heard of. An empty slot shows the picture its pack gives.
 - **Looks**: the parts and skin layers of the wardrobe files (ADR 0082), named by the item's look. What is worn is
@@ -492,9 +492,14 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 | Part | What | State |
 |---|---|---|
 | C4a | `held.gives`; `hands` with `mine` and `reach` | written 2026-12-27 |
-| C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | next |
+| C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | written 2026-12-27, but for the scripts, which are next |
 | C4c | the looks of what is worn, told to who sees the player | after C4b |
 | C4d | `allows`: `fly`, `glide` | after C4b |
+
+As written, C4b differs from the first plan in this: no owner `Worn(player)`, no table of the world and no `accepts`
+(ADR 0100 says why); an item that `becomes` another while worn goes to its new slot or to the inventory, and with no
+room waits in its slot, giving nothing, where the plan threw it at the feet; `by_use` tells no script of a use. An empty
+slot shows no picture yet: it comes with the looks (C4c).
 
 `strike` and `recover` of `hands` come with C6, where something reads them. As written, C4a differs in this:
 

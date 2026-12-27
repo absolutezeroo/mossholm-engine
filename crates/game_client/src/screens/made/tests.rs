@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use game_content::screens::{Screen, SlotHolder};
 use game_content::test_support::{shipped, shipped_recipes};
-use game_protocol::{FIRST_GRID_SLOT, ItemId, SlotAction, WireStack};
+use game_protocol::{FIRST_GRID_SLOT, FIRST_WORN_SLOT, ItemId, SlotAction, WireStack};
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
@@ -148,6 +148,33 @@ fn a_grids_slots_are_the_players_past_its_inventory() {
     assert_eq!(at("storage", 2), slot(11));
     assert_eq!(at("grid", 0), slot(FIRST_GRID_SLOT));
     assert_eq!(at("grid", 8), slot(FIRST_GRID_SLOT + 8));
+}
+
+/// Each by the number the content gave it, whatever their order on the screen.
+#[test]
+fn the_slots_of_what_is_worn_are_numbered_one_by_one() {
+    let mut root = screen("mossholm_survival:workbench");
+    let mut definition = root.screen.definition.clone();
+    let mut group = definition.slots.first().unwrap().clone();
+    group.name = "worn".to_owned();
+    group.from = SlotHolder::Worn;
+    (group.count, group.worn) = (2, vec![5, 1]);
+    definition.slots.insert(0, group);
+    root.screen = Arc::new(Screen {
+        definition,
+        look: None,
+    });
+    let mirror = InventoryMirror::default();
+    let at = |index| {
+        let node = SlotNode {
+            group: "worn".to_owned(),
+            index,
+        };
+        inventory_slot(&root, &node, &mirror).map(|at| at.slot)
+    };
+    assert_eq!(at(0), Some(FIRST_WORN_SLOT + 5));
+    assert_eq!(at(1), Some(FIRST_WORN_SLOT + 1));
+    assert_eq!(at(2), None);
 }
 
 /// Pressed on what is made and let go over a slot: put there. Let go anywhere else: nothing.

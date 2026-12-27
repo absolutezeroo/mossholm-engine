@@ -41,6 +41,7 @@ use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
     Precipitation, SkyRules, WeatherRules,
 };
+use crate::worn::MAX_WORN_SLOTS;
 
 fn motion_from((drag, carry, lift, field): MotionTuple) -> Motion {
     Motion {
@@ -912,6 +913,11 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
             for _ in 0..kinds {
                 makes.push(reader.text()?);
             }
+            let shown = reader.len("slots where things are worn", usize::from(MAX_WORN_SLOTS))?;
+            let mut worn = Vec::with_capacity(shown);
+            for _ in 0..shown {
+                worn.push(reader.take()?);
+            }
             slots.push(SlotGroup {
                 name,
                 count,
@@ -919,6 +925,8 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
                 columns,
                 makes,
                 accepts: Accepts::default(),
+                slots: Vec::new(),
+                worn,
             });
         }
         let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;

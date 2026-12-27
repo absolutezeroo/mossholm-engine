@@ -1,14 +1,16 @@
-//! The statuses items give for as long as they are held (ADR 0086), on the world's numbers ([`GivenKinds`]),
-//! and those a player's give it now ([`ItemsGive`]): counted by `inventory` when what is in its hand changes,
+//! The statuses items give for as long as they are held or worn (ADR 0086), on the world's numbers ([`GivenKinds`]),
+//! and those a player's give it now ([`ItemsGive`]): counted by `inventory` when what it has on it changes,
 //! followed here every tick ([`Lasting::follow_items`]).
 //!
-//! What is held alone decides of them: one that something else gave goes, one that something else took off
+//! What is held or worn alone decides of them: one that something else gave goes, one that something else took off
 //! comes back.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::Component;
 use game_content::items::HeldItems;
+use game_protocol::BoundedList;
+use game_sim::{MAX_STATUSES, Status, Statuses};
 
 use super::Why;
 use super::status::{Lasting, StatusKinds};
@@ -17,22 +19,30 @@ use super::status::{Lasting, StatusKinds};
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct GivenKinds {
     held: BTreeMap<String, Vec<u16>>,
+    worn: BTreeMap<String, Vec<u16>>,
     /// All those an item gives.
     decided: BTreeSet<u16>,
 }
 
 impl GivenKinds {
     /// A status that is not there is given by nobody: the content's loader checked them.
-    pub fn new(held: &HeldItems, statuses: &StatusKinds) -> Self {
-        let held: BTreeMap<String, Vec<u16>> = (held.iter())
-            .map(|(item, rules)| {
-                let gives = rules.gives.iter();
-                let gives = gives.filter_map(|name| statuses.number(name)).collect();
-                (item.to_owned(), gives)
-            })
-            .collect();
-        let decided = held.values().flatten().copied().collect();
-        Self { held, decided }
+    pub fn new(items: &HeldItems, statuses: &StatusKinds) -> Self {
+        let numbers = |(item, gives): (&str, &[String])| {
+            let gives = gives.iter().filter_map(|name| statuses.number(name));
+            (item.to_owned(), gives.collect())
+        };
+        let held = items.iter().map(|(item, rules)| (item, &*rules.gives));
+        let worn = items.worn().map(|(item, rules)| (item, &*rules.gives));
+        Self::of(held.map(numbers).collect(), worn.map(numbers).collect())
+    }
+
+    fn of(held: BTreeMap<String, Vec<u16>>, worn: BTreeMap<String, Vec<u16>>) -> Self {
+        let decided = (held.values().chain(worn.values()).flatten().copied()).collect();
+        Self {
+            held,
+            worn,
+            decided,
+        }
     }
 
     /// Items that give these statuses, by number.
@@ -41,13 +51,24 @@ impl GivenKinds {
         let held: BTreeMap<String, Vec<u16>> = (held.iter())
             .map(|&(item, gives)| (item.to_owned(), gives.to_vec()))
             .collect();
-        let decided = held.values().flatten().copied().collect();
-        Self { held, decided }
+        Self::of(held, BTreeMap::new())
+    }
+
+    /// The same of items that are worn.
+    #[cfg(test)]
+    pub fn of_worn(worn: &[(&str, &[u16])]) -> Self {
+        let of = Self::of_tests(worn);
+        Self::of(BTreeMap::new(), of.held)
     }
 
     /// What the item `name` gives whoever has it in hand.
     pub fn held(&self, name: &str) -> &[u16] {
         self.held.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// What the item `name` gives whoever wears it.
+    pub fn worn(&self, name: &str) -> &[u16] {
+        self.worn.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// Whether items alone decide of the status `kind`.
@@ -70,6 +91,23 @@ impl ItemsGive {
         }
         Self(all)
     }
+}
+
+/// The statuses `held` that a player enters the world with, after those its items `gives`: what is worn may raise
+/// a gauge, which is brought within its bounds at once.
+pub(crate) fn with_given(kinds: &StatusKinds, held: &Statuses, gives: &ItemsGive) -> Statuses {
+    let given = gives.0.iter().filter_map(|(&kind, &times)| {
+        let kind = kinds.get(kind)?;
+        Some(kind.held_on(times))
+    });
+    let mut all: Vec<Status> = given.collect();
+    for status in held.iter() {
+        if all.iter().all(|other| other.name != status.name) {
+            all.push(status.clone());
+        }
+    }
+    all.truncate(MAX_STATUSES);
+    Statuses(BoundedList::new(all).unwrap_or_default())
 }
 
 impl Lasting<'_, '_> {

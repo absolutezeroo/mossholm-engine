@@ -8,9 +8,11 @@ use serde::Deserialize;
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
     FuelRules, HeldItems, HeldRules, Holds, ItemError, ItemJoins, ItemType, LyingItems, LyingRules,
-    MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems, PoursRules, UseCosts, check,
+    MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems, PoursRules, UseCosts,
+    WornRules, check,
 };
 use crate::blocks::BlockItem;
+use crate::gauges::may_name;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
 
 /// One pack's items as the loader has them.
@@ -57,6 +59,9 @@ struct ItemFile {
     /// What it does for whoever has it in hand.
     #[serde(default)]
     held: Option<HeldRules>,
+    /// Where it is worn, and what it does for whoever wears it.
+    #[serde(default)]
+    worn: Option<WornRules>,
     /// What becomes of its stacks when they lie in the world.
     #[serde(default)]
     lies: Option<LyingRules>,
@@ -148,7 +153,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut lying: BTreeMap<String, LyingRules> = BTreeMap::new();
     let mut fuels: BTreeMap<String, FuelRules> = BTreeMap::new();
     let mut pouring: BTreeMap<String, PoursRules> = BTreeMap::new();
-    let mut in_hand: BTreeMap<String, HeldRules> = BTreeMap::new();
+    let mut held = HeldItems::default();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -175,7 +180,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     continue;
                 }
             };
-            let rules = read.consumed.take();
+            let rules_of_use = read.consumed.take();
             let lies = read.lies.take();
             if let Some(rules) = read.fuel.take() {
                 if let Some(left) = &rules.leaves {
@@ -194,7 +199,43 @@ pub(crate) fn load_items<S: AsRef<str>>(
                         error: ItemError::BadHeld { name, problem },
                     });
                 }
-                in_hand.insert(name.clone(), rules);
+                held.held.insert(name.clone(), rules);
+            }
+            if let Some(rules) = read.worn.take() {
+                let mut wrong = rules.problems(pack.manifest);
+                // Its own name puts a block down too, when there is one of it.
+                let places = read.places.is_some()
+                    || (items.get(&name)).is_some_and(|item| item.places.is_some());
+                if rules.by_use && (places || rules_of_use.is_some() || pouring.contains_key(&name))
+                {
+                    wrong.push(
+                        "`by_use`: it is `consumed`, `places` a block or `pours`: one use for one item"
+                            .to_owned(),
+                    );
+                }
+                for problem in wrong {
+                    let name = name.clone();
+                    errors.push(ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadWorn { name, problem },
+                    });
+                }
+                held.worn.insert(name.clone(), rules);
+            }
+            let harmed = (read.durability.iter()).flat_map(|wears| wears.costs.harmed.keys());
+            for harm in harmed {
+                let problem = if held.worn.contains_key(&name) {
+                    may_name(pack.manifest, "harm", harm).err()
+                } else {
+                    Some("`harmed` is the cost of what is `worn`, which it is not".to_owned())
+                };
+                errors.extend(problem.map(|problem| ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadWear {
+                        name: name.clone(),
+                        problem,
+                    },
+                }));
             }
             if !read.tags.is_empty() {
                 joins.push(ItemJoins {
@@ -204,7 +245,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 });
             }
             let mut item = item_of(name.clone(), read, items.get(&name));
-            if let Some(rules) = rules {
+            if let Some(rules) = rules_of_use {
                 for problem in rules.problems(pack.manifest) {
                     let name = name.clone();
                     errors.push(ContentError::Item {
@@ -278,7 +319,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         LyingItems(lying),
         FuelItems(fuels),
         PouringItems(pouring),
-        HeldItems(in_hand),
+        held,
         joins,
     )
 }
@@ -297,14 +338,21 @@ fn wear_problems(
         return Vec::new();
     };
     let mut problems = Vec::new();
-    let UseCosts { mine, told, work } = durability.costs;
+    let UseCosts {
+        mine,
+        told,
+        work,
+        harmed,
+    } = &durability.costs;
     let at_end = durability.at_end();
-    for (cost, of) in [(mine, "mine"), (told, "use"), (work, "work")] {
-        if cost > MAX_USE_COST {
+    let costs = [(mine, "mine"), (told, "use"), (work, "work")];
+    let harms = harmed.iter().map(|(harm, cost)| (cost, harm.as_str()));
+    for (cost, of) in costs.into_iter().chain(harms) {
+        if *cost > MAX_USE_COST {
             problems.push(format!("`{of}` costs {cost}, at most {MAX_USE_COST}"));
         }
     }
-    if item.tool.is_none() && mine != UseCosts::default().mine {
+    if item.tool.is_none() && *mine != UseCosts::default().mine {
         problems.push("`mine` is the cost of a `tool`, which it is not".to_owned());
     }
     if item.consumed.is_some() && *at_end != AtEnd::Gone {

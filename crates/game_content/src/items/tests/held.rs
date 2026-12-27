@@ -1,4 +1,5 @@
-//! The `held` section: which statuses an item gives while it is in hand, and what else may not.
+//! The `held` and `worn` sections: which statuses an item gives while it is in hand or worn, where it is worn,
+//! and what else may not give them.
 
 use super::consumed::{problems, with_items};
 use super::*;
@@ -92,4 +93,99 @@ fn a_fluid_does_not_end_what_is_given_while_held() {
     let found = of(&loaded, &[("calm.ron", "()")]);
     let said = format!("block `{name}`: it ends `mymod:calm`, which item `mymod:charm` gives");
     assert!(found.contains(&said), "{found}");
+}
+
+#[test]
+fn an_item_says_where_it_is_worn() {
+    let wrap = r#"(worn: (slot: "mymod:neck", gives: ["mymod:warm"], by_use: true))"#;
+    let loaded = with_items(&[("wrap.ron", wrap), CHARM]).unwrap();
+    let held = &loaded.rules.held;
+    let worn: Vec<_> = held
+        .worn()
+        .map(|(item, rules)| (item, &*rules.slot))
+        .collect();
+    assert_eq!(worn, [("mymod:wrap", "mymod:neck")]);
+    assert!(held.worn_by_use("mymod:wrap") && !held.worn_by_use("mymod:charm"));
+    // Nowhere until the slots are known.
+    assert_eq!(held.places_of("mymod:wrap"), None);
+
+    let nine: Vec<String> = (0..9).map(|n| format!(r#""mymod:s{n}""#)).collect();
+    let nine = format!(
+        r#"(worn: (slot: "mymod:neck", gives: [{}]))"#,
+        nine.join(", ")
+    );
+    for (item, said) in [
+        (r#"(worn: (slot: "neck"))"#, "neck"),
+        (
+            r#"(worn: (slot: "other:neck"))"#,
+            "does not depend on `other`",
+        ),
+        (
+            r#"(worn: (slot: "mymod:neck", gives: ["mymod:calm", "mymod:calm"]))"#,
+            "`mymod:calm` twice",
+        ),
+        (&*nine, "9 statuses, at most 8"),
+        (
+            r#"(consumed: (), worn: (slot: "mymod:neck", by_use: true))"#,
+            "one use for one item",
+        ),
+        (
+            r#"(places: "mossholm:flow", worn: (slot: "mymod:neck", by_use: true))"#,
+            "one use for one item",
+        ),
+    ] {
+        let found = problems(&[("wrap.ron", item)]);
+        assert!(found.contains(said), "{item}: {found}");
+    }
+}
+
+/// Worn, a status may raise a gauge; the rest is as in hand.
+#[test]
+fn a_status_given_while_worn_may_raise_a_gauge() {
+    let wrap = (
+        "wrap.ron",
+        r#"(worn: (slot: "mymod:neck", gives: ["mymod:calm"]))"#,
+    );
+    let life = |moves: &str| format!(r#"(gauges: [(gauge: "mymod:life", {moves})])"#);
+    assert_eq!(beside(&[wrap], &[("calm.ron", &*life("max: 4"))]), "");
+    // In hand too, it may not.
+    let both = beside(&[wrap, CHARM], &[("calm.ron", &*life("max: 4"))]);
+    assert!(both.contains("it moves no gauge's `max`"), "{both}");
+    for (calm, said) in [
+        ("(lasts_s: 3)".to_owned(), "it has no `lasts_s`"),
+        (life("once: 1"), "it moves no gauge at `once`"),
+    ] {
+        let found = beside(&[wrap], &[("calm.ron", &*calm)]);
+        assert!(found.contains(said), "{found}");
+    }
+}
+
+/// What a harm costs what is worn: of that alone, and by the names of harms.
+#[test]
+fn harms_cost_what_is_worn() {
+    let item = |costs: &str, worn: &str| {
+        format!("(durability: (max: 9, costs: (harmed: {{{costs}}})){worn})")
+    };
+    let neck = r#", worn: (slot: "mymod:neck")"#;
+    let one = item(r#""mymod:blow": 2"#, neck);
+    let loaded = with_items(&[("wrap.ron", &one)]).unwrap();
+    let costs = loaded.items.iter().find_map(|(_, item)| {
+        let wears = item.durability.as_ref()?;
+        (item.name == "mymod:wrap").then(|| wears.costs.harmed.clone())
+    });
+    assert_eq!(costs, Some([("mymod:blow".to_owned(), 2)].into()));
+    for (item, said) in [
+        (item(r#""mymod:blow": 2"#, ""), "the cost of what is `worn`"),
+        (
+            item(r#""mymod:blow": 1001"#, neck),
+            "costs 1001, at most 1000",
+        ),
+        (
+            item(r#""other:blow": 1"#, neck),
+            "does not depend on `other`",
+        ),
+    ] {
+        let found = problems(&[("wrap.ron", &item)]);
+        assert!(found.contains(said), "{found}");
+    }
 }

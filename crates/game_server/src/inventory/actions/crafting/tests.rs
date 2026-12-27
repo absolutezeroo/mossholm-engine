@@ -176,6 +176,8 @@ fn act_and_tell(
         items: &ITEMS,
         slots: SLOTS,
         groups: &GROUPS,
+        shown: &[],
+        worn: None,
         grid,
         recipes: Some(&RECIPES),
         catalogue: false,

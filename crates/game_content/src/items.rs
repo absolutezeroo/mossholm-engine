@@ -17,6 +17,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 mod wear;
+mod worn;
 
 use game_voxel::{
     AIR_NAME, BlockRegistry, ItemTypeId,
@@ -36,6 +37,7 @@ pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
+pub use worn::WornRules;
 
 /// The most item types one registry holds: every [`ItemTypeId`].
 pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;
@@ -144,6 +146,8 @@ pub enum ItemError {
     BadConsumed { name: String, problem: String },
     #[error("item `{name}`: `held`: {problem}")]
     BadHeld { name: String, problem: String },
+    #[error("item `{name}`: `worn`: {problem}")]
+    BadWorn { name: String, problem: String },
     #[error("item `{name}`: `cooldown`: {problem}")]
     BadCooldown { name: String, problem: String },
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]

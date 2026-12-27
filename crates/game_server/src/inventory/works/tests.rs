@@ -750,6 +750,8 @@ fn a_slot_is_given_only_what_it_takes() {
                 (SlotHolder::Block, 2),
                 (SlotHolder::Player, 9),
             ],
+            shown: &[],
+            worn: None,
             grid: None,
             recipes: None,
             catalogue: false,

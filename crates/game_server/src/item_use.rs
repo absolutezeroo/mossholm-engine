@@ -16,6 +16,9 @@
 //! it as it was, at its last use too. No client can move it before: what one asks of its slots is done
 //! after the scripts. One who dies or leaves in between pays before the stack goes. One worn out is refused,
 //! and so is what could not be saved.
+//!
+//! One of an item that is `worn` with `by_use` puts it on, in exchange for what is there, when the uses are paid;
+//! no script is told of it as a use.
 
 use bevy::log::debug;
 use bevy::prelude::*;
@@ -32,7 +35,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
-use crate::inventory::{Inventory, ItemSystem, SelectedSlot, take_placed};
+use crate::inventory::{Inventory, ItemSystem, SelectedSlot, WornItems, take_placed};
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -51,6 +54,8 @@ pub(crate) struct UsingItem {
     answered: Option<Tick>,
     /// What those answered cost, until it is taken: of one frame, whose late ticks may answer several.
     owed: Vec<Owed>,
+    /// What those answered put on, until it is: the slot it lies in, and which it is.
+    puts_on: Vec<(u16, ItemId)>,
     /// The requests refused so far.
     refused: u32,
 }
@@ -137,6 +142,7 @@ fn answer_uses(
     kinds: Option<Res<'_, Items>>,
     (bodies, modes): (Res<'_, Bodies>, PlayModes<'_>),
     (areas, limits): (Option<Res<'_, Areas>>, Option<Res<'_, EditLimits>>),
+    worn: Option<Res<'_, WornItems>>,
     mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,
     rights: Query<'_, '_, &Rights>,
@@ -188,7 +194,10 @@ fn answer_uses(
             let held = (inventory.and_then(|inventory| inventory.get(slot)))
                 .filter(|held| held.name == item.name)
                 .ok_or("its player holds none")?;
-            let owed = if rules.free_items {
+            let puts_on = (worn.as_ref())
+                .is_some_and(|worn| worn.0.worn_by_use(&item.name))
+                .then_some((slot, held.item));
+            let owed = if rules.free_items || puts_on.is_some() {
                 None
             } else {
                 let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
@@ -220,10 +229,10 @@ fn answer_uses(
                     return Err("the block is in an area that keeps it out");
                 }
             }
-            Ok((item, owed))
+            Ok((item, owed, puts_on))
         })();
         match used {
-            Ok((item, owed)) => {
+            Ok((item, owed, puts_on)) => {
                 if let Some((owed, all)) = owed.zip(all_owed.as_mut()) {
                     all.add(owed.kind, owed.uses);
                 }
@@ -235,6 +244,11 @@ fn answer_uses(
                     if let Some(saves) = saves.as_deref_mut() {
                         Cooldowns::save(&mut cooldowns, saves, *session, now);
                     }
+                }
+                // One use for one press: the scripts are not told of this one.
+                if puts_on.is_some() {
+                    using.puts_on.extend(puts_on);
+                    continue;
                 }
                 let item = item.name.clone();
                 commands.trigger(ItemUsed { player, item, at });
@@ -284,8 +298,11 @@ fn pays(
     items: &mut ItemSystem<'_, '_>,
 ) {
     // Read first: a mutable access marks it changed.
-    if using.owed.is_empty() {
+    if using.owed.is_empty() && using.puts_on.is_empty() {
         return;
+    }
+    for what in std::mem::take(&mut using.puts_on) {
+        items.put_on(player, what);
     }
     for owed in std::mem::take(&mut using.owed) {
         items.take_uses(player, (owed.slot, owed.item), owed.uses);

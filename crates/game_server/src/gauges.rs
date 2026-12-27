@@ -42,9 +42,7 @@ mod tests;
 pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use explain::{Explains, shown};
-#[cfg(test)]
-pub(crate) use given::GivenKinds;
-pub(crate) use given::ItemsGive;
+pub(crate) use given::{GivenKinds, ItemsGive, with_given};
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
 use news::Ends;

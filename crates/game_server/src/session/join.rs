@@ -36,7 +36,7 @@ use game_persistence::{
     StoredGrants, StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
-use game_sim::{Bodies, GaugeNames, PlayModes, Tick};
+use game_sim::{Bodies, GaugeNames, Items, PlayModes, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -47,7 +47,7 @@ use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;
 use crate::gauges::{BodyRules, GaugeRules};
-use crate::inventory::Inventory;
+use crate::inventory::{Inventory, InventoryLimits, WornItems};
 use crate::streaming::StreamingLimits;
 use crate::world::{
     ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,
@@ -418,6 +418,10 @@ pub(crate) struct JoinContext<'w> {
     gauge_names: Option<Res<'w, GaugeNames>>,
     /// The packs' statuses, among the rest of what the content does to bodies.
     body_rules: Option<Res<'w, BodyRules>>,
+    /// What its items are, how many slots they have, and where they are worn.
+    items: Option<Res<'w, Items>>,
+    inventory_limits: Option<Res<'w, InventoryLimits>>,
+    worn: Option<Res<'w, WornItems>>,
     clock: Res<'w, WorldClock>,
     modes: PlayModes<'w>,
     /// The mode of who has none kept.

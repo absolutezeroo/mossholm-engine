@@ -13,6 +13,9 @@ pub const MAX_SPLIT_SLOTS: usize = 64;
 /// The first of the slots of a player's grid (ADR 0092), past any inventory's: the grid of the screen it
 /// has open, row by row from the top. They are slots of [`Container::Player`] like the others.
 pub const FIRST_GRID_SLOT: u16 = 4096;
+/// The first of the slots where a player wears things, past any grid's: that of number 0 in the content. They
+/// are slots of [`Container::Player`] like the others.
+pub const FIRST_WORN_SLOT: u16 = 8192;
 /// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
 /// whole inventory is several of them.
 pub const MAX_SLOT_CHANGES: usize = 42;
@@ -33,7 +36,8 @@ pub const LABEL_BAR_FULL: u16 = 10_000;
 /// A container the client may name a slot of.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Container {
-    /// The player's own inventory, its grid from [`FIRST_GRID_SLOT`] on.
+    /// The player's own inventory, its grid from [`FIRST_GRID_SLOT`] on, and what it wears from
+    /// [`FIRST_WORN_SLOT`] on.
     Player,
     /// The container the screen of that session was opened on. The session is named so that an
     /// action sent before a screen closed never reaches the next one.

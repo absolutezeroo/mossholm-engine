@@ -21,7 +21,8 @@ use super::inside::{self, Of};
 use super::lying::{Ground, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
+    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, WornItems,
+    label_name,
 };
 use crate::edit::{
     BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
@@ -150,6 +151,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) recipes: Option<Res<'w, Recipes>>,
     pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
+    pub(super) worn: Option<Res<'w, WornItems>>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
     pub(super) ground: Ground<'w>,
@@ -188,6 +190,8 @@ impl ItemSystem<'_, '_> {
             items,
             slots,
             groups: &screen.groups,
+            shown: &screen.worn,
+            worn: self.worn.as_deref().map(|worn| &*worn.0),
             grid: screen.grid.as_ref(),
             recipes,
             catalogue: screen.catalogue,
@@ -304,6 +308,8 @@ impl ItemSystem<'_, '_> {
             items: self.items.as_deref()?,
             slots: self.limits.slots,
             groups: &screen.groups,
+            shown: &screen.worn,
+            worn: self.worn.as_deref().map(|worn| &*worn.0),
             grid: screen.grid.as_ref(),
             recipes: self.recipes.as_deref().map(|recipes| &recipes.0),
             catalogue: screen.catalogue,

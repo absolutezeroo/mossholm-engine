@@ -67,6 +67,8 @@ fn act(inventory: &mut Inventory, action: &SlotAction, catalogue: bool) -> Resul
         items: &items,
         slots: SLOTS,
         groups: &[],
+        shown: &[],
+        worn: None,
         grid: Some(&grid),
         recipes: None,
         catalogue,

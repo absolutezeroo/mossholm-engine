@@ -1,17 +1,17 @@
-//! What is in each player's hand gives it statuses (ADR 0086): which ones is worked out again only when its
-//! hand or what it holds changes ([`count_given`]). `gauges` gives them and takes them off.
+//! What is in each player's hand and what it wears give it statuses (ADR 0086): which ones is worked out again
+//! only when its hand or what it holds changes ([`count_given`]). `gauges` gives them and takes them off.
 
 use bevy::prelude::*;
 use game_sim::Items;
 
-use super::{Inventory, SelectedSlot};
+use super::{Inventory, SelectedSlot, WornItems, given_by};
 use crate::gauges::{BodyRules, ItemsGive};
 
-/// Says what the items of each player whose inventory or hand changed give it: nothing for one that is worn
-/// out, as it mines nothing either.
+/// Says what the items of each player whose inventory or hand changed give it.
 pub(super) fn count_given(
     items: Option<Res<'_, Items>>,
     bodies: Option<Res<'_, BodyRules>>,
+    worn: Option<Res<'_, WornItems>>,
     mut players: Query<
         '_,
         '_,
@@ -23,12 +23,8 @@ pub(super) fn count_given(
         return;
     };
     for (inventory, selected, mut gives) in &mut players {
-        let in_hand = inventory.get(selected.0).filter(|held| {
-            let kind = items.id_of(&held.name).and_then(|id| items.get(id));
-            kind.is_some_and(|kind| !kind.is_worn_out(held.wear))
-        });
-        let given = in_hand.map_or(&[][..], |held| bodies.given.held(&held.name));
-        gives.set_if_neq(ItemsGive::of(given.iter().copied()));
+        let held = (inventory, Some(*selected));
+        gives.set_if_neq(given_by(held, &items, (&bodies.given, worn.as_deref())));
     }
 }
 

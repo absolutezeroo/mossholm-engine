@@ -6,8 +6,8 @@ use std::net::IpAddr;
 use bevy::prelude::*;
 use game_net::{PlayerAction, PlayerAppearance, PlayerGaze, held_input, replicated_player};
 use game_persistence::{
-    DbError, IdentityKey, NewPlayer, PlayerJoin, PlayerLoadAnswer, PlayerLookup, PlayerSession,
-    PlayerSnapshot, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
+    DbError, IdentityKey, ItemOwner, NewPlayer, PlayerJoin, PlayerLoadAnswer, PlayerLookup,
+    PlayerSession, PlayerSnapshot, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{MoveAbilities, MoveState, PlayerMode, abilities_in, player_bundle};
@@ -17,8 +17,8 @@ use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
-use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering};
-use crate::inventory::Inventory;
+use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering, with_given};
+use crate::inventory::{Inventory, given_by, settle_worn};
 use crate::session::cooldowns::Cooldowns;
 use crate::session::modes::KeptMode;
 use crate::session::move_abilities;
@@ -313,6 +313,16 @@ impl JoinContext<'_> {
             session: join.to(),
         };
         let mode = self.enter_mode(stored.mode, &mut inventory, whose);
+        // The packs may have changed since: each thing it wears is put back in its slot.
+        if let Some((worn, limits)) = self.worn.as_ref().zip(self.inventory_limits.as_ref()) {
+            let owner = ItemOwner::Player(whose.player);
+            settle_worn(
+                &mut inventory,
+                &worn.0,
+                (owner, limits.slots),
+                &mut self.saves,
+            );
+        }
         Step::Spawn {
             player: stored.player,
             session: join.to(),
@@ -399,7 +409,14 @@ impl JoinContext<'_> {
         let no_kinds = StatusKinds::default();
         let kinds = (self.body_rules.as_ref()).map_or(&no_kinds, |bodies| &bodies.statuses);
         let at = Moment::after(*self.tick, *self.clock);
-        let (held, strangers) = statuses_entering(kinds, &statuses, dead, at);
+        let (mut held, strangers) = statuses_entering(kinds, &statuses, dead, at);
+        // Before its gauges are brought within their bounds, which what it wears may move.
+        if let Some((items, bodies)) = self.items.as_ref().zip(self.body_rules.as_ref())
+            && !dead
+        {
+            let worn = (&bodies.given, self.worn.as_deref());
+            held = with_given(kinds, &held, &given_by((&inventory, None), items, worn));
+        }
         // Asked of its body too, as below.
         if saved.flying && !abilities.within(self.bodies.motion(None)).fly {
             gauges.spare_fall();

@@ -194,6 +194,15 @@ pub fn load_harms<S: AsRef<str>>(
             errors.push(problem(&format!("item `{item}`"), unknown(harm)));
         }
     }
+    for (_, item) in loaded.items.iter() {
+        let costs = item
+            .durability
+            .iter()
+            .flat_map(|wears| wears.costs.harmed.keys());
+        for harm in costs.filter(|harm| !harms.contains_key(*harm) && !broken.contains(*harm)) {
+            errors.push(problem(&format!("item `{}`", item.name), unknown(harm)));
+        }
+    }
     if errors.is_empty() {
         Ok(PackHarms(harms))
     } else {

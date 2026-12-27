@@ -7,5 +7,7 @@
         (name: "hotbar", count: 9),
         (name: "storage", count: 27),
         (name: "grid", from: Grid, count: 4, columns: 2, makes: ["mossholm_survival:crafting"]),
+        // Every slot where a pack lets something be worn: this game has none of its own.
+        (name: "worn", from: Worn),
     ],
 )

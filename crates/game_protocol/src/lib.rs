@@ -69,10 +69,10 @@ pub use pre_game::{
     RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
 pub use ui::{
-    Container, FIRST_GRID_SLOT, LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARG_BYTES,
-    MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES, MAX_SCREEN_VALUE_BYTES,
-    MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen, SlotAction, SlotChange,
-    SlotRef, UiToClient, WireStack,
+    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, LABEL_BAR_FULL, Label, LabelLine,
+    MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES,
+    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen,
+    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,

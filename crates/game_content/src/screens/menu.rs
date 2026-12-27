@@ -584,6 +584,8 @@ pub fn check_menu(
                 columns: 0,
                 makes: Vec::new(),
                 accepts: Accepts::default(),
+                slots: Vec::new(),
+                worn: Vec::new(),
             })
             .collect(),
         ..ScreenDef::default()

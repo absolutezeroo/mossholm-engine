@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, Label, MAX_SLOT_CHANGES, RecipeStop, ScreenValue, Seen, SlotAction,
-    SlotChange, SlotRef, UiToClient, WireStack,
+    ClientIntent, Container, FIRST_WORN_SLOT, Label, MAX_SLOT_CHANGES, RecipeStop, ScreenValue,
+    Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_sim::Items;
 use game_voxel::ItemTypeId;
@@ -185,9 +185,9 @@ impl InventoryMirror {
         self.stacks.get(&slot)
     }
 
-    /// Every stack, in slot order.
+    /// Every stack the player carries, in slot order: not what it wears, which nothing is made or paid with.
     pub fn iter(&self) -> impl Iterator<Item = (u16, &WireStack)> {
-        self.stacks.iter().map(|(&slot, stack)| (slot, stack))
+        (self.stacks.range(..FIRST_WORN_SLOT)).map(|(&slot, stack)| (slot, stack))
     }
 
     /// What mods show on a stack of that mark.
@@ -416,6 +416,23 @@ mod tests {
             .iter()
             .map(|(slot, stack)| (slot, stack.count.get()))
             .collect()
+    }
+
+    #[test]
+    fn what_is_worn_is_shown_and_not_carried() {
+        let stack = |item| WireStack {
+            kind: ItemTypeId(0),
+            item: ItemId::new(item).unwrap(),
+            count: NonZeroU16::MIN,
+            wear: 0,
+            mark: 0,
+        };
+        let mirror = InventoryMirror::with(1, [(3, stack(1)), (FIRST_WORN_SLOT, stack(2))]);
+        let carried: Vec<u16> = mirror.iter().map(|(slot, _)| slot).collect();
+        assert_eq!(carried, [3]);
+        assert!(mirror.get(FIRST_WORN_SLOT).is_some());
+        // Its pictures are wanted all the same.
+        assert_eq!(mirror.kinds().count(), 2);
     }
 
     #[test]

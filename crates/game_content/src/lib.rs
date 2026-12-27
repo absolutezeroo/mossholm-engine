@@ -20,7 +20,8 @@
 //! [`status_looks::load_status_looks`], ADR 0086), and its creatures (`creatures/<name>.ron`,
 //! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
 //! [`creature_looks::load_creature_looks`]), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
-//! [`catalogue::load_catalogue`], ADR 0099).
+//! [`catalogue::load_catalogue`], ADR 0099), and the slots where its players wear things
+//! (`worn_slots/<name>.ron`, [`worn::load_worn_slots`]).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -84,6 +85,7 @@ pub mod structures;
 pub mod test_support;
 pub mod texture_meta;
 pub mod worldgen;
+pub mod worn;
 
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use program::{program_commit, program_version};
@@ -375,6 +377,9 @@ pub enum ContentError {
     /// A mode that cannot be (ADR 0099); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Mode { at: String, message: String },
+    /// A slot to wear things in that cannot be; `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    WornSlot { at: String, message: String },
     /// A harm that cannot be, or that nothing has (ADR 0086); `at` is what names it.
     #[error("{at}: {message}")]
     Harm { at: String, message: String },

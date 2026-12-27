@@ -94,7 +94,7 @@ pub(crate) fn send_inventories(
 /// the server, saved, and is not shown.
 pub(super) fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16, WireStack> {
     inventory
-        .iter()
+        .all()
         .filter_map(|(slot, held)| {
             let stack = WireStack {
                 kind: items.id_of(&held.name)?,
@@ -110,7 +110,7 @@ pub(super) fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16
 
 /// What the mods show on the stacks of `inventory`, by the mark of each.
 pub(super) fn labels(inventory: &Inventory) -> BTreeMap<u32, Label> {
-    (inventory.iter())
+    (inventory.all())
         .filter_map(|(_, held)| held.data.as_ref())
         .filter_map(|data| Some((data.mark(), data.label()?)))
         .collect()

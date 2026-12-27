@@ -706,6 +706,24 @@ until the inventory changes. `SlotAction::Drop` is planned with the others (`act
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 
+### What is worn
+
+ADR 0100. What a player wears is in slots of its inventory from `FIRST_WORN_SLOT` on (`inventory/worn.rs`).
+`Inventory::iter` leaves them out, so nothing is made, paid, counted, sorted or given there; `all` has them, for what is
+shown, set aside with a mode or lost at death. `actions::plan` lets one item in, alone, where its name says
+(`goes_in`), and only in a slot that the open screen shows. A quick move puts on into an empty slot when no container
+is open, and takes off into the inventory.
+
+**Its place** (`settle`): no number is kept, so `put_in_place` runs for each changed inventory, as does the entry of a
+player, and moves each stray by operations of the journal: to a free slot of its own, else in exchange for another
+stray, else to the inventory. One that waits for room does not mark the inventory changed, which would try it again at
+every frame.
+
+**What it gives** comes with what is in hand (`given_by`, `gauges/given.rs`), once for each item in its place that is
+not worn out. **Harms** wear it (`wear_by_harm`): once for each blow that took something, by the nearest kind of harm
+its item names, nothing in a mode whose items are free. **Its use** puts it on (`ItemSystem::put_on`, asked by
+`item_use.rs`), and no script is told. Tests: `inventory/worn/tests.rs`, `item_use/tests.rs`.
+
 ### What is made in a grid
 
 ADR 0092. A grid is slots of the **player**, from `FIRST_GRID_SLOT` on: its stacks move, are split and saved as the

@@ -53,6 +53,8 @@
                         ],
                     ),
                     (kind: Catalogue(columns: 9, rows: 6, bar: "825f60")),
+                    // Nothing is drawn while no pack has anything to wear.
+                    (kind: SlotGrid(group: "worn", columns: 9)),
                     (kind: SlotGrid(group: "storage", columns: 9)),
                     (kind: SlotGrid(group: "hotbar", columns: 9)),
                 ],

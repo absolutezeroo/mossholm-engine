@@ -7,7 +7,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
-use game_protocol::{Container, FIRST_GRID_SLOT, Seen, SlotAction, SlotRef};
+use game_protocol::{Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, Seen, SlotAction, SlotRef};
 use game_sim::{
     Bodies, BodyState, LyingBody, PlayModes, PlayerInput, PlayerMode, SimPos, Tick, VoxelWorld,
 };
@@ -128,6 +128,9 @@ fn open_screen(
     });
     OpenScreen {
         groups: groups.map(|group| (group.from, group.count)).collect(),
+        worn: (screen.slots.iter())
+            .flat_map(|group| group.worn.iter().copied())
+            .collect(),
         grid,
         takes: Takes::of(works, session.current()),
         catalogue: false,
@@ -451,12 +454,12 @@ impl ItemSystem<'_, '_> {
         }
     }
 
-    /// The slots from `first` on where `player` has something.
+    /// The slots of its grid from `first` on where `player` has something.
     fn laid_past(&self, player: Entity, first: u16) -> Vec<u16> {
         let Ok((_, inventory)) = self.players.get(player) else {
             return Vec::new();
         };
-        let laid = inventory.stacks.range(first..);
+        let laid = inventory.stacks.range(first..FIRST_WORN_SLOT);
         laid.map(|(&slot, _)| slot).collect()
     }
 
@@ -468,6 +471,7 @@ impl ItemSystem<'_, '_> {
                 (SlotHolder::Player, self.limits.slots),
                 (SlotHolder::Grid, 0),
             ],
+            worn: Vec::new(),
             grid: Some(OpenGrid {
                 columns: 1,
                 count: slot.saturating_sub(FIRST_GRID_SLOT).saturating_add(1),
