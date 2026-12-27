@@ -195,10 +195,11 @@ An item's `pours` names the fluid it holds, the item it is once empty, and what 
 
 - **Two edits**, appended to `Edit`: `Scoop { cell, expected }` and `Pour { against, face, fluid }`. They name a cell and a fluid state, never an item: the server uses the stack it counts in the slot selected, as for `worked` (ADR 0041), and refuses what that item does not hold or take (`NotCarried`). Both sides follow one function, `game_sim::resolve_poured`.
 - **A whole source only.** A flow is never taken, and `expected` that is no longer there is refused, so that a source asked for twice in a tick is given once.
-- **Where it goes**: the cell aimed at, if the fluid may share it, or if it is replaceable or washed away by that fluid; else the cell across the face. A source of the same fluid is passed over; a flow, or another fluid, gives its place. The two do not react there: what is around does, by its own rules.
+- **Where it goes**: the cell aimed at, if the fluid may share it, or if it is replaceable or washed away by that fluid; else the cell across the face. A source of the same fluid is passed over; a flow, or another fluid, gives its place. A part of a block of several cells is never poured into: such a block goes whole. The two do not react there: what is around does, by its own rules.
 - **It is an edit like any other**: reach, rates, caps, areas, the right to build, journal. A mod's scripts and the areas see a break of the fluid when it is taken, and a placement when it is poured.
 - **The exchange is in the tick's transaction** with the fluid. One of a stack becomes the other item in its own slot when it is the last, else where there is room, and without room the edit is refused (`NoRoom`) before anything changes. The client does not count the room: it predicts, and is undone.
 - The table travels with the recipes in the registry snapshot (`CONTENT_HASH_VERSION` 30), with what each fluid washes away, which only the server knew. The sounds are the server's alone.
+- What a mod keeps on the item is lost when it becomes the other, as when one is consumed.
 - An item that pours places no block, holds no stacks and does not wear; the empty one, and a full one that is not consumed, wait for no `cooldown`.
 - Not built: an amount on a stack, a fluid taken from or put in a block that stores it, creatures that are carried.
 

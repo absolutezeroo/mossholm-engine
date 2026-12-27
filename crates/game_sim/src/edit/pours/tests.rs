@@ -237,6 +237,27 @@ fn what_a_fluid_washes_away_gives_its_place() {
     assert_eq!((applied.pos, applied.new.first), (ABOVE, BlockId::AIR));
 }
 
+/// A part of a block of several cells is not taken from the others, whatever washes that block away.
+#[test]
+fn a_block_of_several_cells_is_not_poured_into() {
+    let (packs, recipes) = &*PACKS;
+    let registry = &packs.registry;
+    let full = hand("water_bucket", Some(1));
+    let (water, _) = recipes.worked().pours().poured_by(full.item).unwrap();
+    let washes = |name: &str| PouredFluid {
+        washes: vec![format!("mossholm_survival:{name}")],
+        ..water.clone()
+    };
+    let source = fluid("water", 0);
+    let into = |name: &str| {
+        let there = world(name);
+        entered(&there, registry, AT, (&washes(name), source), &[]).unwrap()
+    };
+    assert!(registry.is_part(id("oak_door")));
+    assert_eq!(into("oak_door"), None);
+    assert_eq!(into("stone"), Some(Cell::single(BlockId::AIR)));
+}
+
 #[test]
 fn nothing_is_poured_out_of_the_loaded_world() {
     let mut there = world("stone");

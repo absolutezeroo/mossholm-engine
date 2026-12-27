@@ -25,12 +25,12 @@ pub use day::{
     MAX_DAY_PARTS, MAX_PART_TICKS, MAX_RATE, NORMAL_RATE,
 };
 pub use edit::{
-    Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
-    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Poured, Resolution, all_stand,
-    change_whole, edit_cells, exchanged, obstructs_player, part_at, placements_in, ray_cell,
-    resolve_interact, resolve_place, resolve_place_traced, resolve_poured, selection_in,
-    standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
-    writes_obstruct,
+    Actor, Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError,
+    MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Poured,
+    Resolution, all_stand, change_whole, edit_cells, exchanged, obstructs_player, part_at,
+    placements_in, ray_cell, resolve_interact, resolve_place, resolve_place_traced, resolve_poured,
+    selection_in, standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
+    worked_by, writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
 pub use gauges::{Doing, Flow, Gauges, GaugesHeld, Move, Sway, doing};

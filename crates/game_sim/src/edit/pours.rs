@@ -102,8 +102,11 @@ fn entered(
     if registry.fits_fluid(cell, fluid) {
         return Ok(Some(cell));
     }
-    let goes =
-        |part: BlockId| registry.is(part, BlockFlags::REPLACEABLE) || poured.washes(registry, part);
+    // One of several cells goes whole, or not at all: only the flow that comes next takes it.
+    let goes = |part: BlockId| {
+        !registry.is_part(part)
+            && (registry.is(part, BlockFlags::REPLACEABLE) || poured.washes(registry, part))
+    };
     if !cell.parts().all(goes) {
         return Ok(None);
     }

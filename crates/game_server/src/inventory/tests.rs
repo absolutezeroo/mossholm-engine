@@ -286,6 +286,22 @@ fn what_worked_a_block_is_paid_once() {
     assert_eq!(held(&app, player), []);
 }
 
+/// The block is already changed when it is paid for: without an id for what is left, that one is owed to the world,
+/// which waits for ids, and the stack is taken all the same.
+#[test]
+fn what_is_left_without_an_id_lies_in_the_world() {
+    let (mut app, player) = app(4);
+    app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
+        .init_resource::<FrameEdits>()
+        .insert_resource(ItemIds::of(1..2));
+    give(&mut app, player, BLOCK, 5).unwrap();
+    let left = ITEMS.id_of(OTHER);
+    let cost = WorkCost::Taken(std::num::NonZeroU16::MIN, left);
+    let owed = [Gives::Table("ns:chips".into()), Gives::One(left.unwrap())];
+    assert_eq!(pay(&mut app, player, cost), owed);
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 4)]);
+}
+
 /// The room for what a fluid makes of the item in hand is counted for such an item alone, and one filled goes where
 /// that count says: beside the stack, or in its slot when it was the last.
 #[test]

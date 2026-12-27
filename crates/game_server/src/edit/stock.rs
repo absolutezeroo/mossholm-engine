@@ -261,8 +261,15 @@ impl Purse<'_, '_> {
         let (stack, places) = ((held.slot, held.item), held.places);
         let (cost, gone) = if let Some(takes) = NonZeroU16::new(work.takes) {
             held.left = held.left.saturating_sub(takes.get());
+            let uses = held.uses;
             if held.left == 0 {
                 stock.0 = None;
+                // Its uses go with it: it mines nothing more in this frame.
+                if let Ok(mut tools) = self.tools.get_mut(player)
+                    && let Some(left) = tools.0.get_mut(&hand.item)
+                {
+                    *left = left.saturating_sub(uses.unwrap_or(0).into());
+                }
             }
             (WorkCost::Taken(takes, work.leaves), takes.get())
         } else {
@@ -680,6 +687,32 @@ mod tests {
                 paid, 1,
                 "takes {takes}, data {carries}, places first {places_first}"
             );
+        }
+    }
+
+    /// A tool taken whole by a rule mines nothing more in the frame, but another of its type does.
+    #[test]
+    fn a_tool_that_is_taken_mines_no_more() {
+        for (uses_in_all, still) in [(2, false), (5, true)] {
+            let mut app = App::new();
+            app.init_resource::<PaidBuilding>()
+                .init_resource::<ChunkSaves>();
+            let player = (app.world_mut())
+                .spawn((
+                    UseStock(Some(stack())),
+                    ToolStock(BTreeMap::from([(TOOL, uses_in_all)])),
+                ))
+                .id();
+            let (items, work) = works(1);
+            let run = move |mut purse: Purse<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
+                let hand = purse.hand(Some(player), Some(&items), (Tick(1), 0));
+                let block = (BlockPos::new(1, 2, 3), BLOCK);
+                let by = (player, hand.unwrap());
+                let taken = purse.work(by, &work, block, &items, (Tick(1), &mut saves));
+                (taken.is_some(), purse.has_tool(Some(player), TOOL))
+            };
+            let after = app.world_mut().run_system_once(run).unwrap();
+            assert_eq!(after, (true, still), "{uses_in_all} uses");
         }
     }
 
