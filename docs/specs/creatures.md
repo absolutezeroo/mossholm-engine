@@ -213,9 +213,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 |---|---|
 | Events | `on_came`, `on_harmed`, `on_died` (by whom, of what), `on_used` (a player used an item on it), `on_deed` (one that says `told: true`), `on_born` |
 | Reads | `near(at, blocks, kind?)`, `kind`, `position`, `gauge`, `has_status`, `trust(creature, player)`, `data` |
-| Commands | `spawn`, `remove`, `do(creature, deed)`, `set_gauge`, `give_status`, `harm`, `set_trust`, `set_data`, `name` |
+| Commands | `spawn`, `remove`, `request_deed(creature, deed)`, `set_gauge`, `give_status`, `harm`, `set_trust`, `set_data`, `name` |
 
-A script never thinks for a creature at every tick: it adds deeds by file, and `do` asks for one, at a rank. A boss, a
+A script never thinks for a creature at every tick: it adds deeds by file, and `request_deed` asks for one, at a rank (`do` is a word of
+Luau's own). That it was asked for, that it began and that it ended are told apart: a flight may cut it. A boss, a
 shopkeeper, a golem that carries from chest to chest or a mount are made of those.
 
 ## Steps
@@ -376,6 +377,10 @@ Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what h
 sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
 
 ## Read on 2026-12-27
+
+- The owner's guide, `docs/refs/Mossholm_Animale.md`: what each step must show before the next. From it, for later: places
+  remembered with a date (refuge, pasture, danger) and three traits that are born with one (V7), the count of a region that
+  always adds up (V10), a way asked of the body's own neighbours in water and in the air (V9).
 
 - Deciding: Kevin Dill, *Dual-Utility Reasoning* (Game AI Pro 2, ch. 3): rank, then weight, dropping what is far below the
   best; Mike Lewis, *Choosing Effective Utility-Based Considerations* (Game AI Pro 3, ch. 13): products of curves from 0 to
