@@ -287,8 +287,10 @@ fn what_a_mod_refuses_stays_where_it_was() {
 /// What opens a screen that shows nothing of the block: here the one of the inventory, at a lamp.
 fn at_a_lamp() -> (App, Entity, BlockPos) {
     let (mut app, player, _, cell) = app();
-    let lamp = (app.world().resource::<Blocks>())
-        .id_of("mossholm_survival:amber_lamp")
+    let blocks = app.world().resource::<Blocks>();
+    let lamp = blocks
+        .type_of("mossholm_survival:amber_lamp")
+        .and_then(|lamp| blocks.default_state(lamp))
         .expect("the shipped lamp");
     let opens = [(
         "mossholm_survival:amber_lamp".to_owned(),

@@ -636,9 +636,7 @@ fn gauges_that_cannot_be_are_refused_before_anything_is_written() {
         .map(|number| format!("a:g{number}"))
         .collect();
     let many: Vec<(&str, i32)> = many.iter().map(|name| (name.as_str(), 0)).collect();
-    let temp = TempDir::new("players-gauges-odd");
     block_on(async {
-        let (db, _) = open(&temp).await;
         for saves in [
             vec![gauges(1, 1, &[("a:Life", 0)])],
             vec![gauges(1, 1, &[("", 0)])],
@@ -650,6 +648,9 @@ fn gauges_that_cannot_be_are_refused_before_anything_is_written() {
             // Not the session the tick gives it.
             vec![gauges(1, 2, &[("a:life", 1)])],
         ] {
+            // A world of its own each time: a refusal halts the journal.
+            let temp = TempDir::new("players-gauges-odd");
+            let (db, _) = open(&temp).await;
             let refused = try_commit(
                 &db,
                 TickBatch {
@@ -663,9 +664,9 @@ fn gauges_that_cannot_be_are_refused_before_anything_is_written() {
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{saves:?}: {refused:?}"
             );
+            assert_eq!(count(&db, "SELECT count(*) FROM player").await, 0);
+            db.close().await.unwrap();
         }
-        assert_eq!(count(&db, "SELECT count(*) FROM player").await, 0);
-        db.close().await.unwrap();
     });
 }
 
@@ -753,9 +754,7 @@ fn statuses_that_cannot_be_are_refused_before_anything_is_written() {
         .map(|number| format!("a:s{number}"))
         .collect();
     let many: Vec<_> = many.iter().map(|name| (name.as_str(), 1, None)).collect();
-    let temp = TempDir::new("players-statuses-odd");
     block_on(async {
-        let (db, _) = open(&temp).await;
         for saves in [
             vec![statuses(1, 1, &[("a:Slow", 1, None)])],
             vec![statuses(1, 1, &[("", 1, None)])],
@@ -769,6 +768,9 @@ fn statuses_that_cannot_be_are_refused_before_anything_is_written() {
             // Not the session the tick gives it.
             vec![statuses(1, 2, &[("a:slow", 1, None)])],
         ] {
+            // A world of its own each time: a refusal halts the journal.
+            let temp = TempDir::new("players-statuses-odd");
+            let (db, _) = open(&temp).await;
             let refused = try_commit(
                 &db,
                 TickBatch {
@@ -782,7 +784,7 @@ fn statuses_that_cannot_be_are_refused_before_anything_is_written() {
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{saves:?}: {refused:?}"
             );
+            db.close().await.unwrap();
         }
-        db.close().await.unwrap();
     });
 }

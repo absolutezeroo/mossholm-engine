@@ -135,7 +135,6 @@ fn a_chunk_asks_every_cube_that_reaches_it() {
     let mut long = plenty();
     long.length = Span { min: 40, max: 56 };
     long.radius = VeinRadius { min: 1.0, max: 4.0 };
-    long.chance = 0.3;
     for vein in [plenty(), long] {
         let generator = generator(vec![vein]);
         let veins = generator.veins.as_ref().unwrap();

@@ -1,6 +1,7 @@
-//! What the shape of a block costs the chunks full of it: the meshers merge the faces of full
-//! cubes and hide those inside a mass, never the faces of a shape made of boxes, so a chunk
-//! full of one is the heaviest mesh a player can build.
+//! What the shape of a block costs the chunks full of it: the faces inside a mass of full cubes
+//! are hidden, never those of a shape made of boxes, so a chunk full of one is the heaviest mesh a
+//! player can build. The count is of the faces before any is merged, what the naive mesher draws:
+//! the greedy one merges those that line up, and never draws more.
 
 use super::boxes::inside_the_branch;
 use super::drawn_as_boxes;
@@ -99,17 +100,18 @@ mod tests {
         )
     }
 
-    /// The count is the meshers' own, for a chunk full of the block inside a world full of it.
+    /// The count is the naive mesher's own, for a chunk full of the block inside a world full of it, and
+    /// the most the greedy one draws.
     #[test]
     fn a_chunk_full_of_boxes_draws_what_is_announced() {
         let registry = registry();
         let appearances = BlockAppearances::default();
         for (id, faces) in [(HALF, 6), (COMB, 48), (THIN, 20), (BlockId(9), 20)] {
             let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |_| id);
-            for mesh in [mesh_naive, mesh_greedy] {
-                let mesh = mesh(&padded, &registry, &appearances);
-                assert_eq!(mesh.indices.len() / 6, CHUNK_VOLUME * faces, "{id:?}");
-            }
+            let drawn = [mesh_naive, mesh_greedy]
+                .map(|mesh| mesh(&padded, &registry, &appearances).indices.len() / 6);
+            assert_eq!(drawn[0], CHUNK_VOLUME * faces, "{id:?}");
+            assert!(0 < drawn[1] && drawn[1] <= drawn[0], "{id:?}: {drawn:?}");
             let most = most_box_faces(&registry, id).unwrap();
             assert!(most >= faces, "{id:?}: {most} announced, {faces} drawn");
         }

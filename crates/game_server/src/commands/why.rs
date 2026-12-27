@@ -66,7 +66,7 @@ fn why(
     explains: Explains<'_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
-    let refused = |why: &str| ReplyText::new(&format!("mossholm.why.{why}"), &[]);
+    let refused = |key: &str| ReplyText::new(key, &[]);
     let player = call.link().and_then(|link| {
         let player = sessions.player_of_link(link, links.get(link).ok(), |entity| {
             players.get(entity).ok().map(|(_, owner, ..)| owner.owner)
@@ -82,10 +82,11 @@ fn why(
     let pos = match *axes.as_slice() {
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
-            let (at, _, _, body, input) = player.ok_or_else(|| refused("no_player"))?;
+            let (at, _, _, body, input) =
+                player.ok_or_else(|| refused("mossholm.why.no_player"))?;
             let body = bodies
                 .as_deref()
-                .ok_or_else(|| refused("no_player"))?
+                .ok_or_else(|| refused("mossholm.why.no_player"))?
                 .of(body);
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
@@ -94,20 +95,20 @@ fn why(
             let hit = raycast_cells(eyes, look(input), reach, |pos| {
                 ray_cell(&explains.world, &explains.blocks, pos)
             });
-            hit.ok_or_else(|| refused("nothing"))?.block
+            hit.ok_or_else(|| refused("mossholm.why.nothing"))?.block
         }
-        _ => return Err(refused("place")),
+        _ => return Err(refused("mossholm.why.place")),
     };
     let Some(cell) = explains.world.cell(pos) else {
-        return Err(refused("not_loaded"));
+        return Err(refused("mossholm.why.not_loaded"));
     };
     let who = match (call.link(), player) {
         (None, _) => Watcher::Console,
         (Some(_), Some((_, _, session, ..))) => Watcher::Player(session.player),
-        (Some(_), None) => return Err(refused("no_player")),
+        (Some(_), None) => return Err(refused("mossholm.why.no_player")),
     };
     if !trace.watch(who, pos, explains.tick.0) {
-        return Err(refused("too_many"));
+        return Err(refused("mossholm.why.too_many"));
     }
     let BlockPos { x, y, z } = pos;
     let mut text = format!("{} at {x} {y} {z}", explains.name(cell.first));

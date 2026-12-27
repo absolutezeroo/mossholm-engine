@@ -16,7 +16,8 @@ use crate::inventory::{Changes, Inventory, InventoryLimits, ItemIds};
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::world::ChunkSaves;
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 const ITEMS: [(&str, &str); 6] = [
     ("bowl.ron", "(stack: (max: 2))"),
     ("stick.ron", "()"),

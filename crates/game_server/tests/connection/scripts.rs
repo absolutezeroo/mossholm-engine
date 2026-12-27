@@ -12,7 +12,7 @@ use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::MessageSender;
 
 use crate::commands::send_command;
-use crate::support::{Net, NetOptions, Received, TempDir, send_break, server_block};
+use crate::support::{Net, NetOptions, Received, TempDir, send_break, send_break_at, server_block};
 
 /// A connected player, a server running `source`, and two blocks beside the player: nothing
 /// stands in them once broken.
@@ -207,7 +207,8 @@ fn a_script_moves_a_player() {
     });
 }
 
-/// Two breaks arriving together: the second handler counts what the first one's command gave.
+/// Two breaks arriving together, late, made one pause apart: the second handler counts what the first
+/// one's command gave.
 #[test]
 fn a_handler_sees_what_was_given_before_it_ran() {
     let shipped = game_content::test_support::shipped();
@@ -221,8 +222,12 @@ fn a_handler_sees_what_was_given_before_it_ran() {
         end)"#
     );
     let (mut net, [first, second]) = with_script(&source);
-    send_break(&mut net, 0, first);
-    send_break(&mut net, 1, second);
+    // Both past for the server, which then does both in the tick they come in.
+    let now = net.server.world().resource::<game_sim::Tick>().0;
+    let last = now.wrapping_sub(1);
+    let pause = game_sim::EDIT_COOLDOWN_TICKS;
+    send_break_at(&mut net, 0, first, last.wrapping_sub(pause));
+    send_break_at(&mut net, 1, second, last);
     net.step_until(|net| {
         [first, second]
             .iter()

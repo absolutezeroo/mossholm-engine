@@ -88,6 +88,15 @@ async fn reserve(db: &Database, many: u32) -> ItemId {
     }
 }
 
+/// `op` alone is refused by the world of `temp`, which is opened again: a refusal halts the journal, and
+/// every tick after it would be refused whatever it holds.
+async fn refuses(temp: &TempDir, db: Database, op: ItemOp) -> Database {
+    let refused = try_commit(&db, of(vec![op.clone()])).await;
+    assert!(refused.is_err(), "{op:?}: {refused:?}");
+    db.close().await.unwrap();
+    open(temp).await
+}
+
 /// Every stack as `(id, type, quantity, slot)`.
 async fn stacks(db: &Database) -> Vec<(i64, String, i64, i64)> {
     sqlx::query_as("SELECT item_id, type_name, quantity, slot FROM item ORDER BY item_id")
@@ -486,7 +495,7 @@ fn inside(holder: u64, slot: u16) -> ItemSlot {
 fn data_follows_its_stack_and_only_equal_data_merges() {
     let temp = TempDir::new("items-data");
     block_on(async {
-        let db = world(&temp).await;
+        let mut db = world(&temp).await;
         commit(&db, of(vec![create(1, STONE, 0, 4)])).await;
         let split = ItemOp::Split {
             from: stack(1, 0, 4),
@@ -504,12 +513,12 @@ fn data_follows_its_stack_and_only_equal_data_merges() {
             into: stack(1, 0, 3),
             count: count(1),
         };
-        assert!(try_commit(&db, of(vec![merge])).await.is_err());
+        db = refuses(&temp, db, merge).await;
         assert_eq!(kept(&db).await, [(1, a), (2, Some(b"b".to_vec()))]);
         // Longer than a stack carries, or empty, is no operation at all.
         for data in [Vec::new(), vec![0; crate::MAX_STACK_DATA_LEN + 1]] {
             let op = set_data(stack(2, 1, 1), &data);
-            assert!(try_commit(&db, of(vec![op])).await.is_err());
+            db = refuses(&temp, db, op).await;
         }
         let plain = ItemOp::SetData {
             from: stack(2, 1, 1),
@@ -525,7 +534,7 @@ fn data_follows_its_stack_and_only_equal_data_merges() {
 fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
     let temp = TempDir::new("items-holder");
     block_on(async {
-        let db = world(&temp).await;
+        let mut db = world(&temp).await;
         let disk = create(1, ROD, 0, 1);
         let other = create(2, ROD, 1, 1);
         commit(&db, of(vec![disk, other, create(3, STONE, 2, 5)])).await;
@@ -538,7 +547,7 @@ fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
             from: stack(1, 0, 1),
             count: count(1),
         };
-        assert!(try_commit(&db, of(vec![destroy.clone()])).await.is_err());
+        db = refuses(&temp, db, destroy.clone()).await;
         // Full, it goes into no other holder; an empty one goes into no holder that is held, nor
         // into one that is not there.
         for (from, to) in [
@@ -548,7 +557,7 @@ fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
             (stack(2, 1, 1), inside(9, 0)),
         ] {
             let op = ItemOp::Move { from, to };
-            assert!(try_commit(&db, of(vec![op])).await.is_err(), "{to:?}");
+            db = refuses(&temp, db, op).await;
         }
         // Swapped with a stack it holds, it would end inside itself.
         let swap = ItemOp::Swap {
@@ -559,7 +568,7 @@ fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
             },
             b: stack(1, 0, 1),
         };
-        assert!(try_commit(&db, of(vec![swap])).await.is_err());
+        db = refuses(&temp, db, swap).await;
         // It moves with what it holds, which stays its own.
         let moved = ItemOp::Move {
             from: stack(1, 0, 1),

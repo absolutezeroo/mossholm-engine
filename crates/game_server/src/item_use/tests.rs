@@ -9,7 +9,8 @@ use lightyear::prelude::Lifetime;
 
 use super::*;
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 
 /// What was told: the item and the block.
 #[derive(Resource, Default)]

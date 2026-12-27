@@ -242,7 +242,8 @@ fn one_that_holds_stacks_never_goes_and_comes_back_with_them() {
     let holder = of(7, vec![of(8, Vec::new())]);
     *app.world_mut().get_mut::<Inventory>(thrower).unwrap() = Inventory::from_stored(vec![holder]);
     throw(&mut app, thrower, (0, 1), still(25 * U)).unwrap();
-    ticks(&mut app, 10);
+    // Past its time, and long enough for others to pick it up.
+    ticks(&mut app, TAKEN_AFTER);
     assert_eq!(lying(&app).len(), 1, "its time never ends");
     let there = SimPos(SubBlockPos::new(25 * U, 0, 16 * U));
     app.world_mut().entity_mut(player).insert(there);
@@ -455,7 +456,8 @@ fn packs_say(app: &mut App, lies: &str) {
 
 /// Lava one cell deep in the middle of the floor, from `x` 10 to 13.
 fn lava(app: &mut App) {
-    let lava = BLOCKS.id_of("mossholm_survival:lava").unwrap();
+    let lava = BLOCKS.type_of("mossholm_survival:lava").unwrap();
+    let lava = BLOCKS.default_state(lava).unwrap();
     let mut world = app.world_mut().resource_mut::<VoxelWorld>();
     for z in 8..24 {
         for x in 10..14 {

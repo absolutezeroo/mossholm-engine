@@ -5,6 +5,7 @@ use game_voxel::fluid::FluidState;
 
 use super::*;
 use crate::edit::test_game::Game;
+use crate::mechanisms::FlowBudget;
 use crate::open_world;
 use crate::test_support::{TempDir, shipped_content, worlds_config};
 use crate::world::acquire::{Acquired, SavedBlocks, acquire_blocking};
@@ -109,6 +110,7 @@ fn one_copy(name: &str, stations: usize) -> (Scene, Game) {
         station.copies = (1, 1);
     }
     let mut game = Game::with(game_content::test_support::shipped());
+    game.flow = Some(FlowBudget::default());
     let origin = ChunkPos::new(0, 0, 0);
     let (chunks, _) = scene.chunks(&game.registry, origin).unwrap();
     let edge = scene.size + 1;

@@ -51,6 +51,8 @@ pub(crate) struct Game {
     pub sky: ServerSky,
     pub caps: ModifiedCaps,
     pub budget: SettleBudget,
+    /// The turns of the fluids in a tick; `None`, for most tests: they stay as they are.
+    pub flow: Option<FlowBudget>,
     pub responses: ResponseLimits,
     /// Whether some client holds the chunks.
     pub observed: bool,
@@ -218,6 +220,7 @@ impl Game {
                 falls: FallLimits::default(),
                 push_retry_ticks: 1,
             },
+            flow: None,
             responses: ResponseLimits::default(),
             observed: true,
             bodies: Vec::new(),
@@ -456,6 +459,9 @@ impl Game {
             &bodies,
         );
         frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
+        if let Some(budget) = self.flow {
+            frame.flow(&mut ctx, &mut self.updates.flow, budget, observed, &bodies);
+        }
         frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
@@ -469,6 +475,14 @@ impl Game {
         frame.follow_senses(&self.world, &mut self.updates.senses);
         frame.follow_matches(&self.world, &mut self.updates.matches);
         frame.follow_movers(&self.world, &mut self.updates.movers);
+        if self.flow.is_some() {
+            frame.wake(
+                &self.world,
+                &self.registry,
+                &mut self.updates.flow,
+                self.now,
+            );
+        }
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,

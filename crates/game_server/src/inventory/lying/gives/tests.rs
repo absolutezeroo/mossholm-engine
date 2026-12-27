@@ -38,7 +38,8 @@ fn giving() -> App {
 }
 
 fn id(name: &str) -> BlockId {
-    BLOCKS.id_of(name).unwrap()
+    let block = BLOCKS.type_of(name).unwrap();
+    BLOCKS.default_state(block).unwrap()
 }
 
 /// The block `name` of `pos` goes in the next tick.

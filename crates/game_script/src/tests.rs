@@ -1780,12 +1780,24 @@ fn data_that_cannot_be_kept_stops_the_script() {
         "items.set_data(event.player, 1, function() end)",
         "items.set_data(event.player, 1, { [true] = 1 })",
         "items.set_data(event.player, 1, string.rep('x', 20000))",
-        "items.set_data(event.player, 0, 1)",
         "local t = {} t[1] = t items.set_data(event.player, 1, t)",
         "items.give(event.player, 'ns:item', 1, function() end)",
     ] {
         failure_of(source);
     }
+}
+
+/// A slot there is not, 0 as one past the last, is the server's to refuse: the script goes on, and hears
+/// of it (`server.on_refused`).
+#[test]
+fn a_slot_that_is_not_there_is_asked_as_any_other() {
+    let mut host =
+        loaded("blocks.on_broken(function(event) items.set_data(event.player, 0, 1) end)");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert!(matches!(asked[..], [Command::ItemsSetData(set)] if set.slot == 0));
 }
 
 #[test]

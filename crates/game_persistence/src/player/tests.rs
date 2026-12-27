@@ -366,10 +366,12 @@ fn the_players_migration_goes_down_and_up_again() {
         let all = [
             "player",
             "player_capability",
+            "player_gauge",
             "player_identity",
             "player_identity_by_player",
             "player_role",
             "player_state",
+            "player_status",
         ];
         assert_eq!(player_tables(&db).await, all);
         execute(&db, PLAYER, vec![Int(3), Int(0)]).await.unwrap();

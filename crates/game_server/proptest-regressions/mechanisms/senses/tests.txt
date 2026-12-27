@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 612f4e32d44afbaa131c7bf6273c5203c67b2e2b8e62aaf2d46db684c716879a # shrinks to steps = [(Walks(0, BlockPos { x: 0, y: 4, z: 4 }), 0)], per_tick = 1
