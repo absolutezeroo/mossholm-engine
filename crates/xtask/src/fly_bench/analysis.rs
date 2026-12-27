@@ -63,6 +63,8 @@ const DIAGNOSTICS: &[(&str, Shown)] = &[
     ("server/work/pushes_waiting", Shown::Mean),
     ("server/work/lying", Shown::Mean),
     ("server/work/lying_moving", Shown::Mean),
+    ("server/work/creatures", Shown::Mean),
+    ("server/work/creatures_moving", Shown::Mean),
 ];
 /// What the world does by itself: said only of a flight where some of it happened.
 const WORK: &str = "server/work/";

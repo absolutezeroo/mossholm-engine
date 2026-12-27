@@ -83,6 +83,9 @@ pub(crate) fn at(x: i32, y: i32, z: i32) -> BlockPos {
 }
 
 /// Where the tests set the block they are about, the others in a line to its east.
+/// The screen `mossholm:box` of a block that holds stacks.
+const BOX: &str =
+    "(slots: [(name: \"in\", count: 2, from: Block), (name: \"out\", count: 2, from: Block)])";
 pub(crate) const START: BlockPos = BlockPos::new(5, 5, 5);
 
 /// The box of a player standing in the middle of `pos`.
@@ -177,7 +180,7 @@ impl Game {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
-            screen_files: &[],
+            screen_files: &[("box.ron", BOX)],
             sky_files: &[],
             gauge_files: &[],
         }])
@@ -465,6 +468,7 @@ impl Game {
         frame.tell_trace(&ctx, &mut self.updates.responses, &mut self.trace);
         frame.follow_senses(&self.world, &mut self.updates.senses);
         frame.follow_matches(&self.world, &mut self.updates.matches);
+        frame.follow_movers(&self.world, &mut self.updates.movers);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,

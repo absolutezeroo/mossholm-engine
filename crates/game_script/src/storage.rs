@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::limits::Limits;
+use crate::mods::PUBLIC;
 
 /// The bytes of a key, and of a value as the guest writes it.
 pub(crate) const MAX_KEY: usize = 256;
@@ -41,6 +42,8 @@ pub(crate) struct Pack {
     before: Vec<(String, Option<Vec<u8>>)>,
     /// Keys changed since the server last took them.
     changed: BTreeSet<String>,
+    /// Public keys changed since the other scripts were last shown them.
+    unpublished: BTreeSet<String>,
 }
 
 impl Pack {
@@ -60,6 +63,9 @@ impl Pack {
     /// keeps it from growing.
     pub(crate) fn restore(&mut self, key: &str, value: Vec<u8>) {
         self.put(key, Some(value));
+        if key.starts_with(PUBLIC) {
+            self.unpublished.insert(key.to_owned());
+        }
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<&Vec<u8>> {
@@ -69,6 +75,33 @@ impl Pack {
     /// A new tick: it may set as many bytes again.
     pub(crate) fn tick(&mut self) {
         self.written = 0;
+    }
+
+    /// Marks every public key as not yet shown: for a pack handed to a new runtime.
+    pub(crate) fn republish(&mut self) {
+        let public = self.entries.keys().filter(|key| key.starts_with(PUBLIC));
+        self.unpublished.extend(public.cloned());
+    }
+
+    /// The public keys changed by events that ended well since the last time, each as it is
+    /// now.
+    pub(crate) fn take_published(&mut self) -> Vec<(String, Option<Vec<u8>>)> {
+        std::mem::take(&mut self.unpublished)
+            .into_iter()
+            .map(|key| {
+                let value = self.entries.get(&key).cloned();
+                (key, value)
+            })
+            .collect()
+    }
+
+    /// Counts `bytes` against what the pack may set in a tick: `false` when that is past it.
+    pub(crate) fn spend(&mut self, limits: &Limits, bytes: usize) -> bool {
+        let fits = self.written.saturating_add(bytes) <= limits.storage_tick_bytes;
+        if fits {
+            self.written += bytes;
+        }
+        fits
     }
 
     /// Keeps `value` under `key`, `None` to forget it. `false`, with nothing changed, when
@@ -100,8 +133,12 @@ impl Pack {
 
     /// The event ended well: what it changed stays.
     pub(crate) fn keep(&mut self) {
-        self.changed
-            .extend(self.before.drain(..).map(|(key, _)| key));
+        for (key, _) in self.before.drain(..) {
+            if key.starts_with(PUBLIC) {
+                self.unpublished.insert(key.clone());
+            }
+            self.changed.insert(key);
+        }
     }
 
     /// The event failed: all it changed is as before.

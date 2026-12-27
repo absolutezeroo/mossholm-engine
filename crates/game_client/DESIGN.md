@@ -558,7 +558,7 @@ read the same moment (`Consumption`), and what comes at the end when the count o
 ADR 0091. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves
 those that move by `game_sim::step_lying`, on a clock of its own in `Update`: the fixed loop runs again after a
 correction of the player, which concerns none of them. Each stack's ticks end at a moment of its own
-(`own_part`), so that every frame steps its share of them and none steps them all; past 256 in a frame,
+(`turns.rs`), so that every frame steps its share of them and none steps them all; past 256 in a frame,
 `ComputeTaskPool`'s threads share them. The server's `Moves` and `Rests` say where a stack is;
 what parts that from where it was drawn fades in about a fifth of a second, and past 4 blocks it jumps.
 What is taken flies to the point the server says.
@@ -568,6 +568,22 @@ and its copies under it, the nearest first, within the section `lying` of `clien
 large, how fast it turns, its copies, its sounds and particles: a `LyingLook` of the packs
 (`assets/ui/lying.ron`, `ground` in an item's look), read with the items' looks (`ItemsInHand::lying`). Its
 root is marked `light::ItemInWorld`, and lit by the cell of its middle.
+
+### Creatures
+
+ADR 0096. `src/creatures.rs` holds every creature the server told of (`net::CreaturesTold`), by its `CreatureId`, and moves
+those that move by `game_sim::step_player`, holding the input the server said: the way between two messages is the
+server's own. Their ticks end each at its own moment (`turns.rs`, shared with the lying stacks), past 64 in a frame
+on `ComputeTaskPool`'s threads. The server's `Does` says where one is and what it does; what parts that from
+where it was drawn fades as for stacks, and so does a step of the ground, which the simulation takes in one tick. An
+edit's prediction asks their boxes (`Creatures::boxes`), as the server does.
+
+`creatures/looks.rs` holds the packs' `assets/creatures/`, read as the looks of statuses are (start, F3+A, a world
+entered). `character/creatures.rs` draws the nearest within the section `creatures` of `client.ron`: an entity for each,
+turned to the heading of its input, its model under it. A kind's model is loaded once; without a look, or when it does
+not load, a box of its body's size stands for it. The root is marked `light::CreatureInWorld`, and lit by the cell at its
+eyes. `character/animation/creature.rs` poses its model from the body alone: `next_anim` picks the movement as for a
+player, `PartClips` its clip, and none of a player's layers is laid over it.
 
 ### Statuses and harms
 

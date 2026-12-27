@@ -29,6 +29,12 @@ struct TaggedLight(u32);
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct ItemInWorld;
 
+/// A creature: lit as a character is, by the cell at its eyes, so many blocks above its feet.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct CreatureInWorld {
+    pub eyes: f32,
+}
+
 /// How many rows of looks a mesh tag may name.
 pub const LOOK_ROWS: usize = 1 << 11;
 
@@ -90,29 +96,30 @@ fn light_characters(
             Option<&OtherPlayer>,
             Option<&Tinted>,
             Has<ItemInWorld>,
+            Option<&CreatureInWorld>,
         ),
-        Or<(With<Character>, With<ItemInWorld>)>,
+        Or<(With<Character>, With<ItemInWorld>, With<CreatureInWorld>)>,
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
 ) {
     let wanted: Vec<Tinted> = (characters.iter())
-        .filter_map(|(.., tint, _)| tint.copied().filter(|tint| !tint.is_none()))
+        .filter_map(|(.., tint, _, _)| tint.copied().filter(|tint| !tint.is_none()))
         .collect();
     if !wanted.is_empty() {
         tints.hold(&wanted);
     }
-    for (character, transform, tagged, slot, held, other, tint, item) in &characters {
+    for (character, transform, tagged, slot, held, other, tint, item, creature) in &characters {
         // Its body as it is drawn: another player's model stands a little in the past.
         let drawn = other.and_then(OtherPlayer::drawn);
         let body = drawn.map_or(held.copied(), |drawn| drawn.held);
-        // An item is placed by its middle.
-        let eyes = if item {
-            0
-        } else {
-            bodies.of(body.as_ref()).eyes
+        let eyes = match creature {
+            Some(creature) => creature.eyes,
+            // An item is placed by its middle.
+            None if item => 0.0,
+            None => to_blocks_f32(bodies.of(body.as_ref()).eyes),
         };
-        let cell = block_at(transform.translation() + Vec3::Y * to_blocks_f32(eyes));
+        let cell = block_at(transform.translation() + Vec3::Y * eyes);
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),
             tint.map_or(0, |tint| tints.row(*tint)),

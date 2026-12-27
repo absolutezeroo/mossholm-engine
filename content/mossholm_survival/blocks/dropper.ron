@@ -1,0 +1,27 @@
+// Block `mossholm_survival:dropper`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Each signal that comes to it has it give one item by its front (`throws`, ADR 0095): into the container that
+// stands there, or onto the ground.
+// `color` is only the map colour; the in-game look is in assets/blocks/dropper.ron.
+(
+    color: (112, 112, 112),
+    mining: (ticks: 105, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    properties: { "powered": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: facing),
+        interact(action: use),
+        container(
+            screen: "mossholm_survival:dropper",
+            sides: [(from: [up, down, front, back, left, right], group: "dropper", may: [put, take])],
+        ),
+        push(reaction: stays),
+        signal(reads: [(remembers: "powered")]),
+    ],
+    permutations: [
+        (
+            when: { "powered": true },
+            // `times: 1`: once as the signal comes, not as long as it lasts.
+            components: [throws(out_of: "dropper", to: [front], on_ground: true, times: 1)],
+        ),
+    ],
+)

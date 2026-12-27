@@ -11,6 +11,7 @@ use bevy::log::warn;
 use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
+    creature_looks::{CreatureLookPack, CreatureLooks},
     item_looks::{ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE},
     lang::{
         LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, parse_languages,
@@ -275,6 +276,45 @@ pub fn load_status_looks(
     {
         check_screen_texture(&texture_path(content_dir, "assets/textures/gui", icon)?)?;
     }
+    Ok(looks)
+}
+
+/// What every pack says its creatures look like (ADR 0096), or `packs` alone. A model that is not there, or is
+/// too large, costs the look alone: the creature is drawn as a box.
+pub fn load_creature_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<CreatureLooks> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let files = read_optional_folder(&dir.join("assets/creatures"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, files)| CreatureLookPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let mut looks = game_content::creature_looks::load_creature_looks(&packs)
+        .context("loading the looks of creatures")?;
+    looks.retain(|name, look| {
+        let model = content_dir.join(&look.pack).join(&look.model);
+        let checked = check_model(&model, MAX_BODY_MODEL_BYTES);
+        if let Err(error) = &checked {
+            warn!("the creature `{name}` is drawn as a box: {error:#}");
+        }
+        checked.is_ok()
+    });
     Ok(looks)
 }
 

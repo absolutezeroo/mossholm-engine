@@ -25,8 +25,8 @@ const MOST_BONES: usize = 32;
 /// The clips of a part's model, read for the nodes they move.
 #[derive(Clone, Debug)]
 pub struct PartClips {
-    skeleton: Skeleton,
-    slots: Slots,
+    pub(super) skeleton: Skeleton,
+    pub(super) slots: Slots,
 }
 
 impl PartClips {
@@ -98,7 +98,7 @@ impl PartClips {
     }
 }
 
-/// A node of a part that its clips move: its `Transform` is written here, every frame.
+/// A node of a part, or of a creature, that its clips move: its `Transform` is written here, every frame.
 #[derive(Component)]
 pub struct PartBone;
 
@@ -147,7 +147,7 @@ impl PartAnimator {
 }
 
 /// Poses each part that moves after what its wearer's body does.
-pub(super) fn follow_bodies(
+pub fn follow_bodies(
     time: Res<'_, Time>,
     settings: Res<'_, AnimationSettings>,
     mut parts: Query<'_, '_, &mut PartAnimator>,
@@ -160,11 +160,20 @@ pub(super) fn follow_bodies(
         };
         let played = (body.current(), body.travelled);
         part.advance(time.delta_secs(), played, &settings);
-        for (bone, held) in part.bones.iter().zip(part.pose.bones()) {
-            if let Some(mut bone) = bone.and_then(|bone| bones.get_mut(bone).ok()) {
-                bone.rotation = held.rotation;
-                bone.translation = held.translation;
-            }
+        hold(&part.bones, &part.pose, &mut bones);
+    }
+}
+
+/// Holds `bones` as `pose` says, in the same order.
+pub(super) fn hold(
+    bones: &[Option<Entity>],
+    pose: &Pose,
+    places: &mut Query<'_, '_, &mut Transform, With<PartBone>>,
+) {
+    for (bone, held) in bones.iter().zip(pose.bones()) {
+        if let Some(mut bone) = bone.and_then(|bone| places.get_mut(bone).ok()) {
+            bone.rotation = held.rotation;
+            bone.translation = held.translation;
         }
     }
 }

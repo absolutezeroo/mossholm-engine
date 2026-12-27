@@ -1,0 +1,10 @@
+// As the cow, a little livelier. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:sheep",
+    does: [
+        (name: "graze", do: stand(s: (4, 12)), weight: 4),
+        (name: "look", do: look_around(s: (2, 5)), weight: 1),
+        (name: "roam", do: wander(within: 7), weight: 2, again_s: (2, 8)),
+        (name: "trot", do: wander(within: 9, pace: run), weight: 0.2, again_s: (30, 90)),
+    ],
+)

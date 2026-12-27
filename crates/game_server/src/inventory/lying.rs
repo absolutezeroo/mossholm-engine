@@ -1,6 +1,6 @@
 //! The stacks that lie in the world, as the item system changes them (ADR 0091): thrown, picked up, joined
 //! with one like them, given to the next chunk or gone, each an operation of the tick's batch before anything
-//! moves (INV-23). `crate::lying` says where they are; what they are is here, by chunk.
+//! moves (INV-23); and what blocks pick up and throw by themselves (`moved`). `crate::lying` says where they are; what they are is here, by chunk.
 //!
 //! One pass a tick ([`lie`]): it reads the stacks of the chunks that came, moves those that move, ends those
 //! whose time is over, then gives each player what they walk over. What rests, far from everybody, costs it
@@ -8,6 +8,7 @@
 
 mod death;
 mod gives;
+mod moved;
 mod owed;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +39,7 @@ use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
 pub(crate) use gives::{give_blocks, stop_if_cut_short};
+pub(super) use moved::{Lifted, casting};
 pub use owed::OwedGives;
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.

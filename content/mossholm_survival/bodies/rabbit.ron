@@ -1,0 +1,11 @@
+// The rabbit's body (ADR 0055).
+(
+    width: 0.4,
+    height: 0.6,
+    eyes: 0.5,
+    reach: 1.5,
+    walk: (speed: 1.2, sprint: 3.0, sneak: 0.6, step_up: 0.5),
+    air: (half_life_ms: 100),
+    jump: (height: 1.2),
+    can: (climb: false, fly: false, noclip: false),
+)

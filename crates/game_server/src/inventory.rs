@@ -10,8 +10,10 @@ mod data;
 mod ids;
 mod inside;
 mod lying;
+mod movers;
 mod moves;
 mod requests;
+mod sensed;
 mod sync;
 mod system;
 mod takes;
@@ -41,6 +43,8 @@ pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use lying::DropsOnDeath;
 pub use lying::OwedGives;
+pub use movers::MoversLimits;
+pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
 pub(crate) use moves::{plain, room};
 pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
@@ -237,13 +241,20 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<lying::LyingStacks>()
         .init_resource::<OwedGives>()
         .init_resource::<WorksLimits>()
+        .init_resource::<MoversLimits>()
         .init_resource::<works::WorkingBlocks>()
         .init_resource::<works::Works>()
         .add_systems(
             Update,
             // Once everything the tick does to the containers is done: the players in `Intents`, the
-            // scripts there too, and the edits.
-            (works::follow_content, works::run_works)
+            // scripts there too, and the edits. What moves by itself, before what works on what it brings,
+            // and what there is then to be counted.
+            (
+                works::follow_content,
+                movers::run_movers,
+                works::run_works,
+                sensed::count_held,
+            )
                 .chain()
                 .in_set(ServerSet::Commands)
                 .after(requests::give_grids_back)
@@ -359,6 +370,7 @@ pub(crate) fn plugin(app: &mut App) {
             lying::wake
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::settle_edits)
+                .after(crate::edit::wake_creatures)
                 .before(system::wear_tools)
                 .run_if(crate::shutdown::running),
         )

@@ -1,0 +1,344 @@
+"""Builds the animals of the game pack: `content/mossholm_survival/models/creatures/<name>.glb`, each with its boxes
+painted on one texture, legs of one piece that bend, and its clips. For review only (git-ignored): a sheet of all of
+them and of their clips in `target/creature_models/`.
+
+What each is made of is in `beasts.py`. The renderer and the glb writer are the player character's.
+
+Usage: python tools/creature_models/creatures.py [--sheet-only]
+"""
+import math, os, sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
+import blocky  # noqa: E402
+import play  # noqa: E402
+import render as R  # noqa: E402
+from beasts import PLAIN, all_beasts  # noqa: E402
+from gltf import glb_bytes  # noqa: E402
+
+OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
+SHEETS = os.path.join(REPO, "target", "creature_models")
+
+
+class Texel:
+    def __init__(self, box, face, col, row, w, h, place):
+        self.box, self.face, self.col, self.row, self.w, self.h = box, face, col, row, w, h
+        self.x, self.y, self.z = place
+        # On a side, the column counted from the front of the animal.
+        self.front = w - 1 - col if face == "west" else col
+        if face == "east":
+            self.front = w - 1 - col
+        if face == "west":
+            self.front = col
+
+
+def unfolded(b):
+    return {"up": (b.d, 0), "down": (b.d + b.w, 0), "east": (0, b.d), "north": (b.d, b.d), "west": (b.d + b.w, b.d),
+            "south": (2 * b.d + b.w, b.d)}
+
+
+def face_size(b, f):
+    return {"up": (b.w, b.d), "down": (b.w, b.d), "east": (b.d, b.h), "west": (b.d, b.h)}.get(f, (b.w, b.h))
+
+
+def turned(p, b, joint):
+    """The point `p` of the box `b` as its tilt puts it: around X, then Y, then Z."""
+    about = b.about or joint
+    v = np.array(p, float) - about
+    for axis, deg in enumerate(b.tilt):
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        i, j = [(1, 2), (2, 0), (0, 1)][axis]
+        v[i], v[j] = c * v[i] - s * v[j], s * v[i] + c * v[j]
+    return v + about
+
+
+def corners(b, f, grow=0.0):
+    """The face's corners and the directions of its texture."""
+    n, u, v, sel = blocky.FACES[f]
+    at = dict(zip(("x0", "x1", "y0", "y1", "z0", "z1"), b.b))
+    for k in at:
+        at[k] += -grow if k.endswith("0") else grow
+    o = np.array([at[s] for s in sel], float)
+    size = np.array([at["x1"] - at["x0"], at["y1"] - at["y0"], at["z1"] - at["z0"]])
+    return o, np.array(u, float), np.array(v, float), abs(np.array(u)) @ size, abs(np.array(v)) @ size
+
+
+def quads(b, place, joint):
+    U, V = place[b.name]
+    out = []
+    for f, (fu, fv) in unfolded(b).items():
+        o, u, v, gw, gh = corners(b, f, b.grow)
+        tw, th = face_size(b, f)
+        ps = [o, o + u * gw, o + u * gw + v * gh, o + v * gh]
+        uv = [(0, 0), (tw, 0), (tw, th), (0, th)]
+        out.append(([list(np.round(turned(ps[k], b, joint), 4)) for k in (0, 3, 2, 1)],
+                    [(U + fu + uv[k][0], V + fv + uv[k][1]) for k in (0, 3, 2, 1)], f))
+    return out
+
+
+def limb_quads(limb, place, joint):
+    """The leg's skin: the ring at its knee is held by the bone that turns half as much."""
+    b, high, bend, low, knee = limb
+    out = []
+    for ps, uv, f in quads(b, place, joint):
+        if f == "up":
+            out.append((ps, uv, [high] * 4))
+        elif f == "down":
+            out.append((ps, uv, [low] * 4))
+        else:
+            top, bottom = b.b[3], b.b[2]
+            rows = max(t for _, t in uv) - min(t for _, t in uv)
+            first = min(t for _, t in uv)
+            cut = first + rows * (top - knee) / (top - bottom)
+            for y1, y0, v1, v0, hold1, hold0 in ((top, knee, first, cut, high, bend), (knee, bottom, cut, first + rows, bend, low)):
+                up = [abs(p[1] - top) < 1e-3 for p in ps]
+                out.append(([[p[0], y1 if h else y0, p[2]] for p, h in zip(ps, up)],
+                            [(t[0], v1 if h else v0) for t, h in zip(uv, up)], [hold1 if h else hold0 for h in up]))
+    return out
+
+
+def tone(ramp, shade):
+    """The colour of a ramp at `shade`, 0 to 1, by thirds of the step between two of its colours."""
+    at = min(max(round(shade * 7 * 3) / 3, 0.0), 7.0)
+    low = min(int(at), 6)
+    return tuple(round(a + (b - a) * (at - low)) for a, b in zip(ramp[low], ramp[low + 1]))
+
+
+def hollow(p, normal, b, others):
+    """How much the other boxes shut in the point `p` of the box `b`: 0 in the open, 1 in a corner."""
+    shut, looked = 0.0, ((0.7, 0.5), (1.6, 0.3), (2.8, 0.2))
+    for far, weight in looked:
+        q = p + normal * far
+        for name, (middle, axes, half) in others:
+            if name != b.name and (np.abs(axes @ (q - middle)) < half + 0.6).all():
+                shut += weight
+                break
+    return shut
+
+
+def paint(beast, boxes, place, size, joint):
+    """What each box says of its texels (`beasts.py`), then what light does to any animal: darker towards its
+    belly and where two boxes meet, lighter along the edge of its back; and the grain of what covers it."""
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    ramps = {name: blocky.ramp(c, 0.42, 1.32) for name, c in beast.ramps.items()}
+    others = [(b.name, cube(b, joint[b.bone])) for b in boxes]
+    trunk = [b for b in beast.boxes if b.bone == "body"]
+    low, high = min(b.b[2] for b in trunk), max(b.b[3] for b in trunk)
+    for b in boxes:
+        U, V = place[b.name]
+        for f, (fu, fv) in unfolded(b).items():
+            tw, th = face_size(b, f)
+            o, u, v, gw, gh = corners(b, f)
+            normal = turned(np.array(b.b[::2], float) + blocky.FACES[f][0], b, joint[b.bone]) - turned(b.b[::2], b, joint[b.bone])
+            for row in range(th):
+                for col in range(tw):
+                    p = o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
+                    texel = Texel(b, f, col, row, tw, th, p)
+                    ramp, shade = b.paint(texel)
+                    if ramp not in PLAIN:
+                        up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
+                        shade += 0.10 * (up - 0.5) + {"up": 0.10, "down": -0.16}.get(f, 0.0)
+                        shade += 0.05 if f not in ("up", "down") and row == 0 and th > 3 else 0.0
+                        shade -= 0.17 * hollow(turned(p, b, joint[b.bone]), normal, b, others)
+                        shade += beast.grain(texel)
+                    img.putpixel((U + fu + col, V + fv + row), (*tone(ramps[ramp], shade), 255))
+    return img
+
+
+# ------------------------------------------------------------------ clips
+def wave(length, fn, steps=16):
+    return [(round(length * k / steps, 5), fn(2 * math.pi * k / steps)) for k in range(steps + 1)]
+
+
+def clips(beast):
+    """[(name, seconds, loops, tracks)], and the blocks a cycle of each gait goes."""
+    g, names = beast.gait, {b for b, *_ in beast.bones}
+    out, strides = [], {}
+
+    def leg_tracks(length, swing, run):
+        tracks = {}
+        for name, top, knee, back in beast.legs:
+            for side in "rl":
+                # A walk puts the feet down one after the other; a run throws the two pairs in turn.
+                if g.get("hops"):
+                    phase = 0.0 if not back else math.pi * 0.85
+                elif g.get("biped"):
+                    phase = 0.0 if side == "r" else math.pi
+                elif run:
+                    phase = (0.0 if side == "r" else 0.5) + (math.pi if back else 0.0)
+                else:
+                    phase = {("r", False): 0.0, ("l", False): math.pi, ("r", True): -math.pi / 2, ("l", True): math.pi / 2}[side, back]
+                # The foot is on the ground while the leg goes back, lifted by its knee while it comes forward.
+                turn = lambda a, p=phase: (swing * math.cos(a + p), 0, 0)
+                lift = lambda a, p=phase, b=back: ((1 if b else -1) * -swing * 1.5 * max(0.0, -math.sin(a + p)), 0, 0)
+                half = lambda a, l=lift: (l(a)[0] / 2, 0, 0)
+                tracks[f"{name}_{side}"] = {"rotation": wave(length, turn)}
+                tracks[f"{name}_low_{side}"] = {"rotation": wave(length, lift)}
+                tracks[f"{name}_bend_{side}"] = {"rotation": wave(length, half)}
+        return tracks
+
+    def crab_tracks(length, swing):
+        tracks = {}
+        for k in range(3):
+            for side, sign in (("r", 1), ("l", -1)):
+                phase = math.pi * ((k + (side == "l")) % 2)
+                tracks[f"step{k}_{side}"] = {"rotation": wave(length, lambda a, p=phase, s=sign:
+                                                              (0, swing * math.cos(a + p), s * swing * 0.8 * max(0.0, -math.sin(a + p))))}
+        for side, sign in (("r", 1), ("l", -1)):
+            tracks[f"arm_{side}"] = {"rotation": wave(length, lambda a, s=sign: (4 * math.sin(a), 5 * s, 0))}
+        return tracks
+
+    for clip, swing, length in (("walk", g["walk"], 0.9), ("run", g["run"], 0.5)):
+        run = clip == "run"
+        tracks = crab_tracks(length, swing) if g.get("crab") else leg_tracks(length, swing, run)
+        bob, twice = g["bob"] * (2 if run else 1), 1 if run or g.get("hops") else 2
+        if g.get("hops"):
+            tracks["body"] = {"position": wave(length, lambda a: (0, 2 * bob * max(0.0, math.sin(a)), 0)),
+                              "rotation": wave(length, lambda a: (8 * math.cos(a), 0, 0))}
+        else:
+            tracks["body"] = {"position": wave(length, lambda a: (0, bob * math.cos(twice * a), 0)),
+                              "rotation": wave(length, lambda a: ((5 * math.sin(a) if run and not g.get("crab") else 0), 0, 0))}
+        nod = "neck" if "neck" in names else "head"
+        if nod in names:
+            deep = 14 if g.get("biped") else 5
+            tracks[nod] = {"rotation": wave(length, lambda a: ((-6 if run else 0) + deep * 0.5 * math.sin(twice * a), 0, 0))}
+        if "tail" in names:
+            tracks["tail"] = {"rotation": wave(length, lambda a: ((14 if run else 0), 7 * math.sin(a), 0))}
+        out.append((clip, length, True, tracks))
+        tall = beast.legs[0][1] if beast.legs else 4
+        strides[clip] = round(4 * tall * math.sin(math.radians(swing)) / 16, 2)
+
+    rest = {"body": {"position": wave(4.0, lambda a: (0, 0.12 * math.sin(2 * a), 0))}}
+    if "head" in names:
+        rest["head"] = {"rotation": [(0, (0, 0, 0)), (0.9, (0, 0, 0)), (1.3, (3, 16, 0)), (2.1, (3, 16, 0)), (2.5, (0, -10, 0)),
+                                     (3.2, (0, -10, 0)), (3.6, (0, 0, 0)), (4.0, (0, 0, 0))]}
+    if "tail" in names:
+        rest["tail"] = {"rotation": wave(4.0, lambda a: (0, 10 * math.sin(2 * a) * max(0.0, math.sin(a)), 0))}
+    if g.get("crab"):
+        for side, sign in (("r", 1), ("l", -1)):
+            rest[f"pinch_{side}"] = {"rotation": wave(4.0, lambda a, s=sign: (0, -s * 14 * max(0.0, math.sin(2 * a + s)), 0))}
+    out.insert(0, ("idle", 4.0, True, rest))
+    if "wing_r" in names:
+        flap = {}
+        for side, sign in (("r", 1), ("l", -1)):
+            flap[f"wing_{side}"] = {"rotation": wave(0.3, lambda a, s=sign: (0, 0, s * (55 + 45 * math.sin(a))))}
+        flap["body"] = {"position": wave(0.3, lambda a: (0, -0.4 * math.sin(a), 0))}
+        out.append(("fly", 0.3, True, flap))
+    return out, strides
+
+
+def cube(b, joint):
+    """A box as it stands: its middle, its three directions and half its size along each."""
+    x0, x1, y0, y1, z0, z1 = b.b
+    middle = turned([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], b, joint)
+    axes = np.array([turned(np.array([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]) + e, b, joint) - middle for e in np.eye(3)])
+    return middle, axes, np.array([x1 - x0, y1 - y0, z1 - z0]) / 2 + b.grow
+
+
+def gap(a, b):
+    """How far apart two boxes are, below 0 when they go into each other (separating axes)."""
+    (ma, xa, ha), (mb, xb, hb) = a, b
+    lines = list(xa) + list(xb) + [np.cross(u, v) for u in xa for v in xb]
+    far = -np.inf
+    for n in lines:
+        size = np.linalg.norm(n)
+        if size > 1e-6:
+            n = n / size
+            far = max(far, abs((mb - ma) @ n) - np.abs(xa @ n) @ ha - np.abs(xb @ n) @ hb)
+    return far
+
+
+def check(beast, boxes, joint):
+    """No box floats, and no two faces that look the same way lie in one place: the card would draw either."""
+    cubes = {b.name: cube(b, joint[b.bone]) for b in boxes}
+    reached, left = {boxes[0].name}, {b.name for b in boxes[1:]}
+    while near := {n for n in left if any(gap(cubes[n], cubes[r]) < 0.05 for r in reached)}:
+        reached, left = reached | near, left - near
+    problems = [f"{n} floats" for n in sorted(left)]
+    flat = [b for b in boxes if b.tilt == (0, 0, 0)]
+    for i, a in enumerate(flat):
+        for b in flat[i + 1:]:
+            (ma, _, ha), (mb, _, hb) = cubes[a.name], cubes[b.name]
+            for axis in range(3):
+                shared = [min(ma[k] + ha[k], mb[k] + hb[k]) - max(ma[k] - ha[k], mb[k] - hb[k]) for k in range(3) if k != axis]
+                for way in (1, -1):
+                    if min(shared) > 0.05 and abs(ma[axis] + way * ha[axis] - mb[axis] - way * hb[axis]) < 0.02:
+                        problems.append(f"{a.name} and {b.name} show in the same place ({'+-'[way < 0]}{'xyz'[axis]})")
+    assert not problems, f"{beast.name}: " + "; ".join(problems)
+
+
+def build(beast):
+    limbs = [l[0] for l in beast.limbs]
+    boxes = beast.boxes + limbs
+    order = sorted(boxes, key=lambda b: (-(b.d + b.h), -2 * (b.w + b.d), b.name))
+    width = 64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in boxes) < 3000 else 128
+    place, x, y, row = {}, 0, 0, 0
+    for b in order:
+        w, h = 2 * (b.w + b.d), b.d + b.h
+        assert w <= width, b.name
+        if x + w > width:
+            x, y, row = 0, y + row, 0
+        place[b.name] = (x, y)
+        x, row = x + w, max(row, h)
+    size = (width, 2 ** math.ceil(math.log2(y + row)))
+    joint = {b: np.array(p, float) for b, _, p in beast.bones}
+    check(beast, boxes, joint)
+    meshes = [(b.name, b.bone, [([list(np.array(p) - joint[b.bone]) for p in ps], uv) for ps, uv, _ in quads(b, place, joint[b.bone])])
+              for b in beast.boxes]
+    skinned = [(l[0].name, [l[1], l[2], l[3]], limb_quads(l, place, joint[l[1]])) for l in beast.limbs]
+    names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
+    assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
+    made, strides = clips(beast)
+    skin = paint(beast, boxes, place, size, joint)
+    return glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}), strides
+
+
+def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
+    model = play.Model(path)
+    drawn = model.drawn(model.places(clip, t))
+    P = drawn["P"].reshape(-1, 3)
+    middle = target or (0, (P[:, 1].min() + P[:, 1].max()) / 2, (P[:, 2].min() + P[:, 2].max()) / 2)
+    return R.label(R.render(drawn, *size, yaw=yaw, pitch=pitch, dist=dist, target=middle, bg=(150, 172, 150), ss=2,
+                            light=(0.5, 0.75, -0.6)), text)
+
+
+def made(job):
+    """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
+    name, where = job
+    beast = next(b for b in all_beasts() if b.name == name)
+    try:
+        glb, strides = build(beast)
+    except AssertionError as problem:
+        return str(problem), None, None
+    path = os.path.join(where, f"{name}.glb")
+    blocky.write_if_changed(path, glb)
+    tall = max(b.b[3] for b in beast.boxes)
+    long = max(b.b[5] for b in beast.boxes) - min(b.b[4] for b in beast.boxes)
+    dist = max(tall, long) * 3.4 + 12
+    line = R.row([shot(path, None, 0, yaw, (250, 230), dist, f"{name} {tall / 16:.1f} b" if yaw == 38 else "") for yaw in (38, 90, 0)])
+    length = {c: play.Model(path).clips[c][0] for c in ("walk", "run")}
+    moves = R.row([shot(path, c, length[c] * k / 4, 90, (170, 150), dist, f"{name} {c}" if k == 0 else "")
+                   for c in ("walk", "run") for k in range(4)])
+    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves
+
+
+def main():
+    os.makedirs(SHEETS, exist_ok=True)
+    where = SHEETS if "--sheet-only" in sys.argv else OUT
+    with ProcessPoolExecutor(6) as pool:
+        told, lines, moves = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
+    print("\n".join(told))
+    assert all(lines), "an animal is not as it must be"
+    half = (len(lines) + 1) // 2
+    R.row([R.column(lines[:half]), R.column(lines[half:])]).save(os.path.join(SHEETS, "creatures.png"))
+    R.column(moves).save(os.path.join(SHEETS, "moves.png"))
+    print(os.path.join(SHEETS, "creatures.png"))
+
+
+if __name__ == "__main__":
+    main()

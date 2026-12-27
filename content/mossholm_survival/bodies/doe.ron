@@ -1,0 +1,11 @@
+// The doe's body (ADR 0055). It clears a fence, as deer do.
+(
+    width: 0.8,
+    height: 1.6,
+    eyes: 1.5,
+    reach: 1.5,
+    walk: (speed: 2.0, sprint: 3.0, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.8),
+    can: (climb: false, fly: false, noclip: false),
+)

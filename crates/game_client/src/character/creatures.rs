@@ -1,0 +1,342 @@
+//! The creatures near the player, drawn ([`crate::creatures`], ADR 0096): each by the model its look names
+//! (`assets/creatures/`), lit as characters are, playing the clips of that model as its body moves
+//! ([`super::animation::CreatureAnimator`]). One without a look, or whose model does not load, is a box of its
+//! body's size.
+//!
+//! An entity for each creature drawn, the nearest first ([`CreatureSettings`]), its model under it. A model is
+//! loaded when a creature of its kind is first near, once for them all, and kept until the packs' files or the
+//! world's change.
+
+use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
+
+use bevy::gltf::{Gltf, GltfNode};
+use bevy::platform::collections::{HashMap, HashSet};
+use bevy::prelude::*;
+use bevy::world_serialization::WorldInstanceReady;
+use game_protocol::{CreatureId, CreatureName};
+use game_sim::Bodies;
+
+use super::PosesCharacters;
+use super::animation::{
+    CreatureAnimator, CreatureMoves, PartClips, animate_creatures, follow_bodies,
+};
+use super::assets::never_loads;
+use super::held::HoldsItems;
+use super::light::{CreatureInWorld, tag_again};
+use super::material::{CharacterMaterial, LitMaterials, Spawned};
+use super::parts::bones_under;
+use crate::creatures::looks::Looks;
+use crate::creatures::{Creature, CreatureSettings, Creatures};
+use crate::units::to_blocks_f32;
+
+/// The most creatures whose entities are made in a frame: many may come at once.
+const IN_A_FRAME: usize = 8;
+/// The frames none is drawn after the files changed: until the asset server let go of what was drawn, it
+/// would give it again rather than read its file.
+const EMPTIED_FRAMES: u8 = 2;
+/// The colour of the box that stands for one without a model.
+const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
+
+/// What a kind of creature is drawn from.
+#[derive(Clone, Debug)]
+enum Kit {
+    Loading(Handle<Gltf>),
+    /// Its scene, and what it plays, if it moves.
+    Model(Handle<WorldAsset>, Option<Arc<PartClips>>),
+    Box(Handle<Mesh>, Handle<CharacterMaterial>),
+}
+
+/// One creature as it was last drawn.
+#[derive(Debug)]
+struct Shown {
+    root: Entity,
+    kind: CreatureName,
+    /// Where it is turned to, in radians.
+    yaw: f32,
+}
+
+/// The creatures drawn, and the kits of their kinds.
+#[derive(Resource, Default, Debug)]
+struct ShownCreatures {
+    all: HashMap<CreatureId, Shown>,
+    kits: HashMap<CreatureName, Kit>,
+    /// The materials they came with, once spawned.
+    imported: HashSet<AssetId<StandardMaterial>>,
+    /// See [`EMPTIED_FRAMES`].
+    emptied: u8,
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<ShownCreatures>().add_systems(
+        Update,
+        (forget_kits, draw, animate_creatures)
+            .chain()
+            .in_set(PosesCharacters)
+            .in_set(crate::schedule::ClientSet::Scene)
+            .after(crate::creatures::follow)
+            // Never the same entities, which their queries cannot say.
+            .after(follow_bodies)
+            .before(HoldsItems)
+            .before(crate::shading::lighting::sync_materials),
+    );
+}
+
+/// The looks are of other files: each is loaded again when one of its kind is near.
+fn forget_kits(
+    looks: Res<'_, Looks>,
+    mut shown: ResMut<'_, ShownCreatures>,
+    mut materials: LitMaterials<'_>,
+    mut commands: Commands<'_, '_>,
+) {
+    if !looks.is_changed() {
+        return;
+    }
+    let shown = &mut *shown;
+    for (_, gone) in shown.all.drain() {
+        commands.entity(gone.root).try_despawn();
+    }
+    shown.kits.clear();
+    for source in shown.imported.drain() {
+        materials.forget(source);
+    }
+    shown.emptied = EMPTIED_FRAMES;
+}
+
+/// What the kits are built from.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Workshop<'w> {
+    looks: Res<'w, Looks>,
+    bodies: Res<'w, Bodies>,
+    server: Option<Res<'w, AssetServer>>,
+    gltfs: Option<Res<'w, Assets<Gltf>>>,
+    nodes: Option<Res<'w, Assets<GltfNode>>>,
+    animations: Option<Res<'w, Assets<AnimationClip>>>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: LitMaterials<'w>,
+}
+
+impl Workshop<'_> {
+    /// Starts on the kit of `creature`'s kind. `imported`: the materials to forget with the kits.
+    fn start(
+        &mut self,
+        creature: &Creature,
+        imported: &mut HashSet<AssetId<StandardMaterial>>,
+    ) -> Kit {
+        let look = self.looks.0.get(creature.kind.as_str());
+        if let (Some(look), Some(server)) = (look, &self.server) {
+            return Kit::Loading(server.load(format!("{}/{}", look.pack, look.model)));
+        }
+        debug!("the creature `{}` has no look", creature.kind.as_str());
+        self.boxed(creature, imported)
+    }
+
+    /// The box of the body of `creature`.
+    fn boxed(
+        &mut self,
+        creature: &Creature,
+        imported: &mut HashSet<AssetId<StandardMaterial>>,
+    ) -> Kit {
+        let body = self.bodies.motion(Some(&creature.held()));
+        let (width, height) = (
+            2.0 * to_blocks_f32(body.half_width),
+            to_blocks_f32(body.height),
+        );
+        let mesh =
+            Mesh::from(Cuboid::new(width, height, width)).translated_by(Vec3::Y * (height / 2.0));
+        let (source, material) = self.materials.lit(StandardMaterial::from(BOX));
+        imported.insert(source);
+        Kit::Box(self.meshes.add(mesh), material)
+    }
+
+    /// What became of the kit of `creature`'s kind, of which `gltf` is loading; `None` while it is.
+    fn loaded(
+        &mut self,
+        creature: &Creature,
+        gltf: &Handle<Gltf>,
+        imported: &mut HashSet<AssetId<StandardMaterial>>,
+    ) -> Option<Kit> {
+        let name = creature.kind.as_str();
+        let server = self.server.as_ref()?;
+        if let Some(problem) = never_loads(server, gltf) {
+            error!("the creature `{name}` is drawn as a box: {problem}");
+            return Some(self.boxed(creature, imported));
+        }
+        if !server.is_loaded_with_dependencies(gltf) {
+            return None;
+        }
+        let model = self.gltfs.as_ref()?.get(gltf)?;
+        let scene = (model.default_scene.clone()).or_else(|| model.scenes.first().cloned());
+        let Some(scene) = scene else {
+            error!("the creature `{name}` is drawn as a box: its model has no scene");
+            return Some(self.boxed(creature, imported));
+        };
+        Some(Kit::Model(scene, self.clips(name, model)))
+    }
+
+    /// What the creature `name` plays, of its own `model`.
+    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<PartClips>> {
+        let look = self.looks.0.get(name)?;
+        if look.plays.is_empty() {
+            return None;
+        }
+        let (nodes, animations) = (self.nodes.as_ref()?, self.animations.as_ref()?);
+        let (clips, problems) = PartClips::read(model, nodes, animations, &look.plays);
+        for problem in problems {
+            warn!("the creature `{name}`: {problem}");
+        }
+        clips.map(Arc::new)
+    }
+}
+
+/// Draws the nearest creatures: makes and removes their entities, places and turns them.
+fn draw(
+    (time, settings, creatures): (Res<'_, Time>, Res<'_, CreatureSettings>, Res<'_, Creatures>),
+    cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
+    mut shown: ResMut<'_, ShownCreatures>,
+    mut workshop: Workshop<'_>,
+    mut places: Query<'_, '_, (&mut Transform, &mut CreatureMoves), With<CreatureInWorld>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let ShownCreatures {
+        all,
+        kits,
+        imported,
+        emptied,
+    } = &mut *shown;
+    if *emptied > 0 {
+        *emptied -= 1;
+        return;
+    }
+    let Some(eye) = cameras.iter().next().map(GlobalTransform::translation) else {
+        return;
+    };
+    let mut wanted: Vec<_> = creatures
+        .drawn()
+        .map(|(id, creature, feet)| (feet.distance_squared(eye), id, creature, feet))
+        .filter(|(far, ..)| *far <= settings.distance * settings.distance)
+        .collect();
+    if wanted.len() > settings.most {
+        wanted.select_nth_unstable_by(settings.most, |one, other| one.0.total_cmp(&other.0));
+        wanted.truncate(settings.most);
+    }
+
+    let turned = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
+    let mut still: HashMap<CreatureId, Shown> = HashMap::with_capacity(wanted.len());
+    let mut made = 0;
+    for (_, id, creature, feet) in wanted {
+        let heads = f32::from(creature.input.yaw) / 65_536.0 * TAU;
+        let moves = CreatureMoves {
+            state: creature.state,
+            body: creature.held(),
+        };
+        if let Some(mut before) = all.remove(&id) {
+            if before.kind == creature.kind {
+                before.yaw = turn(before.yaw, heads, turned);
+                // Not there yet in the frame after it is made.
+                if let Ok((mut place, mut moved)) = places.get_mut(before.root) {
+                    place.translation = feet;
+                    place.rotation = Quat::from_rotation_y(before.yaw);
+                    *moved = moves;
+                }
+                still.insert(id, before);
+                continue;
+            }
+            commands.entity(before.root).try_despawn();
+        }
+        if made == IN_A_FRAME {
+            continue;
+        }
+        let kit = kits
+            .entry(creature.kind.clone())
+            .or_insert_with(|| workshop.start(creature, imported));
+        if let Kit::Loading(gltf) = kit
+            && let Some(loaded) = workshop.loaded(creature, gltf, imported)
+        {
+            *kit = loaded;
+        }
+        if matches!(kit, Kit::Loading(_)) {
+            continue;
+        }
+        made += 1;
+        let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
+        let root = commands
+            .spawn((
+                Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(heads)),
+                Visibility::default(),
+                CreatureInWorld { eyes },
+                moves,
+            ))
+            .id();
+        dress(&mut commands, root, kit);
+        let now = Shown {
+            root,
+            kind: creature.kind.clone(),
+            yaw: heads,
+        };
+        still.insert(id, now);
+    }
+    for (_, gone) in std::mem::replace(all, still) {
+        commands.entity(gone.root).try_despawn();
+    }
+}
+
+/// From `yaw` the short way to `to`, `share` of it.
+fn turn(yaw: f32, to: f32, share: f32) -> f32 {
+    let way = (to - yaw + PI).rem_euclid(TAU) - PI;
+    (yaw + way * share).rem_euclid(TAU)
+}
+
+/// Puts under `root` what `kit` draws.
+fn dress(commands: &mut Commands<'_, '_>, root: Entity, kit: &Kit) {
+    match kit {
+        Kit::Loading(_) => {}
+        Kit::Box(mesh, material) => {
+            commands.spawn((
+                Transform::default(),
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                ChildOf(root),
+            ));
+        }
+        Kit::Model(scene, clips) => {
+            let clips = clips.clone();
+            commands
+                .spawn((
+                    Transform::default(),
+                    Visibility::default(),
+                    WorldAssetRoot(scene.clone()),
+                    ChildOf(root),
+                ))
+                .observe(
+                    move |ready: On<'_, '_, WorldInstanceReady>, mut commands: Commands<'_, '_>| {
+                        let given = (ready.entity, root, clips.clone());
+                        commands.run_system_cached_with(assemble, given);
+                    },
+                );
+        }
+    }
+}
+
+/// The model just spawned under `model` is lit as characters are, and moves as the body of the creature `root`.
+fn assemble(
+    In((model, root, clips)): In<(Entity, Entity, Option<Arc<PartClips>>)>,
+    spawned: Spawned<'_, '_>,
+    children: Query<'_, '_, &Children>,
+    names: Query<'_, '_, &Name>,
+    mut shown: ResMut<'_, ShownCreatures>,
+    mut materials: LitMaterials<'_>,
+    mut commands: Commands<'_, '_>,
+) {
+    let sources = materials.light_model(&mut commands, &spawned, model);
+    shown.imported.extend(sources);
+    if let Some(clips) = clips {
+        let bones = bones_under(model, &clips, (&children, &names), &mut commands);
+        let animator = CreatureAnimator::new(clips, bones);
+        commands.entity(root).try_insert(animator);
+    }
+    tag_again(&mut commands, root);
+}
+
+#[cfg(test)]
+mod tests;

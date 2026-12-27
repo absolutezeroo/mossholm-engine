@@ -25,7 +25,10 @@ pub(in crate::character::animation) fn shipped_model() -> (App, Handle<Gltf>) {
 }
 
 /// An app that has loaded `model` of the folder `content`, and the model.
-fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
+pub(in crate::character::animation) fn loaded(
+    content: &std::path::Path,
+    model: String,
+) -> (App, Handle<Gltf>) {
     let (mut app, model) = loading(content, model);
     let server = app.world().resource::<AssetServer>().clone();
     let started = Instant::now();

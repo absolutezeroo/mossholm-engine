@@ -138,6 +138,8 @@ pub struct PackWorldgen {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
+    /// The content's creatures (ADR 0096).
+    pub creatures: game_content::creatures::PackCreatures,
     /// What the content's blocks give when they go (ADR 0092).
     pub loot: game_content::loot::PackLoot,
     /// The content's recipes (ADR 0092), as `items`.
@@ -218,6 +220,8 @@ pub struct OpenedWorld {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
+    /// The content's creatures (ADR 0096).
+    pub creatures: game_content::creatures::PackCreatures,
     /// What the content's blocks give when they go (ADR 0092).
     pub loot: game_content::loot::PackLoot,
     /// The content's recipes (ADR 0092), as `items`.
@@ -480,6 +484,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
+                creatures: request.pack.creatures.clone(),
                 loot: request.pack.loot.clone(),
                 recipes: request.pack.recipes.clone(),
                 scripts: request.pack.scripts.clone(),
@@ -532,6 +537,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
+                creatures: request.pack.creatures.clone(),
                 loot: request.pack.loot.clone(),
                 recipes: request.pack.recipes.clone(),
                 scripts: request.pack.scripts.clone(),

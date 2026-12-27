@@ -43,6 +43,9 @@ pub const TIME: &str = "mossholm.time";
 /// The capability to choose the weather (ADR 0081): `/weather`. A cheat.
 pub const WEATHER: &str = "mossholm.weather";
 
+/// The capability to put creatures in the world (ADR 0096): `/creature`. A cheat.
+pub const CREATURE: &str = "mossholm.creature";
+
 /// The capability to have players see particles (ADR 0083): `/particle`. They change nothing: no cheat.
 pub const PARTICLES: &str = "mossholm.particles";
 
@@ -108,6 +111,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (REPAIR, "Mend the item in one's hand", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),
+    (CREATURE, "Put creatures in the world", "admin", true),
     (PARTICLES, "Start particles", "admin", false),
     (SOUNDS, "Start sounds", "admin", false),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),

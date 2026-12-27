@@ -79,6 +79,8 @@ fn hear(beside: &str, was: &str, now: &str) -> Vec<(String, String)> {
         was: cell(&blocks, was),
         now: cell(&blocks, now),
         revision: ChunkRevision(1),
+        quiet: false,
+        unnetworked: false,
     };
     let mut heard = Heard::default();
     changes(&mut heard, &blocks, &world, &scripted(), &[change]);
@@ -133,9 +135,9 @@ fn a_quiet_change_and_one_of_no_block_are_not_kept() {
     let message = crate::chunk_data(AT.chunk(), &ChunkStorage::default()).unwrap();
     messages.0.insert(AT.chunk(), message);
     let mut frame = FrameEdits::default();
-    frame.quietly(true);
+    frame.quietly(true, false);
     frame.record(&mut messages, AT, [none, one], BlockId::AIR);
-    frame.quietly(false);
+    frame.quietly(false, false);
     frame.record(&mut messages, AT, [one, one], BlockId::AIR);
     assert_eq!(frame.take_changed(), []);
     frame.record(&mut messages, AT, [one, none], BlockId::AIR);

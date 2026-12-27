@@ -285,6 +285,7 @@ pub(crate) fn unload_idle_chunks(
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
     mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    mut creatures: Option<ResMut<'_, crate::creatures::Creatures>>,
     mut data: Option<ResMut<'_, super::BlockData>>,
     mut work: Option<ResMut<'_, super::BlockWork>>,
 ) {
@@ -351,6 +352,9 @@ pub(crate) fn unload_idle_chunks(
                 let now = clock.as_ref().map_or(0, |clock| clock.ticks());
                 let (at, left) = (lies.body.at, lies.left(now));
                 saves.record_lying_left(pos, lies.item, LyingPlace { at, left });
+            }
+            if let Some(creatures) = creatures.as_deref_mut() {
+                creatures.unload(pos);
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

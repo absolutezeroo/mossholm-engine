@@ -120,6 +120,12 @@ const KINDS: [Kind; 38] = [
         "What a player may play for the others to see.",
     ),
     kind(
+        "creatures",
+        "creatures/<name>.ron",
+        "CreatureFile",
+        "A creature: the body it moves with and what it does by itself.",
+    ),
+    kind(
         "screens",
         "screens/<name>.ron",
         "ScreenDef",
@@ -148,6 +154,12 @@ const KINDS: [Kind; 38] = [
         "assets/statuses/<name>.ron",
         "StatusLookFile",
         "How a status is seen and heard: its icon and name, its colours, particles and sounds.",
+    ),
+    kind(
+        "creature-looks",
+        "assets/creatures/<name>.ron",
+        "CreatureLookFile",
+        "What a creature looks like: its model and the clips it plays as it moves.",
     ),
     kind(
         "harm-looks",

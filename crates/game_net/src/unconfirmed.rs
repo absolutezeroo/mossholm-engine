@@ -11,10 +11,10 @@ use lightyear::transport::channel::ChannelKind;
 use lightyear::transport::packet::message::MessageId;
 use lightyear::transport::plugin::TransportSystems;
 
-use crate::protocol::{FarChannel, PreGameChannel, WorldChannel};
+use crate::protocol::{CreatureChannel, FarChannel, PreGameChannel, WorldChannel};
 use crate::replication::ReplicationChannels;
 
-/// Server, on a link entity: the bytes of [`WorldChannel`] and [`FarChannel`] sent to the peer
+/// Server, on a link entity: the bytes of [`WorldChannel`], [`FarChannel`] and [`CreatureChannel`] sent to the peer
 /// whose packets it has not acknowledged, those of the pre-game channel apart
 /// ([`Self::pre_game`]), and how many of the replication's messages
 /// ([`Self::updates`]). lightyear keeps every reliable message until then,
@@ -98,7 +98,7 @@ impl UnconfirmedBytes {
     }
 
     /// How many messages a channel has sent since the oldest one the peer has not confirmed, that
-    /// one included (the larger of our two channels), 0 when it confirmed everything. Not how many
+    /// one included (the largest of our channels), 0 when it confirmed everything. Not how many
     /// it holds: a peer that confirms all but one lets the numbers run on to that one as well.
     pub fn span(&self) -> usize {
         self.channels
@@ -187,6 +187,7 @@ fn count_unconfirmed(
     let ours = [
         ChannelKind::of::<WorldChannel>(),
         ChannelKind::of::<FarChannel>(),
+        ChannelKind::of::<CreatureChannel>(),
         ChannelKind::of::<PreGameChannel>(),
     ];
     for (mut transport, mut unconfirmed) in &mut links {

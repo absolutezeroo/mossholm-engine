@@ -100,9 +100,13 @@ pub const PUSHES_WAITING: DiagnosticPath = DiagnosticPath::const_new("server/wor
 /// Stacks of items that lie in the loaded chunks, and those of them that move.
 pub const LYING: DiagnosticPath = DiagnosticPath::const_new("server/work/lying");
 pub const LYING_MOVING: DiagnosticPath = DiagnosticPath::const_new("server/work/lying_moving");
+/// Creatures in the world, and those of them being moved.
+pub const CREATURES: DiagnosticPath = DiagnosticPath::const_new("server/work/creatures");
+pub const CREATURES_MOVING: DiagnosticPath =
+    DiagnosticPath::const_new("server/work/creatures_moving");
 
 /// Every `server/...` diagnostic with its suffix.
-pub const PATHS: [(DiagnosticPath, &str); 40] = [
+pub const PATHS: [(DiagnosticPath, &str); 42] = [
     (TICK_MS, " ms"),
     (TICK_PERIOD_MS, " ms"),
     (TICK_RECEIVE_MS, " ms"),
@@ -143,6 +147,8 @@ pub const PATHS: [(DiagnosticPath, &str); 40] = [
     (PUSHES_WAITING, ""),
     (LYING, ""),
     (LYING_MOVING, ""),
+    (CREATURES, ""),
+    (CREATURES_MOVING, ""),
 ];
 
 /// One server tick's wall time, by phase (`game_server::TickTimes`, plus its fixed steps).
@@ -178,6 +184,8 @@ pub struct ServerWork {
     pub pushes_waiting: usize,
     pub lying: usize,
     pub lying_moving: usize,
+    pub creatures: usize,
+    pub creatures_moving: usize,
 }
 
 /// What the integrated server reports, as the client shows it.
@@ -376,6 +384,8 @@ fn read_server_metrics(
         (PUSHES_WAITING, work.pushes_waiting as f64),
         (LYING, work.lying as f64),
         (LYING_MOVING, work.lying_moving as f64),
+        (CREATURES, work.creatures as f64),
+        (CREATURES_MOVING, work.creatures_moving as f64),
     ] {
         diagnostics.add_measurement(&path, || value);
     }

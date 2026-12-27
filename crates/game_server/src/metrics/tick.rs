@@ -23,6 +23,7 @@ use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
 use game_net::RejectedInputs;
 
+use crate::creatures::Creatures;
 use crate::edit::EditLimiter;
 use crate::far::{ServerSurface, TileStream};
 use crate::lying::Lying;
@@ -205,6 +206,7 @@ pub(super) struct WorldCounts<'w> {
     updates: Option<Res<'w, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
     lying: Option<Res<'w, Lying>>,
+    creatures: Option<Res<'w, Creatures>>,
     surface: Option<Res<'w, ServerSurface>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
@@ -232,6 +234,9 @@ impl WorldCounts<'_> {
         }
         if let Some(lying) = &self.lying {
             (counters.lying, counters.lying_moving) = lying.counts();
+        }
+        if let Some(creatures) = &self.creatures {
+            (counters.creatures, counters.creatures_moving) = creatures.counts();
         }
         if let Some(surface) = &self.surface {
             counters.far_tiles_built = surface.built;

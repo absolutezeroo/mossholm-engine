@@ -1,0 +1,8 @@
+// The recipe `mossholm_survival:hopper_from_side` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+// One is turned into the other, and back.
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [(item: "mossholm_survival:side_hopper")],
+    gives: [(item: "mossholm_survival:hopper")],
+    group: "things",
+)

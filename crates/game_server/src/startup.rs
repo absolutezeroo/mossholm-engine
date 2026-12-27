@@ -17,6 +17,7 @@ use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_content::{
     blocks::{FormerIds, PackChoice},
+    creatures::{CreatureSource, PackCreatures},
     emotes::{EmoteSource, PackEmotes},
     loot::PackLoot,
     missing::ConsentToken,
@@ -31,6 +32,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
+use crate::creatures::Kinds;
 use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
@@ -90,7 +92,9 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.block_data_limits())
         .insert_resource(config.slot_action_limits())
         .insert_resource(config.lying_limits())
+        .insert_resource(config.creature_limits())
         .insert_resource(config.works_limits())
+        .insert_resource(config.movers_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
         .insert_resource(config.appearance_limits())
@@ -285,6 +289,7 @@ pub fn load_content(
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
     let mut emote_files = Vec::with_capacity(wanted.len());
+    let mut creature_files = Vec::with_capacity(wanted.len());
     let mut harm_files = Vec::with_capacity(wanted.len());
     let mut status_files = Vec::with_capacity(wanted.len());
     let mut structure_files = Vec::with_capacity(wanted.len());
@@ -335,6 +340,7 @@ pub fn load_content(
         loot_files.push((id.clone(), optional("loot")?));
         let recipes = (optional("recipes")?, optional("recipe_kinds")?);
         recipe_files.push((id.clone(), recipes));
+        creature_files.push((id.clone(), optional("creatures")?));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -387,9 +393,12 @@ pub fn load_content(
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     loaded.rules.structures = load_structures(content_dir, &structure_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
+    let creatures = load_creatures(content_dir, &creature_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
         .context("loading what the packs' blocks count")?;
+    loaded.rules.movers = game_content::blocks::load_moved(&loaded, &tags)
+        .context("loading what the packs' blocks gather and throw")?;
     let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
     loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
         .context("loading what the slots of the containers accept")?;
@@ -481,6 +490,7 @@ pub fn load_content(
         items: loaded.items,
         bodies: loaded.bodies,
         emotes,
+        creatures,
         loot,
         recipes,
         scripts,
@@ -518,6 +528,31 @@ fn load_emotes(
         })
         .collect();
     game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
+}
+
+/// The creatures of `loaded`, from each pack's `creatures/` files, by its id (ADR 0096).
+fn load_creatures(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<PackCreatures> {
+    let packs: Vec<_> = files
+        .iter()
+        .filter_map(|(id, files)| {
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, loaded.manifest(id)?, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| CreatureSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::creatures::load_creatures(&sources, &loaded.bodies)
+        .context("loading the packs' creatures")
 }
 
 /// The kinds of harm of `loaded`, from each pack's `harms/` files, by its id (ADR 0086).
@@ -920,6 +955,14 @@ fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
 /// [`add_server_plugins`].
 pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
     app.insert_resource(EmoteRules(emotes));
+}
+
+/// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after
+/// [`insert_world_registry`](crate::insert_world_registry), whose bodies they move with.
+pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
+    let bodies = app.world().get_resource::<game_sim::Bodies>();
+    let kinds = Kinds::new(creatures, bodies);
+    app.insert_resource(kinds);
 }
 
 /// What the blocks give when they go (ADR 0092), in a world whose biomes are those of `worldgen`. Call it

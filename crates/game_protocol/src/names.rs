@@ -1,5 +1,5 @@
 //! The name of something a pack brings, on the wire: `pack:name`, bounded and checked at decode. An
-//! emote (ADR 0074), an effect of particles (ADR 0083), a sound (ADR 0084).
+//! emote (ADR 0074), an effect of particles (ADR 0083), a sound (ADR 0084), a creature (ADR 0096).
 
 use std::fmt;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 pub const MAX_CONTENT_NAME_BYTES: usize = 64;
 pub const MAX_EMOTE_NAME_BYTES: usize = MAX_CONTENT_NAME_BYTES;
 
+pub type CreatureName = ContentName;
 pub type EmoteName = ContentName;
 pub type EffectName = ContentName;
 pub type SoundName = ContentName;

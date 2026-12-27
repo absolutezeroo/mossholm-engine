@@ -4,6 +4,7 @@
 
 pub mod appearance;
 pub mod connection;
+mod creatures;
 pub(crate) mod death;
 pub mod discovery;
 pub mod edit_trace;
@@ -18,6 +19,7 @@ mod pre_game;
 mod server_files;
 pub(crate) mod silence;
 
+pub(crate) use creatures::CreaturesTold;
 pub use pre_game::ClientPhase;
 pub(crate) use pre_game::Downloading;
 pub(crate) use pre_game::ServerPacks;
@@ -75,6 +77,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((
         connection::plugin,
         world_sync::plugin,
+        creatures::plugin,
         players::plugin,
         pre_game::plugin,
         silence::plugin,

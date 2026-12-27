@@ -1,0 +1,166 @@
+//! What each client is told of the creatures near its player (ADR 0096): each once it comes near and into a
+//! chunk the client holds, then its state and its input when its mind changes, now and then while it moves,
+//! until it is far or no more.
+
+use std::collections::BTreeSet;
+
+use bevy::prelude::*;
+use game_net::CreatureChannel;
+use game_protocol::{
+    BoundedList, CreatureEvent, CreatureId, CreaturesToClient, MAX_CREATURE_EVENTS,
+};
+use game_voxel::ChunkPos;
+use lightyear::prelude::MessageSender;
+
+use super::{CreatureLimits, Creatures, Kinds};
+use crate::streaming::{ChunkStream, distance_squared};
+
+/// Every how many ticks a client is looked at for creatures of the chunks it holds since.
+const LOOKED_AT_EVERY: u32 = 8;
+
+/// On a client's link: the creatures it was told of.
+#[derive(Component, Default, Debug)]
+pub(crate) struct KnownCreatures {
+    known: BTreeSet<CreatureId>,
+    centre: Option<ChunkPos>,
+    /// Ticks until it is looked at again.
+    wait: u32,
+}
+
+impl KnownCreatures {
+    /// The events of this tick for a client whose player is in `centre`, which may be told of the chunks for
+    /// which `holds` is true; `room` is whether more of them may be told now.
+    fn follow(
+        &mut self,
+        (creatures, kinds): (&Creatures, &Kinds),
+        (centre, radius): (Option<ChunkPos>, i32),
+        holds: impl Fn(ChunkPos) -> bool,
+        room: bool,
+    ) -> Vec<CreatureEvent> {
+        let reach = i64::from(radius) * i64::from(radius);
+        let tellable = |chunk: ChunkPos| {
+            centre.is_some_and(|centre| distance_squared(centre, chunk) <= reach) && holds(chunk)
+        };
+        let mut events = Vec::new();
+        for id in &creatures.gone {
+            if self.known.remove(id) {
+                events.push(CreatureEvent::Gone { id: *id });
+            }
+        }
+        let mut new = Vec::new();
+        for &id in &creatures.changed {
+            let Some(creature) = creatures.get(id) else {
+                continue;
+            };
+            match (tellable(creature.chunk), self.known.contains(&id)) {
+                (true, true) => events.push(CreatureEvent::Does {
+                    id,
+                    state: creature.state.into(),
+                    input: creature.input,
+                }),
+                (true, false) => new.push(id),
+                (false, true) => {
+                    self.known.remove(&id);
+                    events.push(CreatureEvent::Gone { id });
+                }
+                (false, false) => {}
+            }
+        }
+        self.wait = self.wait.saturating_sub(1);
+        if self.wait == 0 || self.centre != centre {
+            self.wait = LOOKED_AT_EVERY;
+            let here: BTreeSet<CreatureId> = centre
+                .into_iter()
+                .flat_map(|centre| creatures.chunks_from(corners(centre, radius)))
+                .filter(|&(chunk, _)| tellable(chunk))
+                .flat_map(|(_, ids)| ids.iter().copied())
+                .collect();
+            self.known.retain(|&id| {
+                let still = here.contains(&id);
+                if !still {
+                    events.push(CreatureEvent::Gone { id });
+                }
+                still
+            });
+            new.extend(here);
+        }
+        self.centre = centre;
+        if !room {
+            // Found when it is next looked at.
+            self.wait = self.wait.min(1);
+            return events;
+        }
+        for id in new {
+            let Some(creature) = creatures.get(id) else {
+                continue;
+            };
+            let Some(kind) = kinds.get(creature.kind) else {
+                continue;
+            };
+            if self.known.insert(id) {
+                events.push(CreatureEvent::Here {
+                    id,
+                    kind: kind.name.clone(),
+                    body: kind.body.0,
+                    state: creature.state.into(),
+                    input: creature.input,
+                });
+            }
+        }
+        events
+    }
+}
+
+/// The corners of the cube of chunks `radius` around `centre`.
+fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
+    let corner = |by: i32| {
+        ChunkPos::new(
+            centre.x.saturating_add(by),
+            centre.y.saturating_add(by),
+            centre.z.saturating_add(by),
+        )
+    };
+    (corner(-radius), corner(radius))
+}
+
+/// Tells every client what happened near its player since the last tick.
+pub(super) fn tell_creatures(
+    (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
+    mut creatures: ResMut<'_, Creatures>,
+    mut links: Query<
+        '_,
+        '_,
+        (
+            &mut ChunkStream,
+            &mut KnownCreatures,
+            &mut MessageSender<CreaturesToClient>,
+        ),
+    >,
+) {
+    for (mut stream, mut known, mut sender) in &mut links {
+        // There are none, and there were none: a world without creatures costs nothing.
+        if stream.cut_off() || (creatures.all.is_empty() && known.known.is_empty()) {
+            continue;
+        }
+        let near = (stream.chunks().centre(), limits.told_radius);
+        let room = stream.budget_left() > 0;
+        let holds = |chunk| stream.holds(chunk);
+        let events = known.follow((&creatures, &kinds), near, holds, room);
+        for part in events.chunks(MAX_CREATURE_EVENTS) {
+            // `chunks` gives no more than the list takes.
+            let Some(events) = BoundedList::new(part.to_vec()) else {
+                continue;
+            };
+            stream.spend(part.iter().map(CreatureEvent::most_bytes).sum());
+            sender.send::<CreatureChannel>(CreaturesToClient::Events { events });
+        }
+    }
+    // Read first: a write would mark it changed at every tick.
+    if !(creatures.changed.is_empty() && creatures.gone.is_empty()) {
+        creatures.changed.clear();
+        creatures.gone.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -225,12 +225,14 @@ Tests: `mechanisms/spreads/tests.rs` (`covers_alone_cost_nothing`, `a_front_take
 
 Counting (`src/mechanisms/senses.rs`): `SenseRules` are the packs' `senses` on the world's ids (`ContentRules::senses`): per state, its box turned with it and what it is when it shows each step. `SenseUpdates` keeps the blocks of the loaded chunks that count, and by chunk those whose box is in it. Nothing is stored.
 
-- **What has one look**: a player whose body came into its box or left it, by comparing the boxes each is in with those of the last look (so one gone or taken away left them; one who did not move is not compared, but where a box came or went); a stack that came, went, changed cell or number, which `Lying` notes by cell while some block counts (`Lying::take_stirred`); its own block written; its chunk come (`ChunkOwes::senses`); the stacks of a chunk read. Where nothing moves, nothing is looked at.
+- **What has one look**: a player whose body came into its box or left it, by comparing the boxes each is in with those of the last look (so one gone or taken away left them; one who did not move is not compared, but where a box came or went); a stack that came, went, changed cell or number, which `Lying` notes by cell while some block counts (`Lying::take_stirred`); its own block written; its chunk come (`ChunkOwes::senses`); the stacks of a chunk read; for `fluid`, a cell of its box written (`wrote`) or a chunk of it come. Where nothing moves, nothing is looked at.
+- **Players by side and by speed**: `Stood` keeps, for each box a player is in, `Within`: the side they came by, found once as they enter from where they were a tick before (`Moved::into_by`), and whether they pass the speed that box asks (`Moved::faster_than`). One that changes has the block look again.
+- **What containers hold** (`held`, `fullness`): this module does not see it. The same events put the block in `asks`; `inventory::sensed::count_held`, after the moves of the tick, goes through its containers, has those not read yet read, and gives a `Tally` (`tallied`), shown at the next tick. `run_movers` tells of the containers that changed (`contents`), the one who takes `Containers::take_stirred`.
 - **In the frame** (`edit/frame/senses.rs`, `FrameEdits::sense`, after `respond`, before `flow`): each counts again whole, from the players that blocks feel and `Lying::count`, never by adding and taking away. At most as many a tick as `responses_per_tick`, in turn. `follow_senses`, after `signal`, keeps the list as the frame left the blocks.
 - **A lower count** waits `keeps_ms` first, forgotten if the count comes back. Where the stacks of a chunk are not read yet, or cannot be, a lower one is not shown at all.
 - **Bounds**: a look costs the stacks of the chunks its box is in or the columns of the box, whichever is fewer (256 at most); past 64 cells changed in a chunk, all the blocks whose box is there look. 256 boxes in a chunk; a block past them counts nothing until it is written again or its chunk comes back (`senses_dropped`, one operator alert). No room among the modified chunks, or a player in the way: tried again after `revert_retry_ticks`.
 
-Tests: `mechanisms/senses/tests.rs` (`what_a_block_shows_is_what_is_there`, against a look at everything; `nothing_that_moves_costs_nothing`).
+Tests: `inventory/sensed/tests.rs`; `mechanisms/senses/tests.rs` (`what_a_block_shows_is_what_is_there`, against a look at everything; `nothing_that_moves_costs_nothing`).
 
 Structures (ADR 0094, `src/mechanisms/matches.rs`): `MatchRules` are the packs' `matches` and `structures/` on the world's ids (`ContentRules::matches`): per state of a core, its `Plan` (shared by the cores of one structure: what each letter wants as sorted ids, its forms, their box) and what the core is with its structure there or not. `MatchUpdates` keeps the cores of the loaded chunks, and by chunk those whose box is in it. Nothing is stored but the core's state.
 
@@ -243,6 +245,18 @@ Structures (ADR 0094, `src/mechanisms/matches.rs`): `MatchRules` are the packs' 
 - **`/why`** (`explain.rs`, `MatchUpdates::told`) counts every cell of every form, for whoever asks: never in a tick.
 
 Tests: `mechanisms/matches/tests.rs` (`what_a_core_says_is_what_is_there`, against a look at every cell; `what_stands_and_what_nobody_builds_cost_nothing`).
+
+Moving stacks (ADR 0095): `MoverRules` (`src/mechanisms/movers.rs`) are the packs' `gathers`, `throws` and `sides` on the world's ids (`ContentRules::movers`), turned with each state. `MoverUpdates` (`movers/updates.rs`) keeps the blocks of the loaded chunks that move stacks and the date of each that is awake. `inventory::movers::run_movers` makes the moves, after everything else that changes a container in the tick and before `run_works`. Nothing is stored.
+
+- **Awake or asleep**: `plan` gives a date, `every` ticks away, to what something woke and that has none; `due` takes the earliest; `went` says what came of it: moved, again `every` later; nothing to move, asleep; waits for a read, asleep; `Later`, at that date (what lies may not be taken yet; no id, no room among the stacks lying there: 30 ticks).
+- **What wakes one**: the frame's records beside it (`edit/frame/movers.rs`); a container of its own or beside it, read or given to somebody to change (`Containers::take_stirred`); the stacks lying in its box (`Lying::take_stirred`, one list for each `Watcher`); a chunk it has to know of. So judge a move before asking `Containers::get_mut` or `pair`: a block that could not move and had asked would wake itself for ever.
+- **`times`**: starts as the state comes, none for a block that comes with its chunk. Used up by a move and by nothing to give, not by a wait. One that turns, or changes otherwise, keeps its date and what is left; one that begins to have `times`, or has them no more, starts anew.
+- **One move** (`ItemSystem::move_at`): `Turn::beside` says what stands on a side (unknown, nothing, closed, being read, or a container with the slots this side leads to); `Filled::takes` finds where a stack goes (onto one that joins, else the first empty slot, in the first group that takes such a thing at all) and gives the one `ItemOp`, recorded, then applied by `apply_across`. `Turn::came` holds what each slot received this tick, which `may_go` leaves there.
+- **With the world** (`inventory/lying/moved.rs`): `lying_for` and `lift` pick up, `cast` throws (`LyingBody::cast`), both by the ground's own rules (`taken_from`, lifetime, places in a chunk).
+- **Areas**: `Areas::lets_through` refuses a pair of cells that a closed area parts.
+- **Bounds**: `moves_per_tick`, moves and looks that find nothing; 1,024 in reach of a chunk (`movers_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `movers_made`, `movers_idle`, `movers_waiting`.
+
+Tests: `mechanisms/movers/tests.rs`; `inventory/movers/tests.rs` (`nothing_appears_nor_goes`, random columns; `a_thing_goes_down_a_row_one_block_at_a_time`).
 
 ### Signals
 
@@ -317,6 +331,10 @@ A script reads the world through `scripts/world.rs`. The runtime owns what it is
 A script's timers (`timers`) live beside the storage, one set a script, saved as rows of the same table (kind 1, the key the script's name and the timer's). A timer due is queued for its script at the start of the run, and ends as its handler runs: one stopped or started again meanwhile is not heard, one whose handler fails stays. Only the soonest of each script is looked at.
 
 The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs to judge an area, so none can open one by failing. An area may be `harmless`: `SafePlaces::hold` says whether nothing harms at a place, from the areas and from `safe_spawn_blocks` around the spawn point, and `gauges::step` then sets `Doing::SAFE` ("Harm and death").
+
+**Mods' messages** are the runtime's alone (`game_script`): `mods.send` never reaches the server, which only reads of it in `mod_test`. A message waits in the host until the next run, so two scripts cannot exchange more than once a tick; what a script may read of another is its `public:` keys, as last kept by an event that ended well.
+
+**Networks of blocks** (`mechanisms/networks.rs`, `network(kind:, sides:)`). A cell is a node of a kind it offers; two nodes across a face are joined when each offers that face. The graph is kept, never walked anew: a join moves the smaller networks into the largest, and a cut walks a cell at a time from every cell that was beside what went, until a single walk is unfinished, which is the rest (`Graph::split`), so the cost is that of the pieces other than the largest. Chunks are scanned off the tick (`SavedBlocks::networks`), join in `BlockUpdates::chunk_arrived` and leave in `chunk_unloaded`; `hear_blocks` brings in every change of the tick, the quiet ones too, then tells each script with a block in a changed network once. Nothing is saved. `Networks` is a handle on one graph, shared with what scripts read; without a script it follows the chunks and no change. What a handler of `networks.on_changed` sets tells nobody (`Asked::of_a_network`).
 
 ### Deciding an edit
 
@@ -500,6 +518,27 @@ Inventories (step I2, ADR 0024, `src/inventory.rs` and `inventory/`): a player's
 **Screens** (`src/screens.rs`, ADR 0071): only the server opens one. `PackScreens` holds the packs' definitions, in the order of the content hash, and the number of the game pack's `inventory_screen`; `insert_world_registry` inserts it. A player's `ScreenSession` holds the one open screen and the number of its session, a new one at each opening, never 0. `OpenInventory` opens the inventory screen (nothing without one) and sends `UiToClient::OpenScreen` on `UiChannel`, never to a link cut off. `ScreenAction` is taken when it names the open session and an action its definition lists (nothing runs actions yet: mod code will); `CloseScreen` of another session changes nothing. Refusals are counted with the slot actions', in the same bucket. A screen shown by a block is a container's, below. Tests: `screens.rs`, `inventory/requests.rs`, `tests/connection/slots.rs` (over the link).
 
 **Containers** (`inventory/containers.rs`, ADR 0088, `docs/specs/containers.md`): a block with `container(screen: ...)` holds stacks, which belong to its **cell** (`ItemOwner::Block`). `follow_content` finds the ids of those blocks on the world's ids. `Containers` holds only the cells somebody needed: the edits ask through `EditHolds` (mining, a use, a placement, a break) and `serve_containers` (stage `Intents`, after the edits, before the slot actions) reads each from the world database on the chunk readers' queue, moves the pending reads on, and forgets a few cells a tick whose chunk left. No database: empty. A read that fails for a passing reason is asked again at the next need; rows that cannot be read leave it closed and unbreakable, never empty. **Breaking**: `EditHolds::may_break` refuses (`Forbidden`) a container that is not read yet, and the refusal starts the read; one that goes, however it does, spills what it holds ("What blocks give"). **Opening**: the use sets `ScreenSession::opening`; once read and still within reach (`edit::reaches`, as an edit), the screen opens on it, and it is closed when the player is out of reach or the cell is no longer a container of that screen. Several players may have one open. `send_containers` (stage `Send`, after the screens) tells each what changed, as `UiToClient::Slots { container: Screen { session } }`. **Actions** (`actions.rs`): a screen group says whose slots it shows (`from: Player|Block`), each holder's following one another from its slot 0; move, swap, split and gather act across the two, a quick move goes to the other one, a sort orders the side asked. Each side has its own revision; `apply_across` does to the two what the database does. A chunk with an unconfirmed container write is not unloaded (`record_item_op`). Tests: `inventory/containers/tests.rs`, `inventory/actions/tests.rs` (across two, a proptest of conservation), `game_persistence` `writer/load/tests.rs`.
+
+### Creatures
+
+ADR 0096 and 0097. `src/creatures.rs` holds every creature in one resource, `Creatures`: by its id, by the chunk it
+stands in, those that move and those that think, each by its tick. Not entities: no query for players meets one. The
+kinds are the packs' `creatures/`, read at the start (`creatures/kinds.rs`), without those whose body is not here.
+
+In `FixedUpdate`, after the players' movement, `Creatures::tick`: every 15 ticks, which ones have a player within
+`creatures_alive_radius` columns (the others stand still, nothing is computed for them); then those whose time it is think;
+then those that move are stepped by `game_sim::step_player`, at most `creatures_moved_per_tick`, in turn (as many think at most). One whose state did not
+change in a tick rests until it thinks, or until a cell near it changes (`edit::wake_creatures`, in the tick of the change).
+
+A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank that is not resting, then a draw by weight,
+seeded by the creature. It writes a `MoveInput` and nothing else, and says when it is to think again. One that goes
+somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or shut).
+
+`creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
+change of its input, once every two seconds while it moves and once it rests, `Gone`. It spends from the link's budget
+(`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
+
+Nothing is saved: one goes with its chunk (`Creatures::unload`), and with the server.
 
 ### Stacks lying in the world
 

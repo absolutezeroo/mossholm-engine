@@ -294,7 +294,8 @@ pub fn plugin(app: &mut App) {
             .before(looks::ask_again)
             .before(crate::particles::looks::ask_again)
             .before(crate::sounds::looks::ask_again)
-            .before(crate::statuses::looks::ask_again),
+            .before(crate::statuses::looks::ask_again)
+            .before(crate::creatures::looks::ask_again),
     );
     app.add_plugins((
         chord::plugin,

@@ -314,6 +314,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Signal { .. }
         | Component::Senses { .. }
         | Component::Matches { .. }
+        | Component::Network { .. }
         | Component::Hurts { .. }
         | Component::Cushions { .. }
         | Component::DestroysItems { .. }
@@ -321,7 +322,9 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Container { .. }
         | Component::Opens { .. }
         | Component::KeepsData
-        | Component::Works { .. } => None,
+        | Component::Works { .. }
+        | Component::Gathers { .. }
+        | Component::Throws { .. } => None,
         Component::Connected {
             post,
             arm,

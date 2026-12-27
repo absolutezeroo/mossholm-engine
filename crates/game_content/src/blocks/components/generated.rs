@@ -97,6 +97,7 @@ impl Component {
             | Self::Signal { .. }
             | Self::Senses { .. }
             | Self::Matches { .. }
+            | Self::Network { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
@@ -104,7 +105,9 @@ impl Component {
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
-            | Self::Works { .. } => None,
+            | Self::Works { .. }
+            | Self::Gathers { .. }
+            | Self::Throws { .. } => None,
         }
     }
 

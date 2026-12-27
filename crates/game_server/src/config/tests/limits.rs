@@ -264,6 +264,12 @@ fn the_changes_of_the_blocks_that_work_reach_their_limit() {
     assert_eq!(set.works_limits().changes_per_tick, 7);
 }
 
+#[test]
+fn the_moves_of_blocks_reach_their_limit() {
+    let set = config(Some("(moves_per_tick: 9)"), &[]);
+    assert_eq!(set.movers_limits().moves_per_tick, 9);
+}
+
 /// Each setting of the stacks lying in the world reaches its own limit; no time at all is for ever.
 #[test]
 fn the_settings_of_lying_stacks_reach_their_limits() {
@@ -280,4 +286,20 @@ fn the_settings_of_lying_stacks_reach_their_limits() {
     assert_eq!(limits.death_lifetime, Some(600));
     let ever = config(Some("(lying_lifetime_s: 0)"), &[]);
     assert_eq!(ever.lying_limits().lifetime, None);
+}
+
+/// Each setting of the creatures reaches its own limit; none stops where a client still sees it.
+#[test]
+fn the_settings_of_the_creatures_reach_their_limits() {
+    let of = |told: u32, alive: u32| {
+        let text = format!(
+            "(creatures_most: 20, creatures_moved_per_tick: 30, creatures_told_radius: {told}, \
+             creatures_alive_radius: {alive})"
+        );
+        config(Some(&text), &[]).creature_limits()
+    };
+    let limits = of(2, 7);
+    assert_eq!((limits.most, limits.moved_per_tick), (20, 30));
+    assert_eq!((limits.told_radius, limits.alive_radius), (2, 7));
+    assert_eq!(of(6, 3).alive_radius, 7);
 }

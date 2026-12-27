@@ -424,6 +424,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a structure is drawn around one block, whole and alone in its cell: not a \
                            half, a block that falls with others, a fluid or a part of a larger block",
     },
+    Rule {
+        subject: "network",
+        needs: &[],
+        excludes: &["half_cell", "fluid"],
+        excludes_because: "a network joins blocks face to face: not a cell two halves share, nor a \
+                           fluid",
+    },
     // ADR 0086.
     Rule {
         subject: "hurts",
@@ -522,6 +529,20 @@ pub(super) const RULES: &[Rule] = &[
             name: "container",
             why: "it takes what it works on from the stacks it holds, and gives what it makes to them",
         }],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // ADR 0095. Both need a `container`: told once the screens are read (`movers::group_problems`), a need here
+    // being of what is one for the whole type.
+    Rule {
+        subject: "gathers",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "throws",
+        needs: &[],
         excludes: &[],
         excludes_because: "",
     },

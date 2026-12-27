@@ -1,0 +1,11 @@
+// The pig's body (ADR 0055).
+(
+    width: 0.7,
+    height: 0.9,
+    eyes: 0.7,
+    reach: 1.5,
+    walk: (speed: 1.4, sprint: 2.8, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.1),
+    can: (climb: false, fly: false, noclip: false),
+)

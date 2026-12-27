@@ -3,7 +3,8 @@
 //! not the script that asked for them: a script that fails opens nothing.
 //!
 //! It judges what players ask alone, by the cell their edit changes: what the world does on its
-//! own (a fall, a flow, a push) and what a script sets are not asked of it. One that is harmless also
+//! own (a fall, a flow, a push) and what a script sets are not asked of it; but a block outside one that
+//! nobody may use neither takes from its containers nor puts into them (ADR 0095). One that is harmless also
 //! keeps every harm from whoever stands in it (ADR 0086), listed or not: a command alone harms there.
 //! [`SafeSpawn`] does that alone around the spawn point, by the server's settings.
 
@@ -160,6 +161,14 @@ impl Areas {
         })
     }
 
+    /// Whether a block at `from` may take from the container at `to`, or put into it, by itself: not from
+    /// outside an area whose containers not everybody may open.
+    pub(crate) fn lets_through(&self, from: BlockPos, to: BlockPos) -> bool {
+        self.0
+            .values()
+            .all(|area| area.usable || !area.holds(to) || area.holds(from))
+    }
+
     /// Whether nothing harms a player whose feet are in the cell `at`.
     fn harmless(&self, at: BlockPos) -> bool {
         self.0.values().any(|area| area.harmless && area.holds(at))
@@ -210,6 +219,20 @@ mod tests {
                 harmless: false,
             },
         )
+    }
+
+    #[test]
+    fn a_block_outside_a_closed_area_does_not_reach_into_it() {
+        let (inside, other) = (BlockPos::new(2, 3, 0), BlockPos::new(1, 3, 0));
+        let outside = BlockPos::new(3, 3, 0);
+        let mut areas = Areas::default();
+        assert!(areas.lets_through(outside, inside));
+        assert!(areas.protect(2, "ns", "home", area(&[1], false)));
+        assert!(!areas.lets_through(outside, inside));
+        assert!(areas.lets_through(inside, outside), "its own goes out");
+        assert!(areas.lets_through(inside, other));
+        assert!(areas.protect(2, "ns", "home", area(&[1], true)));
+        assert!(areas.lets_through(outside, inside), "anyone may open it");
     }
 
     #[test]

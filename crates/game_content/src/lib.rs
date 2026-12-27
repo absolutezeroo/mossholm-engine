@@ -17,7 +17,9 @@
 //! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022), and its particles
 //! (`assets/particles/<name>.ron`, [`particles::load_particles`], ADR 0083), and what is seen and heard of
 //! its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`,
-//! [`status_looks::load_status_looks`], ADR 0086).
+//! [`status_looks::load_status_looks`], ADR 0086), and its creatures (`creatures/<name>.ron`,
+//! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
+//! [`creature_looks::load_creature_looks`]).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -44,6 +46,8 @@ mod checks;
 pub mod client_options;
 pub mod config;
 mod content_hash;
+pub mod creature_looks;
+pub mod creatures;
 pub mod describe;
 pub mod emotes;
 pub mod families;
@@ -375,9 +379,13 @@ pub enum ContentError {
     /// names it.
     #[error("{at}: {message}")]
     Recipe { at: String, message: String },
-    /// An item or a tag of items that the `senses` of a block names, and that nothing has.
-    #[error("block `{block}`: `senses`: {message}")]
-    Sensed { block: String, message: String },
+    /// An item or a tag of items that a component of a block names, and that nothing has.
+    #[error("block `{block}`: `{component}`: {message}")]
+    ItemNamed {
+        block: String,
+        component: &'static str,
+        message: String,
+    },
     /// A structure that cannot be, or that nothing has (ADR 0094); `at` is what names it.
     #[error("{at}: {message}")]
     Structure { at: String, message: String },
@@ -418,6 +426,12 @@ pub enum ContentError {
     /// The look of a status or of a harm that cannot be (ADR 0086); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     StatusLook { at: String, message: String },
+    /// A creature that cannot be (ADR 0096); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Creature { at: String, message: String },
+    /// The look of a creature that cannot be (ADR 0096); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    CreatureLook { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

@@ -416,10 +416,16 @@ fn one_of_each() -> Vec<Component> {
             shows: "a".to_owned(),
             each: 1,
             keeps_ms: 0,
+            came_by: Vec::new(),
+            faster_than: None,
         },
         Component::Matches {
             structure: "mossholm:a".to_owned(),
             property: "a".to_owned(),
+        },
+        Component::Network {
+            kind: "a:n".to_owned(),
+            sides: Vec::new(),
         },
         Component::Hurts {
             harm: "a:b".to_owned(),
@@ -437,6 +443,7 @@ fn one_of_each() -> Vec<Component> {
         },
         Component::Container {
             screen: "a:b".to_owned(),
+            sides: Vec::new(),
         },
         Component::Opens {
             screen: "a:b".to_owned(),
@@ -451,6 +458,23 @@ fn one_of_each() -> Vec<Component> {
             state: BTreeMap::new(),
             done: None,
             burning: None,
+        },
+        Component::Gathers {
+            into: "in".to_owned(),
+            from: vec![LocalFace::Up],
+            cells: None,
+            only: Vec::new(),
+            count: 1,
+            every_ms: 400,
+        },
+        Component::Throws {
+            out_of: "out".to_owned(),
+            to: vec![LocalFace::Down],
+            on_ground: false,
+            only: Vec::new(),
+            count: 1,
+            every_ms: 400,
+            times: None,
         },
     ];
     let order = |component: &Component| match component {
@@ -495,14 +519,17 @@ fn one_of_each() -> Vec<Component> {
         Component::Signal { .. } => 38,
         Component::Senses { .. } => 39,
         Component::Matches { .. } => 40,
-        Component::Hurts { .. } => 41,
-        Component::Cushions { .. } => 42,
-        Component::DestroysItems { .. } => 43,
-        Component::Script { .. } => 44,
-        Component::Container { .. } => 45,
-        Component::Opens { .. } => 46,
-        Component::KeepsData => 47,
-        Component::Works { .. } => 48,
+        Component::Network { .. } => 41,
+        Component::Hurts { .. } => 42,
+        Component::Cushions { .. } => 43,
+        Component::DestroysItems { .. } => 44,
+        Component::Script { .. } => 45,
+        Component::Container { .. } => 46,
+        Component::Opens { .. } => 47,
+        Component::KeepsData => 48,
+        Component::Works { .. } => 49,
+        Component::Gathers { .. } => 50,
+        Component::Throws { .. } => 51,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

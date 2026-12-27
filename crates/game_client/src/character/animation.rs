@@ -14,7 +14,8 @@
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
-//! The parts of a look that move play their own clips after the body's movements ([`part`]).
+//! The parts of a look that move play their own clips after the body's movements ([`part`]), and creatures
+//! those of their own models ([`creature`]).
 //!
 //! This client's player sees its own body from its eyes in first person ([`first_person`]).
 //!
@@ -24,6 +25,7 @@
 
 mod carry;
 mod clips;
+mod creature;
 mod fades;
 mod first_person;
 mod overlay;
@@ -38,8 +40,10 @@ mod weight;
 
 #[cfg(test)]
 pub(crate) use clips::tests::shipped_clips;
+pub use creature::{CreatureAnimator, CreatureMoves, animate_creatures};
 #[cfg(test)]
 pub(crate) use first_person::tests::carrying_hand;
+pub(super) use part::follow_bodies;
 pub use part::{PartAnimator, PartBone, PartClips};
 pub use slots::{Clips, Models};
 
@@ -511,7 +515,7 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (
                 animate.run_if(resource_exists::<CharacterKit>),
-                part::follow_bodies,
+                follow_bodies,
             )
                 .chain()
                 .in_set(PosesCharacters)

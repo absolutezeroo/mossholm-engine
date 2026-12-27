@@ -10,19 +10,16 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
 use game_protocol::{LyingEnd, LyingEvent, LyingId, LyingStack};
-use game_sim::{Blocks, LyingBody, TICK_HZ, VoxelWorld, step_lying};
+use game_sim::{Blocks, LyingBody, VoxelWorld, step_lying};
 use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::coords::sub_block_to_vec3;
 use crate::net::LyingTold;
 use crate::schedule::ClientSet;
+use crate::turns::Turns;
 
 /// The most stacks kept, whatever the server tells: far above what lies in the chunks it tells of.
 const MOST_KEPT: usize = 32 * 1024;
-/// The most ticks one frame steps: after a longer one, stacks are late rather than the frame longer still.
-const MOST_TICKS: u32 = 8;
-/// The parts of a tick its clock counts.
-const PARTS: u32 = 1 << 16;
 /// Past this many stacks to step in a frame, threads share them, so many each.
 const SHARE: usize = 256;
 /// How fast a correction fades, by second.
@@ -103,9 +100,7 @@ pub(crate) struct Lying {
     flown: u32,
     /// What happened in this frame.
     pub happened: Vec<LyingHappened>,
-    /// What went by of a tick, in [`PARTS`]. Each stack has its turns at a moment of its own ([`own_part`]):
-    /// all of them in the one frame where a tick ends would hold that frame back, thirty times a second.
-    part: u32,
+    turns: Turns,
 }
 
 impl Lying {
@@ -113,7 +108,7 @@ impl Lying {
     pub fn drawn(&self) -> impl Iterator<Item = (LyingId, &Lies, Vec3)> {
         self.stacks
             .iter()
-            .map(|(&id, lies)| (id, lies, lies.drawn(part_of(id, self.part))))
+            .map(|(&id, lies)| (id, lies, lies.drawn(self.turns.part_of(id.0))))
     }
 
     pub fn flying(&self) -> impl Iterator<Item = (u32, &Flies)> {
@@ -141,13 +136,13 @@ impl Lying {
             }
             LyingEvent::Moves { id, at, vel } => {
                 if let (Some(body), Some(lies)) = (body_of(at, vel), self.stacks.get_mut(&id)) {
-                    lies.put(body, true, part_of(id, self.part));
+                    lies.put(body, true, self.turns.part_of(id.0));
                 }
             }
             LyingEvent::Rests { id, at } => {
                 let body = body_of(at, SubBlockPos::default());
                 if let (Some(body), Some(lies)) = (body, self.stacks.get_mut(&id)) {
-                    lies.put(body, false, part_of(id, self.part));
+                    lies.put(body, false, self.turns.part_of(id.0));
                 }
             }
             LyingEvent::Count { id, count } => {
@@ -159,7 +154,7 @@ impl Lying {
                 let Some(lies) = self.stacks.get_mut(&id) else {
                     return;
                 };
-                let (kind, from) = (lies.kind, lies.drawn(part_of(id, self.part)));
+                let (kind, from) = (lies.kind, lies.drawn(self.turns.part_of(id.0)));
                 let count = lies.count.saturating_sub(left).max(1);
                 lies.count = left;
                 if left == 0 {
@@ -183,7 +178,7 @@ impl Lying {
                     return;
                 };
                 if why == LyingEnd::Destroyed {
-                    let at = lies.drawn(part_of(id, self.part));
+                    let at = lies.drawn(self.turns.part_of(id.0));
                     self.happens(LyingDid::Destroyed, lies.kind, at);
                 }
             }
@@ -214,14 +209,12 @@ impl Lying {
         for flies in self.flying.values_mut() {
             flies.since_s += seconds;
         }
-        let from = self.part;
-        let due = u64::from(from) + (seconds * TICK_HZ as f32 * PARTS as f32).round() as u64;
-        self.part = (due % u64::from(PARTS)) as u32;
+        let passed = self.turns.pass(seconds);
         let faded = (-FADES * seconds).exp();
         let mut turns = Vec::new();
         for (&id, lies) in &mut self.stacks {
             lies.off *= faded;
-            let ticks = ticks_of(id, from, due);
+            let ticks = passed.ticks_of(id.0);
             if lies.moves && ticks > 0 {
                 turns.push((lies, ticks));
             }
@@ -241,23 +234,6 @@ impl Lying {
             self.happens(LyingDid::Lands, kind, at);
         }
     }
-}
-
-/// Where in a tick the turns of stack `id` are: spread by the golden ratio.
-fn own_part(id: LyingId) -> u32 {
-    id.0.wrapping_mul(0x9E37_79B9) >> 16
-}
-
-/// What went by of stack `id`'s own tick, 0 to 1, when `part` did of the clock's.
-fn part_of(id: LyingId, part: u32) -> f32 {
-    ((part + own_part(id)) % PARTS) as f32 / PARTS as f32
-}
-
-/// The ticks of stack `id` that end while the clock goes from `from` to `due`.
-fn ticks_of(id: LyingId, from: u32, due: u64) -> u32 {
-    let ended = |at: u64| (at + u64::from(own_part(id))) / u64::from(PARTS);
-    let ticks = ended(due) - ended(u64::from(from));
-    ticks.min(u64::from(MOST_TICKS)) as u32
 }
 
 /// Moves each by its number of ticks. Returns what came down, and where.

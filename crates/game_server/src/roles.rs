@@ -11,8 +11,9 @@ mod role;
 pub mod rules;
 
 pub use capability::{
-    BODY, BUILD, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, GAUGE, GIVE, INTERACT,
-    NOCLIP, PARTICLES, REPAIR, SCRIPTS, SOUNDS, TIME, TRACE, WEATHER, valid_capability_name,
+    BODY, BUILD, CREATURE, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, GAUGE, GIVE,
+    INTERACT, NOCLIP, PARTICLES, REPAIR, SCRIPTS, SOUNDS, TIME, TRACE, WEATHER,
+    valid_capability_name,
 };
 #[cfg(test)]
 pub(crate) use capability::{

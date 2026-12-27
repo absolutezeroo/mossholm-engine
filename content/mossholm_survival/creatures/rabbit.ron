@@ -1,0 +1,10 @@
+// Still, then gone. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:rabbit",
+    does: [
+        (name: "sit", do: stand(s: (3, 10)), weight: 3),
+        (name: "listen", do: look_around(s: (1, 3)), weight: 2),
+        (name: "hop", do: wander(within: 4), weight: 2, again_s: (1, 4)),
+        (name: "dash", do: wander(within: 12, pace: run), weight: 0.6, again_s: (10, 30)),
+    ],
+)

@@ -2,7 +2,8 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/furnace.ron.
 // It makes the recipes of recipe_kinds/smelting.ron alone (`works`, ADR 0092), out of the slots of
 // screens/furnace.ron: what is put in burns and is made whether anybody looks or not, and what was missed
-// while its chunk was away is caught up.
+// while its chunk was away is caught up. Without anybody (ADR 0095), what is to be smelted goes in from above,
+// what burns from the four sides, and what was made comes out below.
 (
     color: (104, 104, 108),
     mining: (ticks: 105, tool: "mossholm_survival:pickaxe", requires_tool: true),
@@ -12,7 +13,14 @@
         orientable(family: horizontal),
         light(level: 13, color: (255, 170, 90)),
         interact(action: use),
-        container(screen: "mossholm_survival:furnace"),
+        container(
+            screen: "mossholm_survival:furnace",
+            sides: [
+                (from: [up], group: "input", may: [put]),
+                (from: [front, back, left, right], group: "fuel", may: [put]),
+                (from: [down], group: "output", may: [take]),
+            ],
+        ),
         push(reaction: stays),
         works(
             input: "input",

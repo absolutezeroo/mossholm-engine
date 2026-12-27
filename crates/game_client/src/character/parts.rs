@@ -271,8 +271,20 @@ fn move_part(
     names: Query<'_, '_, &Name>,
     mut commands: Commands<'_, '_>,
 ) {
+    let bones = bones_under(part, &clips, (&children, &names), &mut commands);
+    let animator = PartAnimator::new(model, clips, bones);
+    commands.entity(part).try_insert(animator);
+}
+
+/// The nodes of the model spawned under `model` that `clips` move, in their order, marked as moved by them.
+pub(super) fn bones_under(
+    model: Entity,
+    clips: &PartClips,
+    (children, names): (&Query<'_, '_, &Children>, &Query<'_, '_, &Name>),
+    commands: &mut Commands<'_, '_>,
+) -> Vec<Option<Entity>> {
     let mut nodes = HashMap::new();
-    for node in children.iter_descendants(part) {
+    for node in children.iter_descendants(model) {
         if let Ok(name) = names.get(node) {
             // A mesh is a child of its node, and may have its name: the node comes first.
             nodes.entry(name.as_str()).or_insert(node);
@@ -282,8 +294,7 @@ fn move_part(
     for bone in bones.iter().flatten() {
         commands.entity(*bone).try_insert(PartBone);
     }
-    let animator = PartAnimator::new(model, clips, bones);
-    commands.entity(part).try_insert(animator);
+    bones
 }
 
 #[cfg(test)]

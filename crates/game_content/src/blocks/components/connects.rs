@@ -67,6 +67,7 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Signal { .. }
             | Component::Senses { .. }
             | Component::Matches { .. }
+            | Component::Network { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }
@@ -74,7 +75,9 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Container { .. }
             | Component::Opens { .. }
             | Component::KeepsData
-            | Component::Works { .. } => {}
+            | Component::Works { .. }
+            | Component::Gathers { .. }
+            | Component::Throws { .. } => {}
         }
     }
     connects

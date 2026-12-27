@@ -43,8 +43,10 @@ mod interact;
 mod light;
 mod matches;
 mod motion;
+mod movers;
 mod multi_cell;
 mod named;
+mod network;
 mod parse;
 mod pushes;
 mod responds;
@@ -94,8 +96,15 @@ pub(super) use light::{type_dampens, type_light, type_sky_cap};
 pub(super) use matches::matches_of;
 pub use matches::{MatchRule, Matches};
 pub(super) use motion::type_motion;
+pub use movers::{
+    ContainerSide, MAX_CONTAINER_SIDES, MAX_MOVED, MAX_THROWN_TIMES, MoveRule, Movers, MovingBlock,
+    Passes, SideRule, SidedBlock, load_moved,
+};
+pub(super) use movers::{group_problems, moving};
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
+pub(super) use network::networks_of;
+pub use network::{NetworkOffer, Networks};
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of, start_of};
 pub use pushes::{
@@ -116,8 +125,8 @@ pub(super) use responds::{
 };
 pub(super) use senses::senses_of;
 pub use senses::{
-    Counted, MAX_SENSED_AWAY, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES, MAX_SENSED_SIDE,
-    MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
+    Counted, MAX_SENSED_AWAY, MAX_SENSED_CELLS, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES,
+    MAX_SENSED_SIDE, MAX_SENSED_SPEED, MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
 };
 pub(super) use signal::type_signal;
 pub use signal::{
@@ -728,12 +737,17 @@ pub enum Component {
     },
     /// It counts what is in a box around it, and shows how many in a property of its own, which its
     /// `signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
-    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it) or `items`
-    /// (all that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none
-    /// named: all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
-    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the
+    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it), `items`
+    /// (all that these stacks hold), `held` (the items in the containers of the box), `fullness` (how full
+    /// these containers are) or `fluid` (8 for a cell full of it, one less for each step it flowed).
+    /// `only`: which items, full names or tags of them (`#ns:tag`), or which fluids for `fluid`; none
+    /// named: all. `came_by`: only the players who came into the box by these sides of it, as long as they
+    /// stay; `faster_than`: only those who move faster, in blocks per second. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16, and 64 cells
+    /// in all for `held`, `fullness` and `fluid`. `shows`: the
     /// property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
-    /// writes; `each` (1): how many make one step. A higher count shows at once, a lower one once it
+    /// writes; `each` (1): how many make one step. For `fullness`, which has no `each`, 0 is empty, the
+    /// last step full, and the others share what is between. A higher count shows at once, a lower one once it
     /// lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
     Senses {
         counts: Counted,
@@ -746,6 +760,10 @@ pub enum Component {
         each: u16,
         #[serde(default = "senses::keeps_ms")]
         keeps_ms: u32,
+        #[serde(default)]
+        came_by: Vec<LocalFace>,
+        #[serde(default)]
+        faster_than: Option<Speed>,
     },
     /// It is the core of a structure that players build block by block (ADR 0094), and shows whether that
     /// one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
@@ -753,6 +771,15 @@ pub enum Component {
     /// `responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
     /// Per type (root list only).
     Matches { structure: String, property: String },
+    /// It belongs to networks of blocks against each other, which the server keeps and tells scripts of:
+    /// two blocks are of one network of a `kind` (`ns:name`) when each offers it on the face they share.
+    /// `sides`: the faces of the block's own frame it offers it on, turned with the block; every one when
+    /// none is named. One `network` per kind, 4 at most. Per type (root list only).
+    Network {
+        kind: String,
+        #[serde(default)]
+        sides: Vec<LocalFace>,
+    },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
     /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
@@ -787,7 +814,14 @@ pub enum Component {
     /// cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
     /// and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
     /// its cell. Per type (root list only).
-    Container { screen: String },
+    /// `sides`: what may pass by each side without a player (ADR 0095), `(from: [up], group: "input", may:
+    /// [put])`, the first entry of a side that takes the item being the one it goes by; without it, nothing
+    /// goes in or out by itself. A player's hand asks nothing of it.
+    Container {
+        screen: String,
+        #[serde(default)]
+        sides: Vec<ContainerSide>,
+    },
     /// Using the block opens the screen `screen` (`pack:name`), which shows nothing of the block: a place
     /// to work at, with a slot group `from: Grid` (ADR 0092), or a panel of buttons for a script. It
     /// closes when the block goes or the player walks away. For a block that holds stacks, `container`.
@@ -826,6 +860,55 @@ pub enum Component {
         done: Option<String>,
         #[serde(default)]
         burning: Option<String>,
+    },
+    /// The block takes stacks by itself into the group `into` of its own container (ADR 0095), one move
+    /// `every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `from`: its sides, in
+    /// their order, where it takes from the container that stands against it, by what the `sides` of that one
+    /// let it `take`. `box`: the cells where it picks up what lies in the world, as a `senses` writes them;
+    /// what a container gives comes first. `only`: which items, full names or tags of them (`#ns:tag`); none
+    /// named: all. In a permutation, it does so in these states alone. Needs a `container`.
+    Gathers {
+        into: String,
+        #[serde(default)]
+        from: Vec<LocalFace>,
+        #[serde(default, rename = "box")]
+        cells: Option<[i8; 6]>,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(default = "movers::one")]
+        count: u16,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+    },
+    /// The block gives by itself what lies in the group `out_of` of its own container (ADR 0095), one move
+    /// `every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `to`: its sides, in their
+    /// order; it puts into the container that stands there, by what the `sides` of that one let it `put`, or
+    /// goes on to its next side when nothing goes in. `on_ground` (false): where no container stands and
+    /// nothing is in the way, it throws into the world. `only`: which items, full names or tags of them (`#ns:tag`); none named: all.
+    /// `times`: it does so that many times, the first at once, each time the block turns to a state that
+    /// throws, and no more; without it, as long as it is in one. In a permutation, it does so in these states
+    /// alone. Needs a `container`.
+    Throws {
+        out_of: String,
+        to: Vec<LocalFace>,
+        #[serde(default)]
+        on_ground: bool,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(default = "movers::one")]
+        count: u16,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+        #[serde(default)]
+        times: Option<u8>,
     },
 }
 
@@ -966,7 +1049,7 @@ pub(in crate::blocks) fn type_container(block: &BlockEntry) -> Option<&str> {
         .components
         .iter()
         .find_map(|placed| match &placed.component {
-            Component::Container { screen } => Some(screen.as_str()),
+            Component::Container { screen, .. } => Some(screen.as_str()),
             _ => None,
         })
 }
@@ -1041,6 +1124,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Opens { .. }
         | Component::KeepsData
         | Component::Works { .. }
+        | Component::Gathers { .. }
+        | Component::Throws { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -1050,6 +1135,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Signal { .. }
         | Component::Senses { .. }
         | Component::Matches { .. }
+        | Component::Network { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1100,6 +1186,7 @@ impl Component {
             Self::Signal { .. } => "signal",
             Self::Senses { .. } => "senses",
             Self::Matches { .. } => "matches",
+            Self::Network { .. } => "network",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
@@ -1108,6 +1195,8 @@ impl Component {
             Self::Opens { .. } => "opens",
             Self::KeepsData => "keeps_data",
             Self::Works { .. } => "works",
+            Self::Gathers { .. } => "gathers",
+            Self::Throws { .. } => "throws",
         }
     }
 
@@ -1115,6 +1204,7 @@ impl Component {
     fn kind(&self) -> String {
         match self {
             Self::Script { id, .. } => format!("script({id})"),
+            Self::Network { kind, .. } => format!("network({kind})"),
             other => other.name().to_owned(),
         }
     }
@@ -1153,6 +1243,7 @@ impl Component {
             | Self::Signal { .. }
             | Self::Senses { .. }
             | Self::Matches { .. }
+            | Self::Network { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
@@ -1172,6 +1263,8 @@ impl Component {
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
+            | Self::Gathers { .. }
+            | Self::Throws { .. }
             | Self::Script { .. } => false,
         }
     }

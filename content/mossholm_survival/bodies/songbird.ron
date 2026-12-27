@@ -1,0 +1,11 @@
+// The songbird's body (ADR 0055). On the ground it hops; it does not fly yet.
+(
+    width: 0.3,
+    height: 0.4,
+    eyes: 0.3,
+    reach: 1.5,
+    walk: (speed: 0.8, sprint: 2.5, sneak: 0.7, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    can: (climb: false, fly: false, noclip: false),
+)

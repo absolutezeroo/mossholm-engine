@@ -186,9 +186,11 @@ targeted `pub use` in `lib.rs`.
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give`, `/repair` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs`, `repair.rs` | Inventories |
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
+| Creatures: their kinds, minds, way, who is told, `/creature` (ADR 0096, 0097) | `src/creatures.rs`, `src/creatures/`, `src/commands/creature.rs` | Sessions and players, "Creatures" |
 | What blocks give when they go, containers that spill (ADR 0092): a new way of taking a block away notes it with `FrameEdits::went` or `turned` | `src/edit/gone.rs`, `src/loot.rs`, `src/inventory/lying/gives.rs` | Sessions and players, "What blocks give" |
 | What is made in a grid, grids given back, blocks that open a screen (ADR 0092) | `src/inventory/actions/crafting.rs`, `src/inventory/requests.rs`, `src/inventory/containers.rs` | Sessions and players, "What is made in a grid" |
 | Blocks that make recipes alone, what slots take, chances (ADR 0092) | `src/inventory/works.rs`, `takes.rs`, `chances.rs`, `src/world/block_work.rs` | Sessions and players, "Blocks that work" |
+| Blocks that move stacks, sides of containers (ADR 0095): whatever changes a container goes through `Containers`, which wakes them | `src/mechanisms/movers.rs`, `src/mechanisms/movers/`, `src/inventory/movers.rs`, `src/inventory/lying/moved.rs` | Edits, "Moving stacks" |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Areas only some players may edit, places where nothing harms (ADR 0050, 0086) | `src/protected.rs` | Mods' scripts |

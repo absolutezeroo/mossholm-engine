@@ -48,7 +48,8 @@ use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
 use crate::inventory::ContainerUsed;
 use crate::item_use::{ItemUsed, PaysUses};
-use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::Networks;
+use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenUsed};
@@ -191,6 +192,12 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         }
     }
     app.insert_resource(areas);
+    // The same networks as the tick keeps, for scripts to read and be told of.
+    let networks = (app.world_mut())
+        .get_resource_or_init::<BlockUpdates>()
+        .networks
+        .clone();
+    app.insert_resource(networks);
     // Compiled here, before the first tick: it takes a second or two (INV-09).
     let allowed = allowed_experimental(settings.experimental);
     let host =
@@ -289,8 +296,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
-/// The scripts that blocks name hear what changed their blocks this frame, the signals that did
-/// and that their structure came or went, before the frame is sent and emptied. The cost is that
+/// The scripts that blocks name hear what changed their blocks this frame, the signals that did,
+/// that their structure came or went and that their networks changed, before the frame is sent
+/// and emptied. The networks are brought up to date here, with every change of the tick. The cost is that
 /// of the changes made: nothing looks at a loaded block that did not change, nor beside one that
 /// did not.
 fn hear_blocks(
@@ -298,11 +306,25 @@ fn hear_blocks(
     blocks: Res<'_, Blocks>,
     world: Res<'_, VoxelWorld>,
     scripted: Option<Res<'_, BlockScripts>>,
+    networks: Res<'_, Networks>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let changed = frame.take_changed();
     let (reached, built) = (frame.take_reached(), frame.take_built());
-    let is_told = !(changed.is_empty() && reached.is_empty() && built.is_empty());
+    // Those told first: a cell changed both ways is told.
+    for unnetworked in [false, true] {
+        let cells = (changed.iter())
+            .filter(|change| change.unnetworked == unnetworked)
+            .map(|change| (change.pos, world.block(change.pos)));
+        if unnetworked {
+            networks.set_quietly(cells);
+        } else {
+            networks.set(cells);
+        }
+    }
+    let joined = networks.take_changed();
+    let is_told =
+        !(changed.is_empty() && reached.is_empty() && built.is_empty() && joined.is_empty());
     let Some(scripted) = scripted.filter(|_| is_told) else {
         return;
     };
@@ -311,6 +333,7 @@ fn hear_blocks(
     hear::changes(&mut heard, &blocks, &world, &scripted, &changed);
     hear::structures(&mut heard, &blocks, &scripted, built);
     hear::signals(&mut heard, &blocks, &scripted, reached);
+    hear::networks(&mut heard, &blocks, &world, &scripted, joined);
 }
 
 fn came(

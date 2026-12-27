@@ -52,7 +52,7 @@ impl Contents {
         self.load(&mut loaded, choice)
     }
 
-    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes, recipes and
+    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes, creatures, recipes and
     /// what its blocks give as their files are now: an author tries a value without starting the game again
     /// (ADR 0055, ADR 0074, ADR 0092). These alone: nothing the client read at its start depends on them, while it drew the blocks' looks
     /// for the blocks there were then.
@@ -68,6 +68,7 @@ impl Contents {
         let same = fresh.bodies == kept.1.bodies
             && (!recipes || fresh.recipes == kept.1.recipes)
             && fresh.emotes == kept.1.emotes
+            && fresh.creatures == kept.1.creatures
             && fresh.loot == kept.1.loot;
         if !fresh.packs.absent.is_empty() || same {
             return Ok(kept);
@@ -75,6 +76,7 @@ impl Contents {
         let (registry, mut worldgen) = Content::clone(&kept);
         worldgen.bodies = fresh.bodies;
         worldgen.emotes = fresh.emotes;
+        worldgen.creatures = fresh.creatures;
         worldgen.loot = fresh.loot;
         if recipes {
             worldgen.recipes = fresh.recipes;

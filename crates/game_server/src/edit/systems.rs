@@ -14,7 +14,7 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Applied, Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
-use game_voxel::Aabb;
+use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
@@ -26,6 +26,7 @@ use super::{
     FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
+use crate::creatures::{Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::Dead;
@@ -65,11 +66,28 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
         );
     app.add_systems(
+        Update,
+        // Every block of the frame changed, and the frame not emptied yet.
+        wake_creatures
+            .in_set(ServerSet::Intents)
+            .after(settle_edits)
+            .before(send_edit_results)
+            .run_if(resource_exists::<Creatures>)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
         FixedLast,
         apply_edit_requests
             .run_if(crate::shutdown::running)
             .run_if(another_tick_follows),
     );
+}
+
+/// The creatures beside a cell the frame changed are moved again.
+pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
+    creatures
+        .bypass_change_detection()
+        .wake_around(frame.changed_cells());
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -95,6 +113,8 @@ pub(crate) struct Editors<'w, 's> {
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
+    creatures: Option<Res<'w, Creatures>>,
+    kinds: Option<Res<'w, Kinds>>,
 }
 
 impl Editors<'_, '_> {
@@ -125,12 +145,19 @@ impl Editors<'_, '_> {
         Some((player, editor))
     }
 
-    /// Every player's box, but the dead ones', which nobody sees.
+    /// Every player's box, but the dead ones', which nobody sees: no block is placed in one.
     fn bodies(&self) -> Vec<Aabb> {
         let boxes = self.players.iter().filter(|(.., dead)| !dead);
         boxes
             .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
+    }
+
+    /// The boxes of the creatures around `at`, in which no block is placed either.
+    fn creatures_near(&self, at: BlockPos) -> impl Iterator<Item = Aabb> + '_ {
+        (self.creatures.as_deref().zip(self.kinds.as_deref()))
+            .into_iter()
+            .flat_map(move |(creatures, kinds)| creatures.boxes_near(at, kinds, &self.bodies))
     }
 }
 
@@ -192,8 +219,9 @@ pub(crate) fn apply_edit_requests(
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
     frame.follow_trace(&trace);
-    // Every player's box, built at the frame's first edit request only.
-    let mut bodies: Option<Vec<Aabb>> = None;
+    // Every player's box, built at the frame's first edit request only, how many they are, and after
+    // them those of the creatures around the edit under way.
+    let mut bodies: Option<(Vec<Aabb>, usize)> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut asking = None;
         while let Some(HeldEdit {
@@ -236,7 +264,13 @@ pub(crate) fn apply_edit_requests(
                     continue;
                 }
             };
-            let bodies = bodies.get_or_insert_with(|| editors.bodies());
+            let (bodies, players) = bodies.get_or_insert_with(|| {
+                let players = editors.bodies();
+                let count = players.len();
+                (players, count)
+            });
+            bodies.truncate(*players);
+            bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
             let mut ctx = EditContext {
                 world: &mut world,
@@ -557,6 +591,7 @@ pub(crate) fn settle_edits(
     frame.tell_trace(&flow, &mut updates.responses, &mut trace);
     frame.follow_senses(&world, &mut updates.senses);
     frame.follow_matches(&world, &mut updates.matches);
+    frame.follow_movers(&world, &mut updates.movers);
     {
         let _scope = WAKE.scope();
         frame.wake(&world, &blocks, &mut updates.flow, tick.0);

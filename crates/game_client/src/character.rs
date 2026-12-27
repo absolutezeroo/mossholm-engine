@@ -15,6 +15,7 @@
 //!   from the world's origin.
 //! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `parts`: the models a look wears, hung from its bones (ADR 0082).
+//! - `creatures`: the models of the creatures near the player (ADR 0096).
 //! - `material`: the lit material of held items and parts, shared per source material.
 //! - `statuses`: the colour, the particles and the sounds of its statuses and of what strikes it
 //!   (ADR 0086).
@@ -25,6 +26,7 @@
 
 mod animation;
 mod assets;
+mod creatures;
 mod from_eyes;
 mod held;
 pub mod light;
@@ -108,7 +110,8 @@ impl Plugin for CharacterPlugin {
                 reload::plugin,
                 sounds::plugin,
                 statuses::plugin,
-            ));
+            ))
+            .add_plugins(creatures::plugin);
     }
 }
 

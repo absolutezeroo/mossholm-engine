@@ -310,11 +310,12 @@ as `timed` does (ADR 0053), and the stacks change in one transaction with that s
 **For mods**: a script reads the recipes of any kind, starts a craft (`recipes.craft`), and sets the speed of
 a block that works (`works.set_speed(at, percent)`, 0 stops it). A mixer turned by a shaft, a machine
 that eats mana or an automatic crafter are then a pack file and a rule, not an engine change. A block that picks
-up or puts down lying stacks (`gathers`, `throws`) is a component too.
+up or puts down lying stacks (`gathers`, `throws`) is a component too: written 2026-12-27 with the sides of containers
+(ADR 0095, K31 of [`block-mechanisms.md`](block-mechanisms.md)), neither built nor tested yet.
 
 **Written 2026-12-27**, neither built nor tested yet: all of the table above, the slots' `accepts`, `chance`, and the
 furnace of the survival pack with four recipes. **Left for later**: `away: Stops`; a signal that reads how full a
-container is; `gathers` and `throws`; the scripts' `recipes.craft` and `works.set_speed`, with the session that owns the
+container is; the scripts' `recipes.craft` and `works.set_speed`, with the session that owns the
 script API; the recipe book on a screen without a grid, and time, chance and fuel in what the pointer tells.
 
 **Right after**, from the owner's crafting guide (`docs/refs/Mossholm_Crafting.md`), written 2026-12-27: the book says

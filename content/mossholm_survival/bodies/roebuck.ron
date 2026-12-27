@@ -1,0 +1,11 @@
+// The roebuck's body (ADR 0055). It clears a fence, as deer do.
+(
+    width: 0.7,
+    height: 1.4,
+    eyes: 1.3,
+    reach: 1.5,
+    walk: (speed: 1.8, sprint: 3.0, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.6),
+    can: (climb: false, fly: false, noclip: false),
+)

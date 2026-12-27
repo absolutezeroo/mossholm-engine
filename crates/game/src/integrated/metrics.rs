@@ -67,6 +67,8 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
             pushes_waiting: blocks.pushes_waiting,
             lying: metrics.lying,
             lying_moving: metrics.lying_moving,
+            creatures: metrics.creatures,
+            creatures_moving: metrics.creatures_moving,
         },
         biome: name(&names.surface, metrics.host_biomes.surface),
         cave_biome: name(&names.caves, metrics.host_biomes.cave),

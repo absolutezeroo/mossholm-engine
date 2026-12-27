@@ -74,7 +74,7 @@ mod settle;
 mod stock;
 mod systems;
 pub(crate) use stock::{BlockStock, Carried, HandStock, PaidBuilding, ToolStock};
-pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
+pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -213,6 +213,8 @@ pub(crate) struct FrameEdits {
     sensed: usize,
     /// How many of the records what is kept of the structures players build follows.
     matched: usize,
+    /// The same for the blocks that move stacks.
+    moved: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
@@ -227,8 +229,10 @@ pub(crate) struct FrameEdits {
     built: Vec<Built>,
     /// The cells whose blocks changed, in the order made, for the mods' scripts.
     changed: Vec<CellChanged>,
-    /// While set, a change is kept from `changed`: one a script asked for as it heard of one.
+    /// While set, what a change is marked with: one a script asked for as it heard of blocks,
+    /// then of a network.
     quiet: bool,
+    unnetworked: bool,
     /// What was decided where somebody watches.
     notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
@@ -244,6 +248,10 @@ pub(crate) struct CellChanged {
     pub(crate) now: Cell,
     /// Its chunk's, once it changed.
     pub(crate) revision: ChunkRevision,
+    /// Kept from the blocks' own events: a script asked for it as it heard of one.
+    pub(crate) quiet: bool,
+    /// Its networks tell nobody of it: a script asked for it as it heard of one of them.
+    pub(crate) unnetworked: bool,
 }
 
 /// What a player did with a block.
@@ -362,9 +370,11 @@ impl FrameEdits {
         std::mem::take(&mut self.changed)
     }
 
-    /// Whether the changes made from now on are kept from the blocks' own events.
-    pub(crate) fn quietly(&mut self, quiet: bool) {
+    /// Whether the changes made from now on are kept from the blocks' own events, and from
+    /// their networks'.
+    pub(crate) fn quietly(&mut self, quiet: bool, unnetworked: bool) {
         self.quiet = quiet;
+        self.unnetworked = unnetworked;
     }
 
     /// The cores whose structure came or went since the last taking.

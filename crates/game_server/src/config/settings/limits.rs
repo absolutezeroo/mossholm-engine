@@ -13,13 +13,14 @@ use super::ServerConfig;
 use crate::appearance::AppearanceLimits;
 use crate::commands::CommandLimits;
 use crate::config::Exposure;
+use crate::creatures::CreatureLimits;
 use crate::edit::EditLimits;
 use crate::emotes::EmoteLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
-use crate::inventory::{InventoryLimits, SlotActionLimits, WorksLimits};
+use crate::inventory::{InventoryLimits, MoversLimits, SlotActionLimits, WorksLimits};
 use crate::lan::{LanLimits, TokenLimits};
 use crate::lying::LyingLimits;
 use crate::mechanisms::{
@@ -432,6 +433,13 @@ impl ServerConfig {
         }
     }
 
+    /// The bound of the stacks that blocks move by themselves in a tick (validated by `load`).
+    pub fn movers_limits(&self) -> MoversLimits {
+        MoversLimits {
+            moves_per_tick: self.moves_per_tick.value as usize,
+        }
+    }
+
     /// The limits of the stacks that lie in the world (validated by `load`).
     pub fn lying_limits(&self) -> LyingLimits {
         LyingLimits::of(
@@ -441,6 +449,18 @@ impl ServerConfig {
             (
                 self.lying_lifetime_s.value,
                 self.death_drop_lifetime_s.value,
+            ),
+        )
+    }
+
+    /// The limits of the creatures (validated by `load`).
+    pub fn creature_limits(&self) -> CreatureLimits {
+        CreatureLimits::of(
+            self.creatures_most.value,
+            self.creatures_moved_per_tick.value,
+            (
+                self.creatures_told_radius.value,
+                self.creatures_alive_radius.value,
             ),
         )
     }

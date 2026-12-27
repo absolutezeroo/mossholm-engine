@@ -1,0 +1,10 @@
+// Walks its ground all day. What each deed is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:wolf",
+    does: [
+        (name: "stand", do: stand(s: (2, 6)), weight: 1),
+        (name: "scent", do: look_around(s: (2, 6)), weight: 2),
+        (name: "prowl", do: wander(within: 24), weight: 4, again_s: (1, 5)),
+        (name: "lope", do: wander(within: 30, pace: run), weight: 0.6, again_s: (15, 45)),
+    ],
+)

@@ -6,7 +6,7 @@
 //! in the link's memory until it goes, uncounted (gate X1, ADR 0003).
 
 use bevy::prelude::*;
-use game_protocol::{FarToClient, PreGameToClient, WorldToClient};
+use game_protocol::{CreaturesToClient, FarToClient, PreGameToClient, UiToClient, WorldToClient};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::server::input::InputSystems;
 use lightyear::prelude::{
@@ -26,7 +26,8 @@ use crate::replication::ReplicationChannels;
 ///   the first message it cannot decode and goes on in the next frame, so what the peer sends
 ///   behind would pile up without a limit: it is thrown away. A single unreadable message with
 ///   nothing behind it leaves no trace but lightyear's log line;
-/// - a message only the server sends ([`WorldToClient`], [`FarToClient`], [`PreGameToClient`]):
+/// - a message only the server sends ([`WorldToClient`], [`FarToClient`], [`PreGameToClient`],
+///   [`UiToClient`], [`CreaturesToClient`]):
 ///   lightyear does not check the direction of a message, and warns at each frame's end about
 ///   those nobody read;
 /// - a message on the channels the server replicates on, which are open both ways: replicon has no
@@ -128,19 +129,23 @@ fn drop_unread(
             Option<&mut MessageReceiver<WorldToClient>>,
             Option<&mut MessageReceiver<FarToClient>>,
             Option<&mut MessageReceiver<PreGameToClient>>,
+            Option<&mut MessageReceiver<UiToClient>>,
+            Option<&mut MessageReceiver<CreaturesToClient>>,
         ),
         // lightyear reads no other link's messages.
         (With<ClientOf>, With<Connected>),
     >,
 ) {
-    for (mut transport, mut faults, world, far, pre_game) in &mut links {
+    for (mut transport, mut faults, world, far, pre_game, ui, creatures) in &mut links {
         let left: usize = transport
             .channel_receives_mut()
             .map(|channel| std::iter::from_fn(|| channel.read_message()).count())
             .sum();
         let server_only = world.map_or(0, |mut receiver| receiver.receive().count())
             + far.map_or(0, |mut receiver| receiver.receive().count())
-            + pre_game.map_or(0, |mut receiver| receiver.receive().count());
+            + pre_game.map_or(0, |mut receiver| receiver.receive().count())
+            + ui.map_or(0, |mut receiver| receiver.receive().count())
+            + creatures.map_or(0, |mut receiver| receiver.receive().count());
         let made = usize::from(left > 0) + server_only;
         if made > 0 {
             debug!(

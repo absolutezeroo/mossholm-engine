@@ -11,6 +11,7 @@ mod character;
 mod console;
 pub mod content;
 mod coords;
+mod creatures;
 mod debug;
 mod emotes;
 mod happened;
@@ -36,6 +37,7 @@ mod terrain;
 #[cfg(test)]
 mod test_app;
 pub mod texts;
+mod turns;
 mod ui;
 mod units;
 mod video;
@@ -248,6 +250,7 @@ pub fn build_app(
     particles::looks::install(&mut app, content_dir);
     sounds::looks::install(&mut app, content_dir);
     statuses::looks::install(&mut app, content_dir);
+    creatures::looks::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
@@ -317,6 +320,7 @@ fn assemble(
         sounds::plugin,
     ))
     .add_plugins((
+        creatures::plugin,
         player::plugin,
         debug::plugin,
         ui::plugin,

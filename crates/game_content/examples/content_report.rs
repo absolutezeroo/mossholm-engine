@@ -42,6 +42,8 @@ use game_content::{
     ContentError, LoadError,
     animations::AnimationPack,
     blocks::{LoadedPacks, PackChoice},
+    creature_looks::{CreatureLook, CreatureLookPack},
+    creatures::CreatureSource,
     emotes::{EmoteSource, PackEmotes},
     item_looks::{ItemDrawn, ItemLookPack},
     items::ItemTags,
@@ -186,6 +188,10 @@ fn run() -> Result<bool, String> {
             result: (emotes.as_ref())
                 .map(|emotes| format!("ok, {}", emotes.iter().len()))
                 .map_err(Clone::clone),
+        },
+        Check {
+            name: "creatures",
+            result: check_creatures(&packs, &loaded),
         },
         Check {
             name: "items in the hand",
@@ -607,6 +613,71 @@ fn read_emotes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackEmotes,
         })
         .collect::<Result<Vec<_>, String>>()?;
     game_content::emotes::load_emotes(&sources).map_err(|e| e.to_string())
+}
+
+/// The files of `folder` in each pack, an empty list where it has none.
+fn optional_files(
+    packs: &[PackFolder],
+    folder: &str,
+) -> Result<Vec<Vec<(String, String)>>, String> {
+    (packs.iter())
+        .map(|pack| {
+            let dir = pack.path.join(folder);
+            if dir.is_dir() {
+                read_folder(&dir)
+            } else {
+                Ok(Vec::new())
+            }
+        })
+        .collect()
+}
+
+/// The packs' creatures as a server reads them, and their looks as a client does (ADR 0096): each has its
+/// look, whose model is there.
+fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let files = optional_files(packs, "creatures")?;
+    let looks = optional_files(packs, "assets/creatures")?;
+    let of = |pack: &PackFolder| {
+        (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
+    };
+    let sources = (packs.iter().zip(&files))
+        .map(|(pack, files)| {
+            Ok(CreatureSource {
+                dir: &pack.dir,
+                manifest: of(pack)?,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let creatures = game_content::creatures::load_creatures(&sources, &loaded.bodies)
+        .map_err(|e| e.to_string())?;
+    let sources = (packs.iter().zip(&looks))
+        .map(|(pack, files)| {
+            Ok(CreatureLookPack {
+                dir: &pack.dir,
+                manifest: of(pack)?,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let looks =
+        game_content::creature_looks::load_creature_looks(&sources).map_err(|e| e.to_string())?;
+    let mut wrong: Vec<String> = (creatures.iter())
+        .filter(|(name, _)| !looks.contains_key(*name))
+        .map(|(name, _)| format!("`{name}` has no look in `assets/creatures/`"))
+        .collect();
+    for (name, look) in &looks {
+        let pack = packs.iter().find(|pack| pack.id == look.pack);
+        if !pack.is_some_and(|pack| pack.path.join(&look.model).is_file()) {
+            let CreatureLook { pack, model, .. } = &**look;
+            wrong.push(format!("`{name}`: no file `{pack}/{model}`"));
+        }
+    }
+    if wrong.is_empty() {
+        Ok(format!("ok, {} of them", creatures.iter().len()))
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 /// What each character plays (ADR 0074), slot by slot, from which file and over which ones.
