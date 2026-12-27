@@ -1,0 +1,327 @@
+# Block mechanisms: seen, told, and four new ones
+
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. Nothing of it is written
+yet. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+
+The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
+then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
+
+## What the guide asks, against the code
+
+| Asked | Today | Step |
+|---|---|---|
+| P0 `responds`: a trace by place, cause and rule | nothing: `signals`, `responses` and `pushes` only count | K25 |
+| P1 `pushes`: why a push fails, which cell stops it | known and thrown away: `Judged::Stopped(cells)`, without the reason | K25 |
+| P1 `timed`: next change and catching up, in the inspector | kept by the server (`timed/updates.rs`), shown nowhere; the policy exists (`while_unloaded`) | K25 |
+| P0 `script`, `signal`: before and after, place, revision | the state is given as it became, copied at the event; not what it was, nor a revision | K26 |
+| P0 `multi_cell`: one address and the part | a press gives the cell pressed, a signal the first cell: one door has two addresses. One event for a press already | K26 |
+| P1 `field` | `lift` reaches 16 cells in a line, in one direction; nothing goes towards a point | K27 |
+| Load: 1,000 and 10,000, at once and spread out | six scenes in `perf/scenes/` and what waits in the telemetry; no wave at once, no delay, no time to rest | K28 |
+| P1 `sensor` | `entered`, `left`, `occupied` for a contact; nothing counts | K29 |
+| P1 `structure_match` | nothing | K30 |
+| P1 `container`: rights by side | nothing goes in or out by a side yet but by script | K31, with L4 |
+| P2 `reservoir` | nothing | K32 |
+| P2 `mechanical_drive` | step 3 of `mod-data.md` | K33 |
+| P2 `access` | `areas.protect`, `blocks.refuse`, `containers.refuse` | K34: no component |
+
+Left to their own plans, as the guide says: `drops` (L2, merged), `works` (L4), what a mod is told of its blocks
+(`mod-data.md`, step 2), networks (step 3).
+
+**A defect found on the way**: `blocks.on_used` says it gives "what is there now". It gives what was there before
+(`Deed::of` in `edit.rs` takes `applied.old`): a script told of a press on a closed door hears `open=false` though
+the door is open. K26 puts it right.
+
+## Steps
+
+| Step | What | Waits for |
+|---|---|---|
+| K25 | A trace of what the mechanisms decide, in the inspector and for an admin | nothing |
+| K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | step 1c of `mod-data.md` merged (the same files) |
+| K27 | `field`: stacks, then players, drawn to a point or pushed from it | L1 tested |
+| K28 | The load: waves at once and spread out, delays, time to rest | K25; useful before and after K27 |
+| K29 | `senses`: counts what is in a box, shows it from 0 to 15 | nothing |
+| K30 | `matches`: a structure built block by block | nothing; its own record |
+| K31 | A container's groups by side | L4 (`gathers`, `throws`) |
+| K32 | `reservoir`: an amount of fluid in a block | `pours` (C3 of `item-components.md`) |
+| K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
+| K34 | A lock as an example mod | K26 |
+
+## K25: the mechanisms explain themselves
+
+Aimed at, a door says: which signal reached it and from which cell, the rule that answered, what the state was and
+became, and the boxes of its collision now.
+
+**One trace for all.** `MechanismTrace`, on the server, on the model of `edit/decisions.rs`: off unless somebody
+watches, and then one `Option` tested for each event. Nobody watching, nothing is kept.
+
+- **Watched**: a box of at most 32 blocks a side around a cell, by at most 4 watchers, and if wanted some kinds
+  only: signal, rule, push, time, fall, flow.
+- **An entry**: its number, the tick, the cell (the first of the block), the block, **the cause** (a player's press,
+  the change of such a cell, a word told by such a cell, a signal's strength and side, a time over, a chunk loaded),
+  the number of the entry it follows from if that was watched, the rule by its place in the file, and what came of it.
+- **What came of it**, a closed list: changed from this to that; no rule answers in this state; the test failed, by
+  its name; put off (a player in the way, no room among the changed chunks); dropped, the chain being over its bound;
+  waits for a chunk; for a push, stopped by such a cell because it `stays`, is too heavy, holds stacks, is at
+  the edge of the world or belongs to a block that cannot come whole.
+- **Kept**: the last 256 entries of a watcher, the oldest leave first and are counted. Never written in the log.
+
+**Where it is read**
+
+- F3's inspector, in single player and for a host: through the mailbox the edits' decisions already use. It shows the
+  last entries of the block aimed at, the part aimed at, its properties and, for a `timed` one, its stage, its next
+  change in seconds, its speed and why, and what it does while unloaded.
+- The debug channel, `game/blocks` (`watch`, `read`), for tests on the running game.
+- `/why`, for whoever has a right of its own (`mossholm.trace`): the last entries of the block aimed at, as text. It is
+  the only way on a remote server, and asks for no new message.
+
+| Case | What happens |
+|---|---|
+| A loop that feeds itself | each entry names the one before: the ring of cells is read off, and the bound that ends it |
+| An event joined to one that waits | one entry, with "and so many more like it" |
+| A block of several cells | one address, its first cell, whatever part is aimed at |
+| The chunk unloads | what was kept stays readable, marked as gone |
+| A watcher leaves | its watch ends |
+| A storm in the box | the budget of the mechanisms is not touched; the ring turns, the count says what was lost |
+| A guest in a host's game | nothing without the right; the inspector says the reason is unknown, as for edits |
+| A rule put off again and again | one entry with the number of tries |
+| The trace and the game | the same world with and without it (proptest), as for `resolve_place_traced` |
+
+## K26: what a script is told of a block
+
+Every event about a block (`on_broken`, `on_placed`, `on_used`, `on_signalled`, and those of step 2) carries:
+
+| Field | What |
+|---|---|
+| `at` | the cell, as today: the one pressed, broken or placed |
+| `origin` | the first cell of the block; `at` for a block of one cell. What a mod uses as a key |
+| `part` | which part `at` is, 0 for the first |
+| `block` | the state after. For `on_broken`, what was there, as its name says |
+| `was` | the state before; nothing for a block placed in an empty cell |
+| `revision` | the number the chunk had once this change was made: one more at each change of the chunk, so two are asked whether they are equal, never which is larger (it starts again after 2^32) |
+
+- `on_signalled` gains `strength` and `came` (true or false): the script needs no property of its own to know.
+- `blocks.origin(at)`, `blocks.revision(at)` (of its chunk), and `blocks.properties(block)`, a table of the state's properties, so that
+  no mod cuts a name into pieces.
+- **A change on a condition**: `blocks.set(at, block, was?)`. With `was`, it is made only if the cell still holds it,
+  else refused by `server.on_refused`. It is the rule of a press (ADR 0041), for a script that runs late.
+- On a block of several cells, `blocks.set` of another state of the same block changes every part or none, whatever
+  part is named.
+
+| Case | What happens |
+|---|---|
+| On, then off, two ticks running | two events, in order, each with its `was`, its `block` and its own `revision` |
+| The same, but the server is late and judges both at once | the block did not change, so nothing is told: what a script hears is what the block did, never what the wire did. K25 says it, and `stretches` keeps the pulse |
+| On and off within one tick | what `signal` answers is judged on the world after: no event, or one with `stretches` |
+| The script runs a tick late, or its budget was spent | the events wait in order, unchanged; `blocks.get` says what is there now, and `revision` tells that it moved on |
+| Opened, closed, opened again before it answers | `was` alone cannot tell; `revision` does |
+| A press on the top of a door | one event, `part` 1, `origin` below |
+| The first cell is in a chunk not loaded | the event waits with the rule, as today |
+| A chunk unloaded, then back | `revision` is saved with the chunk and goes on from there |
+| Another cell of the chunk changed meanwhile | `revision` moved on though this block did not: a reason to look again, not a proof. `blocks.set(at, block, was)` is the proof |
+| `was` misspelt, or of another block | refused, the state named |
+| Events a script made itself | not heard by it, as everywhere |
+
+The API gains fields and one optional argument: a minor version, `wit/` and the guest made again
+(`cargo xtask script-guest`), and the golden of the description to review.
+
+## K27: `field`
+
+The guide's pilot. A crystal that draws the stacks lying around it, when powered.
+
+```ron
+properties: { "powered": bool },
+components: [
+    signal(reads: [(remembers: "powered")]),
+],
+permutations: [
+    (when: { "powered": true }, components: [
+        field(mode: attract, reach: 6, strength: 8, falloff: linear, max_speed: 4, targets: [stacks], holds: true),
+    ]),
+],
+```
+
+It is said by state, as `light` and `lift` are: no `when` of its own.
+
+| Field | Values | Without it |
+|---|---|---|
+| `mode` | `attract`, `repel` | refused |
+| `reach` | 1 to 16 blocks, from the middle of the cell, a ball | refused |
+| `strength` | 0 to 40 blocks per second, each second | refused |
+| `falloff` | `none`, `linear` (nothing at the edge) | `linear` |
+| `max_speed` | 0.1 to 20 blocks per second, of what fields give, all added | 4 |
+| `targets` | `stacks`, `players` | `[stacks]` |
+| `holds` | what comes within half a block stays there, in the air | true |
+
+- **One function for both sides**, in `game_sim`, in integers: what fields add to a speed. `step_lying` calls it, so the
+  client draws the same way. `players` comes second, in the predicted movement, with the owner's look at how it feels.
+- **Which fields**: an index by chunk, made from the chunk's palette as it loads and kept with each change, on both
+  sides. A body asks the chunks its reach touches, never the cells around it: a ball of 6 has 900 of them.
+- **Order**: forces are added as whole numbers, so no order counts; then the speed is capped. At most 8 fields act on
+  a body, the nearest, then the lowest cell.
+- **Waking**: a stack at rest is woken today by a change beside it. A field that starts, stops, moves or goes wakes
+  the stacks in its reach, by the index of cells, within `lying_moved_per_tick`.
+- **Walls**: the force goes through, the stack does not: its collision is as ever. Pressed against a wall, its speed
+  is brought to nothing and it rests, at no cost.
+
+| Case | What happens |
+|---|---|
+| Two fields that draw one stack | the sum; in the middle it rests |
+| It passes the centre, comes back, and so on for ever | what `holds` is for. With `holds: false` it never rests, and `content-report` says so |
+| Switched off with stacks held in the air | they wake, and fall |
+| Switched on and off at each tick | each wakes them: bounded by the tick's budget, the others wait |
+| Attract and repel at the same place | nothing moves; they rest |
+| The field is in a chunk not loaded | does nothing until it is there; a client missing it is put right where the stack rests |
+| A stack crosses into another chunk | as any (ADR 0091) |
+| A field on a piston | moves with it: what it leaves and what it reaches is woken |
+| In water, on a belt, in a fan | added to what they give, then `max_speed` for the field's part alone |
+| A thousand stacks in one point | alike ones become one, as they do today, once at rest |
+| Picked up while drawn | as ever |
+| A flying player, a spectator, one without the right to interact | not drawn |
+| More than 64 fields in a chunk | the lowest cells act; the operator is told once |
+
+`lift` stays for a push in a line. A new record: a force from a distance, its index and its bounds; the content hash
+and the protocol take their next numbers, since the client moves things by it.
+
+## K28: the load
+
+`perf/scenes/` holds 1,568 lines of signals, 6,160 lamps, 196 falls of water, 2,016 pistons and 4,032 stacks in the
+air; `fly-bench --suite` plays them. What the guide asks and they do not tell:
+
+- **At once or spread out**: each of water, signal readers and lamps, with 1,000 and 10,000 cells that really change,
+  switched by one lever in one tick, and by a line that reaches them over ten seconds. Twelve runs, two scenes a kind.
+- **Counted**: changes made, changes that wait, **the age of the oldest one that waits**, the tick's P99 and worst, and
+  **the time from the switch until nothing waits**. The first two are in the telemetry; the others are to be added.
+- For K27: one field alone, then 10 and 100, over 1,000 stacks at rest, switched on, left on, switched off.
+
+Budgets go in `perf/budgets.json` once the owner has run it: no number is set before a measure.
+
+## K29: `senses`
+
+```ron
+properties: { "level": int(0, 15) },
+components: [
+    senses(counts: players, box: (-2, 0, -2, 2, 2, 2), shows: "level", each: 1, keeps_ms: 500),
+    signal(gives: [(shows: "level")]),
+]
+```
+
+- `counts`: `players`, `stacks` or `items` (all that the stacks hold). Creatures when they exist. No mass: items have
+  none (ADR 0023), and a mod that wants weights counts a tag: `only: ["#ns:heavy"]`.
+- `box`: in cells, in the block's own frame, turned with it, 16 a side at most. `each`: how many make one step.
+  `keeps_ms`: how long it keeps a value that falls, so that a step back and forth makes no clock.
+- It writes its property and nothing else; `signal` gives it, `responds` answers it. A simple contact stays `entered`.
+- **Cost**: looked at when a player enters or leaves one of its cells, or a stack comes, rests or goes: an index of the
+  boxes by chunk, nothing at rest. Its changes take the budget and the bounds of `responds`.
+
+| Case | What happens |
+|---|---|
+| Who counts | those a plate feels: not the dead, spectators, nor those without the right to interact |
+| A player across the edge of the box | in, as soon as their body meets it |
+| Leaves the game, is teleported | counted out at that tick |
+| The box in a chunk not loaded | what is known is counted; looked at again as the chunk comes |
+| More than 15 steps | 15 |
+| A sensor that opens the floor under who it counts | a loop of `responds`: its bound, and `keeps_ms` |
+| Through walls | yes: it is a box. A look through a wall is a script's |
+| The block needs its 16 states | the 256 of a type bound what else it may have; said at load with the count |
+
+## K30: `matches`
+
+A structure built block by block: a gate, a tall furnace. `multi_cell` stays for one block placed whole.
+
+```ron
+// structures/tall_furnace.ron
+(
+    keys: { "B": ["#mymod:bricks"], "C": ["mymod:furnace_core"], " ": any, ".": empty },
+    layers: [["BBB", "BBB", "BBB"], ["BBB", "B.B", "BCB"], ["BBB", "B.B", "BBB"]],
+    core: "C", turns: true, mirrored: false,
+)
+// blocks/furnace_core.ron
+matches(structure: "mymod:tall_furnace", property: "formed")
+```
+
+- The core alone has the component, and its `bool` says whether the structure is there. Everything else reads that:
+  `works`, `interact`, `light`, `responds`, a script (`on_formed`, `on_broken_up`, with the way it is turned and the
+  cells of each letter).
+- 16 blocks a side at most, 4,096 cells, the core once in it.
+- **When it looks**: as the core is placed or loaded, and when a cell of its box changes, through the marks that `timed`
+  uses. It stops at the first cell that is wrong and remembers it: until that one changes, nothing else is looked at.
+  `structure_cells_per_tick` bounds the rest.
+
+| Case | What happens |
+|---|---|
+| A cell in a chunk not loaded | keeps what it was, and looks again as the chunk comes |
+| Two structures share a wall | allowed; `alone: true` in the file forbids it, the lowest core having it |
+| One block changed, then put back in one tick | nothing seen |
+| Formed two ways at once | the first of the four turns, always the same order |
+| A piston takes a block out | falls apart at the next tick |
+| A block the pack no longer has | the file is refused at load |
+| What is missing | K25's trace names the first wrong cell and what it wants; a mod may show it |
+
+Research before its record: how other games look for such structures, and what they do at the edge of chunks.
+
+## K31: a container by its sides
+
+`container(screen: .., sides: [(from: [up], group: "input", may: [put]), (from: [down], group: "output", may: [take])])`
+
+- Sides are of the block's own frame. Without `sides`, nothing goes in or out by itself: today's containers do not
+  change.
+- It is asked by what moves items without a player: `gathers` and `throws` (L4), then networks. A player's hand, the
+  screen's own `accepts` and `containers.refuse` are as they were. A script says a side if it wants to be held to it:
+  `containers.give(at, item, count, data?, side?)`.
+- Written with L4, never before: until something asks, it would promise what the game does not do.
+
+Cases: a group that the screen lacks (refused at load); two entries for one side (the first that takes the item); a full
+group (nothing goes, the rest is not tried unless named); a side turned with the block; a container not read yet
+(waits for the read, as an opening does).
+
+## K32: `reservoir`
+
+An amount of one fluid, kept with the cell. `holds_fluid` stays what it is: water that is really there and flows.
+
+`reservoir(holds: 8, accepts: ["#ns:fluids"], shows: "level", sides: [..])`: in sources, a bucket being one, counted in
+thousandths. `level` (0 to 15) is for the look, `signal` and `compares`. The amount is a row of the cell, written in the
+tick's transaction with what gave it. `pours` (C3) fills and empties it by the bucket; a network does by the thousandth.
+
+Cases to settle in its plan: a bucket when less than one is left (refused); two fluids (refused until empty); broken (lost,
+or in the item with `keeps_data`); a type changed by an update to a smaller one (kept, takes no more); overflow (never:
+what does not fit stays where it was).
+
+## K33: shafts
+
+Not before the networks of `mod-data.md`, step 3. What is settled now: a signal is no effort. A shaft has a speed, a
+direction and an effort asked and given; a network of them is worked out at once from what turns it, as a signal's is
+(ADR 0075), and stands still when asked for more than it has or turned both ways. Its own research and record.
+
+## K34: a lock, as a mod
+
+No `access` component: the guide itself asks to compose first, and everything is there. `areas.protect` over the block's
+own cells keeps out who is not listed, `blocks.on_using` and `containers.on_putting` ask, K26 gives one address for a
+door. It is written as an example mod with its test (`cargo xtask mod-test`), and it says what is missing, if anything:
+today, what the world and scripts do is kept out by no area, so a piston or a machine passes. If two mods end up writing
+the same lock, it becomes the engine's.
+
+## Hostile use
+
+`/why`, `game/blocks` and the trace tell where things are: a right of its own, never in what a visitor or a plain
+player has, and never a cell of a chunk its watcher does not hold. `field`, `senses` and `matches` add no message from a
+client. Packs: every size above is checked at load, with file and line.
+
+## Tests
+
+One for each row of the tables, before the code. Beyond them:
+
+- a door switched on and off in two ticks running, its script held back, unloaded at the edge of a chunk: the states told
+  are the states that were;
+- a container that `stays` pushed at from each side: its stacks are the same;
+- the way of a stack among random fields, equal on both sides, that ends at rest with `holds`;
+- `senses` and `matches` against an oracle that looks at everything, over random changes with chunks that come and go;
+- a world full of fields, sensors and structures at rest: no work in a tick, counted (INV-30).
+
+## Decided here, for the owner to change
+
+1. The trace is off by default and never sent to a client by itself.
+2. `field` acts on stacks first, on players in a second part.
+3. A sensor counts and does not weigh.
+4. No `access` component until a mod proves one is needed.
+5. Names: `field` as proposed; `senses` and `matches` for `sensor` and `structure_match`, since the components that act
+   are verbs (`carries`, `pushes`, `responds`).
