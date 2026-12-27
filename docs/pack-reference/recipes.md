@@ -46,6 +46,7 @@ One thing a recipe takes.
 | `wears` | whole number, 0 to 65535 | allowed | Uses taken from it in place of the item itself, for one with a `durability` (0: the item is taken). |
 | `leaves` | text | allowed | The item left in its place once it is taken, `pack:name`: what held it. |
 | `keeps_data` | `true` or `false` | allowed | Whether what mods keep on its stack and its wear go to the first thing given (false). One ingredient of a recipe at most, and one item, as is what is given. |
+| `mends` | whole number, 0 to 65535 | allowed | How many of its uses are given back to the wear it hands on, in a hundred, 1 to 100 (0: none). For one that `keeps_data` and has a `durability`; it is then taken only once worn. |
 
 ## GivenFile
 

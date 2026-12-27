@@ -31,8 +31,29 @@ particle then has its own, between the two. A list over a life has 1 to 8 points
 |---|---|---|---|
 | `replaces` | text | allowed | The effect this one takes the place of everywhere, `pack:name`, of a pack this one depends on. |
 | `seen_from` | number | `32.0` | From how far it is seen, 4 to 128 blocks. |
+| `matters` | [Matters](#matters) | allowed | What it is for, which says what gives way when there are too many particles. |
+| `apart` | [Apart](#apart) | allowed | Once it started, another as near and as soon does not: a wall of a hundred blocks that change together gives a few, not a hundred. Left out, each starts. |
 | `emitters` | list of [EmitterFile](#emitterfile) | refused | The kinds of particles it gives off, 1 to 8. |
 | `appears` | list of [AppearsFile](#appearsfile) | allowed | Where it appears by itself, around the player: at most 8 places. This is what makes the air of a place: dust in the light, fireflies at night, embers over a hot ground. |
+
+## Matters
+
+What an effect is for.
+
+| Written | What it is |
+|---|---|
+| `decor` | It only makes a place alive: dust, fireflies, what drifts in the air. The first to give way, from afar first. |
+| `event` | The default. Something happens: a block breaks, someone lands. |
+| `warning` | Whoever does not see it comes to harm: a part of the room is kept for these, and a player who has fewer particles shown still has all of them. |
+
+## Apart
+
+How far from each other the starts of one effect are, in place and in time: `(blocks: 4, seconds: 0.25)`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `blocks` | number | refused | 0.5 to 32. |
+| `seconds` | number | refused | 0.05 to 10. |
 
 ## EmitterFile
 

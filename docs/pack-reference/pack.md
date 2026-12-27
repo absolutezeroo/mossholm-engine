@@ -30,6 +30,7 @@ Contents of `pack.ron`.
 | `player_body` | text | allowed | A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is `bodies/player.ron`, ADR 0055); the engine's own without. |
 | `inventory_screen` | text | allowed | A game pack's screen of a player's inventory (ADR 0071): the stem of a file in its `screens/` folder (`inventory` is `screens/inventory.ron`); none without. |
 | `world_sky` | text | allowed | A game pack's sky for its worlds (ADR 0080): the stem of a file in its `skies/` folder (`day` is `skies/day.ron`), which gives the day its length and names the weathers; without, it is noon for ever under a plain sky. |
+| `first_mode` | text | allowed | The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `modes/` folder (`survival` is `modes/survival.ron`); without, players pay for everything and nothing spares them. |
 | `title` | text | allowed | The pack's name as players read it (its page in the options); its id in words without. |
 | `on_death` | [OnDeath](#ondeath) | allowed | What a game pack proposes for the stacks a player holds when they die, in the worlds made with it (ADR 0091): `Keep` (without) or `Drop`. Whoever makes a world may choose the other one. |
 

@@ -85,7 +85,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
-| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. |
+| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. |
 
@@ -238,6 +238,53 @@ recipe. With a `Recipes` only, once.
 | `rows` | whole number, 0 to 65535 | `1` | How many rows at most: the groups past the last place are among all the recipes alone. |
 | `slot` | [SlotLook](#slotlook) | allowed |  |
 
+### `Catalogue`
+
+The items a player may take as many of as they like (ADR 0099), of the tab shown or found by what is typed in
+a `CatalogueSearch`, each as a slot. The wheel goes through them. A click takes one, one with Shift held a full
+stack, dragging one to a slot puts a full stack there, and the keys of the hotbar put one in its slots; with a
+stack picked up, a click makes it go for good. For the players of a mode with `catalogue: true`: the server
+refuses the others. Once in a screen.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `columns` | whole number, 0 to 65535 | refused | How many there are in a row. |
+| `rows` | whole number, 0 to 65535 | refused | How many rows show at a time. |
+| `slot` | [SlotLook](#slotlook) | allowed |  |
+| `bar` | text | allowed | The colour of the bar beside them, which says which rows show when not all of them do. |
+
+### `CatalogueSearch`
+
+Where the player types part of a name, for the `Catalogue` to show the items of every tab that have it. Its
+`layout` gives its width and its height. With a `Catalogue` only, once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed | How high its letters are. |
+| `hint` | text | allowed | A key of the language files (ADR 0073), shown while nothing is typed. |
+| `color` | text | allowed | Written as a `Text`'s `color`; `text` without. |
+| `background` | text | allowed | What fills it, written the same way; the theme's fields' without. |
+
+### `CatalogueTabs`
+
+The tabs of the catalogue (`assets/catalogue/`), each as a slot holding its icon; the one shown has the slot's
+`picked` border. Where there are more than places, the wheel goes through them. With a `Catalogue` only, once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `columns` | whole number, 0 to 65535 | refused | How many there are in a row. |
+| `rows` | whole number, 0 to 65535 | `1` | How many rows show at a time. |
+| `slot` | [SlotLook](#slotlook) | allowed |  |
+
+### `Discard`
+
+A slot where the stack picked up goes for good; a click with Shift held makes all that the player holds go. As
+`Catalogue`, for the players of a mode that has it. Once in a screen.
+
+| Field | Value | Left out |
+|---|---|---|
+| `slot` | [SlotLook](#slotlook) | allowed |
+
 ### `Tabs`
 
 The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
@@ -341,6 +388,8 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `wear_color` | text | allowed | The bar of what is left of a worn tool. |
 | `wear_height` | whole number, 0 to 65535 | allowed | How thick the bar is. |
 | `wear_edge` | [Direction](#direction) | allowed | The side of the slot the bar runs along. |
+| `cooldown_color` | text | allowed | The veil over an item that its player must wait to use again, which goes away with the time left. All transparent (`00000000`), there is none. |
+| `cooldown_edge` | [Direction](#direction) | allowed | The side of the slot the veil goes down to. |
 | `tip_size` | whole number, 0 to 65535 | allowed | The height of the item's name, shown while the pointer is on the slot. |
 | `tip_color` | text | allowed | The colour of that name. |
 | `tip_background` | text | allowed | The colour behind that name. |
@@ -348,7 +397,8 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_follows` | `true` or `false` | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
 | `tip_delay` | whole number, 0 to 65535 | allowed | How long the pointer stays on a slot before it shows, in milliseconds. |
 | `tip_padding` | whole number, 0 to 65535 | allowed | The room around what it shows. |
-| `tip_line_color` | text | allowed | The colour of the lines a mod writes under the name. |
+| `tip_facts` | list of [TipFact](#tipfact) | allowed | The lines the game writes by itself of an item, in this order, under the words of its file and over those of mods: `[Uses, Mends, Cooldown]` when left out, none for an empty list. |
+| `tip_line_color` | text | allowed | The colour of every line under the name. |
 | `tip_bar_color` | text | allowed | The colour of a mod's bar, and of what is behind it. |
 | `tip_bar_back` | text | allowed |  |
 | `tip_bar_width` | whole number, 0 to 65535 | allowed | How long and how thick that bar is. |
@@ -360,6 +410,16 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 |---|---|---|---|
 | `x` | whole number | refused | To the right. |
 | `y` | whole number | refused | Downwards. |
+
+## TipFact
+
+A line the game writes of an item under the pointer, where there is something to say.
+
+| Written | What it is |
+|---|---|
+| `Uses` | How many of its uses are left. |
+| `Mends` | What mends it, and by how much. |
+| `Cooldown` | How long its player waits before they use it again. |
 
 ## Layout
 

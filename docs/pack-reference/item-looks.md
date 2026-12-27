@@ -21,6 +21,10 @@ Contents of an `assets/items/<name>.ron` file.
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
 | `icon` | [IconPlace](#iconplace) | allowed | How the block it places is drawn in a slot, for an item without a model nor a picture of its own. |
 | `ground` | [LyingLook](#lyinglook) | allowed | What a stack of it that lies in the world looks and sounds like, over what `assets/ui/lying.ron` says of every item. |
+| `words` | text | allowed | What is written under its name while the pointer is on it: a key of the language files, as `mymod.item.digger.words`. Its text may have several lines. |
+| `name_color` | text | allowed | The colour of its name there, `RRGGBB` or `RRGGBBAA`, instead of the slot's `tip_color`. |
+| `breaks` | [LyingMoment](#lyingmoment) | allowed | What is heard and seen where its player stands as its last use is taken, instead of what `assets/ui/items.ron` says of every item; `()` for nothing at all. |
+| `light` | `(…)` of 3 × whole number, 0 to 255 | allowed | The light its own player sees by while holding it: red, green and blue, 0 to 15 each, one less for each block away. An item that places a block has that block's when this is left out. None once worn out. |
 
 ## HandPlace
 
@@ -67,7 +71,7 @@ say, and as `all` says of an item.
 
 ## LyingMoment
 
-What starts once, where the stack is.
+What starts once: where a stack is, or where an item broke.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

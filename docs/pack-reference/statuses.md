@@ -61,6 +61,7 @@ What a status does to a gauge.
 | `gauge` | text | refused | Its name, `pack:name`: this pack's, or one it depends on. |
 | `each_s` | number | allowed | How much the gauge goes up in a second while the status lasts, or down under 0. |
 | `once` | number | allowed | How much it goes up at once as the status is given, or down under 0. |
+| `max` | number | allowed | How much the gauge's highest value goes up while the status lasts, or down under 0. The statuses of a player add up, and at least 1 stays between its lowest value and its highest. What becomes of what the player has is said by the gauge (`when_max_moves`). |
 | `harm` | text | allowed | The kind of harm it is when the gauge goes down, `pack:name`, a file of `harms/` that takes from this gauge: what may be resisted, and what is said of a death by it. |
 
 ## StatusBody

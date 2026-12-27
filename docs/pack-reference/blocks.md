@@ -51,7 +51,7 @@ says `item: none`.
 
 ## LootEntry
 
-One thing given: an `item`, a `table` or `itself`, one of them.
+One thing given: an `item`, a `table`, `itself` or `one_of` several, one of them.
 
 ```ron
 (item: "mymod:gem", count: (1, 3)),
@@ -67,15 +67,39 @@ Each way a block goes may give something of its own; a way that no entry names g
 (table: "mymod:wet", when: (by: [washed])),
 ```
 
+Entries give or not each by itself: three of one time in three may give nothing, or all three. `one_of`
+gives exactly one, the more often the more it weighs:
+
+```ron
+(one_of: [
+    (item: "mymod:seed", weight: 3),
+    (item: "mymod:gem", count: (1, 2)),
+]),
+```
+
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `item` | text | allowed | The item it gives, `pack:name`. |
 | `table` | text | allowed | The table it gives from, `pack:name`: read once for each of `count`. |
 | `itself` | `true` or `false` | allowed | The item of the block that goes, as a block without `drops` gives; for a table that several blocks share. A cell that two halves of one block fill gives it twice. |
+| `one_of` | list of [LootChoice](#lootchoice) | allowed | Several things of which it gives one, 1 to 64: drawn anew for each of `count`. |
 | `count` | [LootCount](#lootcount) | allowed | How many: a number, or `(least, most)`, drawn between the two (1). |
 | `chance` | whole number, 0 to 65535 | `ALWAYS` | How often it gives, in a thousand, 1 to 1000 (1000: always). |
 | `when` | [LootWhen](#lootwhen) | allowed | What must be so for it to give; nothing is asked without it. |
 | `last` | `true` or `false` | allowed | Once it gives, the entries after it are not read. |
+
+## LootChoice
+
+One of the things of a `one_of`: an `item`, a `table` or `itself`, one of them.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `item` | text | allowed | The item it gives, `pack:name`. |
+| `table` | text | allowed | The table it gives from, `pack:name`: read once for each of `count`. |
+| `itself` | `true` or `false` | allowed | The item of the block that goes. |
+| `count` | [LootCount](#lootcount) | allowed | How many: a number, or `(least, most)`, drawn between the two (1). |
+| `weight` | whole number, 0 to 65535 | `1` | How often it is the one, beside the others: one of 3 comes three times as often as one of 1. From 1 to 1000 (1). |
+| `when` | [LootWhen](#lootwhen) | allowed | What must be so for it to be drawn: when it is not, the one is drawn among the others, and nothing is given when none is left. |
 
 ## LootCount
 
@@ -1002,6 +1026,19 @@ Needs a `reservoir`.
 | `amount` | whole number, 0 or more | allowed |
 | `every_s` | number of seconds | allowed |
 
+### `worked`
+
+What a player holds changes the block when it uses it: at most 16 `rules`, the first that fits being the one.
+Each: `by` (an item, a tag of items, or a class of tools), then `into`, the block it becomes, or `set`,
+the properties it changes; if wanted, the `faces` pressed, the states it is in (`when`), `above: clear`,
+how many of the item it `takes` and what that `leaves`, and what the block `gives`. The block's
+`interact` or `swing` comes first where it answers; a player that sneaks does neither. Shared: a
+press is predicted. Never on a fluid. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `rules` | list of [WorkedRule](#workedrule) | refused |
+
 ## Family
 
 Which directions an `orientable` block may face, and the property it generates.
@@ -1788,6 +1825,37 @@ Some sides of a reservoir, and what passes by them.
 |---|---|---|---|
 | `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
 | `may` | list of [Passes](#passes) | refused | `put`, `take`, or both. |
+
+## WorkedRule
+
+One rule of a `worked`: the first that fits the item in hand, the state and the face pressed is the one.
+
+```ron
+worked(rules: [
+    (by: (class: "mymod:cutter"), into: "mymod:cut_block", gives: "mymod:offcuts"),
+    (by: "mymod:key", set: {"locked": false}, when: {"locked": true}, faces: [front]),
+])
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `by` | [LootTool](#loottool) | refused | What must be in hand: an item, `"pack:name"`, any item of a tag, `"#pack:name"`, or a tool of a class, `(class: "pack:name", tier: 1)`. One with no use left does nothing. |
+| `into` | text | allowed | The block it becomes, `pack:name`: the properties both have keep their value. This or `set`. |
+| `set` | map from text to [Condition](#condition) | allowed | The properties it changes, each with its new value: `{"stage": 2}`. This or `into`. |
+| `faces` | list of [LocalFace](#localface) | allowed | The sides of the block's own frame that are pressed, turned with each state; any when left out. |
+| `when` | map from text to [Condition](#condition) | allowed | The states it is in, one value or a list of them for each property; any when left out. |
+| `above` | [WorkedAbove](#workedabove) | allowed | What must be over the block: `clear`, nothing at all, no fluid either. Not looked at when left out. |
+| `takes` | whole number, 0 to 65535 | allowed | How many of the item in hand go (0: none; its uses are taken as its `durability` says). |
+| `leaves` | text | allowed | The item its player gets for what is taken, `pack:name`, one in all. Only with `takes`. |
+| `gives` | text | allowed | What comes out of the block, as if it went: a table, `pack:name`, a file of `loot/`. |
+
+## WorkedAbove
+
+What a rule asks of the cell over the block.
+
+| Written | What it is |
+|---|---|
+| `clear` |  |
 
 ## PermutationFile
 

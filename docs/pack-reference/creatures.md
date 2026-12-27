@@ -78,9 +78,10 @@ Contents of a `gauges/<name>.ron` file.
 | `start` | number | allowed | What a new player has of it; its highest value without it. |
 | `changes` | list of [GaugeChange](#gaugechange) | allowed | What makes it go up or down as time passes. Those that hold at once add up. |
 | `gives` | list of [GaugeStatus](#gaugestatus) | allowed | The statuses its player has as long as something is so: how it is seen, heard and slowed by what it lacks. The gauge alone decides of them: what else gives one or takes one off is undone at once. |
-| `drains_free_builders` | `true` or `false` | allowed | Whether it goes down for a player who builds without paying for blocks; it does not without this. |
+| `in_every_mode` | `true` or `false` | allowed | Whether it goes down and gives its statuses whatever the mode of its player says; without this, one whose mode says `harmed: false` or `drained: false` is spared. |
 | `at_min` | [AtMin](#atmin) | allowed | What happens at its lowest value; nothing without it. |
 | `after_death` | [AfterDeath](#afterdeath) | allowed | What a player has of it as it comes back from death. |
+| `when_max_moves` | [MaxMoves](#maxmoves) | allowed | What becomes of what a player has of it as a status moves its highest value (`max` of a status's `gauges`), up as down. |
 | `shown_to` | [ShownTo](#shownto) | allowed | Which players are told of it. |
 
 ## GaugeChange
@@ -160,8 +161,8 @@ This does not hold.
 ## GaugeStatus
 
 A status a gauge gives for as long as something is so, `(status: "mymod:weak", when: gauge(name:
-"mymod:food", under: 6))`. None is given to a player who builds without paying for blocks, unless the gauge
-goes down for them too.
+"mymod:food", under: 6))`. None is given to a player whose mode says `drained: false`, unless the gauge
+goes `in_every_mode`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -184,6 +185,15 @@ What a player has of a gauge as it comes back from death.
 |---|---|
 | `start` | The default. What a new player has. |
 | `keep` | What it had. |
+
+## MaxMoves
+
+What becomes of what a player has of a gauge as its highest value moves.
+
+| Written | What it is |
+|---|---|
+| `stay` | The default. It stays, and what is over a highest value that came down is lost: 10 of 20 is 10 of 40, and 30 of 40 is 20 of 20. |
+| `share` | It is as full as it was: 10 of 20 is 20 of 40, and 30 of 40 is 15 of 20. |
 
 ## ShownTo
 
@@ -221,7 +231,7 @@ What those it senses do to one of its gauges, for as long as it senses them.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | [Who](#who) | refused | Whom it feels this for: `player` or `one_of([..])`. A player who builds without paying for blocks is seen and moves nothing. |
+| `of` | [Who](#who) | refused | Whom it feels this for: `player` or `one_of([..])`. A player whose mode is not `sensed` is seen and moves nothing. |
 | `gauge` | text | refused | The gauge it moves. |
 | `within` | number | refused | From how near, in blocks: 1 to 48. Whole from half of it on, then less and less, nothing at that far. |
 | `each_s` | number | allowed | How much the gauge goes up in a second, or down under 0. |

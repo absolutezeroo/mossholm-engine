@@ -39,12 +39,15 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/blocks/<name>.ron`](block-looks.md) | How a block looks. |
 | [`assets/textures/<path>.mossmeta`](textures.md) | How a texture is animated, glows or repeats. |
 | [`gauges/<name>.ron`](gauges.md) | What is measured of a player: its bounds and what makes it go up or down. |
+| [`modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
 | [`harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
 | [`statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
 | [`structures/<name>.ron`](structures.md) | What players build block by block around a block that says whether it is there. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/ui/lying.ron`](lying.md) | What the stacks that lie in the world look and sound like. |
+| [`assets/ui/items.ron`](every-item.md) | What every item sounds and looks like when something happens to it. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
+| [`assets/catalogue/<name>.ron`](catalogue.md) | A tab of the catalogue, from which the players of some modes take any item. |
 | [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game of the player's gauges. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |

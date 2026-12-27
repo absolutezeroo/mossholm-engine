@@ -17,8 +17,10 @@ a row when it has several.
 | `heard_from` | number | `16.0` | From how far it is heard, 1 to 128 blocks. |
 | `category` | [Category](#category) | allowed | What it is part of: how loud the player wants it. |
 | `at_once` | whole number, 0 or more | `4` | How many of it are heard at once, 1 to 16: the next one takes the place of the oldest. |
+| `warns` | `true` or `false` | allowed | Whoever does not hear it comes to harm. When as many sounds as there may be are heard, room is kept for these, and one of the others gives way to it, however loud. |
 | `echoes` | number | `1.0` | How much of it the place gives back, 0 to 2: 0 has no echo, 1 is as any other. |
 | `muffled` | number | `1.0` | How much walls take of it, 0 to 2: 0 goes through them, 1 is as any other. |
+| `says` | text | allowed | What it is in words, for who reads the sounds: the key of a text (`mymod.sound.opens`). Several sounds may say the same, one for each material. Left out, nothing is written for it. |
 | `replaces` | text | allowed | The sound of a pack this one depends on that it takes the place of, everywhere. |
 
 ## Category

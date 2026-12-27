@@ -13,4 +13,4 @@ not is left out, with what is inside it.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `replaces` | list of text | allowed | The displays of other packs this one takes the place of, written `pack:name`. |
-| `root` | [Element](screen-looks.md#element) | refused | The outermost element, a `Panel` over the whole window unless its `layout` says otherwise. In it, `visible_if` takes `pays` (the player pays for the blocks it places) or a comparison of a gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`. |
+| `root` | [Element](screen-looks.md#element) | refused | The outermost element, a `Panel` over the whole window unless its `layout` says otherwise. In it, `visible_if` takes the name of a rule of the player's mode that holds or not (`harmed`, ADR 0099) or a comparison of a gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`. |
