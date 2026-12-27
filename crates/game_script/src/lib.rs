@@ -12,6 +12,7 @@ mod event;
 mod host;
 mod kept;
 mod limits;
+mod mods;
 mod script;
 mod storage;
 mod timers;
@@ -23,9 +24,10 @@ pub use bindings::{
     CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
     ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
     HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent,
-    ItemsUsedEvent, LabelLine, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos,
-    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
-    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    ItemsUsedEvent, LabelLine, ModsMessageEvent, ModsSendCommand, NetworksChangedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
+    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

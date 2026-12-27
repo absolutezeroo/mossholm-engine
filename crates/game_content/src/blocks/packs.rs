@@ -120,6 +120,8 @@ pub struct ServerRules {
     /// ([`crate::structures::load_structures`], ADR 0094).
     pub matches: super::components::Matches,
     pub structures: crate::structures::PackStructures,
+    /// The kinds of network each type offers, and on which faces in each state.
+    pub networks: super::components::Networks,
     /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
     pub touch: BTreeMap<String, Vec<super::components::StateTouch>>,
     /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
@@ -574,6 +576,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let senses =
         super::components::senses_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
+    let networks =
+        super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let touch = super::components::touches(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let scripted = loaded
         .iter()
@@ -611,6 +615,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             signals,
             senses,
             matches,
+            networks,
             structures: crate::structures::PackStructures::default(),
             touch,
             harms: crate::harms::PackHarms::default(),

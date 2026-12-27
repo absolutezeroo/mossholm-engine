@@ -97,6 +97,8 @@ pub struct BlockUpdates {
     pub senses: super::SenseUpdates,
     /// The cores of the structures players build (ADR 0094): a budget of its own.
     pub matches: super::MatchUpdates,
+    /// The networks of connected blocks: kept as cells change and chunks come and go.
+    pub networks: super::networks::Networks,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

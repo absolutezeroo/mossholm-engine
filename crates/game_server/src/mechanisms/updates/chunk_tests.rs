@@ -99,6 +99,8 @@ fn every_rule_goes_where_it_is_read() {
         signals,
         senses,
         matches,
+        // Tested where they are built: the game here has no block in one.
+        networks: _,
         touch: _,
         statuses: _,
         consumed: _,

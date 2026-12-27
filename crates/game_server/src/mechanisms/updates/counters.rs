@@ -138,6 +138,8 @@ impl BlockCounters {
             signals,
             senses,
             matches,
+            // Nothing of theirs waits: they are brought up to date as they change.
+            networks: _,
         } = updates;
         Self {
             blocks_broken: *broken,

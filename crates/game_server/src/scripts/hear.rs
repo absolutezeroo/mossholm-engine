@@ -5,7 +5,8 @@
 //! chunk that was not loaded, is not told: a script reads the cell to be sure.
 
 use game_script::{
-    BlocksChangedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksSignalledEvent, Event,
+    BlocksChangedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksSignalledEvent,
+    Event, NetworksChangedEvent,
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Cell, Face};
@@ -15,6 +16,7 @@ use super::world::place_in_block;
 use super::{Happened, Heard};
 use crate::edit::{Built, CellChanged, Reached};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::ChangedNetwork;
 
 /// The script the type of `block` names, with the block's name.
 fn named<'a>(
@@ -70,8 +72,13 @@ pub(super) fn changes(
         was,
         now,
         revision,
+        quiet,
+        unnetworked: _,
     } in changed
     {
+        if quiet {
+            continue;
+        }
         let mut told: Vec<&str> = Vec::new();
         for (script, _) in held(was)
             .chain(held(now))
@@ -198,6 +205,42 @@ pub(super) fn signals(
             came: reached.signal.came,
         });
         heard.0.push(Happened::Told(script.to_owned(), event));
+    }
+}
+
+/// Tells of the networks that changed: each to the scripts of its blocks, once each, with the
+/// first cell of theirs in it.
+pub(super) fn networks(
+    heard: &mut Heard,
+    blocks: &Blocks,
+    world: &VoxelWorld,
+    scripted: &BlockScripts,
+    changed: Vec<ChangedNetwork>,
+) {
+    for ChangedNetwork {
+        network,
+        kind,
+        mut cells,
+    } in changed
+    {
+        cells.sort_unstable();
+        let mut told: Vec<&str> = Vec::new();
+        for pos in cells {
+            let found = world.block(pos);
+            let Some((script, _)) = found.and_then(|id| named(blocks, scripted, id)) else {
+                continue;
+            };
+            if told.contains(&script) {
+                continue;
+            }
+            told.push(script);
+            let event = Event::NetworksChanged(NetworksChangedEvent {
+                kind: kind.clone(),
+                network,
+                at: script_pos(pos),
+            });
+            heard.0.push(Happened::Told(script.to_owned(), event));
+        }
     }
 }
 

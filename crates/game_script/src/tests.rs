@@ -345,6 +345,21 @@ fn new_scripts_take_over_what_is_kept_and_what_waits() {
 }
 
 #[test]
+fn what_is_published_is_still_read_after_new_scripts_take_over() {
+    let asker = r#"blocks.on_broken(function() storage.set("public:rate", 3) end)"#;
+    let machine = r#"blocks.on_broken(function() print(mods.read("ns", "public:rate")) end)"#;
+    let mut old = two(asker, "");
+    old.push(broken(7));
+    run(&mut old);
+    let mut new = two("", machine);
+    new.take_over(&mut old);
+    new.push(broken(7));
+    let tick = run(&mut new);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["3"]);
+}
+
+#[test]
 fn what_it_keeps_stays_until_reload() {
     let mut host = loaded(
         r#"
@@ -1811,4 +1826,190 @@ fn a_move_inside_that_cannot_be_asked_stops_the_script() {
     ] {
         failure_of(source);
     }
+}
+
+/// Two scripts of two packs, `ns:asker` and `other:machine`.
+fn two(asker: &str, machine: &str) -> ScriptHost<Flat> {
+    let mut host = host(Limits::default());
+    host.load("ns:asker", asker).expect("the script loads");
+    host.load("other:machine", machine)
+        .expect("the script loads");
+    host
+}
+
+fn printed(tick: &Tick) -> Vec<&str> {
+    tick.lines.iter().map(|(_, line)| line.as_str()).collect()
+}
+
+#[test]
+fn a_message_is_heard_by_its_receiver_alone_the_next_run() {
+    let mut host = two(
+        r#"blocks.on_broken(function()
+               print(mods.has("other:machine"), mods.has("ns:nobody"))
+               mods.send("other:machine", "charge", { n = 5 })
+           end)
+           mods.on_message(function() print("not for the sender") end)"#,
+        r#"mods.on_message(function(e) print(e.sender, e.topic, e.value.n) end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["true\tfalse"]);
+    assert!(tick.commands.is_empty(), "the server is not asked");
+    assert_eq!(host.waiting(), 1);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["ns:asker\tcharge\t5"]);
+    assert_eq!(host.waiting(), 0);
+}
+
+#[test]
+fn a_message_to_whom_hears_none_is_refused_to_its_sender() {
+    let mut host = two(
+        r#"blocks.on_broken(function() mods.send("other:machine", "charge") end)
+           server.on_refused(function(e) print(e.command, e.name) end)"#,
+        r#"blocks.on_broken(function() end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["mods.send\tother:machine"]);
+}
+
+/// Two scripts answering each other exchange once a run, whatever steps are left.
+#[test]
+fn two_scripts_cannot_answer_each_other_within_a_run() {
+    let answer = |to: &str| {
+        format!(r#"mods.on_message(function() print("heard") mods.send("{to}", "again") end)"#)
+    };
+    let mut host = two(&answer("other:machine"), &answer("ns:asker"));
+    host.tell(
+        "ns:asker",
+        Event::ModsMessage(ModsMessageEvent {
+            sender: "other:machine".to_owned(),
+            topic: "start".to_owned(),
+            value: None,
+        }),
+    );
+    for _ in 0..3 {
+        let tick = run(&mut host);
+        assert_eq!(printed(&tick), ["heard"]);
+    }
+}
+
+#[test]
+fn a_public_key_is_read_by_another_pack_and_no_other_key() {
+    let mut host = two(
+        r#"blocks.on_broken(function()
+               storage.set("public:rate", 3)
+               storage.set("secret", 4)
+           end)"#,
+        r#"blocks.on_placed(function()
+               print(mods.read("ns", "public:rate"), mods.read("ns", "secret"),
+                   mods.read("nobody", "public:rate"))
+           end)"#,
+    );
+    host.push(broken(7));
+    host.push(Event::BlocksPlaced(BlocksPlacedEvent {
+        player: 7,
+        at: Pos { x: 0, y: 0, z: 0 },
+        origin: Pos { x: 0, y: 0, z: 0 },
+        part: 0,
+        block: "ns:block".to_owned(),
+        was: "mossholm:air".to_owned(),
+        revision: 1,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["3\tnil\tnil"]);
+}
+
+/// What an event that fails published is not.
+#[test]
+fn a_failed_event_publishes_nothing() {
+    let mut host = two(
+        r#"blocks.on_broken(function()
+               storage.set("public:rate", 3)
+               error("no")
+           end)"#,
+        r#"blocks.on_broken(function() print(mods.read("ns", "public:rate"), mods.has("ns:asker")) end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(printed(&tick), ["nil\tfalse"]);
+}
+
+#[test]
+fn news_of_blocks_says_which_block_it_is_and_when() {
+    let mut host = loaded(
+        r#"blocks.on_changed(function(e)
+            assert(e.origin.y == -1 and e.part == 1 and e.revision == 9 and e.was == "ns:a")
+            print("changed")
+        end)
+        blocks.on_neighbor_changed(function(e)
+            assert(e.origin.y == -1 and e.part == 1 and e.there == "ns:b")
+            print("beside")
+        end)"#,
+    );
+    let at = Pos { x: 0, y: 0, z: 0 };
+    let origin = Pos { x: 0, y: -1, z: 0 };
+    host.tell(
+        "ns:test",
+        Event::BlocksChanged(BlocksChangedEvent {
+            at,
+            origin,
+            part: 1,
+            was: "ns:a".to_owned(),
+            block: "ns:b".to_owned(),
+            revision: 9,
+        }),
+    );
+    host.tell(
+        "ns:test",
+        Event::BlocksNeighborChanged(BlocksNeighborChangedEvent {
+            at,
+            origin,
+            part: 1,
+            block: "ns:a".to_owned(),
+            beside: at,
+            there: "ns:b".to_owned(),
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["changed", "beside"]);
+}
+
+/// A world that keeps no network answers nothing, and what is asked of one is bounded.
+#[test]
+fn a_script_asks_of_networks_within_bounds() {
+    let mut host = loaded(
+        r#"networks.on_changed(function(e)
+            assert(networks.at(e.at, e.kind) == nil)
+            assert(networks.count(e.network) == 0 and networks.count(e.network, "ns:a") == 0)
+            assert(#networks.members(e.network, nil, e.at) == 0)
+            for _, wrong in {
+                function() networks.count(-1) end,
+                function() networks.count(4294967296) end,
+                function() networks.members(1, nil, 5) end,
+                function() networks.members(1, 5) end,
+                function() networks.at({ x = 0.5, y = 0, z = 0 }, "ns:power") end,
+                function() networks.at(e.at, string.rep("a", 100000)) end,
+            } do
+                assert(not pcall(wrong))
+            end
+            print(e.kind, e.network)
+        end)"#,
+    );
+    host.tell(
+        "ns:test",
+        Event::NetworksChanged(NetworksChangedEvent {
+            kind: "ns:power".to_owned(),
+            network: 3,
+            at: Pos { x: 0, y: 0, z: 0 },
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["ns:power\t3"]);
 }

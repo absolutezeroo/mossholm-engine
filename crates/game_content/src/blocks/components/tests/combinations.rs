@@ -421,6 +421,10 @@ fn one_of_each() -> Vec<Component> {
             structure: "mossholm:a".to_owned(),
             property: "a".to_owned(),
         },
+        Component::Network {
+            kind: "a:n".to_owned(),
+            sides: Vec::new(),
+        },
         Component::Hurts {
             harm: "a:b".to_owned(),
             amount: 1,
@@ -495,14 +499,15 @@ fn one_of_each() -> Vec<Component> {
         Component::Signal { .. } => 38,
         Component::Senses { .. } => 39,
         Component::Matches { .. } => 40,
-        Component::Hurts { .. } => 41,
-        Component::Cushions { .. } => 42,
-        Component::DestroysItems { .. } => 43,
-        Component::Script { .. } => 44,
-        Component::Container { .. } => 45,
-        Component::Opens { .. } => 46,
-        Component::KeepsData => 47,
-        Component::Works { .. } => 48,
+        Component::Network { .. } => 41,
+        Component::Hurts { .. } => 42,
+        Component::Cushions { .. } => 43,
+        Component::DestroysItems { .. } => 44,
+        Component::Script { .. } => 45,
+        Component::Container { .. } => 46,
+        Component::Opens { .. } => 47,
+        Component::KeepsData => 48,
+        Component::Works { .. } => 49,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

@@ -131,6 +131,7 @@ pub(super) fn state_shapes(
             | Component::Signal { .. }
             | Component::Senses { .. }
             | Component::Matches { .. }
+            | Component::Network { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }

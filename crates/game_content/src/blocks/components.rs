@@ -45,6 +45,7 @@ mod matches;
 mod motion;
 mod multi_cell;
 mod named;
+mod network;
 mod parse;
 mod pushes;
 mod responds;
@@ -96,6 +97,8 @@ pub use matches::{MatchRule, Matches};
 pub(super) use motion::type_motion;
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
+pub(super) use network::networks_of;
+pub use network::{NetworkOffer, Networks};
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of, start_of};
 pub use pushes::{
@@ -753,6 +756,15 @@ pub enum Component {
     /// `responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
     /// Per type (root list only).
     Matches { structure: String, property: String },
+    /// It belongs to networks of blocks against each other, which the server keeps and tells scripts of:
+    /// two blocks are of one network of a `kind` (`ns:name`) when each offers it on the face they share.
+    /// `sides`: the faces of the block's own frame it offers it on, turned with the block; every one when
+    /// none is named. One `network` per kind, 4 at most. Per type (root list only).
+    Network {
+        kind: String,
+        #[serde(default)]
+        sides: Vec<LocalFace>,
+    },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
     /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
@@ -1050,6 +1062,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Signal { .. }
         | Component::Senses { .. }
         | Component::Matches { .. }
+        | Component::Network { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1100,6 +1113,7 @@ impl Component {
             Self::Signal { .. } => "signal",
             Self::Senses { .. } => "senses",
             Self::Matches { .. } => "matches",
+            Self::Network { .. } => "network",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
@@ -1115,6 +1129,7 @@ impl Component {
     fn kind(&self) -> String {
         match self {
             Self::Script { id, .. } => format!("script({id})"),
+            Self::Network { kind, .. } => format!("network({kind})"),
             other => other.name().to_owned(),
         }
     }
@@ -1153,6 +1168,7 @@ impl Component {
             | Self::Signal { .. }
             | Self::Senses { .. }
             | Self::Matches { .. }
+            | Self::Network { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
