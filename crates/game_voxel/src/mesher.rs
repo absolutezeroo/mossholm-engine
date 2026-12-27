@@ -204,6 +204,13 @@ impl PaddedChunk {
         self
     }
 
+    /// This sample with the same `light` in every cell.
+    #[must_use]
+    pub fn with_one_light(mut self, light: Light) -> Self {
+        self.light = vec![light; self.blocks.len()];
+        self
+    }
+
     /// Adds the light of every cell of the sample from the 27 chunks'. Not generic, unlike
     /// [`Self::with_light`], for the reason [`Self::from_neighbourhood`] gives: 39,304 cells that a
     /// development build would write unoptimised in the client.

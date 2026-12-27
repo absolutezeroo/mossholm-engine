@@ -77,10 +77,11 @@ cargo nextest run -p game_client --features debug_remote --locked
 - Code that inserts a chunk calls `MeshQueue::chunk_loaded` right after; removal goes through
   `ChunkMeshes::unload`. Never sort every pending chunk per frame.
 - Only the local player's edits (and their refusals) are remeshed in the frame
-  (`LightWorker::show_now`, at most 8 chunks each). What the server changes goes through the queue
-  (`show_together`), whatever its size. One exception: the blocks whose copies leave or get there
-  (`terrain/fall/columns.rs`), at most `MAX_DROP_CHUNKS` of each in a frame. Both ways the chunks one change shows on are shown in one
-  frame, never one before the other.
+  (`LightWorker::show_now`, at most 8 chunks each), and again when their light lands. What the
+  server changes goes through the queue (`show_together`), whatever its size. One exception: the
+  blocks whose copies leave or get there (`terrain/fall/columns.rs`, `LightWorker::show_copies`), at
+  most `MAX_DROP_CHUNKS` in a frame, their light off it. Both ways the chunks one change shows on
+  are shown in one frame, never one before the other.
 - Every write of `VoxelWorld` goes through `light::LightWorker`, which tells the moving parts what
   changed. A chunk is queued for meshing only once its arrival's light is published; no light
   event is dropped nor a send blocked.

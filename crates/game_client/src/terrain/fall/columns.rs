@@ -15,14 +15,15 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{FallenColumn, MAX_FALLEN_CELLS};
-use game_sim::{Blocks, VoxelWorld};
+use game_sim::{Blocks, TICK_DURATION, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, Cell, ChunkPos, Face, LocalPos,
     light::{Light, MAX_LIGHT_LEVEL},
     mesher::ShownCell,
 };
 
-use super::{FallSettings, PieceMeshes, fall_meshes};
+use super::copies::KeptCopies;
+use super::{FallSettings, PieceMeshes};
 use crate::terrain::light::{LightWorker, TerrainLight};
 use crate::terrain::meshing::MeshingSettings;
 
@@ -30,8 +31,9 @@ use crate::terrain::meshing::MeshingSettings;
 /// is where it landed at once, so a server never makes the client track more.
 pub const MAX_LANDING_CELLS: usize = 4096;
 
-/// The most copies meshed in one frame (each a chunk's box of one fall or push at most, on the
-/// main thread): the blocks past them are where they landed at once.
+/// The most copies meshed in one frame (each a chunk's box of one fall or push at most, the frame
+/// waiting for those that no kept mesh draws, [`super::copies`]): the blocks past them are where
+/// they landed at once.
 pub const MAX_DROP_PIECES: usize = 32;
 
 /// The most copies on their way: the blocks past them are where they landed at once, so a server
@@ -43,6 +45,11 @@ pub const MAX_DROPS: usize = 512;
 /// the frame cannot do. As many as one edit shows on. Blocks past them are where they landed at once,
 /// or wait where they got for the next frame.
 pub const MAX_DROP_CHUNKS: usize = 8;
+
+/// How long what got there waits, at most, for a frame in which no more than [`MAX_DROP_CHUNKS`]
+/// chunks are meshed in all, those of the blocks that leave with it. The server tells what leaves
+/// once a tick: a frame without any comes before the next, but on a slow machine.
+const MAX_LATE: Duration = TICK_DURATION;
 
 /// The most cells followed through the falls and pushes told before their changes.
 const MAX_AHEAD: usize = 2 * MAX_LANDING_CELLS;
@@ -424,8 +431,9 @@ impl Drops {
     }
 
     /// The copies due at `now` got there, the first due first and as many as
-    /// [`MAX_DROP_CHUNKS`] lets: their cells are drawn as they are. The chunks to mesh in this
-    /// frame. The copies of the others stay where they got.
+    /// [`MAX_DROP_CHUNKS`] lets, with the chunks of the blocks that leave in this frame: their
+    /// cells are drawn as they are. The chunks to mesh in this frame for them. The copies of the
+    /// others stay where they got.
     pub(super) fn land(&mut self, now: Duration) -> BTreeSet<ChunkPos> {
         let mut due: BTreeMap<Duration, BTreeSet<ChunkPos>> = BTreeMap::new();
         for (chunk, cells) in &self.landing {
@@ -439,8 +447,12 @@ impl Drops {
         let mut remesh = BTreeSet::new();
         self.landed = now;
         for (until, chunks) in due {
-            // The first ones always: nothing waits for ever.
-            if !remesh.is_empty() && remesh.union(&chunks).count() > MAX_DROP_CHUNKS {
+            // The first ones once nothing leaves, or after a while: nothing waits for ever.
+            let first = remesh.is_empty()
+                && (self.leaving.is_empty() || now.saturating_sub(until) >= MAX_LATE);
+            let mut all = &remesh | &chunks;
+            all.extend(&self.leaving);
+            if !first && all.len() > MAX_DROP_CHUNKS {
                 self.landed = until.saturating_sub(Duration::from_nanos(1));
                 break;
             }
@@ -508,43 +520,50 @@ pub(super) fn land_drops(
     mut drops: ResMut<'_, Drops>,
     mut worker: ResMut<'_, LightWorker>,
 ) {
-    drops.leaving.clear();
     let remesh = drops.land(time.elapsed());
-    worker.show_now(remesh);
+    drops.leaving.clear();
+    worker.show_copies(remesh);
 }
 
-/// Meshes the frame's copies where they leave; [`animate_drops`] shows them.
+/// Draws the frame's copies where they leave: at once, or when the last copy of their blocks got
+/// there ([`animate_drops`]).
 pub(super) fn spawn_drops(
     mut drops: ResMut<'_, Drops>,
+    mut kept: ResMut<'_, KeptCopies>,
     blocks: Res<'_, Blocks>,
-    settings: Res<'_, MeshingSettings>,
+    (settings, time): (Res<'_, MeshingSettings>, Res<'_, Time>),
     mut pieces: PieceMeshes<'_>,
     mut commands: Commands<'_, '_>,
 ) {
+    if blocks.is_changed() || pieces.appearances.is_changed() {
+        kept.forget_all();
+    }
     if drops.pieces.is_empty() {
         return;
     }
-    for drop in std::mem::take(&mut drops.pieces).into_values() {
-        let flat = !settings.smooth_light;
-        for piece in fall_meshes(&drop.cells, &blocks.0, pieces.looks(), drop.light, flat) {
-            let from = Vec3::new(
-                piece.origin.x as f32,
-                piece.origin.y as f32,
-                piece.origin.z as f32,
-            );
-            for mesh in pieces.build(piece) {
-                commands.spawn((
-                    Dropping {
-                        from,
-                        trip: drop.trip,
-                        seen: drop.seen,
-                    },
-                    mesh,
-                    Transform::from_translation(from),
-                    Visibility::Hidden,
-                    DespawnOnExit(crate::app_state::AppState::Session),
-                ));
-            }
+    let now = time.elapsed();
+    let copies: Vec<DropPiece> = std::mem::take(&mut drops.pieces).into_values().collect();
+    for copy in kept.draw(&copies, &blocks.0, !settings.smooth_light, &mut pieces) {
+        let Some(drop) = copies.get(copy.number) else {
+            continue;
+        };
+        let mut entity = commands.spawn((
+            Dropping {
+                from: copy.from,
+                trip: drop.trip,
+                seen: drop.seen,
+            },
+            copy.drawn.mesh,
+            Transform::from_translation(copy.from),
+            if drop.seen <= now {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
+            DespawnOnExit(crate::app_state::AppState::Session),
+        ));
+        if let Some(bounds) = copy.drawn.bounds {
+            entity.insert(bounds);
         }
     }
 }
@@ -563,9 +582,12 @@ pub(super) fn animate_drops(
             commands.entity(entity).despawn();
             continue;
         }
-        if dropping.seen <= now {
-            transform.translation = dropping.place(now);
+        // One that waits for the last copy of its blocks is seen once that one is gone.
+        if dropping.seen <= drops.landed {
             visibility.set_if_neq(Visibility::Inherited);
+        }
+        if *visibility != Visibility::Hidden {
+            transform.translation = dropping.place(now);
         }
     }
 }

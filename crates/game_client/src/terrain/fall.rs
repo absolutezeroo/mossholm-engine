@@ -14,13 +14,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::{
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
     ecs::system::SystemParam,
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, futures::check_ready},
 };
 use game_sim::Blocks;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, Face,
     appearance::{BlockAppearances, FaceFlags, MovingRender},
     light::{Light, MAX_LIGHT_LEVEL},
     mesher::{
@@ -29,6 +30,7 @@ use game_voxel::{
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
+use super::culling::fixed_bounds;
 use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
 use super::meshing::MeshingSettings;
@@ -37,6 +39,7 @@ use super::moving::passages::LiveParts;
 use super::moving::quads::PartQuads;
 
 pub mod columns;
+mod copies;
 mod pushes;
 
 /// The most cells one fall copies: a collapse's cap (4,096) and four owned cells per cell of
@@ -103,12 +106,14 @@ pub struct Falling {
 pub fn plugin(app: &mut App) {
     app.add_message::<StructureFell>()
         .init_resource::<FallSettings>()
+        .init_resource::<copies::KeptCopies>()
         .add_systems(
             Update,
             columns::land_drops
                 .in_set(crate::schedule::ClientSet::Terrain)
                 .before(apply_light_results),
         );
+    crate::session::reset_on_leave::<copies::KeptCopies>(app);
 }
 
 /// Drawing falls: the windowed client only (the materials exist there).
@@ -143,6 +148,12 @@ pub struct FallPiece {
     pub models: ChunkModels,
 }
 
+/// A mesh of a piece, as an entity takes it, and its bounds.
+type AddedMesh = (
+    (Mesh3d, MeshMaterial3d<TerrainMaterial>),
+    Option<(Aabb, NoAutoAabb)>,
+);
+
 /// What the pieces of a fall are drawn with: the terrain's looks and materials.
 #[derive(SystemParam)]
 struct PieceMeshes<'w> {
@@ -158,14 +169,8 @@ impl PieceMeshes<'_> {
         &self.appearances.0
     }
 
-    /// [`Self::add`] of `piece`, meshed here.
-    fn build(&mut self, piece: FallPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
-        let piece = piece.meshed(self.looks());
-        self.add(piece)
-    }
-
-    /// The mesh and material of each bucket of `piece` that has a face.
-    fn add(&mut self, piece: MeshedPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
+    /// The mesh and material of each bucket of `piece` that has a face, with its bounds.
+    fn add(&mut self, piece: MeshedPiece) -> Vec<AddedMesh> {
         let cutout = self.cutout.as_ref().map(|material| material.0.clone());
         let translucent = self.translucent.as_ref();
         let translucent = translucent.map(|material| material.0.clone());
@@ -179,7 +184,9 @@ impl PieceMeshes<'_> {
         .into_iter()
         .filter_map(|(mesh, material)| {
             let (mesh, material) = (mesh?, material?);
-            Some((Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(material)))
+            let bounds = fixed_bounds(&mesh);
+            let mesh = Mesh3d(self.meshes.add(mesh));
+            Some(((mesh, MeshMaterial3d(material)), bounds))
         })
         .collect()
     }
@@ -224,15 +231,15 @@ pub fn fall_meshes(
                 min.z + key[2] * CHUNK_SIZE,
             );
             let mixed = cells.iter().any(|(_, cell)| cell.is_mixed());
-            let at: std::collections::BTreeMap<(i32, i32, i32), Cell> = cells
-                .into_iter()
-                .map(|(pos, cell)| ((pos.x - origin.x, pos.y - origin.y, pos.z - origin.z), cell))
-                .collect();
+            // Cell by cell: most copies hold a few of the box's 32,768.
             let layer = |block: fn(&Cell) -> BlockId| {
-                ChunkStorage::from_fn(|local: LocalPos| {
-                    let [x, y, z] = [local.x(), local.y(), local.z()].map(i32::from);
-                    at.get(&(x, y, z)).map_or(BlockId::AIR, block)
-                })
+                let mut layer = ChunkStorage::default();
+                for (pos, cell) in &cells {
+                    let at = [pos.x - origin.x, pos.y - origin.y, pos.z - origin.z];
+                    let (_, local) = BlockPos::new(at[0], at[1], at[2]).split();
+                    layer.set(local, block(cell));
+                }
+                layer
             };
             let storage = layer(|cell| cell.first);
             // The box alone, as the centre of an otherwise empty neighbourhood.
@@ -245,7 +252,7 @@ pub fn fall_meshes(
                     Neighbourhood::collect(center, |pos| (pos == center).then_some(&seconds));
                 padded = padded.with_seconds(&hood);
             }
-            let mut padded = padded.with_light(center, |_| light).standing_at(origin);
+            let mut padded = padded.with_one_light(light).standing_at(origin);
             if flat {
                 padded = padded.with_flat_light();
             }
@@ -389,7 +396,7 @@ fn show_falls(
             let origin = piece.origin;
             let offset =
                 Vec3::new(origin.x as f32, origin.y as f32, origin.z as f32) - at.translation;
-            for mesh in drawn.add(piece) {
+            for (mesh, _) in drawn.add(piece) {
                 commands.spawn((mesh, Transform::from_translation(offset), ChildOf(parent)));
             }
         }
