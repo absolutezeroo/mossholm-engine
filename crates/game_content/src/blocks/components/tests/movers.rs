@@ -175,7 +175,7 @@ fn what_cannot_be_is_refused() {
         ),
         (
             moves(r#"gathers(into: "in", from: [up], only: ["gem"])"#),
-            "`gem` is no name of an item",
+            "`gem` is no name, `pack:name`",
         ),
         (moves(r#"throws(out_of: "in", to: [])"#), "throws nowhere"),
         (

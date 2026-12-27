@@ -13,6 +13,7 @@ mod lying;
 mod movers;
 mod moves;
 mod requests;
+mod sensed;
 mod sync;
 mod system;
 mod takes;
@@ -244,8 +245,14 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             // Once everything the tick does to the containers is done: the players in `Intents`, the
-            // scripts there too, and the edits. What moves by itself, before what works on what it brings.
-            (works::follow_content, movers::run_movers, works::run_works)
+            // scripts there too, and the edits. What moves by itself, before what works on what it brings,
+            // and what there is then to be counted.
+            (
+                works::follow_content,
+                movers::run_movers,
+                works::run_works,
+                sensed::count_held,
+            )
                 .chain()
                 .in_set(ServerSet::Commands)
                 .after(requests::give_grids_back)

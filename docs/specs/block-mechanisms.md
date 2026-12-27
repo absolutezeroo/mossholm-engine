@@ -45,7 +45,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
 | K34 | A lock as an example mod | K26 |
 | K35 | Help to build a structure: what is missing, wrong or turned wrong, ghosts, how far it is | K30 played; its own record, since the drawing is sent |
-| K36 | `senses` counts more: light, fluid, how full a container is, then the rest | K29 and K31 |
+| K36 | `senses` counts more: what containers hold, fluids, the side one came by, a speed; then light and creatures | first part written, to be built and tested |
 
 ## K25: the mechanisms explain themselves
 
@@ -402,17 +402,39 @@ that hold another block, those that hold the right one turned wrong, a ghost of 
 ## K36: `senses`, more of it
 
 Asked by the owner on 2026-12-27, one after the other, each a value of `counts` or beside it. What wakes a sensor decides
-the order, since none may look every tick (INV-30):
+the order, since none may look every tick (INV-30). **The first four are written (2026-12-27), not built nor run yet.**
 
 | Counted | What wakes it | When |
 |---|---|---|
-| How full a container is | the containers' changes, which K31 follows | first |
-| The level of a fluid | the cells the flow writes | first |
+| How full a container is: `fullness`, or `held` and `only` | the containers' changes, which K31 follows | written |
+| The level of a fluid: `fluid`, of those `only` names | the cells the flow writes | written |
 | The level of light | the server keeps the sky's light, not the lamps': computed by the client alone today | after a study of its cost |
-| The way a body came in | the box it left, compared with the one it entered | with the next change of `senses` |
-| The speed of a body | known by the server for players and stacks; a threshold, or it would change each tick | the same |
+| The way a player came in: `came_by` | the box compared with where they were a tick before | written |
+| The speed of a player: `faster_than` | how far they went in a tick, for those in a box that asks | written |
 | Creatures, by category | they do not exist yet | with creatures |
 | Temperature | not simulated | if it ever is |
+
+| Case | What happens |
+|---|---|
+| A container not read yet, or its chunk away | read for the sensor; until then nothing is taken off what it showed |
+| Unreadable | the same, for good |
+| Full, or almost | the last step says full and nothing else, 0 says empty: one item in a large store shows 1 |
+| Stacks of 4 and of 64 | each slot counts for the share of a whole stack it holds |
+| The sensor holds stacks itself | its own cell may be in its box |
+| Filled and emptied in one tick | nothing seen |
+| In a closed area, looked at from outside | seen, as players are: only how much is told, and nothing moves |
+| A cell half drained | 8 for a full one, 7 to 1 as it flowed: `each: 8` makes blocks of height |
+| Water in a slab, a plant | counted: it is the cell's fluid |
+| A box of more than 64 cells | refused for these three: each cell is looked into |
+| Came in by a corner | by the side crossed last |
+| Taken there (teleported, back from death), or there before the block | by no side: not counted by `came_by` |
+| Turns round inside | still came by that side, until they leave the box |
+| Crouches | goes nowhere: a body is followed by its feet |
+| Falls, climbs, swims | a speed like another, whatever its direction |
+| Taken elsewhere in a tick | not a speed |
+| Starts and stops at the threshold | shows at once, and `keeps_ms` after |
+
+Left out: how fast a stack goes, and by which side it came; a script told of the count itself.
 
 ## Hostile use
 

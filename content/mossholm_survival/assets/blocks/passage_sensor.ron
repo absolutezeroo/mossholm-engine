@@ -1,0 +1,14 @@
+// Appearance of `mossholm_survival:passage_sensor` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Drawn as its
+// shape's boxes. Provisional: the snow texture, tinted by what it does.
+(
+    textures: all("snow"),
+    tint: (faces: [up, down, north, south, east, west], color: "#5c7466"),
+    states: [
+        (
+            when: { "near": true },
+            tint: (faces: [up, down, north, south, east, west], color: "#8cffaa"),
+        ),
+    ],
+    sounds: (set: "stone"),
+)

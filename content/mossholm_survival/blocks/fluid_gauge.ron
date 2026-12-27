@@ -1,0 +1,14 @@
+// Block `mossholm_survival:fluid_gauge`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Under a tank, it gives a signal as strong as the fluid stands high over it, a step a block, up to 15. A cell full
+// of fluid counts for 8, hence `each: 8`; with `only: ["#pack:tag"]`, it would count some fluids alone.
+// `color` is only the map colour; the in-game look is in assets/blocks/fluid_gauge.ron.
+(
+    mining: (ticks: 45, tool: "mossholm_survival:pickaxe", wrong_tool: 150),
+    color: (104, 120, 140),
+    properties: { "level": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        senses(counts: fluid, box: (0, 1, 0, 0, 15, 0), shows: "level", each: 8),
+        signal(gives: [(shows: "level")]),
+    ],
+)

@@ -761,14 +761,19 @@ type (root list only).
 ### `senses`
 
 It counts what is in a box around it, and shows how many in a property of its own, which its
-`signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks feel,
-any part of the body in the box), `stacks` (those lying with their middle in it) or `items` (all
-that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none named:
-all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the block's own
-cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the property,
-a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else writes; `each`
-(1): how many make one step. A higher count shows at once, a lower one once it lasted `keeps_ms`
-(500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
+`signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
+feel, any part of the body in the box), `stacks` (those lying with their middle in it), `items`
+(all that these stacks hold), `held` (the items in the containers of the box), `fullness` (how full
+these containers are) or `fluid` (8 for a cell full of it, one less for each step it flowed).
+`only`: which items, full names or tags of them (`#ns:tag`), or which fluids for `fluid`; none
+named: all. `came_by`: only the players who came into the box by these sides of it, as long as they
+stay; `faster_than`: only those who move faster, in blocks per second. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+block's own cell and turned with the block; 16 cells a side at most, no farther than 16, and 64 cells
+in all for `held`, `fullness` and `fluid`. `shows`: the
+property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
+writes; `each` (1): how many make one step. For `fullness`, which has no `each`, 0 is empty, the
+last step full, and the others share what is between. A higher count shows at once, a lower one once it
+lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
 
 | Field | Value | Left out |
 |---|---|---|
@@ -778,6 +783,8 @@ a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing el
 | `shows` | text | refused |
 | `each` | whole number, 0 to 65535 | allowed |
 | `keeps_ms` | whole number, 0 or more | allowed |
+| `came_by` | list of [LocalFace](#localface) | allowed |
+| `faster_than` | [Speed](#speed) | allowed |
 
 ### `matches`
 
@@ -1655,6 +1662,9 @@ What a `senses` counts.
 | `players` | The players any part of whose body is in the box: those a block feels under their feet. |
 | `stacks` | The stacks of items lying with their middle in the box. |
 | `items` | The items these stacks hold, all together. |
+| `held` | The items in the containers of the box, all together. |
+| `fullness` | How full the containers of the box are, all together: a slot counts for the share of a whole stack it holds. |
+| `fluid` | The fluid in the cells of the box: 8 for a source or one that falls, one less for each step it flowed. |
 
 ## ContainerSide
 

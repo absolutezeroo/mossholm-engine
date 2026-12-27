@@ -1,5 +1,5 @@
-//! `senses`: a block that counts the players or the stacks lying in a box around it, and shows how many in a
-//! property of its own; what that does is for the rest of the block to say (its `signal`, its `responds`).
+//! `senses`: a block that counts the players, the stacks lying, what containers hold or the fluid in a box
+//! around it, and shows how many in a property of its own; what that does is for the rest of the block to say (its `signal`, its `responds`).
 //! The server's alone: it counts, and clients see the block change. The items a file names are looked for
 //! once the packs' tags of items are read ([`load_sensed`]).
 
@@ -10,8 +10,9 @@ use game_voxel::{BlockRegistry, shape::CellTurn};
 use serde::Deserialize;
 
 use super::responds::turns_of;
-use super::{Component, ResponseAction};
+use super::{Component, ResponseAction, Speed};
 use crate::blocks::properties::PropertyKind;
+use crate::blocks::shapes::LocalFace;
 use crate::blocks::{BlockEntry, LoadedPacks};
 use crate::gauges::may_name;
 use crate::items::ItemTags;
@@ -21,6 +22,10 @@ use crate::{ContentError, LoadError};
 pub const MAX_SENSED_SIDE: i16 = 16;
 /// The farthest a cell of the box is from the block, along each axis.
 pub const MAX_SENSED_AWAY: i8 = 16;
+/// The most cells of the box of a block that looks into each of them: for what containers hold, and fluids.
+pub const MAX_SENSED_CELLS: i32 = 64;
+/// The fastest a block asks a player to be, in blocks per second.
+pub const MAX_SENSED_SPEED: f64 = 60.0;
 /// The most items and tags one block names.
 pub const MAX_SENSED_NAMES: usize = 32;
 /// The most a block shows.
@@ -38,21 +43,46 @@ pub enum Counted {
     Stacks,
     /// The items these stacks hold, all together.
     Items,
+    /// The items in the containers of the box, all together.
+    Held,
+    /// How full the containers of the box are, all together: a slot counts for the share of a whole stack it
+    /// holds.
+    Fullness,
+    /// The fluid in the cells of the box: 8 for a source or one that falls, one less for each step it flowed.
+    Fluid,
+}
+
+impl Counted {
+    /// Whether it counts what containers hold.
+    #[must_use]
+    pub const fn is_held(self) -> bool {
+        matches!(self, Self::Held | Self::Fullness)
+    }
+
+    /// Whether it counts stacks lying in the world.
+    #[must_use]
+    pub const fn is_lying(self) -> bool {
+        matches!(self, Self::Stacks | Self::Items)
+    }
 }
 
 /// A type's `senses` as the server reads it, by state index where it says so.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SenseRule {
     pub counts: Counted,
-    /// What the file names: items, or tags of them (`#pack:name`); empty: all.
+    /// What the file names: items, or blocks for `fluid`, or tags of them (`#pack:name`); empty: all.
     pub only: Vec<String>,
-    /// The items these are, once [`load_sensed`] looked for them; `None`: all.
+    /// The items or the blocks these are, once [`load_sensed`] looked for them; `None`: all.
     pub takes: Option<BTreeSet<String>>,
     /// The box, from its first cell to the one past its last, before the block is turned.
     pub cells: [[i16; 3]; 2],
     /// How many make one step.
     pub each: u16,
     pub keeps_ms: u32,
+    /// The sides of the box a player has to have come by; empty: any, or none known.
+    pub came_by: Vec<LocalFace>,
+    /// Thousandths of a block per second a player has to move faster than.
+    pub faster_than: Option<u32>,
     /// How each state is turned.
     pub turns: Vec<CellTurn>,
     /// The step each state shows.
@@ -106,6 +136,8 @@ fn rule_of(component: &Component, def: &BlockTypeDef) -> Option<SenseRule> {
         shows,
         each,
         keeps_ms,
+        came_by,
+        faster_than,
     } = component
     else {
         return None;
@@ -131,6 +163,8 @@ fn rule_of(component: &Component, def: &BlockTypeDef) -> Option<SenseRule> {
         ],
         each: *each,
         keeps_ms: *keeps_ms,
+        came_by: came_by.clone(),
+        faster_than: faster_than.map(thousandths),
         turns: turns_of(def),
         level: states
             .clone()
@@ -154,6 +188,8 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         shows,
         each,
         keeps_ms,
+        came_by,
+        faster_than,
     } = component
     else {
         return Vec::new();
@@ -190,8 +226,54 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     if *counts == Counted::Players && !only.is_empty() {
         problems.push("`only` names items: it says nothing of `players`".to_owned());
     }
+    if *counts == Counted::Fullness {
+        if !only.is_empty() {
+            problems.push("`fullness` is of all the containers hold: no `only`".to_owned());
+        }
+        if *each != 1 {
+            problems.push("`fullness` shares its steps itself: no `each`".to_owned());
+        }
+    }
+    if counts.is_held() || *counts == Counted::Fluid {
+        let [x, y, z, to_x, to_y, to_z] = cells.map(i32::from);
+        let size = [to_x - x, to_y - y, to_z - z].map(|side| side + 1);
+        if size.iter().product::<i32>() > MAX_SENSED_CELLS {
+            problems.push(format!(
+                "`box` has more than {MAX_SENSED_CELLS} cells, each looked into for what containers hold \
+                 and for fluids"
+            ));
+        }
+    }
+    if *counts != Counted::Players && (!came_by.is_empty() || faster_than.is_some()) {
+        problems.push("`came_by` and `faster_than` are said of `players` alone".to_owned());
+    }
+    for (at, side) in came_by.iter().enumerate() {
+        if came_by.iter().take(at).any(|before| before == side) {
+            problems.push("`came_by` names a side twice".to_owned());
+        }
+    }
+    // Written so that a number that is none is refused too.
+    if faster_than.is_some_and(|Speed(speed)| !(speed > 0.0 && speed <= MAX_SENSED_SPEED)) {
+        problems.push(format!(
+            "`faster_than` is not a speed above 0 and up to {MAX_SENSED_SPEED} blocks per second"
+        ));
+    }
     problems.extend(only_problems(only));
     problems
+}
+
+/// `speed` in thousandths, one within the bounds of [`problems`].
+fn thousandths(Speed(speed): Speed) -> u32 {
+    let speed = (speed * 1000.0)
+        .round()
+        .clamp(0.0, MAX_SENSED_SPEED * 1000.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "rounded, and held between 0 and 60,000 just above"
+    )]
+    let speed = speed as u32;
+    speed
 }
 
 /// What is wrong with a `box` of cells, its lowest then its highest.
@@ -226,7 +308,7 @@ pub(super) fn only_problems(only: &[String]) -> Vec<String> {
     for name in only {
         if !is_valid_name(name.strip_prefix('#').unwrap_or(name)) {
             problems.push(format!(
-                "`{name}` is no name of an item, `pack:name`, nor of a tag of items, `#pack:name`"
+                "`{name}` is no name, `pack:name`, nor one of a tag, `#pack:name`"
             ));
         }
     }
@@ -262,7 +344,8 @@ pub(super) fn writes(component: &Component, property: &str) -> bool {
     }
 }
 
-/// What the blocks of `loaded` count, with the items each of them names, those of its tags included.
+/// What the blocks of `loaded` count, with the items or the fluids each of them names, those of its tags
+/// included.
 /// Every name that nothing has is reported.
 pub fn load_sensed(loaded: &LoadedPacks, tags: &ItemTags) -> Result<Senses, LoadError> {
     let mut errors = Vec::new();
@@ -271,14 +354,12 @@ pub fn load_sensed(loaded: &LoadedPacks, tags: &ItemTags) -> Result<Senses, Load
         if rule.only.is_empty() {
             continue;
         }
-        let takes = items_named(
-            loaded,
-            tags,
-            (block.as_str(), "senses"),
-            &rule.only,
-            &mut errors,
-        );
-        rule.takes = Some(takes);
+        let named = (block.as_str(), "senses");
+        rule.takes = Some(if rule.counts == Counted::Fluid {
+            fluids_named(loaded, named, &rule.only, &mut errors)
+        } else {
+            items_named(loaded, tags, named, &rule.only, &mut errors)
+        });
     }
     if errors.is_empty() {
         Ok(senses)
@@ -292,8 +373,66 @@ pub fn load_sensed(loaded: &LoadedPacks, tags: &ItemTags) -> Result<Senses, Load
 pub(super) fn items_named(
     loaded: &LoadedPacks,
     tags: &ItemTags,
+    named: (&str, &'static str),
+    only: &[String],
+    errors: &mut Vec<ContentError>,
+) -> BTreeSet<String> {
+    let tagged = |tag: &str| -> Result<BTreeSet<String>, String> {
+        let items = tags.items(tag);
+        let items = items.ok_or_else(|| format!("no loaded pack has the tag `{tag}` of items"))?;
+        Ok(items.map(str::to_owned).collect())
+    };
+    let one = |name: &str| {
+        let known = loaded.items.id_of(name).is_some();
+        known
+            .then_some(())
+            .ok_or_else(|| format!("no loaded pack has the item `{name}`"))
+    };
+    names_of(loaded, named, only, ("item", tagged, one), errors)
+}
+
+/// As [`items_named`], for the fluids that `only` names: blocks, or tags of blocks, whose other members count
+/// for nothing.
+fn fluids_named(
+    loaded: &LoadedPacks,
+    named: (&str, &'static str),
+    only: &[String],
+    errors: &mut Vec<ContentError>,
+) -> BTreeSet<String> {
+    let registry = &loaded.registry;
+    let flows = |name: &str| {
+        let kind = registry.type_of(name);
+        kind.is_some_and(|kind| registry.type_fluid(kind).is_some())
+    };
+    let tagged = |tag: &str| -> Result<BTreeSet<String>, String> {
+        let members = loaded.tags.get(tag).map(|tag| &tag.members);
+        let members =
+            members.ok_or_else(|| format!("no loaded pack has the tag `{tag}` of blocks"))?;
+        let fluids: BTreeSet<String> = members.iter().filter(|name| flows(name)).cloned().collect();
+        if fluids.is_empty() {
+            return Err(format!("no block of the tag `{tag}` is a fluid"));
+        }
+        Ok(fluids)
+    };
+    let one = |name: &str| {
+        flows(name)
+            .then_some(())
+            .ok_or_else(|| format!("no loaded pack has the fluid `{name}`"))
+    };
+    names_of(loaded, named, only, ("block", tagged, one), errors)
+}
+
+/// The names `only` stands for: `tagged` says those of a tag, `one` whether a name is one, both of the kind
+/// `what`.
+fn names_of(
+    loaded: &LoadedPacks,
     (block, component): (&str, &'static str),
     only: &[String],
+    (what, tagged, one): (
+        &str,
+        impl Fn(&str) -> Result<BTreeSet<String>, String>,
+        impl Fn(&str) -> Result<(), String>,
+    ),
     errors: &mut Vec<ContentError>,
 ) -> BTreeSet<String> {
     let mut takes = BTreeSet::new();
@@ -303,18 +442,14 @@ pub(super) fn items_named(
     };
     for name in only {
         let tag = name.strip_prefix('#');
-        let what = if tag.is_some() { "tag" } else { "item" };
+        let what = if tag.is_some() { "tag" } else { what };
         let named = may_name(pack, what, tag.unwrap_or(name));
         let found = named.and_then(|()| {
             if let Some(tag) = tag {
-                let items = tags.items(tag);
-                let items =
-                    items.ok_or_else(|| format!("no loaded pack has the tag `{tag}` of items"))?;
-                takes.extend(items.map(str::to_owned));
-            } else if loaded.items.id_of(name).is_some() {
-                takes.insert(name.clone());
+                takes.extend(tagged(tag)?);
             } else {
-                return Err(format!("no loaded pack has the item `{name}`"));
+                one(name)?;
+                takes.insert(name.clone());
             }
             Ok(())
         });

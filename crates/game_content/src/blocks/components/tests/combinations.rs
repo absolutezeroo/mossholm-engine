@@ -416,6 +416,8 @@ fn one_of_each() -> Vec<Component> {
             shows: "a".to_owned(),
             each: 1,
             keeps_ms: 0,
+            came_by: Vec::new(),
+            faster_than: None,
         },
         Component::Matches {
             structure: "mossholm:a".to_owned(),

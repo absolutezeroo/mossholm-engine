@@ -219,6 +219,8 @@ pub(super) fn run_movers(
     let (Some(world), Some(blocks), Some(mut updates)) = (world, blocks, updates) else {
         return;
     };
+    // Told here for both, those stirred being taken once.
+    updates.senses.contents(stirred.iter().copied());
     if updates.movers.rules.is_empty() {
         return;
     }

@@ -122,8 +122,8 @@ pub(super) use responds::{
 };
 pub(super) use senses::senses_of;
 pub use senses::{
-    Counted, MAX_SENSED_AWAY, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES, MAX_SENSED_SIDE,
-    MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
+    Counted, MAX_SENSED_AWAY, MAX_SENSED_CELLS, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES,
+    MAX_SENSED_SIDE, MAX_SENSED_SPEED, MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
 };
 pub(super) use signal::type_signal;
 pub use signal::{
@@ -734,12 +734,17 @@ pub enum Component {
     },
     /// It counts what is in a box around it, and shows how many in a property of its own, which its
     /// `signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
-    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it) or `items`
-    /// (all that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none
-    /// named: all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
-    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the
+    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it), `items`
+    /// (all that these stacks hold), `held` (the items in the containers of the box), `fullness` (how full
+    /// these containers are) or `fluid` (8 for a cell full of it, one less for each step it flowed).
+    /// `only`: which items, full names or tags of them (`#ns:tag`), or which fluids for `fluid`; none
+    /// named: all. `came_by`: only the players who came into the box by these sides of it, as long as they
+    /// stay; `faster_than`: only those who move faster, in blocks per second. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16, and 64 cells
+    /// in all for `held`, `fullness` and `fluid`. `shows`: the
     /// property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
-    /// writes; `each` (1): how many make one step. A higher count shows at once, a lower one once it
+    /// writes; `each` (1): how many make one step. For `fullness`, which has no `each`, 0 is empty, the
+    /// last step full, and the others share what is between. A higher count shows at once, a lower one once it
     /// lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
     Senses {
         counts: Counted,
@@ -752,6 +757,10 @@ pub enum Component {
         each: u16,
         #[serde(default = "senses::keeps_ms")]
         keeps_ms: u32,
+        #[serde(default)]
+        came_by: Vec<LocalFace>,
+        #[serde(default)]
+        faster_than: Option<Speed>,
     },
     /// It is the core of a structure that players build block by block (ADR 0094), and shows whether that
     /// one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing

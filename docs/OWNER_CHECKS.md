@@ -250,6 +250,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     is to be smelted), a "side hopper" against its side (coal) and a hopper under it runs alone. A lever beside a hopper
     stops it. A "dropper" with a button gives one thing a press, by its front, into a chest or onto the ground. Say if
     the pace is right. The two hoppers are drawn as plain boxes, without a hollow.
+11zh. **Four more things a block can count** (`senses`), neither built nor tested yet. A "content gauge" placed against a
+    chest, a copper wire beside it: the wire carries more as the chest fills, 15 only when it is full (F3). A "fluid
+    gauge" under a column of water: one step a block of height. A "passage sensor": walk up to it from its front, it
+    lights; from behind or from a side, it does not. A "speed sensor": run by, it lights; walk, it does not. Say which
+    side of the passage sensor you would expect to be the front. Their looks are provisional.
 
 ## The player (10 minutes)
 
