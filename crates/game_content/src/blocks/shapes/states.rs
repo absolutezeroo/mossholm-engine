@@ -112,6 +112,7 @@ pub(super) fn state_shapes(
             | Component::Drag { .. }
             | Component::Carries { .. }
             | Component::Lift { .. }
+            | Component::Field { .. }
             | Component::SkyCap { .. }
             | Component::Dampens { .. }
             | Component::Collapse { .. }

@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v53 — 2026-12-27
+
+- Blocks that draw what lies in the world, or push it away (ADR 0093). In the registry snapshot, what each state does to a body's motion ends with an option of its field: whether it repels (one byte), its reach in blocks (one byte), its strength (a varint, thousandths of a block per second each second), whether it fades (one byte) and its speed (a varint, thousandths of a block per second). The client refuses values out of their ranges. `CONTENT_HASH_VERSION` 29.
+- No message: the client works out the way of a lying stack with the same function as the server, fields included.
+- v52 is the blocks that work, written on another branch at the same time.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1d`); `PROTOCOL_VERSION` 53: the LAN token request's and announcement's version byte becomes `35` (`tests/lan_golden.rs`).
+
 ## v51 — 2026-12-27
 
 - Making things (ADR 0092). `SlotAction::Craft` (variant 9), never answered until now, is laid out anew: `recipe`, a varint; `times`, a varint of 16 bits, no longer one byte; `to`, an option of a slot. New variant 10, `FillGrid { recipe, times }`, two varints. Both inside `ClientIntent::Slot`, on the same channel and at the same rate as the other slot actions; answered by the slots that change.

@@ -5,7 +5,7 @@ use game_voxel::{
     BlockFlags, BlockRegistry,
     fluid::FluidMotion,
     light::{Dampening, Emission},
-    motion::{Carry, Drag, Lift, Motion},
+    motion::{Carry, Drag, Field, Lift, Motion},
     registry::{
         BlockDef, BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_BLOCK_NAME_LEN, MAX_JOINS,
         MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState, SignalShape,
@@ -37,7 +37,7 @@ use crate::skies::{
     Precipitation, SkyRules, WeatherRules,
 };
 
-fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
+fn motion_from((drag, carry, lift, field): MotionTuple) -> Motion {
     Motion {
         drag: drag.map(|(speed, fall, rise, jump, sprint, sneaking)| Drag {
             speed,
@@ -64,6 +64,13 @@ fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
                 sneaking,
             },
         ),
+        field: field.map(|(repels, reach, strength, fades, max_speed)| Field {
+            repels,
+            reach,
+            strength,
+            fades,
+            max_speed,
+        }),
     }
 }
 

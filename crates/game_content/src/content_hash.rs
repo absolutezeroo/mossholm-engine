@@ -23,7 +23,8 @@
 //! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
 //! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
 //! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
-//! how each item is consumed, last of the item. Aliases are never
+//! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, last of all; version 29
+//! (ADR 0093) the field of each state's motion, last of it. Aliases are never
 //! hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
@@ -50,7 +51,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 28;
+pub const CONTENT_HASH_VERSION: u8 = 29;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -571,8 +572,9 @@ pub(crate) fn write_signal(signal: Option<&game_voxel::registry::SignalShape>, o
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
-/// (the direction's index, a varint, two `bool`s) and its lift (the direction's index, two
-/// varints, the reach's byte, three `bool`s).
+/// (the direction's index, a varint, two `bool`s), its lift (the direction's index, two
+/// varints, the reach's byte, three `bool`s) and its field (ADR 0093: whether it repels, the reach's
+/// byte, the strength's varint, whether it fades, the speed's varint).
 pub(crate) fn write_motion(motion: &game_voxel::motion::Motion, out: &mut Vec<u8>) {
     if let Some(drag) = motion.drag {
         out.push(1);
@@ -600,6 +602,14 @@ pub(crate) fn write_motion(motion: &game_voxel::motion::Motion, out: &mut Vec<u8
             u8::from(lift.floats),
             u8::from(lift.sneaking),
         ]);
+    } else {
+        out.push(0);
+    }
+    if let Some(field) = motion.field {
+        out.extend_from_slice(&[1, u8::from(field.repels), field.reach]);
+        varint(usize::from(field.strength), out);
+        out.push(u8::from(field.fades));
+        varint(usize::from(field.max_speed), out);
     } else {
         out.push(0);
     }
@@ -683,7 +693,7 @@ mod tests {
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
                     "floor.ron",
-                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2), requires_support(side: below), becomes(on_break: "mossholm:slab", on_unsupported: "mossholm:slab", keeps: false)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2), field(mode: attract, reach: 6, strength: 8), requires_support(side: below), becomes(on_break: "mossholm:slab", on_unsupported: "mossholm:slab", keeps: false)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
                 ("slab.ron", "(color: (1, 1, 1))"),
                 (

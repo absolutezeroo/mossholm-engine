@@ -644,6 +644,26 @@ one carries a walker back; opposite ones subtract. Per state.
 | `floats` | `true` or `false` | allowed |
 | `sneaking` | `true` or `false` | allowed |
 
+### `field`
+
+The state draws towards the middle of its cell the stacks that lie in the world around it, or
+pushes them away (ADR 0093). `mode`: `attract` or `repel`; `reach`: how far, 1 to 16 blocks from
+the middle, a ball, through walls (the stacks themselves stop at them); `strength`: the speed it
+adds, in blocks per second each second (2 to 60). `falloff`: `linear` (when left out: nothing is
+left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
+20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
+there, or against the block when that one is solid; what is pushed away keeps its weight, so
+that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+act. Per state: a permutation switches it on and off.
+
+| Field | Value | Left out |
+|---|---|---|
+| `mode` | [FieldMode](#fieldmode) | refused |
+| `reach` | whole number, 0 to 255 | refused |
+| `strength` | [Speed](#speed) | refused |
+| `falloff` | [FieldFalloff](#fieldfalloff) | allowed |
+| `max_speed` | [Speed](#speed) | allowed |
+
 ### `responds`
 
 What the block does when something happens to it (ADR 0058): a list of rules, at most 16,
@@ -1163,6 +1183,24 @@ A speed as a pack writes it, in blocks per second (any number a file may hold: c
 it is compiled).
 
 Written as number.
+
+## FieldMode
+
+Which way a `field` moves what is around it.
+
+| Written | What it is |
+|---|---|
+| `attract` | Towards the middle of the block. |
+| `repel` | Away from it. |
+
+## FieldFalloff
+
+What the distance takes of a `field`.
+
+| Written | What it is |
+|---|---|
+| `none` | Nothing: it is as strong everywhere in its reach. |
+| `linear` | The farther the weaker, down to nothing where its reach ends. |
 
 ## Response
 

@@ -1,18 +1,20 @@
-//! The components that move bodies (ADR 0051): `drag`, `carries` and `lift`, checked and
-//! compiled into each state's [`Motion`], their directions turned as the state is.
+//! The components that move bodies: `drag`, `carries` and `lift` (ADR 0051), and `field` (ADR 0093),
+//! checked and compiled into each state's [`Motion`], their directions turned as the state is.
+
+use std::ops::RangeInclusive;
 
 use game_voxel::{
     Face,
     motion::{
-        Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED,
-        Motion,
+        Carry, Drag, FIELD_SPEEDS, FIELD_STRENGTHS, Field, Lift, MAX_DRAG_SPEED, MAX_FIELD_REACH,
+        MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,
     },
     registry::BlockTypeDef,
     shape::CellTurn,
 };
 
-use super::surface::speed_of;
-use super::{Component, of_state, state_values};
+use super::surface::{speed_of, thousandths};
+use super::{Component, FieldFalloff, FieldMode, Speed, of_state, state_values};
 use crate::blocks::BlockEntry;
 use crate::blocks::shapes::{LocalFace, turn_of};
 
@@ -129,6 +131,59 @@ fn add(component: &Component, turn: CellTurn, motion: &mut Motion, problems: &mu
                 sneaking: sneaking.unwrap_or(true),
             });
         }
+        Component::Field {
+            mode,
+            reach,
+            strength,
+            falloff,
+            max_speed,
+        } => {
+            let repels = *mode == FieldMode::Repel;
+            if !(1..=MAX_FIELD_REACH).contains(reach) {
+                problems.push(format!(
+                    "`reach: {reach}` is not from 1 to {MAX_FIELD_REACH} blocks"
+                ));
+            }
+            if repels && *falloff == Some(FieldFalloff::None) {
+                problems.push(
+                    "`falloff: none` beside `mode: repel`: what falls on the edge of its reach would \
+                     jump there for ever; leave it out"
+                        .to_owned(),
+                );
+            }
+            let field = Field {
+                repels,
+                reach: *reach,
+                strength: in_range("strength", *strength, &FIELD_STRENGTHS, problems),
+                fades: repels || *falloff != Some(FieldFalloff::None),
+                max_speed: max_speed.map_or(4000, |speed| {
+                    in_range("max_speed", speed, &FIELD_SPEEDS, problems)
+                }),
+            };
+            // One out of range is an error of the block already.
+            motion.field = field.is_valid().then_some(field);
+        }
         _ => {}
     }
+}
+
+/// The number a file wrote in field `name`, in thousandths; outside `range` (or no number), the least of it
+/// and a message in `problems`.
+fn in_range(
+    name: &str,
+    Speed(value): Speed,
+    range: &RangeInclusive<u16>,
+    problems: &mut Vec<String>,
+) -> u16 {
+    let (least, most) = (*range.start(), *range.end());
+    thousandths(value, most)
+        .filter(|thousandths| range.contains(thousandths))
+        .unwrap_or_else(|| {
+            problems.push(format!(
+                "`{name}: {value}` is not from {} to {}",
+                f64::from(least) / 1000.0,
+                f64::from(most) / 1000.0
+            ));
+            least
+        })
 }

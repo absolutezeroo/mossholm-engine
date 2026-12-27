@@ -214,6 +214,13 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
             floats: false,
             sneaking: true,
         }),
+        field: Some(game_voxel::motion::Field {
+            repels: false,
+            reach: 6,
+            strength: 8000,
+            fades: true,
+            max_speed: 4000,
+        }),
     };
     let registry = BlockRegistry::with_types(
         vec![
@@ -267,10 +274,10 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         // Then the climbs: a count of 2, none, then 2350, 3000, 3000, 0, by pushing, by jumping.
         2, 0, 1, 0xAE, 0x12, 0xB8, 0x17, 0xB8, 0x17, 0, 1, 1,
         // Then the motions: a count of 2, no part, then a drag (200, 1000, 60000, 0, no sprint,
-        // sneaking), a carry (-Z, 2000, walking, not sneaking) and a lift (+Y, 5000, 500 ms, 3
-        // cells, fading, not floating, sneaking).
-        2, 0, 0, 0, 1, 0xC8, 0x01, 0xE8, 0x07, 0xE0, 0xD4, 0x03, 0, 0, 1, 1, 4, 0xD0, 0x0F, 1, 0, 1,
-        3, 0x88, 0x27, 0xF4, 0x03, 3, 1, 0, 1,
+        // sneaking), a carry (-Z, 2000, walking, not sneaking), a lift (+Y, 5000, 500 ms, 3
+        // cells, fading, not floating, sneaking) and a field (drawing, 6 blocks, 8000, fading, 4000).
+        2, 0, 0, 0, 0, 1, 0xC8, 0x01, 0xE8, 0x07, 0xE0, 0xD4, 0x03, 0, 0, 1, 1, 4, 0xD0, 0x0F, 1, 0,
+        1, 3, 0x88, 0x27, 0xF4, 0x03, 3, 1, 0, 1, 1, 0, 6, 0xC0, 0x3E, 1, 0xA0, 0x1F,
     ];
     let at = preimage
         .windows(list.len())
@@ -318,7 +325,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     // A carry upwards: the registry's rule. A direction that is no face: not readable.
     for (face, readable) in [(3, true), (6, false)] {
         let mut turned = preimage.clone();
-        let carry = at + 53;
+        let carry = at + 54;
         assert_eq!(turned[carry], 4);
         turned[carry] = face;
         let error = refused(&turned).unwrap_err();

@@ -294,6 +294,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Drag { .. }
         | Component::Carries { .. }
         | Component::Lift { .. }
+        | Component::Field { .. }
         | Component::SkyCap { .. }
         | Component::Dampens { .. }
         | Component::Branching { .. }

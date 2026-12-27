@@ -1,4 +1,5 @@
-//! How a block moves bodies: `surface`, `climbable`, `drag`, `carries` and `lift`, for each state.
+//! How a block moves bodies: `surface`, `climbable`, `drag`, `carries`, `lift` and
+//! `field`, for each state.
 
 use super::fluids::{MOTION, SPREAD, fluid_file};
 use super::*;
@@ -171,6 +172,82 @@ fn a_block_moves_bodies_as_its_state_says() {
     assert_eq!(stream.drag, Some(Drag::NONE));
     assert_eq!(stream.lift.map(|lift| lift.toward), Some(Face::PosY));
     assert_eq!(registry.motion_reach(), Some([4; 6]));
+}
+
+/// ADR 0093: a field is its state's, a field left out taking its ordinary value; its values out of range, one
+/// that repels as much everywhere and one on a fluid or a half are refused at the component's line.
+#[test]
+fn a_block_draws_or_pushes_away_as_its_state_says() {
+    use game_voxel::motion::{Field, Motion};
+    let registry = load(&[block(
+        "core",
+        r#"(color: (1, 1, 1), properties: { "mode": enum(["off", "in", "out"]) }, permutations: [
+            (when: { "mode": "in" }, components: [field(mode: attract, reach: 6, strength: 8)]),
+            (when: { "mode": "out" }, components: [field(mode: repel, reach: 3, strength: 40.5, max_speed: 0.1)]),
+        ])"#,
+    )])
+    .unwrap();
+    let motion = |mode: &str| {
+        let key = format!("mossholm:core[mode={mode}]");
+        registry.motion(registry.id_of(&key).unwrap())
+    };
+    assert_eq!(motion("off"), Motion::NONE);
+    let draws = Field {
+        repels: false,
+        reach: 6,
+        strength: 8000,
+        fades: true,
+        max_speed: 4000,
+    };
+    assert_eq!(motion("in").field, Some(draws));
+    let away = Field {
+        repels: true,
+        reach: 3,
+        strength: 40_500,
+        fades: true,
+        max_speed: 100,
+    };
+    assert_eq!(motion("out").field, Some(away));
+    assert_eq!(registry.motion_reach(), None, "it moves no player");
+
+    for (component, message) in [
+        (
+            "mode: attract, reach: 0, strength: 8",
+            "`reach: 0` is not from 1 to 16",
+        ),
+        (
+            "mode: attract, reach: 17, strength: 8",
+            "`reach: 17` is not from 1 to 16",
+        ),
+        (
+            "mode: attract, reach: 1, strength: 1",
+            "`strength: 1` is not from 2 to 60",
+        ),
+        (
+            "mode: attract, reach: 1, strength: NaN",
+            "`strength: NaN` is not from 2 to 60",
+        ),
+        (
+            "mode: attract, reach: 1, strength: 8, max_speed: 0",
+            "`max_speed: 0` is not from 0.1 to 20",
+        ),
+        (
+            "mode: repel, reach: 1, strength: 8, falloff: none",
+            "`falloff: none` beside `mode: repel`",
+        ),
+        ("reach: 1, strength: 8", "mode"),
+    ] {
+        let src = format!("(color: (1, 1, 1),\n components: [field({component})])");
+        let found = errors(&[block("bad", &src)]);
+        assert_has(&found, "bad.ron:2:");
+        assert_has(&found, message);
+    }
+    let with = "components: [field(mode: attract, reach: 1, strength: 8), ";
+    let fluid = fluid_file(SPREAD, MOTION).replacen("components: [", with, 1);
+    assert_has(
+        &errors(&[block("flow", &fluid)]),
+        "`field` and `fluid` on one block",
+    );
 }
 
 /// ADR 0051: each value of `drag`, `carries` and `lift` out of its range is refused at the

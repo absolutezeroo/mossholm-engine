@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::body::BodyMotion;
 use super::collision::{Collide, move_aabb, overlaps_solid, rising_cells};
+use super::fields::{Drawn, drawn_at};
 use super::motion::{Effort, blown, motion_at};
 use super::player::{
     AIR_MOMENTUM, GRAVITY, TERMINAL_FALL_SPEED, VELOCITY_EPSILON, VERTICAL_DRAG, carry_of, damp,
@@ -26,6 +27,8 @@ const HALF_WIDTH: i32 = SUB_BLOCK_UNITS / 8;
 const HEIGHT: i32 = SUB_BLOCK_UNITS / 4;
 /// How much of it a fluid covers when it floats.
 const FLOATS: i32 = 3 * HEIGHT / 4;
+/// The most a tick moves one that a field draws, along each axis and in units, for it to rest there.
+const CREEPS: i32 = 1;
 /// The share of its vertical speed it keeps in a tick in a fluid, Q16.
 const FLUID_KEPT: i32 = 3 * Q16_ONE / 4;
 /// How far a tick takes it out of a block it is in: a tenth of a block.
@@ -111,10 +114,16 @@ impl LyingBody {
         Aabb::from_feet(self.at, HALF_WIDTH, HEIGHT)
     }
 
+    /// Its middle: what a field draws, or pushes away.
+    #[must_use]
+    pub fn middle(&self) -> SubBlockPos {
+        SubBlockPos::new(self.at.x, self.at.y + HEIGHT / 2, self.at.z)
+    }
+
     /// The cell its middle is in: where it is said to lie.
     #[must_use]
     pub fn cell(&self) -> BlockPos {
-        SubBlockPos::new(self.at.x, self.at.y + HEIGHT / 2, self.at.z).block()
+        self.middle().block()
     }
 }
 
@@ -137,6 +146,7 @@ pub fn step_lying(
         return Some(leave_block(world, registry, body));
     }
 
+    let drawn = drawn_at(world, body.middle());
     let (carry_x, carry_z) = carry_of(&moving, body.grounded, false, false);
     let momentum = match &contact {
         Some(contact) => retention(contact.motion.half_life_ms),
@@ -152,6 +162,8 @@ pub fn step_lying(
         let aim = (contact.height.min(HEIGHT) - FLOATS) / 4;
         let aim = if aim.abs() < VELOCITY_EPSILON { 0 } else { aim };
         vel.y = towards(vel.y, aim, FLUID_KEPT);
+    } else if let Some(drawn) = &drawn {
+        vel = glides(vel, (carry_x, carry_z), momentum, drawn);
     } else {
         vel.x = towards(vel.x, carry_x, momentum);
         vel.z = towards(vel.z, carry_z, momentum);
@@ -168,6 +180,9 @@ pub fn step_lying(
         ..Effort::default()
     };
     vel = blown(&moving, body.vel, vel, effort);
+    if let Some(drawn) = &drawn {
+        vel = drawn.moves(vel);
+    }
 
     let moved = move_aabb(world, registry, aabb, vel, Collide::Blocks);
     if moved.frozen {
@@ -200,7 +215,40 @@ pub fn step_lying(
         grounded = landed && back.is_none();
         vel.y = back.unwrap_or(0);
     }
-    Some(LyingBody { at, vel, grounded })
+    let next = LyingBody { at, vel, grounded };
+    if drawn.is_some() && creeps(body, &next) {
+        return Some(LyingBody {
+            grounded,
+            ..LyingBody::still(body.at)
+        });
+    }
+    Some(next)
+}
+
+/// The speed of one that `drawn` acts on, before what that adds. The air holds it up and down as it does to
+/// the sides: one that falls keeps more, and would go up and down for long around the height where what pushes
+/// it bears its weight. And a slow speed is not brought to nothing, as it is elsewhere: that would hold back
+/// what a weak field begins to move. Each tick still takes one unit of it at least, so it comes to rest.
+fn glides(vel: SubBlockPos, carry: (i32, i32), momentum: i32, drawn: &Drawn) -> SubBlockPos {
+    let kept = |vel: i32, aim: i32| aim + mul_q16(vel - aim, momentum);
+    let weight = if drawn.weightless() { 0 } else { GRAVITY };
+    let falls = mul_q16(vel.y, AIR_MOMENTUM) - weight;
+    SubBlockPos::new(
+        kept(vel.x, carry.0),
+        falls.max(-TERMINAL_FALL_SPEED),
+        kept(vel.z, carry.1),
+    )
+}
+
+/// Whether a tick took `body` nowhere, `next` being what it made of it: the fields around it bear one another,
+/// its weight or what it leans on, but for the units lost in rounding.
+fn creeps(body: &LyingBody, next: &LyingBody) -> bool {
+    let little = |from: SubBlockPos, to: SubBlockPos| {
+        [to.x - from.x, to.y - from.y, to.z - from.z]
+            .iter()
+            .all(|along| along.abs() <= CREEPS)
+    };
+    little(body.at, next.at) && little(SubBlockPos::default(), next.vel)
 }
 
 /// `velocity` brought towards `aim`, which it reaches exactly, keeping `kept` (Q16) of what parts them.

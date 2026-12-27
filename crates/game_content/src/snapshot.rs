@@ -63,11 +63,17 @@ type SurfaceTuple = (u16, u16, u16, u8, u8, u16, bool);
 type ClimbTuple = (u16, u16, u16, u16, bool, bool);
 
 /// What a state does to a body's motion (ADR 0051) as the snapshot lays it out, each part's
-/// fields in their declared order: its drag, its carry, its lift.
-type MotionTuple = (Option<DragTuple>, Option<CarryTuple>, Option<LiftTuple>);
+/// fields in their declared order: its drag, its carry, its lift, its field (ADR 0093).
+type MotionTuple = (
+    Option<DragTuple>,
+    Option<CarryTuple>,
+    Option<LiftTuple>,
+    Option<FieldTuple>,
+);
 type DragTuple = (u16, u16, u16, u16, bool, bool);
 type CarryTuple = (Face, u16, bool, bool);
 type LiftTuple = (Face, u16, u16, u8, bool, bool, bool);
+type FieldTuple = (bool, u8, u16, bool, u16);
 
 #[cfg(test)]
 fn motion_tuple(motion: &Motion) -> MotionTuple {
@@ -83,6 +89,9 @@ fn motion_tuple(motion: &Motion) -> MotionTuple {
                 l.toward, l.speed, l.time_ms, l.reach, l.fades, l.floats, l.sneaking,
             )
         }),
+        motion
+            .field
+            .map(|f| (f.repels, f.reach, f.strength, f.fades, f.max_speed)),
     )
 }
 

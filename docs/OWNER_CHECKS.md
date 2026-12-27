@@ -204,6 +204,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     grids well placed in the two screens, the numbers of what is made right to you? Then the **recipe book** (button
     "Recipes"): the search, the tabs, the wheel, a recipe under the pointer shown in the grid, a click, several, one
     with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window?
+11z. **The crystal that draws items** (`field`, ADR 0093), neither built nor tested yet. `/give` a "pull crystal", put
+    it down with a lever beside it and throw items around, up to 8 blocks away: nothing moves. Pull the lever: it glows,
+    the items leave the ground and come to it, and stay against it; one behind a wall comes to the wall and stops. Push
+    the lever back: they fall. Lit again, use the crystal: it turns orange and pushes them away; one thrown over it
+    hangs in the air. Say if it draws too fast or too slowly, or if you want players drawn too. Its look is provisional.
 
 ## The player (10 minutes)
 

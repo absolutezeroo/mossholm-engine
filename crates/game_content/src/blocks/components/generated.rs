@@ -81,6 +81,7 @@ impl Component {
             | Self::Drag { .. }
             | Self::Carries { .. }
             | Self::Lift { .. }
+            | Self::Field { .. }
             | Self::SkyCap { .. }
             | Self::Dampens { .. }
             | Self::Collapse { .. }

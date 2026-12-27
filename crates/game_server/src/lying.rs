@@ -6,8 +6,10 @@
 //! without asking. A chunk that has some is [`Lying::ready`] once they were read; nothing is put there before.
 //!
 //! One at rest is in no list that is walked (INV-30): only those that move are stepped (`motion`), and a change
-//! of a cell near one wakes it. Clients are told in `tell`. This module never names `inventory`, which names it.
+//! of a cell near one, or of a field that reaches it (`fields`), wakes it. Clients are told in `tell`. This
+//! module never names `inventory`, which names it.
 
+mod fields;
 mod motion;
 mod rules;
 mod tell;
@@ -22,7 +24,7 @@ use bevy::prelude::*;
 use game_persistence::{DbClient, DbError};
 use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId};
 use game_sim::{LyingBody, TICK_HZ};
-use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
+use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
 
 use crate::schedule::ServerSet;
 use crate::streaming::ChunkStream;
@@ -173,6 +175,12 @@ pub struct Lying {
     wanted: BTreeSet<ChunkPos>,
     /// The chunks with stacks that left the memory since [`Self::take_left`].
     left: Vec<ChunkPos>,
+    /// The fields of each chunk (ADR 0093) as the stacks around them last felt them. Never an empty entry.
+    fields: BTreeMap<ChunkPos, Vec<(BlockPos, Field)>>,
+    /// The chunks that came or went since then, whose fields are to be looked at.
+    came_or_went: BTreeSet<ChunkPos>,
+    /// Whether the operator was told of a chunk with too many of them.
+    crowded: bool,
 }
 
 impl Lying {
@@ -193,6 +201,7 @@ impl Lying {
 
     /// `chunk` is in the world from now on: its stacks, if it has some, are to be read.
     pub(crate) fn arrived(&mut self, chunk: ChunkPos) {
+        self.came_or_went.insert(chunk);
         if self.stored.contains(&chunk) {
             self.wanted.insert(chunk);
         }
@@ -462,6 +471,7 @@ impl Lying {
     /// read again when it comes back.
     pub(crate) fn unload(&mut self, chunk: ChunkPos) -> Vec<Lies> {
         self.wanted.remove(&chunk);
+        self.came_or_went.insert(chunk);
         let ids: Vec<_> = self.in_chunk(chunk).map(|(_, id)| id).collect();
         if !ids.is_empty() {
             self.stored.insert(chunk);

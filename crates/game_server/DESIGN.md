@@ -484,7 +484,9 @@ says here what became of each; `lying` never names it.
 only in chunks some client holds: those of others are parked by chunk, and move again once somebody
 holds it. One the step leaves as it was rests and is walked no more:
 `Lying::wake_around` puts back those beside a changed cell (past 256 such cells in a tick, all those of their
-chunks). One whose way leads into another chunk is given back as a `Crossing`: it goes there only once it
+chunks). `Lying::wake_drawn` (`src/lying/fields.rs`, ADR 0093) does it for the fields of blocks: it compares those of
+the chunks where a cell changed, that came or that left the memory with what they were, and wakes what the difference
+reaches (past 64 of them in a tick, all the stacks of the chunks they reach). One whose way leads into another chunk is given back as a `Crossing`: it goes there only once it
 is that chunk's. One that a full chunk above or below refuses rests at the edge, and tries again when a stack leaves that chunk.
 
 `inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.

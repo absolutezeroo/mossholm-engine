@@ -121,7 +121,7 @@ pub struct BlockTypeDef {
     /// How each state is climbed (ADR 0051, the `climbable` component), in state index order,
     /// `None` for a state that is not; empty for a type no state of which is. Never on a fluid.
     pub climb: Vec<Option<Climb>>,
-    /// What each state does to a body's motion (ADR 0051, the `drag`, `carries` and `lift`
+    /// What each state does to a body's motion (ADR 0051, the `drag`, `carries`, `lift` and `field`
     /// components), in state index order; empty for a type no state of which does anything.
     /// Never on a fluid.
     pub motion: Vec<Motion>,

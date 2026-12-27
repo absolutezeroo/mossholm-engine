@@ -179,7 +179,8 @@ fn climbs_are_one_per_state_and_in_range() {
 fn motions_are_one_per_state_and_in_range() {
     use crate::Face;
     use crate::motion::{
-        Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED,
+        Carry, Drag, Field, Lift, MAX_DRAG_SPEED, MAX_FIELD_REACH, MAX_LIFT_REACH,
+        MAX_LIFT_TIME_MS, MAX_MOTION_SPEED,
     };
     let defs: Vec<BlockDef> = std::iter::once(air())
         .chain(keys(&furnace_type()).iter().map(|key| block(key)))
@@ -227,6 +228,24 @@ fn motions_are_one_per_state_and_in_range() {
     let still = with(vec![Motion::NONE; 8]).unwrap();
     assert_eq!(still, with(Vec::new()).unwrap());
     assert_eq!(still.motion_reach(), None);
+    // ADR 0093: a field is kept as the rest, and no reason to look for what moves a body.
+    let field = Field {
+        repels: false,
+        reach: MAX_FIELD_REACH,
+        strength: 60_000,
+        fades: false,
+        max_speed: MAX_MOTION_SPEED,
+    };
+    let fields = |field: Field| Motion {
+        field: Some(field),
+        ..Motion::NONE
+    };
+    let drawing = with(vec![fields(field); 8]).unwrap();
+    assert_eq!(
+        drawing.motion(id("mossholm:furnace[facing=east,lit=true]")),
+        fields(field)
+    );
+    assert_eq!(drawing.motion_reach(), None);
 
     let refused = |motion| {
         matches!(
@@ -263,6 +282,31 @@ fn motions_are_one_per_state_and_in_range() {
         carries(Carry {
             toward: Face::PosY,
             ..carry
+        }),
+        fields(Field { reach: 0, ..field }),
+        fields(Field {
+            reach: MAX_FIELD_REACH + 1,
+            ..field
+        }),
+        fields(Field {
+            strength: 1999,
+            ..field
+        }),
+        fields(Field {
+            strength: 60_001,
+            ..field
+        }),
+        fields(Field {
+            max_speed: 99,
+            ..field
+        }),
+        fields(Field {
+            max_speed: MAX_MOTION_SPEED + 1,
+            ..field
+        }),
+        fields(Field {
+            repels: true,
+            ..field
         }),
         drags(Drag {
             speed: 1001,

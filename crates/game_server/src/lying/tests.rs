@@ -273,3 +273,71 @@ fn a_flood_of_changes_wakes_the_chunk() {
     lying.wake_around((0..2).flat_map(|_| line(200)));
     assert_eq!(lying.moving.keys().collect::<Vec<_>>(), [&far]);
 }
+
+/// A field is switched on, off, goes with its chunk and comes back: what it reaches wakes each time, nothing
+/// else does, and a field that changes nothing costs nothing.
+#[test]
+fn a_field_wakes_what_it_reaches_as_it_comes_and_as_it_goes() {
+    let (mut world, blocks) = land();
+    let id = |state: &str| {
+        let name = format!("mossholm_survival:pull_crystal[powered={state},repels=false]");
+        blocks.id_of(&name).unwrap()
+    };
+    world.follow_fields(&blocks);
+    // In one chunk, what it draws in the other.
+    let core = BlockPos::new(30, 1, 16);
+    world.set_block(core, id("false"));
+    let mut lying = Lying::default();
+    let near = lying.put(lies(34, 0, 0), true).unwrap();
+    let far = lying.put(lies(50, 0, 1), true).unwrap();
+    let mut land = (world, blocks.clone());
+    run(&mut lying, &land, 50);
+    let woken = |lying: &mut Lying, world: &VoxelWorld, changed: &[BlockPos]| {
+        lying.wake_drawn(world, changed.iter().copied());
+        let ids: Vec<_> = lying.moving.keys().copied().collect();
+        lying.moving.clear();
+        ids
+    };
+    assert_eq!(woken(&mut lying, &land.0, &[core]), []);
+    land.0.set_block(core, id("true"));
+    assert_eq!(woken(&mut lying, &land.0, &[core]), [near]);
+    assert_eq!(
+        woken(&mut lying, &land.0, &[core]),
+        [],
+        "nothing changed since"
+    );
+    // Its chunk leaves the memory, and comes back.
+    let chunk = core.chunk();
+    let blocks_there = land.0.shared_chunk(chunk).unwrap().clone();
+    land.0.remove_chunk(chunk);
+    lying.unload(chunk);
+    assert_eq!(woken(&mut lying, &land.0, &[]), [near]);
+    land.0.insert_chunk(chunk, blocks_there);
+    lying.arrived(chunk);
+    assert_eq!(woken(&mut lying, &land.0, &[]), [near]);
+    land.0.set_block(core, id("false"));
+    assert_eq!(woken(&mut lying, &land.0, &[core]), [near]);
+    assert!(lying.fields.is_empty() && lying.is_still(far));
+}
+
+/// Many at once: no stack each of them reaches is forgotten, whatever is woken besides.
+#[test]
+fn many_fields_at_once_wake_all_they_reach() {
+    let (mut world, blocks) = land();
+    let on = "mossholm_survival:pull_crystal[powered=true,repels=false]";
+    let on = blocks.id_of(on).unwrap();
+    world.follow_fields(&blocks);
+    let mut lying = Lying::default();
+    for (x, slot) in (0..64).step_by(4).zip(0..) {
+        lying.put(lies(x, 0, slot), true).unwrap();
+    }
+    lying.moving.clear();
+    let cells: Vec<_> = (0..64)
+        .flat_map(|x| [10, 22].map(|z| BlockPos::new(x, 0, z)))
+        .collect();
+    for &cell in &cells {
+        world.set_block(cell, on);
+    }
+    lying.wake_drawn(&world, cells);
+    assert_eq!(lying.moving.len(), lying.stacks.len());
+}

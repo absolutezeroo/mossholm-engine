@@ -369,6 +369,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid's `motion` moves a body in it",
     },
+    // ADR 0093.
+    Rule {
+        subject: "field",
+        needs: &[],
+        excludes: &["half_cell", "fluid"],
+        excludes_because: "it draws to the middle of a cell the block has to itself, and a fluid's \
+                           `motion` moves a body in it",
+    },
     // ADR 0058.
     Rule {
         subject: "responds",

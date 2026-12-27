@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25, K26 and
-K28 are written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K28
+are written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -36,7 +36,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 |---|---|---|
 | K25 | A trace of what the mechanisms decide, in the inspector and for an admin | written, to be built and tested |
 | K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | written, the guest and all to be built and tested |
-| K27 | `field`: stacks, then players, drawn to a point or pushed from it | L1 tested |
+| K27 | `field`: stacks, then players, drawn to a point or pushed from it | stacks written (ADR 0093), to be built and tested; players if the owner wants it |
 | K28 | The load: waves at once and spread out, delays, time to rest | written, to be run by the owner; useful before and after K27 |
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | nothing |
 | K30 | `matches`: a structure built block by block | nothing; its own record |
@@ -130,6 +130,16 @@ The API gains fields and one optional argument: a minor version, `wit/` and the 
 (`cargo xtask script-guest`), and the golden of the description to review.
 
 ## K27: `field`
+
+Written for stacks, with less to say than below, as a simulation of 6,000 random cases showed what never came to rest:
+
+- no `holds`: what is drawn is always held in the middle, else it would go through it and back for ever;
+- what is drawn weighs nothing (a `strength` of 8 would not lift it otherwise), what is pushed away does;
+- `repel` always fades: `falloff: none` is refused there, as what falls on the edge would jump for ever;
+- `strength` is 2 to 60, not 0 to 40; no `targets` until players are drawn too;
+- past 64 fields changed in one tick, whole chunks of stacks wake; `lying_moved_per_tick` still bounds the work.
+
+What follows is the plan as it was.
 
 The guide's pilot. A crystal that draws the stacks lying around it, when powered.
 
