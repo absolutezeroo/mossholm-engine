@@ -2,6 +2,7 @@
 (
     texts: {
         "examples.key.opens": "Opens lock {0}",
+        "examples.ring.bound": "Bound to who first wore it",
         "examples.screen.strongbox.title": "Strongbox",
         "examples.screen.strongbox.yours": "Your things",
     },

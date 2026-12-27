@@ -14,5 +14,5 @@ wasmtime::component::bindgen!({
 pub use mossholm_script::api::types::{
     BlocksSetCommand, BlocksSetDataCommand, FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand,
     Given, GroundStack, Ingredient, InnerStack, LabelLine, ModsSendCommand, PlayersTellCommand,
-    Pos, Recipe, Stack, TransactionsOpenCommand,
+    Pos, Recipe, Stack, TransactionsOpenCommand, WornStack,
 };

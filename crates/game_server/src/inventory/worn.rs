@@ -7,6 +7,9 @@
 //! another item. What is worn nowhere any more goes to the inventory; with no room there it waits, gives
 //! nothing, and is tried again when the inventory changes.
 //!
+//! What a player asks that would put something on or take something off is asked of the mods' scripts before
+//! ([`WornJudge`]), and what is worn otherwise than before is told once a frame, whatever did it ([`tell_worn`]).
+//!
 //! What is worn takes its share of the harms its player takes (`durability`, `costs: (harmed: ...)`).
 
 use std::collections::BTreeMap;
@@ -17,8 +20,8 @@ use bevy::prelude::*;
 use game_content::items::{HeldItems, ItemRegistry};
 use game_content::worn::MAX_WORN_SLOTS;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
-use game_protocol::{FIRST_WORN_SLOT, ItemId};
-use game_sim::{PlayModes, PlayerMode};
+use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
+use game_sim::{PlayModes, PlayerMode, VoxelWorld};
 
 use super::{HeldStack, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions};
 use crate::gauges::{BodyRules, GivenKinds, ItemsGive, Struck};
@@ -33,6 +36,180 @@ pub(crate) struct WornItems(pub Arc<HeldItems>);
 fn in_place(worn: &HeldItems, (number, held): (u16, &HeldStack)) -> bool {
     held.quantity == NonZeroU16::MIN
         && (worn.places_of(&held.name)).is_some_and(|places| places.contains(&number))
+}
+
+/// What `inventory` holds where it is worn, each with its slot.
+pub(crate) fn in_their_places<'a>(
+    inventory: &'a Inventory,
+    worn: &HeldItems,
+) -> impl Iterator<Item = (u16, &'a HeldStack)> {
+    (inventory.worn())
+        .filter(move |&at| in_place(worn, at))
+        .map(|(number, held)| (FIRST_WORN_SLOT.saturating_add(number), held))
+}
+
+/// An item a player is about to put on, or to take off.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wearing<'a> {
+    pub player: PlayerId,
+    pub item: &'a str,
+    /// The slot's name, `pack:name`.
+    pub place: &'a str,
+    /// Which slot of the inventory that is, from 0.
+    pub slot: u16,
+    /// The one of the same inventory it comes from: `None` for what is taken off or comes from elsewhere.
+    pub from: Option<u16>,
+    pub put_on: bool,
+    /// All that the player holds, before anything is done.
+    pub inventory: &'a Inventory,
+}
+
+/// Who else is asked before a player puts something on or takes it off: the mods' scripts, which may refuse it.
+pub(crate) trait LetsWear: Send + Sync {
+    /// Whether what `wearing` describes may be done. `world` is as it stands, to be read: it is given back as
+    /// it was.
+    fn lets_wear(&mut self, world: &mut VoxelWorld, wearing: &Wearing<'_>) -> bool;
+}
+
+/// The one asked, if there is one.
+#[derive(Resource, Default)]
+pub(crate) struct WornJudge(pub Option<Box<dyn LetsWear>>);
+
+/// An item that some operations put on or take off.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct WornChange {
+    item: String,
+    slot: u16,
+    from: Option<u16>,
+    put_on: bool,
+}
+
+/// What `ops` put on and take off: what `after` holds where it is worn and `before` did not, and the other way
+/// round, what is taken off first. One that goes from a slot to another where it is worn too stays on.
+pub(super) fn worn_changes(
+    (before, after): (&Inventory, &Inventory),
+    (ops, owner): (&[ItemOp], ItemOwner),
+    worn: &HeldItems,
+) -> Vec<WornChange> {
+    let mut changes = Vec::new();
+    for (one, other, put_on) in [(before, after, false), (after, before, true)] {
+        for (slot, held) in in_their_places(one, worn) {
+            let mut there = in_their_places(other, worn);
+            if there.any(|(_, there)| there.item == held.item && there.name == held.name) {
+                continue;
+            }
+            changes.push(WornChange {
+                item: held.name.clone(),
+                slot,
+                from: if put_on {
+                    came_from(ops, ItemSlot { owner, slot })
+                } else {
+                    None
+                },
+                put_on,
+            });
+        }
+    }
+    changes
+}
+
+/// The slot of the same owner that what `ops` leave in `into` comes from.
+fn came_from(ops: &[ItemOp], into: ItemSlot) -> Option<u16> {
+    let from = ops.iter().rev().find_map(|op| match op {
+        ItemOp::Move { from, to } | ItemOp::Split { from, to, .. } if *to == into => Some(from.at),
+        ItemOp::Swap { a, b } if b.at == into => Some(a.at),
+        ItemOp::Swap { a, b } if a.at == into => Some(b.at),
+        _ => None,
+    })?;
+    (from.owner == into.owner).then_some(from.slot)
+}
+
+/// Whether `ask` lets `player`, who holds `inventory`, do all of `changes`: the first refusal keeps them all.
+fn all_let(
+    changes: &[WornChange],
+    (player, inventory): (PlayerId, &Inventory),
+    worn: &HeldItems,
+    mut ask: impl FnMut(&Wearing<'_>) -> bool,
+) -> bool {
+    changes.iter().all(|change| {
+        // Only what is worn somewhere is ever put on or taken off.
+        worn.worn_in(&change.item).is_none_or(|place| {
+            ask(&Wearing {
+                player,
+                item: &change.item,
+                place,
+                slot: change.slot,
+                from: change.from,
+                put_on: change.put_on,
+                inventory,
+            })
+        })
+    })
+}
+
+/// Somebody hears [`WornChanged`]: without it, nothing looks at what is worn.
+#[derive(Resource, Default)]
+pub(crate) struct WornHeard;
+
+/// On a player: what it wore when that was last told, by slot, each with its item's name.
+#[derive(Component, Default)]
+pub(super) struct WornKnown(BTreeMap<u16, (ItemId, String)>);
+
+/// The player `player` wears something it did not wear, or no longer wears something, whatever did it.
+#[derive(Event, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct WornChanged {
+    pub player: Entity,
+    pub item: String,
+    /// The slot's name, `pack:name`.
+    pub place: String,
+    /// Which slot of the inventory, from 0.
+    pub slot: u16,
+    pub on: bool,
+}
+
+/// Each player whose inventory changed, with what it was known to wear.
+type ToTell<'a> = (Entity, &'a Inventory, Option<&'a mut WornKnown>);
+
+/// Says what each player whose inventory changed wears otherwise than when this last ran: what is taken off first.
+/// Nothing of what one comes into the world with.
+pub(super) fn tell_worn(
+    worn: Option<Res<'_, WornItems>>,
+    mut players: Query<'_, '_, ToTell<'_>, Changed<Inventory>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(worn) = worn else {
+        return;
+    };
+    for (player, inventory, known) in &mut players {
+        let now: BTreeMap<u16, (ItemId, String)> = in_their_places(inventory, &worn.0)
+            .map(|(slot, held)| (slot, (held.item, held.name.clone())))
+            .collect();
+        let Some(mut known) = known else {
+            commands.entity(player).try_insert(WornKnown(now));
+            continue;
+        };
+        if known.0 == now {
+            continue;
+        }
+        for (one, other, on) in [(&known.0, &now, false), (&now, &known.0, true)] {
+            for (&slot, held) in one {
+                if other.values().any(|there| there == held) {
+                    continue;
+                }
+                let Some(place) = worn.0.worn_in(&held.1) else {
+                    continue;
+                };
+                commands.trigger(WornChanged {
+                    player,
+                    item: held.1.clone(),
+                    place: place.to_owned(),
+                    slot,
+                    on,
+                });
+            }
+        }
+        known.0 = now;
+    }
 }
 
 /// The statuses that the items of `inventory` give: the one in the slot `selected`, if one is said, and those
@@ -173,9 +350,14 @@ pub(super) fn put_in_place(
 
 impl ItemSystem<'_, '_> {
     /// One of the stack `item`, in the slot `slot` of `player`, is put on: in a free slot where it is worn, or in
-    /// place of what is in the first of them. Whether it was: not when it is another stack, is worn nowhere, or
-    /// when what it takes the place of has nowhere to go.
-    pub(crate) fn put_on(&mut self, player: Entity, (slot, item): (u16, ItemId)) -> bool {
+    /// place of what is in the first of them. Whether it was: not when it is another stack, is worn nowhere,
+    /// when what it takes the place of has nowhere to go, or when `ask` refuses what that would change.
+    pub(crate) fn put_on(
+        &mut self,
+        player: Entity,
+        (slot, item): (u16, ItemId),
+        ask: impl FnMut(&Wearing<'_>) -> bool,
+    ) -> bool {
         let slots = self.limits.slots;
         let (Some(worn), Some(ids)) = (&self.worn, &mut self.ids) else {
             return false;
@@ -184,10 +366,26 @@ impl ItemSystem<'_, '_> {
             return false;
         };
         let owner = ItemOwner::Player(session.player);
-        let ops = putting_on(&inventory, &worn.0, (owner, slots), (slot, item), || {
-            ids.allocate()
-        });
-        let Some(ops) = ops.filter(|_| self.saves.accepts_edits()) else {
+        if !self.saves.accepts_edits() {
+            return false;
+        }
+        let held: &Inventory = &inventory;
+        // Worked out twice: an id is taken only for what is let.
+        let plan = |new_id: &mut dyn FnMut() -> Option<ItemId>| {
+            putting_on(held, &worn.0, (owner, slots), (slot, item), new_id)
+        };
+        let Some(asked) = plan(&mut || ItemId::new(u64::MAX)) else {
+            return false;
+        };
+        let mut after = held.clone();
+        for op in &asked {
+            actions::apply(&mut after, op);
+        }
+        let changes = worn_changes((held, &after), (&asked, owner), &worn.0);
+        if !all_let(&changes, (session.player, held), &worn.0, ask) {
+            return false;
+        }
+        let Some(ops) = plan(&mut || ids.allocate()) else {
             return false;
         };
         for op in ops {
@@ -199,6 +397,21 @@ impl ItemSystem<'_, '_> {
         }
         inventory.revision = inventory.revision.wrapping_add(1);
         true
+    }
+}
+
+impl ItemSystem<'_, '_> {
+    /// Whether `ask` lets `player` do all of `changes`.
+    pub(super) fn lets_wear(
+        &self,
+        player: Entity,
+        changes: &[WornChange],
+        ask: impl FnMut(&Wearing<'_>) -> bool,
+    ) -> bool {
+        let (Some(worn), Ok((session, inventory))) = (&self.worn, self.players.get(player)) else {
+            return changes.is_empty();
+        };
+        all_let(changes, (session.player, inventory), &worn.0, ask)
     }
 }
 

@@ -54,6 +54,10 @@ impl ScriptWorld for Nowhere {
         0
     }
 
+    fn worn(&self, _: u32) -> Vec<game_script::WornStack> {
+        Vec::new()
+    }
+
     fn yaw(&self, _: u32) -> Option<f64> {
         None
     }

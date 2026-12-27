@@ -20,6 +20,7 @@ use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::{Ground, LyingChange};
 use super::moves::{self, Holder, SlotChange};
+use super::worn::{WornChange, worn_changes};
 use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, WornItems,
     label_name,
@@ -79,6 +80,15 @@ pub(super) struct OpenContainer<'a> {
     /// The slots its screen counts.
     pub(super) slots: u16,
     pub(super) inventory: &'a mut Inventory,
+}
+
+/// What an action would change, that others may refuse.
+pub(super) struct WouldMove {
+    pub(super) player: PlayerId,
+    /// In the slots of the container open.
+    pub(super) slots: Vec<SlotChange>,
+    /// In what the player wears.
+    pub(super) worn: Vec<WornChange>,
 }
 
 const NOT_SAVING: &str = "the world is not being saved";
@@ -291,17 +301,16 @@ impl ItemSystem<'_, '_> {
         Ok(acted)
     }
 
-    /// What `action` would change in the slots of the `container` `player` has open, without
-    /// doing it: empty for an action that would do nothing.
+    /// What `action` would change in the slots of the `container` `player` has open, if one is, and in what
+    /// it wears, without doing it: nothing for an action that would do nothing.
     pub(super) fn would_move(
         &self,
         player: Entity,
         action: &SlotAction,
         screen: &OpenScreen,
-        container: (u16, BlockPos, u16, &Inventory),
-    ) -> Option<(PlayerId, Vec<SlotChange>)> {
+        container: Option<(u16, BlockPos, u16, &Inventory)>,
+    ) -> Option<WouldMove> {
         let (session, inventory) = self.players.get(player).ok()?;
-        let (number, cell, slots, held) = container;
         let owner = ItemOwner::Player(session.player);
         let ground = ItemOwner::Lying(ChunkPos::new(0, 0, 0));
         let rules = Rules {
@@ -315,14 +324,14 @@ impl ItemSystem<'_, '_> {
             catalogue: screen.catalogue,
             drawn: Drawn::ALL,
             owner,
-            other: Some(Other {
+            other: container.map(|(number, cell, slots, held)| Other {
                 takes: &screen.takes,
                 session: number,
                 inventory: held,
                 owner: ItemOwner::Block(cell),
                 slots,
             }),
-            // Anywhere: what is thrown leaves the container all the same.
+            // Anywhere: what is thrown leaves its slot all the same.
             ground: Some(ItemSlot {
                 owner: ground,
                 slot: 0,
@@ -333,19 +342,35 @@ impl ItemSystem<'_, '_> {
         let Ok(Planned::Ops(ops) | Planned::Made(ops, _)) =
             actions::plan(inventory, &rules, action, ids)
         else {
-            return Some((session.player, Vec::new()));
+            return Some(WouldMove {
+                player: session.player,
+                slots: Vec::new(),
+                worn: Vec::new(),
+            });
         };
-        let (mut mine, mut theirs) = (inventory.clone(), held.clone());
+        let mut mine = inventory.clone();
+        let mut theirs = container.map(|(_, cell, _, held)| (ItemOwner::Block(cell), held.clone()));
         let mut thrown = Inventory::default();
         let mut sides = Sides {
             own: (owner, &mut mine),
-            other: Some((ItemOwner::Block(cell), &mut theirs)),
+            other: theirs.as_mut().map(|(owner, held)| (*owner, held)),
             ground: Some((ground, &mut thrown)),
         };
         for op in &ops {
             actions::apply_across(&mut sides, op);
         }
-        Some((session.player, moves::slot_changes(held, &theirs, slots)))
+        let slots = (container.zip(theirs)).map_or_else(Vec::new, |(before, (_, after))| {
+            let (_, _, slots, held) = before;
+            moves::slot_changes(held, &after, slots)
+        });
+        let worn = (self.worn.as_deref()).map_or_else(Vec::new, |worn| {
+            worn_changes((inventory, &mine), (&ops, owner), &worn.0)
+        });
+        Some(WouldMove {
+            player: session.player,
+            slots,
+            worn,
+        })
     }
 
     /// A tool of type `kind` broke a block (ADR 0023): what that costs, taken from the stack in

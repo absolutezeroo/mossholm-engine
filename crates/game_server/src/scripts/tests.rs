@@ -115,6 +115,40 @@ fn a_change_of_mode_is_heard_after_what_was_done_before() {
     );
 }
 
+/// By the slot as scripts count them, from 1.
+#[test]
+fn what_is_worn_otherwise_is_heard_in_its_order() {
+    let mut app = App::new();
+    app.init_resource::<Heard>().add_observer(worn_otherwise);
+    let session = SessionPlayer {
+        player: PlayerId::FIRST,
+        session: PlayerSession::FIRST,
+    };
+    let player = app.world_mut().spawn(session).id();
+    for on in [false, true] {
+        app.world_mut().trigger(WornChanged {
+            player,
+            item: "ns:ring".to_owned(),
+            place: "ns:finger".to_owned(),
+            slot: 8192,
+            on,
+        });
+    }
+    let heard = &app.world().resource::<Heard>().0;
+    let [
+        Happened::Came(Event::ItemsTakenOff(off)),
+        Happened::Came(Event::ItemsWorn(on)),
+    ] = heard.as_slice()
+    else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(
+        (off.player, off.item.as_str(), off.slot),
+        (1, "ns:ring", 8193)
+    );
+    assert_eq!((on.place.as_str(), on.slot), ("ns:finger", 8193));
+}
+
 #[test]
 fn no_script_adds_nothing() {
     let mut app = App::new();

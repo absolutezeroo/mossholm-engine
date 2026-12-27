@@ -32,6 +32,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Mode => "mode-name",
         Kind::Stack => "stack",
         Kind::InnerStack => "inner-stack",
+        Kind::WornStack => "worn-stack",
         Kind::LabelLine => "label-line",
         Kind::Recipe => "recipe",
         Kind::GroundStack => "ground-stack",
@@ -99,6 +100,10 @@ pub(super) fn write() -> String {
          \x20   /// A stack inside another.\n\
          \x20   record inner-stack {{\n        /// Its slot there, from 1.\n        slot: u32,\n        \
          item: item-name,\n        count: u32,\n        wear: u32,\n    }}\n\
+         \x20   /// What is worn, one item.\n\
+         \x20   record worn-stack {{\n        /// The slot it is worn in, `pack:name`.\n        place: string,\n        \
+         /// Which slot of the inventory that is, from 1.\n        slot: u32,\n        \
+         item: item-name,\n        wear: u32,\n    }}\n\
          \x20   /// A line of a stack's tooltip.\n\
          \x20   record label-line {{\n        /// The text, or a language key.\n        text: string,\n        \
          /// What stands for `{{0}}`, `{{1}}`... in it.\n        args: list<string>,\n    }}\n\

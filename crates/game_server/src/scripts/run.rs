@@ -40,7 +40,7 @@ use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
-use crate::inventory::{Changes, ItemSystem, SelectedSlot, label_name};
+use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems, label_name};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
@@ -342,13 +342,22 @@ pub(super) fn run_scripts(
     mut sky: Sky<'_, '_>,
     mut containers: ScriptContainers<'_, '_>,
     // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
-    (mut registry, mut gauge_names, mut item_types, mut mode_table, mut recipe_index, recipes): (
+    (
+        mut registry,
+        mut gauge_names,
+        mut item_types,
+        mut mode_table,
+        mut recipe_index,
+        recipes,
+        worn,
+    ): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
         Local<'_, Option<Arc<Items>>>,
         Local<'_, Option<Arc<ModeTable>>>,
         Local<'_, Option<Arc<RecipeIndex>>>,
         Option<Res<'_, Recipes>>,
+        Option<Res<'_, WornItems>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
@@ -428,6 +437,7 @@ pub(super) fn run_scripts(
                 item_types
                     .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
             ),
+            worn: (worn.as_ref()).map_or_else(Arc::default, |worn| Arc::clone(&worn.0)),
             scripted: scripted.as_deref().cloned().unwrap_or_default(),
             data: writes.shared(),
             reservoirs: writes.reservoirs(),
@@ -627,9 +637,9 @@ pub(super) fn run_scripts(
             } else {
                 match &asked.command {
                     // A decision takes its own before they come here.
-                    Command::BlocksRefuse(_) | Command::ContainersRefuse(_) => {
-                        Some("only while an action is decided".to_owned())
-                    }
+                    Command::BlocksRefuse(_)
+                    | Command::ContainersRefuse(_)
+                    | Command::ItemsRefuse(_) => Some("only while an action is decided".to_owned()),
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
                     Command::TransactionsOpen(_) => None,
@@ -1071,6 +1081,7 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             "screens.set_item"
         }
         Command::ContainersRefuse(_) => "containers.refuse",
+        Command::ItemsRefuse(_) => "items.refuse",
         Command::ContainersLoad(load) => {
             told.at = Some(load.at);
             "containers.load"

@@ -13,6 +13,7 @@ use crate::bindings::mossholm_script::api::{
 };
 use crate::bindings::{
     Command, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Recipe, Stack,
+    WornStack,
 };
 use crate::event::Event;
 use crate::kept;
@@ -46,6 +47,8 @@ pub trait ScriptWorld: 'static {
     fn stack(&self, player: u32, slot: u32) -> Option<Stack>;
     /// What the slot `slot`, from 1, of the container of a cell holds.
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack>;
+    /// What it wears, in the order of its slots.
+    fn worn(&self, player: u32) -> Vec<WornStack>;
     /// The stacks inside the stack of slot `slot`, from 1, of a player's inventory.
     fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack>;
     /// The same of the container of a cell.
@@ -233,6 +236,7 @@ fn bounded(command: &Command) -> bool {
         Command::TransactionsOpen(open) => !open.tag.is_empty() && name(&open.tag),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::ItemsRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
@@ -476,6 +480,10 @@ impl<W: ScriptWorld> items::Host for State<W> {
 
     fn slot(&mut self, player: u32, slot: u32) -> wasmtime::Result<Option<Stack>> {
         Ok(self.read()?.stack(player, slot))
+    }
+
+    fn worn(&mut self, player: u32) -> wasmtime::Result<Vec<WornStack>> {
+        Ok(self.read()?.worn(player))
     }
 
     fn inside(&mut self, player: u32, slot: u32) -> wasmtime::Result<Vec<InnerStack>> {
@@ -930,6 +938,10 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
+            Event::ItemsWearing(event) => exports.call_items_wearing(store, event),
+            Event::ItemsTakingOff(event) => exports.call_items_taking_off(store, event),
+            Event::ItemsWorn(event) => exports.call_items_worn(store, event),
+            Event::ItemsTakenOff(event) => exports.call_items_taken_off(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),

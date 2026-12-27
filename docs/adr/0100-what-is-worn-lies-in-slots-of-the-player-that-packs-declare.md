@@ -49,6 +49,9 @@ Option 1.
    something from its player, those a script deals included.
 8. **`by_use`** puts it on by its use, in exchange for what is there. That press does nothing else: no script is told
    of a use.
+9. **Scripts** are asked before a player puts something on or takes it off, and may refuse the whole action
+   (`items.on_wearing`, `on_taking_off`); what is worn otherwise than before is told after, whatever did it
+   (`items.on_worn`, `on_taken_off`). No command puts anything on.
 
 ### Consequences
 

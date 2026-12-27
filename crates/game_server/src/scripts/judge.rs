@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
+use game_content::items::HeldItems;
 use game_content::modes::ModeTable;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
-    ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, PlayersTellCommand, Pos,
-    ScriptHost,
+    ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, ItemsTakingOffEvent,
+    ItemsWearingEvent, PlayersTellCommand, Pos, ScriptHost,
 };
 use game_sim::{
     Blocks, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Skies, Statuses, Tick,
@@ -24,7 +25,10 @@ use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Containers, GroundView, Inventory, SelectedSlot, UiRequests};
+use crate::inventory::{
+    Containers, GroundView, Inventory, LetsWear, SelectedSlot, UiRequests, Wearing, WornItems,
+};
+use crate::item_use::UsingItem;
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::screens::{PackScreens, ScreenSession};
@@ -39,6 +43,8 @@ const WHY_SECONDS: u32 = 4;
 const EDITS: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::BlocksUsing];
 /// The hooks asked within an action on a container's slots.
 const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
+/// The hooks asked before something is put on or taken off, by an action on slots or by a use.
+const WEARS: [Hook; 2] = [Hook::ItemsWearing, Hook::ItemsTakingOff];
 
 /// What scripts see of the world beside its cells while an edit is decided.
 #[derive(Default)]
@@ -50,6 +56,8 @@ pub(super) struct View {
     networks: Networks,
     /// The item types: what tells whether a stack holds stacks.
     items: Arc<Items>,
+    /// Where items are worn.
+    worn: Arc<HeldItems>,
     scripted: BlockScripts,
     gauge_names: Arc<GaugeTable>,
     modes: Arc<ModeTable>,
@@ -64,6 +72,8 @@ pub(super) struct View {
 #[derive(Resource, Clone, Default)]
 pub(super) struct Judged(pub(super) Arc<Mutex<View>>);
 
+/// Its copies share one runtime and one view.
+#[derive(Clone)]
 pub(super) struct ScriptJudge {
     pub(super) host: Arc<Mutex<ScriptHost<Looked>>>,
     pub(super) view: Judged,
@@ -143,6 +153,47 @@ impl Judge for ScriptJudge {
     }
 }
 
+impl LetsWear for ScriptJudge {
+    fn lets_wear(&mut self, world: &mut VoxelWorld, wearing: &Wearing<'_>) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        let hook = if wearing.put_on {
+            Hook::ItemsWearing
+        } else {
+            Hook::ItemsTakingOff
+        };
+        if !host.decides(hook) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let player = wearing.player.get();
+        // What it holds now: an action before this one, in the same frame, may have moved what the script
+        // looks at.
+        if let Some(seen) = view.players.get_mut(&player) {
+            seen.inventory = Some(wearing.inventory.clone());
+        }
+        let (item, place) = (wearing.item.to_owned(), wearing.place.to_owned());
+        // Scripts count slots from 1, as their lists.
+        let slot = u32::from(wearing.slot) + 1;
+        let event = if wearing.put_on {
+            Event::ItemsWearing(ItemsWearingEvent {
+                player,
+                item,
+                place,
+                slot,
+                from_slot: wearing.from.map(|from| u32::from(from) + 1),
+            })
+        } else {
+            Event::ItemsTakingOff(ItemsTakingOffEvent {
+                player,
+                item,
+                place,
+                slot,
+            })
+        };
+        ask_scripts(&mut host, &mut view, world, player, &event)
+    }
+}
+
 /// Whether the scripts that decide `event` allow it; `player` is told why one does not.
 fn ask_scripts(
     host: &mut ScriptHost<Looked>,
@@ -170,6 +221,7 @@ fn ask_scripts(
         containers: Containers::default(),
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
+        worn: Arc::clone(&view.worn),
         data: view.data.clone(),
         // Nor these.
         fluids: BlockFluids::default(),
@@ -212,7 +264,11 @@ fn ask_scripts(
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
-    (links, slots): (Query<'_, '_, &HeldEdits>, Query<'_, '_, &UiRequests>),
+    (links, slots, uses): (
+        Query<'_, '_, &HeldEdits>,
+        Query<'_, '_, &UiRequests>,
+        Query<'_, '_, &UsingItem>,
+    ),
     players: Query<
         '_,
         '_,
@@ -231,7 +287,11 @@ pub(super) fn look(
     >,
     screens: Res<'_, PackScreens>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    (blocks, items): (Res<'_, Blocks>, Option<Res<'_, Items>>),
+    (blocks, items, worn): (
+        Res<'_, Blocks>,
+        Option<Res<'_, Items>>,
+        Option<Res<'_, WornItems>>,
+    ),
     (scripted, data, networks): (
         Option<Res<'_, BlockScripts>>,
         Option<Res<'_, BlockData>>,
@@ -250,12 +310,13 @@ pub(super) fn look(
 ) {
     let edits = links.iter().any(HeldEdits::has_edit);
     let moves = slots.iter().any(UiRequests::asks_slots);
-    if !edits && !moves {
+    let wears = moves || uses.iter().any(UsingItem::puts_on);
+    if !edits && !wears {
         return;
     }
     let host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
     let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
-    if !(edits && decided(&EDITS) || moves && decided(&MOVES)) {
+    if !(edits && decided(&EDITS) || moves && decided(&MOVES) || wears && decided(&WEARS)) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -263,6 +324,7 @@ pub(super) fn look(
     if view.blocks.is_none() {
         view.blocks = Some(Arc::new(blocks.0.clone()));
         view.items = Arc::new(items.as_deref().cloned().unwrap_or_default());
+        view.worn = worn.map_or_else(Arc::default, |worn| Arc::clone(&worn.0));
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
         view.data = data.as_deref().cloned().unwrap_or_default();
         view.networks = networks.as_deref().cloned().unwrap_or_default();

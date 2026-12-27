@@ -34,9 +34,10 @@ use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent,
-    Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsTakenOffEvent,
+    ItemsUsedEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
+    StatusesStartedEvent,
 };
 use game_sim::{Blocks, GaugeNames, PlayModes, VoxelWorld};
 
@@ -46,7 +47,7 @@ use crate::edit::{
 };
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
-use crate::inventory::{ContainerUsed, RestedStacks};
+use crate::inventory::{ContainerUsed, RestedStacks, WornChanged, WornHeard, WornJudge};
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
@@ -239,7 +240,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         host: Arc::clone(&host),
         view: judged.clone(),
     };
-    app.insert_resource(EditJudge(Some(Box::new(judge))))
+    app.insert_resource(EditJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(WornJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(
             Update,
@@ -258,6 +260,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
     // Only where scripts run is it noted which stacks come to rest.
     app.init_resource::<RestedStacks>();
+    // As what is worn otherwise than before.
+    app.init_resource::<WornHeard>();
     app.insert_resource(ModCommands(commands))
         .init_resource::<tell::Lines>()
         .add_systems(
@@ -288,6 +292,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(used_container)
         .add_observer(consumed)
         .add_observer(used_item)
+        .add_observer(worn_otherwise)
         .add_systems(
             Update,
             run::run_scripts
@@ -445,6 +450,41 @@ fn used_item(
         heard.take_deeds(&mut frame);
     }
     let event = Event::ItemsUsed(ItemsUsedEvent { player, item, at });
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player wears something it did not, or no longer does, told after what it did before.
+fn worn_otherwise(
+    changed: On<'_, '_, WornChanged>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(changed.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let (item, place) = (changed.item.clone(), changed.place.clone());
+    // Scripts count slots from 1.
+    let slot = u32::from(changed.slot) + 1;
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    let event = if changed.on {
+        Event::ItemsWorn(ItemsWornEvent {
+            player,
+            item,
+            place,
+            slot,
+        })
+    } else {
+        Event::ItemsTakenOff(ItemsTakenOffEvent {
+            player,
+            item,
+            place,
+            slot,
+        })
+    };
     heard.0.push(Happened::Came(event));
 }
 

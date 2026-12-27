@@ -27,6 +27,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Mode => "ModeName",
         Kind::Stack => "Stack",
         Kind::InnerStack => "InnerStack",
+        Kind::WornStack => "WornStack",
         Kind::LabelLine => "LabelLine",
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
@@ -90,22 +91,24 @@ pub(super) fn write() -> String {
          export type WeatherName = string\n\
          export type ModeName = string\n\
          --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
-         export type Stack = {{ item: ItemName, count: number, wear: number }}\n\
-         export type InnerStack = {{ slot: number, item: ItemName, count: number, wear: number }}\n\
+         export type Stack = { item: ItemName, count: number, wear: number }\n\
+         export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }\n\
+         --- What is worn: `place` is the slot of `worn_slots/`, `slot` the one of the inventory.\n\
+         export type WornStack = { place: string, slot: number, item: ItemName, wear: number }\n\
          --- A tooltip's line: a text or a language key, or one with what stands in it.\n\
-         export type LabelLine = string | {{ string | number }}\n\
+         export type LabelLine = string | { string | number }\n\
          --- What a recipe takes: any of `items`; `wears` uses of a tool, 0 for none.\n\
-         export type Ingredient = {{ items: {{ ItemName }}, count: number, wears: number, \
-         leaves: ItemName?, keeps_data: boolean }}\n\
+         export type Ingredient = { items: { ItemName }, count: number, wears: number, \
+         leaves: ItemName?, keeps_data: boolean }\n\
          --- What a recipe gives, `chance` times out of 1000.\n\
-         export type Given = {{ item: ItemName, count: number, chance: number }}\n\
-         export type Recipe = {{ name: string, at: {{ string }}, takes: {{ Ingredient }}, \
-         gives: {{ Given }}, group: string? }}\n\
+         export type Given = { item: ItemName, count: number, chance: number }\n\
+         export type Recipe = { name: string, at: { string }, takes: { Ingredient }, \
+         gives: { Given }, group: string? }\n\
          --- A stack that lies in the world; its `id` is good while it lies there.\n\
-         export type GroundStack = {{ id: number, at: Pos, item: ItemName, count: number, \
-         wear: number }}\n\
+         export type GroundStack = { id: number, at: Pos, item: ItemName, count: number, \
+         wear: number }\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
-         export type Value = number | string | boolean | {{ [any]: any }}\n",
+         export type Value = number | string | boolean | { [any]: any }\n",
     );
     for module in API {
         for event in module.events {

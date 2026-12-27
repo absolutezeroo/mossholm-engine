@@ -7,9 +7,10 @@ use std::sync::Arc;
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
+use game_content::items::HeldItems;
 use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
-use game_script::{Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack};
+use game_script::{Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack, WornStack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
@@ -110,6 +111,8 @@ pub(super) struct Looked {
     pub container_slots: BlockSlots,
     /// The item types, which say how many of one a slot holds.
     pub items: Arc<Items>,
+    /// Where items are worn.
+    pub worn: Arc<HeldItems>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
     /// The fluids they hold, lent for the length of the calls; none while an edit is decided.
@@ -412,6 +415,23 @@ impl ScriptWorld for Looked {
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack> {
         let (stacks, slots) = self.container(at)?;
         stack_of(stacks, slots, slot)
+    }
+
+    fn worn(&self, player: u32) -> Vec<WornStack> {
+        let seen = self.players.get(&player);
+        let Some(inventory) = seen.and_then(|seen| seen.inventory.as_ref()) else {
+            return Vec::new();
+        };
+        inventory::in_their_places(inventory, &self.worn)
+            .filter_map(|(slot, held)| {
+                Some(WornStack {
+                    place: self.worn.worn_in(&held.name)?.to_owned(),
+                    slot: u32::from(slot) + 1,
+                    item: held.name.clone(),
+                    wear: held.wear.into(),
+                })
+            })
+            .collect()
     }
 
     fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack> {

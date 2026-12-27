@@ -989,6 +989,29 @@ void push_inside(lua_State* L, mossholm_script_api_types_inner_stack_t* stacks, 
     std::free(stacks);
 }
 
+// `items.worn(player)`, in the order of the slots.
+int items_worn(lua_State* L) {
+    reading(L);
+    mossholm_script_api_items_list_worn_stack_t found{};
+    mossholm_script_api_items_worn(player(L, 1), &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        lua_createtable(L, 0, 4);
+        push_name(L, &found.ptr[i].place);
+        lua_setfield(L, -2, "place");
+        lua_pushnumber(L, found.ptr[i].slot);
+        lua_setfield(L, -2, "slot");
+        push_name(L, &found.ptr[i].item);
+        lua_setfield(L, -2, "item");
+        lua_pushnumber(L, found.ptr[i].wear);
+        lua_setfield(L, -2, "wear");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int items_inside(lua_State* L) {
     reading(L);
     mossholm_script_api_items_list_inner_stack_t found{};
@@ -1197,6 +1220,18 @@ int containers_refuse(lua_State* L) {
         lua_pushliteral(L, "");
     }
     out.val.containers_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+// `items.refuse(why?)`, as `blocks.refuse`.
+int items_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.items_refuse.why = name(L, 1);
     asked.push_back(out);
     return 0;
 }
@@ -2064,7 +2099,11 @@ const std::vector<Module>& modules() {
           {"tell", players_tell}}},
         {"items",
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
-          {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED}},
+          {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED},
+          {"on_wearing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING},
+          {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
+          {"on_worn", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN},
+          {"on_taken_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKEN_OFF}},
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
@@ -2075,9 +2114,11 @@ const std::vector<Module>& modules() {
           {"set_data", items_set_data},
           {"craft", items_craft},
           {"set_label", items_set_label},
+          {"worn", items_worn},
           {"inside", items_inside},
           {"put_inside", items_put_inside},
-          {"take_inside", items_take_inside}}},
+          {"take_inside", items_take_inside},
+          {"refuse", items_refuse}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
           {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
@@ -2707,6 +2748,54 @@ extern "C" bool exports_mod_items_consumed(mod_items_consumed_event_t* e,
     word("item", e->item);
     mossholm_script_api_types_items_consumed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED, ret, err);
+}
+
+extern "C" bool exports_mod_items_wearing(mod_items_wearing_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    word("place", e->place);
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    if (e->from_slot.is_some) {
+        lua_pushnumber(script, e->from_slot.val);
+        lua_setfield(script, -2, "from_slot");
+    }
+    mossholm_script_api_types_items_wearing_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING, ret, err);
+}
+
+extern "C" bool exports_mod_items_taking_off(mod_items_taking_off_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    word("place", e->place);
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    mossholm_script_api_types_items_taking_off_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF, ret, err);
+}
+
+extern "C" bool exports_mod_items_worn(mod_items_worn_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    word("place", e->place);
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    mossholm_script_api_types_items_worn_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN, ret, err);
+}
+
+extern "C" bool exports_mod_items_taken_off(mod_items_taken_off_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    word("place", e->place);
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    mossholm_script_api_types_items_taken_off_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKEN_OFF, ret, err);
 }
 
 extern "C" bool exports_mod_containers_taken(mod_containers_taken_event_t* e,

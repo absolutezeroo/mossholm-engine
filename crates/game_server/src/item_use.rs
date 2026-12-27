@@ -18,15 +18,16 @@
 //! and so is what could not be saved.
 //!
 //! One of an item that is `worn` with `by_use` puts it on, in exchange for what is there, when the uses are paid;
-//! no script is told of it as a use.
+//! no script is told of it as a use. The scripts that decide what is worn are asked then, and may refuse. One who
+//! dies or leaves first puts nothing on.
 
 use bevy::log::debug;
 use bevy::prelude::*;
 use game_net::PlayerAction;
 use game_protocol::ItemId;
 use game_sim::{
-    Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, body_in,
-    hands_of,
+    Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, VoxelWorld,
+    body_in, hands_of,
 };
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
@@ -35,7 +36,9 @@ use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
-use crate::inventory::{Inventory, ItemSystem, SelectedSlot, WornItems, take_placed};
+use crate::inventory::{
+    Inventory, ItemSystem, SelectedSlot, Wearing, WornItems, WornJudge, take_placed,
+};
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -73,6 +76,11 @@ impl UsingItem {
     /// It takes the place of the last one asked: constant work, and memory, a message.
     pub(crate) fn ask(&mut self, tick: Tick, item: ItemTypeId, at: Option<BlockPos>) {
         self.pending = Some((tick, item, at));
+    }
+
+    /// Whether something it used is to be put on before the frame ends.
+    pub(crate) fn puts_on(&self) -> bool {
+        !self.puts_on.is_empty()
     }
 
     fn is_due(&self, now: Tick) -> bool {
@@ -268,9 +276,29 @@ type Owing = (
     Option<&'static mut OwedUses>,
 );
 
-/// Takes what the uses of the frame cost, in their order.
-fn take_owed(mut players: Query<'_, '_, Owing>, mut items: ItemSystem<'_, '_>) {
-    for owing in &mut players {
+/// Puts on what the uses of the frame put on, where nobody asked refuses it, and takes what they cost, in their
+/// order.
+fn take_owed(
+    mut players: Query<'_, '_, Owing>,
+    mut items: ItemSystem<'_, '_>,
+    mut judge: Option<ResMut<'_, WornJudge>>,
+    mut world: Option<ResMut<'_, VoxelWorld>>,
+) {
+    let mut lets = |wearing: &Wearing<'_>| {
+        let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) else {
+            return true;
+        };
+        // Without the world it reads, who decides cannot be asked.
+        (world.as_mut())
+            .is_some_and(|world| judge.lets_wear(world.bypass_change_detection(), wearing))
+    };
+    for mut owing in &mut players {
+        // Read first: a mutable access marks it changed.
+        if owing.1.puts_on() {
+            for what in std::mem::take(&mut owing.1.puts_on) {
+                items.put_on(owing.0, what, &mut lets);
+            }
+        }
         pays(owing, &mut items);
     }
 }
@@ -301,9 +329,8 @@ fn pays(
     if using.owed.is_empty() && using.puts_on.is_empty() {
         return;
     }
-    for what in std::mem::take(&mut using.puts_on) {
-        items.put_on(player, what);
-    }
+    // Put on already, or by one who died or left before it was.
+    using.puts_on.clear();
     for owed in std::mem::take(&mut using.owed) {
         items.take_uses(player, (owed.slot, owed.item), owed.uses);
         if let Some(all) = all.as_mut() {

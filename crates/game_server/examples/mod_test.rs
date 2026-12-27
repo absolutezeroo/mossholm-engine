@@ -5,8 +5,8 @@
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
-//! `Putting`, `Taking`, each with whether it is `refused`), of what a player has in hand (`Holds`,
-//! and `Hands` to another) and of `Asks`: what the scripts asked since the last one, by name, in
+//! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
+//! (`Holds`, and `Hands` to another), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
@@ -26,14 +26,16 @@ use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
 use game_content::modes::{ModeRule, ModeTable};
 use game_content::script_api;
 use game_content::scripts::PackScript;
+use game_protocol::FIRST_WORN_SLOT;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, Limits,
-    ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TransactionsEndedEvent,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent,
+    WornStack,
 };
 use serde::Deserialize;
 
@@ -110,6 +112,43 @@ enum Step {
         #[serde(default = "one")]
         slot: u32,
         refused: bool,
+    },
+    /// A player tries to put an item on, from the slot it lies in unless it comes from a container.
+    Wearing {
+        player: u32,
+        item: String,
+        place: String,
+        #[serde(default = "first_worn")]
+        slot: u32,
+        #[serde(default)]
+        from_slot: Option<u32>,
+        refused: bool,
+    },
+    TakingOff {
+        player: u32,
+        item: String,
+        place: String,
+        #[serde(default = "first_worn")]
+        slot: u32,
+        refused: bool,
+    },
+    /// A player now wears an item: the one of its slot `from_slot`, with what is kept on it, or a new one.
+    Worn {
+        player: u32,
+        item: String,
+        place: String,
+        #[serde(default = "first_worn")]
+        slot: u32,
+        #[serde(default)]
+        from_slot: Option<u32>,
+    },
+    /// A player no longer wears what is in this slot: it is gone, or in its slot `to_slot`.
+    TakenOff {
+        player: u32,
+        #[serde(default = "first_worn")]
+        slot: u32,
+        #[serde(default)]
+        to_slot: Option<u32>,
     },
     /// A player now holds this slot, with new items in it: none without `item`.
     Holds {
@@ -191,6 +230,11 @@ const fn one() -> u32 {
     1
 }
 
+/// The first slot of an inventory where something is worn, as scripts count them.
+const fn first_worn() -> u32 {
+    FIRST_WORN_SLOT as u32 + 1
+}
+
 /// A stack of a player, with what each pack keeps on it.
 #[derive(Default)]
 struct Carried {
@@ -214,6 +258,8 @@ struct Played {
     hands: BTreeMap<u32, u32>,
     /// What the slots of the players have, by player then slot.
     stacks: BTreeMap<(u32, u32), Carried>,
+    /// The names of those where something is worn.
+    places: BTreeMap<(u32, u32), String>,
     players: BTreeSet<u32>,
     screens: BTreeMap<u32, String>,
     statuses: BTreeSet<(u32, String)>,
@@ -243,10 +289,10 @@ impl Played {
         }
     }
 
-    /// The stacks of a player who is there.
+    /// The stacks of a player who is there, but for what it wears.
     fn stacks_of(&self, player: u32) -> impl Iterator<Item = &Carried> {
         let here = self.players.contains(&player);
-        let own = self.stacks.range((player, 0)..=(player, u32::MAX));
+        let own = self.stacks.range((player, 0)..(player, first_worn()));
         own.map(|(_, stack)| stack).filter(move |_| here)
     }
 
@@ -457,6 +503,19 @@ impl ScriptWorld for Played {
         })
     }
 
+    fn worn(&self, player: u32) -> Vec<WornStack> {
+        (self.places.range((player, 0)..=(player, u32::MAX)))
+            .filter_map(|(&(_, slot), place)| {
+                Some(WornStack {
+                    place: place.clone(),
+                    slot,
+                    item: self.carried(player, slot)?.item.clone(),
+                    wear: 0,
+                })
+            })
+            .collect()
+    }
+
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
         self.carried(player, slot)?.data.get(pack).cloned()
     }
@@ -552,6 +611,7 @@ fn name(command: &Command) -> &'static str {
     match command {
         Command::BlocksRefuse(_) => "blocks.refuse",
         Command::ContainersRefuse(_) => "containers.refuse",
+        Command::ItemsRefuse(_) => "items.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",
@@ -834,6 +894,87 @@ fn play(
                 });
                 world = decide(&mut host, world, &event, refused)
                     .with_context(|| format!("step {number}"))?;
+            }
+            Step::Wearing {
+                player,
+                item,
+                place,
+                slot,
+                from_slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ItemsWearing(ItemsWearingEvent {
+                    player,
+                    item,
+                    place,
+                    slot,
+                    from_slot,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::TakingOff {
+                player,
+                item,
+                place,
+                slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ItemsTakingOff(ItemsTakingOffEvent {
+                    player,
+                    item,
+                    place,
+                    slot,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Worn {
+                player,
+                item,
+                place,
+                slot,
+                from_slot,
+            } => {
+                world.players.insert(player);
+                let lain = from_slot.and_then(|from| world.stacks.remove(&(player, from)));
+                let data = lain.map_or_else(BTreeMap::new, |lain| lain.data);
+                let stack = Carried {
+                    item: item.clone(),
+                    count: 1,
+                    data,
+                };
+                world.stacks.insert((player, slot), stack);
+                world.places.insert((player, slot), place.clone());
+                host.push(Event::ItemsWorn(ItemsWornEvent {
+                    player,
+                    item,
+                    place,
+                    slot,
+                }));
+            }
+            Step::TakenOff {
+                player,
+                slot,
+                to_slot,
+            } => {
+                let stack = world.stacks.remove(&(player, slot));
+                let place = world.places.remove(&(player, slot));
+                let Some((stack, place)) = stack.zip(place) else {
+                    bail!("step {number}: player {player} wears nothing in the slot {slot}");
+                };
+                let item = stack.item.clone();
+                if let Some(to) = to_slot {
+                    world.stacks.insert((player, to), stack);
+                }
+                host.push(Event::ItemsTakenOff(ItemsTakenOffEvent {
+                    player,
+                    item,
+                    place,
+                    slot,
+                }));
             }
             Step::Holds {
                 player,

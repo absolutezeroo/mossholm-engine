@@ -14,13 +14,14 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.13.0";
+pub const VERSION: &str = "0.14.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
     "Scripts run on the server only: a player's computer never receives them.",
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
-     `on_placing`, `on_using`, `containers.on_putting` and `on_taking`: they are asked before, \
+     `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_wearing` and \
+     `on_taking_off`: they are asked before, \
      and the module's `refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.",
     "A command is asked, not done: the server makes the commands once the tick's handlers have \
      run, in the order asked, so a handler's own reads do not see them. It judges each; one it \
@@ -30,7 +31,7 @@ pub const RULES: [&str; 10] = [
     "A change a script made raises no event of what players do, but `blocks.on_changed` and \
      `on_neighbor_changed` tell it, unless a handler of one of the two asked for it, so two \
      scripts cannot call each other for ever. What the engine does because of a change, a block \
-     that falls or a status that follows another, is told.",
+     that falls or a status that follows another, is told; so is what a player no longer wears.",
     "A read gives what the world holds now, which may be newer than the event.",
     "When the server is busy, a handler runs on a later tick. Each script hears events in the \
      order they happened.",
@@ -71,6 +72,8 @@ pub enum Kind {
     Stack,
     /// A stack inside another: its slot there, then as a [`Kind::Stack`].
     InnerStack,
+    /// A stack that is worn: where, then as a [`Kind::Stack`], one item.
+    WornStack,
     /// A line shown on a stack's tooltip: a text or a language key, and what stands in it.
     LabelLine,
     /// A quantity of a gauge, in the units its file writes, fractions included.
