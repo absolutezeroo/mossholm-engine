@@ -13,12 +13,12 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::blocks::BodyDeed;
-use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
+use game_net::{PlayerHurt, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
-    MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
+    MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -128,6 +128,11 @@ impl PlayerGauges {
         let took = (self.harmed).take(bodies, rules, &mut self.held, hit, now, true);
         self.told &= !took;
         took
+    }
+
+    /// The fall that begins ends without harm: its player flew, and may not any more.
+    pub(crate) fn spare_fall(&mut self) {
+        self.harmed.spare_fall();
     }
 
     /// Whether a gauge that kills is empty at `now`: its player is dead, or about to be.
@@ -292,14 +297,14 @@ fn step(
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    safe_places: SafePlaces<'_>,
+    (safe_places, modes): (SafePlaces<'_>, PlayModes<'_>),
     mut players: Query<
         '_,
         '_,
         (
             Entity,
             (&SimPos, &PrevSimPos, &MoveState, Option<&BodyState>),
-            Has<PaysForBlocks>,
+            Option<&PlayerMode>,
             &mut PlayerGauges,
             Option<&mut Statuses>,
             Option<&mut MoveAbilities>,
@@ -317,7 +322,7 @@ fn step(
     }
     let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
-    for (entity, body, pays, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
+    for (entity, body, mode, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
         let (feet, before, movement, state) = body;
         let own = bodies.of(state);
         // As it moved in the tick that is over: what a status forbids it did not do.
@@ -356,7 +361,10 @@ fn step(
             continue;
         };
         let safe = safe_places.hold(feet.0);
-        let doing = (doing.with(Doing::BUILDS_FREELY, !pays)).with(Doing::SAFE, safe);
+        let of_mode = modes.rules(mode);
+        let doing = (doing.with(Doing::UNHARMED, !of_mode.harmed))
+            .with(Doing::UNDRAINED, !of_mode.drained)
+            .with(Doing::SAFE, safe);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;

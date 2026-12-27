@@ -1,6 +1,7 @@
 //! The world creation form (`MenuScreen::CreateWorld`): a name (any text, checked
 //! again by the binary), an optional seed (digits only, `EditableTextFilter`; empty =
-//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031), what becomes of
+//! random), the mode its players start in (a button, one after the other: for good, ADR 0099), "Allow cheats" (a
+//! toggle, what the mode proposes until it is pressed: for good, ADR 0031), what becomes of
 //! the stacks of who dies (a toggle, what the game proposes: for good too, ADR 0091), the
 //! game and its packs when there is something to choose ([`packs`]),
 //! Create (or Enter in a field) and Cancel. Create asks the binary
@@ -10,7 +11,7 @@
 
 mod packs;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
@@ -29,7 +30,7 @@ use crate::texts::{Said, Texts};
 use crate::ui::theme::UiTheme;
 use packs::{GameChooser, PackSwitch};
 
-pub use packs::{AddOnChoice, GameChoice, InstalledGames};
+pub use packs::{AddOnChoice, GameChoice, InstalledGames, ModeChoice};
 
 /// Longest world name typed, in characters (the store's own limit, `MAX_DISPLAY_NAME_CHARS`).
 pub const NAME_CHARS: usize = 32;
@@ -50,8 +51,10 @@ struct Submitted(bool);
 /// What was chosen for the world being made, beside the fields: anew on every visit.
 #[derive(Resource, Default)]
 struct Choices {
-    /// Whether it will allow cheats.
-    cheats: bool,
+    /// The mode its players start in, by its id, once the player chose; until then what the game proposes.
+    mode: Option<String>,
+    /// Whether it will allow cheats, once the player chose; until then what the mode proposes.
+    cheats: Option<bool>,
     /// What becomes of the stacks of who dies, once the player chose; until then what the game
     /// proposes.
     on_death: Option<OnDeath>,
@@ -62,13 +65,59 @@ struct Choices {
 }
 
 impl Choices {
+    fn chosen_game<'a>(&self, installed: &'a InstalledGames) -> Option<&'a GameChoice> {
+        (installed.0.iter()).find(|game| self.game.as_ref() == Some(&game.id))
+    }
+
+    /// The modes of the game and of the packs added to it, each once, by id.
+    fn modes<'a>(&self, installed: &'a InstalledGames) -> Vec<&'a ModeChoice> {
+        let game = self.chosen_game(installed);
+        let packs = (game.into_iter().flat_map(|game| &game.add_ons))
+            .filter(|pack| self.packs.contains(&pack.id))
+            .flat_map(|pack| &pack.modes);
+        let own = game.into_iter().flat_map(|game| &game.modes);
+        let all: BTreeMap<&str, &ModeChoice> = own
+            .chain(packs)
+            .map(|mode| (mode.id.as_str(), mode))
+            .collect();
+        all.into_values().collect()
+    }
+
+    /// The mode the world would be made in now; `None` for a game without any.
+    fn mode<'a>(&self, installed: &'a InstalledGames) -> Option<&'a ModeChoice> {
+        let modes = self.modes(installed);
+        let named = |id: Option<&String>| {
+            id.and_then(|id| modes.iter().copied().find(|mode| mode.id == *id))
+        };
+        let first = || self.chosen_game(installed)?.first_mode.as_ref();
+        named(self.mode.as_ref()).or_else(|| named(first()))
+    }
+
+    /// The mode after the one it would be made in now.
+    fn next_mode(&self, installed: &InstalledGames) -> Option<String> {
+        let modes = self.modes(installed);
+        let now = self.mode(installed);
+        let place = now.and_then(|now| modes.iter().position(|mode| mode.id == now.id));
+        let next = place.map_or(0, |place| place + 1);
+        modes
+            .get(next)
+            .or(modes.first())
+            .map(|mode| mode.id.clone())
+    }
+
+    /// Whether it would allow cheats, as it would be made now.
+    fn cheats(&self, installed: &InstalledGames) -> bool {
+        let proposed = || {
+            self.mode(installed)
+                .is_some_and(|mode| mode.proposes_cheats)
+        };
+        self.cheats.unwrap_or_else(proposed)
+    }
+
     /// What becomes of the stacks of who dies in the world, as it would be made now.
     fn on_death(&self, installed: &InstalledGames) -> OnDeath {
-        let proposed = || {
-            let mut games = installed.0.iter();
-            let game = games.find(|game| self.game.as_ref() == Some(&game.id));
-            game.map(|game| game.on_death).unwrap_or_default()
-        };
+        let game = self.chosen_game(installed);
+        let proposed = || game.map(|game| game.on_death).unwrap_or_default();
         self.on_death.unwrap_or_else(proposed)
     }
 }
@@ -79,6 +128,41 @@ fn on_death_label(on_death: OnDeath, texts: &Texts) -> String {
         OnDeath::Drop => "mossholm.create.on_death_drop",
         OnDeath::Keep => "mossholm.create.on_death_keep",
     })
+}
+
+/// The label of the button for the mode.
+fn mode_label(mode: Option<&ModeChoice>, texts: &Texts) -> String {
+    mode.map_or_else(
+        || texts.get("mossholm.create.no_mode"),
+        |mode| {
+            let name = texts.name("mode", &mode.id);
+            texts.say("mossholm.create.mode", &[&name])
+        },
+    )
+}
+
+/// What the text `pack.mode.name.about` says of the mode, nothing without.
+fn mode_note(mode: Option<&ModeChoice>, texts: &Texts) -> String {
+    mode.and_then(|mode| mode.id.split_once(':'))
+        .and_then(|(pack, name)| texts.find(&format!("{pack}.mode.{name}.about")))
+        .unwrap_or_default()
+}
+
+/// Says the mode the world would be made in, and the cheats it proposes.
+fn show_mode(
+    values: &mut Query<'_, '_, (&MenuValue, &mut Text)>,
+    choices: &Choices,
+    installed: &InstalledGames,
+    texts: &Texts,
+) {
+    let mode = choices.mode(installed);
+    show_value(values, "mode", &mode_label(mode, texts));
+    show_value(values, "mode-note", &mode_note(mode, texts));
+    show_value(
+        values,
+        "cheats",
+        &cheats_label(choices.cheats(installed), texts),
+    );
 }
 
 /// The cheats toggle's label.
@@ -93,6 +177,7 @@ fn cheats_label(allowed: bool, texts: &Texts) -> String {
 /// What a form button does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum CreateAction {
+    NextMode,
     ToggleCheats,
     ToggleOnDeath,
     Create,
@@ -157,6 +242,7 @@ fn draw(
     };
     let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
+            "mode" => button.insert(CreateAction::NextMode),
             "allow-cheats" => button.insert(CreateAction::ToggleCheats),
             "on-death" => button.insert(CreateAction::ToggleOnDeath),
             "create" => button.insert(CreateAction::Create),
@@ -166,7 +252,9 @@ fn draw(
         true
     };
     let value = |name: &str| match name {
-        "cheats" => Some(cheats_label(choices.cheats, texts)),
+        "mode" => Some(mode_label(choices.mode(installed), texts)),
+        "mode-note" => Some(mode_note(choices.mode(installed), texts)),
+        "cheats" => Some(cheats_label(choices.cheats(installed), texts)),
         "on-death" => Some(on_death_label(choices.on_death(installed), texts)),
         // Nothing to say until the form is sent.
         "error" => Some(String::new()),
@@ -264,7 +352,7 @@ pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), Said> 
 /// Sends the form, or says why not.
 fn submit(
     submitted: &mut Submitted,
-    choices: &Choices,
+    (choices, installed): (&Choices, &InstalledGames),
     fields: &Query<'_, '_, (&UiField, &EditableText)>,
     values: &mut Query<'_, '_, (&MenuValue, &mut Text)>,
     next: &mut NextState<MenuScreen>,
@@ -287,7 +375,8 @@ fn submit(
             commands.trigger(SoloRequest::Create {
                 name,
                 seed,
-                allow_cheats: choices.cheats,
+                allow_cheats: choices.cheats(installed),
+                mode: choices.mode(installed).map(|mode| mode.id.clone()),
                 on_death: choices.on_death,
                 game: choices.game.clone(),
                 packs: choices.packs.iter().cloned().collect(),
@@ -321,9 +410,14 @@ fn on_activate(
         return;
     }
     match action {
+        CreateAction::NextMode => {
+            choices.mode = choices.next_mode(&installed);
+            show_mode(&mut values, &choices, &installed, &texts);
+        }
         CreateAction::ToggleCheats => {
-            choices.cheats = !choices.cheats;
-            show_value(&mut values, "cheats", &cheats_label(choices.cheats, &texts));
+            let other = !choices.cheats(&installed);
+            choices.cheats = Some(other);
+            show_value(&mut values, "cheats", &cheats_label(other, &texts));
         }
         CreateAction::ToggleOnDeath => {
             let other = match choices.on_death(&installed) {
@@ -335,7 +429,7 @@ fn on_activate(
         }
         CreateAction::Create => submit(
             &mut submitted,
-            &choices,
+            (&choices, &installed),
             &fields,
             &mut values,
             &mut next,
@@ -352,7 +446,7 @@ fn submit_on_enter(
     screen: Option<Res<'_, State<MenuScreen>>>,
     fields: Query<'_, '_, (&UiField, &EditableText)>,
     mut values: Query<'_, '_, (&MenuValue, &mut Text)>,
-    choices: Res<'_, Choices>,
+    (installed, choices): (Res<'_, InstalledGames>, Res<'_, Choices>),
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
     texts: Res<'_, Texts>,
@@ -371,7 +465,7 @@ fn submit_on_enter(
     }
     submit(
         &mut submitted,
-        &choices,
+        (&choices, &installed),
         &fields,
         &mut values,
         &mut next,

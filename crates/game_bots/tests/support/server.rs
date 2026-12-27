@@ -92,6 +92,8 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
     // need not receive a full view's worth of chunks to prove the protocol.
     server
         .insert_resource(join)
+        // Its registry of items is empty: nobody holds a block to place.
+        .init_resource::<game_server::AsksNoInventory>()
         .insert_resource(StreamingLimits {
             interest: Interest::new(2, 1).unwrap(),
             ..StreamingLimits::default()
@@ -105,6 +107,7 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
         Default::default(),
         Default::default(),
         &Default::default(),
+        Default::default(),
         Default::default(),
         &[],
     )

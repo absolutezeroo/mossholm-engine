@@ -33,6 +33,7 @@ fn the_host_player_may_fly() {
             // The owner holds every capability, `mossholm.noclip` included.
             noclip: true,
             inert: false,
+            aloft: false,
         })
     );
     stop(&mut client).unwrap();

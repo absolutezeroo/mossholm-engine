@@ -212,19 +212,22 @@ fn a_fluid_that_burns_takes_each_half_second_what_it_does_in_one() {
 }
 
 #[test]
-fn who_builds_freely_is_spared() {
+fn who_nothing_harms_is_spared() {
     let mut game = Game::on("magma_block");
-    let mut player = game.app.world_mut().entity_mut(game.player);
-    player.remove::<PaysForBlocks>();
+    let unharmed = game_content::modes::ModeRules {
+        harmed: false,
+        ..Default::default()
+    };
+    crate::test_support::live_by(&mut game.app, game.player, unharmed);
     let before = game.life();
-    // The tick that sees it builds freely, then all of those after.
+    // The tick that sees its mode, then all of those after.
     game.stands(1);
     game.falls(60);
     game.stands(60);
     assert_eq!(game.life(), before);
     assert!(game.dead().is_none());
 
-    // But of what is asked for: `/harm` is for worlds where everyone builds freely.
+    // But of what is asked for: `/harm` is for whoever is named.
     let now = game.clock;
     game.app
         .world_mut()
@@ -237,6 +240,32 @@ fn who_builds_freely_is_spared() {
         });
     game.stands(1);
     assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
+}
+
+/// One who flew and may not any more falls without harm, once: the next fall is one like any other.
+#[test]
+fn a_flight_taken_away_ends_without_harm() {
+    let mut game = Game::on("stone");
+    game.stands(1);
+    let before = game.life();
+    let spare = |game: &mut Game| {
+        let mut gauges = game.app.world_mut().get_mut::<PlayerGauges>(game.player);
+        gauges.as_mut().unwrap().spare_fall();
+    };
+    spare(&mut game);
+    game.falls(10);
+    game.stands(1);
+    assert_eq!(game.life(), before);
+    game.falls(10);
+    game.stands(1);
+    let hurt = game.life();
+    assert!(hurt < before);
+    // On the ground already, nothing is kept for later.
+    spare(&mut game);
+    game.stands(1);
+    game.falls(10);
+    game.stands(1);
+    assert!(game.life() < hurt);
 }
 
 /// Where nothing harms, only a command does; one step out, everything does again.

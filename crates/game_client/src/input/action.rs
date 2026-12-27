@@ -23,6 +23,8 @@ pub const EMOTES: &str = "mossholm.emotes";
 pub const INVENTORY: &str = "mossholm.inventory";
 /// Throws one of what is in hand, all of it while sneaking.
 pub const THROW: &str = "mossholm.throw";
+/// Takes the item of the block aimed at in hand.
+pub const PICK_BLOCK: &str = "mossholm.pick_block";
 /// The first nine places of the block bar.
 pub const SLOTS: [&str; 9] = [
     "mossholm.slot_1",
@@ -107,4 +109,5 @@ pub const ACTIONS: &[ActionMeta] = &[
     action(EMOTES, &[Trigger::Key(KeyCode::KeyB)]),
     action(INVENTORY, &[Trigger::Key(KeyCode::KeyI)]),
     action(THROW, &[Trigger::Key(KeyCode::KeyG)]),
+    action(PICK_BLOCK, &[Trigger::Mouse(MouseButton::Middle)]),
 ];

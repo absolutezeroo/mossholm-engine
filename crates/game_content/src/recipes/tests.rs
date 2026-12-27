@@ -35,6 +35,7 @@ fn content_of(items: &[(&str, &str)]) -> LoadedPacks {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",

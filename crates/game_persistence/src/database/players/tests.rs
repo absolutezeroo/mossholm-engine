@@ -11,9 +11,9 @@ use crate::test_support::{
     TempDir, block_on, commit, edit, key, open_with_info, try_commit, uniform_checkpoint,
 };
 use crate::{
-    Checkpoint, CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, NewPlayer,
-    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown, StoredGauge,
-    StoredStatus, TickBatch,
+    Checkpoint, CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, ModeSave,
+    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown,
+    StoredGauge, StoredStatus, TickBatch,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -866,6 +866,114 @@ fn cooldowns_that_cannot_be_are_refused_before_anything_is_written() {
             let batch = TickBatch {
                 new_players: vec![new_player(1, 1)],
                 cooldown_saves: saves.clone(),
+                ..TickBatch::default()
+            };
+            let refused = try_commit(&db, batch).await;
+            assert!(
+                matches!(refused, Err(DbError::InvalidBatch(_))),
+                "{saves:?}: {refused:?}"
+            );
+        }
+        db.close().await.unwrap();
+    });
+}
+
+fn mode(
+    raw: u32,
+    at_session: u32,
+    mode: Option<&str>,
+    holds: &str,
+    aside: &[(u8, &str)],
+) -> ModeSave {
+    ModeSave {
+        player: id(raw),
+        session: session(at_session),
+        mode: mode.map(str::to_owned),
+        holds: holds.to_owned(),
+        aside: (aside.iter())
+            .map(|&(number, name)| (std::num::NonZeroU8::new(number).unwrap(), name.to_owned()))
+            .collect(),
+    }
+}
+
+/// As the cooldowns: whole, and by the session that holds the player alone.
+#[test]
+fn a_mode_is_replaced_whole_by_the_session_that_holds_the_player() {
+    let temp = TempDir::new("players-modes");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        let created = TickBatch {
+            new_players: vec![new_player(1, 1)],
+            mode_saves: vec![mode(
+                1,
+                1,
+                Some("a:free"),
+                "a:set",
+                &[(1, ""), (2, "b:set")],
+            )],
+            ..TickBatch::default()
+        };
+        commit(&db, created).await;
+        // A number goes to another set, and a name to another number, in one save.
+        let next = TickBatch {
+            joins: vec![join(1, 1)],
+            mode_saves: vec![mode(1, 2, None, "", &[(1, "b:set"), (3, "a:set")])],
+            ..TickBatch::default()
+        };
+        commit(&db, next).await;
+        let stale = TickBatch {
+            mode_saves: vec![mode(1, 1, None, "", &[])],
+            ..TickBatch::default()
+        };
+        let stale = try_commit(&db, stale).await;
+        assert!(
+            matches!(stale, Err(DbError::StaleSession { .. })),
+            "{stale:?}"
+        );
+        let held: (Option<String>, String) =
+            sqlx::query_as("SELECT mode, holds FROM player_mode WHERE player = 1")
+                .fetch_one(db.writer())
+                .await
+                .unwrap();
+        assert_eq!(held, (None, String::new()));
+        let aside: Vec<(i64, String)> =
+            sqlx::query_as("SELECT number, name FROM player_inventory ORDER BY number")
+                .fetch_all(db.writer())
+                .await
+                .unwrap();
+        assert_eq!(aside, [(1, "b:set".to_owned()), (3, "a:set".to_owned())]);
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_mode_that_cannot_be_is_refused_before_anything_is_written() {
+    let long = "a:".to_owned() + &"b".repeat(crate::MAX_MODE_NAME_LEN);
+    let names: Vec<String> = (0..=crate::MAX_ASIDE_SETS)
+        .map(|number| format!("a:s{number}"))
+        .collect();
+    let many: Vec<(u8, &str)> = (1..).zip(names.iter().map(String::as_str)).collect();
+    let temp = TempDir::new("players-modes-odd");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        for saves in [
+            vec![mode(1, 1, Some(""), "", &[])],
+            vec![mode(1, 1, Some("a:Free"), "", &[])],
+            vec![mode(1, 1, Some(&long), "", &[])],
+            vec![mode(1, 1, None, "a set", &[])],
+            vec![mode(1, 1, None, &long, &[])],
+            // What it holds is not aside too, and each number and name is there once.
+            vec![mode(1, 1, None, "a:set", &[(1, "a:set")])],
+            vec![mode(1, 1, None, "", &[(1, "a:set"), (1, "b:set")])],
+            vec![mode(1, 1, None, "", &[(1, "a:set"), (2, "a:set")])],
+            vec![mode(1, 1, None, "", &many)],
+            vec![mode(1, 1, None, "", &[]), mode(1, 1, None, "", &[])],
+            // Not the session the tick gives it.
+            vec![mode(1, 2, None, "", &[])],
+        ] {
+            let batch = TickBatch {
+                new_players: vec![new_player(1, 1)],
+                mode_saves: saves.clone(),
                 ..TickBatch::default()
             };
             let refused = try_commit(&db, batch).await;

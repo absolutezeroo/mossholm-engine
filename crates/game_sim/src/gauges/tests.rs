@@ -111,7 +111,7 @@ fn what_was_saved_past_new_bounds_comes_back_within_them() {
 }
 
 #[test]
-fn a_player_who_builds_freely_loses_nothing_unless_the_gauge_says_so() {
+fn a_player_whose_mode_spares_it_loses_nothing_unless_the_gauge_says_so() {
     let gauges = gauges(&[
         (
             "a.ron",
@@ -119,18 +119,44 @@ fn a_player_who_builds_freely_loses_nothing_unless_the_gauge_says_so() {
         ),
         (
             "b.ron",
-            "(max: 9, start: 5, drains_free_builders: true, changes: [(each_s: -1)])",
+            "(max: 9, start: 5, in_every_mode: true, changes: [(each_s: -1)])",
         ),
     ]);
     let mut held = gauges.held(0, |_| None);
-    let freely = Doing::default().with(Doing::BUILDS_FREELY, true);
-    gauges.step(&mut held, freely, 0);
+    gauges.step(&mut held, Doing::UNDRAINED, 0);
     let rates: Vec<i32> = held.flows().iter().map(Flow::rate).collect();
     assert_eq!(rates, [2_000, -1_000]);
 }
 
+/// The two are apart: a mode may spare its player the harm and not the hunger, or the other way round.
+#[test]
+fn what_harms_and_what_goes_down_by_itself_are_spared_apart() {
+    let gauges = gauges(&[(
+        "a.ron",
+        r#"(max: 9, start: 5, changes: [(each_s: -1), (each_s: -2, harm: "m:cold")], gives: [
+            (status: "m:wet", when: in_fluid),
+        ])"#,
+    )]);
+    let both = Doing::UNHARMED.with(Doing::UNDRAINED, true);
+    for (spared, rate, harmed, given) in [
+        (Doing::default(), -3_000, true, true),
+        (Doing::UNHARMED, -1_000, false, true),
+        (Doing::UNDRAINED, -2_000, true, false),
+        (both, 0, false, false),
+    ] {
+        let mut held = gauges.held(0, |_| None);
+        gauges.step(&mut held, spared.with(Doing::IN_FLUID, true), 0);
+        assert_eq!(held.flows()[0].rate(), rate, "{spared:?}");
+        assert_eq!(gauges.drained_by(&held, 0), harmed.then_some("m:cold"));
+        assert_eq!(gauges.given(&held).next(), Some(("m:wet", given)));
+        assert_eq!(gauges.harm(&mut held, 0, 1, 0), harmed);
+        // What is taken whoever the player is.
+        assert!(gauges.take(&mut held, 0, 1, 0));
+    }
+}
+
 /// A gauge says which statuses its player has, at the tick its value passes the mark and not before; none to
-/// one who builds freely.
+/// one whose mode spares it.
 #[test]
 fn a_gauge_gives_a_status_from_the_tick_it_passes_its_mark() {
     let gauges = gauges(&[(
@@ -158,7 +184,7 @@ fn a_gauge_gives_a_status_from_the_tick_it_passes_its_mark() {
     gauges.set(&mut held, 0, 5_000, second + 3);
     gauges.step(&mut held, Doing::IN_FLUID, second + 3);
     assert_eq!(given(&held), is(false, true));
-    let free = Doing::IN_FLUID.with(Doing::BUILDS_FREELY, true);
+    let free = Doing::IN_FLUID.with(Doing::UNDRAINED, true);
     gauges.step(&mut held, free, second + 4);
     assert_eq!(given(&held), is(false, false));
 }
@@ -274,9 +300,9 @@ fn a_gauge_that_kills_tells_when_it_is_empty_and_which_harm_emptied_it() {
 }
 
 #[test]
-fn a_harm_takes_from_a_gauge_and_spares_who_builds_freely() {
+fn a_harm_takes_from_a_gauge_and_spares_whom_its_mode_does() {
     let gauges = gauges(&[
-        ("breath.ron", "(max: 15, drains_free_builders: true)"),
+        ("breath.ron", "(max: 15, in_every_mode: true)"),
         ("life.ron", LIFE),
     ]);
     let mut held = gauges.held(0, |_| None);
@@ -292,8 +318,7 @@ fn a_harm_takes_from_a_gauge_and_spares_who_builds_freely() {
     assert!(gauges.emptied(&dead, 0));
     assert_eq!(gauges.killed_by(&dead, 0), None, "no change of its own did");
 
-    let free = Doing::default().with(Doing::BUILDS_FREELY, true);
-    gauges.step(&mut held, free, 0);
+    gauges.step(&mut held, Doing::UNHARMED, 0);
     assert!(!gauges.harm(&mut held, 1, 1_500, 0));
     assert!(gauges.harm(&mut held, 0, 1_500, 0));
 }
@@ -317,9 +342,9 @@ fn a_status_moves_a_gauge_until_it_is_taken_away() {
     held.set_sway(sway(vec![poison.clone()]), 0);
     assert!(gauges.step(&mut held, Doing::default(), 0));
     assert_eq!(gauges.value(&held, 0, seconds(1)), Some(8_000));
-    // One who builds freely: what gives still does, what takes does not.
+    // One its mode spares: what gives still does, what takes does not.
     assert_eq!(gauges.drained_by(&held, seconds(1)), Some("m:poison"));
-    assert!(gauges.step(&mut held, Doing::BUILDS_FREELY, seconds(1)));
+    assert!(gauges.step(&mut held, Doing::UNHARMED, seconds(1)));
     assert_eq!(gauges.drained_by(&held, seconds(1)), None, "it goes up");
     assert_eq!(gauges.value(&held, 0, seconds(2)), Some(9_000));
     assert!(gauges.step(&mut held, Doing::default(), seconds(2)));

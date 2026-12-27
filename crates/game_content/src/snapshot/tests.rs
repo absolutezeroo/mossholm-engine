@@ -14,6 +14,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::bodies::Body;
 use crate::content_hash::content_hash;
+use crate::modes::ModeRules;
 use game_voxel::BlockFlags;
 
 fn core() -> BlockRegistry {
@@ -30,6 +31,7 @@ fn preimage_of(registry: &BlockRegistry) -> Vec<u8> {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
 }
 
@@ -42,6 +44,7 @@ fn hash_of(registry: &BlockRegistry) -> ContentHash {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
 }
 
@@ -54,6 +57,7 @@ fn snapshot_of(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError>
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
 }
 
@@ -226,9 +230,11 @@ fn the_preimage_layout_is_pinned() {
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
         &[0, 0, 0, 0],
+        // No mode nor one that worlds propose (ADR 0099).
+        &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 30);
+    assert_eq!(CONTENT_HASH_VERSION, 31);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -296,6 +302,8 @@ fn the_preimage_layout_is_pinned() {
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
         &[0, 0, 0, 0],
+        // No mode nor one that worlds propose (ADR 0099).
+        &[0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&typed_lamp()), typed);
@@ -535,6 +543,7 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
@@ -549,6 +558,7 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     );
     let refused = |at: usize, byte: u8| {
         let mut bytes = canonical.clone();
@@ -556,17 +566,17 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         *bytes.get_mut(at).unwrap() = byte;
         verify_cached(hash_preimage(&bytes), &bytes)
     };
-    // The players' body, before the screens' count, the two of the skies, the gauges' count and the four of the
-    // recipes: one that is not there.
+    // The players' body, before the screens' count, the two of the skies, the gauges' count, the four of the
+    // recipes and the two of the modes: one that is not there.
     assert_eq!(
-        refused(9, 2),
+        refused(11, 2),
         Err(SnapshotError::InvalidBodies(PackBodiesError::Players(2)))
     );
     // Neither no body nor one: postcard's own refusal.
-    assert!(matches!(refused(10, 7), Err(SnapshotError::Decode(_))));
+    assert!(matches!(refused(12, 7), Err(SnapshotError::Decode(_))));
     // More bodies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 10);
+    many.truncate(many.len() - 12);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         verify_cached(hash_preimage(&many), &many),
@@ -588,6 +598,7 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
             skies,
             &crate::gauges::GaugeTable::default(),
             &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
     };
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
@@ -595,14 +606,14 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     assert_eq!(read(&canonical).unwrap().skies(), &shipped);
     assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
 
-    // The sky worlds have, before the counts of the gauges and of the recipes: one that is not there.
+    // The sky worlds have, before the counts of the gauges, of the recipes and of the modes: one that is not there.
     let mut other = canonical.clone();
-    let at = other.len() - 6;
+    let at = other.len() - 8;
     *other.get_mut(at).unwrap() = 1;
     assert!(matches!(read(&other), Err(SnapshotError::InvalidSkies(_))));
     // More skies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 7);
+    many.truncate(many.len() - 9);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         read(&many),
@@ -611,7 +622,7 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     // Each list of a sky, at its count: `a:s`, then what comes before it, then 65,535.
     let sky = |before: &[u8]| {
         let mut bytes = preimage_of(&blocks);
-        bytes.truncate(bytes.len() - 7);
+        bytes.truncate(bytes.len() - 9);
         bytes.extend_from_slice(&[1, 3, b'a', b':', b's']);
         bytes.extend_from_slice(before);
         bytes.extend_from_slice(&[0xff, 0xff, 0x03]);
@@ -642,17 +653,17 @@ fn gauges_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let shipped = crate::test_support::shipped().gauges.table();
     assert_ne!(shipped.iter().len(), 0);
     let mut canonical = preimage_of(&blocks);
-    // The gauges' count, then the four of the recipes.
-    canonical.truncate(canonical.len() - 5);
+    // The gauges' count, then the four of the recipes and the two of the modes.
+    canonical.truncate(canonical.len() - 7);
     let empty = canonical.clone();
     crate::content_hash::encode_gauges(&shipped, &mut canonical);
-    canonical.extend_from_slice(&[0, 0, 0, 0]);
+    canonical.extend_from_slice(&[0; 6]);
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     assert_eq!(read(&canonical).unwrap().gauges(), &shipped);
     assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
 
     // After the skies: a count, then each name and its bounds (zigzag varints).
-    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges, &[0, 0, 0, 0]].concat());
+    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges, &[0; 6]].concat());
     assert!(hostile(&[1, 3, b'a', b':', b'g', 0, 2]).is_ok());
     // More gauges than there may be, refused at their count.
     assert!(matches!(
@@ -683,6 +694,7 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
             &PackSkies::default(),
             &GaugeTable::default(),
             recipes,
+            &crate::modes::ModeTable::default(),
         )
     };
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
@@ -693,7 +705,7 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
 
     // The kinds, then the recipes: each a count, then what postcard writes of them; then no block worked and no fluid
     // poured.
-    let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 4], recipes, &[0, 0]].concat());
+    let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 6], recipes, &[0; 4]].concat());
     let kind = [3, b'a', b':', b'k', 0];
     let whole = |rest: &[u8]| [&[1][..], &kind, &[1, 3, b'a', b':', b'r'], rest].concat();
     // Made at the kind 0 of one item 0, in any order, giving one item 0, in no group.
@@ -750,6 +762,7 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
             &PackSkies::default(),
             &GaugeTable::default(),
             recipes,
+            &crate::modes::ModeTable::default(),
         )
     };
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
@@ -775,7 +788,7 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
     assert_eq!(poured(known.recipes()), poured(&recipes));
 
     let none = encoded(&RecipeTable::default());
-    let hostile = |worked: &[u8]| read(&[&none[..none.len() - 2], worked, &[0]].concat());
+    let hostile = |worked: &[u8]| read(&[&none[..none.len() - 4], worked, &[0; 3]].concat());
     let text = |name: &str| [&[u8::try_from(name.len()).unwrap()][..], name.as_bytes()].concat();
     let (block, other) = ("mossholm_survival:coarse_dirt", "mossholm_survival:dirt");
     // One block, one rule: worked by the items `by`, none taken, on `faces`, whatever is over it, into `to`.
@@ -832,7 +845,7 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
     }
 
     // One fluid that washes `washes` away, held by one item: `full`, then what it is without it.
-    let hostile = |pours: &[u8]| read(&[&none[..none.len() - 1], pours].concat());
+    let hostile = |pours: &[u8]| read(&[&none[..none.len() - 3], pours, &[0; 2]].concat());
     let item = |name: &str| {
         let id = known
             .items()
@@ -889,5 +902,57 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
             Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),
             other => panic!("{list}: {other:?}"),
         }
+    }
+}
+
+/// The modes travel whole, and a server's are held to what a pack could say (ADR 0099).
+#[test]
+fn modes_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    let shipped = crate::test_support::shipped().modes;
+    assert_ne!(shipped.iter().len(), 0);
+    let none = preimage_of(&typed_lamp());
+    let empty = &none[..none.len() - 2];
+    let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let mut canonical = empty.to_vec();
+    crate::content_hash::encode_modes(&shipped, &mut canonical);
+    assert_eq!(read(&canonical).unwrap().modes(), &shipped);
+    assert_ne!(hash_preimage(&canonical), hash_preimage(&none));
+
+    let hostile = |modes: &[u8]| read(&[empty, modes].concat());
+    let mode = |name: &str, rules: &ModeRules| {
+        let name = [&[u8::try_from(name.len()).unwrap()][..], name.as_bytes()].concat();
+        [name, postcard::to_stdvec(rules).unwrap()].concat()
+    };
+    let plain = ModeRules::default();
+    let one = [&[1][..], &mode("a:m", &plain)].concat();
+    assert!(hostile(&[&one[..], &[1, 0]].concat()).is_ok());
+    // The one worlds propose is not there.
+    assert!(hostile(&[&one[..], &[1, 1]].concat()).is_err());
+    // More modes than there may be, refused at their count.
+    assert!(matches!(
+        hostile(&[0xff, 0xff, 0x03]),
+        Err(SnapshotError::TooMany { what: "modes", .. })
+    ));
+    let far = ModeRules {
+        more_reach: Some(i32::MAX),
+        ..ModeRules::default()
+    };
+    let fast = ModeRules {
+        fly: crate::modes::Flight::May,
+        max_fly_speed: i8::MAX,
+        ..ModeRules::default()
+    };
+    // The same twice, out of order, no name, a reach and a speed no pack may give.
+    for modes in [
+        [&[2][..], &mode("a:m", &plain), &mode("a:m", &plain)].concat(),
+        [&[2][..], &mode("a:n", &plain), &mode("a:m", &plain)].concat(),
+        [&[1][..], &mode("nameless", &plain)].concat(),
+        [&[1][..], &mode("a:m", &far)].concat(),
+        [&[1][..], &mode("a:m", &fast)].concat(),
+    ] {
+        assert!(matches!(
+            hostile(&[&modes[..], &[0]].concat()),
+            Err(SnapshotError::InvalidModes(_))
+        ));
     }
 }

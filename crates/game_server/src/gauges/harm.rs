@@ -104,6 +104,8 @@ pub(super) struct Where<'a> {
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Harmed {
     fall: Fall,
+    /// It was flying as it lost the right to: the fall that follows does nothing ([`Self::spare_fall`]).
+    spared: bool,
     /// The kinds that harmed it, each with the first tick it may again.
     next: Vec<(u16, u64)>,
     /// The part of each kind of harm its statuses take away, in hundredths.
@@ -126,6 +128,11 @@ impl Harmed {
             news: std::mem::take(&mut self.news),
             ..Self::default()
         };
+    }
+
+    /// The fall that begins, of one that flew and may not any more, ends without harm.
+    pub(crate) fn spare_fall(&mut self) {
+        self.spared = true;
     }
 
     pub(super) fn note(&mut self, what: News) {
@@ -159,8 +166,8 @@ impl Harmed {
         took
     }
 
-    /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one who
-    /// builds freely, or is where nothing harms, too.
+    /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one whose
+    /// mode spares it, or who is where nothing harms, too.
     pub fn take(
         &mut self,
         rules: &BodyRules,
@@ -248,7 +255,11 @@ impl Harmed {
             || climbs_at(at.world, at.registry, feet)
                 .flatten()
                 .is_some_and(|_| at.body.can.has(game_sim::Modes::CLIMB));
-        let Some(fell) = self.fall.step(at.places, at.movement.on_ground, ends) else {
+        let fell = self.fall.step(at.places, at.movement.on_ground, ends);
+        // Until the ground, or what ends a fall as well.
+        let spared = self.spared;
+        self.spared &= !(ends || at.movement.on_ground);
+        let Some(fell) = fell.filter(|_| !spared) else {
             return Vec::new();
         };
         let blocks = fell / SUB_BLOCK_UNITS;

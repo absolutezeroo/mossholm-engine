@@ -60,12 +60,7 @@ fn spawn(app: &mut App, stored: &[StoredGauge]) -> Entity {
         0,
     );
     let feet = SubBlockPos::new(0, 0, 0);
-    let player = world.spawn((
-        player_bundle(feet),
-        gauges,
-        Statuses::default(),
-        PaysForBlocks,
-    ));
+    let player = world.spawn((player_bundle(feet), gauges, Statuses::default()));
     player.id()
 }
 

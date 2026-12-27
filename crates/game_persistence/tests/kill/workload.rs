@@ -1,14 +1,15 @@
 //! The seeded workload of ticks, and the model of what the database must then hold.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    JournalEdit, MetaChange, MetaKey, ModEntry, ModSpace, ModWrite, NewPlayer, PermissionActor,
-    PermissionChange, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS,
-    SkyRow, SkyWrite, Stack, StoredCapability, StoredGrants, StoredPlayer, StoredStack,
-    StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
+    JournalEdit, MetaChange, MetaKey, ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer,
+    PermissionActor, PermissionChange, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot,
+    SURFACE_COLUMNS, SkyRow, SkyWrite, Stack, StoredAside, StoredCapability, StoredGrants,
+    StoredMode, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
+    TimedRecord, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -155,6 +156,8 @@ pub(super) struct Workload {
     item_rng: Rng,
     items: BTreeMap<ItemId, ModelStack>,
     next_item: ItemId,
+    /// The changes of mode (ADR 0099), on their own sequence.
+    modes_rng: Rng,
     /// What mods keep (ADR 0050), and its own sequence.
     mods_rng: Rng,
     mods: BTreeMap<(&'static str, String), Vec<u8>>,
@@ -195,6 +198,7 @@ impl Workload {
             item_rng: Rng(seed ^ 0x0049_5445_4D53),
             items: BTreeMap::new(),
             next_item: ItemId::new(1).unwrap(),
+            modes_rng: Rng(seed ^ 0x4D4F_4445_5321),
             mods_rng: Rng(seed ^ 0x004D_4F44_5321),
             mods: BTreeMap::new(),
         }
@@ -227,6 +231,7 @@ impl Workload {
         self.next_surface(&mut batch);
         self.next_timed(&mut batch);
         self.next_items(&mut batch);
+        self.next_modes(&mut batch);
         self.next_mods(&mut batch);
         batch
     }
@@ -287,6 +292,58 @@ impl Workload {
         for model in &mut self.players {
             let owner = ItemOwner::Player(model.stored.player);
             model.stored.items = held_by(&self.items, owner);
+        }
+    }
+
+    /// Now and then a player changes mode: all it holds goes aside, and what it had aside comes back, each in
+    /// the slot it was in. A crash keeps all of it or nothing.
+    fn next_modes(&mut self, batch: &mut TickBatch) {
+        for model in &mut self.players {
+            let player = model.stored.player;
+            if self.modes_rng.below(6) == 0 {
+                let before = model.stored.mode.take();
+                let (held, number) = before.map_or((String::new(), 2), |mode| {
+                    (mode.holds, mode.aside[0].number.get())
+                });
+                let aside = |number| ItemOwner::Aside(player, NonZeroU8::new(number).unwrap());
+                let own = ItemOwner::Player(player);
+                for (from, to) in [(own, aside(3 - number)), (aside(number), own)] {
+                    for (&item, stack) in &mut self.items {
+                        if stack.at.owner == from {
+                            let at = stack.at;
+                            stack.at.owner = to;
+                            let quantity = stack.quantity;
+                            batch.items.push(ItemOp::Move {
+                                from: Stack { item, at, quantity },
+                                to: stack.at,
+                            });
+                        }
+                    }
+                }
+                let holds = if held.is_empty() { "ns:other" } else { "" }.to_owned();
+                let number = NonZeroU8::new(3 - number).unwrap();
+                let mode = (self.modes_rng.below(2) == 0).then(|| "ns:mode".to_owned());
+                batch.mode_saves.push(ModeSave {
+                    player,
+                    session: model.stored.session,
+                    mode: mode.clone(),
+                    holds: holds.clone(),
+                    aside: vec![(number, held.clone())],
+                });
+                model.stored.mode = Some(StoredMode {
+                    mode,
+                    holds,
+                    aside: vec![StoredAside {
+                        number,
+                        name: held,
+                        items: Vec::new(),
+                    }],
+                });
+            }
+            model.stored.items = held_by(&self.items, ItemOwner::Player(player));
+            for set in (model.stored.mode.iter_mut()).flat_map(|mode| &mut mode.aside) {
+                set.items = held_by(&self.items, ItemOwner::Aside(player, set.number));
+            }
         }
     }
 
@@ -609,6 +666,7 @@ impl Workload {
                     gauges: Vec::new(),
                     statuses: Vec::new(),
                     cooldowns: Vec::new(),
+                    mode: None,
                 },
                 role: None,
                 grants: BTreeMap::new(),

@@ -5,6 +5,16 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v57 — 2026-12-27
+
+- Game modes (ADR 0099). A new component, `PlayerMode`, one raw byte: the number of the mode a player is in, its place among the modes of the registry snapshot. Set by the server alone, replicated to everyone and predicted by its owner. Registered last (component 12). A client that reads a number of no mode plays by the rules of a mode that says nothing.
+- `PaysForBlocks` (component 10) is gone, its mode saying as much: `Statuses` and `PlayerHurt` are now components 10 and 11.
+- `MoveAbilities` ends with `aloft`, one byte: the player flies all the time, whatever its input says.
+- Three variants appended to `SlotAction`, on the same channel and at the same rate as the others, refused to a player whose mode has no catalogue: 11, `Take { item, count, to }`, two varints of 16 bits and an option of a slot, new items of a type, at most a stack; 12, `Discard { from, count }`, as `Drop`, gone for good; 13, `DiscardAll`, no field. Answered by the slots that change.
+- In the registry snapshot, each item ends with one byte, whether it spares blocks where they break at once; and after the fluids, last of all, the modes: a count, 64 at most, then each mode's name and its rules, in name order, then an option of the number of the one a new world proposes. The client refuses names out of order and rules a pack could not say. `CONTENT_HASH_VERSION` 31.
+- The tabs of the catalogue are the client's alone: neither hashed nor sent.
+- Goldens, for the owner's review: `golden_component_bytes` (each `MoveAbilities` ends with one more byte, one line of it added, `PaysForBlocks` gone, two lines of `PlayerMode`); `golden_registration_order` (above); `ui_messages` (four lines added); `the_preimage_layout_is_pinned` (the version byte `1f`, one byte more for the item, two at the end); `PROTOCOL_VERSION` 57: the LAN token request's and announcement's version byte becomes `39` (`tests/lan_golden.rs`).
+
 ## v56 — 2026-12-27
 
 - Mending in a grid (ADR 0092). In the registry snapshot, each thing a recipe takes ends with `mends`, a varint of 16 bits after `keeps_data`: how many of its uses are given back, in a hundred, 0 for none. The client refuses a recipe whose `mends` is over 100, or is for a thing that hands on nothing or never wears. `CONTENT_HASH_VERSION` 30.

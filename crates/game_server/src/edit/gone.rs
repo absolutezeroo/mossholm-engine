@@ -28,6 +28,8 @@ pub(crate) struct Breaker {
     pub player: Entity,
     /// The tool that did the work, when the block takes time: the player had one as it started.
     pub tool: Option<ItemTypeId>,
+    /// Whether its mode has blocks go at once: what is in its hand then did the work, whatever that takes.
+    pub at_once: bool,
 }
 
 /// What comes out of it.

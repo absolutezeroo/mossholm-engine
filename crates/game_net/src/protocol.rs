@@ -8,7 +8,7 @@ use game_protocol::{
     ClientIntent, CreaturesToClient, FarToClient, PROTOCOL_VERSION, PreGameToClient,
     PreGameToServer, UiToClient, WorldToClient,
 };
-use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel, Statuses};
+use game_sim::{BodyState, MoveAbilities, MoveState, PlayerMode, SimPos, SimVel, Statuses};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
 use lightyear::prelude::{
@@ -16,7 +16,6 @@ use lightyear::prelude::{
     PredictionBuilderExt, ReliableSettings,
 };
 
-use crate::building::PaysForBlocks;
 use crate::input::{self, MoveAction, MoveInputSequence};
 use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
 use crate::tick;
@@ -205,9 +204,7 @@ impl Plugin for ProtocolPlugin {
         //     id moves.
         app.component::<PlayerEmote>().replicate();
 
-        // 15. Whether a player pays for the blocks it places (protocol v28, ADR 0024): set by the
-        //     server, not predicted. Appended last so no existing id moves.
-        app.component::<PaysForBlocks>().replicate();
+        // 15. Gone (protocol v57, ADR 0099): whether a player paid for its blocks, which its mode says.
 
         // 16. What lasts on a player's body (protocol v45, ADR 0086): set by the server, replicated to
         //     everyone and predicted by its owner, like the abilities. Appended last so no existing id
@@ -228,6 +225,9 @@ impl Plugin for ProtocolPlugin {
         .add_direction(NetworkDirection::ServerToClient);
         app.register_message::<CreaturesToClient>()
             .add_direction(NetworkDirection::ServerToClient);
+
+        // 19. The mode a player is in (protocol v57, ADR 0099), as 16. Appended last.
+        app.component::<PlayerMode>().replicate().predict();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

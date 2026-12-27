@@ -50,7 +50,7 @@ fn packs() -> LoadedPacks {
             r#"(slots: [(name: "one", count: 1, from: Block), (name: "two", count: 1, from: Block)])"#,
         )],
         sky_files: &[],
-        gauge_files: &[],
+        gauge_files: &[], mode_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();

@@ -206,6 +206,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 player,
                 may_build: true,
                 may_interact: true,
+                breaks_at_once: false,
                 hand: None,
             }),
             4096,

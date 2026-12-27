@@ -18,6 +18,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: MOD_DIR,
@@ -77,6 +78,7 @@ fn a_client_knows_how_long_it_takes_and_when_it_may_begin() {
         &loaded.skies,
         &gauges,
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     let read = crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
@@ -180,6 +182,7 @@ fn a_registry_refuses_what_no_file_may_say() {
         }),
         cooldown: None,
         holds: None,
+        spares_blocks: false,
     };
     let under = |name: &str| (name.to_owned(), 1);
     for refused in [

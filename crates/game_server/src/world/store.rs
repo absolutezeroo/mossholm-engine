@@ -74,6 +74,8 @@ pub struct WorldEntry {
     pub status: WorldStatus,
     /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
     pub allow_cheats: bool,
+    /// The mode its players start in (its `world.ron`, ADR 0099; `None` when unreadable, or older than modes are).
+    pub mode: Option<String>,
     /// The game pack it was made with (its `world.ron`, ADR 0039; `None` when unreadable): a
     /// caller loads it, with `packs`, before looking at its content.
     pub game_pack: Option<String>,
@@ -235,7 +237,8 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
         if validate_world_name(&id).is_err() {
             continue;
         }
-        let (name, status, allow_cheats, game_pack, packs) = if dir.join(WORLD_FILE).is_file() {
+        let (name, status, allow_cheats, mode, game_pack, packs) = if dir.join(WORLD_FILE).is_file()
+        {
             match folder::read_meta(&dir) {
                 // One world's lock that cannot be checked never hides the others.
                 Ok(meta) => (
@@ -250,6 +253,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                         Err(error) => WorldStatus::Unreadable(error.to_string()),
                     },
                     meta.allow_cheats,
+                    meta.mode,
                     Some(meta.game_pack),
                     meta.packs,
                 ),
@@ -257,6 +261,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                     id.clone(),
                     WorldStatus::Unreadable(reason),
                     false,
+                    None,
                     None,
                     BTreeSet::new(),
                 ),
@@ -266,6 +271,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                 id.clone(),
                 WorldStatus::PartlyDeleted,
                 false,
+                None,
                 None,
                 BTreeSet::new(),
             )
@@ -280,6 +286,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             last_played,
             status,
             allow_cheats,
+            mode,
             game_pack,
             packs,
             cheats_used: allow_cheats && cheats_used(&dir),
@@ -330,6 +337,9 @@ pub struct NewWorld<'a> {
     /// What becomes of the stacks of who dies (ADR 0091): chosen now, never changed; `None`: what the
     /// pack proposes.
     pub on_death: Option<OnDeath>,
+    /// The mode its players start in (ADR 0099), by its name: chosen now, never changed; `None`: the one its packs
+    /// propose.
+    pub mode: Option<String>,
     pub registry: &'a BlockRegistry,
     pub pack: &'a PackWorldgen,
 }
@@ -365,6 +375,7 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             seed: &Sourced::new(seed, ConfigOrigin::Default),
             allow_cheats: &Sourced::new(world.allow_cheats, ConfigOrigin::Default),
             on_death: &Sourced::new(world.on_death, ConfigOrigin::Default),
+            mode: &Sourced::new(world.mode.clone(), ConfigOrigin::Default),
             pack: world.pack,
             registry: world.registry,
             now_utc: folder::utc_now(),

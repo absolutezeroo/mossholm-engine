@@ -34,6 +34,10 @@ pub const REPAIR: &str = "mossholm.repair";
 /// faster or reach further.
 pub const BODY: &str = "mossholm.body";
 
+/// The capability to change of mode (ADR 0099), and to change that of who ranks below: `/mode`. A cheat: a mode
+/// may give any item.
+pub const MODE: &str = "mossholm.mode";
+
 /// The capability to set one's own gauges (ADR 0086): `/gauge`. A cheat.
 pub const GAUGE: &str = "mossholm.gauge";
 
@@ -106,6 +110,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (NOCLIP, "Fly through blocks", "admin", true),
     (FLUID, "Pour and remove fluids", "admin", true),
     (BODY, "Take another body", "admin", true),
+    (MODE, "Change of mode", "admin", true),
     (GAUGE, "Set one's own gauges", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
     (REPAIR, "Mend the item in one's hand", "admin", true),

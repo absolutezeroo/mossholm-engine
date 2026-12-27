@@ -2,7 +2,7 @@
 (
     root: (
         kind: Panel,
-        visible_if: "pays",
+        visible_if: "drained",
         children: [
             (
                 kind: Panel,

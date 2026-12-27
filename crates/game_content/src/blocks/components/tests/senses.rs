@@ -20,6 +20,7 @@ fn packs(files: &[(&str, &str)]) -> LoadedPacks {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }])
     .unwrap()
 }

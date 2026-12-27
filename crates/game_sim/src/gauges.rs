@@ -37,10 +37,12 @@ impl Doing {
     pub const STILL: Self = Self(1 << 5);
     pub const IN_FLUID: Self = Self(1 << 6);
     pub const BREATHLESS: Self = Self(1 << 7);
-    /// The player builds without paying for blocks.
-    pub const BUILDS_FREELY: Self = Self(1 << 8);
+    /// The player's mode keeps harm from taking anything from it (ADR 0099).
+    pub const UNHARMED: Self = Self(1 << 8);
     /// The player is where nothing harms: what a harm takes as time passes takes nothing.
     pub const SAFE: Self = Self(1 << 9);
+    /// The player's mode keeps its gauges from going down by themselves (ADR 0099).
+    pub const UNDRAINED: Self = Self(1 << 10);
 
     /// This, and `other` if `also`.
     #[must_use]
@@ -58,7 +60,7 @@ impl Doing {
 /// says (its posture's box and eyes). `breathable`: whether a fluid may be breathed. `None` while a
 /// cell it is in is not loaded: what it did before still holds.
 ///
-/// Whether it builds freely is the caller's to add.
+/// What its mode and the place spare it is the caller's to add.
 pub fn doing(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -191,7 +193,7 @@ struct Gauge {
     kills: bool,
     /// Its player has what it had as it comes back from death.
     kept: bool,
-    drains_free_builders: bool,
+    in_every_mode: bool,
     /// Whether its player is told of it.
     told: bool,
 }
@@ -397,7 +399,7 @@ impl Gauges {
                         .collect(),
                     kills: rules.at_min == Some(AtMin::Die),
                     kept: rules.after_death == AfterDeath::Keep,
-                    drains_free_builders: rules.drains_free_builders,
+                    in_every_mode: rules.in_every_mode,
                     told: rules.shown_to == ShownTo::Owner,
                 })
                 .collect(),
@@ -499,7 +501,7 @@ impl Gauges {
         }
         held.given = (self.0.iter())
             .flat_map(|gauge| gauge.gives.iter().map(move |given| (gauge, given)))
-            .map(|(gauge, given)| !gauge.spares(doing) && given.when.holds(doing, &values))
+            .map(|(gauge, given)| !gauge.keeps(doing) && given.when.holds(doing, &values))
             .collect();
         held.due = self.next_change(&held.flows, now);
         changed
@@ -523,10 +525,10 @@ impl Gauges {
             .collect()
     }
 
-    /// Takes `amount` thousandths from the gauge `number` at `now`, unless the player builds freely and
-    /// the gauge spares those who do; whether it took any.
+    /// Takes `amount` thousandths from the gauge `number` at `now`, unless its mode spares
+    /// the player and the gauge goes by it; whether it took any.
     pub fn harm(&self, held: &mut GaugesHeld, number: usize, amount: i32, now: u64) -> bool {
-        let spared = (self.0.get(number)).is_none_or(|gauge| gauge.spares(held.doing));
+        let spared = (self.0.get(number)).is_none_or(|gauge| gauge.unharmed(held.doing));
         !spared && self.take(held, number, amount, now)
     }
 
@@ -571,7 +573,7 @@ impl Gauges {
     /// among those that do and name one.
     fn harm_of<'a>(&'a self, held: &'a GaugesHeld, number: usize, now: u64) -> Option<&'a str> {
         let gauge = self.0.get(number)?;
-        if gauge.spares(held.doing) {
+        if gauge.unharmed(held.doing) {
             return None;
         }
         let values = self.values(held, now);
@@ -635,26 +637,30 @@ impl Gauges {
 }
 
 impl Gauge {
-    /// Whether nothing takes from it while its player is `doing` this.
-    const fn spares(&self, doing: Doing) -> bool {
-        doing.has(Doing::BUILDS_FREELY) && !self.drains_free_builders
+    /// Whether no harm takes from it while its player is `doing` this.
+    const fn unharmed(&self, doing: Doing) -> bool {
+        doing.has(Doing::UNHARMED) && !self.in_every_mode
+    }
+
+    /// Whether it does not go down by itself, nor give its statuses, while its player is `doing` this.
+    const fn keeps(&self, doing: Doing) -> bool {
+        doing.has(Doing::UNDRAINED) && !self.in_every_mode
     }
 
     /// How much it goes up in a second, in thousandths, itself being the gauge `number`.
     fn rate(&self, doing: Doing, values: &[i64], number: usize, sway: &Sway) -> i32 {
-        let spared = self.spares(doing);
         let own = (self.changes.iter())
             .filter(|change| change.holds(doing, values))
             .map(|change| (change.each_s, change.harm.as_deref()));
         let moves = (sway.moves.iter())
             .filter(|moved| moved.gauge == number)
             .map(|moved| (moved.each_s, moved.harm.as_deref()));
-        let safe = doing.has(Doing::SAFE);
+        let unharmed = doing.has(Doing::SAFE) || self.unharmed(doing);
+        let kept = self.keeps(doing);
         let rate: i64 = own
             .chain(moves)
-            .filter(|(each_s, harm)| *each_s > 0 || !(safe && harm.is_some()))
+            .filter(|(each_s, harm)| *each_s > 0 || !(if harm.is_some() { unharmed } else { kept }))
             .map(|(each_s, harm)| sway.left(each_s, harm))
-            .filter(|each_s| *each_s > 0 || !spared)
             .map(i64::from)
             .sum();
         i32::try_from(rate.clamp(-FASTEST, FASTEST)).unwrap_or_default()

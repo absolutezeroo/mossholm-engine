@@ -59,6 +59,7 @@ fn packs() -> LoadedPacks {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",
@@ -129,7 +130,6 @@ impl Game {
                 gauges,
                 Statuses::default(),
                 Cooldowns::default(),
-                PaysForBlocks,
             ))
             .id();
         let mut game = Self { app, player };
@@ -443,14 +443,24 @@ fn a_request_waits_for_its_tick() {
 }
 
 #[test]
-fn one_who_does_not_pay_consumes_what_it_wants_and_loses_nothing() {
+fn one_whose_items_are_free_consumes_what_it_holds_and_keeps_it() {
     let mut game = Game::new();
     let player = game.player;
-    (game.app.world_mut().entity_mut(player)).remove::<PaysForBlocks>();
+    let free = game_content::modes::ModeRules {
+        free_items: true,
+        ..Default::default()
+    };
+    crate::test_support::live_by(&mut game.app, player, free);
+    // It holds none: whatever its mode, only what is in hand is consumed.
+    game.ask(Some("m:broth"));
+    game.ticks(30);
+    assert_eq!(game.action().consumed, 0);
+    game.give("m:broth", 1);
+    let (held, ops) = (game.held(), game.ops().len());
     game.ask(Some("m:broth"));
     game.ticks(30);
     assert_eq!((game.life(), game.action().consumed), (15_000, 1));
-    assert!(game.held().is_empty() && game.ops().is_empty());
+    assert_eq!((game.held(), game.ops().len()), (held, ops));
 }
 
 #[test]

@@ -1,8 +1,9 @@
 //! Recording that a cheat was used in this world (ADR 0031): the first use is
 //! written once in the world database (`world_meta` `cheats_used`, with its UTC date), which
 //! the world list shows. Two things count as a use: a command whose capability is flagged
-//! `cheat` that succeeded (`commands::run`), and a player flying (flying is a cheat: only a
-//! world that allows cheats lets anyone fly, `insert_world_rules`).
+//! `cheat` that succeeded (`commands::run`), and a player flying by its rights (`mossholm.fly` is a cheat:
+//! only a world that allows them gives it, `insert_world_rules`). One whose mode has it fly (ADR 0099) uses
+//! none.
 //!
 //! The mark is sent as one `Request::SetMeta` (`try_send`, never a wait, INV-09): a full queue
 //! keeps it for the next tick, and the final save sends it too. Once sent or already in the
@@ -18,8 +19,9 @@
 
 use bevy::log::{debug, error, info};
 use bevy::prelude::*;
+use game_content::modes::Flight;
 use game_persistence::{MetaKey, Request, RequestId, SendError};
-use game_sim::MoveState;
+use game_sim::{MoveState, PlayModes, PlayerMode};
 
 use crate::session::SessionPlayer;
 use crate::world::{WorldDatabase, utc_now};
@@ -79,15 +81,23 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// A player flying uses a cheat. Only players whose movement changed are looked at.
+/// What tells of a player's flight.
+type Flying = (&'static MoveState, Option<&'static PlayerMode>);
+
+/// A player flying where its mode does not have it fly uses a cheat. Only players whose movement changed are
+/// looked at.
 fn note_flight(
-    players: Query<'_, '_, &MoveState, (Changed<MoveState>, With<SessionPlayer>)>,
+    players: Query<'_, '_, Flying, (Changed<MoveState>, With<SessionPlayer>)>,
+    modes: PlayModes<'_>,
     mut mark: ResMut<'_, CheatMark>,
 ) {
     if mark.due {
         return;
     }
-    if players.iter().any(MoveState::flying) {
+    let cheats = |(state, mode): (&MoveState, Option<&PlayerMode>)| {
+        state.flying() && modes.rules(mode).fly == Flight::No
+    };
+    if players.iter().any(cheats) {
         mark.note();
     }
 }

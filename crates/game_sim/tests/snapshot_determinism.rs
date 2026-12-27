@@ -121,6 +121,7 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
         &Default::default(),
+        &game_content::modes::ModeTable::default(),
     )
     .unwrap();
     let client_registry =

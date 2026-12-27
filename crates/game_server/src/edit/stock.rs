@@ -1,7 +1,7 @@
-//! What a placement costs, what a block worked costs, and the tools a player has (ADR 0024). In a
-//! world where blocks are paid for ([`PaidBuilding`]), each player places only what its
-//! [`BlockStock`] counts, and works blocks with what its [`UseStock`] does: the item system keeps the
-//! counts from its inventory, and takes what the edits noted
+//! What a placement costs, what a block worked costs, and the tools a player has (ADR 0024). Each
+//! player places only what its [`BlockStock`] counts, and works blocks with what its [`UseStock`]
+//! does, whatever its mode: what that takes is the mode's to say (ADR 0099, `free_blocks` and
+//! `free_items`). The item system keeps the counts from its inventory, and takes what the edits noted
 //! ([`FrameEdits::placed_block`](super::FrameEdits::placed_block),
 //! [`FrameEdits::worked_block`](super::FrameEdits::worked_block)). The stack in the hand is in both
 //! counts: what one takes of it is taken from the other, or it would pay twice in a frame. The
@@ -14,19 +14,21 @@ use std::sync::Arc;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
+use game_content::modes::ModeRules;
 use game_content::recipes::{InHand, Work};
 use game_protocol::ItemId;
-use game_sim::Tick;
+use game_sim::{PlayModes, PlayerMode, Tick};
 use game_voxel::{BlockId, BlockPos, ItemTypeId};
 
 use crate::gaze::SaidHand;
 use crate::session::{Cooldowns, SessionPlayer};
 use crate::world::ChunkSaves;
 
-/// Present in a world that does not allow cheats: a placed block comes out of the player's
-/// inventory. Absent, blocks are free.
+/// Whoever may build places any block, and works blocks with what its client says it holds: no inventory is
+/// asked, nor changed. For the tests of what is not the inventory: no binary inserts it, and no setting
+/// says it.
 #[derive(Resource, Default, Debug)]
-pub(crate) struct PaidBuilding;
+pub struct AsksNoInventory;
 
 /// On a player: how many of each block it may still place, as its inventory held them at the end
 /// of the last frame, less what it placed since.
@@ -50,7 +52,7 @@ pub(crate) struct Carried {
 /// What pays for one block placed.
 #[derive(PartialEq, Eq, Debug)]
 pub(crate) enum Spent {
-    /// Nothing: blocks are free here.
+    /// Nothing: its blocks are free.
     Free,
     /// An item without data, from any slot.
     Plain,
@@ -145,22 +147,34 @@ pub(crate) enum WorkCost {
 /// What the edits of a frame are made with: the blocks placed, the tools at work.
 #[derive(SystemParam)]
 pub(crate) struct Purse<'w, 's> {
-    paid: Option<Res<'w, PaidBuilding>>,
+    asks_none: Option<Res<'w, AsksNoInventory>>,
+    modes: PlayModes<'w>,
+    in_mode: Query<'w, 's, &'static PlayerMode>,
     stocks: Query<'w, 's, &'static mut BlockStock>,
     hands: Query<'w, 's, &'static mut HandStock>,
     tools: Query<'w, 's, &'static mut ToolStock>,
     owed: Query<'w, 's, &'static mut OwedUses>,
     in_use: Query<'w, 's, &'static mut UseStock>,
     rooms: Query<'w, 's, &'static mut RoomStock>,
-    /// What the clients say they hold, which counts only where nothing is paid for.
+    /// What the clients say they hold, which counts only with [`AsksNoInventory`].
     said: Query<'w, 's, &'static SaidHand>,
     cooldowns: Query<'w, 's, (&'static mut Cooldowns, &'static SessionPlayer)>,
 }
 
 impl Purse<'_, '_> {
-    /// Whether `player` may pay for one `block`; always, where blocks are free.
+    /// The rules of the mode of `player`.
+    pub(super) fn rules(&self, player: Entity) -> &ModeRules {
+        self.modes.rules(self.in_mode.get(player).ok())
+    }
+
+    /// What `player` has in its hand, when that may work blocks.
+    pub(super) fn held(&self, player: Entity) -> Option<ItemTypeId> {
+        Some(self.in_use.get(player).ok()?.0?.kind)
+    }
+
+    /// Whether `player` holds one `block` to place.
     pub(super) fn holds(&self, player: Option<Entity>, block: BlockId) -> bool {
-        self.paid.is_none()
+        self.asks_none.is_some()
             || self.carried(player, block).is_some()
             || player
                 .and_then(|player| self.stocks.get(player).ok())
@@ -170,8 +184,7 @@ impl Purse<'_, '_> {
     /// The bytes of data the next `block` that `player` places brings with it, when its hand
     /// holds such a stack.
     pub(super) fn carried_len(&self, player: Option<Entity>, block: BlockId) -> Option<usize> {
-        let carried = self.paid.as_ref().and(self.carried(player, block))?;
-        Some(carried.data.len())
+        Some(self.carried(player, block)?.data.len())
     }
 
     fn carried(&self, player: Option<Entity>, block: BlockId) -> Option<&Carried> {
@@ -179,10 +192,9 @@ impl Purse<'_, '_> {
         (hand.block == block && hand.left > 0).then_some(hand)
     }
 
-    /// Whether `player` has the tool `kind` its client says it mines with, a use of it left; whatever it says,
-    /// where blocks are free, as they give nothing there.
+    /// Whether `player` has the tool `kind` its client says it mines with, a use of it left.
     pub(super) fn has_tool(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
-        self.paid.is_none()
+        self.asks_none.is_some()
             || player
                 .and_then(|player| Some((player, self.tools.get(player).ok()?)))
                 .and_then(|(player, tools)| Some((player, *tools.0.get(&kind)?)))
@@ -197,7 +209,9 @@ impl Purse<'_, '_> {
     /// The tool `kind` of `player` broke a block: the uses that costs are owed until they are taken
     /// ([`FrameEdits::used_tool`](super::FrameEdits::used_tool)).
     pub(super) fn mined(&mut self, player: Entity, kind: ItemTypeId, items: Option<&ItemRegistry>) {
-        let wears = items.and_then(|items| items.get(kind)?.durability.as_ref());
+        let wears = items
+            .filter(|_| !self.rules(player).free_items)
+            .and_then(|items| items.get(kind)?.durability.as_ref());
         if let Some(wears) = wears
             && let Ok(mut owed) = self.owed.get_mut(player)
         {
@@ -205,8 +219,8 @@ impl Purse<'_, '_> {
         }
     }
 
-    /// What `player` may work a block with at `now`: what the server counts in its hand, or what its client says it
-    /// holds where blocks are free. `None` for an item that waits for its cooldown for more than `early` ticks.
+    /// What `player` may work a block with at `now`: what the server counts in its hand, as many as it wants
+    /// where its items are free. `None` for an item that waits for its cooldown for more than `early` ticks.
     pub(super) fn hand(
         &self,
         player: Option<Entity>,
@@ -214,7 +228,8 @@ impl Purse<'_, '_> {
         (now, early): (Tick, u32),
     ) -> Option<InHand> {
         let player = player?;
-        let hand = if self.paid.is_some() {
+        let free = self.rules(player).free_items;
+        let hand = if self.asks_none.is_none() {
             let held = self.in_use.get(player).ok()?.0?;
             let owed = self.owed(player, held.kind);
             if held.uses.is_some_and(|uses| u32::from(uses) <= owed) {
@@ -222,7 +237,7 @@ impl Purse<'_, '_> {
             }
             InHand {
                 item: held.kind,
-                count: Some(held.left),
+                count: (!free).then_some(held.left),
             }
         } else {
             InHand {
@@ -231,15 +246,16 @@ impl Purse<'_, '_> {
             }
         };
         let cooldown = items?.get(hand.item)?.cooldown.as_ref();
-        let waits = cooldown.is_some_and(|cooldown| {
-            let known = self.cooldowns.get(player);
-            known.is_ok_and(|(known, _)| known.left(&cooldown.group, now) > early)
-        });
+        let waits = !free
+            && cooldown.is_some_and(|cooldown| {
+                let known = self.cooldowns.get(player);
+                known.is_ok_and(|(known, _)| known.left(&cooldown.group, now) > early)
+            });
         (!waits).then_some(hand)
     }
 
-    /// `player` worked the `block` with `hand`, as `work` says: its cooldown starts, whoever pays or not, and what
-    /// that costs is taken out of the counts and returned for the item system: nothing where nothing is paid for.
+    /// `player` worked the `block` with `hand`, as `work` says: its cooldown starts, and what that costs is taken
+    /// out of the counts and returned for the item system: neither where its items are free.
     pub(super) fn work(
         &mut self,
         (player, hand): (Entity, InHand),
@@ -249,13 +265,18 @@ impl Purse<'_, '_> {
         (now, saves): (Tick, &mut ChunkSaves),
     ) -> Option<Worked> {
         let kind = items.get(hand.item)?;
+        if self.rules(player).free_items {
+            return None;
+        }
         if let Some(cooldown) = &kind.cooldown
             && let Ok((mut cooldowns, session)) = self.cooldowns.get_mut(player)
         {
             cooldowns.start(hand.item, cooldown, now);
             Cooldowns::save(&mut cooldowns, saves, *session, now);
         }
-        self.paid.as_ref()?;
+        if self.asks_none.is_some() {
+            return None;
+        }
         let mut stock = self.in_use.get_mut(player).ok()?;
         let held = stock.0.as_mut()?;
         let (stack, places) = ((held.slot, held.item), held.places);
@@ -294,14 +315,17 @@ impl Purse<'_, '_> {
     }
 
     /// Whether one of the stack in the hand of `player` may become `kind`: the last leaves it its slot. Always,
-    /// where nothing is paid for.
+    /// where its items are free: it stays as it is.
     pub(super) fn has_room(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
-        if self.paid.is_none() {
+        if self.asks_none.is_some() {
             return true;
         }
         let Some(player) = player else {
             return false;
         };
+        if self.rules(player).free_items {
+            return true;
+        }
         let held = self.in_use.get(player).ok().and_then(|stock| stock.0);
         held.is_some_and(|held| held.left == 1)
             || self.rooms.get(player).is_ok_and(|room| {
@@ -310,7 +334,7 @@ impl Purse<'_, '_> {
     }
 
     /// One of the stack in the hand of `player` becomes `becomes`, a fluid having been taken or poured, which
-    /// changed `cell`: what that costs, for the item system; nothing where nothing is paid for.
+    /// changed `cell`: what that costs, for the item system; nothing where its items are free.
     pub(super) fn exchange(
         &mut self,
         player: Entity,
@@ -318,7 +342,9 @@ impl Purse<'_, '_> {
         cell: (BlockPos, BlockId),
         items: &ItemRegistry,
     ) -> Option<Worked> {
-        self.paid.as_ref()?;
+        if self.asks_none.is_some() || self.rules(player).free_items {
+            return None;
+        }
         let mut stock = self.in_use.get_mut(player).ok()?;
         let held = stock.0.as_mut()?;
         let (stack, places) = ((held.slot, held.item), held.places);
@@ -364,9 +390,11 @@ impl Purse<'_, '_> {
     }
 
     /// Takes the one `block` that `player` placed out of its count: what pays for it, the stack
-    /// in its hand before any other when that one carries data.
+    /// in its hand before any other when that one carries data. Where blocks are free, only that one is taken:
+    /// its data goes with the block, and is not there twice.
     pub(super) fn spend(&mut self, player: Entity, block: BlockId) -> Spent {
-        if self.paid.is_none() {
+        let free = self.rules(player).free_blocks;
+        if self.asks_none.is_some() || (free && self.carried(Some(player), block).is_none()) {
             return Spent::Free;
         }
         // The stack in the hand pays before any other: it works blocks with one less.
@@ -402,6 +430,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce as _;
 
     use super::*;
+    use crate::test_support::live_by;
 
     const BLOCK: BlockId = BlockId(1);
 
@@ -416,9 +445,8 @@ mod tests {
     }
 
     #[test]
-    fn a_paid_world_counts_each_block_placed() {
+    fn each_block_placed_is_counted() {
         let mut app = App::new();
-        app.init_resource::<PaidBuilding>();
         let player = app
             .world_mut()
             .spawn(BlockStock(BTreeMap::from([(BLOCK, 1)])))
@@ -440,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_tool_that_is_held_works_where_blocks_are_paid_for() {
+    fn only_a_tool_that_is_held_works() {
         const TOOL: ItemTypeId = ItemTypeId(3);
         let mut app = App::new();
         let holds = app
@@ -453,17 +481,22 @@ mod tests {
                 .run_system_once(move |purse: Purse<'_, '_>| purse.has_tool(player, TOOL))
                 .unwrap()
         };
-        assert!(has(&mut app, Some(has_none)), "blocks are free");
-        app.init_resource::<PaidBuilding>();
         assert!(has(&mut app, Some(holds)));
         assert!(!has(&mut app, Some(has_none)));
         assert!(!has(&mut app, None));
+        // As many uses as wanted, of what it holds alone.
+        for player in [holds, has_none] {
+            live_by(&mut app, player, free_items());
+        }
+        assert!(has(&mut app, Some(holds)));
+        assert!(!has(&mut app, Some(has_none)));
+        app.init_resource::<AsksNoInventory>();
+        assert!(has(&mut app, Some(has_none)));
     }
 
     #[test]
     fn the_stack_in_the_hand_pays_first_and_gives_its_data() {
         let mut app = App::new();
-        app.init_resource::<PaidBuilding>();
         let data: Arc<[u8]> = vec![7].into();
         let player = app
             .world_mut()
@@ -486,9 +519,55 @@ mod tests {
         );
     }
 
+    fn free_blocks() -> ModeRules {
+        ModeRules {
+            free_blocks: true,
+            ..ModeRules::default()
+        }
+    }
+
+    fn free_items() -> ModeRules {
+        ModeRules {
+            free_items: true,
+            ..ModeRules::default()
+        }
+    }
+
+    /// Where blocks are free, a block must be held and stays; but one with data goes, or it would be there twice.
     #[test]
-    fn a_free_world_owes_nothing() {
+    fn a_free_block_must_be_held_and_costs_nothing_without_data() {
         let mut app = App::new();
+        let holds = (app.world_mut())
+            .spawn(BlockStock(BTreeMap::from([(BLOCK, 1)])))
+            .id();
+        let has_none = app.world_mut().spawn(BlockStock::default()).id();
+        for player in [holds, has_none] {
+            live_by(&mut app, player, free_blocks());
+        }
+        for _ in 0..3 {
+            let done = holds_then_spends(&mut app, holds);
+            assert_eq!(done, (true, Spent::Free, true));
+        }
+        assert!(!holds_then_spends(&mut app, has_none).0);
+        let data: Arc<[u8]> = vec![7].into();
+        let carried = Carried {
+            block: BLOCK,
+            left: 1,
+            data: data.clone(),
+        };
+        (app.world_mut().entity_mut(has_none)).insert(HandStock(Some(carried)));
+        let done = holds_then_spends(&mut app, has_none);
+        assert_eq!(done, (true, Spent::Held(data), false));
+        // Free items say nothing of blocks.
+        live_by(&mut app, holds, free_items());
+        let done = holds_then_spends(&mut app, holds);
+        assert_eq!(done, (true, Spent::Plain, false));
+    }
+
+    #[test]
+    fn nothing_is_asked_of_who_has_no_inventory_to_ask() {
+        let mut app = App::new();
+        app.init_resource::<AsksNoInventory>();
         let player = app.world_mut().spawn_empty().id();
         assert_eq!(
             holds_then_spends(&mut app, player),
@@ -512,6 +591,7 @@ mod tests {
                 group: "a:tools".to_owned(),
             }),
             holds: None,
+            spares_blocks: false,
         };
         let registry = game_content::test_support::shipped_registry();
         let work = Work {
@@ -539,11 +619,8 @@ mod tests {
     }
 
     /// Works a block at tick 10, then asks what is in the hand at once and once the wait is over.
-    fn work_once(paid: bool, takes: u16, stack: InUse) -> (Option<Worked>, [Option<InHand>; 3]) {
+    fn work_once(free: bool, takes: u16, stack: InUse) -> (Option<Worked>, [Option<InHand>; 3]) {
         let mut app = App::new();
-        if paid {
-            app.init_resource::<PaidBuilding>();
-        }
         app.init_resource::<ChunkSaves>();
         let session = SessionPlayer {
             player: game_protocol::PlayerId::new(1).unwrap(),
@@ -557,6 +634,9 @@ mod tests {
                 SaidHand(Some(TOOL)),
             ))
             .id();
+        if free {
+            live_by(&mut app, player, free_items());
+        }
         let (items, work) = works(takes);
         let run = move |mut purse: Purse<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
             let hand =
@@ -592,7 +672,7 @@ mod tests {
         };
         // One use of two: it is there again once its cooldown is over.
         assert_eq!(
-            of(work_once(true, 0, stack())),
+            of(work_once(false, 0, stack())),
             (
                 cost(WorkCost::Uses(1)),
                 [hand(Some(1)), None, hand(Some(1))]
@@ -604,20 +684,20 @@ mod tests {
             ..stack()
         };
         assert_eq!(
-            of(work_once(true, 0, last)),
+            of(work_once(false, 0, last)),
             (cost(WorkCost::Uses(1)), [hand(Some(1)), None, None])
         );
         assert_eq!(
-            of(work_once(true, 1, stack())),
+            of(work_once(false, 1, stack())),
             (
                 cost(WorkCost::Taken(NonZeroU16::MIN, None)),
                 [hand(Some(1)), None, None]
             )
         );
-        // Where blocks are free it waits all the same, and costs nothing.
+        // Where items are free it waits for nothing, and costs nothing.
         assert_eq!(
-            of(work_once(false, 1, stack())),
-            (None, [hand(None), None, hand(None)])
+            of(work_once(true, 1, stack())),
+            (None, [hand(None), hand(None), hand(None)])
         );
     }
 
@@ -640,8 +720,7 @@ mod tests {
             (0, false, false),
         ] {
             let mut app = App::new();
-            app.init_resource::<PaidBuilding>()
-                .init_resource::<ChunkSaves>();
+            app.init_resource::<ChunkSaves>();
             let carried = carries.then(|| Carried {
                 block: BLOCK,
                 left: 1,
@@ -690,8 +769,7 @@ mod tests {
             [(1, true, 1), (1, false, 1), (2, true, 2), (2, false, 2)]
         {
             let mut app = App::new();
-            app.init_resource::<PaidBuilding>()
-                .init_resource::<ChunkSaves>();
+            app.init_resource::<ChunkSaves>();
             let held = InUse {
                 uses: Some(uses),
                 ..stack()

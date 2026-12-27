@@ -97,6 +97,8 @@ impl Net {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         server.insert_resource(join);
+        // What is tested here is not the inventory: the tests that are about it take this away.
+        server.init_resource::<game_server::AsksNoInventory>();
         // Breaks come at once, mined or not: what is tested here is not the time (the edit
         // tests and the client's `net::tests::edits::mining` do).
         server.insert_resource(EditLimits {
@@ -122,6 +124,7 @@ impl Net {
             shipped.skies,
             &shipped.gauges,
             game_content::test_support::shipped_recipes(),
+            shipped.modes,
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();

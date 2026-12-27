@@ -105,6 +105,7 @@ fn handshake(net: &Net, assets: WireContentHash) -> (PreGameToClient, PreGameToC
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
         &Default::default(),
+        &game_content::modes::ModeTable::default(),
     )
     .unwrap();
     (

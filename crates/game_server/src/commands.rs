@@ -30,6 +30,7 @@ mod gauge;
 mod give;
 mod harm;
 mod limiter;
+mod mode;
 pub(crate) mod names;
 mod noclip;
 mod particle;
@@ -464,6 +465,7 @@ pub(crate) fn plugin(app: &mut App) {
     fluid::register(app);
     body::register(app);
     gauge::register(app);
+    mode::register(app);
     harm::register(app);
     status::register(app);
     give::register(app);

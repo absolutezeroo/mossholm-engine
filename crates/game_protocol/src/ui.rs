@@ -99,6 +99,17 @@ pub enum SlotAction {
     /// What the recipe of that number takes, laid from the inventory in the grid of the open screen, for
     /// `times` times or as many as can be if that is fewer. What lay in the grid goes back first.
     FillGrid { recipe: u16, times: u16 },
+    /// `count` new items of the type `item`, at most a stack, for a player whose mode has the catalogue (ADR
+    /// 0099): in the slot `to` of its inventory, or without one where the server finds room.
+    Take {
+        item: ItemTypeId,
+        count: NonZeroU16,
+        to: Option<SlotRef>,
+    },
+    /// `count` of `from` are gone for good, in such a mode.
+    Discard { from: Seen, count: NonZeroU16 },
+    /// All that the player holds is gone for good, in such a mode.
+    DiscardAll,
 }
 
 /// A stack as the server sends it.

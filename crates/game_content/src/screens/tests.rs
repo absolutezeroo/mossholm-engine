@@ -450,3 +450,35 @@ fn a_recipe_book_goes_with_a_grid() {
         assert!(error.contains(expected), "{elements}: {error}");
     }
 }
+
+/// The catalogue is in any screen, whole and once.
+#[test]
+fn a_look_has_one_catalogue_at_most() {
+    let with = |elements: &str| {
+        let mut pack = good();
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, elements);
+        pack
+    };
+    let search = r#"(kind: CatalogueSearch(), layout: (width: Px(60), height: Px(12))),"#;
+    let items = "(kind: Catalogue(columns: 9, rows: 6)),";
+    let discard = "(kind: Discard()),";
+    let whole = format!("(kind: CatalogueTabs(columns: 5)),{search}{items}{discard}");
+    assert!(load(&[with(&whole)]).is_ok());
+    for (elements, expected) in [
+        (search.to_owned(), "goes with a Catalogue"),
+        (format!("{items}{items}"), "at most"),
+        (format!("{discard}{discard}"), "one Discard at most"),
+        (
+            "(kind: Catalogue(columns: 0, rows: 6)),".to_owned(),
+            "places",
+        ),
+        (
+            format!("{items}(kind: CatalogueSearch()),"),
+            "needs a width",
+        ),
+    ] {
+        let error = load(&[with(&elements)]).expect_err("refused").to_string();
+        assert!(error.contains(expected), "{elements}: {error}");
+    }
+}

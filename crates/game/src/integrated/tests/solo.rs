@@ -74,6 +74,7 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
             name: "Mon Monde".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            mode: None,
             on_death: None,
             game: None,
             packs: Vec::new(),
@@ -350,6 +351,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
             name: "Modded".to_owned(),
             seed: Some(3),
             allow_cheats: false,
+            mode: None,
             on_death: None,
             game: None,
             packs: Vec::new(),
@@ -536,7 +538,11 @@ fn each_world_plays_with_its_own_game_and_packs() {
         ))
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(crate::contents::installed_games(&manifests, None))
+        .insert_resource(crate::contents::installed_games(
+            &manifests,
+            &game_server::installed_modes(&content, &manifests),
+            None,
+        ))
         .insert_resource(solo());
     client.finish();
     client.cleanup();
@@ -552,6 +558,7 @@ fn each_world_plays_with_its_own_game_and_packs() {
                 name: name.to_owned(),
                 seed: Some(3),
                 allow_cheats: false,
+                mode: None,
                 on_death: None,
                 game: Some(game.to_owned()),
                 packs: packs.iter().map(|id| (*id).to_owned()).collect(),
@@ -632,7 +639,11 @@ fn each_world_plays_with_its_own_game_and_packs() {
     let text = text.replace(r#"id: "lamps","#, r#"id: "lights", former_ids: ["lamps"],"#);
     std::fs::write(&manifest, text).unwrap();
     let manifests = game_server::installed_packs(&content).unwrap();
-    client.insert_resource(crate::contents::installed_games(&manifests, None));
+    client.insert_resource(crate::contents::installed_games(
+        &manifests,
+        &game_server::installed_modes(&content, &manifests),
+        None,
+    ));
     client.insert_resource(solo());
     client
         .world_mut()
@@ -689,6 +700,7 @@ fn a_body_edited_between_two_plays_is_the_one_played() {
             name: "Bodies".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            mode: None,
             on_death: None,
             game: None,
             packs: Vec::new(),

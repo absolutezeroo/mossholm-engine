@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
-use game_sim::{Bodies, BodyState, PlayerInput, SimPos, ray_cell};
+use game_sim::{Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, body_in, ray_cell};
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, spatial::raycast_cells};
 use lightyear::prelude::ControlledBy;
 
@@ -55,6 +55,7 @@ type Asking = (
     &'static SessionPlayer,
     Option<&'static BodyState>,
     Option<&'static PlayerInput>,
+    Option<&'static PlayerMode>,
 );
 
 fn why(
@@ -62,7 +63,7 @@ fn why(
     sessions: Res<'_, Sessions>,
     links: Query<'_, '_, &LinkIdentity>,
     players: Query<'_, '_, Asking>,
-    bodies: Option<Res<'_, Bodies>>,
+    (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     explains: Explains<'_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
@@ -82,11 +83,12 @@ fn why(
     let pos = match *axes.as_slice() {
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
-            let (at, _, _, body, input) = player.ok_or_else(|| refused("no_player"))?;
+            let (at, _, _, body, input, mode) = player.ok_or_else(|| refused("no_player"))?;
             let body = bodies
                 .as_deref()
                 .ok_or_else(|| refused("no_player"))?
                 .of(body);
+            let body = body_in(modes.rules(mode), body);
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
             let eyes = [at.0.x, at.0.y.saturating_add(body.eyes), at.0.z].map(units);

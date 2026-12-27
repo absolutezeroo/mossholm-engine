@@ -15,12 +15,12 @@
 use bevy::prelude::*;
 use game_net::{
     Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
-    PaysForBlocks, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt,
+    PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt,
 };
 use game_protocol::{ContentName, EmoteName, MoveInput};
 use game_sim::{
-    BodyChange, BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel, Status,
-    Statuses,
+    BodyChange, BodyId, BodyState, MoveAbilities, MoveState, PlayerMode, Posture, SimPos, SimVel,
+    Status, Statuses,
 };
 use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
@@ -90,6 +90,7 @@ fn golden_component_bytes() {
             max_fly_speed: 0,
             noclip: false,
             inert: false,
+            aloft: false,
         },
         // v6 (ADR 0026 amendment): the granted maximum fly speed level, one raw byte.
         MoveAbilities {
@@ -97,12 +98,14 @@ fn golden_component_bytes() {
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: false,
             inert: false,
+            aloft: false,
         },
         MoveAbilities {
             fly: false,
             max_fly_speed: game_sim::FLY_SPEED_MIN,
             noclip: false,
             inert: false,
+            aloft: false,
         },
         // v13 (ADR 0031): may noclip, one byte.
         MoveAbilities {
@@ -110,6 +113,13 @@ fn golden_component_bytes() {
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: true,
             inert: false,
+            aloft: false,
+        },
+        // v57 (ADR 0099): flies all the time, one byte.
+        MoveAbilities {
+            fly: true,
+            aloft: true,
+            ..MoveAbilities::default()
         },
     ];
     for abilities in abilities {
@@ -266,8 +276,10 @@ fn golden_component_bytes() {
         let emote = PlayerEmote { played };
         dump += &format!("{emote:?} -> {}\n", hex(&emote));
     }
-    assert!(hex(&PaysForBlocks).is_empty());
-    dump += &format!("{PaysForBlocks:?} -> no byte\n");
+    // v57 (ADR 0099): the mode's number, one raw byte.
+    for mode in [PlayerMode(0), PlayerMode(200)] {
+        dump += &format!("{mode:?} -> {}\n", hex(&mode));
+    }
     // v45 (ADR 0086): what lasts on a player.
     let status = |times, until, body| Status {
         name: ContentName::new("my_mod:slow").unwrap(),

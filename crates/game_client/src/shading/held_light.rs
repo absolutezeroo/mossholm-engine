@@ -147,7 +147,7 @@ mod tests {
         app.insert_resource(Blocks(registry))
             .insert_resource(Hotbar {
                 slots: bar,
-                paid: false,
+                free_items: false,
             })
             .insert_resource(SelectedBlock(0));
         app.update();
@@ -191,7 +191,10 @@ mod tests {
                 worn_out,
                 ..HotbarSlot::default()
             }];
-            app.insert_resource(Hotbar { slots, paid: false });
+            app.insert_resource(Hotbar {
+                slots,
+                free_items: false,
+            });
             app.world_mut().run_system_once(follow_held_light).unwrap();
             app.world().resource::<HeldLight>().color
         };

@@ -29,6 +29,7 @@ fn load(pours: &str) -> Result<(LoadedPacks, PoursTable), String> {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let washed = |by: &str| {
         format!("(color: (1, 1, 2), solid: false, opaque: false, components: [floodable({by})])")

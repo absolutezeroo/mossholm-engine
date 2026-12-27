@@ -497,6 +497,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         };
         positions::placed(error, &[source], std::slice::from_ref(&pack))
     })?;

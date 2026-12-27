@@ -9,7 +9,7 @@
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023) and lying in the world
 //! (`assets/ui/lying.ron`, [`lying_looks::load_lying_looks`], ADR 0091), the rules of its emotes
 //! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`gauges/<name>.ron`,
-//! [`gauges::load_gauges`], ADR 0086), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]),
+//! [`gauges::load_gauges`], ADR 0086), its modes (`modes/<name>.ron`, [`modes::load_modes`], ADR 0099), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]),
 //! the structures its players build (`structures/<name>.ron`, [`structures::load_structures`], ADR 0094), its skies (`skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
@@ -19,7 +19,8 @@
 //! its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`,
 //! [`status_looks::load_status_looks`], ADR 0086), and its creatures (`creatures/<name>.ron`,
 //! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
-//! [`creature_looks::load_creature_looks`]).
+//! [`creature_looks::load_creature_looks`]), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
+//! [`catalogue::load_catalogue`], ADR 0099).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -42,6 +43,7 @@ pub mod assets;
 mod between;
 pub mod blocks;
 pub mod bodies;
+pub mod catalogue;
 mod checks;
 pub mod client_options;
 pub mod config;
@@ -60,6 +62,7 @@ pub mod listing;
 pub mod loot;
 pub mod lying_looks;
 pub mod missing;
+pub mod modes;
 pub mod pack;
 pub mod particles;
 mod program;
@@ -180,6 +183,10 @@ pub enum ContentError {
         "pack `{pack}`: `world_sky: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     WorldSky { pack: String, name: String },
+    #[error(
+        "pack `{pack}`: `first_mode: \"{name}\"` must name a file of its `modes/`, in a game pack"
+    )]
+    FirstMode { pack: String, name: String },
     #[error("pack `{0}`: `on_death` is a game pack's to propose")]
     OnDeath(String),
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
@@ -365,6 +372,9 @@ pub enum ContentError {
     /// A gauge that cannot be (ADR 0086); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Gauge { at: String, message: String },
+    /// A mode that cannot be (ADR 0099); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Mode { at: String, message: String },
     /// A harm that cannot be, or that nothing has (ADR 0086); `at` is what names it.
     #[error("{at}: {message}")]
     Harm { at: String, message: String },
@@ -426,6 +436,9 @@ pub enum ContentError {
     /// The look of a status or of a harm that cannot be (ADR 0086); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     StatusLook { at: String, message: String },
+    /// A tab of the catalogue that cannot be (ADR 0099); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Catalogue { at: String, message: String },
     /// A creature that cannot be (ADR 0096); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Creature { at: String, message: String },

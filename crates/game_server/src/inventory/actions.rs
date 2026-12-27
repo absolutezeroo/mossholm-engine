@@ -17,6 +17,7 @@ use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, RecipeStop, Seen, SlotAc
 use super::chances::Drawn;
 use super::{HeldStack, Inventory, StackData, Takes};
 
+mod catalogue;
 mod crafting;
 
 pub(super) use crafting::Bench;
@@ -85,6 +86,8 @@ pub(super) struct OpenScreen {
     pub(super) grid: Option<OpenGrid>,
     /// What the slots of the block that it shows take.
     pub(super) takes: Takes,
+    /// [`Rules::catalogue`], whatever is open.
+    pub(super) catalogue: bool,
 }
 
 /// The grid of an open screen: the player's slots from [`FIRST_GRID_SLOT`], row by row.
@@ -108,6 +111,8 @@ pub(super) struct Rules<'a> {
     /// The grid of that screen, if it has one.
     pub(super) grid: Option<&'a OpenGrid>,
     pub(super) recipes: Option<&'a RecipeTable>,
+    /// Whether the player takes any item and makes stacks go, by its mode.
+    pub(super) catalogue: bool,
     /// What is given by chance of what is made.
     pub(super) drawn: Drawn,
     pub(super) owner: ItemOwner,
@@ -247,6 +252,11 @@ pub(super) fn plan(
             judge.fill_grid((*recipe, *times), &mut new_id)?
         }
         SlotAction::QuickStack => return Err(Rejected::NotYet),
+        SlotAction::Take { item, count, to } => {
+            judge.take_new((*item, *count), *to, &mut new_id)?
+        }
+        SlotAction::Discard { from, count } => judge.discard(from, *count)?,
+        SlotAction::DiscardAll => judge.discard_all()?,
     };
     if !judge.goes_in(&ops) {
         return Err(Rejected::Refused);

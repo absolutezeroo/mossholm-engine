@@ -4,7 +4,7 @@
 (
     root: (
         kind: Panel,
-        visible_if: "pays",
+        visible_if: "harmed",
         children: [
             (
                 kind: Panel,

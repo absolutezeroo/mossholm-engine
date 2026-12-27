@@ -498,7 +498,10 @@ pub(crate) mod tests {
                 })
                 .unzip()
         };
-        app.insert_resource(Hotbar { slots, paid: false });
+        app.insert_resource(Hotbar {
+            slots,
+            free_items: false,
+        });
         app.insert_resource(SelectedBlock(1));
         assert_eq!(gather(&mut app).holding.as_ref(), names.get(1));
         app.insert_resource(SelectedBlock(names.len()));
@@ -582,6 +585,7 @@ pub(crate) mod tests {
                 max_fly_speed: 2,
                 noclip: false,
                 inert: false,
+                aloft: false,
             },
         ));
         // Requests more than the grant (scrolled before a lower grant): reported capped.

@@ -122,6 +122,8 @@ pub struct PackWorldgen {
     pub packs: WorldPacks,
     /// What it proposes for the stacks of who dies in a new world (ADR 0091).
     pub on_death: OnDeath,
+    /// The loaded packs' modes (ADR 0099), as `items`; the first is the one a new world has.
+    pub modes: game_content::modes::ModeTable,
     /// Where it was read, for messages.
     pub path: PathBuf,
     /// The file as read: a new world stores it verbatim.
@@ -226,6 +228,8 @@ pub struct OpenedWorld {
     pub loot: game_content::loot::PackLoot,
     /// The content's recipes (ADR 0092), as `items`.
     pub recipes: game_content::recipes::RecipeTable,
+    /// The loaded packs' modes (ADR 0099).
+    pub modes: game_content::modes::ModeTable,
     /// Their scripts (ADR 0050).
     pub scripts: Vec<game_content::scripts::PackScript>,
     /// Their screens (ADR 0071).
@@ -253,6 +257,9 @@ pub enum WorldFolderError {
     /// [`Mismatch::PackWorldgen`]).
     #[error("{0}")]
     NoLand(Mismatch),
+    /// The mode asked for a new world is none of its packs'.
+    #[error("cannot make a world in mode `{mode}`: its packs have {}", listed(.modes))]
+    NoSuchMode { mode: String, modes: Vec<String> },
     #[error("there is no world `{name}` in {} (deleted?)", .dir.display())]
     NoSuchWorld { name: String, dir: PathBuf },
     #[error("{action} {}: {source}", .path.display())]
@@ -313,6 +320,14 @@ fn quoted(names: &BTreeSet<String>) -> String {
     names.join(", ")
 }
 
+fn listed(modes: &[String]) -> String {
+    if modes.is_empty() {
+        return "none".to_owned();
+    }
+    let modes: Vec<String> = modes.iter().map(|name| format!("`{name}`")).collect();
+    modes.join(", ")
+}
+
 /// The settings a new world of `pack` generates with. Refused, for whoever makes one to ask before
 /// anything is created: packs not all installed (it would record a pack nobody can read, and miss
 /// its blocks and its land for good), fragments that do not merge, a land the generator refuses
@@ -362,6 +377,8 @@ pub(crate) struct WorldRequest<'a> {
     /// What becomes of the stacks of who dies in a new world (ADR 0091), `None` being what the pack
     /// proposes; with its origin: only a set one must match an existing world's.
     pub on_death: &'a Sourced<Option<OnDeath>>,
+    /// The mode the players of a new world start in (ADR 0099), by its name, as `on_death`.
+    pub mode: &'a Sourced<Option<String>>,
     pub pack: &'a PackWorldgen,
     pub registry: &'a BlockRegistry,
     /// Creation date written in a new `world.ron`.
@@ -384,6 +401,7 @@ pub fn open_world(
         seed: &config.seed,
         allow_cheats: &config.allow_cheats,
         on_death: &config.on_death,
+        mode: &config.mode,
         pack,
         registry,
         now_utc: meta::utc_now(),
@@ -405,10 +423,30 @@ pub fn open_existing_world(
         seed: &config.seed,
         allow_cheats: &config.allow_cheats,
         on_death: &config.on_death,
+        mode: &config.mode,
         pack,
         registry,
         now_utc: meta::utc_now(),
     })
+}
+
+/// The name of the mode the players of the world to make start in: the one asked for, else the one its packs
+/// propose, if they do.
+fn mode_of_a_new_world(request: &WorldRequest<'_>) -> Result<Option<String>, WorldFolderError> {
+    let modes = &request.pack.modes;
+    let number = match &request.mode.value {
+        Some(mode) => Some(modes.named(mode).ok_or_else(|| {
+            let modes = modes.iter().map(|(name, _)| name.to_owned()).collect();
+            WorldFolderError::NoSuchMode {
+                mode: mode.clone(),
+                modes,
+            }
+        })?),
+        None => modes.first(),
+    };
+    Ok(number
+        .and_then(|number| modes.get(number))
+        .map(|(name, _)| name.to_owned()))
 }
 
 pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, WorldFolderError> {
@@ -424,6 +462,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 dir,
             });
         }
+        mode_of_a_new_world(request)?;
         land = Some(new_land()?);
     }
     fs::create_dir_all(&dir).map_err(io_error("creating the world folder", &dir))?;
@@ -455,6 +494,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                     request.seed,
                     request.allow_cheats,
                     request.on_death,
+                    request.mode,
                     request.pack,
                     request.registry,
                 )
@@ -472,6 +512,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             let meta = WorldMeta {
                 game_pack: request.pack.pack.clone(),
                 packs: request.pack.packs.add_ons.clone(),
+                mode: (meta.mode.as_deref()).map(|mode| request.pack.packs.former.renamed(mode)),
                 ..meta
             };
             Ok(OpenedWorld {
@@ -487,6 +528,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 creatures: request.pack.creatures.clone(),
                 loot: request.pack.loot.clone(),
                 recipes: request.pack.recipes.clone(),
+                modes: request.pack.modes.clone(),
                 scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
@@ -512,6 +554,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             )
             .playing_with(&request.pack.packs.add_ons)
             .on_death(request.on_death.value.unwrap_or(request.pack.on_death))
+            .in_mode(mode_of_a_new_world(request)?)
             .spreading(&request.pack.rules.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.
@@ -540,6 +583,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 creatures: request.pack.creatures.clone(),
                 loot: request.pack.loot.clone(),
                 recipes: request.pack.recipes.clone(),
+                modes: request.pack.modes.clone(),
                 scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),

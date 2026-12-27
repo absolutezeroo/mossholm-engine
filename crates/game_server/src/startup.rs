@@ -21,6 +21,7 @@ use game_content::{
     emotes::{EmoteSource, PackEmotes},
     loot::PackLoot,
     missing::ConsentToken,
+    modes::{ModeRules, modes_of},
     pack::{OnDeath, PackManifest},
     recipes::RecipeTable,
     scripts::{PackScript, ScriptSource},
@@ -33,18 +34,18 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::creatures::Kinds;
-use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
+use crate::session::WorldMode;
 use crate::world::{BlockData, BlockWork};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
 };
 use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
 /// (a failing system or observer is never a crash, AGENTS.md), `MinimalPlugins` and
@@ -151,16 +152,17 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
 /// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031). Call
 /// after [`add_server_plugins`], in both binaries, before the app runs:
 /// without it the server grants no cheat command (fail closed). In a world without cheats
-/// nobody flies (flying is a cheat, `mossholm.fly`), the owner included and whatever
-/// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`), and placed blocks
-/// come out of the player's inventory ([`PaidBuilding`]).
+/// nobody has the right to fly (`mossholm.fly` is a cheat), the owner included and whatever
+/// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`): who flies there does by their
+/// mode.
 ///
-/// Also whether a cheat was ever used here ([`CheatMark`]): a world already
+/// Also the mode players start in ([`WorldMode`]), and whether a cheat was ever used here ([`CheatMark`]): a world already
 /// marked is not marked again. And whether who dies leaves what they held on the ground
 /// (`DropsOnDeath`).
 pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
     world.insert_resource(CheatMark::new(rules.cheats_used));
+    world.insert_resource(WorldMode(rules.mode));
     if rules.on_death == OnDeath::Drop {
         world.init_resource::<crate::inventory::DropsOnDeath>();
     }
@@ -172,7 +174,6 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     if rules.allow_cheats {
         return;
     }
-    world.init_resource::<PaidBuilding>();
     let default_flies = world.get_resource::<ServerRights>().is_some_and(|rights| {
         let fly = rights.capabilities.id(FLY);
         rights
@@ -239,6 +240,22 @@ pub fn installed_packs(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> 
             .map(|(_, dir, text)| (dir.as_str(), text.as_str())),
     )
     .context("loading the content packs")
+}
+
+/// The modes each of `packs` has (ADR 0099), by pack, for who makes a world to choose from. What cannot be read is
+/// left out: making a world with it says why.
+pub fn installed_modes(
+    content_dir: &Path,
+    packs: &[PackManifest],
+) -> BTreeMap<String, Vec<(String, ModeRules)>> {
+    (packs.iter())
+        .map(|pack| {
+            let dir = content_dir.join(&pack.id).join("modes");
+            let files = dir.is_dir().then(|| read_block_files(&dir));
+            let files = files.and_then(Result::ok).unwrap_or_default();
+            (pack.id.clone(), modes_of(&pack.id, &files))
+        })
+        .collect()
 }
 
 /// `(pack id, folder as shown, text of its pack.ron)` for every pack of `content_dir`.
@@ -320,6 +337,8 @@ pub fn load_content(
         let sky_files = optional("skies")?;
         // And `gauges/` (ADR 0086).
         let gauge_files = optional("gauges")?;
+        // And `modes/` (ADR 0099).
+        let mode_files = optional("modes")?;
         files.push((
             shown,
             text,
@@ -330,6 +349,7 @@ pub fn load_content(
             screen_files,
             sky_files,
             gauge_files,
+            mode_files,
         ));
         // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
         script_files.push((id.clone(), optional("scripts")?));
@@ -356,6 +376,7 @@ pub fn load_content(
                 screen_files,
                 sky_files,
                 gauge_files,
+                mode_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -367,6 +388,7 @@ pub fn load_content(
                     screen_files,
                     sky_files,
                     gauge_files,
+                    mode_files,
                 }
             },
         )
@@ -467,6 +489,7 @@ pub fn load_content(
     let worldgen = PackWorldgen {
         pack: game,
         on_death,
+        modes: loaded.modes,
         packs: WorldPacks {
             add_ons: chosen.add_ons,
             absent: chosen.absent,
@@ -1053,6 +1076,7 @@ pub fn log_world(world: &LoadedWorld) {
         dir = %world.dir.display(),
         created_utc = %world.meta.created_utc,
         allow_cheats = world.meta.allow_cheats,
+        mode = world.meta.mode.as_deref().unwrap_or("none written"),
         cheats_used = world.report.cheats_used.as_deref().unwrap_or("never"),
         "{}",
         if world.created {
@@ -1061,6 +1085,16 @@ pub fn log_world(world: &LoadedWorld) {
             "world opened"
         }
     );
+    if let Some(mode) = &world.meta.mode
+        && world.modes.number(mode).is_none()
+    {
+        let instead = world.rules().mode.and_then(|mode| world.modes.get(mode));
+        warn!(
+            mode,
+            instead = instead.map_or("none", |(name, _)| name),
+            "no pack has the mode this world's players start in"
+        );
+    }
     log_database(world);
 }
 

@@ -261,6 +261,7 @@ fn validate(pack: &Path) -> Result<(), String> {
         &loaded.skies,
         &loaded.gauges.table(),
         &Default::default(),
+        &loaded.modes,
     )
     .map_err(|e| format!("the registry snapshot does not build: {e}"))?;
     Ok(())

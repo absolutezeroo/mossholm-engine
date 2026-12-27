@@ -99,6 +99,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         screen_files: &[("oven.ron", SCREEN), ("plain.ron", PLAIN)],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();

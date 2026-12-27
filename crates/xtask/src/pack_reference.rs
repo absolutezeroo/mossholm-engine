@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 41] = [
+const KINDS: [Kind; 42] = [
     kind(
         "pack",
         "pack.ron",
@@ -228,6 +228,12 @@ const KINDS: [Kind; 41] = [
         "What is measured of a player: its bounds and what makes it go up or down.",
     ),
     kind(
+        "modes",
+        "modes/<name>.ron",
+        "ModeRules",
+        "What a player may do and what the world does to them: one mode, such as living on what one finds or building freely.",
+    ),
+    kind(
         "harms",
         "harms/<name>.ron",
         "HarmRules",
@@ -274,6 +280,12 @@ const KINDS: [Kind; 41] = [
         "assets/screens/<name>.ron",
         "ScreenLook",
         "A screen, on the client's side: its layout.",
+    ),
+    kind(
+        "catalogue",
+        "assets/catalogue/<name>.ron",
+        "CatalogueTabFile",
+        "A tab of the catalogue, from which the players of some modes take any item.",
     ),
     kind(
         "displays",

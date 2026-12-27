@@ -326,14 +326,16 @@ pub(super) struct LookCheck<'a> {
     /// The slots already placed, by group.
     placed: BTreeMap<&'a str, BTreeSet<u16>>,
     elements: usize,
-    book: Book,
+    book: Shelf,
+    catalogue: Shelf,
+    discards: usize,
     errors: &'a mut Errors,
 }
 
-/// How many of each part of the recipe book a look has.
+/// How many of each part of the recipe book, or of the catalogue, a look has.
 #[derive(Clone, Copy, Default)]
-struct Book {
-    recipes: usize,
+struct Shelf {
+    lists: usize,
     searches: usize,
     tabs: usize,
 }
@@ -362,7 +364,9 @@ impl<'a> LookCheck<'a> {
             referred: Vec::new(),
             placed: BTreeMap::new(),
             elements: 0,
-            book: Book::default(),
+            book: Shelf::default(),
+            catalogue: Shelf::default(),
+            discards: 0,
             errors,
         };
         check.color(look.backdrop.as_deref());
@@ -375,7 +379,14 @@ impl<'a> LookCheck<'a> {
             let message = format!("{} elements, at most {MAX_SCREEN_ELEMENTS}", check.elements);
             check.error(message);
         }
-        check.whole_book();
+        check.whole_shelf(check.book, ["Recipes", "RecipeSearch", "RecipeTabs"]);
+        check.whole_shelf(
+            check.catalogue,
+            ["Catalogue", "CatalogueSearch", "CatalogueTabs"],
+        );
+        if check.discards > 1 {
+            check.error("one Discard at most".to_owned());
+        }
         for name in std::mem::take(&mut check.referred) {
             if !check.names.contains(name) {
                 check.error(format!("unknown element `{name}`"));
@@ -454,7 +465,7 @@ impl<'a> LookCheck<'a> {
         }
         match HudCondition::parse(self.pack, condition) {
             Some(HudCondition::Gauge(gauge, ..)) => self.is_gauge(&gauge),
-            Some(HudCondition::Pays) => true,
+            Some(HudCondition::Mode(_)) => true,
             None => false,
         }
     }
@@ -667,9 +678,29 @@ impl<'a> LookCheck<'a> {
                 if self.definition.grid().is_none() {
                     self.error("a Recipes shows what a group `from: Grid` makes".to_owned());
                 }
-                self.book.recipes += 1;
+                self.book.lists += 1;
+            }
+            ElementKind::Catalogue {
+                columns,
+                rows,
+                slot,
+                bar,
+            } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.places((*columns, *rows), "a Catalogue");
+                self.color(bar.as_deref());
+                self.of_a_screen("Catalogue");
+                self.catalogue.lists += 1;
             }
             ElementKind::RecipeSearch {
+                size,
+                hint,
+                color,
+                background,
+            }
+            | ElementKind::CatalogueSearch {
                 size,
                 hint,
                 color,
@@ -681,7 +712,11 @@ impl<'a> LookCheck<'a> {
                 }
                 self.text_color(color.as_deref());
                 self.text_color(background.as_deref());
-                self.book.searches += 1;
+                if matches!(kind, ElementKind::RecipeSearch { .. }) {
+                    self.book.searches += 1;
+                } else {
+                    self.catalogue.searches += 1;
+                }
             }
             ElementKind::RecipeTabs {
                 columns,
@@ -694,10 +729,35 @@ impl<'a> LookCheck<'a> {
                 self.places((*columns, *rows), "a RecipeTabs");
                 self.book.tabs += 1;
             }
+            ElementKind::CatalogueTabs {
+                columns,
+                rows,
+                slot,
+            } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.places((*columns, *rows), "a CatalogueTabs");
+                self.catalogue.tabs += 1;
+            }
+            ElementKind::Discard { slot } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.of_a_screen("Discard");
+                self.discards += 1;
+            }
         }
     }
 
-    /// The slots of a part of the recipe book, which are built whatever is in them.
+    /// What shows or takes what a player holds is of no menu nor display.
+    fn of_a_screen(&mut self, kind: &str) {
+        if self.menu.is_some() {
+            self.error(format!("a {kind} is in a screen only"));
+        }
+    }
+
+    /// The slots of a part of the recipe book or of the catalogue, which are built whatever is in them.
     fn places(&mut self, (columns, rows): (u16, u16), kind: &str) {
         let most = u32::from(MAX_SCREEN_SLOTS);
         if !(1..=most).contains(&(u32::from(columns) * u32::from(rows))) {
@@ -705,18 +765,18 @@ impl<'a> LookCheck<'a> {
         }
     }
 
-    /// At most one of each part of the recipe book, and none without the recipes.
-    fn whole_book(&mut self) {
-        let Book {
-            recipes,
+    /// At most one of each part of `shelf`, and none without what it goes through.
+    fn whole_shelf(&mut self, shelf: Shelf, [list, search, tab]: [&str; 3]) {
+        let Shelf {
+            lists,
             searches,
             tabs,
-        } = self.book;
-        if recipes > 1 || searches > 1 || tabs > 1 {
-            self.error("one Recipes, one RecipeSearch and one RecipeTabs at most".to_owned());
+        } = shelf;
+        if lists > 1 || searches > 1 || tabs > 1 {
+            self.error(format!("one {list}, one {search} and one {tab} at most"));
         }
-        if recipes == 0 && searches + tabs > 0 {
-            self.error("a RecipeSearch or a RecipeTabs goes with a Recipes".to_owned());
+        if lists == 0 && searches + tabs > 0 {
+            self.error(format!("a {search} or a {tab} goes with a {list}"));
         }
     }
 
@@ -761,6 +821,10 @@ impl<'a> LookCheck<'a> {
                 | ElementKind::Recipes { .. }
                 | ElementKind::RecipeSearch { .. }
                 | ElementKind::RecipeTabs { .. }
+                | ElementKind::Catalogue { .. }
+                | ElementKind::CatalogueSearch { .. }
+                | ElementKind::CatalogueTabs { .. }
+                | ElementKind::Discard { .. }
                 | ElementKind::Scroll
                 | ElementKind::Switch { .. }
                 | ElementKind::Cycler { .. }
@@ -790,12 +854,12 @@ impl<'a> LookCheck<'a> {
             ElementKind::Image { fill: None, .. }
             | ElementKind::Icon { .. }
             | ElementKind::RecipeSearch { .. }
+            | ElementKind::CatalogueSearch { .. }
             | ElementKind::Button {
                 textures: Some(_), ..
             } if sizes.0.is_none() || sizes.1.is_none() => {
                 self.error(
-                    "what draws a texture, or a RecipeSearch, needs a width and a height"
-                        .to_owned(),
+                    "what draws a texture, or a search, needs a width and a height".to_owned(),
                 );
             }
             _ => {}

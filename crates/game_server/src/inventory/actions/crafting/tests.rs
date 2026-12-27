@@ -178,6 +178,7 @@ fn act_and_tell(
         groups: &GROUPS,
         grid,
         recipes: Some(&RECIPES),
+        catalogue: false,
         drawn: Drawn::ALL,
         owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
         other: None,

@@ -9,6 +9,8 @@
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
 //! - `made`: what the screen's grid makes of what lies in it.
 //! - `book`: the recipes that the screen's grid makes, to look for and lay in it.
+//! - `catalogue`: every item there is, for the players of a mode that may take any (ADR 0099).
+//! - `shelf`: what the two share: the rows shown, the search, the tabs.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
@@ -18,10 +20,12 @@
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
 mod book;
+pub(crate) mod catalogue;
 mod made;
 pub(crate) mod pick;
 mod preview;
 mod server;
+mod shelf;
 mod slots;
 mod state;
 #[cfg(test)]
@@ -83,14 +87,21 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<server::ServerScreen>(app);
     crate::session::reset_on_leave::<ItemIcons>(app);
     crate::session::reset_on_leave::<WantedIcons>(app);
+    crate::session::reset_on_leave::<catalogue::Listing>(app);
     app.init_resource::<crate::texts::Texts>()
         .init_resource::<server::ServerScreen>()
+        // Also registered by `skies`, which a headless screen test has not.
+        .add_message::<crate::skies::looks::ReadAgain>()
         .init_resource::<pick::Picked>()
         .init_resource::<pick::Dragged>()
         .init_resource::<made::MadeNow>()
         .init_resource::<made::Answer>()
         .init_resource::<made::Taken>()
         .init_resource::<book::Book>()
+        .init_resource::<catalogue::Listing>()
+        .init_resource::<catalogue::Carried>()
+        .init_resource::<catalogue::files::CatalogueTabs>()
+        .init_resource::<catalogue::files::Reading>()
         .init_resource::<ItemIcons>()
         .init_resource::<ItemWords>()
         .init_resource::<WantedIcons>()
@@ -103,6 +114,13 @@ pub fn plugin(app: &mut App) {
         .add_observer(pick::click_slot)
         .add_observer(made::click)
         .add_observer(book::click)
+        .add_observer(catalogue::click)
+        .add_systems(
+            Update,
+            (catalogue::files::ask_again, catalogue::files::take_again)
+                .chain()
+                .in_set(ClientSet::Controls),
+        )
         .add_systems(
             PostUpdate,
             // The bar's too, and those drawn this frame.
@@ -113,6 +131,14 @@ pub fn plugin(app: &mut App) {
             (
                 view::rescale,
                 view::sync.in_set(ScreenView),
+                // Nested: a tuple has at most twenty.
+                (
+                    catalogue::follow,
+                    catalogue::draw.in_set(ScreenView),
+                    catalogue::draw_tabs.in_set(ScreenView),
+                    catalogue::drag,
+                )
+                    .chain(),
                 slots::fill_slots.in_set(ScreenView),
                 made::follow,
                 made::draw.in_set(ScreenView),
@@ -136,6 +162,7 @@ pub fn plugin(app: &mut App) {
                 (
                     server::ask_with_key.run_if(crate::player::input_gate::player_controls_active),
                     server::close_with_key.run_if(crate::player::input_gate::nothing_typed),
+                    catalogue::take_with_key.run_if(crate::player::input_gate::nothing_typed),
                 )
                     .chain()
                     .in_set(ClientSet::Controls),

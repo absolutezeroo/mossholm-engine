@@ -164,6 +164,17 @@ fn what_is_picked_is_thrown_around_the_window() {
     assert_eq!((of(action), left), (9, None));
     let (action, left) = thrown(&mirror, pick, true);
     assert_eq!((of(action), left.unwrap().count), (1, count(8)));
+    // In the catalogue it goes for good, as much of it.
+    let mut hand = super::Picked(picked);
+    assert!(
+        hand.discarded(&mirror, Entity::from_bits(2), true)
+            .is_none()
+    );
+    let one = hand.discarded(&mirror, screen(), true);
+    assert!(matches!(one, Some(SlotAction::Discard { count: n, .. }) if n == count(1)));
+    let rest = hand.discarded(&mirror, screen(), false);
+    assert!(matches!(rest, Some(SlotAction::Discard { count: n, .. }) if n == count(8)));
+    assert!(!hand.is_some());
     // Another stack is there by now.
     let other = InventoryMirror::with(8, []);
     assert_eq!(thrown(&other, pick, false), (None, None));

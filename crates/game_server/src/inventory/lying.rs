@@ -23,7 +23,8 @@ use game_persistence::{
 };
 use game_protocol::{FIRST_GRID_SLOT, ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, SimPos, TICK_HZ, VoxelWorld,
+    Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, PlayModes, PlayerMode, SimPos,
+    TICK_HZ, VoxelWorld,
 };
 use game_voxel::{Aabb, BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -699,6 +700,7 @@ type Picker = (
     Option<&'static BodyState>,
     &'static MoveState,
     Option<&'static SelectedSlot>,
+    Option<&'static PlayerMode>,
 );
 
 /// A stack a player walks over: the nearest player first, then the first that ever came.
@@ -718,7 +720,7 @@ pub(crate) fn lie(
     mut system: ItemSystem<'_, '_>,
     (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
-    loads: Option<Res<'_, WorldLoads>>,
+    (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
     mut reads: Local<'_, Reads>,
     mut not_taken: Local<'_, NotTaken>,
@@ -751,7 +753,7 @@ pub(crate) fn lie(
         floor.settle(&stepped.rested, items, saves);
         floor.end(saves);
     }
-    let reached = reached(&mut system, &bodies, &players);
+    let reached = reached(&mut system, (&bodies, &modes), &players);
     let before = std::mem::take(&mut *not_taken);
     for (Reached { id, .. }, (player, selected, to)) in reached {
         let Some(revision) = system.revision(player) else {
@@ -774,15 +776,15 @@ pub(crate) fn lie(
 /// the slot they hold and their middle.
 fn reached(
     system: &mut ItemSystem<'_, '_>,
-    bodies: &Bodies,
+    (bodies, modes): (&Bodies, &PlayModes<'_>),
     players: &Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
 ) -> Vec<(Reached, (Entity, u16, SubBlockPos))> {
     let mut found = Vec::new();
     let Some(floor) = system.ground.open() else {
         return found;
     };
-    for (entity, session, at, body, movement, selected) in players {
-        if movement.noclipping() {
+    for (entity, session, at, body, movement, selected, mode) in players {
+        if movement.noclipping() || !modes.rules(mode).picks_up {
             continue;
         }
         let body: BodyMotion = bodies.of(body);

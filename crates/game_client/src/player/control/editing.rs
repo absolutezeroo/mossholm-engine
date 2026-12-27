@@ -7,7 +7,7 @@ use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
     Actor, Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, Recipes, SimPos, Tick,
-    VoxelWorld, mining_outcome, part_at, try_edit_by, try_edit_traced, worked_by,
+    VoxelWorld, breaks_at_once, mining_outcome, part_at, try_edit_by, try_edit_traced, worked_by,
 };
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
 use lightyear::prelude::client::Client;
@@ -18,6 +18,7 @@ use super::consuming::Consuming;
 use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
+use super::mode::OwnMode;
 use crate::cooldowns::Cooldowns;
 use crate::creatures::Creatures;
 use crate::input::{Actions, action};
@@ -85,7 +86,8 @@ pub(super) fn step_slot(current: usize, count: usize, forward: bool) -> usize {
     }
 }
 
-/// Blocks the player may place, in registry order: the block bar where blocks are free.
+/// Every block a player may place, in registry order.
+#[cfg(test)]
 pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockId> + '_ {
     registry
         .ids()
@@ -97,7 +99,7 @@ pub(super) type Senders<'w, 's> =
     Query<'w, 's, &'static mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>;
 
 /// Mines no more, and tells the server if it did.
-fn stop_mining(mining: &mut Mining, tick: Tick, senders: &mut Senders<'_, '_>) {
+pub(super) fn stop_mining(mining: &mut Mining, tick: Tick, senders: &mut Senders<'_, '_>) {
     if mining.stop()
         && let Ok(mut sender) = senders.single_mut()
     {
@@ -117,7 +119,7 @@ pub(crate) fn mine_nothing(
 }
 
 /// Holding the break button breaks the targeted block, at once or after its mining time with
-/// what is in hand (`mining`); right click interacts with a block that has a transition (a gate,
+/// what is in hand (`mining`), and one after the other in a mode that breaks at once (ADR 0099); right click interacts with a block that has a transition (a gate,
 /// ADR 0041), or works it with what is in hand (`worked`), unless sneaking, else places the
 /// selected block (its default state) by clicking the targeted face, with the camera's aim
 /// (`aim::place_edit`; where it goes is the shared resolver's call, ADR 0035): the edit for
@@ -138,7 +140,7 @@ pub(crate) fn edit_from_mouse(
         Option<Res<'_, Recipes>>,
     ),
     blocks: Res<'_, Blocks>,
-    items: Option<Res<'_, Items>>,
+    (items, mode): (Option<Res<'_, Items>>, OwnMode<'_, '_>),
     cameras: Query<'_, '_, &OrbitCamera>,
     world: Res<'_, VoxelWorld>,
     tick: Res<'_, Tick>,
@@ -162,7 +164,8 @@ pub(crate) fn edit_from_mouse(
     // What waits for its cooldown works nothing, and pours nothing.
     let hand = hotbar.in_use(selected.0).filter(|hand| {
         let kind = items.as_deref().and_then(|items| items.get(hand.item));
-        !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), *tick)
+        let waits = kind.and_then(|kind| kind.cooldown.as_ref());
+        !cooldowns.waits(waits.filter(|_| !hotbar.free_items), *tick)
     });
     let hand = recipes.as_deref().map(|it| it.0.worked()).zip(hand);
     let source = source.and_then(|source| source.0);
@@ -176,7 +179,7 @@ pub(crate) fn edit_from_mouse(
             }
             consuming.press();
             use_in_hand(
-                hotbar.get(selected.0),
+                (hotbar.get(selected.0), hotbar.free_items),
                 items.as_deref(),
                 None,
                 *tick,
@@ -202,7 +205,7 @@ pub(crate) fn edit_from_mouse(
             if !breaking {
                 consuming.press();
                 use_in_hand(
-                    hotbar.get(selected.0),
+                    (hotbar.get(selected.0), hotbar.free_items),
                     items.as_deref(),
                     Some(hit.block),
                     *tick,
@@ -224,6 +227,17 @@ pub(crate) fn edit_from_mouse(
     let tool = item
         .zip(items.as_deref())
         .and_then(|(item, items)| items.get(item)?.tool.as_ref());
+    let held = (hotbar.in_use(selected.0))
+        .and_then(|hand| items.as_deref().and_then(|items| items.get(hand.item)));
+    if breaks_at_once(mode.rules(), held) {
+        // One after the other while the button is held, as fast as edits go.
+        stop_mining(&mut mining, *tick, &mut senders);
+        if !cooldown.0.is_ready(*tick) {
+            return None;
+        }
+        mining.gone(item);
+        return Some(edit);
+    }
     let needed = mining_outcome(blocks.mining(block), tool).ticks;
     if needed == 0 {
         // A block that takes no time goes at the press, one for each.
@@ -267,9 +281,10 @@ fn used_item(held: HotbarSlot, items: Option<&Items>) -> Option<ItemTypeId> {
 }
 
 /// Tells the server, once a press, that what is in hand was used on the block `at`, or on none
-/// (`ClientIntent::UseItem`): what comes of it is a mod's. Nothing while it waits for its cooldown.
+/// (`ClientIntent::UseItem`): what comes of it is a mod's. Nothing while it waits for its cooldown, unless its
+/// items are `free`.
 fn use_in_hand(
-    held: HotbarSlot,
+    (held, free): (HotbarSlot, bool),
     items: Option<&Items>,
     at: Option<BlockPos>,
     tick: Tick,
@@ -280,6 +295,7 @@ fn use_in_hand(
         return;
     };
     let cooldown = (items.and_then(|items| items.get(item))).and_then(|it| it.cooldown.as_ref());
+    let cooldown = cooldown.filter(|_| !free);
     if cooldowns.waits(cooldown, tick) {
         return;
     }
@@ -297,7 +313,7 @@ fn use_in_hand(
 
 /// The cell `edit`, a break of `hit`, is aimed at, and the block of it that goes: the cell's, or
 /// the part of a mixed cell the hit lands on.
-fn broken(
+pub(super) fn broken(
     world: &VoxelWorld,
     blocks: &BlockRegistry,
     hit: &RayHit,
@@ -427,7 +443,10 @@ pub fn predict_edit(
         let (pos, old, new) = (change.pos, change.old, change.new);
         light.written(CellWritten { pos, old, new }, change.new_fluid);
     }
-    let used = works.and_then(|(_, hand)| items.as_deref()?.get(hand.item)?.cooldown.as_ref());
+    // Nothing is waited for where items are free: they are not counted.
+    let used = works
+        .filter(|(_, hand)| hand.count.is_some())
+        .and_then(|(_, hand)| items.as_deref()?.get(hand.item)?.cooldown.as_ref());
     if let Some((cooldown, mut cooldowns)) = used.zip(cooldowns) {
         cooldowns.sent(cooldown, *tick);
     }

@@ -617,6 +617,7 @@ proptest! {
                 max_fly_speed: FLY_SPEED_MAX,
                 noclip: false,
                 inert: false,
+                aloft: false,
             },
             ..PlayerState::default()
         };

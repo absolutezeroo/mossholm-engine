@@ -79,6 +79,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let block = |works: &str| {
         format!(
@@ -751,6 +752,7 @@ fn a_slot_is_given_only_what_it_takes() {
             ],
             grid: None,
             recipes: None,
+            catalogue: false,
             drawn: Drawn::ALL,
             owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
             other: Some(Other {

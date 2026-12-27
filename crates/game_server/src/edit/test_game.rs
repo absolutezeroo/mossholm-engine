@@ -183,6 +183,7 @@ impl Game {
             screen_files: &[("box.ron", BOX)],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         }])
         .unwrap();
         let source = StructureSource {

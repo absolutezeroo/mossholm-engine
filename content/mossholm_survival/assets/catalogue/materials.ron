@@ -1,0 +1,6 @@
+// A tab of the catalogue (ADR 0099): what other things are made of.
+(
+    icon: "iron_ingot",
+    order: 70,
+    items: ["stick", "coal", "charcoal", "raw_*", "*_ingot", "bowl", "glass_bottle", "crystal_bud"],
+)

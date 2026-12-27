@@ -27,6 +27,7 @@ fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence:
         gauges: Vec::new(),
         statuses: Vec::new(),
         cooldowns: Vec::new(),
+        mode: None,
     }
 }
 

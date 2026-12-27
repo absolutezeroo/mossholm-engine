@@ -33,6 +33,7 @@ fn solo_app() -> App {
             last_played: None,
             status: WorldStatus::Ready,
             packs: Vec::new(),
+            mode: None,
             allow_cheats: false,
             cheats_used: false,
         }],

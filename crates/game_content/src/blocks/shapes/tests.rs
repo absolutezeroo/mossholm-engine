@@ -415,6 +415,7 @@ fn a_fence_is_selected_inside_its_cell_and_its_snapshot_verifies() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
 }

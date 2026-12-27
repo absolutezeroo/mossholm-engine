@@ -211,6 +211,7 @@ server_settings! {
         pub seed: Option<u64>,
         pub allow_cheats: Option<bool>,
         pub on_death: Option<OnDeath>,
+        pub mode: Option<String>,
         pub game_pack: Option<String>,
         pub packs: Option<BTreeSet<String>>,
         /// Deprecated name of `spawn_pregen_radius` (the world was once a finite island of this
@@ -252,6 +253,10 @@ server_settings! {
         /// file only, default what its game pack proposes). An existing world keeps its own
         /// (`world.ron`); a value set in the file that differs refuses the start.
         pub on_death: Sourced<Option<OnDeath>>,
+        /// The mode the players of a **new** world start in (ADR 0099; file only, default the one its packs
+        /// propose), by its name. An existing world keeps its own (`world.ron`); a value set in the file that
+        /// differs refuses the start.
+        pub mode: Sourced<Option<String>>,
         /// The game pack a **new** world is made with (ADR 0039 amendment; file only, default
         /// empty: the only game pack of the content folder). An existing world keeps its own
         /// (`world.ron`); a value set in the file that differs refuses the start.

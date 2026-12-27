@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::mechanisms::{ScheduledChanges, TimedUpdates};
 use bevy::prelude::*;
+use game_content::modes::ModeRules;
 use game_content::recipes::{InHand, Work, WorkedTable};
 use game_protocol::{Edit, PlayerId};
 #[cfg(test)]
@@ -37,7 +38,7 @@ pub enum EditRejection {
     NotLoaded(BlockPos),
     #[error("block {0:?} is out of reach")]
     OutOfReach(BlockPos),
-    /// A placement in a world where blocks are paid for, by a player who holds none of it.
+    /// A placement by a player who holds none of it.
     #[error("the block placed at {0:?} is not in the inventory")]
     NotHeld(BlockPos),
     /// One of several items would become another, by a fluid taken or poured, which no slot has room for.
@@ -95,7 +96,7 @@ pub fn within_reach(eye: [i64; 3], block: BlockPos, reach: i32) -> bool {
     distance_squared <= i64::from(reach) * i64::from(reach)
 }
 
-/// The player who edits: its feet (the server's position), its body, and its id (whose quota
+/// The player who edits: its feet (the server's position), its body as its mode has it, and its id (whose quota
 /// counts).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Editor {
@@ -106,6 +107,8 @@ pub struct Editor {
     /// (ADR 0041), checked before the reach; `false` when its rights are unknown (fail closed).
     pub may_build: bool,
     pub may_interact: bool,
+    /// Whether any block it breaks goes at once, whatever that takes (`game_sim::breaks_at_once`).
+    pub breaks_at_once: bool,
     /// What it may work a block with, as the server knows it: `None` for nothing, or what still waits for its
     /// cooldown.
     pub hand: Option<InHand>,
@@ -179,11 +182,13 @@ pub fn check_and_apply(
     )?)
 }
 
-/// What `rights` allow an editor (ADR 0041): `(may_build, may_interact)`, from `mossholm.build`
-/// and `mossholm.interact`; unknown rights, or no `ServerRights`, allow nothing (fail closed).
+/// What `rights` and the mode of these `rules` allow an editor (ADR 0041, ADR 0099): `(may_build,
+/// may_interact)`, from `mossholm.build` and `mossholm.interact`, which the mode must let it do too; unknown
+/// rights, or no `ServerRights`, allow nothing (fail closed).
 pub(crate) fn edit_rights(
     server: Option<&crate::commands::ServerRights>,
     rights: Option<&crate::commands::Rights>,
+    rules: &ModeRules,
 ) -> (bool, bool) {
     let holds = |name: &str| {
         server
@@ -191,7 +196,10 @@ pub(crate) fn edit_rights(
             .zip(rights)
             .is_some_and(|(id, rights)| rights.capabilities.contains(id))
     };
-    (holds(crate::roles::BUILD), holds(crate::roles::INTERACT))
+    (
+        rules.builds && holds(crate::roles::BUILD),
+        rules.interacts && holds(crate::roles::INTERACT),
+    )
 }
 
 impl Editor {
@@ -284,6 +292,7 @@ pub(super) fn check(
     // ADR 0023: a block that takes time breaks only once it has been mined. A break of no block
     // (a part not hit, a plain break of a mixed cell) is the rules' to refuse.
     if let Some((cell, block)) = broken(ctx, edit)
+        && !editor.breaks_at_once
         && !limiter.has_mined(ctx.registry, targeted, cell, block, ctx.now)
     {
         return Err(EditRejection::NotMined(targeted));

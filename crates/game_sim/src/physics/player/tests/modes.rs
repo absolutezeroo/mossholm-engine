@@ -405,6 +405,7 @@ fn abilities_are_held_within_the_body() {
         max_fly_speed: 3,
         noclip: true,
         inert: false,
+        aloft: false,
     };
     assert_eq!(every.within(&OWN), every);
     let grounded = every.within(&without(Modes::FLY));
@@ -434,6 +435,7 @@ fn an_inert_body_does_nothing_its_player_asks() {
         max_fly_speed: 3,
         noclip: true,
         inert: true,
+        aloft: false,
     };
     let left_alone = run(&OWN, held, NONE, 20);
     let asked = run(&OWN, held, buttons, 20);

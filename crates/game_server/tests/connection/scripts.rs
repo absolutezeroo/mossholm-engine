@@ -5,7 +5,7 @@ use std::path::Path;
 
 use game_content::items::{Durability, ItemRegistry};
 use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
-use game_net::{IntentChannel, PaysForBlocks};
+use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{Inventory, PackScreens, PackScript, ScriptSettings, insert_scripts};
@@ -264,12 +264,6 @@ fn a_script_reads_what_was_used_at_its_last_use() {
     });
     shipped.items = ItemRegistry::new(types.collect(), &shipped.registry).unwrap();
     net.server.insert_resource(Items(shipped.items));
-    let (player, _) = net.server_players()[0];
-    net.server
-        .world_mut()
-        .entity_mut(player)
-        .insert(PaysForBlocks);
-
     let before = server_block(&net, cell).expect("loaded");
     send_break(&mut net, 0, cell);
     net.step_until(|net| holds(net, TOOL) == 1);

@@ -31,7 +31,7 @@
 //!    ([`EditRejection::ScheduleFull`]), a block that changes with time
 //!    ([`EditRejection::TimedFull`]);
 //! 9. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
-//!    [`EditRejection::NotCached`]), and for a placement in a world without cheats, the block in
+//!    [`EditRejection::NotCached`]), and for a placement, the block in
 //!    the player's inventory ([`EditRejection::NotHeld`], `stock`), and that what a fluid taken or poured makes
 //!    of the item in hand has room there ([`EditRejection::NoRoom`]);
 //! 10. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
@@ -74,9 +74,10 @@ mod requests;
 mod settle;
 mod stock;
 mod systems;
+pub use stock::AsksNoInventory;
 pub(crate) use stock::{
-    BlockStock, Carried, HandStock, InUse, OwedUses, PaidBuilding, RoomStock, ToolStock, UseStock,
-    WorkCost, Worked,
+    BlockStock, Carried, HandStock, InUse, OwedUses, RoomStock, ToolStock, UseStock, WorkCost,
+    Worked,
 };
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 

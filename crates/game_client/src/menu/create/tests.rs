@@ -74,6 +74,7 @@ fn create_asks_with_the_default_name_and_a_random_seed_then_shows_the_list() {
                 name: "New World".to_owned(),
                 seed: None,
                 allow_cheats: false,
+                mode: None,
                 on_death: None,
                 game: None,
                 packs: Vec::new(),
@@ -134,6 +135,7 @@ fn enter_sends_the_form(key_code: KeyCode) {
                 name: "Viking Bay".to_owned(),
                 seed: Some(123),
                 allow_cheats: false,
+                mode: None,
                 on_death: None,
                 game: None,
                 packs: Vec::new(),
@@ -208,6 +210,58 @@ fn clicking_a_field_focuses_it() {
     }
 }
 
+/// The whole form stands on the smallest screen the menus are made for, with a line under the mode.
+#[test]
+fn the_form_stands_on_a_small_screen() {
+    use super::super::title::tests::button;
+    use crate::ui::test_support::{add_layout, bounds};
+
+    let mut app = menu_app(true, None);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    let survival = GameChoice {
+        modes: vec![ModeChoice {
+            id: "ns:hard".to_owned(),
+            proposes_cheats: false,
+        }],
+        first_mode: Some("ns:hard".to_owned()),
+        ..game("survival", &[])
+    };
+    app.insert_resource(InstalledGames(vec![survival]));
+    let words = r#"(texts: {"ns.mode.hard.about": "A line about it."})"#;
+    app.insert_resource(crate::texts::texts_of(
+        "en",
+        &[
+            (
+                "mossholm",
+                "en.ron",
+                include_str!("../../../../../content/mossholm/assets/lang/en.ron"),
+            ),
+            ("ns", "en.ron", words),
+        ],
+    ));
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    app.update();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "A line about it.")
+    );
+    let world = app.world_mut();
+    let title = (world.query::<(Entity, &Text)>().iter(world))
+        .find(|(_, text)| text.0 == "New world")
+        .map(|(entity, _)| entity)
+        .unwrap();
+    assert!(bounds(&app, title).min.y >= 0.0);
+    for name in ["create", "cancel"] {
+        let at = button(&mut app, name).unwrap();
+        let at = bounds(&app, at);
+        assert!(at.max.y <= 720.0, "{name}: {at:?}");
+    }
+}
+
 /// "Allow cheats" is off on every visit; the toggle says its state and the world
 /// is asked with it.
 #[test]
@@ -233,6 +287,7 @@ fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {
             name: "New World".to_owned(),
             seed: None,
             allow_cheats: true,
+            mode: None,
             on_death: None,
             game: None,
             packs: Vec::new(),
@@ -265,11 +320,14 @@ fn game(id: &str, add_ons: &[&str]) -> GameChoice {
         id: id.to_owned(),
         title: format!("The {id}"),
         on_death: OnDeath::Keep,
+        modes: Vec::new(),
+        first_mode: None,
         add_ons: add_ons
             .iter()
             .map(|id| AddOnChoice {
                 id: (*id).to_owned(),
                 title: format!("The {id}"),
+                modes: Vec::new(),
             })
             .collect(),
     }
@@ -304,6 +362,54 @@ fn what_becomes_of_the_stacks_of_the_dead_is_the_games_until_chosen() {
             on_death: Some(OnDeath::Keep),
             ..
         })
+    ));
+}
+
+/// ADR 0099: the mode is the game's until another is chosen, a pack's own is there while the pack is, and the mode
+/// proposes cheats until the player says.
+#[test]
+fn the_mode_is_the_games_until_chosen_and_proposes_cheats() {
+    let mode = |id: &str, proposes_cheats| ModeChoice {
+        id: id.to_owned(),
+        proposes_cheats,
+    };
+    let mut survival = GameChoice {
+        modes: vec![mode("survival:free", true), mode("survival:hard", false)],
+        first_mode: Some("survival:hard".to_owned()),
+        ..game("survival", &["lamps"])
+    };
+    // As the binary says them: with those of the game it depends on.
+    survival.add_ons[0].modes = vec![mode("survival:hard", false), mode("lamps:lit", false)];
+    let mut app = form_app_with(InstalledGames(vec![survival]));
+    let shows = |app: &mut App, words: &str| texts(app).iter().any(|text| text == words);
+    assert!(shows(&mut app, "Game mode: Hard"));
+    assert!(shows(&mut app, "Allow cheats: OFF"));
+    press(&mut app, "mode");
+    app.update();
+    assert!(shows(&mut app, "Game mode: Free"), "back to the first");
+    assert!(shows(&mut app, "Allow cheats: ON"));
+    // The player's own word on cheats stays, whatever the mode.
+    press(&mut app, "allow-cheats");
+    press(&mut app, "mode");
+    press(&mut app, "mode");
+    app.update();
+    assert!(shows(&mut app, "Game mode: Free"));
+    assert!(shows(&mut app, "Allow cheats: OFF"));
+
+    // Chosen with its pack, then the pack taken off.
+    press(&mut app, "pack:lamps");
+    press(&mut app, "mode");
+    press(&mut app, "mode");
+    app.update();
+    assert!(shows(&mut app, "Game mode: Lit"), "{:?}", texts(&mut app));
+    press(&mut app, "pack:lamps");
+    app.update();
+    assert!(shows(&mut app, "Game mode: Hard"));
+    press(&mut app, "create");
+    assert!(matches!(
+        app.world().resource::<Requests>().0.first(),
+        Some(SoloRequest::Create { mode: Some(mode), allow_cheats: false, .. })
+            if mode == "survival:hard"
     ));
 }
 

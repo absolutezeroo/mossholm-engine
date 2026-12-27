@@ -40,7 +40,7 @@ mod saving;
 mod solo;
 mod title;
 
-pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
+pub use create::{AddOnChoice, GameChoice, InstalledGames, ModeChoice, UiField, read_form};
 /// While either is up the player's controls are off (`crate::player::input_gate`).
 pub(crate) use death::DeathScreen;
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).

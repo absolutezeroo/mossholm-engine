@@ -16,6 +16,7 @@ use game_content::config::{
 };
 use game_content::{
     blocks::{FluidRenewal, FluidRule},
+    modes::ModeTable,
     pack::OnDeath,
     worldgen::WorldgenSettings,
 };
@@ -60,6 +61,10 @@ pub struct WorldMeta {
     /// changed. Left out by worlds made before it: they stay with the player.
     #[serde(default)]
     pub on_death: OnDeath,
+    /// The mode its players start in (ADR 0099), `pack:name`. Chosen at creation, never changed. `None` for a world
+    /// made before them, or whose packs had none: [`Self::mode_among`].
+    #[serde(default)]
+    pub mode: Option<String>,
     /// The game pack this world was made with (ADR 0039): the server loads it, the engine
     /// pack and the packs it depends on, and refuses to open the world with another game.
     pub game_pack: String,
@@ -170,6 +175,12 @@ pub enum Mismatch {
         requested: OnDeath,
         origin: ConfigOrigin,
     },
+    /// `mode` set by the configuration is not the world's, nor another name of it.
+    Mode {
+        world: Option<String>,
+        requested: String,
+        origin: ConfigOrigin,
+    },
 }
 
 impl fmt::Display for Mismatch {
@@ -258,6 +269,18 @@ impl fmt::Display for Mismatch {
                 "on_death: {origin} asks for {requested:?}, this world has {world:?} (chosen \
                  once, when a world is created; worlds made before the setting have Keep)"
             ),
+            Self::Mode {
+                world,
+                requested,
+                origin,
+            } => write!(
+                f,
+                "mode: {origin} asks for `{requested}`, the players of this world start in {} (chosen \
+                 once, when a world is created; a player's own changes with /mode)",
+                world
+                    .as_ref()
+                    .map_or_else(|| "no mode".to_owned(), |world| format!("`{world}`"))
+            ),
         }
     }
 }
@@ -290,6 +313,7 @@ impl WorldMeta {
             seed,
             allow_cheats,
             on_death: OnDeath::Keep,
+            mode: None,
             game_pack: game_pack.to_owned(),
             packs: BTreeSet::new(),
             worldgen_algorithm: GENERATOR_VERSION,
@@ -312,6 +336,20 @@ impl WorldMeta {
     pub fn on_death(mut self, on_death: OnDeath) -> Self {
         self.on_death = on_death;
         self
+    }
+
+    /// The same, with the mode its players start in.
+    #[must_use]
+    pub fn in_mode(mut self, mode: Option<String>) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// The number among `modes` of the one its players start in: the one it names, else, for a world that names
+    /// none or one that is not there any more, the one that is nearest to how it was played.
+    #[must_use]
+    pub fn mode_among(&self, modes: &ModeTable) -> Option<u8> {
+        first_mode(self.mode.as_deref(), self.allow_cheats, modes)
     }
 
     /// The same, recording how the packs' `fluids` spread.
@@ -374,6 +412,12 @@ impl WorldMeta {
             "What becomes of the stacks a player holds when they die: Keep, or Drop (they lie\n\
              where the player died). Chosen when the world was created.",
             &self.on_death,
+        )
+        .field(
+            "mode",
+            "The mode players start in, a file of a pack's modes/; None for the packs' own first.\n\
+             Chosen when the world was created: a player's own changes with /mode.",
+            &self.mode,
         )
         .field(
             "game_pack",
@@ -455,6 +499,7 @@ impl WorldMeta {
         seed: &Sourced<u64>,
         allow_cheats: &Sourced<bool>,
         on_death: &Sourced<Option<OnDeath>>,
+        mode: &Sourced<Option<String>>,
         pack: &PackWorldgen,
         registry: &BlockRegistry,
     ) -> Result<WorldgenSettings, Vec<Mismatch>> {
@@ -509,6 +554,20 @@ impl WorldMeta {
                 origin: on_death.origin.clone(),
             });
         }
+        if let Some(requested) = &mode.value
+            && mode.origin != ConfigOrigin::Default
+        {
+            let named = (self.mode.as_deref()).map(|mode| pack.packs.former.renamed(mode));
+            let own = first_mode(named.as_deref(), self.allow_cheats, &pack.modes);
+            if own.is_none() || pack.modes.named(requested) != own {
+                mismatches.push(Mismatch::Mode {
+                    world: (own.and_then(|own| pack.modes.get(own)))
+                        .map(|(name, _)| name.to_owned()),
+                    requested: requested.clone(),
+                    origin: mode.origin.clone(),
+                });
+            }
+        }
         let settings = match game_content::worldgen::load_worldgen(&self.worldgen, registry) {
             Ok(settings) => Some(settings),
             Err(e) => {
@@ -555,6 +614,12 @@ impl WorldMeta {
             _ => Err(mismatches),
         }
     }
+}
+
+/// [`WorldMeta::mode_among`], of a world that names `mode`.
+fn first_mode(mode: Option<&str>, cheats: bool, modes: &ModeTable) -> Option<u8> {
+    mode.and_then(|mode| modes.number(mode))
+        .or_else(|| modes.of_unnamed_world(cheats))
 }
 
 /// The `version` field of a `world.ron` text, whatever its other fields.

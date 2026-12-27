@@ -14,7 +14,8 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
 use game_sim::{
-    Applied, Blocks, Bodies, BodyState, Items, Recipes, SimPos, Tick, VoxelWorld, exchanged,
+    Applied, Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, Recipes, SimPos, Tick,
+    VoxelWorld, body_in, breaks_at_once, exchanged,
 };
 use game_voxel::{Aabb, BlockId, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -98,13 +99,14 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
     time.overstep() >= time.timestep()
 }
 
-/// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, and
-/// whether it is dead.
+/// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, its mode,
+/// and whether it is dead.
 type Asking = (
     &'static SimPos,
     Option<&'static BodyState>,
     Option<&'static ControlledBy>,
     Option<&'static SessionPlayer>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
@@ -113,6 +115,7 @@ type Asking = (
 pub(crate) struct Editors<'w, 's> {
     players: Query<'w, 's, Asking>,
     bodies: Res<'w, Bodies>,
+    modes: PlayModes<'w>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
     creatures: Option<Res<'w, Creatures>>,
@@ -120,8 +123,8 @@ pub(crate) struct Editors<'w, 's> {
 }
 
 impl Editors<'_, '_> {
-    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights`
-    /// allow it; `None` for a dead one, which edits nothing.
+    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights` and its
+    /// mode allow it; `None` for a dead one, which edits nothing.
     fn of(
         &self,
         link: Entity,
@@ -132,17 +135,19 @@ impl Editors<'_, '_> {
             let (_, _, owner, ..) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, body, _, session, dead) = self.players.get(player).ok()?;
+        let (pos, body, _, session, mode, dead) = self.players.get(player).ok()?;
         if dead {
             return None;
         }
-        let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
+        let rules = self.modes.rules(mode);
+        let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights, rules);
         let editor = Editor {
             feet: pos.0,
-            body: self.bodies.of(body),
+            body: body_in(rules, self.bodies.of(body)),
             player: session?.player,
             may_build,
             may_interact,
+            breaks_at_once: false,
             hand: None,
         };
         Some((player, editor))
@@ -276,6 +281,11 @@ pub(crate) fn apply_edit_requests(
             bodies.truncate(*players);
             bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
+            if breaks && let (Some(player), Some(editor)) = (player, &mut editor) {
+                let held = purse.held(player).zip(items.as_deref());
+                let held = held.and_then(|(kind, items)| items.get(kind));
+                editor.breaks_at_once = breaks_at_once(purse.rules(player), held);
+            }
             // Asked at each press: the one before may have used it up.
             if let (Some(editor), Edit::Interact { .. } | Edit::Scoop { .. } | Edit::Pour { .. }) =
                 (&mut editor, edit)
@@ -366,6 +376,7 @@ pub(crate) fn apply_edit_requests(
                 let by = player.map(|player| Breaker {
                     player,
                     tool: at_work,
+                    at_once: editor.is_some_and(|editor| editor.breaks_at_once),
                 });
                 for change in applied.iter().flat_map(Applied::cells) {
                     let cells = [change.old, change.new];
@@ -374,6 +385,7 @@ pub(crate) fn apply_edit_requests(
                 // The tool that did the work is worn by it, once its blocks are journaled.
                 if applied.is_some()
                     && let Some((player, kind)) = player.zip(at_work)
+                    && !purse.rules(player).free_items
                 {
                     frame.used_tool(player, kind);
                     purse.mined(player, kind, items.as_deref().map(|items| &items.0));
@@ -464,12 +476,14 @@ fn data_fits((data, limits): (&BlockData, &BlockDataLimits), edit: Edit, bytes: 
         })
 }
 
-/// A player in the world: where it is, who it is, the link that plays it, and whether it is dead.
+/// A player in the world: where it is, who it is, the link that plays it, its mode, and whether it is
+/// dead.
 type Standing = (
     &'static SimPos,
     Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static ControlledBy>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
@@ -478,6 +492,7 @@ type Standing = (
 pub(crate) struct Standings<'w, 's> {
     players: Query<'w, 's, Standing>,
     bodies: Res<'w, Bodies>,
+    modes: PlayModes<'w>,
     rights: Query<'w, 's, &'static Rights>,
     server: Option<Res<'w, ServerRights>>,
 }
@@ -496,13 +511,13 @@ impl Standings<'_, '_> {
     /// would else open with a plate what they may not open by hand. No link, unknown rights, or dead:
     /// not felt.
     fn felt(&self) -> Vec<(PlayerId, Aabb)> {
-        let may_interact = |link: Option<&ControlledBy>| {
+        let may_interact = |link: Option<&ControlledBy>, mode: Option<&PlayerMode>| {
             let rights = link.and_then(|link| self.rights.get(link.owner).ok());
-            edit_rights(self.server.as_deref(), rights).1
+            edit_rights(self.server.as_deref(), rights, self.modes.rules(mode)).1
         };
         self.players
             .iter()
-            .filter(|(.., link, dead)| !dead && may_interact(*link))
+            .filter(|(.., link, mode, dead)| !dead && may_interact(*link, *mode))
             .map(|(at, body, session, ..)| (session.player, self.bodies.of(body).aabb(at.0)))
             .collect()
     }

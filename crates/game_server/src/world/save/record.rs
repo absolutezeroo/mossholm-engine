@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, CooldownSave, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange,
-    MetaKey, ModWrite, NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
-    StatusSave, SurfaceWrite, WorkRecord,
+    MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave,
+    SkyRow, StatusSave, SurfaceWrite, WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -173,6 +173,23 @@ impl ChunkSaves {
         }
         self.players.cooldowns(save);
         true
+    }
+
+    /// Records `save`, the mode of a player and the sets of slots it has aside (ADR 0099), as
+    /// [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_mode(&mut self, save: ModeSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.mode(save);
+        true
+    }
+
+    /// The modes not taken into a batch yet.
+    #[cfg(test)]
+    pub(crate) fn pending_modes(&self) -> Vec<ModeSave> {
+        self.players.pending_modes()
     }
 
     /// The cooldowns not taken into a batch yet.
@@ -367,6 +384,6 @@ pub(super) fn item_chunks(op: &ItemOp) -> impl Iterator<Item = ChunkPos> + use<>
     op.owners().into_iter().filter_map(|owner| match owner {
         ItemOwner::Block(cell) => Some(cell.chunk()),
         ItemOwner::Lying(chunk) => Some(chunk),
-        ItemOwner::Player(_) | ItemOwner::Item(_) => None,
+        ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => None,
     })
 }

@@ -68,6 +68,10 @@ pub struct PackManifest {
     /// noon for ever under a plain sky.
     #[serde(default)]
     pub world_sky: Option<String>,
+    /// The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `modes/` folder
+    /// (`survival` is `modes/survival.ron`); without, players pay for everything and nothing spares them.
+    #[serde(default)]
+    pub first_mode: Option<String>,
     /// The pack's name as players read it (its page in the options); its id in words without.
     #[serde(default)]
     pub title: Option<String>,
@@ -190,6 +194,14 @@ impl PackManifest {
             && !(self.game && is_valid_pack_id(name))
         {
             errors.push(ContentError::WorldSky {
+                pack: self.id.clone(),
+                name: name.clone(),
+            });
+        }
+        if let Some(name) = &self.first_mode
+            && !(self.game && is_valid_pack_id(name))
+        {
+            errors.push(ContentError::FirstMode {
                 pack: self.id.clone(),
                 name: name.clone(),
             });

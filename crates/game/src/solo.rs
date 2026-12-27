@@ -150,6 +150,7 @@ fn run_store(world: &mut World) {
                 name,
                 seed,
                 allow_cheats,
+                mode,
                 on_death,
                 game,
                 packs,
@@ -167,6 +168,7 @@ fn run_store(world: &mut World) {
                             seed,
                             allow_cheats,
                             on_death,
+                            mode,
                             registry: &content.0,
                             pack: &content.1,
                         })
@@ -258,7 +260,19 @@ fn listed(
                 ),
                 None => titles(choice.game.as_deref(), &choice.add_ons, &installed.0),
             };
+            // One made before there were modes is in the one its rules were those of.
+            let mode = match (&content, world.mode) {
+                (Some(content), Some(mode)) => Some(content.1.packs.former.renamed(&mode)),
+                (Some(content), None) => {
+                    let modes = &content.1.modes;
+                    (modes.of_unnamed_world(world.allow_cheats))
+                        .and_then(|number| modes.get(number))
+                        .map(|(name, _)| name.to_owned())
+                }
+                (None, mode) => mode,
+            };
             WorldEntry {
+                mode,
                 packs,
                 status,
                 id: world.id,
@@ -385,6 +399,7 @@ mod tests {
             seed: Some(1),
             allow_cheats: false,
             on_death: None,
+            mode: None,
             registry,
             pack,
         })
@@ -420,6 +435,7 @@ mod tests {
                 seed: Some(1),
                 allow_cheats: false,
                 on_death: None,
+                mode: None,
                 registry,
                 pack,
             })

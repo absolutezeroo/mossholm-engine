@@ -148,7 +148,8 @@ fn a_push_component_changes_nothing_clients_receive() {
             &heavy.screens,
             &heavy.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         ),
         crate::content_hash(
             &with(PLAIN).registry,
@@ -157,7 +158,8 @@ fn a_push_component_changes_nothing_clients_receive() {
             &heavy.screens,
             &heavy.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
     );
 }

@@ -38,6 +38,7 @@ fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
         player: player(link),
         may_build: true,
         may_interact: true,
+        breaks_at_once: false,
         hand: None,
     })
 }

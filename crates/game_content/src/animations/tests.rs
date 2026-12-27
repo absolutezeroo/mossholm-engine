@@ -118,6 +118,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
         consumed: None,
         cooldown: None,
         holds: None,
+        spares_blocks: false,
     };
     for (name, clip) in [("base:digger", "sip"), ("base:other", "bite")] {
         assert_eq!(animations.consumes(&item(name)).unwrap().clip, clip);

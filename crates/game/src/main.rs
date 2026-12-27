@@ -81,6 +81,7 @@ fn run(
     // it is loaded now, so that a mistake in its files stops the game before its window. With
     // several and no preference, each is loaded when a world needs it.
     let packs = game_server::installed_packs(&content_dir)?;
+    let modes = game_server::installed_modes(&content_dir, &packs);
     let contents = contents::Contents::new(content_dir.clone());
     let game = match game_content::blocks::choose_game(&packs, config.requested_game_pack()) {
         Ok(game) => Some(game.id.clone()),
@@ -144,7 +145,7 @@ fn run(
     client
         .add_plugins((integrated::plugin, solo::plugin, lan::client_plugin))
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(contents::installed_games(&packs, game.as_deref()))
+        .insert_resource(contents::installed_games(&packs, &modes, game.as_deref()))
         .insert_resource(solo::SoloWorld {
             // The same layers again: defaults, `VOXEL_*`, the file named by
             // `VOXEL_SERVER_CONFIG` (their warnings were logged above), the data folder.

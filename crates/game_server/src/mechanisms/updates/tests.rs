@@ -194,6 +194,7 @@ impl Scene {
                 player: game_protocol::PlayerId::new(seq + 1).unwrap(),
                 may_build: true,
                 may_interact: true,
+                breaks_at_once: false,
                 hand: None,
             };
             frame.request(
@@ -365,6 +366,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
                 player: game_protocol::PlayerId::new(1).unwrap(),
                 may_build: true,
                 may_interact: true,
+                breaks_at_once: false,
                 hand: None,
             }),
             limiter: &mut limiter,

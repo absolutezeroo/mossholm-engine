@@ -1,0 +1,18 @@
+// Building freely (ADR 0099): any item is taken from the catalogue and none runs out, blocks go at once and
+// nothing harms. What this player holds is kept apart from what they hold elsewhere.
+(
+    free_blocks: true,
+    free_items: true,
+    breaks_at_once: true,
+    drops: false,
+    harmed: false,
+    drained: false,
+    sensed: false,
+    fly: may,
+    max_fly_speed: 6,
+    more_reach: 0.5,
+    catalogue: true,
+    inventory: "mossholm_survival:creative",
+    inventory_screen: "mossholm_survival:creative",
+    proposes_cheats: true,
+)

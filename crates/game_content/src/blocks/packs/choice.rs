@@ -87,6 +87,15 @@ impl FormerIds {
     pub fn today<'a>(&'a self, id: &'a str) -> &'a str {
         self.0.get(id).map_or(id, String::as_str)
     }
+
+    /// The name `pack:name` as it is today, its pack having perhaps been renamed.
+    #[must_use]
+    pub fn renamed(&self, name: &str) -> String {
+        match name.split_once(':') {
+            Some((pack, name)) => format!("{}:{name}", self.today(pack)),
+            None => name.to_owned(),
+        }
+    }
 }
 
 /// The one manifest of `manifests` that says `game: true` (ADR 0039 amendment); none or several

@@ -189,7 +189,11 @@ pub(super) fn consume_in_hand(
             told.as_ref()?.value(number, now, bounds)
         })();
         value.is_none_or(|value| value < *under)
-    }) && !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), now);
+    }) && !cooldowns.waits(
+        kind.and_then(|kind| kind.cooldown.as_ref())
+            .filter(|_| !hotbar.free_items),
+        now,
+    );
     let count = players.single().map_or(0, |action| action.consumed);
     if consuming.hold(held, status_ticks(consumed.takes_ms), (now, count, may))
         && let Ok(mut sender) = senders.single_mut()

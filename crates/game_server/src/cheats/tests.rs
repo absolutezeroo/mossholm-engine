@@ -50,6 +50,31 @@ fn a_flying_player_marks_the_world_once() {
     assert!(app.world().resource::<CheatMark>().is_recorded());
 }
 
+/// Flying in a mode that flies is playing by its rules: no cheat, unlike anyone else's flight.
+#[test]
+fn a_flight_a_mode_gives_is_no_cheat() {
+    use game_content::modes::{Flight, ModeRules, ModeTable};
+    let flies = ModeRules {
+        fly: Flight::May,
+        ..ModeRules::default()
+    };
+    let modes = [("a:air", flies), ("a:land", ModeRules::default())];
+    let modes = modes.map(|(name, rules)| (name.to_owned(), rules));
+    let mut app = app();
+    app.insert_resource(game_sim::Modes(ModeTable::new(modes.into(), None).unwrap()));
+    let player = player(&mut app, flying());
+    app.world_mut()
+        .entity_mut(player)
+        .insert(game_sim::PlayerMode(0));
+    app.update();
+    assert!(!app.world().resource::<CheatMark>().is_recorded());
+    app.world_mut()
+        .entity_mut(player)
+        .insert((game_sim::PlayerMode(1), flying()));
+    app.update();
+    assert!(app.world().resource::<CheatMark>().is_recorded());
+}
+
 #[test]
 fn a_world_already_marked_looks_at_nothing() {
     let mut app = app();

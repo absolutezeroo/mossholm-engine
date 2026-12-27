@@ -15,7 +15,9 @@ use crate::item::{ItemOp, LyingWrite, OwedChunk};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
-use crate::player::{CooldownSave, GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
+use crate::player::{
+    CooldownSave, GaugeSave, ModeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave,
+};
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied
@@ -23,7 +25,7 @@ use crate::player::{CooldownSave, GaugeSave, NewPlayer, PlayerJoin, PlayerSave, 
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
 /// records of the cells time changes, the item operations in the order the server applied them, where
 /// those that lie in the world are, what blocks are to leave still,
-/// the player saves, their gauges, their statuses, their cooldowns, the permission changes, what the world keeps beside
+/// the player saves, their gauges, their statuses, their cooldowns, their modes, the permission changes, what the world keeps beside
 /// its clock, then the clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
@@ -62,6 +64,8 @@ pub struct TickBatch {
     pub status_saves: Vec<StatusSave>,
     /// What players wait for before they use items again, each player at most once.
     pub cooldown_saves: Vec<CooldownSave>,
+    /// The modes players are in and the sets of slots they have aside (ADR 0099), each player at most once.
+    pub mode_saves: Vec<ModeSave>,
     /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
@@ -98,6 +102,7 @@ impl TickBatch {
             && self.gauge_saves.is_empty()
             && self.status_saves.is_empty()
             && self.cooldown_saves.is_empty()
+            && self.mode_saves.is_empty()
             && self.permissions.is_empty()
             && self.meta.is_empty()
             && self.mod_data.is_empty()

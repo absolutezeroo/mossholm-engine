@@ -74,7 +74,8 @@ pub use config::{
     env, load_dedicated, load_integrated, process_env,
 };
 pub use edit::{
-    EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection, MAX_EDIT_REQUESTS_PER_FRAME,
+    AsksNoInventory, EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection,
+    MAX_EDIT_REQUESTS_PER_FRAME,
 };
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -117,8 +118,8 @@ pub use skies::{WorldDay, WorldWeather};
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
     insert_creatures, insert_default_role_flight, insert_emotes, insert_initial_admins,
-    insert_loot, insert_world_rules, installed_packs, load_content, load_player_looks, log_packs,
-    log_world, packs_to_load, start_netcode,
+    insert_loot, insert_world_rules, installed_modes, installed_packs, load_content,
+    load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,

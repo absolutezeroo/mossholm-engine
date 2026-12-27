@@ -14,12 +14,12 @@ use sqlx::Connection;
 use sqlx::sqlite::SqliteConnection;
 
 use super::LoadRequest;
-use crate::item::{MAX_PLAYER_STACKS, StoredStack, stacks_of};
+use crate::item::{MAX_PLAYER_STACKS, StoredStack, aside_columns, stacks_of};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::{
-    MAX_COOLDOWN_NAME_LEN, MAX_GAUGE_NAME_LEN, MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES,
-    MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, StoredCooldown, StoredGauge, StoredStatus,
-    player_id_from_db,
+    MAX_ASIDE_SETS, MAX_COOLDOWN_NAME_LEN, MAX_GAUGE_NAME_LEN, MAX_MODE_NAME_LEN,
+    MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, ModeRow,
+    StoredAside, StoredCooldown, StoredGauge, StoredMode, StoredStatus, player_id_from_db,
 };
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
@@ -44,6 +44,8 @@ pub struct StoredPlayer {
     pub statuses: Vec<StoredStatus>,
     /// What it waits for before it uses items again, in name order.
     pub cooldowns: Vec<StoredCooldown>,
+    /// The mode it is in and the sets of slots it has aside; `None` for one never saved.
+    pub mode: Option<StoredMode>,
 }
 
 /// What the database knows of an identity.
@@ -127,7 +129,7 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player, state, grants, items, gauges, statuses and cooldowns, read in **one** read transaction: they are the
+/// `identity`'s player, state, grants, items, gauges, statuses, cooldowns and mode, read in **one** read transaction: they are the
 /// ones committed with the identity seen, never a later tick's rows beside an earlier one (the
 /// same rule as a chunk's checkpoint and journal).
 ///
@@ -198,6 +200,7 @@ pub(super) async fn load_player_with(
     .bind(i64::try_from(MAX_COOLDOWN_NAME_LEN).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
+    let mode = mode_of(&mut tx, player).await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying, noclip)) = state else {
@@ -267,5 +270,54 @@ pub(super) async fn load_player_with(
         gauges,
         statuses,
         cooldowns,
+        mode,
     }))
+}
+
+/// The mode of the player whose id is `player`, with the stacks of each set of slots it has aside.
+async fn mode_of(
+    connection: &mut SqliteConnection,
+    player: i64,
+) -> Result<Option<StoredMode>, DbError> {
+    let longest = i64::try_from(MAX_MODE_NAME_LEN).unwrap_or(i64::MAX);
+    let row: Option<ModeRow> = sqlx::query_as(
+        "SELECT mode IS NOT NULL, CASE WHEN length(CAST(mode AS BLOB)) <= ?2 THEN mode END, \
+         CASE WHEN length(CAST(holds AS BLOB)) <= ?2 THEN holds END \
+         FROM player_mode WHERE player = ?1",
+    )
+    .bind(player)
+    .bind(longest)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let sets: Vec<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT number, CASE WHEN length(CAST(name AS BLOB)) <= ?3 THEN name END \
+         FROM player_inventory WHERE player = ?1 ORDER BY number LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_ASIDE_SETS + 1).unwrap_or(i64::MAX))
+    .bind(longest)
+    .fetch_all(&mut *connection)
+    .await?;
+    let corrupt =
+        |what: &str| DbError::corrupt("player_inventory", format!("player {player}: {what}"));
+    let Some(row) = row else {
+        // Written together: a set without the mode is a file that is not to be believed.
+        return if sets.is_empty() {
+            Ok(None)
+        } else {
+            Err(corrupt("sets of slots aside, and no mode"))
+        };
+    };
+    if sets.len() > MAX_ASIDE_SETS {
+        return Err(corrupt("more sets of slots than one has aside"));
+    }
+    let mut stored = StoredMode::from_db(row)?;
+    let id = player_id_from_db("player_mode", player)?;
+    for (number, name) in sets {
+        let mut set = StoredAside::from_db(number, name)?;
+        let owner = aside_columns(id, set.number);
+        set.items = stacks_of(&mut *connection, owner, MAX_PLAYER_STACKS).await?;
+        stored.aside.push(set);
+    }
+    Ok(Some(stored))
 }

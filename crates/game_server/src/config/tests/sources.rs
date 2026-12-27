@@ -96,6 +96,13 @@ fn allow_cheats_is_read_from_the_file_only_and_not_written_in_the_template() {
     assert!(!template.contains("\n    on_death:"), "{template}");
     set.choose_world("viking-bay".to_owned());
     assert_eq!(set.on_death.value, None);
+    // `mode` too: a world has its own.
+    assert_eq!(unset.mode.value, None);
+    let mut set = load(Some("(mode: \"builder\")"), &[]).unwrap().config;
+    assert_eq!(set.mode.value.as_deref(), Some("builder"));
+    assert!(!template.contains("\n    mode:"), "{template}");
+    set.choose_world("viking-bay".to_owned());
+    assert_eq!(set.mode.value, None);
 }
 
 #[test]

@@ -14,17 +14,17 @@
 //! An item with a `cooldown` starts it once it is consumed, and none of its group begins before it is over
 //! (`session::cooldowns`).
 //!
-//! Where items are paid for, the stack in the player's selected slot must be of the type the
-//! client names. Elsewhere, whatever the content has may be consumed, and nothing is taken.
+//! The stack in the player's selected slot must be of the type the client names. In a mode whose items are
+//! free (ADR 0099) it does the same, but nothing is taken nor waited for.
 //!
 //! The others see it (`game_net::Act::Consuming`), and each one consumed (`PlayerAction::consumed`).
 
 use std::hash::{BuildHasher, RandomState};
 
 use bevy::prelude::*;
-use game_net::{Act, PaysForBlocks, PlayerAction};
+use game_net::{Act, PlayerAction};
 use game_protocol::ItemId;
-use game_sim::{Items, Statuses, TICK_HZ, Tick, status_ticks};
+use game_sim::{Items, PlayModes, PlayerMode, Statuses, TICK_HZ, Tick, status_ticks};
 use game_voxel::ItemTypeId;
 
 use crate::edit::{EditLimits, is_ahead};
@@ -59,8 +59,8 @@ pub(crate) struct Consuming {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct UnderWay {
     kind: ItemTypeId,
-    /// The stack it is of and its slot; `None` for who does not pay.
-    stack: Option<(u16, ItemId)>,
+    /// The stack it is of, and its slot.
+    stack: (u16, ItemId),
     since: Tick,
     /// In ticks.
     needed: u32,
@@ -88,6 +88,11 @@ impl Consuming {
     /// It takes the place of the last one asked: constant work, and memory, a message.
     pub(crate) fn ask(&mut self, tick: Tick, item: Option<ItemTypeId>) {
         self.pending = Some((tick, item));
+    }
+
+    /// What is under way ends, and what was asked is not answered.
+    pub(crate) fn cut_short(&mut self) {
+        (self.pending, self.under_way) = (None, None);
     }
 
     /// Whether what was asked is to be answered at `now`: after its tick, whose edits are applied once
@@ -154,7 +159,7 @@ type Consumer = (
     &'static mut Cooldowns,
     &'static SessionPlayer,
     Option<&'static SelectedSlot>,
-    Has<PaysForBlocks>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
@@ -169,7 +174,7 @@ fn consume(
     (tick, clock): (Res<'_, Tick>, Res<'_, WorldClock>),
     (rules, bodies): (Option<Res<'_, GaugeRules>>, Res<'_, BodyRules>),
     kinds: Option<Res<'_, Items>>,
-    limits: Res<'_, EditLimits>,
+    (limits, modes): (Res<'_, EditLimits>, PlayModes<'_>),
     saves: GaugeSaves<'_>,
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Consumer, Without<Placing>>,
@@ -189,16 +194,16 @@ fn consume(
         mut cooldowns,
         session,
         slot,
-        pays,
+        mode,
         dead,
     ) in &mut players
     {
         // Read first: most players do nothing of it, and a mutable access marks what it touches changed.
         let asked = consuming.is_due(now);
+        let free = modes.rules(mode).free_items;
         if let Some(way) = consuming.under_way {
-            let held = (way.stack).is_none_or(|(slot, item)| {
-                (items.held(player, slot)).is_some_and(|held| held.item == item)
-            });
+            let (slot, stack) = way.stack;
+            let held = (items.held(player, slot)).is_some_and(|held| held.item == stack);
             let turn = way.turn(
                 now,
                 &action,
@@ -217,8 +222,8 @@ fn consume(
                 let kind = named.and_then(|name| bodies.consumed.get(name));
                 let took = kind.ok_or("it is not consumed").and_then(|kind| {
                     let leaves = kind.leaves.as_deref();
-                    if let Some((slot, item)) = way.stack {
-                        items.consume(player, slot, item, leaves)?;
+                    if !free {
+                        items.consume(player, slot, stack, leaves)?;
                     }
                     Ok(kind)
                 });
@@ -242,11 +247,12 @@ fn consume(
                         .consumed(kind, &mut draw);
                         // With the item, in the tick's batch: neither without the other.
                         let batch = items.saves();
-                        if let Some(cooldown) = item.and_then(|item| item.cooldown.as_ref()) {
+                        let cooldown = item.and_then(|item| item.cooldown.as_ref());
+                        if let Some(cooldown) = cooldown.filter(|_| !free) {
                             cooldowns.start_after(way.kind, cooldown, now, way.early);
                             Cooldowns::save(&mut cooldowns, batch, *session, now);
                         }
-                        if way.stack.is_some() {
+                        if !free {
                             saves.save(batch, *session, Some(gauges.reborrow()), Some(&statuses));
                         }
                         if let Some(item) = named {
@@ -283,7 +289,7 @@ fn consume(
             }
             let item = kinds.get(kind).ok_or("no such item")?;
             let takes = item.consumed.as_ref().ok_or("it is not consumed")?;
-            let cooldown = item.cooldown.as_ref();
+            let cooldown = item.cooldown.as_ref().filter(|_| !free);
             let early = cooldown.map_or(0, |it| cooldowns.left(&it.group, now));
             if early > limits.mining_tolerance_ticks {
                 return Err("its player still waits to use it again");
@@ -293,15 +299,11 @@ fn consume(
             if !rule.may_begin(&rules, &gauges, clock.ticks()) {
                 return Err("a gauge is not under its value");
             }
-            let stack = if pays {
-                let slot = slot.map_or(0, |slot| slot.0);
-                let held = (items.held(player, slot))
-                    .filter(|held| held.name == item.name)
-                    .ok_or("its player holds none")?;
-                Some((slot, held.item))
-            } else {
-                None
-            };
+            let slot = slot.map_or(0, |slot| slot.0);
+            let held = (items.held(player, slot))
+                .filter(|held| held.name == item.name)
+                .ok_or("its player holds none")?;
+            let stack = (slot, held.item);
             Ok(UnderWay {
                 kind,
                 stack,

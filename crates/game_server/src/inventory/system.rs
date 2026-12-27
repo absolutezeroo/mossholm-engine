@@ -8,7 +8,6 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::{ItemType, mended};
-use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
 use game_sim::{Blocks, Items, LyingBody, Recipes};
@@ -24,8 +23,8 @@ use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
 };
 use crate::edit::{
-    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, PaidBuilding, RoomStock,
-    ToolStock, UseStock, WorkCost, Worked,
+    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
+    UseStock, WorkCost, Worked,
 };
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
@@ -186,6 +185,7 @@ impl ItemSystem<'_, '_> {
             groups: &screen.groups,
             grid: screen.grid.as_ref(),
             recipes,
+            catalogue: screen.catalogue,
             drawn,
             owner,
             other: container.as_ref().map(|open| Other {
@@ -301,6 +301,7 @@ impl ItemSystem<'_, '_> {
             groups: &screen.groups,
             grid: screen.grid.as_ref(),
             recipes: self.recipes.as_deref().map(|recipes| &recipes.0),
+            catalogue: screen.catalogue,
             drawn: Drawn::ALL,
             owner,
             other: Some(Other {
@@ -1349,20 +1350,6 @@ pub(crate) fn take_placed(
 fn placed_by(items: &Items, blocks: &BlockRegistry, name: &str) -> Option<BlockId> {
     let item = items.get(items.id_of(name)?)?;
     blocks.default_state(blocks.type_of(item.places.as_deref()?)?)
-}
-
-/// Tells each new player's client that placed blocks are paid for here.
-pub(super) fn mark_paying(
-    paid: Option<Res<'_, PaidBuilding>>,
-    players: Query<'_, '_, Entity, Added<Inventory>>,
-    mut commands: Commands<'_, '_>,
-) {
-    if paid.is_none() {
-        return;
-    }
-    for player in &players {
-        commands.entity(player).insert(PaysForBlocks);
-    }
 }
 
 /// What [`count_stocks`] writes of one player.

@@ -26,13 +26,28 @@ pub struct GameChoice {
     pub title: String,
     /// What it proposes for the stacks of who dies.
     pub on_death: OnDeath,
+    /// The modes it has (ADR 0099), itself or by what it depends on.
+    pub modes: Vec<ModeChoice>,
+    /// The one it proposes, by its id.
+    pub first_mode: Option<String>,
     pub add_ons: Vec<AddOnChoice>,
+}
+
+/// A mode the players of a world can start in.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct ModeChoice {
+    /// Its full name, `pack:name`.
+    pub id: String,
+    /// Whether a world in it is proposed with cheats.
+    pub proposes_cheats: bool,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct AddOnChoice {
     pub id: String,
     pub title: String,
+    /// The modes it brings.
+    pub modes: Vec<ModeChoice>,
 }
 
 /// The cycler choosing the game.
@@ -73,6 +88,7 @@ fn on_game(
     choices.packs = BTreeSet::new();
     let on_death = super::on_death_label(choices.on_death(&installed), &texts);
     show_value(&mut values, "on-death", &on_death);
+    super::show_mode(&mut values, &choices, &installed, &texts);
     let parts = Parts {
         menus: &menus,
         theme: &theme,
@@ -87,6 +103,8 @@ fn on_game(
 fn on_pack(
     change: On<'_, '_, ValueChange<bool>>,
     switches: Query<'_, '_, &PackSwitch>,
+    mut values: Query<'_, '_, (&MenuValue, &mut Text)>,
+    installed: Res<'_, InstalledGames>,
     texts: Res<'_, Texts>,
     mut choices: ResMut<'_, Choices>,
     mut commands: Commands<'_, '_>,
@@ -99,6 +117,8 @@ fn on_pack(
     } else {
         choices.packs.remove(pack);
     }
+    // The mode chosen may have gone with its pack.
+    super::show_mode(&mut values, &choices, &installed, &texts);
     let word = texts.on_or_off(change.value);
     show_switch(&mut commands, change.source, change.value, word);
 }

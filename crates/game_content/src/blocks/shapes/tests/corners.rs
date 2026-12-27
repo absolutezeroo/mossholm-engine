@@ -213,6 +213,7 @@ fn corner_variants_go_through_the_snapshot() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     let verified =

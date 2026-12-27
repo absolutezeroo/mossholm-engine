@@ -235,6 +235,7 @@ fn run() -> Result<bool, String> {
                 &loaded.skies,
                 &loaded.gauges.table(),
                 recipes.as_ref().unwrap_or(&RecipeTable::default()),
+                &loaded.modes,
             )
             .map(|built| {
                 format!(

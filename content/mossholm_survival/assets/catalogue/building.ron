@@ -1,0 +1,15 @@
+// A tab of the catalogue (ADR 0099): what is built with. Its name is the text
+// `mossholm_survival.catalogue.building`. A `*` stands for any letters.
+(
+    icon: "cobblestone_stairs",
+    order: 10,
+    items: [
+        "stone", "cobblestone", "mossy_cobblestone", "sandstone", "red_sandstone",
+        "*_planks",
+        "glass", "bookshelf",
+        "coal_block", "copper_block", "iron_block", "gold_block", "amethyst_block",
+        "obsidian", "crying_obsidian",
+        "*_stairs", "*_slab", "*_slope", "*_wall", "*_fence", "*_gate", "*_door",
+        "ladder",
+    ],
+)

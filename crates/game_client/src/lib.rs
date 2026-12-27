@@ -74,8 +74,9 @@ pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028).
 pub use menu::{
     AddOnChoice, CAN_JOIN, DamagedSummary, GameChoice, InstalledGames, JoinDefaults, MenuScreen,
-    MissingSummary, NewLandSummary, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry,
-    WorldList, WorldStatus, last_played_text, missing_panel_text, parse_address, read_form,
+    MissingSummary, ModeChoice, NewLandSummary, SoloAvailable, SoloRequest, TitleAction, UiField,
+    WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text, parse_address,
+    read_form,
 };
 /// The client's phase with the server.
 pub use net::ClientPhase;
@@ -252,6 +253,7 @@ pub fn build_app(
     sounds::looks::install(&mut app, content_dir);
     statuses::looks::install(&mut app, content_dir);
     creatures::looks::install(&mut app, content_dir);
+    screens::catalogue::files::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
