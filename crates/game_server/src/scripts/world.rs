@@ -15,9 +15,11 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry};
 use crate::gauges::PlayerGauges;
 use crate::inventory::{self, Containers, Inventory, StackData};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::ReservoirRules;
 use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
-use crate::world::{BlockData, ChunkMessages};
+use crate::mechanisms::reservoirs::Reservoir;
+use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::containers::BlockSlots;
 use super::sky::SkyView;
@@ -106,6 +108,10 @@ pub(super) struct Looked {
     pub items: Arc<Items>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
+    /// The fluids they hold, lent for the length of the calls; none while an edit is decided.
+    pub fluids: BlockFluids,
+    /// Which blocks hold one, and how: none either while an edit is decided.
+    pub reservoirs: Arc<ReservoirRules>,
     /// The networks of connected blocks: those the tick keeps.
     pub networks: Networks,
 }
@@ -117,6 +123,18 @@ impl Looked {
         let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
         let slots = *self.container_slots.get(&cell.first)?;
         Some((self.containers.get(pos)?, slots))
+    }
+
+    /// The block of a cell that keeps a fluid, and which it holds, by name, and how much.
+    fn reservoir(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Reservoir, Option<(&str, u32)>)> {
+        let pos = BlockPos::new(x, y, z);
+        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let own = self.reservoirs.reservoir(cell.first)?;
+        let held = self.fluids.get(pos);
+        Some((
+            own,
+            held.map(|held| (held.fluid.as_str(), held.amount.get())),
+        ))
     }
 }
 
@@ -317,6 +335,26 @@ impl ScriptWorld for Looked {
     fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>> {
         let (stacks, slots) = self.container(at)?;
         data_of(stacks, slots, pack, slot)
+    }
+
+    fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
+        let (_, held) = self.reservoir(at)?;
+        held.map(|(fluid, _)| fluid.to_owned())
+    }
+
+    fn fluid_amount(&self, at: (i32, i32, i32)) -> Option<u32> {
+        let (_, held) = self.reservoir(at)?;
+        Some(held.map_or(0, |(_, amount)| amount))
+    }
+
+    fn fluid_capacity(&self, at: (i32, i32, i32)) -> Option<u32> {
+        self.reservoir(at).map(|(own, _)| own.holds)
+    }
+
+    fn fluid_space(&self, at: (i32, i32, i32), fluid: &str) -> Option<u32> {
+        let (own, held) = self.reservoir(at)?;
+        self.reservoirs.source(fluid)?;
+        Some(own.room(held, fluid))
     }
 
     fn hour(&self) -> f64 {

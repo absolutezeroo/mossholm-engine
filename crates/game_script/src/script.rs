@@ -8,8 +8,8 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, gauges, items, mods, networks, players, screens, statuses,
-    storage, time, timers, types, weather,
+    blocks, commands, containers, fluids, gauges, items, mods, networks, players, screens,
+    statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
@@ -71,6 +71,22 @@ pub trait ScriptWorld: 'static {
     fn container_space(&self, at: (i32, i32, i32), item: &str) -> Option<u32>;
     /// The items it holds, each once.
     fn container_items(&self, at: (i32, i32, i32)) -> Vec<String>;
+    /// Which fluid the block of a cell keeps, `None` for an empty one or one that keeps none.
+    fn fluid_held(&self, _at: (i32, i32, i32)) -> Option<String> {
+        None
+    }
+    /// How much of it, in thousandths of a source; `None` for a cell with no such block.
+    fn fluid_amount(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// The most it keeps, `None` as [`Self::fluid_amount`].
+    fn fluid_capacity(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// How much more of `fluid` it takes, `None` as [`Self::fluid_amount`] or for no fluid.
+    fn fluid_space(&self, _at: (i32, i32, i32), _fluid: &str) -> Option<u32> {
+        None
+    }
     /// The hour of the sky, from 0 to under 24.
     fn hour(&self) -> f64;
     /// The day of the world, from 1.
@@ -208,6 +224,9 @@ fn bounded(command: &Command) -> bool {
             name(&give.item) && value(&give.data) && label(&give.lines)
         }
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        Command::FluidsPut(put) => name(&put.fluid),
+        Command::FluidsTake(take) => name(&take.fluid),
+        Command::FluidsMove(_) => true,
         // Slots and counts are the server's to judge.
         Command::ItemsPutInside(_)
         | Command::ItemsTakeInside(_)
@@ -466,6 +485,24 @@ impl<W: ScriptWorld> containers::Host for State<W> {
 
     fn items(&mut self, at: Pos) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.container_items((at.x, at.y, at.z)))
+    }
+}
+
+impl<W: ScriptWorld> fluids::Host for State<W> {
+    fn held(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.fluid_held((at.x, at.y, at.z)))
+    }
+
+    fn amount(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_amount((at.x, at.y, at.z)))
+    }
+
+    fn capacity(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_capacity((at.x, at.y, at.z)))
+    }
+
+    fn space(&mut self, at: Pos, fluid: String) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_space((at.x, at.y, at.z), &fluid))
     }
 }
 

@@ -70,6 +70,22 @@ impl ScriptWorld for Flat {
         player == 7 && status == "ns:status"
     }
 
+    fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
+        (at.1 == 2).then(|| "ns:fluid".to_owned())
+    }
+
+    fn fluid_amount(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(1_500)
+    }
+
+    fn fluid_capacity(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(4_000)
+    }
+
+    fn fluid_space(&self, at: (i32, i32, i32), fluid: &str) -> Option<u32> {
+        (at.1 == 2 && fluid == "ns:fluid").then_some(2_500)
+    }
+
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.has_status(player, status).then_some(1.5)
     }
@@ -1417,6 +1433,52 @@ fn a_count_of_a_container_past_its_bounds_stops_the_script() {
     assert!(why.contains("a count"), "{why}");
     let why = failure_of(r#"containers.load({ x = 0.5, y = 0, z = 0 })"#);
     assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_script_reads_and_changes_the_fluid_a_block_keeps() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local at, away = { x = 1, y = 2, z = 3 }, { x = 9, y = 9, z = 9 }
+            print(fluids.held(at), fluids.amount(at), fluids.capacity(at), fluids.space(at, "ns:fluid"))
+            print(fluids.held(away), fluids.amount(away), fluids.capacity(away), fluids.space(at, "ns:none"))
+            fluids.put(at, "ns:fluid", 4294967295)
+            fluids.take(at, "ns:other", 1)
+            fluids.move(at, away, 250)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        ["ns:fluid\t1500\t4000\t2500", "nil\tnil\tnil\tnil"]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(
+        matches!(asked[0], Command::FluidsPut(put) if put.fluid == "ns:fluid" && put.amount == u32::MAX)
+    );
+    assert!(
+        matches!(asked[1], Command::FluidsTake(take) if take.fluid == "ns:other" && take.at.z == 3)
+    );
+    assert!(matches!(asked[2], Command::FluidsMove(of) if (of.at.y, of.to.y) == (2, 9)));
+}
+
+#[test]
+fn an_amount_of_a_fluid_past_its_bounds_stops_the_script() {
+    let cell = "{ x = 0, y = 0, z = 0 }";
+    for amount in ["0", "-1", "0.5", "4294967296", "0/0", "'1'"] {
+        for asked in [
+            format!("fluids.put({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.take({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.move({cell}, {cell}, {amount})"),
+        ] {
+            let why = failure_of(&asked);
+            assert!(why.contains("an amount"), "{asked}: {why}");
+        }
+    }
+    let why = failure_of(&format!("fluids.put({cell}, string.rep('x', 257), 1)"));
+    assert!(!why.is_empty());
 }
 
 #[test]

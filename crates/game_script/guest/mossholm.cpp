@@ -784,6 +784,49 @@ int containers_items(lua_State* L) {
     return 1;
 }
 
+int fluids_held(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mossholm_script_api_fluids_block_name_t found;
+    if (mossholm_script_api_fluids_held(&at, &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// What the two numbers of a block that keeps a fluid share.
+int fluid_number(lua_State* L, bool (*fill)(mossholm_script_api_fluids_pos_t*, uint32_t*)) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    uint32_t found = 0;
+    if (fill(&at, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int fluids_amount(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_amount);
+}
+
+int fluids_capacity(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_capacity);
+}
+
+int fluids_space(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mod_string_t fluid = borrowed(L, 2);
+    uint32_t found = 0;
+    if (mossholm_script_api_fluids_space(&at, &fluid, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 int time_hour(lua_State* L) {
     reading(L);
     lua_pushnumber(L, mossholm_script_api_time_hour());
@@ -1584,6 +1627,37 @@ int containers_withdraw(lua_State* L) {
     return 0;
 }
 
+uint32_t fluid_amount(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 1, UINT32_MAX, "an amount"));
+}
+
+int fluids_put(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_PUT);
+    out.val.fluids_put.at = position(L, 1);
+    out.val.fluids_put.amount = fluid_amount(L, 3);
+    out.val.fluids_put.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_TAKE);
+    out.val.fluids_take.at = position(L, 1);
+    out.val.fluids_take.amount = fluid_amount(L, 3);
+    out.val.fluids_take.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_move(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_MOVE);
+    out.val.fluids_move.at = position(L, 1);
+    out.val.fluids_move.to = position(L, 2);
+    out.val.fluids_move.amount = fluid_amount(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
 int time_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET);
     out.val.time_set.hour = amount(L, 1);
@@ -1736,6 +1810,15 @@ const std::vector<Module>& modules() {
           {"deposit", containers_deposit},
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},
+        {"fluids",
+         {},
+         {{"held", fluids_held},
+          {"amount", fluids_amount},
+          {"capacity", fluids_capacity},
+          {"space", fluids_space},
+          {"put", fluids_put},
+          {"take", fluids_take},
+          {"move", fluids_move}}},
         {"storage",
          {{"on_upgrade", MOSSHOLM_SCRIPT_API_TYPES_HOOK_STORAGE_UPGRADE}},
          {{"get", storage_get}, {"set", storage_set}, {"keys", storage_keys}}},

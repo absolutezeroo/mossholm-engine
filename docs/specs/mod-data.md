@@ -389,8 +389,8 @@ The guide was written against API 0.5.0; what it asks still holds. In this order
 
 ## Step 4a: an exchange that is one operation
 
-A handler opens a transaction; what that call asks of items, containers, blocks and their data is
-made at once or not at all. It is the mechanism a call that writes data already had, asked for by
+A handler opens a transaction; what that call asks of items, containers, fluids, blocks and their data
+is made at once or not at all. It is the mechanism a call that writes data already had, asked for by
 name and answered.
 
 ```lua
@@ -421,6 +421,7 @@ end)
 | The server stops | the items, blocks, `storage` and timers of a made exchange are saved in one transaction of the database; `on_ended` may never be heard |
 | A handler of `on_ended` that opens another | `on_ended` is heard a tick later: once a tick at most; what it follows from is carried over |
 | A queue full of events | the end of a transaction is queued all the same: each answers one handler that ran |
+| The fluid a block keeps (`fluids.put`, `take`, `move`, ADR 0098) | part of it, each judged on what those before it leave: a machine takes its water and gives its item, or neither |
 | Stock kept in a block's data, two buyers in one tick | the calls are made one after another, each before the next runs: the second reads what the first left |
 | A tag | 1 to 256 bytes, the script's own: it names which request ended |
 | Two presses of a button | two requests: a script that wants one remembers it |
