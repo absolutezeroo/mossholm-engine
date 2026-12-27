@@ -113,12 +113,15 @@ fn work_is_forgotten_after_a_while() {
     assert!(creatures.noisy.is_empty());
 }
 
-/// Those that heard a call of `caller` made now; the clock goes on by a second.
+/// Those that heard the call "here" of `caller` made now; the clock goes on by a second.
 fn call_once(creatures: &mut Creatures, kinds: &Kinds, caller: CreatureId) -> BTreeSet<CreatureId> {
     creatures.now += u64::from(TICK_HZ);
+    let kind = kinds.get(creatures.get(caller).unwrap().kind).unwrap();
+    // A kind has its calls in the order of their names, not in that of its file.
+    let here = (kind.rules.calls.iter()).position(|call| call.name.as_str() == "here");
     let calls = Calls {
         id: caller,
-        call: 0,
+        call: here.unwrap(),
         about: None,
     };
     creatures.make_calls(vec![calls], kinds);
