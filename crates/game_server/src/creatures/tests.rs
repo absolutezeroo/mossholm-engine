@@ -29,14 +29,11 @@ pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
     let files: Vec<(&str, &str)> = (files.iter())
         .map(|(name, text)| (name.as_ref(), text.as_ref()))
         .collect();
-    let tags: Vec<(&str, &str)> = (GAME_CREATURE_TAG_FILES.iter())
-        .map(|(name, text)| (name.as_ref(), text.as_ref()))
-        .collect();
     let source = CreatureSource {
         dir: GAME_DIR,
         manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
         files: &files,
-        tags: &tags,
+        tags: &GAME_CREATURE_TAG_FILES[..],
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();

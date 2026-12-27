@@ -316,7 +316,7 @@ fn play_emotes(
                 commands.trigger(EmoteAsked {
                     player,
                     emote: name,
-                })
+                });
             })
         } else {
             (asked.start(name, *tick, state, action, &rules, *limits))

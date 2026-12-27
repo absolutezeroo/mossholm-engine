@@ -165,7 +165,7 @@ impl PlayerGauges {
 
     /// What is to be saved at `now`, unless the database was given the same; it is then taken for
     /// given.
-    pub fn to_save(
+    pub fn gauges_to_save(
         &mut self,
         rules: &Gauges,
         names: &GaugeNames,
@@ -189,12 +189,12 @@ impl PlayerGauges {
         Some(rows)
     }
 
-    /// [`Self::to_save`] was refused: nothing was given.
+    /// [`Self::gauges_to_save`] was refused: nothing was given.
     pub fn not_saved(&mut self) {
         self.saved.clear();
     }
 
-    /// The same as [`Self::to_save`] of its statuses `held`, all but those its gauges give: saved, one
+    /// The same as [`Self::gauges_to_save`] of its statuses `held`, all but those its gauges give: saved, one
     /// would stay for good once its gauge gives it no more.
     pub fn statuses_to_save(
         &mut self,

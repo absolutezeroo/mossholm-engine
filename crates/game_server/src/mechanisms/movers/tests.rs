@@ -134,10 +134,11 @@ fn sides_and_boxes_turn_with_the_block() {
     assert_eq!(rules.moving(world.id(OFF), Way::Throws), None);
 
     let chest = world.id("mossholm:chest[facing=east]");
+    let (first, others) = (0..2, 2..5);
     let every = [
-        ((Face::PosX, true), vec![0..2, 2..5]),
-        ((Face::PosX, false), vec![2..5]),
-        ((Face::PosY, true), vec![2..5]),
+        ((Face::PosX, true), vec![first, others.clone()]),
+        ((Face::PosX, false), vec![others.clone()]),
+        ((Face::PosY, true), vec![others]),
         ((Face::NegZ, true), vec![]),
     ];
     for ((face, put), slots) in every {

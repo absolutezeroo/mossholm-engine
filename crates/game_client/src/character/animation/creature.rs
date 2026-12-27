@@ -88,7 +88,7 @@ impl CreatureClips {
             match clip_named(model, animations, &act.clip) {
                 Ok(clip) => named.push((name, act, clip)),
                 Err(problem) => {
-                    problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip))
+                    problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip));
                 }
             }
         }

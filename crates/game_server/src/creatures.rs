@@ -798,7 +798,7 @@ fn step_creatures(
         return;
     }
     let creatures = creatures.bypass_change_detection();
-    if creatures.now % NEAR_EVERY == 0 {
+    if creatures.now.is_multiple_of(NEAR_EVERY) {
         let players: Vec<_> = (players.iter())
             .map(|(at, ..)| at.0.block().chunk())
             .collect();

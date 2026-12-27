@@ -235,7 +235,7 @@ impl Lived {
         self.last = at;
         let vel = creature.state.vel;
         self.travelled += f64::from(vel.x).hypot(f64::from(vel.z));
-        if tick % READ_EVERY != 0 {
+        if !tick.is_multiple_of(READ_EVERY) {
             return;
         }
         let Some(kind) = kinds.get(creature.kind) else {
