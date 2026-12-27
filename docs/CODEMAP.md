@@ -80,7 +80,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance::model`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `game_content::appearance::entry`, `game_content::appearance::model::placed`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::character::held::shape`, `game_client::player::aim` and 5 more
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `chunk::storage`, `registry`, `shape`, `spatial::raycast`
-  - used by: `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `game_content::blocks::idle` and 56 more
+  - used by: `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `game_content::blocks::idle` and 57 more
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), which columns differ between two versions of a chunk, the removal of missing content from its two layers, the support checks it owes, and which of its faces see each other (cave culling).
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `chunk::storage`, `spatial::coords`
@@ -99,7 +99,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content::removal`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer` and 180 more
+  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer` and 182 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::mechanisms::falls`, `game_server::mechanisms::pushes`, `game_server::mechanisms::updates`, `game_server::mechanisms::updates::chunks`, `game_server::world::acquire::saved_blocks`, `game_server::world::check`
@@ -192,7 +192,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::motion`, `game_sim::physics::player`, `game_sim::physics::swim`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `fluid`, `registry::state::entry`, `spatial::raycast`
-  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 228 more
+  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 230 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `cell`, `chunk::storage`, `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::state`, `spatial::raycast`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -227,13 +227,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 242 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 245 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_protocol::lying`, `game_protocol::world`, `game_persistence::item::lying`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::gauges` and 51 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `shape::ramp`, `spatial::coords`
-  - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 90 more
+  - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 91 more
 - **`surface`** `crates/game_voxel/src/surface.rs`: Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps or lands on it, or climbs it, as a pack writes it.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::surface`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`
 - **`tiles`** `crates/game_voxel/src/tiles.rs`: Connected textures (ADR 0022 stage C): which tile of its texture a face shows, from which of the eight cells around it, in its plane, join it.
@@ -431,7 +431,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`, `items`, `pack`, `skins::validate`, `texture_meta`, `worldgen::programs`
-  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 76 more
+  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 77 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, for what it does with an item in hand and for its emotes (ADR 0074), read from packs.
   - uses: `emotes`, `items`, `pack`, `particles::bodies`, `sounds::bodies`
   - used by: `animations::load`, `animations::poise`, `skins`, `skins::validate`, `game_client::character::animation`, `game_client::character::animation::fades`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::animation::stance`, `game_client::character::animation::weight`, `game_client::character::particles`, `game_client::content`
@@ -880,7 +880,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `(crate root)`, `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::playing`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`, `game_client::terrain::textures::array`, `game_client::terrain::textures::strips`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as plain data.
   - uses: `game_voxel::registry`, `(crate root)`, `worldgen::validate`
-  - used by: `loot`, `skies::load`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::courses`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fields::shape` and 22 more
+  - used by: `loot`, `skies::load`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::courses`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fields::shape` and 23 more
 - **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`, `worldgen::validate`
   - used by: `worldgen::caves::pools`, `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::caves`
@@ -898,7 +898,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::courses`, `game_worldgen::courses::basins`, `game_worldgen::courses::channel`, `game_worldgen::courses::heads`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for programs, of 2026-12-21): feature kinds drawn from pre-grown programs, and where each biome places them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `worldgen`, `worldgen::programs`
-  - used by: `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fragments`, `worldgen::validate`, `game_worldgen::features`, `game_worldgen::features::anchors`, `game_worldgen::features::scatter`, `game_worldgen::features::shapes`, `game_server::world::spawn`
+  - used by: `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fragments`, `worldgen::validate`, `worldgen::veins`, `game_worldgen::features`, `game_worldgen::features::anchors`, `game_worldgen::features::scatter`, `game_worldgen::features::shapes`, `game_server::world::spawn`
 - **`worldgen::features::scatter`** `crates/game_content/src/worldgen/features/scatter.rs`: Small things strewn over the ground, block column by block column (`features.scatters`): where a placement sows one feature per cell of its grid, a scatter asks every column of its biomes for a **stack** of one block, one cell high or more.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::validate`
   - used by: `worldgen::features::validate`, `worldgen::fragments`, `game_worldgen::features::scatter`
@@ -917,7 +917,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `worldgen`, `worldgen::fields`
   - used by: `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fragments`
 - **`worldgen::fragments`** `crates/game_content/src/worldgen/fragments.rs`: Worldgen fragments (`docs/specs/forests.md`): how a pack other than the game pack adds biomes, feature programs, kinds and placements, and changes the land, its courses and its caves, without editing the game pack's `worldgen.ron`.
-  - uses: `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::fields`, `worldgen::fields::shape`, `worldgen::fragments::land`, `worldgen::surface`, `worldgen::validate`
+  - uses: `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::fields`, `worldgen::fields::shape`, `worldgen::fragments::land`, `worldgen::surface`, `worldgen::validate`, `worldgen::veins`
   - used by: `worldgen::fragments::land`, `game_server::startup`, `game_server::world::folder::meta`
 - **`worldgen::fragments::land`** `crates/game_content/src/worldgen/fragments/land.rs`: What a fragment writes over in the land, its courses and its caves (step M4 of `docs/specs/worldgen.md`): the values `worldgen.ron` has once (`sea_level`, `sea`, `default_block`...), the parts a pack takes away (`without`), and the lists of the courses and the caves, added to, replaced or disabled by name.
   - uses: `(crate root)`, `worldgen`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::fragments`
@@ -933,8 +933,11 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::graph`
   - used by: `worldgen::fragments`, `worldgen::validate`, `game_worldgen::build`, `game_worldgen::surface`
 - **`worldgen::validate`** `crates/game_content/src/worldgen/validate.rs`: The rules of `worldgen.ron` that serde cannot check, every error collected.
-  - uses: `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves`, `worldgen::courses`, `worldgen::features`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::surface`
-  - used by: `worldgen`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields::graph::builder`, `worldgen::fragments`, `game_worldgen::build`
+  - uses: `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves`, `worldgen::courses`, `worldgen::features`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::surface`, `worldgen::veins`
+  - used by: `worldgen`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields::graph::builder`, `worldgen::fragments`, `worldgen::veins`, `game_worldgen::build`
+- **`worldgen::veins`** `crates/game_content/src/worldgen/veins.rs`: The `veins` section of `worldgen.ron` (`docs/specs/veins.md`): lodes of a block laid in the rock.
+  - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::validate`
+  - used by: `worldgen::fragments`, `worldgen::validate`, `game_worldgen::veins`
 
 ## game_profiler_bevy
 
@@ -1133,10 +1136,10 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
 
 - **`(crate root)`** `crates/game_script/src/lib.rs`
 - **`bindings`** `crates/game_script/src/bindings.rs`: The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which `cargo xtask script-api` writes from the API's one description.
-  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::containers`, `game_server::scripts::items`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky` and 1 more
+  - used by: `event`, `host`, `script`, `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::containers`, `game_server::scripts::hear`, `game_server::scripts::items`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run` and 2 more
 - **`event`** `crates/game_script/src/event.rs`: What happens in a server, as the scripts hear it.
   - uses: `bindings`
-  - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
+  - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::hear`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
 - **`host`** `crates/game_script/src/host.rs`: Every script of a server: loading them, queueing what happens and running, each tick, what the tick's budget of steps holds.
   - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `limits`, `script`, `storage`, `timers`
   - used by: `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
@@ -1242,20 +1245,20 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::explain`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::recipes`, `game_content::skies::rules`
-  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::lying`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface` and 148 more
+  - used by: `edit`, `edit::resolve`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::lying`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface` and 149 more
 
 ## game_worldgen
 
 Procedural world generation: a pure function of (seed, settings, block registry, chunk position).
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `biome`, `caves`, `caves::entrances`, `climate`, `column`, `features`, `features::anchors`, `features::view`, `hash`, `sea`, `work`
-  - used by: `biome`, `build`, `caves`, `caves::pools`, `chunk`, `far`, `features`, `features::scatter`, `overview`, `sea`, `tops`, `game_server::far::build` and 10 more
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `biome`, `caves`, `caves::entrances`, `climate`, `column`, `features`, `features::anchors`, `features::view`, `hash`, `sea`, `veins`, `work`
+  - used by: `biome`, `build`, `caves`, `caves::pools`, `chunk`, `far`, `features`, `features::scatter`, `overview`, `sea`, `tops`, `veins` and 11 more
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`
-  - used by: `(crate root)`, `build`, `column`, `features`, `features::anchors`, `features::crowns`, `features::scatter`, `surface`, `game_server::world::generation::generator`
+  - used by: `(crate root)`, `build`, `column`, `features`, `features::anchors`, `features::crowns`, `features::scatter`, `surface`, `veins`, `game_server::world::generation::generator`
 - **`build`** `crates/game_worldgen/src/build.rs`: A generator built from its settings: their check against the block registry, every name resolved once, and the heights the land may take.
-  - uses: `game_voxel::far`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `hash`, `sea`, `work`
+  - uses: `game_voxel::far`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `hash`, `sea`, `veins`, `work`
 - **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::worldgen::CaveSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `(crate root)`, `caves::entrances`, `caves::pools`, `column`, `density`, `hash`, `noise`, `sea`
   - used by: `(crate root)`, `build`, `caves::biomes`, `caves::entrances`, `caves::field`, `chunk`
@@ -1269,13 +1272,13 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`caves::pools`** `crates/game_worldgen/src/caves/pools.rs`: Cave pools (ADR 0047): still fluid lying in the caves, from `caves.pools` (`game_content::worldgen::CavePools`).
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::caves::pools`, `(crate root)`, `caves::entrances`, `column`, `noise`, `sea`
   - used by: `caves`
-- **`chunk`** `crates/game_worldgen/src/chunk.rs`: One chunk generated: the early exits that prove it uniform, then its terrain, features, caves and fluids, in that order.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `(crate root)`, `caves`, `column`, `density`, `features`, `features::view`, `sea`, `work`
+- **`chunk`** `crates/game_worldgen/src/chunk.rs`: One chunk generated: the early exits that prove it uniform (or plain rock and its veins), then its terrain, features, caves, veins and fluids, in that order.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `(crate root)`, `caves`, `column`, `density`, `features`, `features::view`, `sea`, `veins`, `work`
 - **`climate`** `crates/game_worldgen/src/climate.rs`: Climate: the values a biome is chosen from, each a field of the pack (`fields`), read per block column.
   - used by: `(crate root)`, `caves::biomes`, `column`, `features::anchors`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: the pack's fields → climate, surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::fields::graph`, `biome`, `climate`, `courses`, `courses::channel`, `courses::settle`, `density`, `fields`, `sea`, `surface`
-  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `far`, `features`, `features::anchors`, `features::crowns` and 5 more
+  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `far`, `features`, `features::anchors`, `features::crowns` and 6 more
 - **`courses`** `crates/game_worldgen/src/courses.rs`: Watercourses and hollows (`docs/specs/worldgen.md` steps R1 and R3, ADR 0016 amended): one pass over the whole world, on a grid of nodes, that finds where fluid runs down to the sea (`Courses`), and what block columns make of it (`CourseLand`: `channel`, then `settle`).
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields::graph`, `courses::basins`, `courses::channel`, `courses::flood`, `courses::heads`, `fields`, `hash`, `noise`, `spline`
   - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `sea`
@@ -1321,10 +1324,10 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_content`, `game_content::worldgen`, `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `noise`, `spline`
   - used by: `column`, `courses`, `surface`
 - **`hash`** `crates/game_worldgen/src/hash.rs`: Seeded integer hashing: splitmix64, written here so its output never changes under us.
-  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `courses`, `courses::heads`, `features`, `features::anchors`, `features::crowns`, `features::scatter`, `noise` and 2 more
+  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `courses`, `courses::heads`, `features`, `features::anchors`, `features::crowns`, `features::scatter`, `noise` and 3 more
 - **`noise`** `crates/game_worldgen/src/noise.rs`: Façade over the noise library (`fastnoise-lite` 1.1.1): the only module that names it, so swapping libraries touches this file and the golden hashes, nothing else.
   - uses: `game_content::worldgen`, `game_content::worldgen::fields`, `hash`
-  - used by: `caves`, `caves::pools`, `courses`, `density`, `features`, `features::scatter`, `fields`
+  - used by: `caves`, `caves::pools`, `courses`, `density`, `features`, `features::scatter`, `fields`, `veins`
 - **`overview`** `crates/game_worldgen/src/overview.rs`: A picture of the land from above, from the 2D noises alone: no chunk is generated, so a map of the whole world takes a moment.
   - uses: `game_voxel::spatial::coords`, `(crate root)`
 - **`sea`** `crates/game_worldgen/src/sea.rs`: The sea (ADR 0047): with a `sea` in the settings, every cell of **terrain air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside its blocks.
@@ -1337,6 +1340,9 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `column`
 - **`tops`** `crates/game_worldgen/src/tops.rs`: The highest sky blocker and the highest block of each column of a chunk column, terrain and features; under a cave entrance, found in the chunks generated.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `(crate root)`, `caves::entrances`, `column`, `work`
+- **`veins`** `crates/game_worldgen/src/veins.rs`: Veins: lodes of a block laid in the rock, from the `veins` of the settings (`game_content::worldgen::VeinSettings`, `docs/specs/veins.md`).
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::veins`, `(crate root)`, `biome`, `column`, `hash`, `noise`
+  - used by: `(crate root)`, `build`, `chunk`
 - **`work`** `crates/game_worldgen/src/work.rs`: What generating cost, counted where the work happens (`reports/Performance regression tooling.md`, stage 1): how many chunk columns were sampled, features drawn, cave fields evaluated, and which exit each chunk took.
   - used by: `(crate root)`, `build`, `chunk`, `far`, `tops`
 
@@ -2456,7 +2462,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `emotes`, `intents`, `item_use`, `scripts`
 - **`edit`** `crates/game_server/src/edit.rs`: Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked against the server's own state, applied through the shared rules (`game_sim::try_edit`), sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on the `World` channel.
   - uses: `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::responds`, `game_protocol::edit`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_sim::edit`, `edit::frame::falls`, `edit::frame::responses`, `edit::frame::signals`, `edit::frame::timed`, `edit::systems`, `mechanisms::limits`, `mechanisms::record`, `mechanisms::trace`, `mechanisms::updates`, `protected`, `world::block_data`, `world::block_work`, `world::save`
-  - used by: `(crate root)`, `edit::frame::falls`, `edit::frame::flow`, `edit::frame::noted`, `edit::frame::pushes`, `edit::frame::responses`, `edit::frame::scheduled`, `edit::frame::scripted`, `edit::frame::signals`, `edit::frame::spreads`, `edit::frame::timed`, `edit::gone` and 11 more
+  - used by: `(crate root)`, `edit::frame::falls`, `edit::frame::flow`, `edit::frame::noted`, `edit::frame::pushes`, `edit::frame::responses`, `edit::frame::scheduled`, `edit::frame::scripted`, `edit::frame::signals`, `edit::frame::spreads`, `edit::frame::timed`, `edit::gone` and 12 more
 - **`edit::check`** `crates/game_server/src/edit/check.rs`: The checks one edit goes through, in the order the parent module gives, and its application.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::player`, `game_sim`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::body`, `game_sim::world`, `commands`, `edit::limiter`, `mechanisms::scheduled`, `mechanisms::timed::updates`, `roles::capability`, `world::unload`
   - used by: `edit::decisions`, `edit::mining`, `edit::requests`, `edit::settle`, `edit::systems`, `inventory::containers`, `item_use`
@@ -2715,7 +2721,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings::limits`, `edit::frame::noted`, `edit::frame::responses`, `edit::frame::signals`, `mechanisms::limits`, `mechanisms::updates`
 - **`mechanisms::rules`** `crates/game_server/src/mechanisms/rules.rs`: What the content's blocks do on their own, resolved on the world's ids: one value, from the packs (`ServerRules`) to what follows it, the chunks that arrive (`world::SavedBlocks`) and the frames' changes (`BlockUpdates::follow`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_content::blocks::components`, `game_content::blocks::components::works`, `game_content::blocks::packs`, `game_content::items::consumed`, `game_content::items::fuel`, `game_content::items::lying`, `game_content::screens::accepted`, `game_content::statuses`, `mechanisms::collapse`, `mechanisms::falls`, `mechanisms::flow`, `mechanisms::pushes`, `mechanisms::responses`, `mechanisms::scheduled::reverts`, `mechanisms::signals`, `mechanisms::spreads`, `mechanisms::timed`, `mechanisms::touch`
-  - used by: `inventory::containers`, `inventory::requests`, `inventory::system`, `inventory::takes`, `inventory::works`, `mechanisms::updates::chunks`, `scripts`, `scripts::block_data`, `scripts::containers`, `scripts::judge`, `scripts::run`, `scripts::world` and 3 more
+  - used by: `inventory::containers`, `inventory::requests`, `inventory::system`, `inventory::takes`, `inventory::works`, `mechanisms::updates::chunks`, `scripts`, `scripts::block_data`, `scripts::containers`, `scripts::hear`, `scripts::judge`, `scripts::run` and 4 more
 - **`mechanisms::scheduled`** `crates/game_server/src/mechanisms/scheduled.rs`: Changes blocks are owed at a later tick (ADR 0052): the timed revert of a press (ADR 0041), and the wait of a state for a rule of its block (ADR 0058), which is told of it and says what becomes of the block.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim`, `game_sim::world`, `mechanisms`
   - used by: `config::settings`, `config::settings::limits`, `edit::check`, `edit::frame::scheduled`, `mechanisms::limits`, `mechanisms::responses::updates`, `mechanisms::signals`, `mechanisms::spreads`, `mechanisms::timed`, `mechanisms::updates`
@@ -2813,14 +2819,17 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::ui`, `game_net::protocol`, `streaming::stream`
   - used by: `gauges::death`, `inventory`, `inventory::containers`, `inventory::requests`, `inventory::works`, `scripts`, `scripts::containers`, `scripts::judge`, `scripts::run`, `session::pre_game`, `startup`, `world::database` and 1 more
 - **`scripts`** `crates/game_server/src/scripts.rs`: The mods' scripts of a server (ADR 0050, `docs/specs/scripting.md`): loaded at start-up from the packs, told what happens between the players' edits and what follows from them, their commands judged and made (`run`).
-  - uses: `game_content::script_api`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `game_sim::world`, `consuming`, `edit`, `edit::judge`, `edit::systems`, `emotes`, `gauges::harm`, `gauges::news`, `intents`, `inventory::requests`, `inventory::system`, `item_use`, `mechanisms::rules`, `protected`, `schedule`, `screens`, `scripts::judge`, `scripts::run`, `scripts::tell`, `scripts::world`, `session::join`, `shutdown`
-  - used by: `(crate root)`, `commands::scripts`, `config::settings`, `config::settings::limits`, `scripts::judge`, `scripts::reload`, `scripts::run`, `game_server (bin)`, `game::integrated::thread`
+  - uses: `game_content::script_api`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `game_sim::world`, `consuming`, `edit`, `edit::judge`, `edit::systems`, `emotes`, `gauges::harm`, `gauges::news`, `intents`, `inventory::requests`, `inventory::system`, `item_use`, `mechanisms::rules`, `protected`, `schedule`, `screens`, `scripts::hear`, `scripts::judge`, `scripts::run`, `scripts::tell`, `scripts::world`, `session::join`, `shutdown`
+  - used by: `(crate root)`, `commands::scripts`, `config::settings`, `config::settings::limits`, `scripts::hear`, `scripts::judge`, `scripts::reload`, `scripts::run`, `game_server (bin)`, `game::integrated::thread`
 - **`scripts::block_data`** `crates/game_server/src/scripts/block_data.rs`: What a handler writes on blocks (`docs/specs/mod-data.md`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_script::bindings`, `game_script::host`, `game_sim::world`, `edit`, `inventory::data`, `mechanisms::rules`, `scripts::items`, `world::block_data`, `world::save`
   - used by: `scripts::run`
 - **`scripts::containers`** `crates/game_server/src/scripts/containers.rs`: The containers as scripts ask for them, read them and change them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_script::bindings`, `game_script::event`, `game_sim::world`, `inventory::containers`, `inventory::system`, `inventory::takes`, `mechanisms::rules`, `screens`
   - used by: `scripts::items`, `scripts::run`, `scripts::world`
+- **`scripts::hear`** `crates/game_server/src/scripts/hear.rs`: What scripts hear of blocks that changed: the script a block type names (`script(id: ..)`) is told of each change of its blocks and of each change beside them, and of the signals that reach them.
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_script::bindings`, `game_script::event`, `game_sim::world`, `edit`, `mechanisms::rules`, `scripts`
+  - used by: `scripts`
 - **`scripts::items`** `crates/game_server/src/scripts/items.rs`: The commands about items that a script asks: each worked out on copies of what is held (`Changes`) and then made.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_protocol::command::text`, `game_protocol::ui`, `game_script::bindings`, `game_sim::world`, `inventory::data`, `inventory::system`, `scripts::containers`, `scripts::run`
   - used by: `scripts::block_data`, `scripts::run`

@@ -467,7 +467,10 @@ pub(super) fn run_scripts(
             }
             if failed.is_none() {
                 for &(asked, pos, to) in &sets {
-                    if let Err(why) = frame.set_block(&mut ctx, &boxes, pos, to) {
+                    frame.quietly(asked.of_a_change);
+                    let set = frame.set_block(&mut ctx, &boxes, pos, to);
+                    frame.quietly(false);
+                    if let Err(why) = set {
                         failed = Some((asked, why.to_string()));
                         break;
                     }
@@ -508,10 +511,12 @@ pub(super) fn run_scripts(
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
                     Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
-                        Some(to) => frame
-                            .set_block(&mut ctx, &boxes, block_pos(set.at), to)
-                            .err()
-                            .map(|why| why.to_string()),
+                        Some(to) => {
+                            frame.quietly(asked.of_a_change);
+                            let done = frame.set_block(&mut ctx, &boxes, block_pos(set.at), to);
+                            frame.quietly(false);
+                            done.err().map(|why| why.to_string())
+                        }
                         // Quoted and escaped: a script's text starts no line of the log.
                         None => Some(format!("no block {:?}", set.block)),
                     },

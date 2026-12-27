@@ -86,7 +86,7 @@ impl Game {
         for &(pos, block) in writes {
             self.world.set_block(pos, block).unwrap();
             let cell = Cell::single(block);
-            frame.record(&mut self.messages, pos, cell, BlockId::AIR);
+            frame.record(&mut self.messages, pos, [cell, cell], BlockId::AIR);
         }
         let mut ctx = FlowContext {
             world: &mut self.world,

@@ -52,6 +52,9 @@ pub struct Asked {
     /// Asked by a handler that was hearing a refusal: its own refusal is told to nobody, or a
     /// script could answer refusals with refused commands for ever.
     pub of_a_refusal: bool,
+    /// Asked by a handler that was hearing of a change of blocks: what it changes raises no such
+    /// event, or two scripts could answer each other's changes for ever.
+    pub of_a_change: bool,
 }
 
 /// A script refused what a player is about to do.
@@ -100,7 +103,9 @@ struct Hearing<W: 'static> {
     /// Its pack's place among [`ScriptHost::packs`].
     pack: usize,
     /// The events it hears that have not run, each with its place among all of them.
-    queue: VecDeque<(u64, Arc<Event>)>,
+    /// What waits, oldest first: its place among all that was queued, and whether it tells of
+    /// a change or follows from one ([`Asked::of_a_change`]).
+    queue: VecDeque<(u64, Arc<Event>, bool)>,
     /// Steps it spent in the tick being run.
     spent: u64,
     /// Events run and steps spent since they were last asked.
@@ -297,7 +302,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     break;
                 };
                 let event = Event::TimersFired(TimersFiredEvent { name, value });
-                hearing.queue.push_back((self.pushed, Arc::new(event)));
+                hearing
+                    .queue
+                    .push_back((self.pushed, Arc::new(event), false));
                 self.pushed = self.pushed.wrapping_add(1);
             }
         }
@@ -334,7 +341,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     new.timers = hearing.timers;
                     let script = &new.script;
                     new.queue = (hearing.queue.into_iter())
-                        .filter(|(_, event)| {
+                        .filter(|(_, event, _)| {
                             !matches!(**event, Event::TimersFired(_))
                                 && script.hears.contains(&event.hook())
                         })
@@ -449,6 +456,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                                 script: name.clone(),
                                 command,
                                 of_a_refusal: false,
+                                of_a_change: false,
                             }),
                         }
                     }
@@ -514,13 +522,27 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 self.dropped += 1;
                 continue;
             }
-            hearing.queue.push_back((place, Arc::clone(&event)));
+            hearing.queue.push_back((place, Arc::clone(&event), false));
         }
     }
 
     /// Queues `event` for the script `name` alone, if it hears it.
     pub fn tell(&mut self, name: &str, event: Event) {
+        self.tell_after(name, event, false);
+    }
+
+    /// [`Self::tell`], `of_a_change` saying that the event follows from what a handler of a
+    /// change asked. News of blocks takes no more than half of a queue: a flood of changes
+    /// leaves room for what a script cannot miss.
+    fn tell_after(&mut self, name: &str, event: Event, of_a_change: bool) {
         let hook = event.hook();
+        let news = matches!(hook, Hook::BlocksChanged | Hook::BlocksNeighborChanged);
+        let room = if news {
+            self.limits.waiting / 2
+        } else {
+            self.limits.waiting
+        };
+        let of_a_change = of_a_change || news;
         let place = self.pushed;
         self.pushed = self.pushed.wrapping_add(1);
         for hearing in &mut self.scripts {
@@ -528,11 +550,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
             if script.name != name || script.stopped || !script.hears.contains(&hook) {
                 continue;
             }
-            if hearing.queue.len() >= self.limits.waiting {
+            if hearing.queue.len() >= room {
                 self.dropped += 1;
                 continue;
             }
-            hearing.queue.push_back((place, Arc::new(event.clone())));
+            let event = Arc::new(event.clone());
+            hearing.queue.push_back((place, event, of_a_change));
         }
     }
 
@@ -543,7 +566,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn next(&self, share: u64) -> Option<usize> {
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
-                let &(place, _) = hearing.queue.front()?;
+                let &(place, ..) = hearing.queue.front()?;
                 let over = hearing.spent >= share;
                 let order = if over { hearing.spent } else { place };
                 Some(((over, order), index))
@@ -613,7 +636,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(lent) = world.take() else {
                 break;
             };
-            let Some((_, event)) = hearing.queue.pop_front() else {
+            let Some((_, event, of_a_change)) = hearing.queue.pop_front() else {
                 world = Some(lent);
                 break;
             };
@@ -649,13 +672,14 @@ impl<W: ScriptWorld> ScriptHost<W> {
                             script: name.clone(),
                             command,
                             of_a_refusal,
+                            of_a_change,
                         })
                         .collect();
                     if let Some(lent) = world.take() {
                         let (back, told) = make(lent, asked);
                         world = Some(back);
                         for (script, event) in told {
-                            self.tell(&script, event);
+                            self.tell_after(&script, event, of_a_change);
                         }
                     }
                 }

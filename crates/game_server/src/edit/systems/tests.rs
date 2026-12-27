@@ -98,7 +98,7 @@ fn a_frame_that_did_not_reach_the_journal_is_known() {
     let message = crate::chunk_data(pos.chunk(), &ChunkStorage::default()).unwrap();
     messages.0.insert(pos.chunk(), message);
     let mut changed = FrameEdits::default();
-    changed.record(&mut messages, pos, Cell::default(), BlockId::AIR);
+    changed.record(&mut messages, pos, [Cell::default(); 2], BlockId::AIR);
     assert!(changed.has_changes());
     assert!(changed.is_unjournaled(), "never settled");
 }

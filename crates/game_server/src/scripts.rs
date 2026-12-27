@@ -7,6 +7,7 @@
 
 mod block_data;
 mod containers;
+mod hear;
 mod items;
 mod judge;
 mod log;
@@ -32,12 +33,12 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event,
-    GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    ItemsConsumedEvent, ItemsUsedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos,
-    ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent,
+    Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent,
+    ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
-use game_sim::{Blocks, GaugeNames};
+use game_sim::{Blocks, GaugeNames, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
 use crate::edit::{
@@ -52,6 +53,7 @@ use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenUsed};
 use crate::session::SessionPlayer;
+
 use judge::{Judged, ScriptJudge};
 use world::Looked;
 
@@ -255,7 +257,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         )
         .add_systems(
             Update,
-            hear_signals
+            hear_blocks
                 .after(settle_edits)
                 .after(crate::inventory::wear_tools)
                 .before(send_edit_results)
@@ -285,36 +287,25 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
-/// The scripts that blocks name hear the signals that changed them this frame, before the frame
-/// is sent and emptied.
-fn hear_signals(
+/// The scripts that blocks name hear what changed their blocks this frame, and the signals that
+/// did, before the frame is sent and emptied. The cost is that of the changes made: nothing
+/// looks at a loaded block that did not change, nor beside one that did not.
+fn hear_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     blocks: Res<'_, Blocks>,
+    world: Res<'_, VoxelWorld>,
     scripted: Option<Res<'_, BlockScripts>>,
     mut heard: ResMut<'_, Heard>,
 ) {
+    let changed = frame.take_changed();
     let reached = frame.take_reached();
-    let Some(scripted) = scripted.filter(|_| !reached.is_empty()) else {
+    let Some(scripted) = scripted.filter(|_| !changed.is_empty() || !reached.is_empty()) else {
         return;
     };
+    // What players did comes before what it changed.
     heard.take_deeds(&mut frame);
-    for (cell, block) in reached {
-        let Some(name) = blocks.name(block) else {
-            continue;
-        };
-        let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
-        let Some(named) = scripted.0.get(kind) else {
-            continue;
-        };
-        let at = Pos {
-            x: cell.x,
-            y: cell.y,
-            z: cell.z,
-        };
-        let block = name.to_owned();
-        let event = Event::BlocksSignalled(BlocksSignalledEvent { at, block });
-        heard.0.push(Happened::Told(named.script.clone(), event));
-    }
+    hear::changes(&mut heard, &blocks, &world, &scripted, &changed);
+    hear::signals(&mut heard, &blocks, &scripted, reached);
 }
 
 fn came(

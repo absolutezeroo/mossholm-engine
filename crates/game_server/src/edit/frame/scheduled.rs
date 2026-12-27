@@ -187,7 +187,7 @@ impl FrameEdits {
         let mut made = Vec::with_capacity(writes.len());
         for (at, cell) in writes {
             let before = ctx.world.cell(at);
-            let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
+            let Some((was, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
                 continue;
             };
             if counts {
@@ -197,7 +197,7 @@ impl FrameEdits {
             if before.is_some_and(|before| ctx.registry.signal_table().alike(before, cell)) {
                 self.answered.linked_alike(self.records.len());
             }
-            self.record(ctx.messages, at, cell, fluid);
+            self.record(ctx.messages, at, [was, cell], fluid);
             if let Some(before) = before.filter(|_| another) {
                 self.turned(at, before.first, Gives::Nothing);
             }

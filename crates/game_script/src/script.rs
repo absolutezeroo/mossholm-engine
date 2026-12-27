@@ -653,6 +653,10 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksBroken(event) => exports.call_blocks_broken(store, event),
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),
+            Event::BlocksChanged(event) => exports.call_blocks_changed(store, event),
+            Event::BlocksNeighborChanged(event) => {
+                exports.call_blocks_neighbor_changed(store, event)
+            }
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),

@@ -174,6 +174,7 @@ fn asked(command: Command) -> Asked {
         script: "ns:test".to_owned(),
         command,
         of_a_refusal: false,
+        of_a_change: false,
     }
 }
 
