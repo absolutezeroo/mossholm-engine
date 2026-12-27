@@ -28,7 +28,7 @@ macro_rules! open {
     };
 }
 
-const BLOCKS: [(&str, &str); 7] = [
+const BLOCKS: [(&str, &str); 8] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         // The players over it and around, five blocks wide.
@@ -77,6 +77,14 @@ const BLOCKS: [(&str, &str); 7] = [
                     shows: \"level\", keeps_ms: 0)"
         ),
     ),
+    (
+        // As `eye`, with a property of something else.
+        "wet.ron",
+        open!(
+            "\"level\": int(0, 3), \"wet\": bool",
+            "senses(counts: players, box: (-2, 0, -2, 2, 2, 2), shows: \"level\")"
+        ),
+    ),
 ];
 
 const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
@@ -111,6 +119,12 @@ fn game() -> Game {
     game
 }
 
+/// Ticks until nothing is left to judge, once what moved since the last one was seen.
+fn rest(game: &mut Game) {
+    game.tick(&[]);
+    game.settle();
+}
+
 fn level(game: &Game) -> u16 {
     game.value(START, "level")
 }
@@ -136,7 +150,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
 fn the_players_in_the_box_are_counted() {
     let mut game = game();
     game.tick(&[(START, "eye")]);
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 0);
     // The box ends two blocks off.
     game.bodies = vec![body(at(START.x + 3, START.y, START.z))];
@@ -150,7 +164,7 @@ fn the_players_in_the_box_are_counted() {
     game.tick(&[]);
     assert_eq!(level(&game), 3, "two in one tick");
     game.bodies.push(body(START));
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 3, "no more than its last value");
 }
 
@@ -163,12 +177,12 @@ fn a_body_across_the_edge_of_the_box_is_in_it() {
     near.min.x -= into;
     near.max.x -= into;
     game.bodies = vec![near];
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 0, "against it is not in it");
     near.min.x -= 1;
     near.max.x -= 1;
     game.bodies = vec![near];
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 1);
 }
 
@@ -177,7 +191,7 @@ fn a_lower_count_shows_once_it_lasted() {
     let mut game = game();
     game.tick(&[(START, "eye")]);
     game.bodies = vec![body(START)];
-    game.settle();
+    rest(&mut game);
     // Gone from the game, or taken far away: it is nowhere near at that tick.
     game.bodies.clear();
     game.ticks(KEPT);
@@ -186,7 +200,7 @@ fn a_lower_count_shows_once_it_lasted() {
     assert_eq!(level(&game), 0);
     // Back before it was over: nothing ever showed.
     game.bodies = vec![body(START)];
-    game.settle();
+    rest(&mut game);
     for _ in 0..5 {
         game.bodies.clear();
         game.ticks(KEPT - 1);
@@ -213,7 +227,7 @@ fn the_box_turns_with_the_block() {
         for (dx, dz) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
             for far in 1..=3 {
                 game.bodies = vec![body(at(START.x + dx * far, START.y, START.z + dz * far))];
-                game.settle();
+                rest(&mut game);
                 let seen = (dx, dz) == (x, z) && far <= 2;
                 assert_eq!(
                     game.value(START, "on"),
@@ -233,24 +247,24 @@ fn stacks_and_the_items_they_hold_are_counted() {
     game.tick(&[(START, "scale"), (tally, "tally"), (picky, "picky")]);
     let shown = |game: &Game| [START, tally, picky].map(|pos| game.value(pos, "level"));
     let ore = lay(&mut game, START, "mossholm:ore", 7);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [1, 1, 0], "seven items make one step of four");
     let gem = lay(&mut game, START, "mossholm:gem", 1);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [2, 2, 1]);
     // Joined, then taken in part: as many stacks, other items.
     game.lying.join(ore, NonZeroU16::new(60).unwrap(), None);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [2, 15, 1], "61 items: the last step");
     let to = SubBlockPos::from_block(START);
     game.lying.take(ore, to, 3);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [2, 1, 1]);
     game.lying.take(ore, to, 0);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [1, 0, 1]);
     game.lying.remove(gem, LyingEnd::Destroyed);
-    game.settle();
+    rest(&mut game);
     assert_eq!(shown(&game), [0, 0, 0]);
 }
 
@@ -261,20 +275,20 @@ fn what_lies_in_a_chunk_not_read_yet_is_not_taken_for_gone() {
     let over = at(-1, 5, 5);
     game.tick(&[(edge, "scale")]);
     lay(&mut game, over, "mossholm:ore", 1);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.value(edge, "level"), 1);
     game.unload(WEST);
     let left = game.lying.unload(WEST);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.value(edge, "level"), 1, "not known: as it was");
     game.load(WEST, ChunkStorage::default());
     game.lying.arrived(WEST);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.value(edge, "level"), 1, "still not read");
     // Read, and somebody else's database had none there.
     assert_eq!(left.len(), 1);
     game.lying.read(WEST);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.value(edge, "level"), 0);
 }
 
@@ -283,14 +297,14 @@ fn a_block_that_comes_back_counts_again() {
     let mut game = game();
     game.tick(&[(START, "quick")]);
     game.bodies = vec![body(START)];
-    game.settle();
+    rest(&mut game);
     let blocks = game.unload(HERE);
     game.bodies.clear();
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.updates.senses.state(START), None, "nothing kept of it");
     game.load(HERE, blocks);
     assert_eq!(level(&game), 1, "as it was left");
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 0);
 }
 
@@ -299,16 +313,16 @@ fn a_block_gone_or_moved_is_forgotten() {
     let mut game = game();
     game.tick(&[(START, "quick")]);
     game.bodies = vec![body(START)];
-    game.settle();
+    rest(&mut game);
     // As a push writes them: one cell and the next in one tick.
     let next = at(START.x + 1, START.y, START.z);
     game.tick(&[(START, "air"), (next, "quick")]);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.updates.senses.state(START), None);
     assert_eq!(game.value(next, "level"), 1);
     game.tick(&[(next, "air")]);
     game.bodies.clear();
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.name(next), "air");
     assert!(!game.updates.senses.has_any());
 }
@@ -319,20 +333,63 @@ fn nothing_that_moves_costs_nothing() {
     game.tick(&[(START, "eye"), (at(START.x, START.y + 1, START.z), "scale")]);
     game.bodies = vec![body(START)];
     lay(&mut game, START, "mossholm:ore", 1);
-    game.settle();
+    rest(&mut game);
+    let compared = game.updates.senses.compared;
     let made = game.updates.senses.made;
     for _ in 0..100 {
         game.tick(&[]);
         assert!(game.updates.senses.is_empty());
     }
     assert_eq!(game.updates.senses.made, made);
+    assert_eq!(game.updates.senses.compared, compared, "nobody moved");
+}
+
+#[test]
+fn a_block_whose_state_changes_goes_on_waiting() {
+    let mut game = game();
+    game.tick(&[(START, "wet")]);
+    game.bodies = vec![body(START)];
+    rest(&mut game);
+    assert_eq!(level(&game), 1);
+    game.bodies.clear();
+    // Its other property turns all the time, faster than it lets go.
+    for tick in 0..=KEPT {
+        assert_eq!(level(&game), 1, "tick {tick}");
+        let name = ["wet[level=1,wet=true]", "wet[level=1,wet=false]"][tick as usize % 2];
+        game.tick(&[(START, name)]);
+    }
+    assert_eq!(level(&game), 0);
+}
+
+#[test]
+fn a_change_put_off_does_not_shorten_what_a_lower_count_waits() {
+    let mut game = game();
+    game.tick(&[(START, "eye")]);
+    game.bodies = vec![body(START)];
+    rest(&mut game);
+    assert_eq!(level(&game), 1);
+    // A second one comes with no room to save it, and both leave.
+    let caps = game.caps;
+    (game.caps.global, game.caps.per_client) = (0, 0);
+    let blocks = game.unload(HERE);
+    game.residency = crate::world::ChunkResidency::default();
+    game.load(HERE, blocks);
+    game.bodies.push(body(START));
+    game.tick(&[]);
+    assert!(game.updates.senses.put_off > 0);
+    game.bodies.clear();
+    game.caps = caps;
+    game.ticks(KEPT);
+    assert_eq!(level(&game), 1, "kept as long as ever");
+    game.tick(&[]);
+    assert_eq!(level(&game), 0);
 }
 
 #[test]
 fn no_room_to_save_a_change_puts_it_off() {
     let mut game = game();
     game.tick(&[(START, "eye")]);
-    game.settle();
+    rest(&mut game);
     let caps = game.caps;
     (game.caps.global, game.caps.per_client) = (0, 0);
     // In a chunk that is not modified yet.
@@ -344,7 +401,7 @@ fn no_room_to_save_a_change_puts_it_off() {
     assert_eq!(level(&game), 0);
     assert!(game.updates.senses.put_off > 0);
     game.caps = caps;
-    game.settle();
+    rest(&mut game);
     assert_eq!(level(&game), 1, "made later");
 }
 
@@ -357,7 +414,7 @@ fn a_chunk_holds_so_many_boxes_and_no_more() {
     game.tick(&writes);
     assert_eq!(game.updates.senses.dropped, 1);
     game.bodies = vec![body(place(most))];
-    game.settle();
+    rest(&mut game);
     assert_eq!(
         game.value(place(most), "level"),
         0,
@@ -366,7 +423,7 @@ fn a_chunk_holds_so_many_boxes_and_no_more() {
     // One less elsewhere, and it is written again.
     game.tick(&[(place(0), "air"), (place(most), "air")]);
     game.tick(&[(place(most), "quick")]);
-    game.settle();
+    rest(&mut game);
     assert_eq!(game.value(place(most), "level"), 1);
 }
 
@@ -441,7 +498,7 @@ proptest! {
             }
             game.ticks(ticks);
         }
-        game.settle();
+        rest(&mut game);
         for pos in written {
             let name = game.name(pos);
             if name == "air" {
@@ -470,7 +527,8 @@ proptest! {
 fn a_block_that_counts_nothing_has_no_rule() {
     let loaded = packs();
     let rules = SenseRules::new(&loaded.rules.senses, &loaded.registry);
-    let picky = loaded.registry.id_of("mossholm:picky").unwrap();
+    let picky = loaded.registry.type_of("mossholm:picky").unwrap();
+    let picky = loaded.registry.default_state(picky).unwrap();
     let names = rules.sensor(picky).unwrap().takes.clone().unwrap();
     assert!(names.iter().eq(["mossholm:gem"]));
     assert_eq!(rules.sensor(BlockId::AIR), None);

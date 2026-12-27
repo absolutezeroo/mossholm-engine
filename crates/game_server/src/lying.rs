@@ -453,14 +453,32 @@ impl Lying {
                 found.known &= self.stored.range(row).next().is_none();
             }
         }
-        for id in self.within(low, high) {
+        let mut add = |id: LyingId, all: bool| {
             let Some(lies) = self.stacks.get(&id) else {
-                continue;
+                return;
             };
-            if lies.kind.is_some_and(&takes) {
+            let BlockPos { x, y, z } = lies.body.cell();
+            let inside = (low.x..=high.x).contains(&x)
+                && (low.y..=high.y).contains(&y)
+                && (low.z..=high.z).contains(&z);
+            if (all || inside) && lies.kind.is_some_and(&takes) {
                 found.stacks = found.stacks.saturating_add(1);
                 found.items = found.items.saturating_add(lies.count.get().into());
             }
+        };
+        // The shorter way: each stack of these chunks, or each column of the box.
+        let columns = low.x.abs_diff(high.x).saturating_add(1) as usize
+            * low.y.abs_diff(high.y).saturating_add(1) as usize;
+        let near = self.chunks_from((from, to));
+        let near: usize = near.map(|chunk| self.in_chunk(chunk).count()).sum();
+        if near <= columns {
+            for chunk in self.chunks_from((from, to)) {
+                self.in_chunk(chunk).for_each(|(_, id)| add(id, false));
+            }
+        } else {
+            self.within(low, high)
+                .into_iter()
+                .for_each(|id| add(id, true));
         }
         found
     }

@@ -18,6 +18,7 @@ use super::scheduled::ticks;
 pub(crate) mod updates;
 
 pub use updates::SenseUpdates;
+pub(crate) use updates::Wait;
 
 /// What the blocks of a world count, on its ids.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -83,6 +84,11 @@ impl Sensor {
             )
         });
         (low, high)
+    }
+
+    /// Whether it counts the same things in the same cells as `other`.
+    fn watches_as(&self, other: &Self) -> bool {
+        (self.counts, self.cells) == (other.counts, other.cells) && self.takes == other.takes
     }
 
     /// Whether `body` is in the box of one at `pos`.

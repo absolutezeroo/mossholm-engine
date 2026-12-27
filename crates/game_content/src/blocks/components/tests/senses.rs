@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::blocks::{Counted, LoadedPacks, PackSource, load_packs, load_sensed};
-use crate::items::{ItemTagSource, load_item_tags};
+use crate::items::{ItemTagSource, ItemTags, load_item_tags};
 
 const GEM: &str = r#"(tags: ["mossholm:gems"])"#;
 
@@ -24,7 +24,18 @@ fn packs(files: &[(&str, &str)]) -> LoadedPacks {
     .unwrap()
 }
 
-/// A block that is `only` these items.
+/// The tags of items of the pack: that of its gems.
+fn tags_of(loaded: &LoadedPacks) -> ItemTags {
+    let manifest = crate::pack::parse_manifest(ENGINE_MANIFEST).unwrap();
+    let source = ItemTagSource {
+        dir: ENGINE_DIR,
+        manifest: &manifest,
+        files: &[("gems.ron", "()")],
+    };
+    load_item_tags(&[source], loaded).unwrap()
+}
+
+/// A block that counts `only` these items.
 fn counting(only: &str) -> String {
     format!(
         r#"(color: (1, 1, 1), properties: {{ "on": bool }}, components: [
@@ -139,13 +150,7 @@ fn the_items_a_block_names_are_those_of_its_tags_too() {
             &counting(r##"["mossholm:rag", "#mossholm:gems"]"##),
         ),
     ]);
-    let manifest = crate::pack::parse_manifest(ENGINE_MANIFEST).unwrap();
-    let source = ItemTagSource {
-        dir: ENGINE_DIR,
-        manifest: &manifest,
-        files: &[("gems.ron", "()")],
-    };
-    let tags = load_item_tags(&[source], &loaded).unwrap();
+    let tags = tags_of(&loaded);
     let senses = load_sensed(&loaded, &tags).unwrap();
     let takes = |name: &str| {
         let takes = senses[name].takes.as_ref();
@@ -166,7 +171,7 @@ fn a_name_that_nothing_has_is_refused() {
         ("tag.ron", &counting(r##"["#mossholm:nothing"]"##)),
         ("far.ron", &counting(r#"["other:gem"]"#)),
     ]);
-    let tags = load_item_tags::<&str>(&[], &loaded).unwrap();
+    let tags = tags_of(&loaded);
     let Err(LoadError::Invalid(errors)) = load_sensed(&loaded, &tags) else {
         panic!("nothing has these names");
     };

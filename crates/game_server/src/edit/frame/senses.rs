@@ -14,6 +14,7 @@ use game_voxel::{Aabb, BlockPos};
 use super::scheduled::Changing;
 use crate::edit::{FlowContext, FrameEdits};
 use crate::lying::Lying;
+use crate::mechanisms::senses::Wait;
 use crate::mechanisms::timed::alone;
 use crate::mechanisms::trace::Cause;
 use crate::mechanisms::{ResponseLimits, SenseUpdates};
@@ -50,9 +51,7 @@ impl FrameEdits {
         senses.follow_players(players);
         if let Some(lying) = lying.as_deref_mut() {
             let (cells, chunks) = lying.take_stirred(senses.has_any());
-            for cell in cells {
-                senses.stirred(cell);
-            }
+            senses.stirred(cells);
             for chunk in chunks {
                 senses.known(chunk);
             }
@@ -66,7 +65,7 @@ impl FrameEdits {
         }
     }
 
-    /// Has the block of `pos` count, `waited` saying whether a lower number is to show at last.
+    /// Has the block of `pos` count, `why` saying what it waited for if it did.
     fn count(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -74,7 +73,7 @@ impl FrameEdits {
         limits: ResponseLimits,
         (players, lying, items): (&[(PlayerId, Aabb)], Option<&Lying>, Option<&ItemRegistry>),
         bodies: &[Aabb],
-        (pos, waited): (BlockPos, bool),
+        (pos, why): (BlockPos, Option<Wait>),
     ) {
         let rules = Arc::clone(&senses.rules);
         let Some((id, sensor)) = senses
@@ -113,8 +112,9 @@ impl FrameEdits {
             senses.calm(pos);
             return;
         }
-        if step < sensor.level && !waited && sensor.keeps > 0 {
-            senses.wait(pos, ctx.now.saturating_add(sensor.keeps));
+        let lower = step < sensor.level;
+        if lower && why != Some(Wait::Lower) && sensor.keeps > 0 {
+            senses.wait(pos, ctx.now.saturating_add(sensor.keeps), Wait::Lower);
             return;
         }
         let first = self.records.len();
@@ -135,7 +135,10 @@ impl FrameEdits {
             Changing::Later => {
                 senses.put_off = senses.put_off.saturating_add(1);
                 senses.calm(pos);
-                senses.wait(pos, ctx.now.saturating_add(limits.retry_ticks.max(1)));
+                // One that lasted does not have to again.
+                let why = if lower { Wait::Lower } else { Wait::Retry };
+                let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
+                senses.wait(pos, due, why);
             }
             Changing::Gone | Changing::NotCached => {}
         }
