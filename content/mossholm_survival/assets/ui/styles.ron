@@ -1,0 +1,23 @@
+// The looks the menus share, by name: a Button or a Text of `menus/*.ron` takes one with
+// `style: "action"`, and changes one thing of it for itself with `set: (..)`. A pack that depends on this
+// one changes a style for every menu by writing it under its whole name in its own `styles.ron`:
+// `"mossholm_survival:action": (textures: (normal: "mine"))`.
+(
+    colors: {
+        // Words on the bright button.
+        "ink": "102321",
+    },
+    styles: {
+        // What a menu is for: play, create, join.
+        "action": (
+            slice: 4,
+            textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
+            text: (color: "$ink"),
+        ),
+        // The other ways on, and the way back.
+        "soft": (
+            slice: 4,
+            textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
+        ),
+    },
+)

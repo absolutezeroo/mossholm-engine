@@ -90,7 +90,7 @@ pub fn check_hud(
     LookCheck::run(
         file,
         manifest,
-        textures,
+        (textures, &BTreeSet::new()),
         (&ScreenDef::default(), Some(&HUD)),
         &look,
         &mut errors,

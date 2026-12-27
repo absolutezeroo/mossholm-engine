@@ -4,7 +4,7 @@
 //! built.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bevy::input_focus::AutoFocus;
@@ -18,8 +18,8 @@ use game_content::{
     pack::PackManifest,
     screens::{
         ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS,
-        ScreenLook, SlotLook, check_hud, check_menu, gauge_name, hud_name, menu_texture_ids,
-        said_of_gauge,
+        ScreenLook, SlotLook, StylePack, Styles, check_hud, check_menu, gauge_name, hud_name,
+        menu_texture_ids, said_of_gauge,
     },
 };
 
@@ -109,6 +109,7 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
             Err(error) => errors.push(format!("{error:#}")),
         }
     }
+    let styles = read_styles(&read, &textures, &mut errors);
     let mut huds = Vec::new();
     let mut replaced = BTreeSet::new();
     for (dir, manifest) in &read {
@@ -127,7 +128,8 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
             let file = path.display().to_string();
             // Bounded as a language file is.
             let checked = content::read_language_file(&path).and_then(|src| {
-                check_menu(spec, &file, &src, manifest, &textures).map_err(anyhow::Error::from)
+                check_menu(spec, &file, &src, manifest, &textures, &styles)
+                    .map_err(anyhow::Error::from)
             });
             match checked {
                 Ok(look) => {
@@ -144,6 +146,38 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
     huds.retain(|(name, _)| !replaced.contains(name));
     let huds = huds.into_iter().map(|(_, look)| look).collect();
     (menus, Huds(huds), errors)
+}
+
+/// The styles of every pack (`assets/ui/styles.ron`), all read before the first menu: a pack may change
+/// those of one before it. They are looked for here alone, never while a menu is shown.
+fn read_styles(
+    packs: &[(PathBuf, PackManifest)],
+    textures: &BTreeSet<String>,
+    errors: &mut Vec<String>,
+) -> Styles {
+    let mut files = Vec::new();
+    for (dir, manifest) in packs {
+        let path = dir.join("assets/ui/styles.ron");
+        if !path.is_file() {
+            continue;
+        }
+        // Bounded as a language file is.
+        match content::read_language_file(&path) {
+            Ok(src) => files.push((path.display().to_string(), manifest, src)),
+            Err(error) => errors.push(format!("{error:#}")),
+        }
+    }
+    let files: Vec<StylePack<'_>> = files
+        .iter()
+        .map(|(file, manifest, src)| StylePack {
+            file,
+            manifest,
+            src,
+        })
+        .collect();
+    let (styles, refused) = Styles::read(&files, textures);
+    errors.extend(refused.iter().map(ToString::to_string));
+    styles
 }
 
 /// A pack's manifest and the screen textures that may be drawn.
@@ -164,7 +198,7 @@ fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<Strin
 pub(crate) fn install(app: &mut App, content: &Path) {
     let (menus, huds, errors) = load(content);
     for error in &errors {
-        warn!("a menu is left as the engine has it, or a display is not shown: {error}");
+        warn!("a menu is left as the engine has it, or a style or a display is left out: {error}");
     }
     app.insert_resource(menus).insert_resource(huds);
 }

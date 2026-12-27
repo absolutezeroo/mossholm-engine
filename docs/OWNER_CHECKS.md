@@ -434,6 +434,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The buttons' states** (`mh_action_*`, `mh_soft_*`): in every menu, a button lights up under the
     mouse and sinks while held, its size and its words not moving; Play of a world open elsewhere, and
     every action while the game is busy, is grey and still easy to read; Tab's outline shows over each.
+    **Named styles** (`content/mossholm_survival/assets/ui/styles.ron`, `docs/specs/ui-styles.md`): every menu's
+    bright and dark buttons look as they did. Another texture written once in `action` shows, at the next
+    start, on Solo's Play, the creation form's Create and the pause's Resume alike.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

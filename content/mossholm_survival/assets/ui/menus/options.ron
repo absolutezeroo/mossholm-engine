@@ -183,12 +183,9 @@
                                 children: [(kind: Text(text: "mossholm.options.undo"))],
                             ),
                             (
-                                slice: 4,
-                                kind: Button(
-                                    on_click: [Do("done")],
-                                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
-                                ),
-                                children: [(kind: Text(color: "102321", text: "mossholm.options.done"))],
+                                style: "action",
+                                kind: Button(on_click: [Do("done")]),
+                                children: [(kind: Text(text: "mossholm.options.done"))],
                             ),
                         ],
                     ),

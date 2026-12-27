@@ -15,7 +15,8 @@ use super::{
     ByHour, CloudLook, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb,
     SkyColors, SkyLook, Stars,
 };
-use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
+use crate::named::unique_names;
+use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem};
 use crate::skies::{MAX_SKY_BIOMES, MAX_WEATHERS};
 use crate::{ContentError, LoadError, parse_hex_color};
 

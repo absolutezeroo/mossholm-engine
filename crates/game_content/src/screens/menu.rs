@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use super::load::{LookCheck, error_at, parse};
+use super::style::{Author, Styles};
 use super::{
     Accepts, Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook,
     SlotGroup, SlotHolder,
@@ -555,7 +556,8 @@ pub fn menu_texture_ids<S: AsRef<str>>(pack: &str, names: &[S]) -> Vec<String> {
         .collect()
 }
 
-/// A pack's look of the menu `spec`, from the text of `file`: whole, or refused whole.
+/// A pack's look of the menu `spec`, from the text of `file`: whole, or refused whole. Its styles are
+/// already in its elements, as if each had been written out by hand.
 ///
 /// # Errors
 ///
@@ -566,13 +568,16 @@ pub fn check_menu(
     src: &str,
     manifest: &PackManifest,
     textures: &BTreeSet<String>,
+    styles: &Styles,
 ) -> Result<ScreenLook, LoadError> {
     let mut errors = Errors::new();
     if src.len() > MAX_SCREEN_FILE_BYTES {
         let message = format!("{} bytes, at most {MAX_SCREEN_FILE_BYTES}", src.len());
         return Err(LoadError::Invalid(vec![error_at(file, message)]));
     }
-    let look: ScreenLook = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
+    let mut look: ScreenLook = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
+    let (styled, problems) = styles.dress(&Author::new(manifest, textures), &mut look);
+    errors.extend(problems.into_iter().map(|problem| error_at(file, problem)));
     let definition = ScreenDef {
         slots: spec
             .slots
@@ -593,7 +598,7 @@ pub fn check_menu(
     LookCheck::run(
         file,
         manifest,
-        textures,
+        (textures, &styled),
         (&definition, Some(spec)),
         &look,
         &mut errors,
@@ -788,13 +793,27 @@ mod tests {
                 .expect("test manifest");
         // The textures of the engine pack its built-in looks draw.
         let textures = BTreeSet::from(["mossholm:crosshair".to_owned()]);
-        check_menu(spec, "menu.ron", src, &manifest, &textures).map_err(|error| error.to_string())
+        check_menu(
+            spec,
+            "menu.ron",
+            src,
+            &manifest,
+            &textures,
+            &Styles::default(),
+        )
+        .map_err(|error| error.to_string())
     }
 
     #[test]
     fn the_built_in_menus_hold() {
         for spec in &MENUS {
-            check(spec, spec.built_in).unwrap_or_else(|error| panic!("{}: {error}", spec.name));
+            let look =
+                check(spec, spec.built_in).unwrap_or_else(|error| panic!("{}: {error}", spec.name));
+            // The program reads them without any pack: they have no style to put in place.
+            assert_eq!(
+                look,
+                parse::<ScreenLook>("menu.ron", spec.built_in).unwrap()
+            );
         }
     }
 

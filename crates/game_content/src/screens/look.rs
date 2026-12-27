@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::responsive::{ResponsiveRule, RoomSize};
+use super::style::Style;
 
 /// Contents of a look file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
@@ -32,6 +33,14 @@ pub struct Element {
     pub name: Option<String>,
     /// What it is, with what that kind needs.
     pub kind: ElementKind,
+    /// A menu's Button or Text only, so far: the name of a style of `assets/ui/styles.ron` it is drawn
+    /// with, `stem` of this pack or `pack:stem`. What the element says itself comes over it.
+    #[serde(default)]
+    pub style: Option<String>,
+    /// What this element alone changes of its `style`, one property at a time, or turns off with `None`:
+    /// `(textures: (hover: None), text: (size: 24))`. It has no `base`.
+    #[serde(default)]
+    pub set: Option<Style>,
     /// Its place, its size and how it lays out its children.
     #[serde(default)]
     pub layout: Layout,
@@ -125,7 +134,8 @@ pub enum ElementKind {
         #[serde(default)]
         size: Option<u16>,
         /// `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`,
-        /// `notice_text` or `faint_text`. The same in the elements below that show words.
+        /// `notice_text` or `faint_text`. The same in the elements below that show words. In a menu, a
+        /// Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`.
         #[serde(default)]
         color: Option<String>,
     },

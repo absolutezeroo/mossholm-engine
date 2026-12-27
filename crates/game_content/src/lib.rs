@@ -64,6 +64,7 @@ pub mod loot;
 pub mod lying_looks;
 pub mod missing;
 pub mod modes;
+mod named;
 pub mod pack;
 pub mod particles;
 mod program;

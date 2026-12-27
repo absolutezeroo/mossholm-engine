@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::rules::{biome_problems, day_problems, weather_problems};
-use super::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
+use super::slots::{Extends, Files, SkyPack, Slot, Written, problem};
 use super::{
     BiomeSky, MAX_SKY_BIOMES, MAX_WEATHERS, NamedPart, PackSkies, Precipitation, SkyRules,
     WeatherRules,
 };
+use crate::named::unique_names;
 use crate::{ContentError, LoadError, worldgen::WorldgenSettings};
 
 /// `skies/<name>.ron`: the rules of a sky, or what a pack adds to one. Every entry may be left out: a

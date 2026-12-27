@@ -84,20 +84,14 @@
                         layout: (width: Percent(100), center: true, gap: 18),
                         children: [
                             (
-                                slice: 4,
-                                kind: Button(
-                                    on_click: [Do("back")],
-                                    textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
-                                ),
+                                style: "soft",
+                                kind: Button(on_click: [Do("back")]),
                                 children: [(kind: Text(text: "mossholm.menu.back"))],
                             ),
                             (
-                                slice: 4,
-                                kind: Button(
-                                    on_click: [Do("join")],
-                                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
-                                ),
-                                children: [(kind: Text(color: "102321", text: "mossholm.join.join"))],
+                                style: "action",
+                                kind: Button(on_click: [Do("join")]),
+                                children: [(kind: Text(text: "mossholm.join.join"))],
                             ),
                         ],
                     ),

@@ -566,6 +566,13 @@ at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `
 **The picture of an item** (`ElementKind::Icon`): in a list whose items have one (`ListSpec::icon`), as the
 look `statuses` has. `blinks_s` has it come and go over the last of its item's time.
 
+**Named styles** (`src/screens/style.rs`, `style/read.rs`, plan `docs/specs/ui-styles.md`): `Styles::read` reads the
+`assets/ui/styles.ron` of a set of packs: the colours first, then each style with whole names (`Author::settled`),
+then each over its bases (`whole`), from the first base, what other packs change of a style right after its own
+pack's words. `Said` tells a property left out (inherited) from one written `None` (turned off).
+`Styles::dress`, called by `check_menu` before its checks, puts them into the elements and leaves no `style` nor
+`set`. Screens and displays refuse both, so far. Tests: `src/screens/style/tests.rs`.
+
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the

@@ -111,20 +111,14 @@
                         layout: (width: Percent(100), center: true, gap: 18),
                         children: [
                             (
-                                slice: 4,
-                                kind: Button(
-                                    on_click: [Do("cancel")],
-                                    textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
-                                ),
+                                style: "soft",
+                                kind: Button(on_click: [Do("cancel")]),
                                 children: [(kind: Text(text: "mossholm.menu.cancel"))],
                             ),
                             (
-                                slice: 4,
-                                kind: Button(
-                                    on_click: [Do("create")],
-                                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
-                                ),
-                                children: [(kind: Text(color: "102321", text: "mossholm.create.create"))],
+                                style: "action",
+                                kind: Button(on_click: [Do("create")]),
+                                children: [(kind: Text(text: "mossholm.create.create"))],
                             ),
                         ],
                     ),

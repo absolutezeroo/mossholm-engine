@@ -72,7 +72,7 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
                     LookCheck::run(
                         &file,
                         pack.manifest,
-                        &textures,
+                        (&textures, &BTreeSet::new()),
                         (&screen.definition, None),
                         &look,
                         &mut errors,
@@ -335,6 +335,11 @@ const THEME_COLORS: [&str; 8] = [
     "console_background",
 ];
 
+/// Whether words may be drawn in `color`: a code, or the name of one of the theme's.
+pub(super) fn is_text_color(color: &str) -> bool {
+    THEME_COLORS.contains(&color) || is_color(color)
+}
+
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
     file: &'a str,
@@ -342,6 +347,8 @@ pub(super) struct LookCheck<'a> {
     /// The packs this one may take textures from: itself and what it depends on.
     reach: BTreeSet<&'a str>,
     textures: &'a BTreeSet<String>,
+    /// The textures its styles brought, judged where the styles are written.
+    styled: &'a BTreeSet<String>,
     definition: &'a ScreenDef,
     /// Set while a menu's look is checked.
     menu: Option<&'a MenuSpec>,
@@ -371,7 +378,7 @@ impl<'a> LookCheck<'a> {
     pub(super) fn run(
         file: &'a str,
         manifest: &'a PackManifest,
-        textures: &'a BTreeSet<String>,
+        (textures, styled): (&'a BTreeSet<String>, &'a BTreeSet<String>),
         (definition, menu): (&'a ScreenDef, Option<&'a MenuSpec>),
         look: &'a ScreenLook,
         errors: &'a mut Errors,
@@ -384,6 +391,7 @@ impl<'a> LookCheck<'a> {
                 .chain(manifest.depends.iter().map(|dep| dep.id.as_str()))
                 .collect(),
             textures,
+            styled,
             definition,
             menu,
             item: None,
@@ -442,6 +450,10 @@ impl<'a> LookCheck<'a> {
         }
         if let Some(texture) = &element.image {
             self.texture(texture);
+        }
+        // A menu's are put in place before it is checked.
+        if element.style.is_some() || element.set.is_some() {
+            self.error("`style` and `set` are of a menu, so far".to_owned());
         }
         if let Some(menu) = self.menu {
             // What a menu does not show is not built: nothing of it can be shown later.
@@ -974,7 +986,7 @@ impl<'a> LookCheck<'a> {
     }
 
     fn text_color(&mut self, color: Option<&str>) {
-        if !color.is_some_and(|color| THEME_COLORS.contains(&color)) {
+        if !color.is_some_and(is_text_color) {
             self.color(color);
         }
     }
@@ -1066,6 +1078,9 @@ impl<'a> LookCheck<'a> {
     }
 
     fn texture(&mut self, texture: &str) {
+        if self.styled.contains(texture) {
+            return;
+        }
         let (pack, id) = match texture.split_once(':') {
             Some((pack, _)) => (pack, texture.to_owned()),
             None => (self.pack, format!("{}:{texture}", self.pack)),

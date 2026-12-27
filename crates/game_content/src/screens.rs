@@ -20,6 +20,7 @@ mod load;
 mod look;
 mod menu;
 mod responsive;
+mod style;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +40,9 @@ pub use look::{
 pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
 pub use responsive::{
     LEAST_ROOM, MAX_RESPONSIVE_RULES, ResponsiveRule, Room, RoomSize, USUAL_ROOM,
+};
+pub use style::{
+    MAX_STYLE_DEPTH, MAX_STYLE_ENTRIES, Said, Style, StylePack, StyleText, StyleTextures, Styles,
 };
 
 /// The most screens of a set of packs.

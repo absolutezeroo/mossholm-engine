@@ -101,3 +101,17 @@ A menu's element may change with the room its parent leaves inside its padding, 
 **The least room.** The interface's automatic scale stops at 0.8, so a small window leaves a menu less than the 1280 x 720 every menu was made for. A look says in how little it stands with `least_room: (width: 800, height: 450)`, from that to 1280 x 720. One that says nothing keeps 1280 x 720: the interface is then drawn smaller while the menu is there, and a pack made before loses no button.
 
 Packs depend on this format: a bound or a property may be added, none renamed or removed, and the order of priority does not change. Details and limits: `docs/specs/interface-room.md`.
+
+## Amendment of 2026-12-28: named styles
+
+A pack says once how its buttons are drawn, in `assets/ui/styles.ron`, and an element takes it with `style: "action"`. The owner chose one file a pack, inheritance by `base`, and everything put in place when the packs are read.
+
+- A style draws (`image`, `slice`, `textures`, `text`) and never lays out nor acts, so it cannot take a required piece away.
+- Inheritance is property by property, a single texture included. A property left out is inherited, `None` turns it off, and `set` changes one for one element.
+- Order: the theme, the bases, the style, `set`, the element's own fields.
+- Names are the pack's own, or `pack:name` of a pack it depends on. By that whole name a later pack changes a style or a colour of another in every menu, without a copy of any menu; it cannot change its `base`.
+- Colours are named once and used as `$name`.
+- A wrong style is left out alone; a menu that uses it is refused, as for any error. A menu without styles is read as before.
+- So far: the Button and the Text of menus. The engine's own menus use none, as the program reads them without a pack.
+
+Packs depend on this format: a property, a table or a kind of element may be added, none renamed or removed, and the order does not change. Details: `docs/specs/ui-styles.md`.

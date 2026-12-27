@@ -17,13 +17,10 @@
                 layout: (margin: (bottom: 14)),
             ),
             (
-                slice: 4,
-                kind: Button(
-                    on_click: [Do("come-back")],
-                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
-                ),
+                style: "action",
+                kind: Button(on_click: [Do("come-back")]),
                 layout: (width: Px(440)),
-                children: [(kind: Text(text: "mossholm.death.come_back", color: "102321"))],
+                children: [(kind: Text(text: "mossholm.death.come_back"))],
             ),
             (
                 kind: Button(on_click: [Do("quit-to-title")]),
