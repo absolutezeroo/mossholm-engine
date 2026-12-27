@@ -123,7 +123,7 @@ mod tests {
     use super::*;
     use crate::edit::test_game::{FLOW, Game, at, body};
 
-    const FILES: [(&str, &str); 6] = [
+    const FILES: [(&str, &str); 7] = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
         ("cube.ron", "(color: (1, 1, 1))"),
         (
