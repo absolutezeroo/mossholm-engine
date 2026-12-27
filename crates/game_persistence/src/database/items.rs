@@ -121,17 +121,26 @@ pub(super) async fn write_owed(
 /// What blocks are to leave still, by chunk. A row that no server writes is left out and said: never a reason
 /// to refuse the world.
 pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError> {
-    type Row = (i64, i64, Option<String>, i64, Option<Vec<u8>>);
+    // The name and the data each after whether there is one: none longer than a server writes is read.
+    type Row = (i64, i64, bool, Option<String>, i64, bool, Option<Vec<u8>>);
+    let most = |len: usize| i64::try_from(len).unwrap_or(i64::MAX);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT chunk, local, type_name, quantity, data FROM owed ORDER BY chunk, place",
+        "SELECT chunk, local, type_name IS NOT NULL, \
+         CASE WHEN length(CAST(type_name AS BLOB)) <= ?1 THEN type_name END, quantity, \
+         data IS NOT NULL, CASE WHEN length(data) <= ?2 THEN data END \
+         FROM owed ORDER BY chunk, place",
     )
+    .bind(most(MAX_ITEM_NAME_LEN))
+    .bind(most(MAX_STACK_DATA_LEN))
     .fetch_all(writer)
     .await?;
     let mut chunks: Vec<OwedChunk> = Vec::new();
     let mut unreadable = 0_usize;
-    for (chunk, local, name, quantity, data) in rows {
+    for (chunk, local, named, name, quantity, carries, data) in rows {
+        let whole = named == name.is_some() && carries == data.is_some();
         let row: OwedRow = (local, name, quantity, data);
-        let (Some(chunk), Some(give)) = (ChunkKey::from_raw(chunk), OwedGive::from_row(row)) else {
+        let give = OwedGive::from_row(row).filter(|_| whole);
+        let (Some(chunk), Some(give)) = (ChunkKey::from_raw(chunk), give) else {
             unreadable += 1;
             continue;
         };

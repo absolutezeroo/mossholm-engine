@@ -198,7 +198,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
                     if let Some(durability) = &mut item.durability {
-                        durability.settle(item.consumed.is_some());
+                        durability.settle(item.consumed.is_some(), item.holds.is_some());
                         wearing.push((file, name.clone()));
                     }
                     items.insert(name, item);
@@ -265,6 +265,9 @@ fn wear_problems(
     }
     if item.consumed.is_some() && *at_end != AtEnd::Gone {
         problems.push("one that is `consumed` is `gone` at its end: see its `leaves`".to_owned());
+    }
+    if item.holds.is_some() && item.consumed.is_none() && *at_end == AtEnd::Gone {
+        problems.push("one that `holds` stacks cannot be `gone` at its end".to_owned());
     }
     if durability.mends.len() > MAX_MENDS {
         problems.push(format!("more than {MAX_MENDS} things mend it"));

@@ -286,11 +286,28 @@ fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
     assert_eq!(lying(&app), []);
     // Written with the change of the block: a stop now loses nothing.
     assert_eq!(owed(&app), Some(&[gives(AT, COBBLE, 1)][..]));
+    // However long that takes: nothing is given up.
+    app.insert_resource(Tick(1_000_000));
+    ticks(&mut app, 1);
     app.world_mut().resource_mut::<Lying>().arrived(HERE);
     ticks(&mut app, 2);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
     // And owed no more in the batch that makes it.
     assert_eq!(owed(&app), Some(&[][..]));
+}
+
+/// Stacks recorded without the lists they were made of would be made twice: nothing of that tick is saved.
+#[test]
+fn what_was_cut_short_stops_the_saves() {
+    for cut in [false, true] {
+        let mut app = giving();
+        goes(&mut app, AT, STONE, Way::Unsupported, None);
+        ticks(&mut app, 1);
+        assert!(!app.world().resource::<OwedGives>().settling);
+        app.world_mut().resource_mut::<OwedGives>().settling = cut;
+        app.world_mut().run_system_once(stop_if_cut_short).unwrap();
+        assert_eq!(app.world().resource::<ChunkSaves>().halted(), cut);
+    }
 }
 
 /// The list recorded for the chunk of the tests and not sent yet.

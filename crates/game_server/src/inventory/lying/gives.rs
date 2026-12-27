@@ -139,14 +139,15 @@ pub(crate) fn give_blocks(
                 (kept.iter()).position(|kept| kept.pos == went.pos && Some(kept.kind) == kind)
         {
             *count -= 1;
-            owed.add(went.pos, (own, Some(kept.remove(index).data)), 1, now);
+            owed.add(went.pos, (own, Some(kept.remove(index).data)), 1);
         }
         for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
-            owed.add(went.pos, (item, None), count, now);
+            owed.add(went.pos, (item, None), count);
         }
     }
 
     owed.look(&world, now);
+    owed.settling = true;
     let OwedGives { chunks, told, .. } = owed;
     let mut room = MADE_PER_TICK;
     for of in chunks.values_mut().filter(|of| of.here) {
@@ -183,11 +184,7 @@ pub(crate) fn give_blocks(
             let made = system.make(what, &mut pile, &mut room, &mut told.full, &mut draw);
             let stays = match made {
                 Made::All => false,
-                Made::Waits if now < pile.until => true,
-                Made::Waits => {
-                    told.lost("they could not be made in time");
-                    false
-                }
+                Made::Waits => true,
                 Made::NoPlace => {
                     told.lost("there is no place for them");
                     false
@@ -201,6 +198,15 @@ pub(crate) fn give_blocks(
     }
     if let Some(items) = &system.items {
         owed.record(items, &mut system.saves);
+    }
+    owed.settling = false;
+}
+
+/// A panic in [`give_blocks`] is caught and this runs all the same: stacks may be recorded and the lists they
+/// were made of not. Both in the tick's batch, the next run would make them again: the saves stop instead.
+pub(crate) fn stop_if_cut_short(owed: Res<'_, OwedGives>, mut saves: ResMut<'_, ChunkSaves>) {
+    if owed.settling {
+        saves.halt("what blocks leave was cut short");
     }
 }
 

@@ -83,8 +83,8 @@ it, and left the stacks of a container that went without a way out of their cell
 world database (`owed`), written in the transaction of the change of the block and written again, shorter, in the one
 that makes the stacks. So a stop loses nothing, gives nothing twice, and what was drawn is never drawn again. Nothing
 is written for what is made in its own tick, which is nearly all of it. A chunk that leaves memory keeps what it is
-owed until it is back, where it used to forget it. What stays given up: a pile whose chunk is in memory and whose
-stacks cannot be read for 30 seconds, and what comes past 4,096 piles owed at once; the log says it once.
+owed until it is back, where it used to forget it. A pile waits as long as it takes. What stays given up is what
+comes past 4,096 piles owed at once, and what no chunk has a place for; the log says it once.
 
 ### Confirmation
 

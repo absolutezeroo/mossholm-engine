@@ -36,8 +36,8 @@ pub struct Durability {
     /// laid in any order: `<item>_mended`, then `<item>_mended_2`..., which a pack may `replaces`.
     #[serde(default)]
     pub mends: Vec<Mend>,
-    /// What becomes of it once they are all taken. Without this, `broken` for one that something mends and
-    /// that is not `consumed`, `gone` for any other.
+    /// What becomes of it once they are all taken. Without this, `gone` for one that is `consumed`; `broken`
+    /// for one that something mends, or that `holds` stacks, which nothing may destroy; `gone` for any other.
     #[serde(default)]
     pub at_end: Option<AtEnd>,
 }
@@ -74,10 +74,10 @@ impl Durability {
         self.at_end.as_ref().unwrap_or(&AtEnd::Gone)
     }
 
-    /// Settles the end of one that says none, `consumed` or not.
-    pub(super) fn settle(&mut self, consumed: bool) {
+    /// Settles the end of one that says none, `consumed` or not, that `holds` stacks or not.
+    pub(super) fn settle(&mut self, consumed: bool, holds: bool) {
         if self.at_end.is_none() {
-            let kept = !self.mends.is_empty() && !consumed;
+            let kept = (holds || !self.mends.is_empty()) && !consumed;
             self.at_end = Some(if kept { AtEnd::Broken } else { AtEnd::Gone });
         }
     }

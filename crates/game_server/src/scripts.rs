@@ -47,7 +47,7 @@ use crate::edit::{
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
 use crate::inventory::ContainerUsed;
-use crate::item_use::ItemUsed;
+use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -280,6 +280,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .after(apply_edit_requests)
                 // The items the frame's placements spent leave the inventories first.
                 .after(crate::inventory::take_placed)
+                // They read what was used as it was.
+                .before(PaysUses)
                 .before(settle_edits)
                 .in_set(ServerSet::Intents)
                 // A world being saved stops changing.

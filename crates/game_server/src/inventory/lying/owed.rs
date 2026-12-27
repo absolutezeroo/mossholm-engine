@@ -16,17 +16,16 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat};
-use game_sim::{TICK_HZ, VoxelWorld};
+use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
 use crate::world::ChunkSaves;
 
 /// What goes within a cube of so many cells is one pile: a part of a chunk, never of two.
 const PILE_CELLS: i32 = 4;
-/// The most piles owed at once in the chunks in memory, and the ticks one waits there for its chunk's stacks to
-/// be read.
+/// The most piles owed at once in the chunks in memory. One waits for as long as it takes: what holds it up is
+/// the server's (its saves, its ids, the stacks of a chunk that are read), and it is saved.
 const MAX_OWED: usize = 4096;
-const OWED_FOR: u32 = 30 * TICK_HZ;
 /// The tick a container that cannot be read is tried again at: never in this stay of its chunk in memory.
 pub(super) const NEVER: u32 = u32::MAX;
 
@@ -36,8 +35,6 @@ pub(super) struct Pile {
     /// Where the first of the blocks it comes from was.
     pub cell: BlockPos,
     pub count: u32,
-    /// The tick it is given up at.
-    pub until: u32,
 }
 
 /// The cube of the blocks, the item, and its data.
@@ -74,6 +71,8 @@ pub struct OwedGives {
     pub(super) told: Told,
     /// The piles of the chunks in memory.
     near: usize,
+    /// Whether stacks are being made of it, and the lists that say so not recorded yet.
+    pub(super) settling: bool,
 }
 
 impl Told {
@@ -109,8 +108,7 @@ impl OwedGives {
                     OwedWhat::Items { name, count, data } => match items.id_of(name) {
                         Some(item) => {
                             let data = data.as_deref().map(Arc::from);
-                            // Its time begins once its chunk is in memory.
-                            of.add(cell, (item, data), count.get(), 0);
+                            of.add(cell, (item, data), count.get());
                         }
                         None => of.unknown.push(give),
                     },
@@ -131,7 +129,6 @@ impl OwedGives {
         cell: BlockPos,
         what: (ItemTypeId, Option<Arc<[u8]>>),
         count: u32,
-        now: u32,
     ) {
         let of = self.chunks.entry(cell.chunk()).or_default();
         let key = (cube_of(cell), what.0, what.1);
@@ -141,7 +138,7 @@ impl OwedGives {
             return;
         }
         self.near += usize::from(begins);
-        of.add(cell, (key.1, key.2), count, now.saturating_add(OWED_FOR));
+        of.add(cell, (key.1, key.2), count);
         of.changed = true;
     }
 
@@ -152,7 +149,7 @@ impl OwedGives {
         of.changed = true;
     }
 
-    /// Which chunks are in memory at `now`: the time of what one is owed begins when it comes.
+    /// Which chunks are in memory at `now`: the containers of one that comes are tried at once.
     pub(super) fn look(&mut self, world: &VoxelWorld, now: u32) {
         self.near = 0;
         for (&chunk, of) in &mut self.chunks {
@@ -162,9 +159,6 @@ impl OwedGives {
             }
             self.near += of.piles.len();
             if came {
-                for pile in of.piles.values_mut() {
-                    pile.until = now.saturating_add(OWED_FOR);
-                }
                 for at in of.spilling.values_mut() {
                     *at = now;
                 }
@@ -190,19 +184,9 @@ impl OwedGives {
 }
 
 impl OfChunk {
-    fn add(
-        &mut self,
-        cell: BlockPos,
-        (item, data): (ItemTypeId, Option<Arc<[u8]>>),
-        count: u32,
-        until: u32,
-    ) {
+    fn add(&mut self, cell: BlockPos, (item, data): (ItemTypeId, Option<Arc<[u8]>>), count: u32) {
         let key = (cube_of(cell), item, data);
-        let pile = self.piles.entry(key).or_insert(Pile {
-            cell,
-            count: 0,
-            until,
-        });
+        let pile = self.piles.entry(key).or_insert(Pile { cell, count: 0 });
         pile.count = pile.count.saturating_add(count);
     }
 

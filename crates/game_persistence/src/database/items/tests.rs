@@ -773,6 +773,37 @@ fn what_blocks_are_to_leave_goes_with_the_stacks_that_are_made() {
     });
 }
 
+/// A damaged file: what is too long is never read, nor taken for something else, and the rest is there.
+#[test]
+fn an_owed_row_too_long_is_left_out() {
+    let temp = TempDir::new("owed-long");
+    block_on(async {
+        let db = world(&temp).await;
+        let whole = owes(1, vec![gives(STONE, 3)]);
+        let batch = TickBatch {
+            owed: vec![whole.clone()],
+            ..Default::default()
+        };
+        commit(&db, batch).await;
+        let mut writer = db.writer().acquire().await.unwrap();
+        for sql in [
+            "PRAGMA ignore_check_constraints = ON",
+            // Without its name it would be a container.
+            "INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
+             SELECT chunk, 1, 0, printf('%.*c', 100000, 'a'), 1, NULL FROM owed WHERE place = 0",
+            // Without its data it would be plain.
+            "INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
+             SELECT chunk, 2, 0, type_name, 1, zeroblob(65537) FROM owed WHERE place = 0",
+            "PRAGMA ignore_check_constraints = OFF",
+        ] {
+            sqlx::query(sql).execute(&mut *writer).await.unwrap();
+        }
+        drop(writer);
+        assert_eq!(owed(&db).await, [whole]);
+        db.close().await.unwrap();
+    });
+}
+
 #[test]
 fn a_list_no_server_means_is_refused() {
     let mut empty_data = gives(STONE, 1);

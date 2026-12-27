@@ -67,7 +67,8 @@ impl Game {
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
             .insert_resource(Tick(0))
-            .add_systems(FixedPostUpdate, (answer_uses, take_owed).chain())
+            .add_systems(FixedPostUpdate, answer_uses)
+            .add_systems(Update, take_owed)
             .add_observer(|used: On<'_, '_, ItemUsed>, mut told: ResMut<'_, Told>| {
                 told.0.push((used.item.clone(), used.at));
             });
@@ -120,9 +121,24 @@ impl Game {
 
     fn ticks(&mut self, ticks: u32) {
         for _ in 0..ticks {
+            self.late(1);
+            self.app.world_mut().run_schedule(Update);
+        }
+    }
+
+    /// So many ticks simulated in one frame, which does not end.
+    fn late(&mut self, ticks: u32) {
+        for _ in 0..ticks {
             self.app.world_mut().resource_mut::<Tick>().0 += 1;
             self.app.world_mut().run_schedule(FixedPostUpdate);
         }
+    }
+
+    fn ask(&mut self) {
+        let now = *self.app.world().resource::<Tick>();
+        let world = self.app.world_mut();
+        let mut using = world.get_mut::<UsingItem>(self.player).unwrap();
+        using.ask(now, self.held, None);
     }
 
     fn told(&self) -> &[(String, Option<BlockPos>)] {
@@ -162,6 +178,34 @@ fn a_use_costs_what_the_item_says_and_one_worn_out_is_refused() {
     game.use_it(game.held, None, BETWEEN_USES + 1);
     assert_eq!((game.told().len(), game.wear()), (2, 5));
     assert_eq!(game.refused(), 1);
+}
+
+/// The uses of one late frame are all paid at its end, and count for one another before.
+#[test]
+fn what_uses_cost_is_taken_at_the_end_of_the_frame() {
+    let mut game = Game::new();
+    for told in [1, 2, 2] {
+        game.ask();
+        game.late(BETWEEN_USES + 1);
+        assert_eq!((game.told().len(), game.wear()), (told, 0));
+    }
+    assert_eq!(game.refused(), 1, "the third finds it worn out");
+    game.app.world_mut().run_schedule(Update);
+    assert_eq!(game.wear(), 5);
+    game.app.world_mut().run_schedule(Update);
+    assert_eq!(game.wear(), 5, "once");
+}
+
+/// Never for free: what cannot be saved is not done.
+#[test]
+fn a_use_that_costs_is_refused_while_nothing_is_saved() {
+    let mut game = Game::new();
+    game.app
+        .world_mut()
+        .resource_mut::<ChunkSaves>()
+        .halt("test");
+    game.use_it(game.held, None, 1);
+    assert_eq!((game.told().len(), game.refused()), (0, 1));
 }
 
 /// Refused, a use costs nothing.

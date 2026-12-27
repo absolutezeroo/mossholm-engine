@@ -3,11 +3,13 @@
 
 use std::path::Path;
 
+use game_content::items::{Durability, ItemRegistry};
 use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
-use game_net::IntentChannel;
+use game_net::{IntentChannel, PaysForBlocks};
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{Inventory, PackScreens, PackScript, ScriptSettings, insert_scripts};
+use game_sim::{Items, Tick};
 use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::MessageSender;
 
@@ -229,6 +231,60 @@ fn a_handler_sees_what_was_given_before_it_ran() {
             .all(|&cell| server_block(net, cell) == Some(BlockId::AIR))
     });
     assert_eq!(holds(&mut net, &item), 1);
+}
+
+/// The last use of an item is heard while its player holds it still, and it is gone after.
+#[test]
+fn a_script_reads_what_was_used_at_its_last_use() {
+    const TOOL: &str = "mossholm_survival:wooden_hammer";
+    let source = format!(
+        r#"local broken
+        blocks.on_broken(function(event)
+            broken = event
+            items.give(event.player, "{TOOL}", 1)
+        end)
+        items.on_used(function(event)
+            assert(event.item == "{TOOL}")
+            assert(items.slot(event.player, 1) ~= nil, "it is gone already")
+            blocks.set(broken.at, broken.block)
+        end)"#
+    );
+    let (mut net, [cell, _]) = with_script(&source);
+    // One use takes all there are, and leaves nothing: rules of the server alone.
+    let mut shipped = game_content::test_support::shipped();
+    let kind = shipped.items.id_of(TOOL).unwrap();
+    let types = shipped.items.iter().map(|(_, item)| {
+        let mut item = item.clone();
+        if item.name == TOOL {
+            let mut wears = Durability::of(1);
+            wears.costs.told = 1;
+            item.durability = Some(wears);
+        }
+        item
+    });
+    shipped.items = ItemRegistry::new(types.collect(), &shipped.registry).unwrap();
+    net.server.insert_resource(Items(shipped.items));
+    let (player, _) = net.server_players()[0];
+    net.server
+        .world_mut()
+        .entity_mut(player)
+        .insert(PaysForBlocks);
+
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| holds(net, TOOL) == 1);
+    let tick = net.client.world().resource::<Tick>().0;
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+        .unwrap()
+        .send::<IntentChannel>(ClientIntent::UseItem {
+            tick,
+            item: kind,
+            at: None,
+        });
+    net.step_until(|net| told(net, cell) == [BlockId::AIR, before]);
+    assert_eq!(holds(&mut net, TOOL), 0);
 }
 
 /// A call that writes data is made whole or not at all: a take that fails keeps the data written

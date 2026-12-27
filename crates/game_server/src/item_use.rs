@@ -7,7 +7,9 @@
 //! it names is out of reach or in an area that keeps it out.
 //!
 //! A use may cost some of the item's own (`durability`, `costs: (use: 3)`): they are taken once the
-//! scripts heard of it, in the same tick, from the very stack that was used. One worn out is refused.
+//! scripts ran, in the same frame ([`PaysUses`]), from the very stack that was used, so that a script reads
+//! it as it was, at its last use too. No client can move it before: what one asks of its slots is done
+//! after the scripts. One worn out is refused, and so is what could not be saved.
 
 use bevy::log::debug;
 use bevy::prelude::*;
@@ -19,12 +21,14 @@ use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
-use crate::edit::{edit_rights, is_ahead, reaches};
+use crate::edit::{edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
-use crate::inventory::{Inventory, ItemSystem, SelectedSlot};
+use crate::inventory::{Inventory, ItemSystem, SelectedSlot, take_placed};
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
+use crate::schedule::ServerSet;
 use crate::session::{Placing, SessionPlayer};
+use crate::world::ChunkSaves;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.
 const BETWEEN_USES: u32 = TICK_HZ / 5;
@@ -36,8 +40,8 @@ pub(crate) struct UsingItem {
     pending: Option<(Tick, ItemTypeId, Option<BlockPos>)>,
     /// The tick the last one was answered.
     answered: Option<Tick>,
-    /// What the last one answered costs, until it is taken.
-    owed: Option<Owed>,
+    /// What those answered cost, until it is taken: of one frame, whose late ticks may answer several.
+    owed: Vec<Owed>,
     /// The requests refused so far.
     refused: u32,
 }
@@ -77,15 +81,27 @@ pub(crate) struct ItemUsed {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Uses;
 
+/// What the uses of the frame cost is taken: the scripts run before.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct PaysUses;
+
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, UsingItem>()
         .add_systems(
             FixedPostUpdate,
-            (answer_uses, take_owed)
-                .chain()
+            answer_uses
                 .in_set(Uses)
                 .after(Consumes)
                 .before(LyingTurn)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            take_owed
+                .in_set(ServerSet::Intents)
+                .in_set(PaysUses)
+                .after(take_placed)
+                .before(settle_edits)
                 .run_if(crate::shutdown::running),
         );
 }
@@ -108,7 +124,7 @@ fn answer_uses(
     tick: Res<'_, Tick>,
     kinds: Option<Res<'_, Items>>,
     bodies: Res<'_, Bodies>,
-    areas: Option<Res<'_, Areas>>,
+    (areas, saves): (Option<Res<'_, Areas>>, Option<Res<'_, ChunkSaves>>),
     server: Option<Res<'_, ServerRights>>,
     rights: Query<'_, '_, &Rights>,
     mut players: Query<'_, '_, User, Without<Placing>>,
@@ -143,11 +159,20 @@ fn answer_uses(
                     .filter(|held| held.name == item.name)
                     .ok_or("its player holds none")?;
                 let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
-                if uses > 0 && item.is_worn_out(held.wear) {
+                let id = held.item;
+                let before = using.owed.iter().filter(|owed| owed.item == id);
+                let wear = before.fold(held.wear, |wear, owed| wear.saturating_add(owed.uses));
+                if uses > 0 && item.is_worn_out(wear) {
                     return Err("it is worn out");
                 }
-                let item = held.item;
-                (uses > 0).then_some(Owed { slot, item, uses })
+                if uses > 0 && saves.as_ref().is_some_and(|saves| !saves.accepts_edits()) {
+                    return Err("what it costs could not be saved");
+                }
+                (uses > 0).then_some(Owed {
+                    slot,
+                    item: id,
+                    uses,
+                })
             } else {
                 None
             };
@@ -165,7 +190,7 @@ fn answer_uses(
         })();
         match used {
             Ok((item, owed)) => {
-                using.owed = owed;
+                using.owed.extend(owed);
                 // The others see the hand move (ADR 0074).
                 action.used = action.used.wrapping_add(1);
                 commands.trigger(ItemUsed { player, item, at });
@@ -178,15 +203,14 @@ fn answer_uses(
     }
 }
 
-/// Takes what the uses just answered cost: after the scripts heard of them, so that a script reads the
-/// stack as it was used.
+/// Takes what the uses of the frame cost, in their order.
 fn take_owed(mut players: Query<'_, '_, (Entity, &mut UsingItem)>, mut items: ItemSystem<'_, '_>) {
     for (player, mut using) in &mut players {
         // Read first: a mutable access marks it changed.
-        if using.owed.is_none() {
+        if using.owed.is_empty() {
             continue;
         }
-        if let Some(Owed { slot, item, uses }) = using.owed.take() {
+        for Owed { slot, item, uses } in std::mem::take(&mut using.owed) {
             items.take_uses(player, (slot, item), uses);
         }
     }

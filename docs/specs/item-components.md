@@ -159,7 +159,8 @@ ADR 0023 says it, the owner's choice of 2026-12-08: at zero a tool is **broken a
 The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 
 - `at_end`: `broken`; `gone`, for what is made to be used up; or `becomes("ns:item")`, another item. Without it,
-  **`broken` for an item that something `mends`** and that is not `consumed`, `gone` for any other: the item guide
+  **`broken` for an item that something `mends`**, or that `holds` stacks (nothing destroys them: `gone` is refused
+  there), and that is not `consumed`; `gone` for any other: the item guide
   asks that the short form keep its behaviour, and one that nothing mends would only fill a slot. The owner
   (2026-12-27): wait for the features, then `broken`.
 - `broken` is enough for an item to be kept and mended. `becomes` is for one that turns into something else: other

@@ -52,6 +52,13 @@ fn what_can_be_mended_breaks_and_is_kept() {
     assert_eq!(end("", ""), AtEnd::Broken);
     assert_eq!(end(", at_end: gone", ""), AtEnd::Gone);
     assert_eq!(end("", ", consumed: (takes_s: 1)"), AtEnd::Gone);
+
+    // Nor is one destroyed with the stacks inside it.
+    let bag = "(durability: (max: 60), holds: (slots: 4, per_slot: 9))";
+    let loaded = with_items(&[("bag.ron", bag)]).unwrap();
+    let bag = loaded.items.get(loaded.items.id_of("mymod:bag").unwrap());
+    let durability = bag.unwrap().durability.clone().unwrap();
+    assert_eq!(durability.at_end(), &AtEnd::Broken);
 }
 
 #[test]
@@ -94,6 +101,10 @@ fn a_wrong_cost_or_end_is_told_with_its_file() {
         (
             "(durability: (max: 5, at_end: broken), consumed: (takes_s: 1))".to_owned(),
             "see its `leaves`",
+        ),
+        (
+            "(durability: (max: 5, at_end: gone), holds: (slots: 4, per_slot: 9))".to_owned(),
+            "`holds` stacks",
         ),
     ] {
         let told = problems(&[others[0], others[1], ("thing.ron", &file)]);

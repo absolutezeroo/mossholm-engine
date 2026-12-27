@@ -37,7 +37,7 @@ use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
-pub(crate) use gives::give_blocks;
+pub(crate) use gives::{give_blocks, stop_if_cut_short};
 pub use owed::OwedGives;
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.
