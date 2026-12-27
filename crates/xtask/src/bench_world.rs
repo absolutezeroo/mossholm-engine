@@ -15,6 +15,15 @@ use crate::{Result, cargo, workspace_root};
 
 /// The scene of a command that names none.
 const DEFAULT_SCENE: &str = "machines";
+/// The build `fly-bench` plays.
+const BUILD: [&str; 6] = [
+    "-p",
+    "game",
+    "--profile",
+    "profiling",
+    "--features",
+    "debug_remote",
+];
 /// What stands for every scene.
 const ALL: &str = "all";
 /// The scenes `fly-bench --suite` plays, each with thousands of one thing at work, then the one with
@@ -30,7 +39,8 @@ pub const USAGE: &str = "cargo xtask bench-world [SCENE] [--worlds DIR]
   pistons, water and items have thousands of one of them each. Scene `land` is the
   generated land as it is the day it is made, for flights over terrain that streams in: later
   changes of the generator's settings do not reach it. SCENE `all`: every one of them, what
-  `fly-bench --suite` needs.
+  `fly-bench --suite` needs. It builds the game too (target/profiling/game): a game older than
+  a world may not open it.
   --worlds DIR       makes it there instead, as world bench-SCENE, to play in it by hand; refused
                      when DIR has one already";
 
@@ -54,6 +64,12 @@ pub fn is_scene_name(name: &str) -> bool {
 
 pub fn run(args: &[String]) -> Result<()> {
     let (scene, worlds) = parse(args)?;
+    // The game with the maker, from the same code: an older game refuses a world of a newer schema.
+    println!("bench-world: building the game and what makes its worlds");
+    let mut build = vec!["build"];
+    build.extend(BUILD);
+    build.extend(["--bins", "--example", "bench_world"]);
+    cargo(&build)?;
     if scene == ALL {
         return SUITE
             .into_iter()
@@ -82,21 +98,11 @@ fn make(scene: &str, worlds: Option<&str>) -> Result<()> {
         scenes(&root).display().to_string()
     };
     fs::create_dir_all(&worlds).map_err(|e| format!("creating {worlds}: {e}"))?;
-    cargo(&[
-        "run",
-        "--quiet",
-        "-p",
-        "game",
-        "--profile",
-        "profiling",
-        "--features",
-        "debug_remote",
-        "--example",
-        "bench_world",
-        "--",
-        &file.display().to_string(),
-        &worlds,
-    ])
+    let file = file.display().to_string();
+    let mut run = vec!["run", "--quiet"];
+    run.extend(BUILD);
+    run.extend(["--example", "bench_world", "--", &file, &worlds]);
+    cargo(&run)
 }
 
 /// The scene's name, and the folder asked for.
