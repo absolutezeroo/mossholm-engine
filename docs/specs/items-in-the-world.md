@@ -142,6 +142,16 @@ first:
 - `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, a list, below),
   `biomes`, `not`. All of them must hold.
 - `last: true`: if it gives, the entries after it are not read.
+- **Each way a block goes may give something of its own** (the owner's wish, 2026-12-27): broken it gives itself,
+  broken by its fall it gives shards, crushed it gives dust, washed away it gives nothing:
+
+  ```ron
+  drops: [
+      (itself: true, when: (by: [broken, unsupported])),
+      (item: "mymod:shard", count: (2, 4), when: (by: [landed])),
+      (item: "mymod:dust", when: (by: [crushed])),
+  ]
+  ```
 - A table naming tables: at most 4 deep, never in a circle, checked at load. At most 64 entries, and
   1,024 items given at once.
 - `requires_tool` of `mining` stands before the list: the wrong tool gives nothing.

@@ -52,6 +52,15 @@ enum DropsWord {
 /// (item: "mymod:gem", count: (1, 3)),
 /// (item: "mymod:seed", chance: 50, when: (by: [broken])),
 /// ```
+///
+/// Each way a block goes may give something of its own; a way that no entry names gives nothing:
+///
+/// ```ron
+/// (itself: true, when: (by: [broken, unsupported])),
+/// (item: "mymod:shard", count: (2, 4), when: (by: [landed])),
+/// (item: "mymod:dust", when: (by: [crushed])),
+/// (table: "mymod:wet", when: (by: [washed])),
+/// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LootEntry {

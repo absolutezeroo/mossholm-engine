@@ -306,6 +306,40 @@ fn an_entry_asks_for_a_state_a_way_and_what_is_not() {
     assert!(holds(washed(), None, &asks));
 }
 
+/// Each way a block goes may give something of its own, and one that no entry names gives nothing.
+#[test]
+fn each_way_a_block_goes_gives_its_own() {
+    let ways = [
+        Way::Broken,
+        Way::Unsupported,
+        Way::Washed,
+        Way::Landed,
+        Way::Crushed,
+        Way::Changed,
+    ];
+    let entries = || {
+        ways.into_iter().zip(1..).map(|(way, count)| LootEntry {
+            count: LootCount {
+                least: count,
+                most: count,
+            },
+            when: Some(LootWhen {
+                by: vec![way],
+                ..LootWhen::default()
+            }),
+            ..item(LAMP)
+        })
+    };
+    let (loaded, rules) = giving(entries().collect(), Vec::new());
+    for (way, count) in ways.into_iter().zip(1..) {
+        let asks = Asks { way, ..BY_HAND };
+        let found = given(&loaded, &rules, GEM, &asks, &[]);
+        assert_eq!(found, [(LAMP.to_owned(), count)], "{way:?}");
+    }
+    let (loaded, rules) = giving(entries().skip(1).collect(), Vec::new());
+    assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[]), []);
+}
+
 /// The biomes are worked out only when an entry asks for them, and of a place that has none, none is.
 #[test]
 fn an_entry_asks_for_a_biome() {
