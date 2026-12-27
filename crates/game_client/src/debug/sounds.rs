@@ -26,7 +26,7 @@ const EVERY: Duration = Duration::from_millis(250);
 pub struct SoundPanel(bool);
 
 #[derive(Component)]
-struct Panel;
+pub(super) struct Panel;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<SoundPanel>()

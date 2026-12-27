@@ -174,7 +174,7 @@ fn each_kind_gets_its_share_of_a_single_place() {
     let mut state = State::default();
     let mut had = [Duration::ZERO; Kind::ALL.len()];
     // A far tile lasts longer than a mesh.
-    let lasts = [3, 1, 4, 20].map(Duration::from_millis);
+    let lasts = [3, 1, 4, 20, 2].map(Duration::from_millis);
     let mut turns = |state: &mut State, kinds: &[Kind], turns: usize| {
         for _ in 0..turns {
             for &kind in kinds {
@@ -195,16 +195,18 @@ fn each_kind_gets_its_share_of_a_single_place() {
         }
         std::mem::take(&mut had).map(|time| time.as_secs_f64())
     };
-    let share = |had: [f64; 4]| had.map(|time| time / had.iter().sum::<f64>());
+    let share = |had: [f64; Kind::ALL.len()]| had.map(|time| time / had.iter().sum::<f64>());
 
-    let [meshes, chunks, far_meshes, far_tiles] = share(turns(&mut state, &Kind::ALL, 20_000));
-    assert!((meshes - 4.0 / 9.0).abs() < 0.02, "{meshes}");
-    assert!((chunks - 3.0 / 9.0).abs() < 0.02, "{chunks}");
-    assert!((far_meshes - 1.0 / 9.0).abs() < 0.02, "{far_meshes}");
-    assert!((far_tiles - 1.0 / 9.0).abs() < 0.02, "{far_tiles}");
+    let [meshes, chunks, far_meshes, far_tiles, ways] =
+        share(turns(&mut state, &Kind::ALL, 20_000));
+    assert!((meshes - 4.0 / 12.0).abs() < 0.02, "{meshes}");
+    assert!((chunks - 3.0 / 12.0).abs() < 0.02, "{chunks}");
+    assert!((far_meshes - 1.0 / 12.0).abs() < 0.02, "{far_meshes}");
+    assert!((far_tiles - 1.0 / 12.0).abs() < 0.02, "{far_tiles}");
+    assert!((ways - 3.0 / 12.0).abs() < 0.02, "{ways}");
 
     // The meshes alone for a long time, then the far tiles come back.
-    for kind in [Kind::Chunks, Kind::FarMeshes, Kind::FarTiles] {
+    for kind in [Kind::Chunks, Kind::FarMeshes, Kind::FarTiles, Kind::Ways] {
         state.line(kind).waiting.clear();
     }
     turns(&mut state, &[Kind::Meshes], 5_000);

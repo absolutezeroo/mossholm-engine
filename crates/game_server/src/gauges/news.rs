@@ -140,7 +140,7 @@ impl PlayerGauges {
     }
 
     /// What became of its player since the last call, the gauges that arrived at an end included.
-    fn take_news(&mut self, rules: &Gauges, names: &GaugeNames, now: u64) -> Vec<News> {
+    pub(super) fn take_news(&mut self, rules: &Gauges, names: &GaugeNames, now: u64) -> Vec<News> {
         let mut news = std::mem::take(&mut self.harmed.news);
         let ends = self.ends_at(rules, names, now);
         // A bound that comes down to what a gauge holds is no arrival: it did not go up.

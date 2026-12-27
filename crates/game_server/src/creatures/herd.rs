@@ -84,7 +84,7 @@ impl Creatures {
             .collect();
         let own = age(id, creature);
         all.push((own, 0.0));
-        all.sort_by(|(one, _), (other, _)| one.cmp(other));
+        all.sort_by_key(|(age, _)| *age);
         let place = all.iter().position(|(age, _)| *age == own).unwrap_or(0);
         let first = place / group.most * group.most;
         let these = all.iter().skip(first).take(group.most);

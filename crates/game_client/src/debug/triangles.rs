@@ -107,7 +107,7 @@ impl Triangles {
 }
 
 #[derive(Component)]
-struct Panel;
+pub(super) struct Panel;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Triangles>()

@@ -178,7 +178,7 @@ fn room_is_kept_for_what_warns() {
     let (others, warnings) = (many(9, false), many(10, true));
     let start = |heard: &mut Scene, all: Vec<Play>| {
         heard.step(0.01, |plays| {
-            all.into_iter().for_each(|play| plays.push(play))
+            all.into_iter().for_each(|play| plays.push(play));
         });
     };
     start(&mut heard, plays(&others[..8], 2.0));

@@ -27,6 +27,10 @@ use crate::session::saves::LastSaved;
 use crate::streaming::ChunkStream;
 
 /// What a load's answer leads to: a step, or another load after the back-off.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one at a time, on the stack of the join it is of: a `Box` would save nothing"
+)]
 enum Answered {
     Step(Step),
     Retry,

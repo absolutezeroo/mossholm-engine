@@ -76,6 +76,14 @@ fn heard_line(told: &Told, now_s: f64) -> String {
     )
 }
 
+/// Which one is not heard, where, and why.
+fn missed_line(one: &Missed) -> String {
+    let at = one.at.map_or_else(String::new, |at| {
+        format!(" at {:.0} {:.0} {:.0}", at.x, at.y, at.z)
+    });
+    format!("{}{at}: {}", one.sound.name, one.why.words())
+}
+
 /// The panel's lines, with `most` at most of those heard, of those that should go on and of those missed.
 pub fn report_lines(report: &SoundReport, most: usize) -> Vec<String> {
     let place = report
@@ -116,7 +124,7 @@ pub fn report_lines(report: &SoundReport, most: usize) -> Vec<String> {
     if !report.going.is_empty() {
         lines.push("Should go on, not heard:".to_owned());
         let going = report.going.iter().take(most);
-        lines.extend(going.map(|one| format!("  {}: {}", one.sound.name, one.why.words())));
+        lines.extend(going.map(|one| format!("  {}", missed_line(one))));
         more(&mut lines, report.going.len());
     }
     if !report.missed.is_empty() {
@@ -124,11 +132,7 @@ pub fn report_lines(report: &SoundReport, most: usize) -> Vec<String> {
         let missed = report.missed.iter().take(most);
         lines.extend(missed.map(|one| {
             let ago = report.now_s - one.when_s;
-            format!(
-                "  {ago:>5.1} s ago  {}: {}",
-                one.sound.name,
-                one.why.words()
-            )
+            format!("  {ago:>5.1} s ago  {}", missed_line(one))
         }));
     }
     if !report.counts.is_empty() {
@@ -242,7 +246,10 @@ mod tests {
         let report = SoundReport {
             now_s: 10.0,
             going: vec![missed(Why::Shut)],
-            missed: vec![missed(Why::TooFar)],
+            missed: vec![Missed {
+                at: Some(Vec3::new(12.0, 64.0, -3.0)),
+                ..missed(Why::TooFar)
+            }],
             counts: vec![(Why::TooFar, 4), (Why::Same, 2)],
             warnings: 1,
             twice: 3,
@@ -256,7 +263,7 @@ mod tests {
                 "Should go on, not heard:",
                 "  t:one: shut off by the player",
                 "Not heard, the latest first:",
-                "    2.5 s ago  t:one: too far",
+                "    2.5 s ago  t:one at 12 64 -3: too far",
                 "In this world: too far 4, the same just started 2",
                 "Warnings lost for want of room: 1",
                 "Started here and told by the server too: 3 (last t:one)",

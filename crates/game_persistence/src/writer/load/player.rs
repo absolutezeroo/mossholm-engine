@@ -50,6 +50,10 @@ pub struct StoredPlayer {
 
 /// What the database knows of an identity.
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one at a time, for each login: a `Box` would save nothing"
+)]
 pub enum PlayerLookup {
     /// Never seen in this world: a first login (allocate a `PlayerId`, spawn at the spawn
     /// point).
