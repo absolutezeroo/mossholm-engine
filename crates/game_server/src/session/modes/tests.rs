@@ -236,6 +236,23 @@ fn the_same_mode_is_only_written_down() {
     assert_eq!(screen.current(), Some(0));
 }
 
+/// One that came in with another set's stacks, its sets aside too many that day, gets those of its mode by
+/// asking for the mode it is in.
+#[test]
+fn the_same_mode_gives_back_its_own_stacks() {
+    let (mut app, player) = game();
+    let mut kept = app.world_mut().get_mut::<KeptMode>(player).unwrap();
+    "b:set".clone_into(&mut kept.holds);
+    assert_eq!(change(&mut app, player, PLAIN), Ok(false));
+    assert_eq!(holds(&app, player), []);
+    let saves = app.world().resource::<ChunkSaves>();
+    let expected = save(Some("a:plain"), "", &[(1, "b:set")]);
+    assert_eq!(saves.pending_modes(), [expected]);
+    assert!(app.world().resource::<Told>().0.is_empty());
+    assert_eq!(change(&mut app, player, OTHER), Ok(true));
+    assert_eq!(holds(&app, player), [(0, 1)]);
+}
+
 /// What it had open is closed, what it was at is over, and what lay in the grid went aside with the rest: there
 /// is no room to give it back, and nowhere to throw it.
 #[test]

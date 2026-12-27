@@ -165,11 +165,12 @@ fn the_tab_is_found_again() {
 fn one_is_asked_for_or_a_full_stack() {
     let items = shipped().items;
     let of = |name: &str| items.id_of(&format!("mossholm_survival:{name}")).unwrap();
-    let counted = |name, full| match take(&items, of(name), full, None) {
+    let counted = |name, full| match take(&items, of(name), full, None, 3) {
         Some(SlotAction::Take {
             item,
             count,
             to: None,
+            revision: 3,
         }) if item == of(name) => count.get(),
         other => panic!("{other:?}"),
     };
@@ -177,7 +178,7 @@ fn one_is_asked_for_or_a_full_stack() {
     assert!(most > 1);
     assert_eq!((counted("stick", false), counted("stick", true)), (1, most));
     assert_eq!(counted("wooden_pickaxe", true), 1);
-    assert_eq!(take(&items, ItemTypeId(u16::MAX), false, None), None);
+    assert_eq!(take(&items, ItemTypeId(u16::MAX), false, None, 3), None);
 }
 
 /// The names of the shipped tabs are in the pack's words.

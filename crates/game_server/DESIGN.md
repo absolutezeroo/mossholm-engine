@@ -164,7 +164,7 @@ Edits (`src/edit.rs`, ADR 0014; a frame's requests, what they settle and what co
 
 ### What a placement costs
 
-In a world without cheats (`PaidBuilding`, inserted by `insert_world_rules`), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where cheats are allowed, placing is free. Breaking gives nothing back until there is loot.
+Unless its mode says `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. Breaking gives nothing back until there is loot.
 
 ### What a block worked costs
 
@@ -538,6 +538,25 @@ refuses every kind but one a command asks for, and `game_sim::Gauges` leaves out
 
 Tests: `src/gauges/tests/harmed.rs`, `src/commands/harm/tests.rs`, `tests/connection/gauges.rs`.
 
+### Modes
+
+The mode of a player (`src/session/modes.rs`, ADR 0099) is the one saved with it, else the world's (`WorldMode`, from
+`world.ron`); one whose pack is gone leaves its player in the world's, its name still saved. `PlayerMode` is its number,
+which the rules read through `game_sim::PlayModes`: no code asks what a mode is called.
+
+`ModeChanger::change` is the one way to another mode. In order: what lies in a grid is given back by the old rules, the
+stacks go aside and those of the new mode's set come (`inventory/aside.rs`, owner `ItemOwner::Aside`, the same tick's
+transaction as the saved mode), then the screen, the mining and what is consumed end, and `ModeChanged` is told.
+`follow_rights` works the abilities out again in the same tick; one that loses flight in the air is spared that fall.
+Two modes of one set move no stack. The exchange changes the inventory's revision, so nothing a client asked of the
+slots it saw before is done: `SlotAction::Take` and `DiscardAll` name that revision too, as they destroy.
+
+The catalogue (`src/inventory/actions/catalogue.rs`): asked of the mode's rules at each request; the server makes the
+stack, new and without data, at most a full one. Nothing destroys a stack that holds others.
+
+Tests: `src/session/modes/tests.rs`, `src/inventory/aside.rs`, `src/inventory/actions/catalogue/tests.rs`,
+`src/commands/mode/tests.rs`.
+
 ### Fly
 
 Fly (ADR 0026 folded into ADR 0031's roles, step D5-5d, `src/session/abilities.rs`): a player's `MoveAbilities` come from its link's `Rights`, never from a message: `move_abilities` gives flight iff the effective capabilities hold `mossholm.fly` (`roles::FLY`, a cheat: `Roles::effective` removes it, the owner's included, where the world forbids cheats, so there is no separate flight switch), at `Rights::max_fly_speed`, the role's quota (`RoleDef::max_fly_speed`, `None` = the nearest parent's, else `DEFAULT_MAX_FLY_SPEED`, clamped to the level table in `ResolvedRole`; built in: `visitor` and so `player` and `moderator` the default 2, `admin` `FLY_SPEED_MAX`; the owner `FLY_SPEED_MAX`); without `mossholm.fly`, the default abilities. Set at spawn (`JoinContext::spawn_player`, from the rights it computes), then kept in step by `follow_rights` (`Update`, after `advance_joins` and `dispatch_commands`: a tick without a changed `Rights` costs one pass over the links' change ticks; with one, one pass over the players, writing only a changed value with `set_if_neq`), so a `/role`, `/grant`, `/revoke` or a grant's end applies at the next simulation step and is replicated with the tick; a player losing `mossholm.fly` while flying simply stops flying (`game_sim` honours the fly bit only with the ability). `server.ron`'s `allow_flight` and `max_fly_speed` are the default role's (file-only fields above); the `game` binary sets nothing: its host is the owner. The client only holds the `MoveInput::FLY` bit and requests a `MoveInput::fly_speed` level; `game_sim` ignores both without the ability and caps the level at the grant, so there is no handler, no movement check to relax and nothing new to rate limit (the simulation is the speed cap). Tests: `src/session/abilities/tests.rs` (flight with `mossholm.fly` at the quota, nobody where cheats are forbidden, only changed links recomputed), `src/roles/tests.rs` `fly_speed_quotas_are_inherited_clamped_and_built_in`, `the_default_role_flight_settings_are_the_default_roles`, `commands::tests::a_world_without_cheats_grants_no_flight`, `commands::permissions::tests::flight::a_fly_grant_and_its_revoke_reach_the_player_at_once`, `tests/connection/movement.rs` (`fly_bit_without_the_capability_does_not_fly`, `fly_bit_with_the_capability_flies_on_the_server`, `the_host_alone_may_fly` (and not in a world without cheats), `a_fly_speed_above_the_grant_flies_at_the_grant_only`, `a_granted_fly_speed_is_honoured_on_the_server`).
@@ -764,7 +783,7 @@ server's come from a secret, so it says nothing of a game. Tests: `src/loot/expl
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
    (`Floor::take_all`, which the dead use too), once read. A container there again, or a chunk that left, keeps them
    with the cell.
-2. Where blocks are paid for (`PaidBuilding`), each block gone is drawn. For a broken one the tool is the one that
+2. Each block gone is drawn, unless the mode of who broke it says that nothing drops. For a broken one the tool is the one that
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
 3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left

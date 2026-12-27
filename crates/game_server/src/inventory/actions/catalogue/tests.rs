@@ -94,7 +94,28 @@ fn take(name: &str, n: u16, to: Option<SlotRef>) -> SlotAction {
         item: items().id_of(name).unwrap(),
         count: count(n),
         to,
+        revision: 0,
     }
+}
+
+/// `action` by a client that saw `inventory` as it is.
+fn now(inventory: &Inventory, action: SlotAction) -> SlotAction {
+    let revision = inventory.revision();
+    match action {
+        SlotAction::Take {
+            item, count, to, ..
+        } => SlotAction::Take {
+            item,
+            count,
+            to,
+            revision,
+        },
+        _ => SlotAction::DiscardAll { revision },
+    }
+}
+
+fn all(inventory: &Inventory) -> SlotAction {
+    now(inventory, SlotAction::DiscardAll { revision: 0 })
 }
 
 fn seen(inventory: &Inventory, at: u16) -> Seen {
@@ -115,7 +136,7 @@ fn a_mode_without_a_catalogue_takes_and_destroys_nothing() {
         from: seen(&mine, 0),
         count: count(1),
     };
-    for action in [take(OTHER, 1, None), discard, SlotAction::DiscardAll] {
+    for action in [take(OTHER, 1, None), discard, all(&mine)] {
         let refused = act(&mut mine, &action, false);
         assert_eq!(refused, Err(Rejected::Invalid), "{action:?}");
     }
@@ -150,6 +171,7 @@ fn what_cannot_be_is_refused() {
         item: ItemTypeId(u16::MAX),
         count: count(1),
         to: None,
+        revision: 0,
     };
     for action in [
         take(PICK, 2, None),
@@ -158,7 +180,7 @@ fn what_cannot_be_is_refused() {
         take(BLOCK, 1, Some(slot(FIRST_GRID_SLOT + 4))),
         take(BLOCK, 1, Some(screen)),
         unknown,
-        SlotAction::DiscardAll,
+        all(&mine),
     ] {
         let refused = act(&mut mine, &action, true);
         assert_eq!(refused, Err(Rejected::Invalid), "{action:?}");
@@ -172,7 +194,20 @@ fn a_slot_named_is_given_up_to_what_is_taken() {
     let mut mine = inventory(&[(0, BLOCK, 5), (1, OTHER, 2)]);
     act(&mut mine, &take(PICK, 1, Some(slot(0))), true).unwrap();
     assert_eq!(held(&mine), [(0, PICK, 1), (1, OTHER, 2), (2, BLOCK, 5)]);
-    act(&mut mine, &take(BLOCK, 1, Some(slot(1))), true).unwrap();
+    // Nothing is destroyed for a client that saw other stacks: those of another mode, or before one came.
+    let revision = mine.revision().wrapping_add(1);
+    let elsewhere = SlotAction::Take {
+        item: items().id_of(BLOCK).unwrap(),
+        count: count(1),
+        to: Some(slot(1)),
+        revision,
+    };
+    for stale in [elsewhere, SlotAction::DiscardAll { revision }] {
+        assert_eq!(act(&mut mine, &stale, true), Err(Rejected::Stale));
+    }
+    let over = take(BLOCK, 1, Some(slot(1)));
+    let over = now(&mine, over);
+    act(&mut mine, &over, true).unwrap();
     assert_eq!(held(&mine), [(0, PICK, 1), (1, BLOCK, 1), (2, BLOCK, 5)]);
     act(&mut mine, &take(BLOCK, 4, Some(slot(1))), true).unwrap();
     assert_eq!(mine.get(1).unwrap().quantity.get(), 5);
@@ -185,7 +220,8 @@ fn a_slot_named_is_given_up_to_what_is_taken() {
     let mut mine = Inventory::from_stored([vec![full], others.into()].concat());
     let refused = act(&mut mine, &take(PICK, 1, Some(slot(0))), true);
     assert_eq!(refused, Err(Rejected::Invalid));
-    act(&mut mine, &SlotAction::DiscardAll, true).unwrap();
+    let everything = all(&mine);
+    act(&mut mine, &everything, true).unwrap();
     assert_eq!(held(&mine), [(0, BLOCK, 1)]);
 }
 
@@ -203,6 +239,7 @@ fn stacks_go_for_good() {
     assert_eq!(mine.get(0).unwrap().quantity.get(), 3);
     // What its client saw is no longer there.
     assert_eq!(act(&mut mine, &some, true), Err(Rejected::Stale));
-    act(&mut mine, &SlotAction::DiscardAll, true).unwrap();
+    let everything = all(&mine);
+    act(&mut mine, &everything, true).unwrap();
     assert_eq!(held(&mine), []);
 }

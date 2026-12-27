@@ -18,11 +18,19 @@ impl Judge<'_> {
             .ok_or(Rejected::Invalid)
     }
 
-    /// `count` new items of a type, in the slot `to` or where there is room.
+    /// Refused once the player's inventory is not what its client saw at `revision`: another mode may have
+    /// brought other stacks there since, which nobody asked to destroy.
+    fn as_seen(&self, revision: u32) -> Result<(), Rejected> {
+        (self.inventory.revision() == revision)
+            .then_some(())
+            .ok_or(Rejected::Stale)
+    }
+
+    /// `count` new items of a type, in the slot `to`, with the revision its client saw, or where there is room.
     pub(super) fn take_new(
         &self,
         (item, count): (ItemTypeId, NonZeroU16),
-        to: Option<SlotRef>,
+        to: Option<(SlotRef, u32)>,
         new_id: &mut impl FnMut() -> Option<ItemId>,
     ) -> Result<Vec<ItemOp>, Rejected> {
         self.may_take_any()?;
@@ -63,7 +71,7 @@ impl Judge<'_> {
         &self,
         name: &str,
         count: NonZeroU16,
-        to: SlotRef,
+        (to, revision): (SlotRef, u32),
         new_id: &mut impl FnMut() -> Option<ItemId>,
     ) -> Result<Vec<ItemOp>, Rejected> {
         if to.container != Container::Player {
@@ -83,7 +91,10 @@ impl Judge<'_> {
                 from: stack,
                 to: own.at(free),
             },
-            None => gone(stack, there, stack.quantity)?,
+            None => {
+                self.as_seen(revision)?;
+                gone(stack, there, stack.quantity)?
+            }
         };
         Ok(vec![away, self.created(name, count, slot, new_id)?])
     }
@@ -132,8 +143,9 @@ impl Judge<'_> {
     }
 
     /// Every stack of the player is gone, those in its grid too; one with stacks inside stays.
-    pub(super) fn discard_all(&self) -> Result<Vec<ItemOp>, Rejected> {
+    pub(super) fn discard_all(&self, revision: u32) -> Result<Vec<ItemOp>, Rejected> {
         self.may_take_any()?;
+        self.as_seen(revision)?;
         let own = self.own();
         let ops: Vec<ItemOp> = (self.inventory.iter())
             .filter_map(|(slot, held)| gone(own.stack(slot, held), held, held.quantity).ok())

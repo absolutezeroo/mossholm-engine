@@ -55,6 +55,7 @@ fn pick(
             item,
             count: NonZeroU16::MIN,
             to: Some(own(to)),
+            revision: mirror.revision_of(Container::Player)?,
         }
     } else {
         return None;
@@ -149,6 +150,7 @@ mod tests {
                 item: WANTED,
                 count: NonZeroU16::MIN,
                 to: Some(own(1)),
+                revision: 3,
             };
             assert_eq!(ask, Some(taken));
         }

@@ -134,7 +134,7 @@ client is told values and rates.
 The statuses a gauge gives (`given`) are worked out with the rates, and only then: their tests' values are
 among those `next_change` looks ahead for. The server compares them with what the player has.
 
-`harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
+`harm` takes from a gauge, unless its player's mode drains no gauge and the gauge is not `in_every_mode`;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
 there. Emptied by a harm or a command, one that kills stays so until its rates are worked out again: the
 server looks for the dead at the next tick, when one that heals would already hold something. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a

@@ -14,10 +14,10 @@ ClientIntent select hotbar slot 3: 08 08 03
 ClientIntent craft recipe 300 twice: 08 09 ac 02 02 00
 ClientIntent craft recipe 1 into slot 9: 08 09 01 01 01 00 09
 ClientIntent lay recipe 300 in the grid, 64 times: 08 0a ac 02 40
-ClientIntent take one new item of type 300 into slot 9: 08 0b ac 02 01 01 00 09
-ClientIntent take one new item of type 1: 08 0b 01 01 00
+ClientIntent take one new item of type 300 into slot 9: 08 0b ac 02 01 01 00 09 01
+ClientIntent take one new item of type 1: 08 0b 01 01 00 ac 02
 ClientIntent one of it is gone for good: 08 0c 00 00 2a 05 01 01
-ClientIntent all is gone for good: 08 0d
+ClientIntent all is gone for good: 08 0d 01
 ClientIntent open my inventory: 09
 ClientIntent action 4 of screen 1: 0a 01 04
 ClientIntent close screen 1: 0b 01

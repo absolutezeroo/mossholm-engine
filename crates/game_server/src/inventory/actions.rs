@@ -252,11 +252,17 @@ pub(super) fn plan(
             judge.fill_grid((*recipe, *times), &mut new_id)?
         }
         SlotAction::QuickStack => return Err(Rejected::NotYet),
-        SlotAction::Take { item, count, to } => {
-            judge.take_new((*item, *count), *to, &mut new_id)?
+        SlotAction::Take {
+            item,
+            count,
+            to,
+            revision,
+        } => {
+            let to = to.map(|to| (to, *revision));
+            judge.take_new((*item, *count), to, &mut new_id)?
         }
         SlotAction::Discard { from, count } => judge.discard(from, *count)?,
-        SlotAction::DiscardAll => judge.discard_all()?,
+        SlotAction::DiscardAll { revision } => judge.discard_all(*revision)?,
     };
     if !judge.goes_in(&ops) {
         return Err(Rejected::Refused);

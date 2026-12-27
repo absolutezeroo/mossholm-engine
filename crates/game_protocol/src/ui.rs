@@ -100,16 +100,20 @@ pub enum SlotAction {
     /// `times` times or as many as can be if that is fewer. What lay in the grid goes back first.
     FillGrid { recipe: u16, times: u16 },
     /// `count` new items of the type `item`, at most a stack, for a player whose mode has the catalogue (ADR
-    /// 0099): in the slot `to` of its inventory, or without one where the server finds room.
+    /// 0099): in the slot `to` of its inventory, or without one where the server finds room. What lies in `to`
+    /// goes for good where no other slot is free, only if the inventory is still at the `revision` the client
+    /// saw.
     Take {
         item: ItemTypeId,
         count: NonZeroU16,
         to: Option<SlotRef>,
+        revision: u32,
     },
     /// `count` of `from` are gone for good, in such a mode.
     Discard { from: Seen, count: NonZeroU16 },
-    /// All that the player holds is gone for good, in such a mode.
-    DiscardAll,
+    /// All that the player holds is gone for good, in such a mode, if its inventory is still at the `revision`
+    /// the client saw.
+    DiscardAll { revision: u32 },
 }
 
 /// A stack as the server sends it.
