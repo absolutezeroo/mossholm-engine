@@ -182,33 +182,34 @@ fn a_flight_has_its_own_server_settings() {
 /// A flight measures the game, not the screen, and not the player's own settings.
 #[test]
 fn a_flight_has_its_own_client_settings_without_a_limit() {
-    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--offscreen"])) else {
+    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--offscreen", "--port", "15743"]))
+    else {
         panic!("a flight");
     };
     assert!(options.offscreen);
-    let settings = game::client_ron(true, None, None);
+    let settings = game::client_ron(&options);
     for part in [
         "vsync: false",
         "frame_cap: \"off\"",
         "offscreen: true",
         "offscreen_fps: 1000",
+        "port: 15743",
     ] {
         assert!(settings.contains(part), "{settings}");
     }
-    assert!(game::client_ron(false, None, None).contains("offscreen: false"));
-
     let more = "meshing: (mesh_threads: 4)";
     let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--client", more])) else {
         panic!("a flight");
     };
-    let settings = game::client_ron(false, None, options.client.as_deref());
+    let settings = game::client_ron(&options);
+    assert!(settings.contains("offscreen: false"));
     assert!(settings.ends_with(&format!(", {more})\n")), "{settings}");
 
     let fields = "skip_covered: false";
     let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--video", fields])) else {
         panic!("a flight");
     };
-    let settings = game::client_ron(false, options.video.as_deref(), None);
+    let settings = game::client_ron(&options);
     let video = format!("video: (vsync: false, frame_cap: \"off\", {fields}), ");
     assert!(settings.contains(&video), "{settings}");
 }
