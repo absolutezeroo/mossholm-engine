@@ -168,12 +168,10 @@ fn harms_cost_what_is_worn() {
     };
     let neck = r#", worn: (slot: "mymod:neck")"#;
     let one = item(r#""mymod:blow": 2"#, neck);
-    let loaded = with_items(&[("wrap.ron", &one)]).unwrap();
-    let costs = loaded.items.iter().find_map(|(_, item)| {
-        let wears = item.durability.as_ref()?;
-        (item.name == "mymod:wrap").then(|| wears.costs.harmed.clone())
-    });
-    assert_eq!(costs, Some([("mymod:blow".to_owned(), 2)].into()));
+    let loaded = with_items(&[("wrap.ron", &*one)]).unwrap();
+    let wrap = (loaded.items.iter()).find(|(_, item)| item.name == "mymod:wrap");
+    let costs = &wrap.unwrap().1.durability.as_ref().unwrap().costs;
+    assert_eq!(costs.harmed.get("mymod:blow"), Some(&2));
     for (item, said) in [
         (item(r#""mymod:blow": 2"#, ""), "the cost of what is `worn`"),
         (
@@ -185,7 +183,7 @@ fn harms_cost_what_is_worn() {
             "does not depend on `other`",
         ),
     ] {
-        let found = problems(&[("wrap.ron", &item)]);
+        let found = problems(&[("wrap.ron", &*item)]);
         assert!(found.contains(said), "{found}");
     }
 }

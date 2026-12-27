@@ -674,9 +674,9 @@ impl<'a> Judge<'a> {
     fn free_to_wear(&self, name: &str) -> Option<ItemSlot> {
         let places = self.rules.worn?.places_of(name)?;
         let own = self.own();
-        (self.rules.shown.iter())
+        (self.rules.shown.iter().copied())
             .filter(|number| places.contains(number))
-            .map(|&number| FIRST_WORN_SLOT.saturating_add(number))
+            .map(|number| FIRST_WORN_SLOT.saturating_add(number))
             .find(|&slot| own.inventory.get(slot).is_none())
             .map(|slot| own.at(slot))
     }
