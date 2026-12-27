@@ -27,12 +27,13 @@ pub use bindings::{
     ItemsUsedEvent, LabelLine, ModsMessageEvent, ModsSendCommand, NetworksChangedEvent,
     PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
     ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand,
+    WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};
 pub use limits::Limits;
-pub use script::{ScriptWorld, writes_data};
+pub use script::{ScriptWorld, made_together};
 pub use storage::{Change, Space};
 
 #[cfg(test)]

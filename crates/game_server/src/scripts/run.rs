@@ -18,7 +18,7 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, ServerRefusedEvent, Space, Tick, writes_data,
+    Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
@@ -402,15 +402,21 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
-        // A call that writes data: what it asks of items and data, and the blocks it set where
-        // it writes, are made before the rest, or nothing it asked is.
+        // A call that opens a transaction, or writes data: what it asks of items and data, and
+        // the blocks it sets (those where it writes, without a transaction), are made before the
+        // rest, or nothing it asked is.
         let mut batch = batch;
-        if batch.iter().any(|asked| writes_data(&asked.command)) {
-            let (together, rest) = block_data::part(batch);
+        let opens = |asked: &Asked| matches!(asked.command, Command::TransactionsOpen(_));
+        let transaction = batch.iter().position(opens).map(|at| batch.remove(at));
+        let reopened = batch.iter().any(opens);
+        batch.retain(|asked| !opens(asked));
+        if transaction.is_some() || batch.iter().any(|asked| made_together(&asked.command)) {
+            let (together, rest) = block_data::part(batch, transaction.is_some());
             batch = rest;
             made = (together.iter())
                 .map(|asked| items::cost(&asked.command))
-                .fold(made, usize::saturating_add);
+                .fold(made, usize::saturating_add)
+                .saturating_add(usize::from(transaction.is_some()));
             let saving = inventories.saves().accepts_edits();
             let mut hands = Hands {
                 items: items.as_deref(),
@@ -424,7 +430,20 @@ pub(super) fn run_scripts(
             let mut sets: Vec<(&Asked, SetBlock)> = Vec::new();
             let mut about_items = None;
             let mut failed = None;
+            if let Some(open) = &transaction {
+                let why = if reopened {
+                    Some("a call opens one transaction")
+                } else if made > settings.commands_per_tick {
+                    Some("too many commands in this tick")
+                } else {
+                    None
+                };
+                failed = why.map(|why| (open, why.to_owned()));
+            }
             for asked in &together {
+                if failed.is_some() {
+                    break;
+                }
                 let pack = pack_of(&asked.script);
                 let done = if made > settings.commands_per_tick {
                     Err("too many commands in this tick".to_owned())
@@ -465,7 +484,21 @@ pub(super) fn run_scripts(
                     break;
                 }
             }
-            if failed.is_none() {
+            if failed.is_none()
+                && let Some(open) = &transaction
+            {
+                // All of them or none: a block once set is not taken back.
+                let places: Vec<_> = (sets.iter())
+                    .map(|(_, set)| (set.pos, (set.was, set.to)))
+                    .collect();
+                frame.quietly(open.of_a_change, open.of_a_network);
+                if let Err((index, why)) = frame.set_blocks(&mut ctx, &boxes, &places)
+                    && let Some(&(asked, _)) = sets.get(index)
+                {
+                    failed = Some((asked, not_set(ctx.registry, why)));
+                }
+                frame.quietly(false, false);
+            } else if failed.is_none() {
                 for (asked, set) in &sets {
                     frame.quietly(asked.of_a_change, asked.of_a_network);
                     let made = set.make(&mut frame, &mut ctx, &boxes);
@@ -490,6 +523,18 @@ pub(super) fn run_scripts(
                     failed = Some((last, why));
                 }
             }
+            if let Some(open) = &transaction
+                && let Command::TransactionsOpen(opened) = &open.command
+            {
+                let why = failed.as_ref().map(|(_, why)| why.clone());
+                let ended = TransactionsEndedEvent {
+                    tag: opened.tag.clone(),
+                    done: why.is_none(),
+                    why,
+                    player: opened.player,
+                };
+                told.push((open.script.clone(), Event::TransactionsEnded(ended)));
+            }
             match failed {
                 None => writes.commit(planned, &mut frame, ctx.registry, inventories.saves()),
                 Some((asked, why)) => {
@@ -510,6 +555,7 @@ pub(super) fn run_scripts(
                     }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
+                    Command::TransactionsOpen(_) => None,
                     // The runtime takes these before they come here.
                     Command::ModsSend(_) => None,
                     Command::BlocksSet(set) => {
@@ -861,6 +907,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
             "blocks.set"
         }
+        Command::TransactionsOpen(open) => {
+            (told.player, told.name) = (open.player, Some(open.tag.clone()));
+            "transactions.open"
+        }
         Command::ModsSend(send) => {
             told.name = Some(send.to.clone());
             "mods.send"
@@ -1188,12 +1238,15 @@ impl SetBlock {
         boxes: &[Aabb],
     ) -> Result<(), String> {
         let set = frame.set_block(ctx, boxes, self.pos, (self.was, self.to));
-        set.map_err(|why| match why {
-            NotSet::Holds(block) => {
-                format!("the cell holds {}", ctx.registry.name(block).unwrap_or("?"))
-            }
-            why => why.to_string(),
-        })
+        set.map_err(|why| not_set(ctx.registry, why))
+    }
+}
+
+/// Why a block was not set, in words.
+fn not_set(registry: &BlockRegistry, why: NotSet) -> String {
+    match why {
+        NotSet::Holds(block) => format!("the cell holds {}", registry.name(block).unwrap_or("?")),
+        why => why.to_string(),
     }
 }
 

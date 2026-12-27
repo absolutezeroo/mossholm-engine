@@ -2,8 +2,10 @@
 //! but for the reach and the items, then a change of the frame like any other. So is the state of a block
 //! that works alone.
 
-use game_sim::{EditError, all_stand, change_whole};
-use game_voxel::{Aabb, BlockId, BlockPos};
+use std::collections::BTreeSet;
+
+use game_sim::{EditError, all_stand, change_whole, writes_obstruct};
+use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
 
 use super::FlowContext;
 use super::scheduled::Changing;
@@ -34,6 +36,16 @@ pub(crate) enum NotSet {
     NoRoom,
     #[error("the block could not be changed")]
     Refused,
+    #[error("a cell is set twice")]
+    SetTwice,
+}
+
+/// A set of a block that was judged, to be made.
+struct Judged {
+    pos: BlockPos,
+    from: BlockId,
+    to: BlockId,
+    writes: Vec<(BlockPos, Cell)>,
 }
 
 impl FrameEdits {
@@ -47,6 +59,73 @@ impl FrameEdits {
         pos: BlockPos,
         (was, to): (Option<BlockId>, BlockId),
     ) -> Result<(), NotSet> {
+        let Some(judged) = self.judge_set(ctx, pos, (was, to))? else {
+            return Ok(());
+        };
+        if all_stand(ctx.world, ctx.registry, &judged.writes) != Ok(true) {
+            return Err(NotSet::WouldNotStand);
+        }
+        self.make_set(ctx, bodies, &judged)
+    }
+
+    /// Sets every block of `sets`, as [`Self::set_block`] sets one, or none; which of them is
+    /// refused, and why. Each is judged on the world as it is before the first, a cell is set
+    /// once, and whether the blocks stand is judged with all of them there: one may stand on
+    /// another of them.
+    pub(crate) fn set_blocks(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        sets: &[(BlockPos, (Option<BlockId>, BlockId))],
+    ) -> Result<(), (usize, NotSet)> {
+        let (mut named, mut taken) = (BTreeSet::new(), BTreeSet::new());
+        let mut judged = Vec::with_capacity(sets.len());
+        let mut writes = Vec::new();
+        for (index, &(pos, asked)) in sets.iter().enumerate() {
+            if !named.insert(pos) {
+                return Err((index, NotSet::SetTwice));
+            }
+            let Some(set) = (self.judge_set(ctx, pos, asked)).map_err(|why| (index, why))? else {
+                continue;
+            };
+            // Two of a block of several cells would each write the whole of it.
+            if !set.writes.iter().all(|&(at, _)| taken.insert(at)) {
+                return Err((index, NotSet::SetTwice));
+            }
+            writes.extend_from_slice(&set.writes);
+            judged.push((index, set));
+        }
+        let Some(&(first, _)) = judged.first() else {
+            return Ok(());
+        };
+        if all_stand(ctx.world, ctx.registry, &writes) != Ok(true) {
+            return Err((first, NotSet::WouldNotStand));
+        }
+        // What making one could still refuse, asked of all of them before any is made.
+        let chunks: BTreeSet<ChunkPos> = writes.iter().map(|(at, _)| at.chunk()).collect();
+        if writes_obstruct(ctx.world, ctx.registry, &writes, bodies)
+            || !(ctx.residency).admits_flows(chunks.iter().copied(), ctx.caps)
+        {
+            return Err((first, NotSet::NoRoom));
+        }
+        if (chunks.iter()).any(|&chunk| ctx.messages.revision(chunk).is_none()) {
+            return Err((first, NotSet::Refused));
+        }
+        for (index, set) in &judged {
+            (self.make_set(ctx, bodies, set)).map_err(|why| (*index, why))?;
+        }
+        Ok(())
+    }
+
+    /// The cells a set of `pos` would write, `None` if the cell already holds it, or why it is
+    /// refused; all but what is judged of cells together: whether what is written stands,
+    /// whether a player is in the way and the room among the modified chunks.
+    fn judge_set(
+        &self,
+        ctx: &FlowContext<'_>,
+        pos: BlockPos,
+        (was, to): (Option<BlockId>, BlockId),
+    ) -> Result<Option<Judged>, NotSet> {
         if self.not_saving {
             return Err(NotSet::NotSaving);
         }
@@ -71,7 +150,7 @@ impl FrameEdits {
         }
         let to = here(to);
         if is(from, to) {
-            return Ok(());
+            return Ok(None);
         }
         let several = registry.is_part(from) || registry.is_part(to);
         if several && registry.block_type(from) != registry.block_type(to) {
@@ -86,10 +165,21 @@ impl FrameEdits {
             EditError::NotInteractive => NotSet::SeveralCells,
             _ => NotSet::Refused,
         })?;
-        if all_stand(ctx.world, registry, &writes) != Ok(true) {
-            return Err(NotSet::WouldNotStand);
-        }
-        match self.change(ctx, bodies, pos, from, to) {
+        Ok(Some(Judged {
+            pos,
+            from,
+            to,
+            writes,
+        }))
+    }
+
+    fn make_set(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        set: &Judged,
+    ) -> Result<(), NotSet> {
+        match self.change(ctx, bodies, set.pos, set.from, set.to) {
             Changing::Made(_) => Ok(()),
             Changing::Later => Err(NotSet::NoRoom),
             Changing::Gone | Changing::NotCached => Err(NotSet::Refused),

@@ -54,6 +54,9 @@ fn a_lab_counts_what_is_done() {
     let content = shipped_and(&files);
     let report = lived(&content, &[("statue", 3)], 0.1);
     let text = report.to_text();
+    // It does something on no block: any whole one will do, and the first of all is a thin branch.
+    let floor = content.blocks.id_of(&report.floor).unwrap();
+    assert!(is_whole(&content.blocks, floor), "{text}");
     let kind = &report.kinds[0];
     assert_eq!((kind.count, kind.travelled), (3, 0.0));
     let [stand, never] = &kind.deeds[..] else {

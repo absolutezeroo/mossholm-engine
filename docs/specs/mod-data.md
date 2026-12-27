@@ -386,3 +386,41 @@ The guide was written against API 0.5.0; what it asks still holds. In this order
    version stops without writing over it.
 4. **An example pack for each capability.**
 5. A burst of signals with several mods measured, general callbacks against those of `script`.
+
+## Step 4a: an exchange that is one operation
+
+A handler opens a transaction; what that call asks of items, containers, blocks and their data is
+made at once or not at all. It is the mechanism a call that writes data already had, asked for by
+name and answered.
+
+```lua
+screens.on_pressed(function(e)
+    transactions.open("buy", e.player)
+    items.take(e.player, "ns:coin", 3)
+    items.give(e.player, "ns:apple", 1)
+    sounds.play("ns:sold", ...)        -- heard only if the exchange is made
+end)
+
+transactions.on_ended(function(e)      -- e.tag, e.done, e.why, e.player
+    if not e.done then players.tell(e.player, e.why, 3) end
+end)
+```
+
+| Case | What happens |
+|---|---|
+| Not enough to pay | nothing made, nothing given; `done = false` |
+| No room for the whole reward | nothing taken: a gift is whole or refused |
+| Two buyers of one unit kept in a container | the calls are made one after another: the second finds it gone |
+| Something else asked (a sound, a message to a player, a teleport) | made after, only if the transaction is; its own refusal undoes nothing |
+| What the handler wrote in `storage`, its timers, `mods.send` | part of it: taken back, or not sent, if it is not made. A timer whose firing the handler heard has fired either way |
+| Several `blocks.set` | all or none: each judged on the world as it is, then whether they stand with all of them there; a block may stand on another of them |
+| A cell set twice | the transaction is refused |
+| `transactions.open` twice in a call | refused |
+| While an action is decided | nothing is made |
+| Too many commands, saves stopped, a player gone | `done = false`, with why |
+| The server stops | the items, blocks, `storage` and timers of a made exchange are saved in one transaction of the database; `on_ended` may never be heard |
+| A handler of `on_ended` that opens another | `on_ended` is heard a tick later: once a tick at most; what it follows from is carried over |
+| A queue full of events | the end of a transaction is queued all the same: each answers one handler that ran |
+| Stock kept in a block's data, two buyers in one tick | the calls are made one after another, each before the next runs: the second reads what the first left |
+| A tag | 1 to 256 bytes, the script's own: it names which request ended |
+| Two presses of a button | two requests: a script that wants one remembers it |

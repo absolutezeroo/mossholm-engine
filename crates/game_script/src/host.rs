@@ -16,7 +16,7 @@ use crate::bindings::{
 use crate::event::Event;
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, pack_of};
-use crate::script::{Script, ScriptWorld, link, writes_data};
+use crate::script::{Script, ScriptWorld, link, made_together, opens};
 use crate::storage::{Change, Pack, Space};
 use crate::timers::Timers;
 
@@ -143,7 +143,7 @@ pub struct ScriptHost<W: 'static> {
     others: Arc<Others>,
     /// Messages sent and not yet queued, each with its receiver: the next run queues them, so
     /// that two scripts answering each other take a tick each time.
-    outbox: Vec<(String, Event)>,
+    outbox: Vec<(String, Event, After)>,
     /// Events pushed so far: the next one's place.
     pushed: u64,
     dropped: u64,
@@ -476,6 +476,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let (answer, lines, steps, back) =
                 script.call(&self.limits, event, lent, pack, timers, &self.others);
             world = back;
+            // Never made while an action is decided: nor is what it wrote kept.
+            if (answer.as_ref()).is_ok_and(|commands| commands.iter().any(opens)) {
+                pack.undo();
+                timers.undo();
+            }
             publish(&mut self.others, &script.name, pack);
             // At least one: a decision is work the next run answers for.
             self.deciding = self.deciding.saturating_add(steps.max(1));
@@ -487,9 +492,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 Ok(commands) => {
                     let mut why = None;
                     // What is read before the action and written after it may have changed
-                    // between: a decision that writes data is made of nothing but its refusal.
-                    // Dropping the write alone would give or take what it was to go with.
-                    let writes = commands.iter().any(writes_data);
+                    // between: a decision that writes data, or opens a transaction, is made of
+                    // nothing but its refusal. Dropping the write alone would give or take what
+                    // it was to go with.
+                    let writes = commands.iter().any(made_together);
                     if writes {
                         self.said.lines.push((
                             name.clone(),
@@ -607,9 +613,30 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 topic: send.topic,
                 value: send.value,
             };
-            self.outbox.push((send.to, Event::ModsMessage(message)));
+            let message = Event::ModsMessage(message);
+            self.outbox.push((send.to, message, After::default()));
         }
         (rest, refused)
+    }
+
+    /// Keeps what the last event of the script at `index` wrote, or takes it back: the storage
+    /// and timers of a call that opened a transaction follow it. `fired` is where its timers'
+    /// changes begin.
+    fn settle(&mut self, index: usize, done: bool, fired: usize) {
+        let Some(hearing) = self.scripts.get_mut(index) else {
+            return;
+        };
+        let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
+            return;
+        };
+        if done {
+            pack.keep();
+            hearing.timers.keep();
+        } else {
+            pack.undo();
+            hearing.timers.undo_to(fired);
+        }
+        publish(&mut self.others, &hearing.script.name, pack);
     }
 
     /// Queues `event` for each script that hears it.
@@ -645,7 +672,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let news = matches!(hook, Hook::BlocksChanged | Hook::BlocksNeighborChanged);
         let joined = hook == Hook::NetworksChanged;
         // Another's messages leave room for news of the world, which leaves room for the rest.
-        let room = if hook == Hook::ModsMessage {
+        // The end of a transaction is always queued: each answers one handler that ran, so they
+        // add none to what waits, and a script waits for it.
+        let room = if hook == Hook::TransactionsEnded {
+            usize::MAX
+        } else if hook == Hook::ModsMessage {
             self.limits.waiting / 4
         } else if news || joined {
             self.limits.waiting / 2
@@ -711,8 +742,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
         world: W,
         mut make: impl FnMut(W, Vec<Asked>) -> (W, Vec<(String, Event)>),
     ) -> (Option<W>, Tick) {
-        for (to, event) in std::mem::take(&mut self.outbox) {
-            self.tell(&to, event);
+        for (to, event, after) in std::mem::take(&mut self.outbox) {
+            self.tell_after(&to, event, after);
         }
         self.queue_due(world.ticks());
         let mut tick = std::mem::take(&mut self.said);
@@ -771,6 +802,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 continue;
             }
             let timers = &mut hearing.timers;
+            // Where what the handler changes begins: a timer it hears has fired for good.
+            let fired = timers.mark();
             let (answer, lines, steps, back) =
                 script.call(&self.limits, &event, lent, pack, timers, &self.others);
             world = back;
@@ -786,7 +819,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 Ok(commands) if commands.is_empty() => {}
                 Ok(commands) => {
                     let of_a_refusal = event.hook() == Hook::ServerRefused;
-                    let asked = (commands.into_iter())
+                    let transaction = commands.iter().any(opens);
+                    let name = name.clone();
+                    let asked: Vec<Asked> = (commands.into_iter())
                         .map(|command| Asked {
                             script: name.clone(),
                             command,
@@ -795,12 +830,32 @@ impl<W: ScriptWorld> ScriptHost<W> {
                             of_a_network: after.network,
                         })
                         .collect();
-                    let (asked, refused) = self.post(asked);
+                    // A transaction's messages are sent once it is made, or not at all.
+                    let (held, asked): (Vec<_>, Vec<_>) = (asked.into_iter()).partition(|asked| {
+                        transaction && matches!(asked.command, Command::ModsSend(_))
+                    });
+                    let (asked, mut refused) = self.post(asked);
                     if let Some(lent) = world.take() {
                         let (back, told) = make(lent, asked);
                         world = Some(back);
+                        if transaction {
+                            let done = !told.iter().any(|(to, event)| {
+                                *to == name
+                                    && matches!(event, Event::TransactionsEnded(end) if !end.done)
+                            });
+                            self.settle(index, done, fired);
+                            if done {
+                                refused.extend(self.post(held).1);
+                            }
+                        }
                         for (script, event) in refused.into_iter().chain(told) {
-                            self.tell_after(&script, event, after);
+                            // Heard in a later tick: a handler that opens another is not run
+                            // again within this one, however many times it is refused.
+                            if matches!(event, Event::TransactionsEnded(_)) {
+                                self.outbox.push((script, event, after));
+                            } else {
+                                self.tell_after(&script, event, after);
+                            }
                         }
                     }
                 }

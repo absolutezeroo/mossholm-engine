@@ -165,6 +165,7 @@ fn bounded(command: &Command) -> bool {
     match command {
         Command::BlocksSet(set) => name(&set.block) && set.was.as_ref().is_none_or(name),
         Command::ModsSend(send) => name(&send.to) && name(&send.topic) && value(&send.value),
+        Command::TransactionsOpen(open) => !open.tag.is_empty() && name(&open.tag),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
@@ -264,12 +265,17 @@ impl<W> State<W> {
     }
 }
 
-/// Whether `command` writes what mods keep on stacks or blocks: the server makes such a call's
-/// commands about items and data at once or not at all, and none is made of an action being
-/// decided.
+/// Whether `command` opens a transaction.
+pub(crate) fn opens(command: &Command) -> bool {
+    matches!(command, Command::TransactionsOpen(_))
+}
+
+/// Whether `command` makes the server take its call's commands together: it opens a transaction,
+/// or writes what mods keep on stacks or blocks. None is made of an action being decided.
 #[must_use]
-pub fn writes_data(command: &Command) -> bool {
+pub fn made_together(command: &Command) -> bool {
     match command {
+        Command::TransactionsOpen(_) => true,
         Command::ItemsSetData(_) | Command::ContainersSetData(_) | Command::BlocksSetData(_) => {
             true
         }
@@ -717,6 +723,8 @@ impl<W: ScriptWorld> Script<W> {
             Err(error) => Err(trapped(&error)),
         };
         match answer {
+            // What a call that opens a transaction wrote follows it: its caller says.
+            Ok(ref commands) if commands.iter().any(opens) => {}
             Ok(_) => {
                 pack.keep();
                 timers.keep();
@@ -758,6 +766,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
             Event::ModsMessage(event) => exports.call_mods_message(store, event),
+            Event::TransactionsEnded(event) => exports.call_transactions_ended(store, event),
             Event::NetworksChanged(event) => exports.call_networks_changed(store, event),
             Event::ScreensClosed(event) => exports.call_screens_closed(store, event),
             Event::CommandsTyped(event) => exports.call_commands_typed(store, event),
