@@ -149,6 +149,58 @@ fn the_faintest_gives_way_when_there_are_too_many() {
     assert_eq!(heard.names(), ["t:b", "t:c", "t:e"]);
 }
 
+/// As many sounds, each its own: `t:o0`, `t:o1`..., or `t:w0`, `t:w1`... for those that warn.
+fn many(count: usize, warns: bool) -> Vec<Arc<Sound>> {
+    let one = |number: usize| {
+        let name = format!("{}{number}", if warns { "w" } else { "o" });
+        let file = format!(r#"(files: ["one"], heard_from: 40, warns: {warns})"#);
+        sounds(&[(name.as_str(), file.as_str())]).sounds[&format!("t:{name}")].clone()
+    };
+    (0..count).map(one).collect()
+}
+
+/// What does not warn never takes the room kept, however loud; what warns takes it, then that of the others,
+/// however faint, and of its own kind that of a fainter one alone.
+#[test]
+fn room_is_kept_for_what_warns() {
+    let mut heard = Scene::new();
+    heard.settings.most = 8;
+    heard.settings.kept_for_warnings = 0.25;
+    assert_eq!(heard.settings.most_others(), 6);
+    let plays = |sounds: &[Arc<Sound>], far: f32| -> Vec<Play> {
+        let at = EAR + Vec3::X * far;
+        sounds.iter().map(|one| Play::at(one, at)).collect()
+    };
+    let count = |heard: &Scene, warns: bool| {
+        let here = heard.voices.now();
+        here.filter(|told| told.warns == warns).count()
+    };
+    let (others, warnings) = (many(9, false), many(10, true));
+    let start = |heard: &mut Scene, all: Vec<Play>| {
+        heard.step(0.01, |plays| {
+            all.into_iter().for_each(|play| plays.push(play))
+        });
+    };
+    start(&mut heard, plays(&others[..8], 2.0));
+    assert_eq!(count(&heard, false), 6, "two places stay free");
+    start(&mut heard, plays(&warnings[..3], 30.0));
+    assert_eq!((count(&heard, false), count(&heard, true)), (5, 3));
+    assert_eq!(heard.voices.unheard().warnings(), 0);
+    // A louder one takes the place of another that does not warn, never of a faint warning.
+    start(&mut heard, plays(&others[8..], 1.0));
+    assert_eq!((count(&heard, false), count(&heard, true)), (5, 3));
+    assert!(heard.names().contains(&"t:o8".to_owned()));
+    // Once all of them warn, the faintest is the one that is lost, and it is counted.
+    start(&mut heard, plays(&warnings[3..8], 20.0));
+    assert_eq!((count(&heard, false), count(&heard, true)), (0, 8));
+    start(&mut heard, plays(&warnings[8..9], 35.0));
+    assert!(!heard.names().contains(&"t:w8".to_owned()));
+    start(&mut heard, plays(&warnings[9..], 1.0));
+    assert!(heard.names().contains(&"t:w9".to_owned()));
+    assert_eq!(count(&heard, true), 8);
+    assert_eq!(heard.voices.unheard().warnings(), 2);
+}
+
 /// Another recording each time, never the same twice.
 #[test]
 fn the_recordings_take_turns() {
@@ -321,6 +373,17 @@ fn more_than_a_frame_takes_is_counted() {
     let counts: Vec<(Why, u64)> = heard.voices.unheard().counts().collect();
     let same = u64::try_from(MOST_PLAYS - 1).unwrap();
     assert_eq!(counts, [(Why::Same, same), (Why::Crowded, 3)]);
+
+    // One that warns is among them all the same.
+    let warns = many(1, true).remove(0);
+    let mut heard = Scene::new();
+    heard.step(0.1, |plays| {
+        for _ in 0..MOST_PLAYS {
+            plays.push(Play::at(&plain, EAR));
+        }
+        plays.push(Play::at(&warns, EAR));
+    });
+    assert_eq!(heard.names(), ["t:one", "t:w0"]);
 }
 
 /// A rule that starts what the client already does by itself.

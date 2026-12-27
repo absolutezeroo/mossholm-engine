@@ -122,15 +122,20 @@ pub struct Plays {
 }
 
 impl Plays {
-    /// Past [`MOST_PLAYS`] in a frame, it does not start.
+    /// Past [`MOST_PLAYS`] in a frame, it does not start; one that warns takes the place of the last that does not.
     pub fn push(&mut self, play: Play) {
         if play.loud <= 0.0 {
             return;
         }
         if self.once.len() < MOST_PLAYS {
             self.once.push(play);
-        } else {
-            self.crowded += 1;
+            return;
+        }
+        self.crowded += 1;
+        if play.sound.warns
+            && let Some(other) = self.once.iter().rposition(|other| !other.sound.warns)
+        {
+            self.once[other] = play;
         }
     }
 
@@ -291,10 +296,20 @@ pub struct Told {
     pub heard_from: f32,
     pub goes_on: bool,
     pub from_server: bool,
+    pub warns: bool,
     pub at: Option<Vec3>,
     pub heard: Heard,
     pub shares: Shares,
     pub started_s: f64,
+}
+
+/// The room there is for one more sound.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Spare {
+    Free,
+    /// That of the voice of this place, which gives way.
+    Of(usize),
+    None,
 }
 
 /// What is heard (module doc).
@@ -466,28 +481,42 @@ impl Voices {
         }
     }
 
-    /// Whether [`room_for`](Self::room_for) would make room.
-    fn has_room(&self, loud: f32, most: usize) -> bool {
-        let here = || self.all.iter().filter(|voice| voice.leaves_s.is_none());
-        here().count() < most || here().any(|voice| voice.heard.loud < loud)
+    /// The room there is for one as loud as `loud`, that `warns` or not.
+    fn spare(&self, warns: bool, loud: f32, settings: &SoundSettings) -> Spare {
+        let faintest = |warns: bool| {
+            (self.all.iter().enumerate())
+                .filter(|(_, voice)| voice.leaves_s.is_none() && voice.sound.warns == warns)
+                .min_by(|(_, a), (_, b)| a.heard.loud.total_cmp(&b.heard.loud))
+        };
+        let count = |warns: bool| {
+            let here = self.all.iter().filter(|voice| voice.leaves_s.is_none());
+            here.filter(|voice| voice.sound.warns == warns).count()
+        };
+        let others = count(false);
+        let free = others + count(true) < settings.most;
+        if free && (warns || others < settings.most_others()) {
+            return Spare::Free;
+        }
+        // One that warns takes the place of any other; without any, that of a fainter warning.
+        let gives_way = match faintest(false) {
+            Some(other) if warns => Some(other),
+            None if warns => faintest(true).filter(|(_, voice)| voice.heard.loud < loud),
+            other => other.filter(|(_, voice)| voice.heard.loud < loud),
+        };
+        gives_way.map_or(Spare::None, |(place, _)| Spare::Of(place))
     }
 
-    /// Makes room for one as loud as `loud`; `false` when it is the faintest.
-    fn room_for(&mut self, loud: f32, most: usize, now: f64) -> bool {
-        let here = self.all.iter().filter(|voice| voice.leaves_s.is_none());
-        if here.count() < most {
-            return true;
-        }
-        let faintest = (self.all.iter_mut())
-            .filter(|voice| voice.leaves_s.is_none())
-            .min_by(|a, b| a.heard.loud.total_cmp(&b.heard.loud));
-        match faintest {
-            Some(voice) if voice.heard.loud < loud => {
+    /// Makes room for `new`; `false` when there is none.
+    fn room_for(&mut self, new: &Voice, settings: &SoundSettings, now: f64) -> bool {
+        match self.spare(new.sound.warns, new.heard.loud, settings) {
+            Spare::Free => true,
+            Spare::Of(place) => {
+                let voice = &mut self.all[place];
                 voice.leave(now, GIVES_WAY);
                 (self.unheard).add(&voice.sound, voice.at, Why::GaveWay, now);
                 true
             }
-            _ => false,
+            Spare::None => false,
         }
     }
 
@@ -633,7 +662,8 @@ impl Voices {
     ) {
         // Not even with nothing between: it is not worth a look.
         Self::hear(&mut voice, frame);
-        if !self.has_room(voice.heard.loud, frame.settings.most) {
+        let room = self.spare(voice.sound.warns, voice.heard.loud, frame.settings);
+        if room == Spare::None {
             self.refuse(&voice, Why::Faintest, frame.now_s);
             return;
         }
@@ -649,7 +679,7 @@ impl Voices {
             self.refuse(&voice, Why::Nothing, frame.now_s);
             return;
         }
-        if !self.room_for(voice.heard.loud, frame.settings.most, frame.now_s) {
+        if !self.room_for(&voice, frame.settings, frame.now_s) {
             self.refuse(&voice, Why::Faintest, frame.now_s);
             return;
         }
@@ -889,6 +919,7 @@ impl Voices {
             heard_from: voice.sound.heard_from,
             goes_on: voice.name.is_some(),
             from_server: voice.from_server,
+            warns: voice.sound.warns,
             at: voice.at,
             heard: voice.heard,
             shares: voice.shares,

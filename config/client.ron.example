@@ -482,6 +482,9 @@
         // Sounds at once at most: the faintest give way.
         // Range: 8 to 128.
         // most: 48,
+        // The share of them kept for what warns of a danger.
+        // Range: 0 to 0.5.
+        // kept_for_warnings: 0.1,
     ),
     // What is heard, in words, for who does not hear it.
     subtitles: (

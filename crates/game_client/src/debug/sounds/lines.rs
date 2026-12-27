@@ -12,6 +12,8 @@ pub struct SoundReport {
     pub everything: f32,
     /// The most heard at once.
     pub most: usize,
+    /// The most of them that do not warn.
+    pub most_others: usize,
     /// How open the place is and how large, 0 to 1 both, and whether the ear is in a fluid; `None` in the
     /// menus.
     pub place: Option<(f32, f32, bool)>,
@@ -23,6 +25,8 @@ pub struct SoundReport {
     /// The last ones that did not start or gave way, the latest first.
     pub missed: Vec<Missed>,
     pub counts: Vec<(Why, u64)>,
+    /// How many of those that warn were lost for want of room.
+    pub warnings: u64,
     pub twice: u64,
     pub last_twice: Option<String>,
 }
@@ -50,7 +54,7 @@ fn heard_line(told: &Told, now_s: f64) -> String {
         format!("{:.1} s", now_s - told.started_s)
     };
     format!(
-        "{:>5.2}{:>6.2}{:>6.2}{:>6.2}{:>6.2}{:>9}{:>8}{:>6.2}  {:<8} {:<10}{} ({}){}",
+        "{:>5.2}{:>6.2}{:>6.2}{:>6.2}{:>6.2}{:>9}{:>8}{:>6.2}  {:<8} {:<10}{} ({}){}{}",
         heard.loud,
         shares.asked,
         shares.distance,
@@ -68,6 +72,7 @@ fn heard_line(told: &Told, now_s: f64) -> String {
         } else {
             ""
         },
+        if told.warns { ", warns" } else { "" },
     )
 }
 
@@ -85,9 +90,10 @@ pub fn report_lines(report: &SoundReport, most: usize) -> Vec<String> {
         });
     let mut lines = vec![
         format!(
-            "Sounds: {} heard of {} at most, everything at {}, {}{place}",
+            "Sounds: {} heard of {} at most, {} that do not warn, everything at {}, {}{place}",
             report.heard.len(),
             report.most,
+            report.most_others,
             percent(report.everything),
             if report.card {
                 "card open"
@@ -132,6 +138,12 @@ pub fn report_lines(report: &SoundReport, most: usize) -> Vec<String> {
             .collect();
         lines.push(format!("In this world: {}", counts.join(", ")));
     }
+    if report.warnings > 0 {
+        lines.push(format!(
+            "Warnings lost for want of room: {}",
+            report.warnings
+        ));
+    }
     if report.twice > 0 {
         lines.push(format!(
             "Started here and told by the server too: {} (last {})",
@@ -160,6 +172,7 @@ mod tests {
             heard_from: 24.0,
             goes_on: false,
             from_server: false,
+            warns: false,
             at: Some(Vec3::ZERO),
             heard: Heard {
                 at: Some(Vec3::ZERO),
@@ -183,6 +196,7 @@ mod tests {
         let all = Told {
             goes_on: true,
             from_server: true,
+            warns: true,
             at: None,
             heard: Heard {
                 tones: ALL_TONES,
@@ -194,6 +208,7 @@ mod tests {
             card: true,
             everything: 0.64,
             most: 48,
+            most_others: 43,
             place: Some((0.7, 0.3, true)),
             now_s: 10.0,
             heard: vec![told("far"), all, told("other")],
@@ -202,7 +217,7 @@ mod tests {
         let lines = report_lines(&report, 2);
         assert_eq!(
             lines[0],
-            "Sounds: 3 heard of 48 at most, everything at 64%, card open  place: open 70%, large 30%, in a fluid"
+            "Sounds: 3 heard of 48 at most, 43 that do not warn, everything at 64%, card open  place: open 70%, large 30%, in a fluid"
         );
         assert_eq!(
             lines[2],
@@ -210,7 +225,7 @@ mod tests {
         );
         assert_eq!(
             lines[3],
-            " 0.10  0.80  0.25  0.50  1.00      all  around  0.30  goes on  weather   t:near (t:one), from the server"
+            " 0.10  0.80  0.25  0.50  1.00      all  around  0.30  goes on  weather   t:near (t:one), from the server, warns"
         );
         assert_eq!(lines[4..], ["  and 1 more"]);
     }
@@ -229,6 +244,7 @@ mod tests {
             going: vec![missed(Why::Shut)],
             missed: vec![missed(Why::TooFar)],
             counts: vec![(Why::TooFar, 4), (Why::Same, 2)],
+            warnings: 1,
             twice: 3,
             last_twice: Some("t:one".to_owned()),
             ..SoundReport::default()
@@ -242,6 +258,7 @@ mod tests {
                 "Not heard, the latest first:",
                 "    2.5 s ago  t:one: too far",
                 "In this world: too far 4, the same just started 2",
+                "Warnings lost for want of room: 1",
                 "Started here and told by the server too: 3 (last t:one)",
             ]
         );

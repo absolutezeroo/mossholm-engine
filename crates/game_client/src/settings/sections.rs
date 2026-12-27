@@ -737,6 +737,11 @@ section! {
         most: usize = 8..=128 => {
             level: Level::Advanced,
         },
+        /// The share of them kept for what warns of a danger.
+        kept_for_warnings: f32 = 0.0..=0.5 => {
+            level: Level::Advanced,
+            percent: true,
+        },
     }
 }
 

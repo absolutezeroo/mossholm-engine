@@ -30,7 +30,7 @@ pub enum Why {
     Nothing,
     /// As many as there may be are heard, all louder.
     Faintest,
-    /// It was heard, until a louder one took its place.
+    /// It was heard, until a louder one, or one that warns, took its place.
     GaveWay,
     /// It was heard, until as many of the same as there may be (`at_once`) started after it.
     AtOnce,
@@ -52,7 +52,7 @@ impl Why {
             Self::Same => "the same just started",
             Self::Nothing => "nothing left of it",
             Self::Faintest => "fainter than all the others",
-            Self::GaveWay => "gave way to a louder one",
+            Self::GaveWay => "gave way to a louder one or a warning",
             Self::AtOnce => "gave way to the same (at_once)",
             Self::Unread => "not read in time",
             Self::Broken => "its recording does not read",
@@ -84,6 +84,8 @@ struct Asked {
 pub struct Unheard {
     last: VecDeque<Missed>,
     counts: BTreeMap<Why, u64>,
+    /// How many that warn were lost for want of room.
+    warnings: u64,
     /// Those told to go on that do not, this frame: they are asked for again at each.
     going: Vec<Missed>,
     asked: VecDeque<Asked>,
@@ -94,6 +96,7 @@ pub struct Unheard {
 impl Unheard {
     pub(super) fn add(&mut self, sound: &Arc<Sound>, at: Option<Vec3>, why: Why, now: f64) {
         self.count(why, 1);
+        self.warnings += u64::from(sound.warns && matches!(why, Why::Faintest | Why::GaveWay));
         if self.last.len() >= KEPT {
             self.last.pop_front();
         }
@@ -166,6 +169,12 @@ impl Unheard {
     /// How many there were, by why.
     pub fn counts(&self) -> impl Iterator<Item = (Why, u64)> {
         self.counts.iter().map(|(&why, &count)| (why, count))
+    }
+
+    /// How many of those that warn were lost for want of room: with any, `most` is too low, or too many sounds
+    /// say that they warn.
+    pub fn warnings(&self) -> u64 {
+        self.warnings
     }
 
     /// How many sounds the server told of and the client started too, and the last of them.

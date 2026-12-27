@@ -570,6 +570,8 @@
         "mossholm.setting.sounds.only_in_front.doc": "Silent while the window is not in front.",
         "mossholm.setting.sounds.most": "Sounds at once",
         "mossholm.setting.sounds.most.doc": "Sounds at once at most: the faintest give way.",
+        "mossholm.setting.sounds.kept_for_warnings": "Room kept for warnings",
+        "mossholm.setting.sounds.kept_for_warnings.doc": "The share of them kept for what warns of a danger.",
         "mossholm.setting.subtitles.shown": "Subtitles",
         "mossholm.setting.subtitles.shown.doc": "Written over the game: what is heard, and from where.",
         "mossholm.setting.subtitles.blocks": "Subtitles of blocks",

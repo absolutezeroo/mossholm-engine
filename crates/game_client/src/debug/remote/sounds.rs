@@ -3,8 +3,9 @@
 //! around, 0 to 1 both, and the fluid the ear is in. `decoded_mib`: the recordings held decoded. `now`:
 //! each sound that is heard; `recent`: those started of late, the last one last, with what was heard of them as they started.
 //! `unheard`: the last ones that were to start and are not heard, the latest first, and those that should go
-//! on, each with why; `counts`: how many there were since the world was entered, by why; `twice`: how many
-//! the server told of and the client had started too. No parameter.
+//! on, each with why; `counts`: how many there were since the world was entered, by why; `warnings_lost`: how
+//! many of those that warn found no room; `twice`: how many the server told of and the client had started
+//! too. No parameter.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +19,7 @@ use super::{add_method, parse_params, to_result};
 use crate::sounds::looks::Files;
 use crate::sounds::places::Surroundings;
 use crate::sounds::speaker::Speaker;
-use crate::sounds::voices::{Missed, Told, Voices};
+use crate::sounds::voices::{Missed, Told, Unheard, Voices};
 
 pub const METHOD: &str = "game/sounds";
 
@@ -40,6 +41,7 @@ struct Answer {
     recent: Vec<One>,
     unheard: Vec<NotHeard>,
     counts: BTreeMap<&'static str, u64>,
+    warnings_lost: u64,
     twice: u64,
     last_twice: Option<String>,
 }
@@ -91,6 +93,8 @@ struct One {
     goes_on: bool,
     /// The server told of it.
     from_server: bool,
+    /// Room is kept for it.
+    warns: bool,
     /// Where it is; null for what is all around.
     at: Option<[f32; 3]>,
     /// Where it is heard from: elsewhere when it comes through an opening.
@@ -113,6 +117,7 @@ impl From<&Told> for One {
             category: format!("{:?}", told.category).to_lowercase(),
             goes_on: told.goes_on,
             from_server: told.from_server,
+            warns: told.warns,
             at: told.at.map(|at| at.to_array()),
             heard_at: told.heard.at.map(|at| at.to_array()),
             loud: told.heard.loud,
@@ -171,6 +176,7 @@ fn sounds(
             let counts = unheard.counts();
             counts.map(|(why, count)| (why.words(), count)).collect()
         }),
+        warnings_lost: unheard.map_or(0, Unheard::warnings),
         twice,
         last_twice: last_twice.map(str::to_owned),
     })

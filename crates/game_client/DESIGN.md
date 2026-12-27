@@ -404,6 +404,8 @@ Each system of `StartsSounds` writes in `Plays`: a sound to start (`push`), or o
 
 `voices.rs` follows every sound, heard or not: those past the most at once, the faintest, are silent but go on in time, and come back where they would be. Some of them a frame are looked at again (`acoustics/walls.rs`: what is between, or the opening it comes through; `acoustics/echo.rs`: what the place gives back), the others keep what they had; an echo worked out near and lately is taken again. What it gives is a `Heard`: from where, how loud, which tones, how much of each echo.
 
+A sound that `warns` has room of its own: the others take at most what `kept_for_warnings` leaves (`SoundSettings::most_others`). `Voices::spare` is the one place that says who gives way: for one that does not warn, a fainter one that does not either; for one that warns, any that does not, and only then a fainter warning. The same holds of what starts in one frame (`Plays::push`).
+
 ### What is not heard
 
 Whatever keeps a sound from the ear, or takes a voice from it, says so to `voices/unheard.rs` (`Why`): shut off, too far, the same just started, nothing left of it, fainter than all the others, a louder one or a newer of the same in its place, a recording not read in time or that does not read, too many in one frame. The last 64 are kept, and how many there were of each since the world was entered. One that should go on is asked for at each frame, so it is told apart and never counted.

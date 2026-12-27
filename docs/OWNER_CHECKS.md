@@ -292,6 +292,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a broken block still give all its pieces? Options, Video, Shining particles: is "steady" calm, and still clear?
 11zs. **What your gauges do**, neither built nor tested yet: `/vitals`, then `/vitals life`, poisoned, under water, hungry,
     after a fall with and without a resistance. Does it tell what you need to balance a pack, and is it short enough to read?
+11zt. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S
+    open, then be struck, burn, and stand under a roof that cracks. Are these heard through the noise, and does
+    `Warnings lost for want of room` stay away?
 
 ## The player (10 minutes)
 

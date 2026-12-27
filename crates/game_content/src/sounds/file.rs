@@ -60,6 +60,10 @@ pub struct SoundFile {
     /// How many of it are heard at once, 1 to 16: the next one takes the place of the oldest.
     #[serde(default = "some")]
     pub at_once: usize,
+    /// Whoever does not hear it comes to harm. When as many sounds as there may be are heard, room is kept for
+    /// these, and one of the others gives way to it, however loud.
+    #[serde(default)]
+    pub warns: bool,
     /// How much of it the place gives back, 0 to 2: 0 has no echo, 1 is as any other.
     #[serde(default = "one")]
     pub echoes: f32,

@@ -63,6 +63,8 @@ pub struct Sound {
     pub category: Category,
     /// How many of it are heard at once.
     pub at_once: usize,
+    /// Room is kept for it among the others.
+    pub warns: bool,
     /// How much of it the place gives back, and how much walls take of it: 1 as any other.
     pub echoes: f32,
     pub muffled: f32,

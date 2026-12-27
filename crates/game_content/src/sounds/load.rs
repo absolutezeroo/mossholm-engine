@@ -223,6 +223,7 @@ fn sound(file: SoundFile, name: &str, checks: &mut Checks<'_>) -> (Sound, Option
         heard_from: checks.within("heard_from", file.heard_from, 1.0..=128.0),
         category: file.category,
         at_once: file.at_once,
+        warns: file.warns,
         echoes: checks.within("echoes", file.echoes, 0.0..=2.0),
         muffled: checks.within("muffled", file.muffled, 0.0..=2.0),
         says: file.says,

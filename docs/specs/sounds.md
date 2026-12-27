@@ -33,6 +33,7 @@ client had started by itself, which is a rule to take away.
     heard_from: 16,
     category: players,
     says: "mymod.heard.steps", // the key of a text, for who reads the sounds
+    // warns: true,          // who does not hear it comes to harm: room is kept for it
 )
 ```
 
@@ -126,6 +127,10 @@ What a client sees happen, it sounds by itself; the server sends nothing for it.
 A hostile pack or server may ask for anything: the client keeps to these.
 
 - 48 sounds at once at most (a setting), the faintest given up first; the same sound twice in 40 ms is one.
+- A tenth of them (`kept_for_warnings`, a setting) is kept for the sounds that say `warns: true`: a hall of machines does not
+  cover the crack of what is about to fall. Past it, one that warns takes the place of the faintest that does not; it
+  gives way only to a louder one that warns. F3+S counts the warnings lost for want of room: none is what to aim for,
+  before `most` is raised. Few sounds should warn: when all do, none does.
 - 256 of what the server asks for in a frame, each only as far as it is heard. The server itself tells a player the 16 nearest of a tick, at most 5 chunks away.
 - A recording: 1 MiB, 120 seconds, 8 to 48 kHz, one or two channels. Its file is judged before the decoder sees it (`recordings/judge.rs`): one stream of whole pages, headers that ask for no more than a real recording does. Four are read at once at most. Up to 10 seconds it is decoded once and kept, 64 MiB of them; past that, as it is heard. One its decoder fails on is silent from there on.
 - At most 2 echoes worked out in a frame; the next sounds take that of the nearest place already known.
