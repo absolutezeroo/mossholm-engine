@@ -24,7 +24,7 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
   particles, a sound), and what is told to scripts.
 - `spent_by`: `sprint` or `jump`, and whether that needs some left. Predicted.
 - `after_death`: `start`, `keep` or a value. `saved`: yes unless said otherwise.
-- `harmless_when_unpaid`: does not go down for a player who builds freely.
+- Whose mode is not `drained` (ADR 0099) has none that goes down.
 
 ### A harm
 
@@ -123,7 +123,7 @@ come by `/give` alone until drops and recipes exist (step I5).
   stay in the save, unused); a loop of statuses that follow each other; a file past its bounds.
 - **Seen by others**: only what `shown_to` says is sent; tint and particles of a status are seen
   by those near.
-- **Rights**: a player who builds freely takes no harm but what `/harm` asks for; `/gauge`, `/harm`
+- **Rights**: a player whose mode is not `harmed` takes no harm but what `/harm` asks for; `/gauge`, `/harm`
   and `/status` are cheats.
 
 ## What G2 decides
@@ -156,7 +156,7 @@ come by `/give` alone until drops and recipes exist (step I5).
   never goes so low that a body does not come down.
 - `then` may lead back to a status before it: each lasts a tick at least, so a loop only turns.
 - A harm that took nothing (resisted, or a free builder's) gives no status.
-- One who builds freely has statuses as others do, body included; its gauges are spared.
+- Whatever its mode, a player has statuses, body included; a mode may spare its gauges.
 
 ## What G3b decides
 
@@ -201,7 +201,7 @@ come by `/give` alone until drops and recipes exist (step I5).
   stack in that slot. The client stops when another slot is chosen. Held on, it starts again after a rest.
 - `while_under` stops a start, never an end: a gauge filled meanwhile wastes nothing already begun.
 - What takes from a gauge may be a `harm`: resisted, seen and told as any other.
-- Who builds freely may consume any item, loses none, and gets its statuses.
+- In a mode of `free_items`, one consumes any item it holds, loses none, and gets its statuses.
 - The others see the hand go to the mouth from the start they are told of (`Act::Consuming`), and what is
   given off at the end (`PlayerAction::consumed`). The clip, its particles and its sounds are the look of
   the character (`consume` of `assets/animations/`), by item, by class, or for anything.
@@ -236,7 +236,7 @@ come by `/give` alone until drops and recipes exist (step I5).
 |---|---|
 | A player on a block of several cells | Struck once: the block answers as one |
 | Two blocks strike in one tick | Both do; a harm of a rule waits for no `every_ms` |
-| One who builds freely | Takes no harm, gets the statuses |
+| One whose mode is not `harmed` | Takes no harm, gets the statuses |
 | Dead, being placed, or gone in between | Nothing, and nothing is kept for later |
 | Thousands of blocks at once | 256 deeds a frame, the rest are left out |
 | Poisoned, then into a harmless place | The status stays and takes nothing there |

@@ -13,6 +13,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Items](#items): Item tags
 - [Loot](#loot)
 - [Recipes](#recipes)
+- [Modes and catalogue](#modes-and-catalogue)
 - [Block appearances](#block-appearances)
 - [Block families](#block-families)
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
@@ -239,6 +240,16 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 **Bodies** (`src/bodies.rs`, `src/bodies/`, ADR 0055, bodies step 8): `load_packs` also returns `LoadedPacks::bodies`, a `PackBodies`: every `bodies/<stem>.ron` as the body `pack:stem`, in name order, and the place of the one players have (`player_body` of the game pack's `pack.ron`, a stem of its own `bodies/`; the engine's without). An author writes blocks, blocks per second and shares as decimals, durations in whole milliseconds; `Body` holds integers (`units.rs` converts a format for people, and leaves postcard's as they are, so one serde derive serves the file and the snapshot). A field left out is the engine's exact value, never a rounded one: `()` is the engine's body. `based_on: "pack:name"` takes what that body says, field by field (`Body::over`), inside a posture too; it names a body of the same pack or of a dependency, and bodies based on each other are told once. `load_bodies` collects every error at its file; `Body::out_of_range` holds the ranges (`docs/specs/bodies.md`), told in the author's units.
 
 `PackBodies::new` asks the same of any list (order, names, ranges, `MAX_BODIES`), so the snapshot, which ends with the bodies (`CONTENT_HASH_VERSION` 18), brings nothing a pack could not say. What the ranges do not tell (eyes over the head, a speed that never builds up, a box reading too many cells) is `game_sim`'s: `Bodies::of_packs` refuses it: the server's `load_content` tells every such body at its file, before a world is made of the content, `insert_world_registry` asks again, and a client that installs a snapshot disconnects, nothing installed. `cargo xtask content-report` cannot tell it (this crate knows no simulation), and says so. The report writes each body with what it says, in its author's units (`Body::said`, digits enough to read back the same integer), and compares two reports value by value.
+
+## Modes and catalogue
+
+**Modes** (`src/modes.rs`, ADR 0099): each `modes/<name>.ron` is a `ModeRules`, an empty file being survival.
+`ModeTable` holds them by name, 64 at most, and the one a new world proposes (`first_mode` of the game pack). It is in
+the content hash and in the registry snapshot, as both sides number the modes by their place in it. `HELD_RULES` names
+those that are yes or no, for displays and scripts: a new rule of that kind is added there too.
+
+**Catalogue** (`src/catalogue.rs`): `assets/catalogue/<name>.ron` is a tab, or adds to one of another pack. The client
+alone reads it: neither hashed nor sent. An item no tab names is in the last one, made here.
 
 ## Block appearances
 

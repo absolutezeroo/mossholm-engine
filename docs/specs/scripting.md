@@ -547,7 +547,7 @@ in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
   thousandths. A number that is none, or past a million, is refused.
 - **Refused**: an unknown gauge, status or harm, a player who left or is dead, a status that would
   not change, one taken that the player does not have, a harm of 0 or less.
-- **Spared is not refused**: a harm resisted whole, or dealt to one who builds freely, takes nothing
+- **Spared is not refused**: a harm resisted whole, or dealt to one whose mode is not `harmed`, takes nothing
   and says nothing.
 - **Told**: what the engine does. What a script's command changes is not, so no handler is called
   back by what it asked; a death it causes is told, and so is a status that follows one it gave,

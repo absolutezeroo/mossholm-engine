@@ -157,6 +157,12 @@ stack that still lies in the chunk the write names. The writer deletes it when t
 takes its row with it (`ON DELETE CASCADE`). `lying_chunks_blocking` names the chunks that have some, once at the
 opening; `try_load_lying` reads one chunk's, and a stack whose row is missing is answered without a place, never lost.
 
+**Modes** (ADR 0099; `src/player/mode.rs`, migration `20261228170000_player_modes`). `player_mode` holds the mode chosen
+for a player, by its full name even when its pack is gone (`NULL`: the world's), and the set of slots its own stacks
+are. `player_inventory` names the sets put aside, whose stacks are `ItemOwner::Aside`, `owner_kind` 4. A change writes both
+tables whole for that player (`ModeSave`) and moves the stacks (`ItemOp`) in the tick's one transaction, those that go
+aside first. A player without a row is one of a world from before.
+
 **Creatures** (ADR 0096; `src/creature.rs`, `src/database/creatures.rs`, `src/writer/load/creatures.rs`, migration
 `20261228150000_creatures`). One row of `creature` each, in the chunk it stands in (`creature_by_chunk`), with its kind by
 name, its place, when it came to be and when it was written (the world's clock); what it had of its gauges then is in

@@ -364,7 +364,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
-Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares who builds freely, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
+Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares a player whose mode is not `harmed`, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
 
 Containers (`scripts/containers.rs`): what `Containers` holds is moved into the runtime with the world and back for each handler's commands. `containers.load` asks as an edit does (`Containers::want`); the script waits in a bounded list until the cell is read. Changes go through `ItemSystem` on copies ("What mods keep on stacks"), then `Containers::note` tells the edits whether the cell is empty. Before a slot action, what it would change in the open container is worked out on copies (`ItemSystem::would_move`) and put to the judge of edits (`Judge::lets_move`). A player's slot action that changes what a container holds triggers `ContainerUsed` (`inventory/requests.rs`), one an item, which the scripts hear.
 
@@ -528,7 +528,7 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 `tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
 `come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
-(`session/join/steps.rs`). `/harm` alone takes from who builds freely, since every world with cheats
+(`session/join/steps.rs`). `/harm` alone takes from who no harm reaches, since every world with cheats
 is one where all do.
 Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
 `end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,

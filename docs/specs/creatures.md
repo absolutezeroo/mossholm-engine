@@ -344,7 +344,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | Its pack was removed | Kept asleep, unseen, back with the pack |
 | Its file changed body and no longer fits | Put at the nearest free place, else kept asleep |
 | A player joins, comes back to life or is in a menu beside a hunter | Not a target for 5 seconds; a safe place is safe |
-| A player builds freely, watches or is dead | Not feared, not hunted |
+| A player whose mode is not `sensed`, or who is dead | Not feared, not hunted |
 | Hundreds shut in a hole | They keep apart by steering; past `most_close` none is born; the budget holds, thoughts wait |
 | Two hunters, one prey | One eats what lies; the other's step fails |
 | The leader dies | The oldest left leads; alone, it looks for another group of its kind |
