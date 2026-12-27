@@ -4,6 +4,7 @@
 
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
+use bevy::ui_render::ImageNodeAssetChangedSystems;
 use game_content::screens::{Focus, ImageFit};
 
 /// A picture that covers its node.
@@ -60,8 +61,13 @@ fn cut(
 }
 
 pub fn plugin(app: &mut App) {
-    // The sizes of this frame, before it is drawn.
-    app.add_systems(PostUpdate, cut.after(UiSystems::Layout));
+    app.add_systems(
+        PostUpdate,
+        // The sizes of this frame, and before what looks for pictures that changed.
+        cut.after(UiSystems::Layout)
+            .before(UiSystems::PostLayout)
+            .before(ImageNodeAssetChangedSystems),
+    );
 }
 
 #[cfg(test)]
