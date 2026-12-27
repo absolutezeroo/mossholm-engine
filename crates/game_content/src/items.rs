@@ -9,6 +9,7 @@
 mod consumed;
 mod load;
 mod lying;
+mod tags;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +25,7 @@ pub use consumed::{
 };
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
+pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
 
 /// The most item types one registry holds: every [`ItemTypeId`].
 pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;
@@ -167,6 +169,15 @@ impl ItemRegistry {
             .binary_search_by(|item| item.name.as_str().cmp(name))
             .ok()?;
         u16::try_from(index).ok().map(ItemTypeId)
+    }
+
+    /// The item of the block `block`, by type name: the one of its own name, else the first by name that
+    /// places it. What a block gives when it goes, unless its file says otherwise.
+    pub fn of_block(&self, block: &str) -> Option<ItemTypeId> {
+        self.id_of(block).or_else(|| {
+            let mut items = self.iter();
+            items.find_map(|(id, item)| (item.places.as_deref() == Some(block)).then_some(id))
+        })
     }
 
     /// Every type, in id (and name) order.

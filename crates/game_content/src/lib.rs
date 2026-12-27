@@ -52,6 +52,7 @@ pub mod item_looks;
 pub mod items;
 pub mod lang;
 pub mod listing;
+pub mod loot;
 pub mod lying_looks;
 pub mod missing;
 pub mod pack;
@@ -361,6 +362,10 @@ pub enum ContentError {
     /// A status that cannot be, or that nothing has (ADR 0086); `at` is what names it.
     #[error("{at}: {message}")]
     Status { at: String, message: String },
+    /// What a block gives, a table or a tag of items that cannot be, or that nothing has (ADR 0092); `at`
+    /// is what names it.
+    #[error("{at}: {message}")]
+    Loot { at: String, message: String },
     /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Script { at: String, message: String },

@@ -6,8 +6,8 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemType, LyingItems, LyingRules,
-    MAX_ITEM_FILE_BYTES, check,
+    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemJoins, ItemType, LyingItems,
+    LyingRules, MAX_ITEM_FILE_BYTES, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -50,6 +50,10 @@ struct ItemFile {
     /// What becomes of its stacks when they lie in the world.
     #[serde(default)]
     lies: Option<LyingRules>,
+    /// The groups of items it is in (`pack:name`, a file of `item_tags/`, or of `block_tags/` for a tag
+    /// that holds both). An item that places a block is in the tags of that block without saying so.
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -72,12 +76,12 @@ struct Most {
 }
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
-/// a file changing the block item of its name; what consuming them does; and what becomes of those
-/// that lie in the world. An item that breaks a rule is left out and reported in `errors`.
+/// a file changing the block item of its name; what consuming them does; what becomes of those
+/// that lie in the world; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
-) -> (Vec<ItemType>, ConsumedItems, LyingItems) {
+) -> (Vec<ItemType>, ConsumedItems, LyingItems, Vec<ItemJoins>) {
     let blocks: BTreeSet<&str> = packs
         .iter()
         .flat_map(|pack| pack.blocks)
@@ -101,6 +105,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         .collect();
     let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();
     let mut lying: BTreeMap<String, LyingRules> = BTreeMap::new();
+    let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, and what they leave.
     let mut leaves: Vec<(String, String, String)> = Vec::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
@@ -126,6 +131,13 @@ pub(crate) fn load_items<S: AsRef<str>>(
             };
             let rules = read.consumed.take();
             let lies = read.lies.take();
+            if !read.tags.is_empty() {
+                joins.push(ItemJoins {
+                    item: name.clone(),
+                    file: file.clone(),
+                    tags: std::mem::take(&mut read.tags),
+                });
+            }
             let mut item = item_of(name.clone(), read, items.get(&name));
             if let Some(rules) = rules {
                 for problem in rules.problems(pack.manifest) {
@@ -173,6 +185,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         items.into_values().collect(),
         ConsumedItems(consumed),
         LyingItems(lying),
+        joins,
     )
 }
 

@@ -54,6 +54,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
                 placeable: block.name != "air",
                 item: crate::blocks::BlockItem::Made,
                 mining: None,
+                drops: None,
                 render: crate::blocks::Render::Opaque,
                 color: [1, 2, 3],
                 properties: block

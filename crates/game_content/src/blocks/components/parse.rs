@@ -41,6 +41,11 @@ pub(in crate::blocks) struct BlockFile<'a> {
     /// What mining it takes; left out, it breaks at once.
     #[serde(default, deserialize_with = "some")]
     pub mining: Option<MiningFile>,
+    /// What it gives when it goes: `itself` (when left out), `nothing`, `table("pack:name")`, a file of
+    /// `loot/` that several blocks share, or a list. A block whose `mining` requires its tool gives
+    /// nothing without it.
+    #[serde(default, borrow, deserialize_with = "some")]
+    pub drops: Option<&'a RawValue>,
     /// The render bucket (ADR 0022 stage D): `opaque` when left out.
     #[serde(default)]
     pub render: crate::blocks::Render,
@@ -376,7 +381,7 @@ fn placed_list(
 
 /// The 1-based line and column where `slice` starts in `src` (a column counts characters);
 /// `(0, 0)` if `slice` is not a part of `src`, which `ron` never gives.
-pub(super) fn start_of(src: &str, slice: &str) -> (usize, usize) {
+pub(in crate::blocks) fn start_of(src: &str, slice: &str) -> (usize, usize) {
     let offset = (slice.as_ptr() as usize).wrapping_sub(src.as_ptr() as usize);
     let Some(before) = src.get(..offset).filter(|_| offset <= src.len()) else {
         return (0, 0);

@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 32] = [
+const KINDS: [Kind; 34] = [
     kind(
         "pack",
         "pack.ron",
@@ -71,6 +71,18 @@ const KINDS: [Kind; 32] = [
         "Block files written from one description (`cargo xtask families`).",
     ),
     kind("items", "items/<name>.ron", "ItemFile", "An item."),
+    kind(
+        "item-tags",
+        "item_tags/<name>.ron",
+        "ItemTagFile",
+        "A named group of items.",
+    ),
+    kind(
+        "loot",
+        "loot/<name>.ron",
+        "LootTable",
+        "What is given at random: blocks, rules and other tables give from it.",
+    ),
     kind(
         "bodies",
         "bodies/<name>.ron",
@@ -242,7 +254,7 @@ const KINDS: [Kind; 32] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 16] = [
+const NOT_IN_PACKS: [(&str, &str); 17] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -258,6 +270,10 @@ const NOT_IN_PACKS: [(&str, &str); 16] = [
     ("TypeReport", REPORT),
     ("ValueAliasReport", REPORT),
     (
+        "DropsWord",
+        "the words a block's `drops` may be, told in the docs of that field",
+    ),
+    (
         "GaugeBounds",
         "what the clients are told of a gauge; a pack writes `GaugeRules`",
     ),
@@ -269,14 +285,18 @@ const NOT_IN_PACKS: [(&str, &str); 16] = [
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.
-const HELD_BY_HAND: [(&str, &str); 1] = [("FluidOutcomes", "FluidOutcome")];
+const HELD_BY_HAND: [(&str, &str); 2] = [
+    ("FluidOutcomes", "FluidOutcome"),
+    ("LootTool", "ToolOfClass"),
+];
 
 /// A field without a doc has the one the same field has there.
 const DOCS_OF: [(&str, &str); 1] = [("BodyFile", "Body")];
 
 /// Fields kept as text and read apart: the type they are read into.
-const READ_APART: [(&str, &str, &str); 2] = [
+const READ_APART: [(&str, &str, &str); 3] = [
     ("BlockFile", "components", "Vec<Component>"),
+    ("BlockFile", "drops", "Vec<LootEntry>"),
     ("PermutationFile", "components", "Vec<Component>"),
 ];
 

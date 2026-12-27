@@ -300,6 +300,13 @@ pub enum ResponseAction {
     /// Those who are near hear this sound from the block, once the rule has run: `pack:name`, of a pack's
     /// `assets/sounds/`. Nothing else comes of it.
     Sounds { sound: String },
+    /// What the block gives when it goes comes out of it (its `drops`, with `by: [changed]`), or what
+    /// `table` gives, `pack:name`, a file of `loot/`. The block goes only if the rule says so too: one
+    /// that is picked gives and changes its state.
+    Drops {
+        #[serde(default)]
+        table: Option<String>,
+    },
     /// Harms the players who are on the block or in its outline (ADR 0086), or, with `within`, up to so
     /// many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `harms/`;
     /// `amount`: how much it takes, each time the rule runs.
@@ -389,7 +396,8 @@ impl ResponseAction {
             | Self::TurnInto { .. }
             | Self::Tell { .. }
             | Self::Particles { .. }
-            | Self::Sounds { .. } => return None,
+            | Self::Sounds { .. }
+            | Self::Drops { .. } => return None,
         };
         Some(ResponseBodies {
             within: *within,
@@ -431,6 +439,8 @@ pub struct ResponseRule {
     pub particles: Vec<String>,
     /// The sounds it starts, `pack:name`.
     pub sounds: Vec<String>,
+    /// What comes out of its block, each a table's, `pack:name`, or the block's own.
+    pub drops: Vec<Option<String>>,
     /// What it does to the players near, in the file's order.
     pub bodies: Vec<ResponseBodies>,
 }
@@ -454,6 +464,14 @@ impl Responds {
         self.types.iter().flat_map(|(block, responses)| {
             let bodies = responses.rules.iter().flat_map(|rule| &rule.bodies);
             bodies.map(move |bodies| (block, &bodies.does))
+        })
+    }
+
+    /// The tables the rules give from, each with the block it is of.
+    pub(crate) fn tables(&self) -> impl Iterator<Item = (&String, &String)> {
+        self.types.iter().flat_map(|(block, responses)| {
+            let tables = responses.rules.iter().flat_map(|rule| &rule.drops);
+            tables.flatten().map(move |table| (block, table))
         })
     }
 
@@ -541,6 +559,12 @@ fn type_responses(block: &BlockEntry, rules: &[Response], def: &BlockTypeDef) ->
                 .iter()
                 .filter_map(|action| match action {
                     ResponseAction::Sounds { sound } => Some(sound.clone()),
+                    _ => None,
+                })
+                .collect(),
+            drops: (rule.actions.iter())
+                .filter_map(|action| match action {
+                    ResponseAction::Drops { table } => Some(table.clone()),
                     _ => None,
                 })
                 .collect(),

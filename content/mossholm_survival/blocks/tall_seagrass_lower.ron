@@ -3,6 +3,8 @@
 // `tall_seagrass_upper` stands on it. `color` is only the map colour; the in-game look is in
 // assets/blocks/tall_seagrass_lower.ron.
 (
+    // For the two of them: the upper one goes with it and gives nothing.
+    drops: [(item: "mossholm_survival:seagrass", count: 2)],
     color: (45, 109, 8),
     solid: false,
     opaque: false,

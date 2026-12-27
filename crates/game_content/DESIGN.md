@@ -10,7 +10,8 @@ section of the module you change, and update it in the same commit when its beha
 - [Block properties, ids and missing content](#block-properties-ids-and-missing-content): Block properties, Deterministic order and world ids, Missing content
 - [Components and shapes](#components-and-shapes): Components, Tapered, Branching, Placed, Collapse, Swing, Joins, Light, Render, Sky cap
 - [Block tags](#block-tags)
-- [Items](#items)
+- [Items](#items): Item tags
+- [Loot](#loot)
 - [Block appearances](#block-appearances)
 - [Block families](#block-families)
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
@@ -157,6 +158,26 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 **Consumed items** (`src/items/consumed.rs`, ADR 0086): the `consumed` section (`ConsumedRules`). Both sides know how long
 it takes and its `while_under` (`Consumed`, hashed and in the snapshot); what it does (`gauges`, `gives`, `ends`, `leaves`)
 is the server's alone. Its gauges, statuses and harms are checked once those are read (`statuses/load.rs`).
+
+**Item tags** (`src/items/tags.rs`, ADR 0092): `item_tags/<stem>.ron` declares `pack:stem`, an item joins with
+`tags: [...]` in its file (its own pack's or a dependency's). A block tag is an item tag too, holding the items
+that place its blocks; an item may join it as well. `load_packs` keeps what the files join
+(`LoadedPacks::item_joins`), `load_item_tags` resolves it once the server has read the folder. Neither
+hashed nor sent.
+
+## Loot
+
+ADR 0092. What a block gives when it goes is the `drops` of its file (`src/blocks/drops.rs`): `itself` (what a
+block without it gives: the item of its name, else the first that places it, `ItemRegistry::of_block`), `nothing`,
+`table("ns:x")` or a list of entries. A list is read apart from the file, its bytes counted first, so that each
+error has its line. `loot/<stem>.ron` (`src/loot.rs`) is a table several blocks, a rule (`drops(table: ..)`) or
+another table share, 4 deep at most and never in a circle.
+
+`load_packs` keeps the lists (`LoadedPacks::drops`); `load_loot`, called by the server once the item tags are
+resolved, checks every name in one place (items, tables, tags, classes of tools, states) and that nothing gives
+more than 1,024 items at once. `unknown_biomes` asks for the biomes once the land is known. Neither hashed nor
+sent: a client is not to know what is under a block. The report checks them (`loot`). Tests:
+`src/loot/tests.rs`.
 
 ## Bodies
 

@@ -120,16 +120,16 @@ What finds no place (the chunk being read, a death above the world, no floor sto
 In the block's file. Left out, **a block gives itself**, so the 178 blocks need nothing.
 
 ```ron
-drops: Itself                                       // the default
-drops: Nothing
-drops: Table("mossholm_survival:leaves")            // loot/leaves.ron, shared
+drops: itself                                       // the default
+drops: nothing
+drops: table("mossholm_survival:leaves")            // loot/leaves.ron, shared
 drops: [
     (item: "mossholm_survival:coal", count: (1, 3)),
     (item: "mossholm_survival:apple", chance: 5),   // in a thousand
 ]
 ```
 
-An entry: `item` (or `table`), `count` (a number or a range), `chance`, and `when`, all optional but the
+An entry: `item` (or `table`, or `itself: true`, the item of the block that goes), `count` (a number or a range), `chance`, and `when`, all optional but the
 first:
 
 ```ron
@@ -137,7 +137,7 @@ first:
 (item: "mymod:wheat", count: (1, 2), when: (state: { "age": "7" })),
 ```
 
-- `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, below),
+- `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, a list, below),
   `biomes`, `not`. All of them must hold.
 - `last: true`: if it gives, the entries after it are not read.
 - A table naming tables: at most 4 deep, never in a circle, checked at load. At most 64 entries, and
@@ -157,7 +157,7 @@ with nothing more to write.
 | A fluid washes it away | yes | `washed` |
 | It falls and cannot land | yes | `landed` |
 | A piston crushes it | yes | `crushed` |
-| Time, a rule or a script turns it into another | no, unless the rule says `gives: true` | `changed` |
+| Time, a rule or a script turns it into another | no, unless it says so: `becomes(.., gives: true)` for time, the action `drops()` or `drops(table: ..)` for a rule | `changed` |
 | Another is placed over it (`replaceable`) | no | |
 | A command, a removed mod, the generator | no | |
 | Building is free (cheats) | no: placing costs nothing | |
