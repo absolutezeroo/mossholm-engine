@@ -93,6 +93,19 @@ fn the_room_is_in_the_interfaces_pixels() {
     assert_eq!(gap(&app, child), px(2), "950 less 100");
 }
 
+/// Failed before: Bevy rounds a padding of 40.75 pixels to 41 on both sides, and a room of 900 was
+/// measured as 899.4.
+#[test]
+fn the_room_does_not_follow_the_rounding_of_the_padding() {
+    let (mut app, child) = app_with(UVec2::new(815, 600), vec![under(900, 2)]);
+    app.world_mut().resource_mut::<UiScale>().0 = 0.815;
+    settle(&mut app);
+    assert_eq!(gap(&app, child), px(1), "1000 less 100");
+    resize(&mut app, UVec2::new(814, 600));
+    settle(&mut app);
+    assert_eq!(gap(&app, child), px(2));
+}
+
 /// One room, one layout: from above, from below, and again and again; and the frame around the element
 /// stays.
 #[test]

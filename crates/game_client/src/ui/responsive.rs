@@ -7,8 +7,10 @@
 //! settles after that: what is measured never follows what the rules change (the look is refused
 //! otherwise).
 
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
+use bevy::sprite::BorderRect;
 use bevy::ui_widgets::ScrollIntoView;
 use game_content::screens::Layout;
 
@@ -34,13 +36,30 @@ impl Responsive {
 
 /// What a parent leaves inside its border, its padding and its scrollbar, in the interface's pixels;
 /// `None` before it is laid out, or while it is not shown.
-fn room_in(parent: &ComputedNode) -> Option<Vec2> {
-    let whole = parent.unrounded_size();
+///
+/// Bevy keeps the size of a node as it was laid out, but its padding and its border rounded to the
+/// window's pixels, up or down with where the node stands: at a scale of 0.8, a padding of 22 counts as
+/// 22.5. So theirs are read from the [`Node`], or one room would give two layouts.
+fn room_in(parent: &Node, laid: &ComputedNode) -> Option<Vec2> {
+    let whole = laid.unrounded_size();
     if whole.min_element() <= 0.0 {
         return None;
     }
-    let inset = parent.content_inset();
-    let room = (whole - inset.min_inset - inset.max_inset) * parent.inverse_scale_factor();
+    let scale = laid.inverse_scale_factor();
+    let inset = |said: UiRect, laid: BorderRect| {
+        let side = |said: Val, laid: f32| match said {
+            Val::Px(pixels) => pixels,
+            _ => laid * scale,
+        };
+        Vec2::new(
+            side(said.left, laid.min_inset.x) + side(said.right, laid.max_inset.x),
+            side(said.top, laid.min_inset.y) + side(said.bottom, laid.max_inset.y),
+        )
+    };
+    let (border, padding) = (laid.border(), laid.padding());
+    let scrollbar = laid.content_inset().max_inset - border.max_inset - padding.max_inset;
+    let room =
+        (whole - scrollbar) * scale - inset(parent.border, border) - inset(parent.padding, padding);
     // A width of 900 comes out of the scale as 899.9999: it is 900 all the same.
     Some((room.max(Vec2::ZERO) * 100.0).round() / 100.0)
 }
@@ -48,12 +67,14 @@ fn room_in(parent: &ComputedNode) -> Option<Vec2> {
 /// Gives each element the layout of the room its parent now leaves. `moved`: whether the last run
 /// changed one, since laid out.
 fn answer(
-    mut elements: Query<'_, '_, (&mut Responsive, &ChildOf, &mut Node)>,
-    parents: Query<'_, '_, &ComputedNode>,
+    mut elements: Query<'_, '_, (Entity, &mut Responsive, &ChildOf)>,
+    mut nodes: Query<'_, '_, &mut Node>,
+    laid: Query<'_, '_, &ComputedNode>,
     focus: Option<Res<'_, InputFocus>>,
     visible: Option<Res<'_, InputFocusVisible>>,
     rows: ScrolledRows<'_, '_>,
     mut moved: Local<'_, bool>,
+    mut changed: Local<'_, Vec<(Entity, Node)>>,
     mut commands: Commands<'_, '_>,
 ) {
     // The keyboard's widget stays in sight in the column that was laid out again.
@@ -65,14 +86,21 @@ fn answer(
     {
         commands.trigger(ScrollIntoView { entity });
     }
-    for (mut responsive, parent, mut current) in &mut elements {
-        let Some(room) = parents.get(parent.parent()).ok().and_then(room_in) else {
+    for (entity, mut responsive, parent) in &mut elements {
+        let parent = parent.parent();
+        let (Ok(around), Ok(laid)) = (nodes.get(parent), laid.get(parent)) else {
+            continue;
+        };
+        let Some(room) = room_in(around, laid) else {
             continue;
         };
         if responsive.room == Some(room) {
             continue;
         }
         responsive.room = Some(room);
+        let Ok(current) = nodes.get(entity) else {
+            continue;
+        };
         let (layout, hidden) = responsive.layout.in_room(room.x, room.y);
         let wanted = Node {
             display: if hidden { Display::None } else { Display::Flex },
@@ -82,15 +110,22 @@ fn answer(
             ..node(&layout, 1.0)
         };
         if *current != wanted {
-            *current = wanted;
+            changed.push((entity, wanted));
+        }
+    }
+    // Once every room is read: one is measured in the padding it was laid out with.
+    for (entity, wanted) in changed.drain(..) {
+        if let Ok(mut node) = nodes.get_mut(entity) {
+            *node = wanted;
             *moved = true;
         }
     }
 }
 
 pub fn plugin(app: &mut App) {
-    // Before the frame's own changes, on the layout the last one ended with.
-    app.add_systems(First, answer);
+    // Before the frame's own changes, on the layout the last one ended with. Bevy turns the messages
+    // over with the whole `World` in hand: after it, as nothing here reads one.
+    app.add_systems(First, answer.after(MessageUpdateSystems));
 }
 
 #[cfg(test)]

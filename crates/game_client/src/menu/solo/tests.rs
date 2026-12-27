@@ -569,6 +569,8 @@ fn shipped_solo() -> App {
         loaded: true,
         ..WorldList::default()
     };
+    // The list shows them.
+    app.update();
     app
 }
 

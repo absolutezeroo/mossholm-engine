@@ -284,7 +284,11 @@ fn every_button_of_the_shipped_pause_can_be_used() {
     wear_shipped(&mut app);
     add_layout(&mut app, UVec2::new(1280, 720));
     enter_session(&mut app, ClientPhase::InGame);
-    tap(&mut app, KeyCode::Escape);
+    // Not by Escape: the layout brings Bevy's input, which forgets the keys these tests press by hand.
+    app.world_mut()
+        .resource_mut::<NextState<Pause>>()
+        .set(Pause::Paused);
+    app.update();
     assert_eq!(pause(&app), Some(Pause::Paused));
     for size in WINDOWS {
         for factor in [0.5, 1.0, 1.5] {

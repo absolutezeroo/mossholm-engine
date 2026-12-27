@@ -32,6 +32,9 @@ pub fn spawn_tabs(
             row_gap: px(theme.tab_gap),
             flex_wrap: FlexWrap::Wrap,
             justify_content: JustifyContent::Center,
+            // The whole room: a strip exactly as wide as its tabs may send the last one to a second line
+            // nobody counted, when their widths are rounded.
+            width: percent(100),
             flex_shrink: 0.0,
             ..default()
         },
