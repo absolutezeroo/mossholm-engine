@@ -164,9 +164,13 @@ fn the_one_chosen_is_told_with_what_it_weighs() {
     assert!(text.contains("nothing from 0 blocks"), "{text}");
     let lamps = text
         .lines()
-        .find(|line| line.contains("a block, from"))
+        .skip_while(|line| *line != "over 10000 blocks:");
+    let lamps: u32 = (lamps.map(str::trim))
+        .find(|line| line.contains(LAMP))
+        .and_then(|line| line.split(' ').next()?.parse().ok())
         .unwrap();
-    assert!(lamps.contains("`mossholm_survival:am"), "{text}");
+    // 2,500 is expected, give or take 43: ten times that is never met.
+    assert!((2_070..=2_930).contains(&lamps), "{text}");
 }
 
 /// What breaks a block that requires a tool gives nothing without it, whatever its file says: told before all.

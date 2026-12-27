@@ -182,7 +182,8 @@ ADR 0092. What a block gives when it goes is the `drops` of its file (`src/block
 block without it gives: the item of its name, else the first that places it, `ItemRegistry::of_block`), `nothing`,
 `table("ns:x")` or a list of entries. A list is read apart from the file, its bytes counted first, so that each
 error has its line. `loot/<stem>.ron` (`src/loot.rs`) is a table several blocks, a rule (`drops(table: ..)`) or
-another table share, 4 deep at most and never in a circle.
+another table share, 4 deep at most and never in a circle. An entry's `one_of` holds choices, of which one is given; what
+an entry and a choice both say is checked in one place (`Gives`), and what a list gives at most counts the largest choice.
 
 `load_packs` keeps the lists (`LoadedPacks::drops`); `load_loot`, called by the server once the item tags are
 resolved, checks every name in one place (items, tables, tags, classes of tools, states) and that nothing gives

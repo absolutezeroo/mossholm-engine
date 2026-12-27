@@ -109,6 +109,13 @@ nearly says.
 - `with_data` (a block's data kept by its item) and the hook `items.on_block_gives`, with the scripts.
 - ADR 0011 and 0040 (packs, tags), ADR 0024 (items and the journal), ADR 0088, ADR 0091.
 
+### Amendment (2026-12-27): an entry may give exactly one of several
+
+`one_of` holds choices that weigh more or less, of which one is drawn. It is a kind of entry, not a property of the
+table: a list may give one of several beside what it always gives, in a block's own file too. A choice has no
+`chance` nor `last`, which would let nothing come out of it; what its `when` keeps out is not drawn. Nothing changes for lists
+that exist, and the client still knows none of it.
+
 ### Amendment (2026-12-27): a recipe may mend
 
 An ingredient that `keeps_data` may say `mends: N`: the wear it hands on is less by N in a hundred of its uses, and it is

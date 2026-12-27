@@ -664,6 +664,8 @@ way of taking blocks away calls one of the two.
 `LootRules` (`src/loot.rs`, inserted by `insert_loot` in both binaries) is the packs' `drops` and tables on the world's
 ids. `draw` is pure: it is given the block, the way, the tool, the biomes (worked out only if asked) and the numbers.
 The block's own item is given as many times as it was placed (`game_sim::placements_in`: two halves that fill a cell).
+The choices of a `one_of` are a list of their own, after those of the tables: `choose` leaves out those whose `when` is
+not so, then draws one number under what the others weigh together.
 
 `cargo xtask loot <block>` (the `loot` example, `src/loot/explain.rs`) tells a pack's writer how one is drawn: the same
 reading (`draw_told`, of which `draw` is the silent one) gives each `Step`, an entry passed over with what it asked
