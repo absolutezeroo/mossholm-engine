@@ -41,6 +41,7 @@ mod fluid;
 mod generated;
 mod interact;
 mod light;
+mod matches;
 mod motion;
 mod multi_cell;
 mod named;
@@ -89,6 +90,8 @@ pub use interact::{
 };
 pub(super) use interact::{type_interact, type_revert};
 pub(super) use light::{type_dampens, type_light, type_sky_cap};
+pub(super) use matches::matches_of;
+pub use matches::{MatchRule, Matches};
 pub(super) use motion::type_motion;
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
@@ -741,6 +744,12 @@ pub enum Component {
         #[serde(default = "senses::keeps_ms")]
         keeps_ms: u32,
     },
+    /// It is the core of a structure that players build block by block (ADR 0094), and shows whether that
+    /// one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
+    /// else writes. The rest of the block reads it: `light` in a permutation, `works`, `interact`, `signal`,
+    /// `responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
+    /// Per type (root list only).
+    Matches { structure: String, property: String },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
     /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
@@ -1007,6 +1016,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Spreads { .. }
         | Component::Signal { .. }
         | Component::Senses { .. }
+        | Component::Matches { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1056,6 +1066,7 @@ impl Component {
             Self::Spreads { .. } => "spreads",
             Self::Signal { .. } => "signal",
             Self::Senses { .. } => "senses",
+            Self::Matches { .. } => "matches",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
@@ -1107,6 +1118,7 @@ impl Component {
             | Self::Spreads { .. }
             | Self::Signal { .. }
             | Self::Senses { .. }
+            | Self::Matches { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData => true,

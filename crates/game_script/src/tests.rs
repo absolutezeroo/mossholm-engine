@@ -1350,6 +1350,37 @@ fn a_script_hears_a_signal_reach_a_block_of_its_own() {
 }
 
 #[test]
+fn a_script_hears_the_structure_of_its_block_come() {
+    let mut host = loaded(
+        r#"blocks.on_matched(function(e)
+            print(e.at.x, e.block, e.was, e.stands, e.turns, e.mirrored)
+        end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    host.tell(
+        "ns:test",
+        Event::BlocksMatched(BlocksMatchedEvent {
+            at,
+            origin: at,
+            part: 0,
+            block: "ns:block[formed=true]".to_owned(),
+            was: "ns:block[formed=false]".to_owned(),
+            revision: 4,
+            stands: true,
+            turns: 3,
+            mirrored: true,
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        ["1\tns:block[formed=true]\tns:block[formed=false]\ttrue\t3\ttrue"]
+    );
+}
+
+#[test]
 fn an_event_says_which_block_it_is_what_it_was_and_when() {
     let mut host = loaded(
         r#"blocks.on_broken(function(e)

@@ -214,6 +214,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     second after you left. Then an "item scale" with a wire: throw items on it, the wire carries one step more for
     every four items (F3 shows how strong), and less as you pick them up. Say if the distance and the second are right.
     Their looks are provisional.
+11ab. **A structure built block by block** (`matches`, ADR 0094), neither built nor tested yet. `/give` a "shrine core"
+    and build around it what `content/mossholm_survival/structures/shrine.ron` draws: a floor of five by five in
+    cobblestone with a gold block in its middle, the core on it, a post of two stone walls at each corner, a glow
+    crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
+    Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
+    build by? Its look is provisional.
 
 ## The player (10 minutes)
 

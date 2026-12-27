@@ -470,6 +470,8 @@ pub(crate) fn settle_edits(
         },
         &bodies,
     );
+    // And the structures around their cores.
+    frame.match_structures(&mut flow, &mut updates.matches, limits.matches, &bodies);
     for started in frame.take_particles() {
         particles.ask(started);
     }
@@ -493,6 +495,7 @@ pub(crate) fn settle_edits(
     );
     frame.tell_trace(&flow, &mut updates.responses, &mut trace);
     frame.follow_senses(&world, &mut updates.senses);
+    frame.follow_matches(&world, &mut updates.matches);
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(

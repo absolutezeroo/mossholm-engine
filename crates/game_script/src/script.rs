@@ -650,6 +650,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
+            Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),

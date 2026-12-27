@@ -13,6 +13,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
 use crate::mechanisms::BlockUpdates;
 use crate::mechanisms::around::{Standing, standing};
+use crate::mechanisms::matches::Holds;
 use crate::mechanisms::pushes::{StoppedBy, Stopping};
 use crate::mechanisms::responses::Event;
 use crate::mechanisms::signals::{Asks, COMPARES, Comes, WAYS};
@@ -189,6 +190,7 @@ impl Explains<'_> {
             let left = owed.due.saturating_sub(self.tick.0);
             lines.push(format!("{} left in this state", seconds(left.into())));
         }
+        self.structure(at, lines);
         let timed = &self.updates.timed;
         let progress = timed
             .held(at)
@@ -220,6 +222,36 @@ impl Explains<'_> {
                 "time: {stage} of {stages}, {next}, {speed}, {away}"
             ));
         }
+    }
+
+    /// Where the structure around the core at `at` is at, if it is one: how it stands, or what the form
+    /// nearest to stand misses first.
+    fn structure(&self, at: BlockPos, lines: &mut Vec<String>) {
+        let Some(told) = self.updates.matches.told(&self.world, at) else {
+            return;
+        };
+        let name = &told.plan.name;
+        lines.push(if let Some(form) = told.stands {
+            let degrees = u16::from(form.quarters) * 90;
+            let mirrored = if form.mirrored { ", mirrored" } else { "" };
+            format!("structure {name}: there, turned {degrees} degrees{mirrored}")
+        } else if let Some(other) = told.yields_to {
+            let other = place(other);
+            format!("structure {name}: shares blocks with the one of {other}, which has them")
+        } else if let Some((cell, want)) = told.missing {
+            let wants = match &want.holds {
+                Holds::Nothing => "nothing".to_owned(),
+                Holds::Fluid(None) => "a fluid".to_owned(),
+                Holds::Blocks(_) | Holds::Fluid(Some(_)) => want.named.join(" or "),
+            };
+            let (cell, right, of) = (place(cell), told.right, told.of);
+            let letter = want.letter;
+            format!(
+                "structure {name}: {right} of {of} cells right, and {cell} is to hold {wants} (`{letter}`)"
+            )
+        } else {
+            format!("structure {name}: a part of it is not loaded")
+        });
     }
 
     /// The last decisions of the block at `at`, and what the newest follows from.
@@ -281,6 +313,7 @@ impl Explains<'_> {
             Cause::Waited => return "its time in this state is over".to_owned(),
             Cause::Time => return "its time has come".to_owned(),
             Cause::Counted => return "it counted what is around it".to_owned(),
+            Cause::Matched => return "its structure came, or is there no more".to_owned(),
             Cause::Push => return "it pushes or pulls".to_owned(),
             Cause::Moved => return "moved by another block".to_owned(),
             Cause::Chain => return "blocks answer each other without end".to_owned(),

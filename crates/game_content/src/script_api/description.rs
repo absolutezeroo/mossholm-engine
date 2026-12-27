@@ -161,6 +161,34 @@ pub const API: &[Module] = &[
                     field("came", Kind::Flag, "Whether a signal came, or went."),
                 ],
             },
+            Event {
+                name: "matched",
+                doc: "The structure around a block that names this script (`script(id: ..)`) came, or \
+                      is there no more: a block with a `matches`, once it shows it. That script alone \
+                      hears it.",
+                fields: &[
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "What is there now."),
+                    WAS,
+                    REVISION,
+                    field("stands", Kind::Flag, "Whether the structure is there now."),
+                    field(
+                        "turns",
+                        Kind::Count,
+                        "How it stands: so many quarter turns from the drawing of its file, 0 to 3, \
+                         counter-clockwise seen from above. One turn sends what is drawn to the north to \
+                         the west. 0 when it is there no more.",
+                    ),
+                    field(
+                        "mirrored",
+                        Kind::Flag,
+                        "Whether it stands the other way round, the east of the drawing to the west, before \
+                         it is turned.",
+                    ),
+                ],
+            },
         ],
         reads: &[
             Read {

@@ -416,6 +416,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "it counts around one block, whole and alone in its cell: not a half, a \
                            member of a structure, a fluid or a part of a larger block",
     },
+    // ADR 0094.
+    Rule {
+        subject: "matches",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid", "multi_cell"],
+        excludes_because: "a structure is drawn around one block, whole and alone in its cell: not a \
+                           half, a block that falls with others, a fluid or a part of a larger block",
+    },
     // ADR 0086.
     Rule {
         subject: "hurts",

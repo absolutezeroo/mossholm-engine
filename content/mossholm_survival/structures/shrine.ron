@@ -1,0 +1,54 @@
+// Structure `mossholm_survival:shrine`, around a `shrine_core` (ADR 0094). Format: `StructureFile` in
+// crates/game_content/src/structures.rs.
+// A floor of five by five with a gold block under the core, a post of two walls at each corner, and a glow
+// crystal on each post. Around the core and between the posts anything may stand.
+(
+    // What each letter asks for: `block(of: [..], when: {..})`, names or `#tags`; `filled(by: [..])`, a
+    // fluid; `empty`, no block and no fluid; `any`, whatever is there.
+    keys: {
+        "F": block(of: [
+            "mossholm_survival:cobblestone",
+            "mossholm_survival:mossy_cobblestone",
+            "mossholm_survival:stone",
+        ]),
+        "G": block(of: ["mossholm_survival:gold_block"]),
+        "W": block(of: ["mossholm_survival:stone_wall", "mossholm_survival:cobblestone_wall"]),
+        "L": block(of: ["mossholm_survival:glow_crystal"]),
+        "C": block(of: ["mossholm_survival:shrine_core"]),
+        " ": any,
+    },
+    // The lowest layer first; in each, the rows from north to south, the letters from west to east.
+    layers: [
+        [
+            "FFFFF",
+            "FFFFF",
+            "FFGFF",
+            "FFFFF",
+            "FFFFF",
+        ],
+        [
+            "W   W",
+            "     ",
+            "  C  ",
+            "     ",
+            "W   W",
+        ],
+        [
+            "W   W",
+            "     ",
+            "     ",
+            "     ",
+            "W   W",
+        ],
+        [
+            "L   L",
+            "     ",
+            "     ",
+            "     ",
+            "L   L",
+        ],
+    ],
+    core: "C",
+    // Two shrines share no block: the first one there keeps them.
+    alone: true,
+)

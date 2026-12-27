@@ -37,13 +37,14 @@ pub use components::{
     MAX_SENSED_NAMES, MAX_SENSED_SIDE, MAX_SENSED_STEPS, MAX_SIGNAL, MAX_SIGNAL_CHANGES,
     MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_DELAYS, MAX_SIGNAL_GIVES, MAX_SIGNAL_READS, MAX_SPREAD_MS,
     MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
-    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, Permutation, Placed, PushReaction,
-    Pushed, PusherRule, PusherState, Pushes, Responds, Response, ResponseAction, ResponseBodies,
-    ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam,
-    ScriptedBlock, SenseRule, Senses, Shown, SignalCarried, SignalCarries, SignalCompared,
-    SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule,
-    Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed, TimedEnd,
-    TimedRule, TimedSpan, TimedSpeed, TypeResponses, load_sensed, scope,
+    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, MatchRule, Matches, Permutation,
+    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Responds, Response,
+    ResponseAction, ResponseBodies, ResponseChange, ResponseEvent, ResponseRule, ResponseTest,
+    RevertRule, Scope, ScriptParam, ScriptedBlock, SenseRule, Senses, Shown, SignalCarried,
+    SignalCarries, SignalCompared, SignalCompares, SignalDelay, SignalGiven, SignalGives,
+    SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads, StateTouch,
+    Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses,
+    load_sensed, scope,
 };
 pub(crate) use drops::problems as loot_problems;
 pub use drops::{

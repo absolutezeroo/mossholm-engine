@@ -614,6 +614,13 @@ told: a mod puts a block of its own that reads where it wants to hear. Sending i
 a state that gives a signal. A script so makes a clock of itself, at the pace of signals and
 within their budgets.
 
+### Structures
+
+`blocks.on_matched`: the structure around a block that names a script came, or is there no more (`stands`); that
+script alone hears it, a tick later, once the block shows it (`matches`, ADR 0094). `turns` and `mirrored` say how it
+stands, so that a script that knows its own drawing finds the cells it cares for. Not yet built or tested; API 0.6.0.
+A structure found whole as its chunk loads, and shown so already, is no news: `blocks.get` says it.
+
 ### What an event says of a block
 
 Written 2026-12-27, not yet built or tested; API 0.6.0. `on_broken`, `on_placed`, `on_used` and

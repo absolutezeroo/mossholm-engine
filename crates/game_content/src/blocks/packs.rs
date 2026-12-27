@@ -116,6 +116,10 @@ pub struct ServerRules {
     /// The blocks that count what is around them, their items named once the server has read the packs'
     /// tags of them ([`super::load_sensed`]).
     pub senses: super::components::Senses,
+    /// The cores of the structures players build, and the structures, once the server has read them
+    /// ([`crate::structures::load_structures`], ADR 0094).
+    pub matches: super::components::Matches,
+    pub structures: crate::structures::PackStructures,
     /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
     pub touch: BTreeMap<String, Vec<super::components::StateTouch>>,
     /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
@@ -539,6 +543,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let senses =
         super::components::senses_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
+    let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let touch = super::components::touches(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let scripted = loaded
         .iter()
@@ -575,6 +580,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             spreads,
             signals,
             senses,
+            matches,
+            structures: crate::structures::PackStructures::default(),
             touch,
             harms: crate::harms::PackHarms::default(),
             statuses: crate::statuses::PackStatuses::default(),

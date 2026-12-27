@@ -779,6 +779,19 @@ a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing el
 | `each` | whole number, 0 to 65535 | allowed |
 | `keeps_ms` | whole number, 0 or more | allowed |
 
+### `matches`
+
+It is the core of a structure that players build block by block (ADR 0094), and shows whether that
+one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
+else writes. The rest of the block reads it: `light` in a permutation, `works`, `interact`, `signal`,
+`responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
+Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `structure` | text | refused |
+| `property` | text | refused |
+
 ### `hurts`
 
 It harms a body that touches it, on its side, standing on it or in its cell when nothing of it

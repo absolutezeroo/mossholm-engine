@@ -220,8 +220,8 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     problems
 }
 
-/// Whether `component` writes the property `property`, which only a `senses` may.
-fn writes(component: &Component, property: &str) -> bool {
+/// Whether `component` writes the property `property`, which only a `senses` or a `matches` may.
+pub(super) fn writes(component: &Component, property: &str) -> bool {
     match component {
         Component::Interact { property: own, .. } | Component::Swing { property: own } => {
             own == property
@@ -242,6 +242,8 @@ fn writes(component: &Component, property: &str) -> bool {
             let mut own = carried.chain(compared).chain(remembered);
             own.any(|own| own == property)
         }
+        // Beside a `senses`, which says so of a `matches` too.
+        Component::Matches { property: own, .. } => own == property,
         _ => false,
     }
 }

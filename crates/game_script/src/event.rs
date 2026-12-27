@@ -1,13 +1,14 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent,
-    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
-    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
-    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent,
-    StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksMatchedEvent, BlocksPlacedEvent,
+    BlocksPlacingEvent, BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent,
+    CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
+    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
+    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -23,6 +24,8 @@ pub enum Event {
     /// For the script its block names alone
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     BlocksSignalled(BlocksSignalledEvent),
+    /// As [`Self::BlocksSignalled`].
+    BlocksMatched(BlocksMatchedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsUsed(ItemsUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
@@ -67,6 +70,7 @@ impl Event {
             Self::BlocksPlaced(_) => Hook::BlocksPlaced,
             Self::BlocksUsed(_) => Hook::BlocksUsed,
             Self::BlocksSignalled(_) => Hook::BlocksSignalled,
+            Self::BlocksMatched(_) => Hook::BlocksMatched,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,

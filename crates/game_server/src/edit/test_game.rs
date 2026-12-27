@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use game_content::items::ItemRegistry;
+use game_content::structures::{StructureSource, load_structures};
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
@@ -23,8 +24,9 @@ use super::{Counts, FlowContext, FrameEdits};
 use crate::lying::Lying;
 use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{
-    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, ResponseLimits, ScheduleLimits,
-    SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules, TimedWorld,
+    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, MatchLimits, ResponseLimits,
+    ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules,
+    TimedWorld,
 };
 use crate::world::{
     ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
@@ -64,6 +66,7 @@ pub(crate) struct Game {
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
+    pub matches: MatchLimits,
     /// What lies in the world, and what each item is.
     pub lying: Lying,
     pub items: ItemRegistry,
@@ -160,9 +163,14 @@ pub(crate) fn apply(
 impl Game {
     /// No chunk loaded, and the blocks of `files`: names and contents.
     pub fn of(files: &[(&str, &str)]) -> Self {
+        Self::built(files, &[])
+    }
+
+    /// [`Self::of`], with these structures.
+    pub fn built(files: &[(&str, &str)], structures: &[(&str, &str)]) -> Self {
         let mut files = files.to_vec();
         files.sort_unstable();
-        let loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
+        let mut loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &files,
@@ -174,6 +182,12 @@ impl Game {
             gauge_files: &[],
         }])
         .unwrap();
+        let source = StructureSource {
+            dir: ENGINE_DIR,
+            manifest: loaded.manifest("mossholm").unwrap(),
+            files: structures,
+        };
+        loaded.rules.structures = load_structures(&[source], &loaded).unwrap();
         Self::with(loaded)
     }
 
@@ -211,6 +225,7 @@ impl Game {
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
+            matches: MatchLimits::default(),
             lying: Lying::default(),
             items: loaded.items,
             trace: MechanismTrace::default(),
@@ -437,6 +452,7 @@ impl Game {
             },
             &bodies,
         );
+        frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
         frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
@@ -448,6 +464,7 @@ impl Game {
         );
         frame.tell_trace(&ctx, &mut self.updates.responses, &mut self.trace);
         frame.follow_senses(&self.world, &mut self.updates.senses);
+        frame.follow_matches(&self.world, &mut self.updates.matches);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,
@@ -503,6 +520,7 @@ impl Game {
             && self.updates.spreads.is_empty()
             && self.updates.signals.is_empty()
             && self.updates.senses.is_empty()
+            && self.updates.matches.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

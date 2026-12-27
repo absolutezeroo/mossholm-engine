@@ -398,6 +398,10 @@
     // are those within twice as many steps as it goes, however far its wires do. Past
     // it the signal stays as it was there. Range: 1 to 16384 (code ceiling).
     signal_network_max_cells: 4096,
+    // Cells looked at per tick, in all, to tell whether the structures players build
+    // around a block are there, once one of their cells changed or their chunk came.
+    // Past it the others wait for the next ticks. Range: 1 to 65536 (code ceiling).
+    structure_cells_per_tick: 4096,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

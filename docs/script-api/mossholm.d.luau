@@ -137,6 +137,28 @@ export type BlocksSignalledEvent = {
 	came: boolean,
 }
 
+--- The structure around a block that names this script (`script(id: ..)`) came, or is there no more: a block with a `matches`, once it shows it. That script alone hears it.
+export type BlocksMatchedEvent = {
+	--- The block's cell.
+	at: Pos,
+	--- The first cell of the block, the same whichever of its cells is meant: `at` for a block of one cell. What to file a block under.
+	origin: Pos,
+	--- Which of its block's cells `at` is, from 0, the first.
+	part: number,
+	--- What is there now.
+	block: BlockName,
+	--- What `blocks.get` gave there before: `mossholm:air` for an empty cell.
+	was: BlockName,
+	--- The number of the chunk of `at` once this was done, as `blocks.revision` gives it.
+	revision: number,
+	--- Whether the structure is there now.
+	stands: boolean,
+	--- How it stands: so many quarter turns from the drawing of its file, 0 to 3, counter-clockwise seen from above. One turn sends what is drawn to the north to the west. 0 when it is there no more.
+	turns: number,
+	--- Whether it stands the other way round, the east of the drawing to the west, before it is turned.
+	mirrored: boolean,
+}
+
 --- A player is now in the world.
 export type PlayersJoinedEvent = {
 	--- The player.
@@ -369,6 +391,8 @@ declare blocks: {
 	on_used: (handler: (event: BlocksUsedEvent) -> ()) -> (),
 	--- A signal changed a block that names this script (`script(id: ..)`): a block that reads one, as it comes or goes. That script alone hears it. To send one, `blocks.set` a block that gives a signal, in the state where it does.
 	on_signalled: (handler: (event: BlocksSignalledEvent) -> ()) -> (),
+	--- The structure around a block that names this script (`script(id: ..)`) came, or is there no more: a block with a `matches`, once it shows it. That script alone hears it.
+	on_matched: (handler: (event: BlocksMatchedEvent) -> ()) -> (),
 	--- The block of a cell, nothing where the world is not loaded or ends.
 	get: (at: Pos) -> BlockName?,
 	--- The `params` a block's `script` component gives this script, nothing for a block without one or with another script's.

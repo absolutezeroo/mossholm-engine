@@ -29,6 +29,8 @@ pub struct ChunkOwes {
     pub signals: Vec<LocalPos>,
     /// Its cells that count what is around them.
     pub senses: Vec<LocalPos>,
+    /// Its cells that are the core of a structure (ADR 0094).
+    pub cores: Vec<LocalPos>,
     /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
     pub timed: TimedArrival,
 }
@@ -63,6 +65,7 @@ impl BlockUpdates {
             spreads,
             signals,
             senses,
+            matches,
             touch: _,
             statuses: _,
             consumed: _,
@@ -86,6 +89,7 @@ impl BlockUpdates {
             spreads: spreading,
             signals: signalling,
             senses: counting,
+            matches: matching,
         } = self;
         flows.follow(flow);
         flows.distrusts_generated = distrusts_generated;
@@ -97,6 +101,7 @@ impl BlockUpdates {
         spreading.follow(spreads);
         signalling.follow(signals);
         counting.follow(senses);
+        matching.follow(matches);
     }
 
     /// `chunk` entered the world, owing `owes`. What waited for it, on either side of its borders, is
@@ -123,6 +128,7 @@ impl BlockUpdates {
             bare,
             signals: owed_signals,
             senses: owed_senses,
+            cores,
             timed: aged,
         } = owes;
         let Self {
@@ -144,6 +150,7 @@ impl BlockUpdates {
             spreads,
             signals,
             senses,
+            matches,
         } = self;
         catch_up.integrated(
             chunk,
@@ -164,6 +171,7 @@ impl BlockUpdates {
             responses.add(pos, Event::Signal(waits.way), 0, due);
         }
         senses.integrated(chunk, owed_senses, |at| world.block(at));
+        matches.integrated(chunk, cores, |at| world.block(at));
         timed.integrated(chunk, aged);
     }
 
@@ -189,6 +197,7 @@ impl BlockUpdates {
             spreads,
             signals,
             senses,
+            matches,
         } = self;
         let aged = timed.holds(chunk);
         catch_up.unloaded(chunk);
@@ -200,6 +209,7 @@ impl BlockUpdates {
         spreads.unloaded(chunk);
         signals.unloaded(chunk);
         senses.unloaded(chunk);
+        matches.unloaded(chunk);
         timed.unloaded(chunk);
         aged
     }

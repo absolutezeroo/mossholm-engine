@@ -13,6 +13,7 @@ use game_voxel::{Aabb, BlockId, BlockPos, ChunkPos, LocalPos};
 
 use super::{SenseRules, Sensor};
 use crate::mechanisms::Mechanism;
+use crate::mechanisms::around::chunks_of;
 
 /// The most boxes in one chunk: a player who walks there, or a stack that moves, is looked for in each. A
 /// block past them counts nothing until it is written again or its chunk comes back.
@@ -66,15 +67,6 @@ pub struct SenseUpdates {
     pub compared: u64,
 }
 
-/// The chunks the box of `sensor`, at `pos`, is in.
-fn chunks_of(sensor: &Sensor, pos: BlockPos) -> impl Iterator<Item = ChunkPos> {
-    let (low, high) = sensor.cells(pos);
-    let (low, high) = (low.chunk(), high.chunk());
-    (low.x..=high.x).flat_map(move |x| {
-        (low.y..=high.y).flat_map(move |y| (low.z..=high.z).map(move |z| ChunkPos::new(x, y, z)))
-    })
-}
-
 impl SenseUpdates {
     /// The state of the one at `pos`, if one is there.
     pub(crate) fn state(&self, pos: BlockPos) -> Option<BlockId> {
@@ -115,7 +107,7 @@ impl SenseUpdates {
             let over = self.over.get(&chunk);
             over.is_some_and(|over| over.len() >= MAX_SENSED_PER_CHUNK)
         };
-        if let Some(chunk) = chunks_of(sensor, pos).find(|&chunk| full(chunk)) {
+        if let Some(chunk) = chunks_of(sensor.cells(pos)).find(|&chunk| full(chunk)) {
             if self.dropped == 0 {
                 warn!(
                     ?pos,
@@ -128,7 +120,7 @@ impl SenseUpdates {
             self.dropped = self.dropped.saturating_add(1);
             return;
         }
-        for chunk in chunks_of(sensor, pos) {
+        for chunk in chunks_of(sensor.cells(pos)) {
             self.over.entry(chunk).or_default().insert(pos);
             if sensor.counts == Counted::Players {
                 self.fresh.insert(chunk);
@@ -152,7 +144,7 @@ impl SenseUpdates {
         }
         let rules = Arc::clone(&self.rules);
         if let Some(sensor) = rules.sensor(block) {
-            for chunk in chunks_of(sensor, pos) {
+            for chunk in chunks_of(sensor.cells(pos)) {
                 if let Some(over) = self.over.get_mut(&chunk) {
                     over.remove(&pos);
                     if over.is_empty() {

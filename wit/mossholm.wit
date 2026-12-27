@@ -135,6 +135,27 @@ interface types {
         /// Whether a signal came, or went.
         came: bool,
     }
+    /// The structure around a block that names this script (`script(id: ..)`) came, or is there no more: a block with a `matches`, once it shows it. That script alone hears it.
+    record blocks-matched-event {
+        /// The block's cell.
+        at: pos,
+        /// The first cell of the block, the same whichever of its cells is meant: `at` for a block of one cell. What to file a block under.
+        origin: pos,
+        /// Which of its block's cells `at` is, from 0, the first.
+        part: u32,
+        /// What is there now.
+        block: block-name,
+        /// What `blocks.get` gave there before: `mossholm:air` for an empty cell.
+        was: block-name,
+        /// The number of the chunk of `at` once this was done, as `blocks.revision` gives it.
+        revision: u32,
+        /// Whether the structure is there now.
+        stands: bool,
+        /// How it stands: so many quarter turns from the drawing of its file, 0 to 3, counter-clockwise seen from above. One turn sends what is drawn to the north to the west. 0 when it is there no more.
+        turns: u32,
+        /// Whether it stands the other way round, the east of the drawing to the west, before it is turned.
+        mirrored: bool,
+    }
     /// Puts a block in a loaded cell. `mossholm:air` empties it. With `was`, only if the cell holds that then, else it is refused: for what was decided from an event or late. A block of several cells changes whole, whichever is named, and only to another state of its own.
     record blocks-set-command {
         /// The block's cell.
@@ -739,6 +760,7 @@ interface types {
         blocks-placed,
         blocks-used,
         blocks-signalled,
+        blocks-matched,
         players-joined,
         players-left,
         items-used,
@@ -902,7 +924,7 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, items-used-event, items-consumed-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, blocks-matched-event, players-joined-event, players-left-event, items-used-event, items-consumed-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -929,6 +951,7 @@ world mod {
     export blocks-placed: func(event: blocks-placed-event) -> result<list<command>, string>;
     export blocks-used: func(event: blocks-used-event) -> result<list<command>, string>;
     export blocks-signalled: func(event: blocks-signalled-event) -> result<list<command>, string>;
+    export blocks-matched: func(event: blocks-matched-event) -> result<list<command>, string>;
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
     export items-used: func(event: items-used-event) -> result<list<command>, string>;

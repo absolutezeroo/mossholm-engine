@@ -148,6 +148,10 @@ fn run() -> Result<bool, String> {
             result: check_statuses(&packs, &loaded),
         },
         Check {
+            name: "structures",
+            result: check_structures(&packs, &loaded),
+        },
+        Check {
             name: "loot",
             result: check_loot(&packs, &loaded),
         },
@@ -444,6 +448,22 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
         })
         .collect::<Result<Vec<_>, String>>()?;
     game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())
+}
+
+/// The structures players build, as a server reads them (ADR 0094).
+fn check_structures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let files = read_folders(packs, "structures")?;
+    let mut sources = Vec::with_capacity(packs.len());
+    for (pack, files) in packs.iter().zip(&files) {
+        sources.push(game_content::structures::StructureSource {
+            dir: &pack.dir,
+            manifest: manifest_of(pack, loaded)?,
+            files,
+        });
+    }
+    let read = game_content::structures::load_structures(&sources, loaded);
+    read.map(|all| format!("ok, {} of them", all.iter().len()))
+        .map_err(|e| e.to_string())
 }
 
 /// The files of the folder `folder` of each pack, none for a pack without it.

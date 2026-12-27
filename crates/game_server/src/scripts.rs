@@ -32,12 +32,14 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event,
-    GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    ItemsConsumedEvent, ItemsUsedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos,
-    ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    BlocksMatchedEvent, BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent,
+    EmotesAskedEvent, Event, GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent, Limits, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
+    StatusesStartedEvent,
 };
 use game_sim::{Blocks, GaugeNames};
+use game_voxel::BlockId;
 
 use crate::consuming::ItemConsumed;
 use crate::edit::{
@@ -255,7 +257,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         )
         .add_systems(
             Update,
-            hear_signals
+            hear_blocks
                 .after(settle_edits)
                 .after(crate::inventory::wear_tools)
                 .before(send_edit_results)
@@ -285,26 +287,47 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
-/// The scripts that blocks name hear the signals that changed them this frame, before the frame
-/// is sent and emptied.
-fn hear_signals(
+/// The scripts that blocks name hear the signals that changed them this frame, and that their structure
+/// came or went, before the frame is sent and emptied.
+fn hear_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     blocks: Res<'_, Blocks>,
     scripted: Option<Res<'_, BlockScripts>>,
     mut heard: ResMut<'_, Heard>,
 ) {
-    let reached = frame.take_reached();
-    let Some(scripted) = scripted.filter(|_| !reached.is_empty()) else {
+    let (reached, built) = (frame.take_reached(), frame.take_built());
+    let is_told = !(reached.is_empty() && built.is_empty());
+    let Some(scripted) = scripted.filter(|_| is_told) else {
         return;
     };
     heard.take_deeds(&mut frame);
-    for reached in reached {
-        let names = (blocks.name(reached.block)).zip(blocks.name(reached.was));
-        let Some((name, was)) = names else {
+    // What a block is and was, and the script it names.
+    let told = |block: BlockId, was: BlockId| {
+        let (name, was) = blocks.name(block).zip(blocks.name(was))?;
+        let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
+        Some((name, was, scripted.0.get(kind)?))
+    };
+    for built in built {
+        let Some((name, was, named)) = told(built.block, built.was) else {
             continue;
         };
-        let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
-        let Some(named) = scripted.0.get(kind) else {
+        let (origin, part) = world::place_in_block(&blocks, built.block, built.pos);
+        let (turns, mirrored) = built.stands.unwrap_or_default();
+        let event = Event::BlocksMatched(BlocksMatchedEvent {
+            at: run::script_pos(built.pos),
+            origin: run::script_pos(origin),
+            part: part.into(),
+            block: name.to_owned(),
+            was: was.to_owned(),
+            revision: built.revision.0,
+            stands: built.stands.is_some(),
+            turns: turns.into(),
+            mirrored,
+        });
+        heard.0.push(Happened::Told(named.script.clone(), event));
+    }
+    for reached in reached {
+        let Some((name, was, named)) = told(reached.block, reached.was) else {
             continue;
         };
         let (origin, part) = world::place_in_block(&blocks, reached.block, reached.pos);

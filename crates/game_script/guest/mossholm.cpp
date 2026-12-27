@@ -1453,7 +1453,8 @@ const std::vector<Module>& modules() {
           {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED},
-          {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED}},
+          {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED},
+          {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED}},
          {{"get", blocks_get},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
@@ -1929,6 +1930,21 @@ extern "C" bool exports_mod_blocks_signalled(mod_blocks_signalled_event_t* e,
     lua_setfield(script, -2, "came");
     mossholm_script_api_types_blocks_signalled_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_matched(mod_blocks_matched_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    lua_createtable(script, 0, 9);
+    cell(e->at, e->block);
+    block_told(*e);
+    lua_pushboolean(script, e->stands);
+    lua_setfield(script, -2, "stands");
+    lua_pushnumber(script, e->turns);
+    lua_setfield(script, -2, "turns");
+    lua_pushboolean(script, e->mirrored);
+    lua_setfield(script, -2, "mirrored");
+    mossholm_script_api_types_blocks_matched_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED, ret, err);
 }
 
 extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_list_command_t* ret,

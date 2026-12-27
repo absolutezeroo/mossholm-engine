@@ -96,6 +96,7 @@ impl Component {
             | Self::Spreads { .. }
             | Self::Signal { .. }
             | Self::Senses { .. }
+            | Self::Matches { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }

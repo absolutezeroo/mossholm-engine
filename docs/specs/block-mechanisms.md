@@ -39,7 +39,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K27 | `field`: stacks, then players, drawn to a point or pushed from it | stacks written (ADR 0093), to be built and tested; players if the owner wants it |
 | K28 | The load: waves at once and spread out, delays, time to rest | written, to be run by the owner; useful before and after K27 |
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
-| K30 | `matches`: a structure built block by block | nothing; its own record |
+| K30 | `matches`: a structure built block by block | written (ADR 0094), the guest and all to be built and tested |
 | K31 | A container's groups by side | L4 (`gathers`, `throws`) |
 | K32 | `reservoir`: an amount of fluid in a block | `pours` (C3 of `item-components.md`) |
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
@@ -260,38 +260,56 @@ components: [
 
 ## K30: `matches`
 
-A structure built block by block: a gate, a tall furnace. `multi_cell` stays for one block placed whole.
+Written (ADR 0094). Scripts hear `blocks.on_matched`, with `stands`, `turns` and `mirrored`; a read of the cells of a
+letter and of the one that is missing is still to come. A structure built block by block: a gate, a tall furnace. `multi_cell` stays for one block placed
+whole.
 
 ```ron
 // structures/tall_furnace.ron
 (
-    keys: { "B": ["#mymod:bricks"], "C": ["mymod:furnace_core"], " ": any, ".": empty },
-    layers: [["BBB", "BBB", "BBB"], ["BBB", "B.B", "BCB"], ["BBB", "B.B", "BBB"]],
-    core: "C", turns: true, mirrored: false,
+    keys: {
+        "B": block(of: ["#mymod:bricks"]),
+        "C": block(of: ["mymod:furnace_core"], when: { "facing": "south" }),
+        "F": filled(by: ["mymod:fuel"]),
+        " ": any,
+        ".": empty,
+    },
+    layers: [["BBB", "BFB", "BBB"], ["BBB", "B.B", "BCB"], ["BBB", "B.B", "BBB"]],
+    core: "C", turns: true, mirrored: false, alone: false,
 )
 // blocks/furnace_core.ron
 matches(structure: "mymod:tall_furnace", property: "formed")
 ```
 
 - The core alone has the component, and its `bool` says whether the structure is there. Everything else reads that:
-  `works`, `interact`, `light`, `responds`, a script (`on_formed`, `on_broken_up`, with the way it is turned and the
-  cells of each letter).
-- 16 blocks a side at most, 4,096 cells, the core once in it.
-- **When it looks**: as the core is placed or loaded, and when a cell of its box changes, through the marks that `timed`
-  uses. It stops at the first cell that is wrong and remembers it: until that one changes, nothing else is looked at.
-  `structure_cells_per_tick` bounds the rest.
+  `interact`, `light`, `signal`, `responds`, later `works` and a script. Nothing else may write it.
+- 16 blocks a side at most, 4,096 cells, the core once in it. Several cores may name one structure.
+- `when` asks for states. What it says of sides is of the drawing, and turns with it: a core whose `when` asks for a
+  `facing` gives the way the structure is built.
+- **When it looks**: as the core is placed or loaded, as a chunk its box reaches into comes, and when one of its cells
+  changes. For each way it may stand it keeps how many of its cells, in their order, are right: a change past the first
+  wrong one is not looked at, and one that leaves a cell right costs a test. `structure_cells_per_tick` bounds the rest,
+  and a look goes on at the next tick where it stopped.
 
 | Case | What happens |
 |---|---|
-| A cell in a chunk not loaded | keeps what it was, and looks again as the chunk comes |
-| Two structures share a wall | allowed; `alone: true` in the file forbids it, the lowest core having it |
+| A cell in a chunk not loaded | keeps what it was, and looks again as the chunk comes; it says no as soon as one that is loaded is wrong |
+| Its own chunk comes back before the others | as above: it does not flicker |
+| Two structures share a wall | allowed; between two that are `alone: true`, the first there keeps it, also when both go and come back |
+| The one that kept it goes, or falls apart | the other has it at the next tick |
 | One block changed, then put back in one tick | nothing seen |
-| Formed two ways at once | the first of the four turns, always the same order |
-| A piston takes a block out | falls apart at the next tick |
-| A block the pack no longer has | the file is refused at load |
-| What is missing | K25's trace names the first wrong cell and what it wants; a mod may show it |
-
-Research before its record: how other games look for such structures, and what they do at the edge of chunks.
+| Formed two ways at once | the first: as drawn, the three turns, then the other way round |
+| A piston takes a block out, a support is lost, a fluid flows in | falls apart at the next tick at the latest |
+| The core itself pushed elsewhere | another place: it looks from there |
+| A lamp of its wall blinks | one test each time, nothing gone through again |
+| A state of the core changes (its `lit`) | nothing gone through again |
+| Its other state would close on a player | waits until they left, as `interact` does |
+| No room to save the change | tried again after `revert_retry_ticks` |
+| More than 256 structures reach into a chunk | those past them do not look; the operator is told once |
+| Out of the world, above or below | that cell is wrong |
+| A block, a tag or a value no pack has | the file is refused at load, every mistake named |
+| A core whose letter does not name it | refused at load |
+| What is missing | `/why` says how many cells are right, of the way that has the most, the first wrong one and what it wants |
 
 ## K31: a container by its sides
 

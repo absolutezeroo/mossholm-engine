@@ -69,6 +69,16 @@ The blocks of the world.
   - `revision: number`: The number of the chunk of `at` once this was done, as `blocks.revision` gives it.
   - `strength: number`: How strong the signal that comes to the block is as it answers, from 0 to 15: 0 too for one already gone that it answers all the same.
   - `came: boolean`: Whether a signal came, or went.
+- `blocks.on_matched(handler)`: The structure around a block that names this script (`script(id: ..)`) came, or is there no more: a block with a `matches`, once it shows it. That script alone hears it. The handler gets a `BlocksMatchedEvent`:
+  - `at: Pos`: The block's cell.
+  - `origin: Pos`: The first cell of the block, the same whichever of its cells is meant: `at` for a block of one cell. What to file a block under.
+  - `part: number`: Which of its block's cells `at` is, from 0, the first.
+  - `block: BlockName`: What is there now.
+  - `was: BlockName`: What `blocks.get` gave there before: `mossholm:air` for an empty cell.
+  - `revision: number`: The number of the chunk of `at` once this was done, as `blocks.revision` gives it.
+  - `stands: boolean`: Whether the structure is there now.
+  - `turns: number`: How it stands: so many quarter turns from the drawing of its file, 0 to 3, counter-clockwise seen from above. One turn sends what is drawn to the north to the west. 0 when it is there no more.
+  - `mirrored: boolean`: Whether it stands the other way round, the east of the drawing to the west, before it is turned.
 
 ### Answered at once
 

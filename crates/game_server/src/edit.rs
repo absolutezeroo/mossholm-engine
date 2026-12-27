@@ -206,6 +206,8 @@ pub(crate) struct FrameEdits {
     aged: Aged,
     /// How many of the records what is kept of the blocks that count follows.
     sensed: usize,
+    /// How many of the records what is kept of the structures players build follows.
+    matched: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
@@ -216,6 +218,8 @@ pub(crate) struct FrameEdits {
     deeds: Vec<Deed>,
     /// The blocks a signal changed, for the mods' scripts they name.
     reached: Vec<Reached>,
+    /// The cores whose structure came or went, as [`Reached`].
+    built: Vec<Built>,
     /// What was decided where somebody watches.
     notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
@@ -256,6 +260,18 @@ pub(crate) struct Reached {
     /// Its chunk's, once it changed.
     pub revision: ChunkRevision,
     pub signal: HeardSignal,
+}
+
+/// A core whose structure came or went, as the script it names hears it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Built {
+    pub pos: BlockPos,
+    pub was: BlockId,
+    pub block: BlockId,
+    /// Its chunk's, once it changed.
+    pub revision: ChunkRevision,
+    /// How the structure stands, in quarter turns, and whether the other way round; `None`: no more.
+    pub stands: Option<(u8, bool)>,
 }
 
 impl Deed {
@@ -320,6 +336,11 @@ impl FrameEdits {
     /// The blocks with a script that a signal changed since the last taking.
     pub(crate) fn take_reached(&mut self) -> Vec<Reached> {
         std::mem::take(&mut self.reached)
+    }
+
+    /// The cores whose structure came or went since the last taking.
+    pub(crate) fn take_built(&mut self) -> Vec<Built> {
+        std::mem::take(&mut self.built)
     }
 
     /// What players did since the last taking.

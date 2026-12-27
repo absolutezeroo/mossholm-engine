@@ -232,6 +232,18 @@ Counting (`src/mechanisms/senses.rs`): `SenseRules` are the packs' `senses` on t
 
 Tests: `mechanisms/senses/tests.rs` (`what_a_block_shows_is_what_is_there`, against a look at everything; `nothing_that_moves_costs_nothing`).
 
+Structures (ADR 0094, `src/mechanisms/matches.rs`): `MatchRules` are the packs' `matches` and `structures/` on the world's ids (`ContentRules::matches`): per state of a core, its `Plan` (shared by the cores of one structure: what each letter wants as sorted ids, its forms, their box) and what the core is with its structure there or not. `MatchUpdates` keeps the cores of the loaded chunks, and by chunk those whose box is in it. Nothing is stored but the core's state.
+
+- **Progress**: for each form, how many of its cells, in their order, are right (`Progress::right`), or in a chunk not loaded (`unknown`). `changed` is asked with every record of a frame: past `right`, nothing; at it and right now, the core looks; before it and wrong now, `right` comes back to it. `look` goes on from there, within the tick's cells, and says `Later`, `Unknown` or `Known`.
+- **In the frame** (`edit/frame/matches.rs`, `FrameEdits::match_structures`, after `sense`, before `flow`): follows the frame's records so far, then lets the cores look in turn and changes those that show something else (`Cause::Matched`). `follow_matches`, after `signal`, follows the rest, seen at the next tick.
+- **`alone`**: `holder` finds the other core that stands with a block of the form, or that shows it does and was not gone through since it came. Who yields keeps its name (`yields_to`), and looks again when that one stands otherwise or goes (`release`), never when its chunk leaves.
+- **Chunks**: one that comes makes the cores whose box is in it start again (`integrated`); one that leaves takes its own cores alone.
+- **Bounds**: `structure_cells_per_tick`; 256 cores a chunk (`matches_dropped`, one operator alert). No room among the modified chunks, or a player in the way: tried again after `revert_retry_ticks`.
+- **Scripts**: a core that changed is noted (`Built`, with how the structure stands), and `scripts::hear_blocks` tells the script it names (`blocks.on_matched`) as it does the signals.
+- **`/why`** (`explain.rs`, `MatchUpdates::told`) counts every cell of every form, for whoever asks: never in a tick.
+
+Tests: `mechanisms/matches/tests.rs` (`what_a_core_says_is_what_is_there`, against a look at every cell; `what_stands_and_what_nobody_builds_cost_nothing`).
+
 ### Signals
 
 Signals (ADR 0075, `src/mechanisms/signals.rs`; nothing to do with `src/signals.rs`, the system's stop signals): `SignalRules` are the packs' `signal` on the world's ids (`ContentRules::signals`): per state, how strong it gives by each side of the world, what it is when it shows each strength, what it becomes as a signal comes or goes. `look` reads what is around a carrier (six sides, eight more over the edges when it climbs, and what is given through the blocks beside it that conduct); `agrees` says whether it shows that. Each step takes at least 1, so carriers that all agree are all right, and only one that disagrees has its network worked out.
