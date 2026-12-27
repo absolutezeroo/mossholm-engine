@@ -61,7 +61,9 @@ fn a_flight_a_mode_gives_is_no_cheat() {
     let modes = [("a:air", flies), ("a:land", ModeRules::default())];
     let modes = modes.map(|(name, rules)| (name.to_owned(), rules));
     let mut app = app();
-    app.insert_resource(game_sim::Modes(ModeTable::new(modes.into(), None).unwrap()));
+    app.insert_resource(game_sim::GameModes(
+        ModeTable::new(modes.into(), None).unwrap(),
+    ));
     let player = player(&mut app, flying());
     app.world_mut()
         .entity_mut(player)

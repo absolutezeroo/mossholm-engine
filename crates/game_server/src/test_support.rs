@@ -11,7 +11,7 @@ use bevy::prelude::Entity;
 use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::{Checkpoint, ChunkBlob, ChunkKey};
 use game_protocol::ChunkPayload;
-use game_sim::{Modes, PlayerMode};
+use game_sim::{GameModes, PlayerMode};
 use game_voxel::{BlockId, BlockRegistry, ChunkPos, ChunkRevision};
 use game_worldgen::WorldGenerator;
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
@@ -326,6 +326,6 @@ pub(crate) fn wait_until(timeout: Duration, mut done: impl FnMut() -> bool) {
 /// Puts `player` in a mode of these `rules`, the only one there is.
 pub(crate) fn live_by(app: &mut bevy::app::App, player: Entity, rules: ModeRules) {
     let modes = ModeTable::new(vec![("a:mode".to_owned(), rules)], None).unwrap();
-    app.insert_resource(Modes(modes));
+    app.insert_resource(GameModes(modes));
     app.world_mut().entity_mut(player).insert(PlayerMode(0));
 }

@@ -36,7 +36,7 @@ pub use edit::{
 pub use game_protocol::PlaceAim;
 pub use gauges::{Doing, Flow, Gauges, GaugesHeld, Move, Sway, doing};
 pub use mining::{MiningOutcome, mining_outcome};
-pub use modes::{Modes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
+pub use modes::{GameModes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
     JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures, SwimMotion,

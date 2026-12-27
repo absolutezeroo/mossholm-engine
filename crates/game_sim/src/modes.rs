@@ -1,4 +1,4 @@
-//! The mode each player is in (ADR 0099): [`PlayerMode`] says which, [`Modes`] what each does, and
+//! The mode each player is in (ADR 0099): [`PlayerMode`] says which, [`GameModes`] what each does, and
 //! [`PlayModes`] reads one by the other, the same way on both sides. Nothing here, nor anywhere else, asks for
 //! a mode by its name: only for one of its rules.
 
@@ -16,9 +16,9 @@ use crate::physics::player::MoveAbilities;
 /// The modes of the packs, from the same source as [`Blocks`](crate::Blocks) and inserted with it: what both
 /// sides number them by.
 #[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
-pub struct Modes(pub ModeTable);
+pub struct GameModes(pub ModeTable);
 
-/// On a player: its mode, by its number in [`Modes`]. Set by the server alone, replicated to everyone and
+/// On a player: its mode, by its number in [`GameModes`]. Set by the server alone, replicated to everyone and
 /// predicted by its owner, who replays by the rules it had at each tick. A player without one lives by the
 /// rules of a mode that says nothing.
 ///
@@ -26,10 +26,10 @@ pub struct Modes(pub ModeTable);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct PlayerMode(pub u8);
 
-/// How a player lives without any mode. A `static` and not a `const`: [`Modes::rules`] lends it.
+/// How a player lives without any mode. A `static` and not a `const`: [`GameModes::rules`] lends it.
 static PLAIN: ModeRules = ModeRules::PLAIN;
 
-impl Modes {
+impl GameModes {
     /// The rules of `mode`: those of a mode that says nothing for none, or for a number of no mode.
     #[must_use]
     pub fn rules(&self, mode: Option<&PlayerMode>) -> &ModeRules {
@@ -41,7 +41,7 @@ impl Modes {
 /// Reads the rules of players in a system.
 #[derive(SystemParam)]
 pub struct PlayModes<'w> {
-    modes: Option<Res<'w, Modes>>,
+    modes: Option<Res<'w, GameModes>>,
 }
 
 impl PlayModes<'_> {
@@ -52,7 +52,7 @@ impl PlayModes<'_> {
         self.modes.as_ref().map_or(&*NONE, |modes| &modes.0)
     }
 
-    /// [`Modes::rules`], in an app that may have no modes.
+    /// [`GameModes::rules`], in an app that may have no modes.
     #[must_use]
     pub fn rules(&self, mode: Option<&PlayerMode>) -> &ModeRules {
         self.modes
@@ -98,10 +98,10 @@ pub fn abilities_in(rules: &ModeRules, given: MoveAbilities) -> MoveAbilities {
 mod tests {
     use super::*;
 
-    fn modes(rules: &[ModeRules]) -> Modes {
+    fn modes(rules: &[ModeRules]) -> GameModes {
         let named = (0..).zip(rules);
         let named = named.map(|(number, rules)| (format!("a:mode_{number}"), rules.clone()));
-        Modes(ModeTable::new(named.collect(), None).unwrap())
+        GameModes(ModeTable::new(named.collect(), None).unwrap())
     }
 
     #[test]
