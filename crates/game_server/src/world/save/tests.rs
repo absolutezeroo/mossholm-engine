@@ -328,6 +328,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         fluids,
         timed,
         edits,
+        data: _,
     } = loads
         .load_blocking(ChunkKey::of(pos).unwrap())
         .unwrap()
@@ -341,4 +342,27 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     assert_eq!(edits[0].local, other.split().1);
     drop(app);
     writer.shutdown().unwrap();
+}
+
+/// Data put on a block of a chunk never saved goes with that chunk's checkpoint: a load reads no
+/// data of a chunk it has to generate. A saved chunk gets the row alone.
+#[test]
+fn the_data_of_a_block_never_goes_without_its_chunk_on_disk() {
+    let pos = ChunkPos::new(0, 0, 0);
+    let local = BlockPos::new(1, 2, 3).split().1;
+    let mut saves = ChunkSaves::default();
+    saves.record_data(pos, local, Some(vec![1]));
+    assert!(saves.is_unconfirmed(pos));
+    let batch = saves
+        .take_batch(&messages_with(pos, 0, 0), DUE_ONLY)
+        .unwrap();
+    assert_eq!(checkpointed(&batch), [pos]);
+    assert_eq!(batch.data.len(), 1);
+    saves.record_data(pos, local, None);
+    let batch = saves
+        .take_batch(&messages_with(pos, 0, 0), DUE_ONLY)
+        .unwrap();
+    assert!(batch.checkpoints.is_empty(), "already on disk (queued)");
+    assert_eq!(batch.data.len(), 1);
+    assert_eq!(batch.data[0].data, None);
 }

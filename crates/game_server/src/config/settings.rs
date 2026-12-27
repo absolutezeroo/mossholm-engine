@@ -115,8 +115,9 @@ use crate::streaming::{
     MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW,
 };
 use crate::world::{
-    AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
-    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_GENERATION_MAX_TASKS,
+    AUTO_GENERATION_THREADS, BLOCK_DATA_BYTES_RANGE, CHUNK_DATA_BYTES_RANGE,
+    DEFAULT_BLOCK_DATA_BYTES, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
+    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_CHUNK_DATA_BYTES, DEFAULT_GENERATION_MAX_TASKS,
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
     DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_MODIFIED_CHUNKS,
     DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_UNLOAD_DELAY_TICKS,
@@ -1422,6 +1423,22 @@ server_settings! {
                  together. Past it a put is refused; what is held already stays. Range: {} to {}.",
                 INNER_STACKS_RANGE.start(),
                 INNER_STACKS_RANGE.end()
+            );
+        /// Data one block keeps for mods (`block_data.rs`).
+        block_data_bytes: u32 = DEFAULT_BLOCK_DATA_BYTES, range(BLOCK_DATA_BYTES_RANGE),
+            format!(
+                "Bytes of data one block keeps for mods, all of them together. A write past it is\n\
+                 refused; what is kept already stays. Range: {} to {}.",
+                BLOCK_DATA_BYTES_RANGE.start(),
+                BLOCK_DATA_BYTES_RANGE.end()
+            );
+        /// Data the blocks of one chunk keep together (`block_data.rs`).
+        chunk_data_bytes: u32 = DEFAULT_CHUNK_DATA_BYTES, range(CHUNK_DATA_BYTES_RANGE),
+            format!(
+                "Bytes of data the blocks of one chunk (32x32x32) keep for mods together. A write\n\
+                 past it is refused; what is kept already stays. Range: {} to {}.",
+                CHUNK_DATA_BYTES_RANGE.start(),
+                CHUNK_DATA_BYTES_RANGE.end()
             );
         /// Slot actions of a player's bucket (`inventory/requests.rs`).
         slot_action_burst: u32 = DEFAULT_SLOT_ACTION_BURST, range(SLOT_ACTION_BURST_RANGE),

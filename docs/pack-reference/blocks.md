@@ -716,6 +716,13 @@ its cell. Per type (root list only).
 |---|---|---|
 | `screen` | text | refused |
 
+### `keeps_data`
+
+Mods may keep data on the block (`docs/specs/mod-data.md`): it belongs to the block type
+in the cell, kept through a change of state and gone with any change of type. Needs
+`push(reaction: stays)`; never with what moves it, replaces it or makes it share its
+cell. Per type (root list only).
+
 ## Family
 
 Which directions an `orientable` block may face, and the property it generates.

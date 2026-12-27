@@ -1,6 +1,6 @@
 # Mod data, and the way to mods that add whole systems
 
-Plan, written 2026-12-27. Steps 1a (data on item stacks) and 1b (stacks inside a stack) are written; the rest is not.
+Plan, written 2026-12-27. Steps 1a (data on item stacks), 1b (stacks inside a stack) and 1c (data on blocks) are written; the rest is not.
 
 The owner's goal (2026-12-27): the freer scripting is the better; someone must be able to remake
 Applied Energistics, Botania or Create in this game. None of the three is possible today. Mods
@@ -52,8 +52,9 @@ any change (`items.give`): what cannot be made is told by `server.on_refused`, n
   paying for a block from another slot than the one in hand. `count` counts the same stacks, so
   what is counted can be taken. A stack with data is destroyed by naming its slot.
 - **What moves never looks at data**: drag, swap, quick move, sort, `deposit`, `withdraw`.
-- **A broken block's data is lost unless the mod gives it back** in an item (`blocks.on_broken`
-  carries it). The engine doing it alone comes with loot (roadmap I5): blocks give nothing when
+- **A broken block's data is lost unless the mod gives it back** in an item: `blocks.on_broken`
+  carries it, from 1d. Before that only a handler that decides the break sees it, and writes
+  nothing. The engine doing it alone comes with loot (roadmap I5): blocks give nothing when
   broken today.
 
 ## A call that writes data is one transaction
@@ -103,8 +104,13 @@ it full. Or the data is emptied and the gift then fails for want of room.
 - Removed, it is removed in the same tick's batch as the block's change. A new block of the same
   type starts with none.
 - A cell whose chunk is not loaded: `blocks.data` is nil (and so is `blocks.get`), `set_data` is
-  `false`. Data comes with its chunk, so nothing waits and no "loaded" event is needed.
-- A block without `keeps_data`, air included: `set_data` is `false`.
+  refused. Data comes with its chunk, so nothing waits and no "loaded" event is needed.
+- A block without `keeps_data`, air included: `set_data` is refused. A block that loses
+  `keeps_data` in an update keeps what it had until it goes.
+- A chunk never saved is saved with the first data put on one of its blocks: a generated chunk is
+  given none back.
+- A `blocks.set` made before a refused write stays when another one is what failed: a block
+  placed is not taken back.
 - Placed from the stack in hand that has data, a `keeps_data` block gets that data; from another
   slot, only plain stacks pay. Placed free, it starts empty. A block that does not keep data is
   never paid with a stack that has some.
@@ -149,7 +155,7 @@ containers.take_inside(at, slot, inner_slot, count)
 
 `server.ron`, each under a ceiling in code: bytes of one stack's compartments together (16 KiB),
 of one cell's (32 KiB), of one chunk's cells (256 KiB), bytes a pack may write in a tick (as
-`storage`). Past one, `set_data` is `false` and nothing changes. A screen of 36 full stacks is
+`storage`). Past one, the write is refused and nothing changes. A screen of 36 full stacks is
 never sent to the client with its data. Nothing walks the world.
 
 ## Saved
@@ -160,7 +166,8 @@ never sent to the client with its data. Nothing walks the world.
   journaled in the tick's batch (INV-24); `item_events` notes the change without the bytes.
   `Split` copies the data.
 - Block data rides the same batch as the chunk's edits. A chunk is not unloaded while a write of
-  its data is unconfirmed. A row that cannot be read leaves the block without data, logs it, and
+  its data is unconfirmed. A block that time turned into another while its chunk was away loses its
+  data when the chunk comes back. A row that cannot be read leaves the block without data, logs it, and
   is not written over before the mod writes.
 
 ## What the player sees (1e)

@@ -18,6 +18,7 @@
 //! closed with the lock after the app.
 
 mod acquire;
+mod block_data;
 mod check;
 mod clock;
 mod database;
@@ -54,6 +55,11 @@ pub(crate) use acquire::ChunkCells;
 #[cfg(test)]
 pub(crate) use acquire::ChunkOrigin;
 pub use acquire::SavedBlocks;
+pub(crate) use block_data::{
+    BLOCK_DATA_BYTES_RANGE, BlockData, CHUNK_DATA_BYTES_RANGE, DEFAULT_BLOCK_DATA_BYTES,
+    DEFAULT_CHUNK_DATA_BYTES,
+};
+pub use block_data::{BlockDataLimits, LoadedData};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use clock::AdvanceWorldClock;
 pub use clock::WorldClock;

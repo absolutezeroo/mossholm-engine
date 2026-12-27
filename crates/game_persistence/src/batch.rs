@@ -8,7 +8,9 @@
 //! was not saved. The rows themselves are chunk types (`chunk/batch.rs`) and player types
 //! (`player/batch.rs`).
 
-use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite};
+use crate::chunk::{
+    CellWrite, Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite,
+};
 use crate::item::{ItemOp, LyingWrite};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
@@ -41,6 +43,8 @@ pub struct TickBatch {
     /// The chunks with such cells that left the loaded world or came back to it, at most one write
     /// per chunk.
     pub released: Vec<TimedRelease>,
+    /// What mods keep on blocks, set or gone, at most one write per cell.
+    pub data: Vec<CellWrite>,
     /// What was done to items (ADR 0024), with the blocks of the same tick.
     pub items: Vec<ItemOp>,
     /// Where the stacks that lie in the world came to be (ADR 0091), each stack at most once, written
@@ -78,6 +82,7 @@ impl TickBatch {
             && self.surface.is_empty()
             && self.timed.is_empty()
             && self.released.is_empty()
+            && self.data.is_empty()
             && self.items.is_empty()
             && self.lying.is_empty()
             && self.player_saves.is_empty()

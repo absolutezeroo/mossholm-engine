@@ -161,6 +161,20 @@ fn a_container_needs_a_use_and_to_stay_in_place() {
     );
 }
 
+/// A block that keeps data of mods stays whole and in place, in any of its states.
+#[test]
+fn a_block_that_keeps_data_stays_in_place() {
+    let found = errors(&[
+        block("bare", r#"(color: (1, 1, 1), components: [keeps_data])"#),
+        block(
+            "replaced",
+            r#"(color: (1, 1, 1), components: [keeps_data, push(reaction: stays), replaceable])"#,
+        ),
+    ]);
+    assert_has(&found, "`keeps_data` needs `push(reaction: stays)`");
+    assert_has(&found, "`keeps_data` and `replaceable` on one block");
+}
+
 /// One component of every kind, each in [`Component`]'s order: the `match` makes a new
 /// kind a compile error here until it has its sample, and so its row in the rules.
 fn one_of_each() -> Vec<Component> {
@@ -382,6 +396,7 @@ fn one_of_each() -> Vec<Component> {
         Component::Container {
             screen: "a:b".to_owned(),
         },
+        Component::KeepsData,
     ];
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
@@ -427,6 +442,7 @@ fn one_of_each() -> Vec<Component> {
         Component::DestroysItems { .. } => 40,
         Component::Script { .. } => 41,
         Component::Container { .. } => 42,
+        Component::KeepsData => 43,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

@@ -5,6 +5,7 @@
 //!
 //! Nothing here exists when no pack has a script.
 
+mod block_data;
 mod containers;
 mod items;
 mod judge;

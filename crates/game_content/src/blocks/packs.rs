@@ -122,6 +122,8 @@ pub struct ServerRules {
     /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
     /// holds (ADR 0088).
     pub containers: BTreeMap<String, String>,
+    /// The types that declare `keeps_data`, by name.
+    pub keeps_data: BTreeSet<String>,
 }
 
 impl LoadedPacks {
@@ -360,6 +362,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             });
         }
     }
+    let keeps_data: BTreeSet<String> = (loaded.iter())
+        .flat_map(|(_, blocks)| blocks)
+        .filter(|block| super::components::type_keeps_data(block))
+        .map(|block| block.name.clone())
+        .collect();
     let containers: BTreeMap<String, String> = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
@@ -538,6 +545,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             lying,
             scripted,
             containers,
+            keeps_data,
         },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,

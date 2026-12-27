@@ -105,6 +105,7 @@ pub(in crate::net::tests) fn flat_world(
         spawn_area,
         on_disk: Vec::new(),
         owes: Vec::new(),
+        data: Vec::new(),
     }
 }
 

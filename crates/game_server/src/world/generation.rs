@@ -55,6 +55,7 @@ use game_sim::{Blocks, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks};
+use super::block_data::{BlockData, LoadedData};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorkPlaces, WorldClock, WorldDatabase,
@@ -106,6 +107,27 @@ pub(super) fn plugin(app: &mut App) {
             )
                 .run_if(crate::shutdown::running),
         );
+}
+
+/// What takes in what the blocks of a loaded chunk keep for mods.
+#[derive(SystemParam)]
+pub(crate) struct BlockDataInputs<'w> {
+    data: Option<ResMut<'w, BlockData>>,
+    blocks: Option<Res<'w, Blocks>>,
+}
+
+impl BlockDataInputs<'_> {
+    fn arrived(
+        &mut self,
+        pos: ChunkPos,
+        stored: LoadedData,
+        world: &VoxelWorld,
+        saves: &mut ChunkSaves,
+    ) {
+        if let (Some(data), Some(blocks)) = (&mut self.data, &self.blocks) {
+            data.arrived(pos, stored, world, blocks, saves);
+        }
+    }
 }
 
 /// Where acquires come from: the generator, and the world database's loads and block ids
@@ -316,6 +338,7 @@ pub(crate) fn collect_generated(
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_>,
     mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    mut kept: BlockDataInputs<'_>,
 ) {
     let cap = limits.results_per_tick();
     let waiting_borders = mechanisms.clamped().flow.waiting;
@@ -429,10 +452,12 @@ pub(crate) fn collect_generated(
                 chunk,
                 message,
                 journal_rows,
+                data,
                 owes,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                kept.arrived(pos, data, &world, &mut saves);
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
                 }

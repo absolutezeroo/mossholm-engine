@@ -21,9 +21,9 @@ use game_protocol::ItemId;
 
 use crate::{
     ColumnKey, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
-    StoredCapability, StoredGauge, StoredGrants, StoredLying, StoredPlayer, StoredStack,
-    StoredStatus, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb, WorldProbe,
-    latest_schema_version,
+    StoredCapability, StoredCellData, StoredGauge, StoredGrants, StoredLying, StoredPlayer,
+    StoredStack, StoredStatus, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb,
+    WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -41,11 +41,12 @@ const PLAYER_STATUSES: i64 = 20_261_226_200_000;
 const CONTAINER_ITEMS: i64 = 20_261_226_210_000;
 const ITEM_DATA: i64 = 20_261_227_120_000;
 const LYING_STACKS: i64 = 20_261_227_180_000;
+const CELL_DATA: i64 = 20_261_227_210_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 19] = [
+const MIGRATIONS: [(i64, &str); 20] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -122,11 +123,15 @@ const MIGRATIONS: [(i64, &str); 19] = [
         LYING_STACKS,
         "cdec73c53080b6dc4e9480c63f14454b8e5513fcfa57a9d277d8199820021a58ede94755d68be534c6cfaf4c19b96db7",
     ),
+    (
+        CELL_DATA,
+        "ccfc2564df7404f4384a0dc436078c564cfaceb64de0efec4d59f9f9501b8adfd978d7204cbe65eb928c625e14257caf",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 12] = [
+const ROWS: [(i64, &[&str]); 13] = [
     (
         WORLD,
         &[
@@ -215,6 +220,10 @@ const ROWS: [(i64, &[&str]); 12] = [
             "INSERT INTO lying (item_id, x, y, z, ticks_left) VALUES (3, 4096, 8192, 12288, 900)",
         ],
     ),
+    (
+        CELL_DATA,
+        &["INSERT INTO cell_data (chunk, local, data) VALUES (4611692615496105984, 2, X'0A0B')"],
+    ),
 ];
 
 /// A closed world at `path` as a build whose last migration was `version` left it.
@@ -288,6 +297,11 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             timed.released = Some(20);
         }
         assert_eq!(chunk.timed, timed, "{what}");
+        let mut data = StoredCellData::default();
+        if has(CELL_DATA) {
+            data.cells = vec![(LocalPos::from_index(2).unwrap(), vec![10, 11])];
+        }
+        assert_eq!(chunk.data, data, "{what}");
     }
 
     let player = if has(PLAYERS) {

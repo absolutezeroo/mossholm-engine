@@ -70,6 +70,7 @@ fn flat_world(stone: BlockId) -> ServerWorld {
         spawn_area,
         on_disk: Vec::new(),
         owes: Vec::new(),
+        data: Vec::new(),
     }
 }
 

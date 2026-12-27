@@ -132,7 +132,8 @@ pub(super) fn state_shapes(
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }
             | Component::Script { .. }
-            | Component::Container { .. } => {}
+            | Component::Container { .. }
+            | Component::KeepsData => {}
         }
     }
     let (collision, selection) = local_shapes(block, collision, selection, values)?;

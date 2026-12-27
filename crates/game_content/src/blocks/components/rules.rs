@@ -458,6 +458,30 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "it holds its stacks in one whole cell, and nothing but a break of it \
                            takes it away",
     },
+    // Data of mods (`docs/specs/mod-data.md`).
+    Rule {
+        subject: "keeps_data",
+        needs: &[Need {
+            name: STAYS,
+            why: "its data belongs to the cell: a push would leave it behind",
+        }],
+        excludes: &[
+            "half",
+            "half_cell",
+            "falls",
+            "fluid",
+            "multi_cell",
+            "branching",
+            "collapse",
+            "replaceable",
+            "requires_support",
+            "floodable",
+            MOVES,
+            PUSHED,
+            BREAKS,
+        ],
+        excludes_because: "its data is of one whole cell, and does not move",
+    },
 ];
 
 /// Whether `component` answers to `name`: its own name, or for `orientable` its refined name
