@@ -298,21 +298,26 @@ fn hear_signals(
         return;
     };
     heard.take_deeds(&mut frame);
-    for (cell, block) in reached {
-        let Some(name) = blocks.name(block) else {
+    for reached in reached {
+        let names = (blocks.name(reached.block)).zip(blocks.name(reached.was));
+        let Some((name, was)) = names else {
             continue;
         };
         let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
         let Some(named) = scripted.0.get(kind) else {
             continue;
         };
-        let at = Pos {
-            x: cell.x,
-            y: cell.y,
-            z: cell.z,
-        };
-        let block = name.to_owned();
-        let event = Event::BlocksSignalled(BlocksSignalledEvent { at, block });
+        let (origin, part) = world::place_in_block(&blocks, reached.block, reached.pos);
+        let event = Event::BlocksSignalled(BlocksSignalledEvent {
+            at: run::script_pos(reached.pos),
+            origin: run::script_pos(origin),
+            part: part.into(),
+            block: name.to_owned(),
+            was: was.to_owned(),
+            revision: reached.revision.0,
+            strength: reached.signal.strength.into(),
+            came: reached.signal.came,
+        });
         heard.0.push(Happened::Told(named.script.clone(), event));
     }
 }

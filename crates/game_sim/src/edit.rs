@@ -18,7 +18,9 @@ pub use resolve::{
     resolve_place_traced, selection_in, without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
-pub use writes::{change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct};
+pub use writes::{
+    all_stand, change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct,
+};
 
 use crate::{Tick, VoxelWorld};
 

@@ -3,7 +3,7 @@ use game_protocol::PlayerId;
 
 use super::*;
 use crate::edit::Did;
-use game_voxel::{BlockId, BlockPos};
+use game_voxel::{BlockId, BlockPos, ChunkRevision};
 
 #[test]
 fn who_comes_and_goes_is_kept_in_order() {
@@ -47,7 +47,9 @@ fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
         did: Did::Broke,
         player,
         pos: BlockPos::new(1, 2, 3),
+        was: BlockId::AIR,
         block: BlockId::AIR,
+        revision: ChunkRevision(1),
     });
     app.world_mut().despawn(entity);
     let heard = &app.world().resource::<Heard>().0;

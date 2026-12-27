@@ -258,7 +258,9 @@ pub(crate) fn apply_edit_requests(
                 frame.note_edit(&blocks, edit, applied, first);
             }
             if let (Some(applied), Some(editor)) = (&applied, editor) {
-                frame.did(Deed::of(edit, editor.player, applied));
+                // Of the chunk as the whole edit left it: there is one, or it was refused.
+                let revision = messages.revision(applied.pos.chunk()).unwrap_or_default();
+                frame.did(Deed::of(edit, editor.player, applied, revision));
             }
             // A container placed is read; a block used that opens a screen is for who opens it.
             if let Some(applied) = &applied {

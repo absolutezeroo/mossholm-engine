@@ -305,9 +305,11 @@ Events:
 Commands, each judged alone (one refused is logged, the others run):
 
 - `blocks.set`: refused for an unknown name, a cell past the world's edge or not loaded, a cell
-  that holds two blocks, a block of several cells, a block that would not stand there, one that
+  that holds two blocks, a block of several cells (but for another state of its own, which changes it
+  whole), a block that would not stand there, one that
   would close on a player, a world that is not saving, or no room among the modified chunks.
-  Setting what is already there does nothing.
+  Setting what is already there does nothing. With `was`, also refused where the cell holds
+  anything else, which the refusal names.
 - `items.give`: refused for an unknown item, a player who left, a full inventory, a world that
   is not saving. What fits of the count is given.
 - `particles.emit`: refused for a name that is no effect name, a cell past the world's edge, or
@@ -611,6 +613,17 @@ what may be consumed is the pack's (`consumed`, its gauges).
 told: a mod puts a block of its own that reads where it wants to hear. Sending is `blocks.set` of
 a state that gives a signal. A script so makes a clock of itself, at the pace of signals and
 within their budgets.
+
+### What an event says of a block
+
+Written 2026-12-27, not yet built or tested; API 0.6.0. `on_broken`, `on_placed`, `on_used` and
+`on_signalled` say what the cell held (`was`), the block's first cell (`origin`, what to file a block
+of several cells under), which of its cells `at` is (`part`), and the chunk's number after the change
+(`revision`): another number later means the chunk changed, not that the block did.
+`blocks.set(at, block, was)` is the proof, made only where `was` still is. `on_signalled` also says how
+strong what comes is (`strength`) and whether it came (`came`).
+
+`blocks.origin`, `blocks.revision` and `blocks.properties` answer the same of any cell or name.
 
 ### What a script reads of a player and of slots
 

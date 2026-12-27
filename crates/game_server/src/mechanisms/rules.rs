@@ -132,7 +132,10 @@ impl ContentRules {
             responds: Arc::new(responds),
             timed: Arc::new(timed),
             spreads: Arc::new(spreads),
-            signals: Arc::new(SignalRules::new(signals, registry)),
+            // What a signal makes of a block with a script is told to it.
+            signals: Arc::new(
+                SignalRules::new(signals, registry).telling(scripted.keys(), registry),
+            ),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),

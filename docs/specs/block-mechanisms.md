@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 is written,
-not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 and K26 are
+written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -13,8 +13,8 @@ then what scripts are told of quick changes, then one new mechanism, then the lo
 | P0 `responds`: a trace by place, cause and rule | nothing: `signals`, `responses` and `pushes` only count | K25 |
 | P1 `pushes`: why a push fails, which cell stops it | known and thrown away: `Judged::Stopped(cells)`, without the reason | K25 |
 | P1 `timed`: next change and catching up, in the inspector | kept by the server (`timed/updates.rs`), shown nowhere; the policy exists (`while_unloaded`) | K25 |
-| P0 `script`, `signal`: before and after, place, revision | the state is given as it became, copied at the event; not what it was, nor a revision | K26 |
-| P0 `multi_cell`: one address and the part | a press gives the cell pressed, a signal the first cell: one door has two addresses. One event for a press already | K26 |
+| P0 `script`, `signal`: before and after, place, revision | before K26, the state as it became, copied at the event; not what it was, nor a revision | K26 |
+| P0 `multi_cell`: one address and the part | before K26, a press gave the cell pressed, a signal the first cell: one door had two addresses. One event for a press already | K26 |
 | P1 `field` | `lift` reaches 16 cells in a line, in one direction; nothing goes towards a point | K27 |
 | Load: 1,000 and 10,000, at once and spread out | six scenes in `perf/scenes/` and what waits in the telemetry; no wave at once, no delay, no time to rest | K28 |
 | P1 `sensor` | `entered`, `left`, `occupied` for a contact; nothing counts | K29 |
@@ -27,16 +27,15 @@ then what scripts are told of quick changes, then one new mechanism, then the lo
 Left to their own plans, as the guide says: `drops` (L2, merged), `works` (L4), what a mod is told of its blocks
 (`mod-data.md`, step 2), networks (step 3).
 
-**A defect found on the way**: `blocks.on_used` says it gives "what is there now". It gives what was there before
-(`Deed::of` in `edit.rs` takes `applied.old`): a script told of a press on a closed door hears `open=false` though
-the door is open. K26 puts it right.
+**A defect found on the way**: `blocks.on_used` said it gave "what is there now" and gave what was there before: a
+script told of a press on a closed door heard `open=false` though the door was open. K26 put it right (`Deed::of`).
 
 ## Steps
 
 | Step | What | Waits for |
 |---|---|---|
 | K25 | A trace of what the mechanisms decide, in the inspector and for an admin | written, to be built and tested |
-| K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | step 1c of `mod-data.md` merged (the same files) |
+| K26 | What a script is told of a block: before, after, first cell, part, revision; changes on a condition | written, the guest and all to be built and tested |
 | K27 | `field`: stacks, then players, drawn to a point or pushed from it | L1 tested |
 | K28 | The load: waves at once and spread out, delays, time to rest | K25; useful before and after K27 |
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | nothing |
@@ -100,16 +99,18 @@ Every event about a block (`on_broken`, `on_placed`, `on_used`, `on_signalled`, 
 | `origin` | the first cell of the block; `at` for a block of one cell. What a mod uses as a key |
 | `part` | which part `at` is, 0 for the first |
 | `block` | the state after. For `on_broken`, what was there, as its name says |
-| `was` | the state before; nothing for a block placed in an empty cell |
+| `was` | the state before, as `blocks.get` gave it: `mossholm:air` for an empty cell, so that it can be given to `blocks.set` as it is |
 | `revision` | the number the chunk had once this change was made: one more at each change of the chunk, so two are asked whether they are equal, never which is larger (it starts again after 2^32) |
 
-- `on_signalled` gains `strength` and `came` (true or false): the script needs no property of its own to know.
-- `blocks.origin(at)`, `blocks.revision(at)` (of its chunk), and `blocks.properties(block)`, a table of the state's properties, so that
+- `on_signalled` gains `strength` and `came` (true or false): the script needs no property of its own to know. The
+  strength is read as the block answers: 0, with `came` true, for a pulse already gone. For a block that compares, it is
+  what comes to it, and `came` whether it shows anything of it.
+- `blocks.origin(at)`, `blocks.revision(at)` (of its chunk; nothing while an action is decided, the edit holds it), and `blocks.properties(block)`, a table of the state's properties, so that
   no mod cuts a name into pieces.
 - **A change on a condition**: `blocks.set(at, block, was?)`. With `was`, it is made only if the cell still holds it,
   else refused by `server.on_refused`. It is the rule of a press (ADR 0041), for a script that runs late.
 - On a block of several cells, `blocks.set` of another state of the same block changes every part or none, whatever
-  part is named.
+  part is named; another block, or a state that would move its cells, is refused.
 
 | Case | What happens |
 |---|---|

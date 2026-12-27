@@ -48,6 +48,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::mechanisms::signals::HeardSignal;
 use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use crate::protected::Areas;
@@ -55,7 +56,7 @@ use bevy::prelude::*;
 use game_content::blocks::BodyDeed;
 use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
 use game_sim::{Applied, Tick};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -211,8 +212,8 @@ pub(crate) struct FrameEdits {
     struck: Vec<(PlayerId, BodyDeed)>,
     /// What players did with blocks, for the mods' scripts.
     deeds: Vec<Deed>,
-    /// The blocks a signal changed, with what each became, for the mods' scripts.
-    reached: Vec<(BlockPos, BlockId)>,
+    /// The blocks a signal changed, for the mods' scripts they name.
+    reached: Vec<Reached>,
     /// What was decided where somebody watches.
     notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
@@ -235,13 +236,34 @@ pub(crate) struct Deed {
     pub player: PlayerId,
     /// The cell the edit named.
     pub pos: BlockPos,
-    /// The block broken or used, or the one placed.
+    /// What the cell held before.
+    pub was: BlockId,
+    /// The block broken, or what there is of the one placed or used.
     pub block: BlockId,
+    /// Its chunk's, once this was done.
+    pub revision: ChunkRevision,
+}
+
+/// A block a signal changed, as the script it names hears it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Reached {
+    /// Its first cell.
+    pub pos: BlockPos,
+    pub was: BlockId,
+    pub block: BlockId,
+    /// Its chunk's, once it changed.
+    pub revision: ChunkRevision,
+    pub signal: HeardSignal,
 }
 
 impl Deed {
-    /// What `edit`, accepted as `applied`, did of `player`.
-    pub(crate) fn of(edit: Edit, player: PlayerId, applied: &Applied) -> Self {
+    /// What `edit`, accepted as `applied`, did of `player`, `revision` being the chunk's after it.
+    pub(crate) fn of(
+        edit: Edit,
+        player: PlayerId,
+        applied: &Applied,
+        revision: ChunkRevision,
+    ) -> Self {
         let parts = |cell: Cell| [cell.first, cell.second];
         // The part of `one` that `other` does not have: all of a plain cell, the half that
         // went or came of a mixed one.
@@ -257,13 +279,15 @@ impl Deed {
                 (Did::Broke, only(applied.old, applied.new))
             }
             Edit::Place { .. } => (Did::Placed, only(applied.new, applied.old)),
-            Edit::Interact { .. } => (Did::Used, applied.old.first),
+            Edit::Interact { .. } => (Did::Used, applied.new.first),
         };
         Self {
             did,
             player,
             pos: applied.pos,
+            was: applied.old.first,
             block,
+            revision,
         }
     }
 }
@@ -291,8 +315,8 @@ impl FrameEdits {
         self.deeds.push(deed);
     }
 
-    /// The blocks a signal changed since the last taking.
-    pub(crate) fn take_reached(&mut self) -> Vec<(BlockPos, BlockId)> {
+    /// The blocks with a script that a signal changed since the last taking.
+    pub(crate) fn take_reached(&mut self) -> Vec<Reached> {
         std::mem::take(&mut self.reached)
     }
 
@@ -392,8 +416,8 @@ impl FrameEdits {
 
 mod frame;
 
-pub(crate) use frame::FlowContext;
 use frame::{Aged, Answered, Fallen, Signalled};
+pub(crate) use frame::{FlowContext, NotSet};
 
 #[cfg(test)]
 mod parts_tests;

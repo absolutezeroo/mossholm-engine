@@ -26,8 +26,8 @@ pub use day::{
 };
 pub use edit::{
     Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
-    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, change_whole,
-    edit_cells, obstructs_player, part_at, placements_in, ray_cell, resolve_interact,
+    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, all_stand,
+    change_whole, edit_cells, obstructs_player, part_at, placements_in, ray_cell, resolve_interact,
     resolve_place, resolve_place_traced, selection_in, standing_parts, stands_at, try_edit,
     try_edit_by, try_edit_traced, without_part, writes_obstruct,
 };

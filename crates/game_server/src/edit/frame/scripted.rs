@@ -1,7 +1,7 @@
 //! A block set by a mod's script (ADR 0050): judged as what the world would take of a player's,
 //! but for the reach and the items, then a change of the frame like any other.
 
-use game_sim::stands_at;
+use game_sim::{EditError, all_stand, change_whole};
 use game_voxel::{Aabb, BlockId, BlockPos};
 
 use super::FlowContext;
@@ -19,7 +19,10 @@ pub(crate) enum NotSet {
     NotLoaded,
     #[error("the cell holds two blocks")]
     Mixed,
-    #[error("a block of several cells cannot be set or replaced")]
+    /// The cell does not hold what it was to hold, but this.
+    #[error("the cell holds another block")]
+    Holds(BlockId),
+    #[error("a block of several cells only changes to a state of its own in the same cells")]
     SeveralCells,
     #[error("a fluid cannot be set")]
     Fluid,
@@ -33,14 +36,15 @@ pub(crate) enum NotSet {
 }
 
 impl FrameEdits {
-    /// Sets the block of `pos` to `to`, taking what is there away. No collapse follows
-    /// (ADR 0045: only a player's break brings one), and no event of a script.
+    /// Sets the block of `pos` to `to`, taking what is there away; with `was`, only if that is what is
+    /// there. A block of several cells changes whole, whichever of its parts `pos` holds or `to` and `was`
+    /// name. No collapse follows (ADR 0045: only a player's break brings one), and no event of a script.
     pub(crate) fn set_block(
         &mut self,
         ctx: &mut FlowContext<'_>,
         bodies: &[Aabb],
         pos: BlockPos,
-        to: BlockId,
+        (was, to): (Option<BlockId>, BlockId),
     ) -> Result<(), NotSet> {
         if self.not_saving {
             return Err(NotSet::NotSaving);
@@ -53,17 +57,35 @@ impl FrameEdits {
             return Err(NotSet::Mixed);
         }
         let from = cell.first;
-        if from == to {
+        let registry = ctx.registry;
+        let is = |one, other| registry.canonical(one) == registry.canonical(other);
+        // The part that is in this cell, of a block whose any part is named.
+        let part = registry.part_of(from);
+        let here = |id| {
+            part.and_then(|part| registry.as_part(id, part))
+                .unwrap_or(id)
+        };
+        if was.is_some_and(|was| !is(here(was), from)) {
+            return Err(NotSet::Holds(from));
+        }
+        let to = here(to);
+        if is(from, to) {
             return Ok(());
         }
-        let several = |id| ctx.registry.other_parts(id, pos).next().is_some();
-        if several(from) || several(to) {
+        let several = registry.is_part(from) || registry.is_part(to);
+        if several && registry.block_type(from) != registry.block_type(to) {
             return Err(NotSet::SeveralCells);
         }
-        if ctx.registry.fluid(to).is_some() {
+        if registry.fluid(to).is_some() {
             return Err(NotSet::Fluid);
         }
-        if to != BlockId::AIR && stands_at(ctx.world, ctx.registry, to, pos) != Ok(true) {
+        let writes = change_whole(ctx.world, registry, pos, from, to).map_err(|why| match why {
+            EditError::NotLoaded(_) => NotSet::NotLoaded,
+            // Its other cells would not be where they are.
+            EditError::NotInteractive => NotSet::SeveralCells,
+            _ => NotSet::Refused,
+        })?;
+        if all_stand(ctx.world, registry, &writes) != Ok(true) {
             return Err(NotSet::WouldNotStand);
         }
         match self.change(ctx, bodies, pos, from, to) {
@@ -81,10 +103,16 @@ mod tests {
     use super::*;
     use crate::edit::test_game::{FLOW, Game, at, body};
 
-    const FILES: [(&str, &str); 5] = [
+    const FILES: [(&str, &str); 6] = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
         ("cube.ron", "(color: (1, 1, 1))"),
         ("flow.ron", FLOW),
+        (
+            // Two cells, one above the other.
+            "gate.ron",
+            "(color: (2, 2, 2), properties: { \"lit\": bool, \"side\": enum([\"a\", \"b\"]) },
+              components: [multi_cell(cells: [(0, 1, 0)])])",
+        ),
         (
             "hung.ron",
             "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
@@ -109,11 +137,22 @@ mod tests {
         pos: BlockPos,
         name: &str,
     ) -> Result<(), NotSet> {
-        let to = if name == "air" {
-            BlockId::AIR
-        } else {
-            game.id(name)
+        set_if(game, frame, bodies, pos, (None, name))
+    }
+
+    /// As [`set`], when the cell holds the first of the two names.
+    fn set_if(
+        game: &mut Game,
+        frame: &mut FrameEdits,
+        bodies: &[Aabb],
+        pos: BlockPos,
+        (was, name): (Option<&str>, &str),
+    ) -> Result<(), NotSet> {
+        let id = |name| match name {
+            "air" => BlockId::AIR,
+            name => game.id(name),
         };
+        let states = (was.map(id), id(name));
         let mut ctx = FlowContext {
             world: &mut game.world,
             registry: &game.registry,
@@ -122,7 +161,7 @@ mod tests {
             messages: &mut game.messages,
             now: game.now,
         };
-        frame.set_block(&mut ctx, bodies, pos, to)
+        frame.set_block(&mut ctx, bodies, pos, states)
     }
 
     #[test]
@@ -172,5 +211,61 @@ mod tests {
             Err(NotSet::NotSaving)
         );
         assert_eq!(game.world.block(pos), Some(BlockId::AIR));
+    }
+
+    #[test]
+    fn a_block_is_set_only_where_what_was_to_be_there_is() {
+        let mut game = world();
+        let mut frame = FrameEdits::default();
+        let pos = at(4, 5, 4);
+        let cube = game.id("cube");
+        let mut set =
+            |game: &mut Game, was, to| set_if(game, &mut frame, &[], pos, (Some(was), to));
+        // An empty cell holds air, as a script reads it.
+        assert_eq!(set(&mut game, "air", "cube"), Ok(()));
+        assert_eq!(set(&mut game, "air", "cube"), Err(NotSet::Holds(cube)));
+        assert_eq!(set(&mut game, "air", "air"), Err(NotSet::Holds(cube)));
+        assert_eq!(game.name(pos), "cube");
+        assert_eq!(set(&mut game, "cube", "air"), Ok(()));
+        let empty = Err(NotSet::Holds(BlockId::AIR));
+        assert_eq!(set(&mut game, "cube", "air"), empty);
+    }
+
+    /// Whichever cell is named, and whichever part the names are of.
+    #[test]
+    fn a_block_of_several_cells_changes_whole_or_not_at_all() {
+        let mut game = world();
+        let (below, above) = (at(4, 5, 4), at(4, 6, 4));
+        let state = |game: &Game, lit: bool, part| {
+            let first = game.id(&format!("gate[lit={lit},side=a]"));
+            game.registry.as_part(first, part).unwrap()
+        };
+        let holds = |game: &Game, lit| {
+            [below, above].map(|pos| game.world.block(pos))
+                == [0, 1].map(|part| Some(state(game, lit, part)))
+        };
+        for (pos, part) in [(below, 0), (above, 1)] {
+            let block = state(&game, false, part);
+            game.world.set_block(pos, block).unwrap();
+        }
+        let mut frame = FrameEdits::default();
+        let mut set = |game: &mut Game, pos, names| set_if(game, &mut frame, &[], pos, names);
+        assert_eq!(set(&mut game, above, (None, "gate[lit=true]")), Ok(()));
+        assert!(holds(&game, true));
+        let was = Some("gate[lit=true]");
+        assert_eq!(set(&mut game, below, (was, "gate[lit=false]")), Ok(()));
+        assert!(holds(&game, false));
+        let there = NotSet::Holds(state(&game, false, 1));
+        let again = set(&mut game, above, (was, "gate[lit=true]"));
+        assert_eq!(again, Err(there));
+        // Another block is not a state of it.
+        let several = Err(NotSet::SeveralCells);
+        assert_eq!(set(&mut game, above, (None, "cube")), several);
+        assert_eq!(set(&mut game, below, (None, "air")), several);
+        assert!(holds(&game, false));
+        // A part is gone: the rest is on its way out.
+        game.set(above, "cube");
+        let left = set(&mut game, below, (None, "gate[lit=true]"));
+        assert_eq!(left, Err(NotSet::Refused));
     }
 }
