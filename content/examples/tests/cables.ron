@@ -1,0 +1,6 @@
+// The meter answers a press; the test's world has no network, so it counts none.
+[
+    Joined(1),
+    Used(player: 1, at: (0, 0, 0), block: "examples:meter"),
+    Asks(["players.tell"]),
+]

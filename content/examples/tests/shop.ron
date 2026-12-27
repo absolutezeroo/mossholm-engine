@@ -1,0 +1,8 @@
+// The stall asks for the whole exchange; the ledger hears of it and tells the takings.
+[
+    Joined(1),
+    Used(player: 1, at: (0, 0, 0), block: "examples:stall"),
+    Asks(["transactions.open", "items.take", "items.give"]),
+    Typed(player: 1, name: "takings"),
+    Asks(["players.tell"]),
+]

@@ -1,0 +1,4 @@
+// What `scripts/shop.luau` sells.
+(
+    stack: (max: 99),
+)

@@ -1,0 +1,9 @@
+// A cable that says how many blocks are joined to it: see `scripts/cables.luau`.
+(
+    color: (60, 170, 110),
+    components: [
+        network(kind: "examples:cable"),
+        interact(action: use),
+        script(id: "examples:cables", params: {}),
+    ],
+)

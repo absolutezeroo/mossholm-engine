@@ -1,0 +1,8 @@
+// The post counts a visit and says it.
+[
+    Joined(1),
+    Used(player: 1, at: (0, 0, 0), block: "examples:post"),
+    Asks(["players.tell"]),
+    Used(player: 1, at: (0, 0, 0), block: "examples:post"),
+    Asks(["players.tell"]),
+]

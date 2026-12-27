@@ -499,3 +499,17 @@ version of its own in the data.
 256 at a time, those after `after`. A key that begins with the byte 31 is the engine's: never
 given, never kept.
 
+## Step 4d: an example for each capability
+
+`content/examples/`, an add-on loaded only when `packs` of `server.ron` names it: one script for
+each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
+
+| Script | What it shows |
+|---|---|
+| `shop` | `transactions`: paid and given together or not at all, success said once confirmed |
+| `ledger` | `mods`: hearing another script, trusting the sender the engine names |
+| `visits` | `data_version`, `storage.on_upgrade`, `storage.keys` page by page |
+| `cables` | `networks`: asked and heard, never walked |
+
+A change of the script API is checked against them by playing the scenarios.
+

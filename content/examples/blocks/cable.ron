@@ -1,0 +1,7 @@
+// Joins its neighbours of the same network: see `scripts/cables.luau`.
+(
+    color: (60, 60, 60),
+    components: [
+        network(kind: "examples:cable"),
+    ],
+)
