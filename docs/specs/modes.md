@@ -2,7 +2,7 @@
 
 Written 2026-12-27 (ADR 0099, research in `reports/Game modes creative and survival.md`). The rules, the change of
 mode, the catalogue and the menus are written and merged; neither tested nor seen yet. The scripts' module is written
-and waits for its guest to be built.
+and its guest built, on a branch of its own: its Rust side is neither built nor tested yet.
 
 A mode is a file of a pack, `modes/<name>.ron`; every field and its range is in `docs/pack-reference/`. A file that is
 empty is survival. The two shipped modes are `mossholm_survival`'s, and the engine knows neither.
