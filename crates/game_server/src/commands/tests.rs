@@ -413,6 +413,7 @@ fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     let mut app = app();
     let rules = |cheats_used| crate::world::WorldRules {
         allow_cheats: true,
+        on_death: OnDeath::Keep,
         cheats_used,
         next_player: None,
     };
@@ -561,6 +562,7 @@ fn the_configured_admins_are_the_worlds_players_only() {
     config.admins.value = AdminList(vec![1, 5]);
     let rules = |next: u32| crate::world::WorldRules {
         allow_cheats: false,
+        on_death: OnDeath::Keep,
         cheats_used: false,
         next_player: PlayerId::new(next),
     };

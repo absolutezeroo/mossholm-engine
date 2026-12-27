@@ -683,6 +683,16 @@ blocks a body lands on at once, the one that takes the most counts.
 |---|---|---|
 | `percent` | whole number, 0 to 255 | refused |
 
+### `destroys_items`
+
+The stacks of items that lie against it, on it or in its cell when nothing of it collides are
+destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack:name`, a file of
+`harms/`) or the one that is a kind of.
+
+| Field | Value | Left out |
+|---|---|---|
+| `harm` | text | refused |
+
 ### `script`
 
 A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
@@ -1268,6 +1278,38 @@ Those who are near hear this sound from the block, once the rule has run: `pack:
 | Field | Value | Left out |
 |---|---|---|
 | `sound` | text | refused |
+
+### `harm`
+
+Harms the players who are on the block or in its outline (ADR 0086), or, with `within`, up to so
+many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `harms/`;
+`amount`: how much it takes, each time the rule runs.
+
+| Field | Value | Left out |
+|---|---|---|
+| `harm` | text | refused |
+| `amount` | number | refused |
+| `within` | whole number, 0 to 255 | allowed |
+
+### `give`
+
+Gives those players a status (ADR 0086), `pack:name`, a file of `statuses/`: for `lasts_s`
+seconds, or for as long as its own file says. `within` as for `harm`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `status` | text | refused |
+| `lasts_s` | number | allowed |
+| `within` | whole number, 0 to 255 | allowed |
+
+### `end`
+
+Takes a status off those players. `within` as for `harm`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `status` | text | refused |
+| `within` | whole number, 0 to 255 | allowed |
 
 ## TimedSpan
 

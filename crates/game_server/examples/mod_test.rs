@@ -19,9 +19,9 @@ use game_content::scripts::PackScript;
 use game_script::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
     BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
-    StatusesEndedEvent, StatusesStartedEvent,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, Limits,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
 };
 use serde::Deserialize;
 
@@ -194,6 +194,14 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn inside(&self, _: u32, _: u32) -> Vec<InnerStack> {
+        Vec::new()
+    }
+
+    fn container_inside(&self, _: (i32, i32, i32), _: u32) -> Vec<InnerStack> {
+        Vec::new()
+    }
+
     fn container_count(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
         None
     }
@@ -267,6 +275,10 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsSetData(_) => "items.set_data",
         Command::ContainersTakeSlot(_) => "containers.take_slot",
         Command::ContainersSetData(_) => "containers.set_data",
+        Command::ItemsPutInside(_) => "items.put_inside",
+        Command::ItemsTakeInside(_) => "items.take_inside",
+        Command::ContainersPutInside(_) => "containers.put_inside",
+        Command::ContainersTakeInside(_) => "containers.take_inside",
         Command::ParticlesEmit(_) => "particles.emit",
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",

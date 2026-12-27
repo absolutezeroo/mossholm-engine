@@ -21,7 +21,7 @@ pub use bindings::{
     BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
     ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, PlayersJoinedEvent,
+    HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent, ItemsUsedEvent, PlayersJoinedEvent,
     PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent, ScreensPressedEvent,
     ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent,
     TimersFiredEvent, WeatherChangedEvent,

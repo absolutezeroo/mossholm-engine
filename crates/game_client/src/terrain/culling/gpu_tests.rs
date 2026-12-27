@@ -43,10 +43,13 @@ fn turns(cpu_culled: bool) -> Vec<(Vec<u8>, usize)> {
     let world = app.world_mut();
     let image = Image::new_target_texture(320, 180, TextureFormat::Rgba8UnormSrgb, None);
     let target = world.resource_mut::<Assets<Image>>().add(image);
-    let pane = world
-        .resource_mut::<Assets<Mesh>>()
-        .add(Cuboid::new(3.0, 3.0, 0.2));
     for at in 0..PANES {
+        // A mesh of its own, as each chunk has. Neighbours of the sorted list that share one are one
+        // draw, and the card that culls numbers its instances in the order its threads end
+        // (`mesh_preprocess.wesl`): they are then blended in any order.
+        let pane = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Cuboid::new(3.0, 3.0, 0.2));
         let hue = at as f32 * 47.0 % 360.0;
         let material = world
             .resource_mut::<Assets<StandardMaterial>>()
@@ -59,7 +62,7 @@ fn turns(cpu_culled: bool) -> Vec<(Vec<u8>, usize)> {
         let turn = Quat::from_rotation_y(at as f32 * std::f32::consts::TAU / 24.0);
         let away = 8.0 + 4.0 * (at / 24) as f32;
         let mut entity = world.spawn((
-            Mesh3d(pane.clone()),
+            Mesh3d(pane),
             MeshMaterial3d(material),
             Transform::from_translation(turn * Vec3::NEG_Z * away).with_rotation(turn),
         ));

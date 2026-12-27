@@ -14,7 +14,8 @@
 //! telemetry, kill the game, then print the flight's frame time distribution, distance,
 //! chunks and rendering diagnostics (and, at 32 chunks, judge them against `perf/budgets.json`).
 //! The flight's telemetry lines are kept in
-//! `target/fly-bench/`; `--compare` prints several such files side by side.
+//! `target/fly-bench/`, each with what the machine's other programs took then ([`others`]);
+//! `--compare` prints several such files side by side.
 //!
 //! Std only: the channel is plain HTTP/1.1 on 127.0.0.1 ([`rpc`]), the JSON is read by
 //! [`crate::json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
@@ -22,6 +23,7 @@
 mod analysis;
 mod game;
 mod options;
+mod others;
 mod profile;
 mod ready;
 pub(crate) mod rpc;
@@ -105,6 +107,8 @@ pub(crate) const DEFAULT_PORT: u16 = 15742;
 
 /// How long the game may take to write a capture.
 const CAPTURE_WRITTEN_WITHIN: Duration = Duration::from_secs(60);
+/// How often the flight looks at what the machine's other programs do.
+const OTHERS_EVERY: Duration = Duration::from_secs(1);
 
 /// The view distance the flight's budgets are set at (`...-vd32`).
 const JUDGED_VIEW_DISTANCE: u8 = 32;
@@ -221,10 +225,8 @@ fn fly(options: &Options) -> Result<()> {
         .and_then(Json::as_str)
         .map(PathBuf::from)
         .ok_or("game/telemetry did not return a path")?;
-    client.call(
-        "game/look",
-        &format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch),
-    )?;
+    let look = format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch);
+    client.call("game/look", &look)?;
     enable_flight(&mut client)?;
     if options.noclip || options.fly_speed.is_some() {
         let speed = options
@@ -254,7 +256,19 @@ fn fly(options: &Options) -> Result<()> {
             sleep(Duration::from_millis(u64::from(ms) + 300));
         }
     }
+    // Once more: a hand on the mouse since may have turned the player, or its wheel set the speed,
+    // and then the height it rose to is another too.
+    client.call("game/look", &look)?;
     let before = status(&mut client)?;
+    let asked = options.fly_speed.map(f64::from);
+    if let (Some(asked), Some(level)) = (asked, before.fly_speed)
+        && asked != level
+    {
+        return Err(format!(
+            "the flying speed level went from {asked} to {level} before the flight: the mouse wheel \
+             sets it, leave the mouse alone while the game's window is open and start again"
+        ));
+    }
     let hold_ms = options.seconds * 1000;
     let window_start = telemetry_start.elapsed().as_secs_f64() * 1000.0;
     if options.profile {
@@ -276,7 +290,16 @@ fn fly(options: &Options) -> Result<()> {
         options.yaw,
         before.position.unwrap_or_default()
     );
-    sleep(Duration::from_millis(u64::from(hold_ms) + 500));
+    let mut others = others::Watch::new(game.id());
+    let landed = Instant::now() + Duration::from_millis(u64::from(hold_ms) + 500);
+    loop {
+        let left = landed.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        sleep(left.min(OTHERS_EVERY));
+        others.look(telemetry_start.elapsed().as_secs_f64() * 1000.0);
+    }
     let window_end = window_start + f64::from(hold_ms);
     let after = status(&mut client)?;
     let profiled = if options.profile {
@@ -303,7 +326,16 @@ fn fly(options: &Options) -> Result<()> {
     let text = fs::read_to_string(&telemetry)
         .map_err(|e| format!("reading {}: {e}", telemetry.display()))?;
     let lines: Vec<&str> = text.lines().collect();
-    let kept = analysis::window(&lines, window_start, window_end)?;
+    let kept = analysis::window(&lines, window_start, window_end)?
+        .into_iter()
+        .map(|line| {
+            Ok(others::told(
+                line,
+                analysis::parse_line(line)?.t_ms,
+                &others.spans,
+            ))
+        })
+        .collect::<Result<Vec<String>>>()?;
     let flight = out_dir.join(format!("fly-{}-{stamp}.jsonl", options.label));
     fs::write(&flight, kept.join("\n") + "\n")
         .map_err(|e| format!("writing {}: {e}", flight.display()))?;
@@ -311,6 +343,8 @@ fn fly(options: &Options) -> Result<()> {
     println!();
     let held_to = summary.frames.and_then(|frames| frames.held_to);
     let measured = summary.judged();
+    let steered = summary.steered(asked);
+    let loud = summary.others.filter(|others| others.loud_seconds > 0.0);
     let stopped = summary.longest_stop.filter(|&seconds| seconds > 1.0);
     print!("{}", analysis::report(&[(options.label.clone(), summary)]));
     if let Some(rate) = held_to {
@@ -323,6 +357,22 @@ fn fly(options: &Options) -> Result<()> {
         println!(
             "fly-bench: warning, the player stood {seconds:.0} s in one place: something was in the \
              way (a higher --rise-ms), or a chunk not there yet; do not compare this flight"
+        );
+    }
+    if let Some(loud) = loud {
+        println!(
+            "fly-bench: warning, other programs kept up to {:.1} cores busy, over {} for \
+             {:.0} s of the flight ({}): frames are slower for it, do not compare this flight",
+            loud.max,
+            others::LOUD,
+            loud.loud_seconds.ceil(),
+            others::loudest(&others.spans).join(", ")
+        );
+    }
+    if steered {
+        println!(
+            "fly-bench: warning, the flying speed or the heading changed during the flight: the mouse \
+             steers the player while the window is open; do not compare this flight"
         );
     }
     println!();

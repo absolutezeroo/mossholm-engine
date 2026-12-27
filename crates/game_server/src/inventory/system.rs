@@ -16,6 +16,7 @@ use game_sim::{Blocks, Items, LyingBody};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
 use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
+use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData};
@@ -174,6 +175,34 @@ impl ItemSystem<'_, '_> {
             Planned::Ops(ops) => ops,
         };
         let mut floor = place.and_then(|place| Some((place, self.ground.open()?)));
+        if let Some(open) = &container {
+            let most = self.limits.inner_stacks;
+            let sides = [
+                (owner, &*inventory),
+                (ItemOwner::Block(open.cell), &*open.inventory),
+            ];
+            if inside::overfills(&ops, sides, most) {
+                return Err(Rejected::Invalid);
+            }
+        }
+        if let Some(((chunk, ..), floor)) = floor.as_ref() {
+            // What is thrown carries its stacks: a chunk takes what a load of it reads.
+            let fits = ops.iter().all(|op| match *op {
+                ItemOp::Move { from, to } if matches!(to.owner, ItemOwner::Lying(_)) => {
+                    let side = if from.at.owner == owner {
+                        Some(&*inventory)
+                    } else {
+                        container.as_ref().map(|open| &*open.inventory)
+                    };
+                    (side.and_then(|side| side.get(from.at.slot)))
+                        .is_none_or(|held| floor.takes_inside(*chunk, held))
+                }
+                _ => true,
+            });
+            if !fits {
+                return Err(Rejected::NoRoom);
+            }
+        }
         let mut sides = Sides {
             own: (owner, &mut inventory),
             other: container.map(|open| (ItemOwner::Block(open.cell), open.inventory)),
@@ -287,7 +316,12 @@ impl ItemSystem<'_, '_> {
             },
             quantity: held.quantity,
         };
-        let op = if held.wear.saturating_add(1) >= uses {
+        let breaks = held.wear.saturating_add(1) >= uses;
+        // One that holds stacks is destroyed by nothing: it stays at its last use.
+        if breaks && held.holds_stacks() {
+            return;
+        }
+        let op = if breaks {
             ItemOp::Destroy {
                 from,
                 count: held.quantity,
@@ -322,9 +356,9 @@ impl ItemSystem<'_, '_> {
         let Some(items) = &self.items else {
             return;
         };
-        // A stack with data is not spent: no block keeps any yet.
+        // A stack with data or stacks inside is not spent: no block keeps any yet.
         let places_it = |held: &HeldStack| {
-            held.data.is_none() && placed_by(items, blocks, &held.name) == Some(block)
+            held.is_plain() && placed_by(items, blocks, &held.name) == Some(block)
         };
         let found = inventory
             .get(selected)
@@ -622,10 +656,98 @@ impl ItemSystem<'_, '_> {
             (own, theirs)
         };
         let ids = || ids.allocate();
+        let before = to.inventory.inside_total();
         let (ops, from, to) = moves::plan(from, to, &kind.name, kind.max_stack, count, ids)?;
+        let after = to.inside_total();
+        if after > before && after > self.limits.inner_stacks {
+            return Err("too many stacks inside its stacks");
+        }
         let (mine, theirs) = if withdraw { (to, from) } else { (from, to) };
         *inventory = mine;
         *container.inventory = theirs;
+        changes.ops.extend(ops);
+        Ok(())
+    }
+
+    /// Moves `count` items of the stack of `player` in `from` into its stack in `slot`, which
+    /// holds stacks.
+    pub(crate) fn put_inside(
+        &mut self,
+        changes: &mut Changes,
+        player: Entity,
+        (slot, from, count): (u16, u16, u32),
+    ) -> Result<(), &'static str> {
+        let (slots, most) = (self.limits.slots, self.limits.inner_stacks);
+        let (owner, inventory) = self.copy(changes, player)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let owner = ItemOwner::Player(owner);
+        let of = Of { owner, slots, most };
+        let ops = inside::put(items, ids, inventory, &of, (slot, from, count))?;
+        changes.ops.extend(ops);
+        Ok(())
+    }
+
+    /// Moves `count` items of the stack in `inner`, inside the stack of `player` in `slot`, out
+    /// to its other slots.
+    pub(crate) fn take_inside(
+        &mut self,
+        changes: &mut Changes,
+        player: Entity,
+        (slot, inner, count): (u16, u16, u32),
+    ) -> Result<(), &'static str> {
+        let (slots, most) = (self.limits.slots, self.limits.inner_stacks);
+        let (owner, inventory) = self.copy(changes, player)?;
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let owner = ItemOwner::Player(owner);
+        let of = Of { owner, slots, most };
+        let ops = inside::take_out(items, ids, inventory, &of, (slot, inner, count))?;
+        changes.ops.extend(ops);
+        Ok(())
+    }
+
+    /// [`Self::put_inside`] between two slots of a container.
+    pub(crate) fn put_inside_in(
+        &mut self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        (slot, from, count): (u16, u16, u32),
+    ) -> Result<(), &'static str> {
+        container_slot(&in_, slot)?;
+        container_slot(&in_, from)?;
+        let of = Of {
+            owner: ItemOwner::Block(in_.cell),
+            slots: in_.slots,
+            most: self.limits.inner_stacks,
+        };
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let ops = inside::put(items, ids, in_.inventory, &of, (slot, from, count))?;
+        changes.ops.extend(ops);
+        Ok(())
+    }
+
+    /// [`Self::take_inside`] within a container.
+    pub(crate) fn take_inside_in(
+        &mut self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        (slot, inner, count): (u16, u16, u32),
+    ) -> Result<(), &'static str> {
+        container_slot(&in_, slot)?;
+        let of = Of {
+            owner: ItemOwner::Block(in_.cell),
+            slots: in_.slots,
+            most: self.limits.inner_stacks,
+        };
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the server has no items");
+        };
+        let ops = inside::take_out(items, ids, in_.inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);
         Ok(())
     }
@@ -659,6 +781,9 @@ impl ItemSystem<'_, '_> {
         let held = (inventory.get(slot))
             .filter(|held| held.item == item)
             .ok_or("the stack is gone")?;
+        if held.holds_stacks() {
+            return Err("it holds stacks");
+        }
         let named = |name: &str| items.id_of(name).and_then(|kind| items.get(kind));
         let from = SavedStack {
             item,
@@ -779,6 +904,9 @@ fn stack_at(inventory: &Inventory, at: ItemSlot) -> Result<SavedStack, &'static 
 /// Takes `count` items from the stack in `at`.
 fn destroy_at(inventory: &mut Inventory, at: ItemSlot, count: u32) -> Result<ItemOp, &'static str> {
     let from = stack_at(inventory, at)?;
+    if (inventory.get(at.slot)).is_some_and(HeldStack::holds_stacks) {
+        return Err("it holds stacks");
+    }
     let count = (u16::try_from(count).ok())
         .and_then(NonZeroU16::new)
         .filter(|count| *count <= from.quantity)
@@ -907,7 +1035,7 @@ fn destroy(
     }
     let mut found: Vec<(u16, u16, NonZeroU16, ItemId)> = inventory
         .iter()
-        .filter(|(slot, held)| *slot < slots && held.name == name && held.data.is_none())
+        .filter(|(slot, held)| *slot < slots && held.name == name && held.is_plain())
         .map(|(slot, held)| (held.wear, slot, held.quantity, held.item))
         .collect();
     found.sort_unstable_by_key(|&(wear, slot, ..)| std::cmp::Reverse((wear, slot)));
@@ -997,7 +1125,7 @@ pub(crate) fn count_stocks(
     };
     for (inventory, mut stock) in &mut players {
         stock.0.clear();
-        for (_, held) in inventory.iter().filter(|(_, held)| held.data.is_none()) {
+        for (_, held) in inventory.iter().filter(|(_, held)| held.is_plain()) {
             if let Some(block) = placed_by(&items, &blocks, &held.name) {
                 let left = stock.0.entry(block).or_default();
                 *left = left.saturating_add(u32::from(held.quantity.get()));
@@ -1007,6 +1135,6 @@ pub(crate) fn count_stocks(
 }
 
 /// As much of `left` as `room` holds, `None` for nothing.
-fn part(room: u16, left: u32) -> Option<NonZeroU16> {
+pub(super) fn part(room: u16, left: u32) -> Option<NonZeroU16> {
     NonZeroU16::new(u16::try_from(left).map_or(room, |left| left.min(room)))
 }

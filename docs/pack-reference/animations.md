@@ -16,6 +16,7 @@ Contents of an `assets/animations/<name>.ron` file.
     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
     use: [(clip: "put", contact: 0.1)],
     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
+    consume: [(clip: "sip", first_person: "sip_seen", with: item("mymod:broth"))],
     emote: { "mymod:bow": (clip: "bow", once: true) },
     poise: { head_most: 40, lean: 0 },
 )
@@ -28,7 +29,9 @@ Contents of an `assets/animations/<name>.ron` file.
 | `mine` | list of [StrikeClip](#strikeclip) | allowed | What an arm plays as it mines, by what is in hand: an entry for the item goes before one for its class, and that before one for anything. |
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
+| `consume` | list of [ConsumeClip](#consumeclip) | allowed | As long as the item in hand is being consumed (`consumed` in its file). Without one, the arm goes on carrying it. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
+| `status` | map from text to [StatusClip](#statusclip) | allowed | How it bears each status it has, by the status's name, `pack:name` of `statuses/<name>.ron`: this pack's, or one it depends on. Those of several at once add up. |
 | `poise` | map from [Poise](#poise) to number | allowed | How the character holds itself whatever clip plays, a number each: how far it turns to its look, how it leans and lands, where its own player sees it from. |
 
 ## BodyClip
@@ -114,6 +117,23 @@ make a pose.
 | `first_person` | text | allowed | As `StrikeClip::first_person`; not added to what the arms do, but where they are. |
 | `with` | [InHand](#inhand) | allowed | `InHand::Anything` is any item, never the empty hand. |
 
+## ConsumeClip
+
+What consuming an item looks like: over what the body does on the bones it keys. Played in a loop, however
+long the item takes.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | The clip's name in its model. |
+| `model` | text | allowed | As `BodyClip::model`. |
+| `first_person` | text | allowed | As `StrikeClip::first_person`. Without one, its own player sees its arms down. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
+| `with` | [InHand](#inhand) | allowed | What must be in hand for it; anything, without it. |
+| `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`: while it lasts. |
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `BodyClip::sounds`: while it lasts. |
+| `end_particles` | list of [ClipParticles](#clipparticles) | allowed | The particles given off once, as one is consumed: without `at_s` nor `every_s`. |
+| `end_sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds made once, as one is consumed: without `at_s` nor `every_s`. |
+
 ## EmoteClip
 
 What an emote looks like: over what the body does on the bones it keys, under what an arm strikes
@@ -127,6 +147,19 @@ for.
 | `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |
 | `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`. |
 | `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `BodyClip::sounds`. |
+
+## StatusClip
+
+How a status shows in how a character holds itself: what the clip turns from the rest is added to what the
+body does, which goes on walking, falling and holding. Played in a loop, but while it swims.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | The clip's name in its model. |
+| `model` | text | allowed | As `BodyClip::model`. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
+| `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`: as long as it has the status, on the same beat as the clip. What comes at no set moment goes in the status's look, `assets/statuses/`. |
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `particles`, what it is heard with. |
 
 ## Poise
 

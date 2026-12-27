@@ -30,6 +30,7 @@ Contents of `pack.ron`.
 | `inventory_screen` | text | allowed | A game pack's screen of a player's inventory (ADR 0071): the stem of a file in its `screens/` folder (`inventory` is `screens/inventory.ron`); none without. |
 | `world_sky` | text | allowed | A game pack's sky for its worlds (ADR 0080): the stem of a file in its `skies/` folder (`day` is `skies/day.ron`), which gives the day its length and names the weathers; without, it is noon for ever under a plain sky. |
 | `title` | text | allowed | The pack's name as players read it (its page in the options); its id in words without. |
+| `on_death` | [OnDeath](#ondeath) | allowed | What a game pack proposes for the stacks a player holds when they die, in the worlds made with it (ADR 0091): `Keep` (without) or `Drop`. Whoever makes a world may choose the other one. |
 
 ## Dependency
 
@@ -39,3 +40,12 @@ A hard dependency on another pack, within a semver range.
 |---|---|---|---|
 | `id` | text | refused | The id of the pack needed. |
 | `version` | text, the versions that do: `"^1.2"` | refused | The versions that fit, `^0.1` for any 0.1.x. |
+
+## OnDeath
+
+What becomes of the stacks a player holds when they die. A world says it once, when it is made.
+
+| Written | What it is |
+|---|---|
+| `Keep` | The default. They stay with the player. |
+| `Drop` | They lie in the world, where the player died. |

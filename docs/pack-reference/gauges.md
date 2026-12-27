@@ -25,6 +25,7 @@ Contents of a `gauges/<name>.ron` file.
 | `max` | number | refused | Its highest value. |
 | `start` | number | allowed | What a new player has of it; its highest value without it. |
 | `changes` | list of [GaugeChange](#gaugechange) | allowed | What makes it go up or down as time passes. Those that hold at once add up. |
+| `gives` | list of [GaugeStatus](#gaugestatus) | allowed | The statuses its player has as long as something is so: how it is seen, heard and slowed by what it lacks. The gauge alone decides of them: what else gives one or takes one off is undone at once. |
 | `drains_free_builders` | `true` or `false` | allowed | Whether it goes down for a player who builds without paying for blocks; it does not without this. |
 | `at_min` | [AtMin](#atmin) | allowed | What happens at its lowest value; nothing without it. |
 | `after_death` | [AfterDeath](#afterdeath) | allowed | What a player has of it as it comes back from death. |
@@ -42,7 +43,7 @@ A change of a gauge as time passes.
 
 ## GaugeTest
 
-What a change of a gauge may ask of the player it measures.
+What a gauge may ask of the player it measures, for a change or for a status.
 
 ### `walking`
 
@@ -103,6 +104,17 @@ One of these holds at least.
 Written `not(…)`, with [GaugeTest](#gaugetest).
 
 This does not hold.
+
+## GaugeStatus
+
+A status a gauge gives for as long as something is so, `(status: "mymod:weak", when: gauge(name:
+"mymod:food", under: 6))`. None is given to a player who builds without paying for blocks, unless the gauge
+goes down for them too.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `status` | text | refused | `pack:name`, a file of `statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge alone gives it. |
+| `when` | [GaugeTest](#gaugetest) | refused | When its player has it. |
 
 ## AtMin
 

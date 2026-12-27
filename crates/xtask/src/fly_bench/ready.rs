@@ -122,6 +122,8 @@ pub(super) struct Status {
     pub(super) position: Option<[f64; 3]>,
     pub(super) flying: bool,
     pub(super) can_fly: bool,
+    /// The flying speed level the player asks for.
+    pub(super) fly_speed: Option<f64>,
     pub(super) chunks_meshed: f64,
     pub(super) mesh_queue: f64,
 }
@@ -142,6 +144,7 @@ impl Status {
             position,
             flying: flag(&["player", "flying"]),
             can_fly: flag(&["player", "can_fly"]),
+            fly_speed: number(&["player", "fly_speed_requested"]),
             chunks_meshed: number(&["chunks", "meshed"]).unwrap_or(0.0),
             mesh_queue: ["pending", "in_flight", "finished"]
                 .into_iter()

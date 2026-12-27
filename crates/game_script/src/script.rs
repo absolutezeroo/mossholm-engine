@@ -10,7 +10,7 @@ use crate::bindings::mossholm_script::api::{
     blocks, commands, containers, gauges, items, players, screens, statuses, storage, time, timers,
     types, weather,
 };
-use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos, Stack};
+use crate::bindings::{Command, Hook, InnerStack, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
@@ -36,6 +36,10 @@ pub trait ScriptWorld: 'static {
     fn stack(&self, player: u32, slot: u32) -> Option<Stack>;
     /// What the slot `slot`, from 1, of the container of a cell holds.
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack>;
+    /// The stacks inside the stack of slot `slot`, from 1, of a player's inventory.
+    fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack>;
+    /// The same of the container of a cell.
+    fn container_inside(&self, at: (i32, i32, i32), slot: u32) -> Vec<InnerStack>;
     /// What the pack `pack` keeps on the stack of slot `slot`, from 1, of a player's inventory,
     /// as the guest wrote it.
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>>;
@@ -158,6 +162,11 @@ fn bounded(command: &Command) -> bool {
         Command::ContainersLoad(_) => true,
         Command::ContainersGive(give) => name(&give.item) && value(&give.data),
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        // Slots and counts are the server's to judge.
+        Command::ItemsPutInside(_)
+        | Command::ItemsTakeInside(_)
+        | Command::ContainersPutInside(_)
+        | Command::ContainersTakeInside(_) => true,
         Command::ItemsSetData(set) => value(&set.value),
         Command::ContainersSetData(set) => value(&set.value),
         Command::ContainersTake(take) => name(&take.item),
@@ -304,6 +313,10 @@ impl<W: ScriptWorld> items::Host for State<W> {
         Ok(self.read()?.stack(player, slot))
     }
 
+    fn inside(&mut self, player: u32, slot: u32) -> wasmtime::Result<Vec<InnerStack>> {
+        Ok(self.read()?.inside(player, slot))
+    }
+
     fn count(&mut self, player: u32, item: String) -> wasmtime::Result<u32> {
         Ok(self.read()?.count(player, &item))
     }
@@ -353,6 +366,10 @@ impl<W: ScriptWorld> containers::Host for State<W> {
 
     fn slot(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Stack>> {
         Ok(self.read()?.container_stack((at.x, at.y, at.z), slot))
+    }
+
+    fn inside(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Vec<InnerStack>> {
+        Ok(self.read()?.container_inside((at.x, at.y, at.z), slot))
     }
 
     fn count(&mut self, at: Pos, item: String) -> wasmtime::Result<Option<u32>> {

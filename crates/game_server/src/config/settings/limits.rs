@@ -399,6 +399,7 @@ impl ServerConfig {
     pub fn inventory_limits(&self) -> InventoryLimits {
         InventoryLimits {
             data_bytes: self.stack_data_bytes.value as usize,
+            inner_stacks: self.inner_stacks.value as usize,
             ..InventoryLimits::of(self.inventory_slots.value)
         }
     }

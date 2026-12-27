@@ -12,7 +12,7 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, PlayersTellCommand, Pos,
     ScriptHost,
 };
-use game_sim::{Blocks, GaugeNames, PlayerInput, SimPos, Skies, Statuses, Tick, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, Items, PlayerInput, SimPos, Skies, Statuses, Tick, VoxelWorld};
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
@@ -39,6 +39,8 @@ const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
 #[derive(Default)]
 pub(super) struct View {
     blocks: Option<Arc<BlockRegistry>>,
+    /// The item types: what tells whether a stack holds stacks.
+    items: Arc<Items>,
     scripted: BlockScripts,
     gauge_names: Arc<GaugeTable>,
     players: BTreeMap<u32, Seen>,
@@ -155,7 +157,7 @@ fn ask_scripts(
         // Not read while an edit is decided.
         containers: Containers::default(),
         container_slots: Arc::default(),
-        items: Arc::default(),
+        items: Arc::clone(&view.items),
     };
     let (back, refused) = host.decide(looked, event);
     match back {
@@ -206,7 +208,7 @@ pub(super) fn look(
     >,
     screens: Res<'_, PackScreens>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    blocks: Res<'_, Blocks>,
+    (blocks, items): (Res<'_, Blocks>, Option<Res<'_, Items>>),
     scripted: Option<Res<'_, BlockScripts>>,
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
     (day, weather, skies): (
@@ -229,6 +231,7 @@ pub(super) fn look(
     // The names scripts read blocks by: copied once, the world's blocks never change.
     if view.blocks.is_none() {
         view.blocks = Some(Arc::new(blocks.0.clone()));
+        view.items = Arc::new(items.as_deref().cloned().unwrap_or_default());
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
         view.gauge_names =
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));

@@ -27,6 +27,14 @@ interface types {
         /// The uses a tool has taken: 0 for a new one.
         wear: u32,
     }
+    /// A stack inside another.
+    record inner-stack {
+        /// Its slot there, from 1.
+        slot: u32,
+        item: item-name,
+        count: u32,
+        wear: u32,
+    }
     type storage-key = string;
     /// A saved value as the guest writes it: the server keeps the bytes unread.
     type stored-value = list<u8>;
@@ -183,6 +191,28 @@ interface types {
         /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
         value: option<stored-value>,
     }
+    /// Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
+    record items-put-inside-command {
+        /// The player.
+        player: player,
+        /// The slot of what holds them, from 1.
+        slot: u32,
+        /// The slot to move from, from 1.
+        from-slot: u32,
+        /// How many.
+        count: u32,
+    }
+    /// Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
+    record items-take-inside-command {
+        /// The player.
+        player: player,
+        /// The slot of what holds them, from 1.
+        slot: u32,
+        /// The slot inside, from 1.
+        inner-slot: u32,
+        /// How many.
+        count: u32,
+    }
     /// The stacks of a cell this script asked for are read.
     record containers-loaded-event {
         /// The block's cell.
@@ -278,6 +308,28 @@ interface types {
         slot: u32,
         /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
         value: option<stored-value>,
+    }
+    /// Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
+    record containers-put-inside-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot of what holds them, from 1.
+        slot: u32,
+        /// The slot to move from, from 1.
+        from-slot: u32,
+        /// 1 to 65535.
+        count: u32,
+    }
+    /// Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
+    record containers-take-inside-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot of what holds them, from 1.
+        slot: u32,
+        /// The slot inside, from 1.
+        inner-slot: u32,
+        /// 1 to 65535.
+        count: u32,
     }
     /// Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
     record containers-deposit-command {
@@ -597,11 +649,15 @@ interface types {
         items-take(items-take-command),
         items-take-slot(items-take-slot-command),
         items-set-data(items-set-data-command),
+        items-put-inside(items-put-inside-command),
+        items-take-inside(items-take-inside-command),
         containers-load(containers-load-command),
         containers-give(containers-give-command),
         containers-take(containers-take-command),
         containers-take-slot(containers-take-slot-command),
         containers-set-data(containers-set-data-command),
+        containers-put-inside(containers-put-inside-command),
+        containers-take-inside(containers-take-inside-command),
         containers-deposit(containers-deposit-command),
         containers-withdraw(containers-withdraw-command),
         containers-refuse(containers-refuse-command),
@@ -691,11 +747,13 @@ interface players {
 
 /// The players' things.
 interface items {
-    use types.{player, item-name, stack, stored-value};
+    use types.{player, item-name, stack, inner-stack, stored-value};
     /// The items a player holds, each named once.
     all: func(player: player) -> list<item-name>;
     /// What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
     slot: func(player: player, slot: u32) -> option<stack>;
+    /// The stacks inside the stack in a slot, those that hold something: empty for a stack that holds none (an item holds stacks when its file says `holds`).
+    inside: func(player: player, slot: u32) -> list<inner-stack>;
     /// What this mod keeps on the stack in a slot of a player's inventory, nothing for none. A table is a copy. After `set_data` in the same handler, what was set.
     data: func(player: player, slot: u32) -> option<stored-value>;
     /// How many of an item a player holds, over all its slots, those with data (any mod's) left out: what `take` may take.
@@ -704,13 +762,15 @@ interface items {
 
 /// The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
 interface containers {
-    use types.{pos, item-name, stack, stored-value};
+    use types.{pos, item-name, stack, inner-stack, stored-value};
     /// How many of an item a container holds; nothing where there is none, or its stacks are not read.
     count: func(at: pos, item: item-name) -> option<u32>;
     /// How many more of an item it takes; nothing as `count`, or for no item.
     space: func(at: pos, item: item-name) -> option<u32>;
     /// What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
     slot: func(at: pos, slot: u32) -> option<stack>;
+    /// The stacks inside the stack in a slot, those that hold something: empty for a stack that holds none (an item holds stacks when its file says `holds`).
+    inside: func(at: pos, slot: u32) -> list<inner-stack>;
     /// What this mod keeps on the stack in a slot; nothing for none, or as `count`. After `set_data` in the same handler, what was set.
     data: func(at: pos, slot: u32) -> option<stored-value>;
     /// The items it holds, each named once; none as `count` gives nothing.

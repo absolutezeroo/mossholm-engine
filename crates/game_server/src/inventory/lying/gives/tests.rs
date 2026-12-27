@@ -11,7 +11,7 @@ use super::super::tests::{
 };
 use super::*;
 use crate::edit::Breaker;
-use crate::inventory::lying::lie;
+use crate::inventory::lying::{LyingStacks, lie};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
 
@@ -190,6 +190,28 @@ fn a_container_that_goes_leaves_its_stacks_there() {
     assert_eq!(moved, [501, 504]);
     let containers = app.world().resource::<Containers>();
     assert_eq!(containers.get(AT).unwrap().iter().count(), 0);
+}
+
+/// One of its stacks that holds stacks comes out with them.
+#[test]
+fn what_a_container_held_keeps_what_is_inside() {
+    let mut app = giving();
+    let stack = |item: u64, inside: Vec<StoredStack>| StoredStack {
+        item: ItemId::new(item).unwrap(),
+        name: OTHER.to_owned(),
+        quantity: NonZeroU16::MIN,
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside,
+    };
+    let holder = stack(500, vec![stack(501, Vec::new())]);
+    let mut containers = app.world_mut().resource_mut::<Containers>();
+    containers.hold(AT, Inventory::from_stored(vec![holder]));
+    goes(&mut app, AT, CHEST, Way::Changed, None);
+    ticks(&mut app, 1);
+    let stacks = app.world().resource::<LyingStacks>();
+    assert_eq!(stacks.0[&HERE].inside_total(), 1);
 }
 
 /// One that something else than a player took away before it was read is read first.

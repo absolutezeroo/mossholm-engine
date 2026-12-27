@@ -8,7 +8,7 @@ use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::super::Inventory;
 use super::super::system::ItemSystem;
-use super::{With, tossing};
+use super::{Changing, tossing};
 use crate::gauges::Dead;
 use crate::lying::LyingRules;
 use crate::session::{Placing, SessionPlayer};
@@ -108,7 +108,7 @@ impl ItemSystem<'_, '_> {
             return;
         }
         let owner = ItemOwner::Player(session.player);
-        let with = With { items, saves };
+        let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),
             at.block().chunk(),

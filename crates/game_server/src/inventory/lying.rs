@@ -16,8 +16,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_persistence::{
-    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_LYING_STACKS, PendingLyingLoad,
-    Stack as SavedStack, StoredLying,
+    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_INNER_STACKS, MAX_LYING_STACKS,
+    PendingLyingLoad, Stack as SavedStack, StoredLying,
 };
 use game_protocol::{ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
@@ -96,12 +96,12 @@ impl Floor<'_> {
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) -> Option<ItemSlot> {
-        self.slot_among(chunk, self.limits.per_chunk, With { items, saves })
+        self.slot_among(chunk, self.limits.per_chunk, Changing { items, saves })
     }
 
     /// The same, in a chunk that holds `most`.
-    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: With<'_>) -> Option<ItemSlot> {
-        let With { items, saves } = with;
+    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: Changing<'_>) -> Option<ItemSlot> {
+        let Changing { items, saves } = with;
         if !chunk.is_in_world() || !self.lying.ready(chunk) {
             return None;
         }
@@ -115,21 +115,24 @@ impl Floor<'_> {
 
     /// The stacks of `inventory`, which is `owner`'s, lie in `chunk` from now on, each moving and staying as
     /// `lies` says of it. What finds no place stays where it was: past the settings' limit, so that only the
-    /// engine's own makes a chunk full.
+    /// engine's own makes a chunk full, or one whose stacks inside the chunk cannot take.
     fn take_all(
         &mut self,
         (owner, inventory): (ItemOwner, &mut Inventory),
         chunk: ChunkPos,
-        with: With<'_>,
+        with: Changing<'_>,
         lies: impl Fn(&Self, &HeldStack) -> (LyingBody, Option<u64>),
     ) {
-        let With { items, saves } = with;
+        let Changing { items, saves } = with;
         let stacks = inventory.iter();
         let stacks: Vec<(u16, HeldStack)> =
             stacks.map(|(slot, held)| (slot, held.clone())).collect();
         let mut left = false;
         for (slot, held) in stacks {
-            let with = With {
+            if !self.takes_inside(chunk, &held) {
+                continue;
+            }
+            let with = Changing {
                 items,
                 saves: &mut *saves,
             };
@@ -158,6 +161,13 @@ impl Floor<'_> {
         if left {
             inventory.revision = inventory.revision.wrapping_add(1);
         }
+    }
+
+    /// Whether `held` may lie in `chunk` with the stacks inside it: those of a chunk's stacks
+    /// stay within what a load reads.
+    pub(super) fn takes_inside(&self, chunk: ChunkPos, held: &HeldStack) -> bool {
+        let there = (self.stacks.get(&chunk)).map_or(0, Inventory::inside_total);
+        !held.holds_stacks() || there.saturating_add(held.inside_len()) <= MAX_INNER_STACKS
     }
 
     /// What lies in `chunk`, to be changed by an operation.
@@ -200,7 +210,9 @@ impl Floor<'_> {
             body,
             kind: items.id_of(&held.name),
             count: held.quantity,
-            until: lifetime.map(|ticks| now.saturating_add(ticks)),
+            // One that holds stacks never goes: nothing destroys it.
+            until: (lifetime.filter(|_| !held.holds_stacks()))
+                .map(|ticks| now.saturating_add(ticks)),
             taken_from: now.saturating_add(TAKEN_AFTER),
             thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
         };
@@ -317,9 +329,9 @@ impl Floor<'_> {
         &mut self,
         crossings: Vec<crate::lying::Crossing>,
         world: &VoxelWorld,
-        with: With<'_>,
+        with: Changing<'_>,
     ) {
-        let With { items, saves } = with;
+        let Changing { items, saves } = with;
         // Those with no room, as long as nothing left them: asked once.
         let mut full = BTreeSet::new();
         for crossing in crossings {
@@ -336,6 +348,9 @@ impl Floor<'_> {
             }
             let moved = slot.and_then(|at| {
                 let (lies, held) = self.held(crossing.id)?;
+                if !self.takes_inside(to, held) {
+                    return None;
+                }
                 let (chunk, op) = (
                     lies.at.0,
                     ItemOp::Move {
@@ -403,6 +418,10 @@ impl Floor<'_> {
         let Some((lies, held)) = self.held(id) else {
             return;
         };
+        // The database refuses to delete one that holds stacks: it stays.
+        if held.holds_stacks() {
+            return;
+        }
         let chunk = lies.at.0;
         let op = ItemOp::Destroy {
             from: saved(lies, held),
@@ -435,7 +454,8 @@ impl Floor<'_> {
                 body,
                 kind: items.id_of(&stack.name),
                 count: stack.quantity,
-                until: left.map(|left| self.now.saturating_add(left)),
+                until: (left.filter(|_| stack.inside.is_empty()))
+                    .map(|left| self.now.saturating_add(left)),
                 taken_from: 0,
                 thrower: None,
             };
@@ -461,7 +481,7 @@ impl Floor<'_> {
 }
 
 /// What every operation on the ground asks for.
-struct With<'a> {
+struct Changing<'a> {
     items: &'a ItemRegistry,
     saves: &'a mut ChunkSaves,
 }
@@ -573,6 +593,11 @@ impl ItemSystem<'_, '_> {
         let Some((lies, held)) = floor.held(id) else {
             return false;
         };
+        // Its stacks come with it, within what the holders of one inventory hold.
+        let inside = inventory.inside_total().saturating_add(held.inside_len());
+        if held.holds_stacks() && inside > self.limits.inner_stacks {
+            return false;
+        }
         let chunk = lies.at.0;
         let ops = picked_up(
             &inventory,
@@ -712,7 +737,7 @@ pub(crate) fn lie(
         floor.cross(
             stepped.crossings,
             &world,
-            With {
+            Changing {
                 items,
                 saves: &mut *saves,
             },

@@ -7,8 +7,8 @@
 //! for a while and up to a bound: a server that stops then has not made it.
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
-use std::collections::{BTreeMap, BTreeSet};
 use std::hash::BuildHasher as _;
 use std::num::NonZeroU16;
 
@@ -22,7 +22,7 @@ use super::super::actions::apply;
 use super::super::containers::Containers;
 use super::super::system::ItemSystem;
 use super::super::{Inventory, SelectedSlot};
-use super::{Floor, ItemSlot, With, tossing};
+use super::{Changing, Floor, ItemSlot, tossing};
 use crate::edit::{EditHolds, FrameEdits, Gives, PaidBuilding};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
@@ -34,6 +34,8 @@ const MADE_PER_TICK: usize = 256;
 /// The most piles owed at once, and the ticks one waits for its chunk's stacks to be read.
 const MAX_OWED: usize = 4096;
 const OWED_FOR: u32 = 30 * TICK_HZ;
+/// The ticks before a container whose stacks did not all find a place is tried again.
+const SPILLED_AGAIN: u32 = TICK_HZ;
 
 /// So many of an item, to lie in a cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,8 +52,8 @@ struct Pile {
 pub(crate) struct Owed {
     /// By the cube their blocks were in.
     piles: BTreeMap<([i32; 3], ItemTypeId), Pile>,
-    /// The cells whose container went before its stacks came out of it.
-    spilling: BTreeSet<BlockPos>,
+    /// The cells whose container went before its stacks came out of it, and the tick each is tried again at.
+    spilling: BTreeMap<BlockPos, u32>,
     /// Whether the operator was told of a full chunk, and of items that were lost.
     told_full: bool,
     told_lost: bool,
@@ -133,7 +135,7 @@ pub(crate) fn give_blocks(
     let rules = rules.filter(|_| paid.is_some());
     for went in &gone {
         if holds.blocks.contains(&went.block) {
-            owed.spilling.insert(went.pos);
+            owed.spilling.insert(went.pos, now);
         }
         let table = match &went.gives {
             Gives::Nothing => continue,
@@ -176,23 +178,30 @@ pub(crate) fn give_blocks(
         }
     }
 
-    for cell in std::mem::take(&mut owed.spilling) {
+    for (cell, at) in std::mem::take(&mut owed.spilling) {
+        if at > now {
+            owed.spilling.insert(cell, at);
+            continue;
+        }
         // Its chunk left memory, or a container stands there again: its stacks are that cell's still.
         let here = world.cell(cell).map(|here| here.first);
         if here.is_none_or(|here| holds.blocks.contains(&here)) {
             continue;
         }
         containers.want(cell);
-        let done = match containers.reading(cell) {
-            Some(true) => false,
-            Some(false) => {
-                (containers.get_mut(cell)).is_none_or(|inventory| system.spill(cell, inventory))
-            }
+        let again = match containers.reading(cell) {
+            Some(true) => Some(now),
+            Some(false) => match containers.get_mut(cell) {
+                Some(inventory) if !system.spill(cell, inventory) => {
+                    Some(now.saturating_add(SPILLED_AGAIN))
+                }
+                _ => None,
+            },
             // They cannot be read: they stay where they are kept.
-            None => true,
+            None => None,
         };
-        if !done {
-            owed.spilling.insert(cell);
+        if let Some(at) = again {
+            owed.spilling.insert(cell, at);
         }
     }
 
@@ -243,7 +252,7 @@ impl ItemSystem<'_, '_> {
             return false;
         }
         let owner = ItemOwner::Block(cell);
-        let with = With { items, saves };
+        let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),
             cell.chunk(),

@@ -13,7 +13,7 @@ pub const LIES_S: RangeInclusive<u32> = 1..=86_400;
 pub const MAX_SURVIVED: usize = 32;
 
 /// ```ron
-/// // content/mymod/items/anchor.ron: never goes by itself, and lava does nothing to it
+/// // content/mymod/items/anchor.ron: never goes by itself, and `mymod:burn` does nothing to it
 /// (lies: (lasts: Forever, survives: ["mymod:burn"]))
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]

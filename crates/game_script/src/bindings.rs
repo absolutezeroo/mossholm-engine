@@ -10,4 +10,4 @@ wasmtime::component::bindgen!({
 
 // The world names the events, the commands and the hooks itself: a position is only a field, a
 // stack only what a read gives, and the server makes one command of its own, a line to a player.
-pub use mossholm_script::api::types::{PlayersTellCommand, Pos, Stack};
+pub use mossholm_script::api::types::{InnerStack, PlayersTellCommand, Pos, Stack};

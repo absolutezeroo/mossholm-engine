@@ -6,7 +6,7 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemJoins, ItemType, LyingItems,
+    ConsumedItems, ConsumedRules, DEFAULT_STACK, Holds, ItemError, ItemJoins, ItemType, LyingItems,
     LyingRules, MAX_ITEM_FILE_BYTES, check,
 };
 use crate::blocks::BlockItem;
@@ -47,6 +47,9 @@ struct ItemFile {
     /// consumed when no block is aimed at.
     #[serde(default)]
     consumed: Option<ConsumedRules>,
+    /// The stacks one of it holds, as a container does: what a mod moves in and out. It stacks to 1.
+    #[serde(default)]
+    holds: Option<HoldsSection>,
     /// What becomes of its stacks when they lie in the world.
     #[serde(default)]
     lies: Option<LyingRules>,
@@ -54,6 +57,15 @@ struct ItemFile {
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
     tags: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HoldsSection {
+    /// The stacks inside it, at most: 1 to 1024.
+    slots: u16,
+    /// The most one of them holds, up to 65535, past its item's usual stack.
+    per_slot: u16,
 }
 
 #[derive(Deserialize)]
@@ -99,6 +111,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 places: Some(block.name.clone()),
                 tool: None,
                 consumed: None,
+                holds: None,
             };
             (block.name.clone(), item)
         })
@@ -209,9 +222,11 @@ fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
 /// such a file still places its block unless it names another.
 fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemType {
     let durability = file.durability.map(|most| most.max);
-    let stack = match durability {
-        Some(_) => 1,
-        None => DEFAULT_STACK,
+    // One that wears, or holds stacks, is one of a kind.
+    let stack = if durability.is_some() || file.holds.is_some() {
+        1
+    } else {
+        DEFAULT_STACK
     };
     ItemType {
         name,
@@ -226,5 +241,9 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
             speed: tool.speed,
         }),
         consumed: None,
+        holds: file.holds.map(|holds| Holds {
+            slots: holds.slots,
+            per_slot: holds.per_slot,
+        }),
     }
 }

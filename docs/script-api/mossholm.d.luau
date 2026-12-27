@@ -29,6 +29,7 @@ export type HarmName = string
 export type WeatherName = string
 --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.
 export type Stack = {{ item: ItemName, count: number, wear: number }}
+export type InnerStack = {{ slot: number, item: ItemName, count: number, wear: number }}
 --- What `storage` keeps: a table holds these, under strings or numbers.
 export type Value = number | string | boolean | {{ [any]: any }}
 
@@ -376,6 +377,8 @@ declare items: {
 	all: (player: Player) -> { ItemName },
 	--- What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
 	slot: (player: Player, slot: number) -> Stack?,
+	--- The stacks inside the stack in a slot, those that hold something: empty for a stack that holds none (an item holds stacks when its file says `holds`).
+	inside: (player: Player, slot: number) -> { InnerStack },
 	--- What this mod keeps on the stack in a slot of a player's inventory, nothing for none. A table is a copy. After `set_data` in the same handler, what was set.
 	data: (player: Player, slot: number) -> Value?,
 	--- How many of an item a player holds, over all its slots, those with data (any mod's) left out: what `take` may take.
@@ -388,6 +391,10 @@ declare items: {
 	take_slot: (player: Player, slot: number, count: number) -> (),
 	--- Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
 	set_data: (player: Player, slot: number, value: Value?) -> (),
+	--- Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
+	put_inside: (player: Player, slot: number, from_slot: number, count: number) -> (),
+	--- Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
+	take_inside: (player: Player, slot: number, inner_slot: number, count: number) -> (),
 }
 
 --- The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
@@ -408,6 +415,8 @@ declare containers: {
 	space: (at: Pos, item: ItemName) -> number?,
 	--- What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
 	slot: (at: Pos, slot: number) -> Stack?,
+	--- The stacks inside the stack in a slot, those that hold something: empty for a stack that holds none (an item holds stacks when its file says `holds`).
+	inside: (at: Pos, slot: number) -> { InnerStack },
 	--- What this mod keeps on the stack in a slot; nothing for none, or as `count`. After `set_data` in the same handler, what was set.
 	data: (at: Pos, slot: number) -> Value?,
 	--- The items it holds, each named once; none as `count` gives nothing.
@@ -422,6 +431,10 @@ declare containers: {
 	take_slot: (at: Pos, slot: number, count: number) -> (),
 	--- Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
 	set_data: (at: Pos, slot: number, value: Value?) -> (),
+	--- Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
+	put_inside: (at: Pos, slot: number, from_slot: number, count: number) -> (),
+	--- Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
+	take_inside: (at: Pos, slot: number, inner_slot: number, count: number) -> (),
 	--- Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
 	deposit: (player: Player, at: Pos, item: ItemName, count: number) -> (),
 	--- Moves items from a container to a player, as `deposit` the other way.

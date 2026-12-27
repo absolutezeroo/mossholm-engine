@@ -7,6 +7,7 @@ mod actions;
 mod containers;
 mod data;
 mod ids;
+mod inside;
 mod lying;
 mod moves;
 mod requests;
@@ -18,9 +19,10 @@ mod tests;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_persistence::{MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
+use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
 use crate::edit::{BlockStock, EditHolds};
@@ -54,6 +56,11 @@ pub const DEFAULT_STACK_DATA_BYTES: u32 = 16 * 1024;
 /// Range of `stack_data_bytes`: never more than a load reads back.
 pub const STACK_DATA_BYTES_RANGE: RangeInclusive<u32> = 0..=MAX_STACK_DATA_LEN as u32;
 
+/// Default of `inner_stacks` in `server.ron`.
+pub const DEFAULT_INNER_STACKS: u32 = 1024;
+/// Range of `inner_stacks`: never more than a load reads back.
+pub const INNER_STACKS_RANGE: RangeInclusive<u32> = 0..=MAX_INNER_STACKS as u32;
+
 /// The limits of an inventory (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct InventoryLimits {
@@ -62,6 +69,8 @@ pub struct InventoryLimits {
     pub slots: u16,
     /// The bytes of data one stack carries, all mods' together (`stack_data_bytes`).
     pub data_bytes: usize,
+    /// The stacks inside the stacks of one inventory or container (`inner_stacks`).
+    pub inner_stacks: usize,
 }
 
 impl Default for InventoryLimits {
@@ -75,6 +84,7 @@ impl InventoryLimits {
         Self {
             slots: u16::try_from(slots).unwrap_or(u16::MAX),
             data_bytes: DEFAULT_STACK_DATA_BYTES as usize,
+            inner_stacks: DEFAULT_INNER_STACKS as usize,
         }
     }
 }
@@ -90,19 +100,59 @@ pub struct HeldStack {
     pub wear: u16,
     /// What mods keep on it, `None` for a plain stack.
     pub data: Option<StackData>,
+    /// The stacks inside it, by slot: `None` for one that holds none. Shared by the copies of an
+    /// inventory until one of them changes it.
+    pub inside: Option<Arc<BTreeMap<u16, HeldStack>>>,
 }
 
 impl HeldStack {
-    /// Whether `other` may be one stack with this one: of one type, as worn and with the same data.
+    /// Whether `other` may be one stack with this one: of one type, as worn and with the same
+    /// data, neither holding stacks, which would be lost.
     pub fn stacks_with(&self, other: &Self) -> bool {
+        self.same_kind(other) && !self.holds_stacks() && !other.holds_stacks()
+    }
+
+    /// Whether `other` is of one type with this one, as worn and with the same data.
+    pub(crate) fn same_kind(&self, other: &Self) -> bool {
         self.name == other.name && self.wear == other.wear && self.data == other.data
+    }
+
+    /// How many stacks are inside it.
+    pub(crate) fn inside_len(&self) -> usize {
+        self.inside.as_deref().map_or(0, BTreeMap::len)
+    }
+
+    /// Whether stacks are inside it: it is then destroyed by nothing.
+    pub fn holds_stacks(&self) -> bool {
+        self.inside.is_some()
+    }
+
+    /// Whether it carries neither data nor stacks: what is taken or paid by its item's name.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.data.is_none() && self.inside.is_none()
     }
 
     /// Whether it may be one stack with new items of the type `name` carrying `data`: of that
     /// type, unworn and with the same data.
     pub(crate) fn takes_new(&self, name: &str, data: Option<&StackData>) -> bool {
-        self.name == name && self.wear == 0 && self.data.as_ref() == data
+        self.name == name && self.wear == 0 && self.data.as_ref() == data && !self.holds_stacks()
     }
+}
+
+/// A stack as the database held it, in its slot, with those it holds. The database keeps them
+/// one level deep: what is inside one holds nothing.
+fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
+    let inside = (!stored.inside.is_empty())
+        .then(|| Arc::new(stored.inside.into_iter().map(held_stack).collect()));
+    let stack = HeldStack {
+        item: stored.item,
+        name: stored.name,
+        quantity: stored.quantity,
+        wear: stored.wear,
+        data: stored.data.map(StackData::new),
+        inside,
+    };
+    (stored.slot, stack)
 }
 
 /// What a player holds, by slot: on its entity, loaded with it.
@@ -118,23 +168,18 @@ pub struct Inventory {
 impl Inventory {
     /// As the world database held it.
     pub(crate) fn from_stored(stored: Vec<StoredStack>) -> Self {
-        let stacks = stored
-            .into_iter()
-            .map(|stored| {
-                let stack = HeldStack {
-                    item: stored.item,
-                    name: stored.name,
-                    quantity: stored.quantity,
-                    wear: stored.wear,
-                    data: stored.data.map(StackData::new),
-                };
-                (stored.slot, stack)
-            })
-            .collect();
         Self {
-            stacks,
+            stacks: stored.into_iter().map(held_stack).collect(),
             revision: 0,
         }
+    }
+
+    /// The stacks inside all the stacks that hold some.
+    pub(crate) fn inside_total(&self) -> usize {
+        (self.stacks.values())
+            .filter_map(|stack| stack.inside.as_deref())
+            .map(BTreeMap::len)
+            .sum()
     }
 
     pub fn revision(&self) -> u32 {

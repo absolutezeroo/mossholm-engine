@@ -36,6 +36,7 @@ impl ManualPlayerLoads {
                 LoadRequest::Chunk { .. }
                 | LoadRequest::Sky { .. }
                 | LoadRequest::Container { .. }
+                | LoadRequest::Lying { .. }
                 | LoadRequest::Surface { .. } => {}
             }
         }

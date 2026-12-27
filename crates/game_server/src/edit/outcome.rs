@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use game_protocol::{BoundedList, ChangedCell, EditResult, MAX_CHANGED_CELLS, WorldToClient};
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos};
 
 use super::FrameEdits;
 use crate::mechanisms::EditRecord;

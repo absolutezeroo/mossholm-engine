@@ -222,6 +222,37 @@ fn what_does_not_fit_stays_until_there_is_room() {
 }
 
 #[test]
+fn one_that_holds_stacks_never_goes_and_comes_back_with_them() {
+    let mut app = game();
+    app.insert_resource(LyingLimits {
+        lifetime: Some(3),
+        ..LyingLimits::default()
+    });
+    let player = join(&mut app, 1, 5 * U, &[]);
+    let thrower = join(&mut app, 2, 20 * U, &[]);
+    let of = |item: u64, inside: Vec<StoredStack>| StoredStack {
+        item: ItemId::new(item).unwrap(),
+        name: BLOCK.to_owned(),
+        quantity: NonZeroU16::MIN,
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside,
+    };
+    let holder = of(7, vec![of(8, Vec::new())]);
+    *app.world_mut().get_mut::<Inventory>(thrower).unwrap() = Inventory::from_stored(vec![holder]);
+    throw(&mut app, thrower, (0, 1), still(25 * U)).unwrap();
+    ticks(&mut app, 10);
+    assert_eq!(lying(&app).len(), 1, "its time never ends");
+    let there = SimPos(SubBlockPos::new(25 * U, 0, 16 * U));
+    app.world_mut().entity_mut(player).insert(there);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), []);
+    let inventory = app.world().get::<Inventory>(player).unwrap();
+    assert_eq!(inventory.inside_total(), 1);
+}
+
+#[test]
 fn neither_the_dead_nor_those_who_go_through_blocks_pick_up() {
     let mut app = game();
     let player = join(&mut app, 1, 5 * U, &[]);

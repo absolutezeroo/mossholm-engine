@@ -397,7 +397,9 @@ pub(super) fn run_scripts(
                 .into_iter()
                 .partition(|asked| items::is_about_items(&asked.command));
             batch = rest;
-            made = made.saturating_add(things.len());
+            made = (things.iter())
+                .map(|asked| items::cost(&asked.command))
+                .fold(made, usize::saturating_add);
             let mut hands = Hands {
                 items: items.as_deref(),
                 inventories: &mut inventories,
@@ -431,7 +433,7 @@ pub(super) fn run_scripts(
             }
         }
         for asked in batch {
-            made += 1;
+            made = made.saturating_add(items::cost(&asked.command));
             let refused: Option<String> = if made > settings.commands_per_tick {
                 Some("too many commands in this tick".to_owned())
             } else {
@@ -565,7 +567,11 @@ pub(super) fn run_scripts(
                     | Command::ContainersTakeSlot(_)
                     | Command::ContainersSetData(_)
                     | Command::ContainersDeposit(_)
-                    | Command::ContainersWithdraw(_)) => {
+                    | Command::ContainersWithdraw(_)
+                    | Command::ItemsPutInside(_)
+                    | Command::ItemsTakeInside(_)
+                    | Command::ContainersPutInside(_)
+                    | Command::ContainersTakeInside(_)) => {
                         let mut hands = Hands {
                             items: items.as_deref(),
                             inventories: &mut inventories,
@@ -898,6 +904,22 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ContainersSetData(set) => {
             told.at = Some(set.at);
             "containers.set_data"
+        }
+        Command::ItemsPutInside(put) => {
+            (told.player, told.count) = (Some(put.player), Some(put.count));
+            "items.put_inside"
+        }
+        Command::ItemsTakeInside(take) => {
+            (told.player, told.count) = (Some(take.player), Some(take.count));
+            "items.take_inside"
+        }
+        Command::ContainersPutInside(put) => {
+            (told.at, told.count) = (Some(put.at), Some(put.count));
+            "containers.put_inside"
+        }
+        Command::ContainersTakeInside(take) => {
+            (told.at, told.count) = (Some(take.at), Some(take.count));
+            "containers.take_inside"
         }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
