@@ -325,6 +325,12 @@ impl ServerWorld {
         for &pos in &self.spawn_area {
             saves.mark_explored(pos);
         }
+        // Those with stacks lying in them have them read in the first ticks.
+        if let Some(mut lying) = app.world_mut().get_resource_mut::<crate::lying::Lying>() {
+            for &(pos, _) in &self.owes {
+                lying.arrived(pos);
+            }
+        }
         // What the spawn chunks owe, every one of them already in: a border between two of them is
         // judged on both sides (ADR 0038), the others wait for their neighbour. Caught up in the
         // first ticks, under the budgets; what time did of them is saved with the first tick.

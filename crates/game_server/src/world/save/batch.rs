@@ -4,15 +4,15 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, ModWrite, Outcome, Reply, Request,
-    RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, LyingWrite, ModWrite, Outcome, Reply,
+    Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
-use game_voxel::{BlockPos, ChunkPos};
+use game_voxel::ChunkPos;
 
 use super::ChunkSaves;
 use super::players::batch_players;
-use super::record::containers;
+use super::record::item_chunks;
 use super::schedule::SaveSchedule;
 use crate::world::ChunkBytes;
 
@@ -86,6 +86,16 @@ impl ChunkSaves {
             })
             .collect();
         self.players.take_into(&mut batch);
+        batch.lying = std::mem::take(&mut self.lying)
+            .into_iter()
+            .filter_map(|(item, (pos, place))| {
+                Some(LyingWrite {
+                    chunk: ChunkKey::of(pos)?,
+                    item,
+                    place,
+                })
+            })
+            .collect();
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
             match bytes.current(pos).and_then(checkpoint_from) {
@@ -138,6 +148,7 @@ impl ChunkSaves {
             self.surface.clear();
             self.timed.clear();
             self.released.clear();
+            self.lying.clear();
             self.due.clear();
             self.meta.clear();
             self.mod_data.clear();
@@ -157,11 +168,13 @@ impl ChunkSaves {
                 self.confirmations.sent(id, chunks);
                 self.players.confirmations.sent(id, players);
                 self.surface_unconfirmed.sent(id, columns);
-                // A carried batch went: a chunk with a later row of its cells recorded meanwhile,
+                // A carried batch went: a chunk with a later row of its cells or stacks recorded meanwhile,
                 // still pending, is not confirmed by this request (as the columns below).
                 let timed = self.timed.keys().map(|&(pos, _)| pos);
-                let pending: BTreeSet<ChunkPos> =
-                    timed.chain(self.released.keys().copied()).collect();
+                let pending: BTreeSet<ChunkPos> = timed
+                    .chain(self.released.keys().copied())
+                    .chain(self.lying.values().map(|&(pos, _)| pos))
+                    .collect();
                 for pos in pending {
                     self.confirmations.recorded(pos);
                 }
@@ -207,6 +220,7 @@ impl ChunkSaves {
         self.surface_unconfirmed.clear_unconfirmed();
         self.timed.clear();
         self.released.clear();
+        self.lying.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
         self.meta.clear();
@@ -296,7 +310,8 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         .chain(batch.sky.iter().map(|write| write.chunk.pos()))
         .chain(batch.timed.iter().map(|write| write.chunk.pos()))
         .chain(batch.released.iter().map(|release| release.chunk.pos()))
-        .chain(batch.items.iter().flat_map(containers).map(BlockPos::chunk))
+        .chain(batch.items.iter().flat_map(item_chunks))
+        .chain(batch.lying.iter().map(|write| write.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

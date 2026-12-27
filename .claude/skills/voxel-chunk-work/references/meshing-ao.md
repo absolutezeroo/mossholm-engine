@@ -43,7 +43,7 @@ Its README says that instancing (vertex pulling: 6 vertices generated from `vert
 
 For our 32³ mesher, an equivalent format fits in a `u64`: position 5 bits × 3, w/h 5 bits × 2, block 16 bits, AO 2 bits × 4. Keep the per-direction split, which lets you skip faces turned away from the camera.
 
-The terrain packs each vertex in 12 bytes (`game_client` `terrain/vertex.rs`), unpacked by `vertex.wesl`. A vertex-pulling pipeline is an optimization that deserves an ADR and a bench.
+The terrain packs each vertex in 12 bytes (`game_client` `terrain/vertex.rs`), unpacked by `vertex.wesl`, or in 8 in a mesh no lamp reaches (`terrain/vertex/looks.rs`, ADR 0090). A vertex-pulling pipeline is an optimization that deserves an ADR and a bench.
 
 ## Remesh: which neighbors?
 

@@ -1,13 +1,13 @@
 //! What the tick records to be saved: edits, players, permissions, sky, surface and timed cells.
 
 use bevy::prelude::*;
-use game_persistence::ItemOwner;
 use game_persistence::{
-    ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, ModWrite, NewPlayer,
-    PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
+    ChunkKey, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange, MetaKey, ModWrite,
+    NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
 };
+use game_protocol::ItemId;
 use game_sim::Tick;
-use game_voxel::{BlockPos, ChunkPos};
+use game_voxel::ChunkPos;
 
 use super::ChunkSaves;
 use crate::mechanisms::EditRecord;
@@ -57,20 +57,42 @@ impl ChunkSaves {
 
     /// `op` (the item system's, applied to the inventories this tick, ADR 0024) rides the tick's
     /// batch after its blocks, in the order given; its players are not loaded again until it is
-    /// confirmed (INV-28), and the chunks of its containers stay in memory until then. Refused (`false`, nothing recorded) while halted: the operation must
-    /// then not be applied either.
+    /// confirmed (INV-28), and the chunks of its containers and of what lies in the world stay in
+    /// memory until then. Refused (`false`, nothing recorded) while halted: the operation must then
+    /// not be applied either.
     #[must_use]
     pub(crate) fn record_item_op(&mut self, op: ItemOp) -> bool {
         if self.halted {
             return false;
         }
-        // A container's chunk stays in memory until its stacks are on disk, so that what was
-        // read of it is never older than what was done.
-        for cell in containers(&op) {
-            self.confirmations.recorded(cell.chunk());
+        // The chunk whose stacks they are stays in memory until they are on disk, so that what
+        // was read of it is never older than what was done.
+        for chunk in item_chunks(&op) {
+            self.confirmations.recorded(chunk);
         }
         self.players.item(op);
         true
+    }
+
+    /// `item`, which lies in the chunk `pos`, is at `place` at the end of the tick (ADR 0091): it
+    /// rides the tick's batch after the operations, and keeps the chunk unconfirmed as they do.
+    /// Nothing while halted.
+    pub(crate) fn record_lying(&mut self, pos: ChunkPos, item: ItemId, place: LyingPlace) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        self.lying.insert(item, (pos, place));
+    }
+
+    /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
+    /// loaded again before that is confirmed.
+    pub(crate) fn record_lying_left(&mut self, pos: ChunkPos, item: ItemId, place: LyingPlace) {
+        if self.halted {
+            return;
+        }
+        self.record_lying(pos, item, place);
+        self.leaving.insert(pos);
     }
 
     /// `save` (a player's state at the end of the tick, in its current session) rides the
@@ -268,10 +290,11 @@ impl ChunkSaves {
     }
 }
 
-/// The cells of the containers whose stacks `op` changes.
-pub(super) fn containers(op: &ItemOp) -> impl Iterator<Item = BlockPos> + use<> {
+/// The chunks whose stacks `op` changes: those of its containers, and those where they lie.
+pub(super) fn item_chunks(op: &ItemOp) -> impl Iterator<Item = ChunkPos> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
-        ItemOwner::Block(cell) => Some(cell),
+        ItemOwner::Block(cell) => Some(cell.chunk()),
+        ItemOwner::Lying(chunk) => Some(chunk),
         ItemOwner::Player(_) | ItemOwner::Item(_) => None,
     })
 }

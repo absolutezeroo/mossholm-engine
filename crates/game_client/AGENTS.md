@@ -92,8 +92,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 - One shared `TerrainMaterial` per bucket (`ChunkMaterial` opaque, `CutoutMaterial` cutout,
   `TranslucentMaterial` fluids and translucent blocks, `FarMaterial` far tiles), else no batching. Every chunk mesh has the packed vertex
-  layout, its indices in 2 bytes where they fit (`chunks::to_bevy_mesh`): never Bevy's
-  `compress_mesh`.
+  layout or the lighter one (`vertex::looks`, ADR 0090: whole meshes only), its indices in 2 bytes where
+  they fit: never Bevy's `compress_mesh`. A mesh that may change layout has both pipelines kept ready
+  (`terrain::ready`), else it is gone until the new one is made.
 - The card's memory is taken in blocks the size of the largest mesh slab, and slabs are trimmed
   to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
   is used and by what.
@@ -208,6 +209,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
+| Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |
 | How statuses and harms are seen: list, colours, lean (ADR 0086) | `src/statuses.rs`, `src/statuses/`, `src/character/statuses.rs`, `src/shading/tints.rs` | Characters, "Statuses and harms" |
 | Death: its screen, the dead hidden (ADR 0086) | `src/menu/death.rs`, `src/net/death.rs`, `src/character/own_view.rs` | Menus and console, "The death screen" |
 | The words shown, the language | `src/texts.rs` | Texts |

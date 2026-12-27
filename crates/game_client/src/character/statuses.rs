@@ -215,7 +215,7 @@ type Characters<'w, 's> = Query<
     ),
 >;
 
-fn show(
+pub(super) fn show(
     (time, tick): (Res<'_, Time>, Res<'_, Tick>),
     looks: Res<'_, Looks>,
     cameras: Query<'_, '_, &OrbitCamera>,

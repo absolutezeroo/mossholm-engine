@@ -15,9 +15,9 @@ use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
-    OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer, SoundsLayer, StatusesLayer,
-    VideoLayer, WindowLayer,
+    FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer, MeshingLayer,
+    OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer, SoundsLayer,
+    StatusesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -27,6 +27,7 @@ use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::KeyBindings;
+use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::particles::options::ParticleSettings;
@@ -223,6 +224,7 @@ sections! {
     fog: FogLayer => FogSettings;
     sky: SkyLayer => SkySettings;
     particles: ParticlesLayer => ParticleSettings;
+    lying: LyingLayer => LyingSettings;
     statuses: StatusesLayer => StatusSettings;
     sounds: SoundsLayer => SoundSettings;
     far_view: FarViewLayer => FarViewSettings;

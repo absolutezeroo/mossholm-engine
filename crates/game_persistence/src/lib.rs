@@ -49,8 +49,9 @@ pub use database::OpenInfo;
 pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};
 pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use item::{
-    ItemOp, ItemOwner, ItemSlot, MAX_CONTAINER_STACKS, MAX_INNER_STACKS, MAX_ITEM_NAME_LEN,
-    MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, Stack, StoredStack,
+    ItemOp, ItemOwner, ItemSlot, LyingPlace, LyingWrite, MAX_CONTAINER_STACKS, MAX_INNER_STACKS,
+    MAX_ITEM_NAME_LEN, MAX_LYING_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, Stack, StoredLying,
+    StoredStack,
 };
 pub use meta::{MetaChange, MetaKey};
 pub use mod_data::{
@@ -78,9 +79,10 @@ pub use settings::{
     Durability,
 };
 pub use writer::{
-    ChunkLoads, ContainerLoadAnswer, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE,
-    PendingContainerLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup,
-    SkyAnswer, StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError, WorldDb, WriterThread,
+    ChunkLoads, ContainerLoadAnswer, DbClient, LoadAnswer, LyingLoadAnswer, MAX_JOURNAL_ROWS,
+    MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingLyingLoad, PendingPlayerLoad,
+    PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer,
+    SurfaceAnswer, TryLoadError, WorldDb, WriterThread,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use writer::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};

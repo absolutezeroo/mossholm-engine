@@ -399,6 +399,15 @@
         // Range: 50 to 2000.
         // struck_ms: 200,
     ),
+    // The stacks of items that lie in the world.
+    lying: (
+        // How far the items on the ground are drawn, in blocks.
+        // Range: 8 to 128.
+        // distance: 48.0,
+        // Items on the ground drawn at once at most, the nearest first.
+        // Range: 16 to 4096.
+        // most: 512,
+    ),
     // What statuses and harms do to the player's own view.
     statuses: (
         // How strong the colours are that a status or a harm lays over the view; 0 shows none.

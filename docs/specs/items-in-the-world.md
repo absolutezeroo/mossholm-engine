@@ -1,6 +1,7 @@
 # Items in the world, what blocks give, recipes, blocks that work
 
-Plan, written 2026-12-27. Nothing of it is built. Roadmap I5, and what is left of B5's furnaces.
+Plan, written 2026-12-27. L1 is written, not built nor tested yet: thrown, moved, picked up, saved,
+told, drawn, destroyed, and left by who dies. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
 Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and
@@ -66,10 +67,10 @@ Each names a number of this run, never the `ItemId`.
 
 | Case | What happens |
 |---|---|
-| Key to throw | one of the stack in hand; with the modifier, all of it |
-| Dragged out of a screen | what was dragged is thrown |
+| Key to throw (G) | one of the stack in hand; while sneaking, all of it |
+| Picked in a screen, then a click around its window | what was picked is thrown, one at a time with the other button |
 | Which way it goes | the server's own position and view of the player, never the message's |
-| Thrown against a wall | it starts at the eyes if the hand's place is in a block |
+| Thrown against a wall | it starts inside the thrower's own body, so never in a block |
 | A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |
 | Picking up | by walking over it, after half a second; two seconds for whoever threw it |
 | Inventory full | it stays; what fits is taken, the rest stays with its time |
@@ -80,16 +81,16 @@ Each names a number of this run, never the `ItemId`.
 | A player leaving in that tick | leaves first or takes first, in the order of the tick; the stack follows (INV-27's planned scenario becomes its test) |
 | Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept |
 | It falls in water | floats, carried by the current |
-| Lava, fire | a block says `destroys_items`; an item says `survives: ["ns:harm"]`. Gone, with its sound |
+| Lava, fire | a block says `destroys_items(harm: "ns:harm")`; an item says `lies: (survives: ["ns:harm"])`. Gone, with its sound |
 | A full holder in lava | its stacks go with it, each noted in the ledger |
 | A block placed or falling on it | pushed out by the nearest free side, else up |
 | Its floor is mined | it falls |
 | A piston | pushed as a player is |
-| Under the world | gone, noted in the ledger |
+| The world's floor | it lies on it, like a player: nothing falls out of the world |
 | The chunk below or beside is not loaded | it waits at the edge |
 | It crosses into another chunk | the owner changes, one `Move` |
-| Nobody near | it stops where it is and its time stops too |
-| Time | 5 minutes, then gone. A stack type may say another, or never |
+| Nobody near | it stops where it is; its time stops too once its chunk leaves the memory (the spawn area's never do: there it goes on) |
+| Time | 5 minutes, then gone. A stack type may say another, or never: `lies: (lasts: S(600))`, `lasts: Forever` |
 | Server stops or crashes while it flies | it is found where it was last written: at the start of its way, or its last chunk |
 | Too many in a chunk (`lying_per_chunk`, 256) | alike ones become one wherever they lie in the chunk; still too many, a throw is refused (the stack stays in hand) and what a block gives replaces the one with the least time left, logged once |
 | A player who throws at every tick | the same rate limit as other slot actions |
@@ -101,14 +102,16 @@ Each names a number of this run, never the `ItemId`.
 
 The inventory is kept today. A world says which at its creation, `on_death: Keep | Drop`. With `Drop`
 everything lies where the player died, stays 30 minutes, and is written in the same transaction as
-the death. Where it cannot lie (under the world, in lava), it lies at the last floor the player stood
-on. In worlds that exist: `Keep`, nothing changes. For new ones the survival pack proposes `Drop`.
+the death. In what destroys items (lava), it lies at the last
+floor the player stood on. In worlds that exist: `Keep`, nothing changes. For new ones the game pack proposes
+one (`on_death` in `pack.ron`; the survival pack: `Drop`), and the form of a new world, or `server.ron`, may choose the other.
+What finds no place (the chunk being read, a death above the world, no floor stood on) stays with the player.
 
 ### What is seen and heard
 
 - The item turns and bobs, drawn as in the hand; 1 to 5 copies by the size of the stack; lit by its cell.
 - Taken, it flies to the body of who takes it, whoever looks.
-- All of it in `.ron`: height, speed of turn, copies, size (`assets/lying.ron` of the engine's pack, each
+- All of it in `.ron`: height, speed of turn, copies, size (`assets/ui/lying.ron` of the engine's pack, each
   item able to say its own with `ground`), sounds and particles for thrown, landed, taken, burnt.
 - `client.ron`: how far they are drawn, how many at most, the nearest first.
 
@@ -296,17 +299,17 @@ Everything given by `/give` alone today gets a way to be made, or is listed here
 ## Bounds (INV-22, INV-30)
 
 `server.ron`: `lying_per_chunk` 256, `lying_moved_per_tick` 512, `lying_told_radius` 4 chunks, `lying_lifetime_s`
-300, `works_changes_per_tick` 64. In code, for the content: 8,192 recipes, grids of 9 by 9, 8 results,
+300, `death_drop_lifetime_s` 1800, `works_changes_per_tick` 64. In code, for the content: 8,192 recipes, grids of 9 by 9, 8 results,
 1,024 tables, 256 kinds.
 
 ## What it changes for good
 
-- Protocol 50 and content hash 28 (whichever session writes first takes them): messages of lying stacks, the grid's
+- Protocol 50, and with L2 content hash 28 (`destroys_items` and `lies` are the server's alone, not hashed): messages of lying stacks, the grid's
   slots, `Craft` with the slot aimed at, `FillGrid`,
   tables that stay on the server, recipes and kinds in the snapshot.
 - Three migrations: where stacks lie, the grid's slots, and the state of blocks that work. An older build refuses the world.
-- Two decision records before the code: *stacks lying in the world belong to their chunk and are told by
-  messages*, and *drops and recipes are pack data, recipes name a kind*. The first amends ADR 0088.
+- Two decision records: ADR 0091, *stacks lying in the world belong to their chunk and are told by messages*,
+  which amends ADR 0088, and, with L2, *drops and recipes are pack data, recipes name a kind*.
 - New invariant: a stack at rest and a block that waits cost nothing per tick.
 
 ## Tests

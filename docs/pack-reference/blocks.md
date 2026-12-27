@@ -683,6 +683,16 @@ blocks a body lands on at once, the one that takes the most counts.
 |---|---|---|
 | `percent` | whole number, 0 to 255 | refused |
 
+### `destroys_items`
+
+The stacks of items that lie against it, on it or in its cell when nothing of it collides are
+destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack:name`, a file of
+`harms/`) or the one that is a kind of.
+
+| Field | Value | Left out |
+|---|---|---|
+| `harm` | text | refused |
+
 ### `script`
 
 A mod's server-side logic (ADR 0013): never read by the client nor by prediction.

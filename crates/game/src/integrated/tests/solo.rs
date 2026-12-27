@@ -74,6 +74,7 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
             name: "Mon Monde".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            on_death: None,
             game: None,
             packs: Vec::new(),
         });
@@ -349,6 +350,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
             name: "Modded".to_owned(),
             seed: Some(3),
             allow_cheats: false,
+            on_death: None,
             game: None,
             packs: Vec::new(),
         });
@@ -550,6 +552,7 @@ fn each_world_plays_with_its_own_game_and_packs() {
                 name: name.to_owned(),
                 seed: Some(3),
                 allow_cheats: false,
+                on_death: None,
                 game: Some(game.to_owned()),
                 packs: packs.iter().map(|id| (*id).to_owned()).collect(),
             });
@@ -686,6 +689,7 @@ fn a_body_edited_between_two_plays_is_the_one_played() {
             name: "Bodies".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            on_death: None,
             game: None,
             packs: Vec::new(),
         });

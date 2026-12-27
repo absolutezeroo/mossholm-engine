@@ -13,6 +13,7 @@ mod flight;
 mod hand;
 mod hotbar;
 mod mining;
+mod throwing;
 
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
@@ -113,6 +114,7 @@ pub fn plugin(app: &mut App) {
                     tell_selected,
                     edit_from_mouse.pipe(predict_edit),
                     consume_in_hand,
+                    throwing::throw_in_hand,
                 )
                     // A block picked in the frame of the click is the one placed.
                     .chain()

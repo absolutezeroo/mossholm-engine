@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
+use game_content::pack::OnDeath;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
@@ -132,12 +133,14 @@ pub enum SoloRequest {
     /// the panel), then play it. `token` is the one the list showed.
     PlayWithNewLand { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
-    /// allows cheats or not (for good, ADR 0031), of the game pack `game` (the binary's own
+    /// allows cheats or not (for good, ADR 0031), where who dies drops or keeps what they hold (for
+    /// good too, ADR 0091; what the game proposes without), of the game pack `game` (the binary's own
     /// without) and with `packs` added to it (ADR 0072), then read the folder again.
     Create {
         name: String,
         seed: Option<u64>,
         allow_cheats: bool,
+        on_death: Option<OnDeath>,
         game: Option<String>,
         packs: Vec<String>,
     },

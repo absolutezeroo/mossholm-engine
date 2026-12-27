@@ -63,6 +63,11 @@ impl FrameEdits {
         self.turned = sky.take_turned();
     }
 
+    /// The cells the frame changed, one named as often as it was.
+    pub(crate) fn changed_cells(&self) -> impl Iterator<Item = BlockPos> + '_ {
+        self.records.iter().map(|record| record.pos)
+    }
+
     /// Tells the far view the frame's changed cells (ADR 0046 "Updates"): each block column
     /// whose top changed gets its new top and its tiles dirty from `now`. After
     /// [`Self::update_sky`]: the open sky it reads is the frame's.
@@ -74,7 +79,7 @@ impl FrameEdits {
         sky: &crate::world::ServerSky,
         now: game_sim::Tick,
     ) {
-        let changed = self.records.iter().map(|record| record.pos);
+        let changed = self.changed_cells();
         // And those time changed before their chunk came, which no record says.
         let arrived = self.aged.arrived().iter().copied();
         surface.cells_changed(world, registry, sky, changed.chain(arrived), now);

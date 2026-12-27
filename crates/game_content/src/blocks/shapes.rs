@@ -313,6 +313,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Signal { .. }
         | Component::Hurts { .. }
         | Component::Cushions { .. }
+        | Component::DestroysItems { .. }
         | Component::Script { .. }
         | Component::Container { .. } => None,
         Component::Connected {

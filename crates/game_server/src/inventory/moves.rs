@@ -146,6 +146,7 @@ pub(super) fn plan(
         let mut sides = Sides {
             own: (from.owner, out),
             other: Some((to.owner, into)),
+            ground: None,
         };
         apply_across(&mut sides, &op);
         ops.push(op);

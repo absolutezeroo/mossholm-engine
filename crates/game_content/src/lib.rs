@@ -6,7 +6,8 @@
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
 //! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
-//! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023), the rules of its emotes
+//! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023) and lying in the world
+//! (`assets/ui/lying.ron`, [`lying_looks::load_lying_looks`], ADR 0091), the rules of its emotes
 //! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`gauges/<name>.ron`,
 //! [`gauges::load_gauges`], ADR 0086), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]), its skies (`skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
@@ -51,6 +52,7 @@ pub mod item_looks;
 pub mod items;
 pub mod lang;
 pub mod listing;
+pub mod lying_looks;
 pub mod missing;
 pub mod pack;
 pub mod particles;
@@ -168,6 +170,8 @@ pub enum ContentError {
         "pack `{pack}`: `world_sky: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     WorldSky { pack: String, name: String },
+    #[error("pack `{0}`: `on_death` is a game pack's to propose")]
+    OnDeath(String),
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is

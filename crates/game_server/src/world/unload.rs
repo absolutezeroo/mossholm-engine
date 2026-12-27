@@ -37,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::LyingPlace;
 use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
@@ -283,6 +284,7 @@ pub(crate) fn unload_idle_chunks(
     mut sky: Option<ResMut<'_, super::ServerSky>>,
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
+    mut lying: Option<ResMut<'_, crate::lying::Lying>>,
 ) {
     let LoadedChunks {
         mut world,
@@ -335,6 +337,12 @@ pub(crate) fn unload_idle_chunks(
                 && let Some(clock) = &clock
             {
                 saves.record_release(pos, Some(clock.ticks()));
+            }
+            // Nobody is near: those that lie there stop, and so does their time.
+            for lies in (lying.as_deref_mut()).map_or_else(Vec::new, |lying| lying.unload(pos)) {
+                let now = clock.as_ref().map_or(0, |clock| clock.ticks());
+                let (at, left) = (lies.body.at, lies.left(now));
+                saves.record_lying_left(pos, lies.item, LyingPlace { at, left });
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

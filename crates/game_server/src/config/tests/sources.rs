@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use game_content::config::{ConfigOrigin, DefaultContentDirs, Sourced};
+use game_content::pack::OnDeath;
 
 use super::{PATH, addr, config, errors, load, lookup};
 use crate::config::*;
@@ -85,6 +86,16 @@ fn allow_cheats_is_read_from_the_file_only_and_not_written_in_the_template() {
     let template = ServerConfig::template().unwrap();
     assert!(!template.contains("\n    allow_cheats:"), "{template}");
     assert!(template.contains("allow_cheats: true (default: false)"));
+    // `on_death`, likewise: unset, it is the game pack's.
+    assert_eq!(unset.on_death.value, None);
+    let mut set = load(Some("(on_death: Keep)"), &[]).unwrap().config;
+    assert_eq!(
+        (set.on_death.value, &set.on_death.origin),
+        (Some(OnDeath::Keep), &ConfigOrigin::file(PATH))
+    );
+    assert!(!template.contains("\n    on_death:"), "{template}");
+    set.choose_world("viking-bay".to_owned());
+    assert_eq!(set.on_death.value, None);
 }
 
 #[test]

@@ -405,6 +405,7 @@ pub fn run_meshing(
                 let light = light.around(pos);
                 let picture = Picture {
                     in_runs: chunks.in_runs(),
+                    looks: chunks.look_numbers(),
                     ..Picture::of(pos, &settings, &chunks.drops, &chunks.moving, &chunks.afar)
                 };
                 let registry = Arc::clone(registry);

@@ -6,6 +6,7 @@
 //! A primary click picks a whole stack up, a secondary one half of it; then a primary click puts
 //! it on an empty slot or one of its type, or swaps it with another type, and a secondary click
 //! puts one down. A click on the picked slot puts it back, a double click gathers its type there.
+//! A click around the window throws what is picked, one at a time with the secondary button.
 //! A primary click with Shift held sends a stack where the server picks; a middle click sorts. A
 //! whole stack picked up and dragged over several slots with the primary button is spread over
 //! them.
@@ -16,7 +17,7 @@ use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef, WireStack};
+use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, SlotAction, SlotRef};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
@@ -74,7 +75,7 @@ fn clicked(
             return (None, None);
         };
         if double {
-            let into = seen(mirror, slot, there);
+            let into = mirror.seen(slot);
             return (into.map(|into| SlotAction::Merge { into }), None);
         }
         let count = if secondary {
@@ -91,12 +92,13 @@ fn clicked(
         return (None, Some(pick));
     };
     if slot == pick.slot {
-        let gather = seen(mirror, slot, stack)
+        let gather = mirror
+            .seen(slot)
             .filter(|_| double)
             .map(|into| SlotAction::Merge { into });
         return (gather, None);
     }
-    let Some(from) = seen(mirror, pick.slot, stack) else {
+    let Some(from) = mirror.seen(pick.slot) else {
         return (None, None);
     };
     if there.is_some_and(|there| there.kind != stack.kind) {
@@ -117,14 +119,20 @@ fn clicked(
     (Some(action), left.map(|count| Pick { count, ..pick }))
 }
 
-/// What the client sees in `slot`: what the server is told it acts on.
-fn seen(mirror: &InventoryMirror, slot: SlotRef, stack: &WireStack) -> Option<Seen> {
-    Some(Seen {
-        at: slot,
-        item: stack.item,
-        count: stack.count,
-        revision: mirror.revision_of(slot.container)?,
-    })
+/// A click around the window: what it throws of what is picked, and what stays picked.
+fn thrown(
+    mirror: &InventoryMirror,
+    pick: Pick,
+    secondary: bool,
+) -> (Option<SlotAction>, Option<Pick>) {
+    let Some(from) = (mirror.seen(pick.slot)).filter(|from| from.item == pick.item) else {
+        return (None, None);
+    };
+    let held = pick.count.min(from.count);
+    let count = if secondary { NonZeroU16::MIN } else { held };
+    let left = NonZeroU16::new(held.get() - count.get());
+    let action = SlotAction::Drop { from, count };
+    (Some(action), left.map(|count| Pick { count, ..pick }))
 }
 
 /// Whether a drag of `pick` that went over `trail` takes `slot` too.
@@ -146,11 +154,10 @@ fn split(mirror: &InventoryMirror, pick: Pick, trail: Vec<SlotRef>) -> Option<Sl
     if trail.len() < 2 {
         return None;
     }
-    let stack = mirror
-        .at(pick.slot)
-        .filter(|stack| stack.item == pick.item)?;
     Some(SlotAction::Split {
-        from: seen(mirror, pick.slot, stack)?,
+        from: mirror
+            .seen(pick.slot)
+            .filter(|from| from.item == pick.item)?,
         over: BoundedList::new(trail)?,
     })
 }
@@ -206,6 +213,22 @@ pub(super) fn click_slot(
     mut requests: MessageWriter<'_, ScreenRequest>,
 ) {
     let Ok(node) = slots.get(click.entity) else {
+        // The screen itself is what is hit around its window: a click in it only passes there.
+        let around = click.entity == click.original_event_target();
+        let (Some(mirror), Ok((screen, _)), true) = (mirror, screens.get(click.entity), around)
+        else {
+            return;
+        };
+        let secondary = match click.button {
+            PointerButton::Primary => false,
+            PointerButton::Secondary => true,
+            PointerButton::Middle => return,
+        };
+        if let Some(pick) = picked.0.filter(|pick| pick.screen == screen) {
+            let (action, left) = thrown(&mirror, pick, secondary);
+            picked.0 = left;
+            requests.write_batch(action.map(ScreenRequest::Slot));
+        }
         return;
     };
     let count = click.count;
@@ -236,7 +259,7 @@ pub(super) fn click_slot(
         && keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     if quick {
         picked.0 = None;
-        if let Some(from) = mirror.at(slot).and_then(|stack| seen(&mirror, slot, stack)) {
+        if let Some(from) = mirror.seen(slot) {
             requests.write(ScreenRequest::Slot(SlotAction::QuickMove { from }));
         }
         return;

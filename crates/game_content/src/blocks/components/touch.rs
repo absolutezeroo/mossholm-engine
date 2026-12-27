@@ -1,4 +1,5 @@
-//! `hurts` and `cushions` (ADR 0086): what a block does to a body that touches it or falls on it.
+//! `hurts` and `cushions` (ADR 0086): what a block does to a body that touches it or falls on it; and
+//! `destroys_items` (ADR 0091): what it does to the stacks that lie against it.
 //! The server's alone; the kinds of harm they name are the packs' (`harms/<name>.ron`), checked
 //! once these are read ([`crate::harms::load_harms`]).
 
@@ -36,6 +37,8 @@ pub struct StateTouch {
     pub hurts: Option<Hurts>,
     /// The part of a fall onto it that harms nothing, in hundredths.
     pub cushions: u8,
+    /// The harm, `pack:name`, by which it destroys the stacks that touch it.
+    pub destroys_items: Option<String>,
 }
 
 /// What each state of `block`'s type `def` does to bodies, in state index order; `None` when none of
@@ -60,6 +63,9 @@ fn type_touch(block: &BlockEntry, def: &BlockTypeDef) -> Option<Vec<StateTouch>>
                         });
                     }
                     Component::Cushions { percent } => touch.cushions = *percent,
+                    Component::DestroysItems { harm } => {
+                        touch.destroys_items = Some(harm.clone());
+                    }
                     _ => {}
                 }
             }
@@ -80,7 +86,9 @@ pub(in crate::blocks) fn touches<'a>(
         super::every_component(block).any(|placed| {
             matches!(
                 placed.component,
-                Component::Hurts { .. } | Component::Cushions { .. }
+                Component::Hurts { .. }
+                    | Component::Cushions { .. }
+                    | Component::DestroysItems { .. }
             )
         })
     };
@@ -119,6 +127,9 @@ pub(super) fn problems(component: &Component) -> Vec<String> {
                 let (min, max) = HURTS_MS_RANGE.into_inner();
                 problems.push(format!("`every_ms: {every_ms}`, expected {min} to {max}"));
             }
+        }
+        Component::DestroysItems { harm } if !is_valid_name(harm) => {
+            problems.push(format!("`{harm}` is no name of a harm, `pack:name`"));
         }
         Component::Cushions { percent } if !(1..=100).contains(percent) => {
             problems.push(format!("`percent: {percent}`, expected 1 to 100"));

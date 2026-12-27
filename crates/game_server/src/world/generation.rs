@@ -315,6 +315,7 @@ pub(crate) fn collect_generated(
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_>,
+    mut lying: Option<ResMut<'_, crate::lying::Lying>>,
 ) {
     let cap = limits.results_per_tick();
     let waiting_borders = mechanisms.clamped().flow.waiting;
@@ -395,6 +396,9 @@ pub(crate) fn collect_generated(
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                if let Some(lying) = &mut lying {
+                    lying.arrived(pos);
+                }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(
                     pos,
@@ -429,6 +433,9 @@ pub(crate) fn collect_generated(
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                if let Some(lying) = &mut lying {
+                    lying.arrived(pos);
+                }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(
                     pos,

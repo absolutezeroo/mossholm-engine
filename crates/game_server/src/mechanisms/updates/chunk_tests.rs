@@ -81,6 +81,7 @@ fn every_rule_goes_where_it_is_read() {
         touch: _,
         statuses: _,
         consumed: _,
+        lying: _,
     } = &**rules;
     let empty = [
         collapse.is_empty(),

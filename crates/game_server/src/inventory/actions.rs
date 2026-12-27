@@ -22,8 +22,10 @@ pub(crate) enum Rejected {
     /// A slot or a count out of range, a container no open screen has, or a slot that cannot
     /// take the stack.
     Invalid,
-    /// Not answered yet: drop, quick stack and craft.
+    /// Not answered yet: quick stack and craft.
     NotYet,
+    /// Nothing can lie where the player is, or nothing more.
+    NoRoom,
     /// No id left for a new stack.
     NoIds,
     /// The world saves nothing now (halted, or its database behind).
@@ -55,6 +57,8 @@ pub(super) struct Rules<'a> {
     pub(super) owner: ItemOwner,
     /// The container the open screen shows, if it shows one.
     pub(super) other: Option<Other<'a>>,
+    /// Where what is thrown lies, if it may.
+    pub(super) ground: Option<ItemSlot>,
 }
 
 /// An open container, as actions are judged.
@@ -156,7 +160,26 @@ pub(super) fn plan(
             judge.quick_move(held, from)?
         }
         SlotAction::Sort { container } => judge.sort(judge.side(*container)?)?,
-        SlotAction::Drop { .. } | SlotAction::QuickStack | SlotAction::Craft { .. } => {
+        SlotAction::Drop { from, count } => {
+            let (_, _, from) = judge.source(from)?;
+            let count = *count;
+            if count > from.quantity {
+                return Err(Rejected::Invalid);
+            }
+            let to = rules.ground.ok_or(Rejected::NoRoom)?;
+            let op = if count == from.quantity {
+                ItemOp::Move { from, to }
+            } else {
+                ItemOp::Split {
+                    from,
+                    count,
+                    into: new_id().ok_or(Rejected::NoIds)?,
+                    to,
+                }
+            };
+            vec![op]
+        }
+        SlotAction::QuickStack | SlotAction::Craft { .. } => {
             return Err(Rejected::NotYet);
         }
     };
@@ -564,10 +587,12 @@ impl<'a> Judge<'a> {
     }
 }
 
-/// The inventories an action changes: the player's and the open container's.
+/// The inventories an action changes: the player's, the open container's, and what lies in the chunk
+/// they throw into.
 pub(super) struct Sides<'a> {
     pub(super) own: (ItemOwner, &'a mut Inventory),
     pub(super) other: Option<(ItemOwner, &'a mut Inventory)>,
+    pub(super) ground: Option<(ItemOwner, &'a mut Inventory)>,
 }
 
 impl Sides<'_> {
@@ -575,12 +600,15 @@ impl Sides<'_> {
         if owner == self.own.0 {
             return Some(self.own.1);
         }
-        let (held_by, inventory) = self.other.as_mut()?;
-        (*held_by == owner).then_some(&mut **inventory)
+        [self.other.as_mut(), self.ground.as_mut()]
+            .into_iter()
+            .flatten()
+            .find(|(held_by, _)| *held_by == owner)
+            .map(|(_, inventory)| &mut **inventory)
     }
 }
 
-/// [`apply`] over two inventories: an operation between them takes from one and puts into the
+/// [`apply`] over several inventories: an operation between them takes from one and puts into the
 /// other. One naming a holder that is not there changes nothing.
 pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
     let [first, second] = op.owners();

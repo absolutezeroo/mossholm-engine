@@ -37,6 +37,7 @@ mod inventory;
 mod item_use;
 mod lan;
 pub mod log_writer;
+mod lying;
 mod mechanisms;
 mod metrics;
 mod player_interest;
@@ -84,6 +85,7 @@ pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
 };
+pub use lying::Lying;
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
     PushRules, RevertRules, TouchRules,
@@ -194,7 +196,12 @@ impl Plugin for ServerPlugin {
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,
-                (skies::plugin, effects::plugin, scripts::plugin),
+                (
+                    skies::plugin,
+                    effects::plugin,
+                    scripts::plugin,
+                    lying::plugin,
+                ),
                 streaming::plugin,
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,

@@ -144,6 +144,7 @@ impl Net {
             Some((mut client, loads, (player_loads, player_ids))) => {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
                 let item_ids = game_server::ItemIds::reserve(&mut client).unwrap();
+                server.insert_resource(game_server::Lying::saved(&mut client).unwrap());
                 let saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()

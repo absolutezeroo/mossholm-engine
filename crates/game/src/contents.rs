@@ -94,6 +94,7 @@ pub fn installed_games(manifests: &[PackManifest], first: Option<&str>) -> Insta
         .map(|game| GameChoice {
             id: game.id.clone(),
             title: game.display_name(),
+            on_death: game.on_death.unwrap_or_default(),
             add_ons: game_content::blocks::add_ons_of(manifests, &game.id)
                 .into_iter()
                 .map(|pack| AddOnChoice {

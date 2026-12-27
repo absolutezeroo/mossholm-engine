@@ -11,6 +11,7 @@ use game_voxel::{
 
 use super::build::{bounds, indices};
 use super::*;
+use crate::terrain::vertex::looks::LIGHT_VERTEX;
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
 
 /// A chunk-like mesh: `quads` quads, 4 vertices and 6 indices each.
@@ -24,6 +25,16 @@ fn quads(quads: usize) -> Mesh {
         VertexAttributeValues::Uint32x3(vec![[0; 3]; 4 * quads]),
     )
     .with_inserted_indices(Indices::U32(vec![0; 6 * quads]))
+}
+
+/// The same in lighter vertices, with narrow indices, half of its faces named twice.
+fn lighter(count: usize) -> Mesh {
+    let mut mesh = quads(count);
+    mesh.remove_attribute(TERRAIN_VERTEX);
+    let vertices = VertexAttributeValues::Uint32x2(vec![[0; 2]; 4 * count]);
+    mesh.insert_attribute(LIGHT_VERTEX, vertices);
+    mesh.insert_indices(Indices::U16(vec![0; 9 * count]));
+    mesh
 }
 
 /// 2 bytes an index as long as the last vertex can be named (65,535 is left out: it means
@@ -52,6 +63,8 @@ fn mesh_size_counts_vertices_and_triangles_until_extraction() {
             triangles: 6
         })
     );
+    let light = lighter(3);
+    assert_eq!(MeshSize::of(&light), MeshSize::of(&mesh));
     // What the render world's extraction does to a `RENDER_WORLD` mesh.
     mesh.take_gpu_data().unwrap();
     assert_eq!(MeshSize::of(&mesh), None);
@@ -60,36 +73,29 @@ fn mesh_size_counts_vertices_and_triangles_until_extraction() {
 /// What the meshes are made of follows them as they come, are replaced and go.
 #[test]
 fn the_makeup_follows_the_meshes() {
-    let narrow = |count| {
-        let mut mesh = quads(count);
-        mesh.insert_indices(Indices::U16(vec![0; 9 * count]));
-        mesh
-    };
     let (key, other) = (
         (ChunkPos::new(0, 0, 0), Bucket::Opaque),
         (ChunkPos::new(0, 0, 0), Bucket::Cutout),
     );
     let mut entities = ChunkEntities::default();
-    for (key, mesh, on_the_grid) in [(key, quads(3), 8), (other, narrow(2), 8)] {
+    for (key, mesh) in [(key, quads(3)), (other, lighter(2))] {
         entities.insert(
             key,
             Entity::PLACEHOLDER,
             Handle::default(),
             MeshSize::default(),
         );
-        entities.made_of(key, Makeup::of(&mesh, on_the_grid));
+        entities.made_of(key, Makeup::of(&mesh));
     }
     let both = Makeup {
-        on_the_grid: 16,
-        mixed: 1,
+        light_vertices: 8,
         indices: 36,
         wide_indices: 18,
     };
     assert_eq!(entities.makeup(), both);
-    entities.made_of(key, Makeup::of(&narrow(1), 0));
+    entities.made_of(key, Makeup::of(&lighter(1)));
     let after = Makeup {
-        on_the_grid: 8,
-        mixed: 0,
+        light_vertices: 12,
         indices: 27,
         wide_indices: 0,
     };

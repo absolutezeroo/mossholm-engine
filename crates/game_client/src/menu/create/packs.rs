@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use bevy::ui_widgets::ValueChange;
+use game_content::pack::OnDeath;
 
 use super::Choices;
-use crate::looks::{MenuScroll, Menus, Parts};
+use crate::looks::{MenuScroll, MenuValue, Menus, Parts, show_value};
 use crate::texts::Texts;
 use crate::ui::switch::show_switch;
 use crate::ui::theme::UiTheme;
@@ -23,6 +24,8 @@ pub struct InstalledGames(pub Vec<GameChoice>);
 pub struct GameChoice {
     pub id: String,
     pub title: String,
+    /// What it proposes for the stacks of who dies.
+    pub on_death: OnDeath,
     pub add_ons: Vec<AddOnChoice>,
 }
 
@@ -51,6 +54,7 @@ fn on_game(
     change: On<'_, '_, ValueChange<usize>>,
     choosers: Query<'_, '_, (), With<GameChooser>>,
     columns: Query<'_, '_, Entity, With<MenuScroll>>,
+    mut values: Query<'_, '_, (&MenuValue, &mut Text)>,
     installed: Res<'_, InstalledGames>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
@@ -67,6 +71,8 @@ fn on_game(
     };
     choices.game = Some(game.id.clone());
     choices.packs = BTreeSet::new();
+    let on_death = super::on_death_label(choices.on_death(&installed), &texts);
+    show_value(&mut values, "on-death", &on_death);
     let parts = Parts {
         menus: &menus,
         theme: &theme,

@@ -16,6 +16,7 @@ use game_content::config::{
 };
 use game_content::{
     blocks::{FluidRenewal, FluidRule},
+    pack::OnDeath,
     worldgen::WorldgenSettings,
 };
 use game_voxel::BlockRegistry;
@@ -55,6 +56,10 @@ pub struct WorldMeta {
     /// Whether the capabilities flagged `cheat` (flying, teleporting...) count in this world,
     /// for everyone, the host included (ADR 0031). Chosen at creation, never changed.
     pub allow_cheats: bool,
+    /// What becomes of the stacks a player holds when they die (ADR 0091). Chosen at creation, never
+    /// changed. Left out by worlds made before it: they stay with the player.
+    #[serde(default)]
+    pub on_death: OnDeath,
     /// The game pack this world was made with (ADR 0039): the server loads it, the engine
     /// pack and the packs it depends on, and refuses to open the world with another game.
     pub game_pack: String,
@@ -158,6 +163,13 @@ pub enum Mismatch {
         requested: bool,
         origin: ConfigOrigin,
     },
+    /// `on_death` set by the configuration differs from the world's: nobody loses what they hold in a
+    /// world whose operator asked that they keep it.
+    OnDeath {
+        world: OnDeath,
+        requested: OnDeath,
+        origin: ConfigOrigin,
+    },
 }
 
 impl fmt::Display for Mismatch {
@@ -237,6 +249,15 @@ impl fmt::Display for Mismatch {
                  (chosen once, when a world is created; worlds made before the setting allow \
                  them)"
             ),
+            Self::OnDeath {
+                world,
+                requested,
+                origin,
+            } => write!(
+                f,
+                "on_death: {origin} asks for {requested:?}, this world has {world:?} (chosen \
+                 once, when a world is created; worlds made before the setting have Keep)"
+            ),
         }
     }
 }
@@ -268,6 +289,7 @@ impl WorldMeta {
             created_utc,
             seed,
             allow_cheats,
+            on_death: OnDeath::Keep,
             game_pack: game_pack.to_owned(),
             packs: BTreeSet::new(),
             worldgen_algorithm: GENERATOR_VERSION,
@@ -282,6 +304,13 @@ impl WorldMeta {
     #[must_use]
     pub fn playing_with(mut self, add_ons: &BTreeSet<String>) -> Self {
         self.packs.clone_from(add_ons);
+        self
+    }
+
+    /// The same, with what becomes of the stacks of who dies.
+    #[must_use]
+    pub fn on_death(mut self, on_death: OnDeath) -> Self {
+        self.on_death = on_death;
         self
     }
 
@@ -339,6 +368,12 @@ impl WorldMeta {
             "Whether cheats (flying, teleporting, noclip...) are allowed in this world, for\n\
              everyone, the host included. Chosen when the world was created.",
             &self.allow_cheats,
+        )
+        .field(
+            "on_death",
+            "What becomes of the stacks a player holds when they die: Keep, or Drop (they lie\n\
+             where the player died). Chosen when the world was created.",
+            &self.on_death,
         )
         .field(
             "game_pack",
@@ -419,6 +454,7 @@ impl WorldMeta {
         &self,
         seed: &Sourced<u64>,
         allow_cheats: &Sourced<bool>,
+        on_death: &Sourced<Option<OnDeath>>,
         pack: &PackWorldgen,
         registry: &BlockRegistry,
     ) -> Result<WorldgenSettings, Vec<Mismatch>> {
@@ -461,6 +497,16 @@ impl WorldMeta {
                 world: self.allow_cheats,
                 requested: allow_cheats.value,
                 origin: allow_cheats.origin.clone(),
+            });
+        }
+        if let Some(requested) = on_death.value
+            && on_death.origin != ConfigOrigin::Default
+            && requested != self.on_death
+        {
+            mismatches.push(Mismatch::OnDeath {
+                world: self.on_death,
+                requested,
+                origin: on_death.origin.clone(),
             });
         }
         let settings = match game_content::worldgen::load_worldgen(&self.worldgen, registry) {

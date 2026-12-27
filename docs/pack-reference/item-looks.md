@@ -20,6 +20,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
 | `icon` | [IconPlace](#iconplace) | allowed | How the block it places is drawn in a slot, for an item without a model nor a picture of its own. |
+| `ground` | [LyingLook](#lyinglook) | allowed | What a stack of it that lies in the world looks and sounds like, over what `assets/ui/lying.ron` says of every item. |
 
 ## HandPlace
 
@@ -41,3 +42,34 @@ unless this says otherwise.
 | `turn` | `(…)` of 3 × number | allowed | Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen straight; `(30, -45, 0)` when left out. |
 | `size` | number | allowed | Times as large as what fits the slot; 1 when left out. |
 | `flat` | `true` or `false` | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is. |
+
+## LyingLook
+
+What a stack that lies in the world looks and sounds like. What is left out is as the packs read before
+say, and as `all` says of an item.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `turn` | `(…)` of 3 × number | allowed | Degrees about x, then y, then z, from the item upright: a picture then has its diagonal up. |
+| `offset` | `(…)` of 3 × number | allowed | How far from the middle of the stack it is drawn, in blocks: -2 to 2 each. |
+| `size` | number | allowed | Times as large as drawn, 0.05 to 4: a picture and a block are a block a side. |
+| `lift` | number | allowed | How far above the ground it is held, in blocks, 0 to 2. |
+| `turn_s` | number | allowed | The seconds it takes to turn once round, 0.2 to 600; 0 keeps it still. |
+| `bob` | number | allowed | How far it goes up and down, in blocks, 0 to 1. |
+| `bob_s` | number | allowed | The seconds it takes to go up and down once, 0.2 to 600. |
+| `copies` | list of whole number, 0 to 65535 | allowed | How many items the stack must have for one more copy to be drawn each time, in growing order, 7 at most: `[2, 17]` draws one copy, two from 2 items on, three from 17 on. |
+| `apart` | number | allowed | How far apart the copies are, in blocks, 0 to 1. |
+| `taken_s` | number | allowed | The seconds it takes to fly to who takes it, 0 to 5. |
+| `comes` | [LyingMoment](#lyingmoment) | allowed | When it is thrown, or comes out of something. |
+| `lands` | [LyingMoment](#lyingmoment) | allowed | When it reaches the ground. |
+| `taken` | [LyingMoment](#lyingmoment) | allowed | When somebody takes it. |
+| `destroyed` | [LyingMoment](#lyingmoment) | allowed | When something destroys it. |
+
+## LyingMoment
+
+What starts once, where the stack is.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sounds` | list of text | allowed | Sounds, files of `assets/sounds/`: `name`, or `pack:name`; 8 at most. |
+| `particles` | list of text | allowed | Particles, files of `assets/particles/`: `name`, or `pack:name`; 8 at most. |

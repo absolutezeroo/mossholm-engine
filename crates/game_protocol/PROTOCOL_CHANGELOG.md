@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v50 — 2026-12-27
+
+- Stacks lying in the world (ADR 0091). New variant 23 of `WorldToClient`, `Lying { events }` on `WorldChannel`: at most 28 events, in order, each a variant byte then: `Here` (0) and `Came` (1), a stack (`id`, a varint number of the server's run; `kind`, `count`, `at` and `vel`, each three zigzag varints); `Moves` (2) `id`, `at`, `vel`; `Rests` (3) `id`, `at`; `Count` (4) `id`, `count`; `Taken` (5) `id`, `to`, `left`; `Gone` (6) `id`, `why`, one byte. To the clients whose player is near, when something happens to one; nothing for one at rest. Under 1,200 bytes.
+- No new client message: `SlotAction::Drop` is now obeyed.
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 50: the LAN token request's and announcement's version byte becomes `32` (`tests/lan_golden.rs`).
+
 ## v49 — 2026-12-27
 
 - Using the item in hand (ADR 0050). New variant 17 of `ClientIntent`, `UseItem { tick, item, at }` on the edits' channel: an item type and an option of a block, sent once when the use button is pressed on an item that neither places a block nor is consumed, aimed at no block that answers. No answer.

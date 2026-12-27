@@ -35,6 +35,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
+| [`assets/ui/lying.ron`](lying.md) | What the stacks that lie in the world look and sound like. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
 | [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game of the player's gauges. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |

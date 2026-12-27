@@ -32,7 +32,9 @@ use crate::shading::sky::clouds::CloudsMaterial;
 use crate::shading::sky::falling::{self, FallsMaterial, Strip};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
-use crate::terrain::material::{FAR_VIEW_SHADER_DEF, TRIANGLE_HEAT_SHADER_DEF, TerrainMaterial};
+use crate::terrain::material::{
+    FAR_VIEW_SHADER_DEF, LIGHT_VERTEX_SHADER_DEF, TRIANGLE_HEAT_SHADER_DEF, TerrainMaterial,
+};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
 use crate::test_app::{noop_renderer, whole_client};
 use crate::video::{AntiAliasing, VideoSettings};
@@ -140,7 +142,12 @@ fn draw_everything(app: &mut App) {
 }
 
 /// The shader defs that make a variant of a shader: each one has code no other pipeline compiles.
-const VARIANTS: [&str; 2] = [FAR_VIEW_SHADER_DEF, TRIANGLE_HEAT_SHADER_DEF];
+/// The lighter vertices' is drawn by the client itself (`terrain::ready`).
+const VARIANTS: [&str; 3] = [
+    FAR_VIEW_SHADER_DEF,
+    TRIANGLE_HEAT_SHADER_DEF,
+    LIGHT_VERTEX_SHADER_DEF,
+];
 
 /// A shader a pipeline uses: its path, and which variant it is, if any.
 type Used = (String, Option<&'static str>);

@@ -414,6 +414,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid says whether it ends a fall in its `contact`",
     },
+    // ADR 0091.
+    Rule {
+        subject: "destroys_items",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
     Rule {
         subject: "script",
         needs: &[],

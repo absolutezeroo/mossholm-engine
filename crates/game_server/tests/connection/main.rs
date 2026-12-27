@@ -23,6 +23,7 @@ mod hour;
 mod items;
 mod lan;
 mod lifecycle;
+mod lying;
 mod movement;
 mod particles;
 mod players;

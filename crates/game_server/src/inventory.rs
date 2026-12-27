@@ -8,6 +8,7 @@ mod containers;
 mod data;
 mod ids;
 mod inside;
+mod lying;
 mod moves;
 mod requests;
 mod sync;
@@ -33,6 +34,7 @@ pub(crate) use containers::{ContainerBlocks, Containers};
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
 pub use ids::ItemIds;
+pub(crate) use lying::DropsOnDeath;
 pub(crate) use moves::{plain, room};
 pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
@@ -115,6 +117,11 @@ impl HeldStack {
         self.name == other.name && self.wear == other.wear && self.data == other.data
     }
 
+    /// How many stacks are inside it.
+    pub(crate) fn inside_len(&self) -> usize {
+        self.inside.as_deref().map_or(0, BTreeMap::len)
+    }
+
     /// Whether stacks are inside it: it is then destroyed by nothing.
     pub fn holds_stacks(&self) -> bool {
         self.inside.is_some()
@@ -150,7 +157,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
-#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock)]
+#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock, lying::Footing)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
     /// Raised at each change the item system makes: what a client's slot action names
@@ -209,6 +216,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<EditHolds>()
+        .init_resource::<lying::LyingStacks>()
         .add_systems(
             Update,
             // Before the edits, which must know which blocks hold things.
@@ -278,13 +286,39 @@ pub(crate) fn plugin(app: &mut App) {
             .before(sync::send_inventories)
             .run_if(crate::shutdown::running),
     );
-    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying));
+    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying))
+        .add_systems(
+            FixedPostUpdate,
+            // Every tick, those simulated together in a late frame included, after its movement and what
+            // each player did in it.
+            (
+                (lying::remember_footing, lying::leave_stacks)
+                    .chain()
+                    .run_if(resource_exists::<lying::DropsOnDeath>)
+                    .run_if(resource_exists::<game_sim::Blocks>),
+                lying::lie,
+            )
+                .chain()
+                .in_set(crate::lying::LyingTurn)
+                .after(crate::gauges::GaugeStep::Told)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // Every block of the frame changed, and the frame not emptied yet.
+            lying::wake
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::settle_edits)
+                .before(system::wear_tools)
+                .run_if(crate::shutdown::running),
+        );
     app.add_systems(
         Update,
         // What the tick's commands and actions changed, told with the rest of the tick. Before
         // the chunk sends, which write the link's stream it reads.
         sync::send_inventories
             .in_set(ServerSet::Send)
+            .before(crate::lying::tell_lying)
             .before(crate::streaming::stream_chunks)
             .run_if(crate::shutdown::running),
     );
