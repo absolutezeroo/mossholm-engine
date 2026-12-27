@@ -4,6 +4,7 @@ use game_content::creatures::{CreatureSource, PackCreatures, load_creatures};
 use game_content::harms::{HarmSource, load_harms};
 use game_content::test_support::{
     GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
+    GAME_SPAWN_FILES,
 };
 use game_sim::HOUR;
 use game_voxel::{BlockId, ChunkStorage};
@@ -22,11 +23,16 @@ pub(crate) struct Shipped {
 }
 
 pub(crate) fn shipped() -> Shipped {
-    shipped_and(&GAME_CREATURE_FILES[..])
+    shipped_with(&GAME_CREATURE_FILES[..], &GAME_SPAWN_FILES[..])
 }
 
 /// The game's blocks and bodies, with the creatures of `files`.
 pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
+    shipped_with(files, &[])
+}
+
+/// The same, that come as `spawns` says.
+pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &str)]) -> Shipped {
     let loaded = game_content::test_support::shipped();
     let files: Vec<(&str, &str)> = (files.iter())
         .map(|(name, text)| (name.as_ref(), text.as_ref()))
@@ -36,6 +42,7 @@ pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
         manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
         files: &files,
         tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns,
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();

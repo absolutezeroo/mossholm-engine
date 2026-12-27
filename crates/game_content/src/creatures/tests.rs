@@ -6,13 +6,20 @@ use crate::blocks::{PackSource, load_packs};
 use crate::pack::parse_manifest;
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
-    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, shipped,
+    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,
 };
+use crate::worldgen::load_worldgen;
+
+const SHIPPED_WORLDGEN: &str = include_str!("../../../../content/mossholm_survival/worldgen.ron");
 
 const MANIFEST: &str = r#"(id: "mymod", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
 
 fn load(files: &[(&str, &str)]) -> Result<PackCreatures, String> {
+    load_with(files, &[])
+}
+
+fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCreatures, String> {
     let engine = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
@@ -48,6 +55,7 @@ fn load(files: &[(&str, &str)]) -> Result<PackCreatures, String> {
             ("hunters.ron", r#"(description: "They eat others.")"#),
             ("nobody.ron", "()"),
         ],
+        spawns,
     };
     load_creatures(&[source], &loaded).map_err(|error| match error {
         LoadError::Invalid(errors) => {
@@ -403,6 +411,7 @@ fn the_shipped_creatures_load() {
         manifest: &manifest,
         files: &GAME_CREATURE_FILES[..],
         tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns: &GAME_SPAWN_FILES[..],
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
@@ -412,4 +421,137 @@ fn the_shipped_creatures_load() {
         assert!(creature.gauges.iter().len() > 0, "{name}");
         assert!(creature.senses.is_some(), "{name}");
     }
+}
+
+/// What a `spawns/` file names comes out whole; what it does not say is not asked.
+#[test]
+fn a_file_says_where_a_creature_comes_from() {
+    let statue = ("statue.ron", r#"(body: "walker")"#);
+    let creatures = load_with(
+        &[statue],
+        &[
+            (
+                "meadow.ron",
+                r##"(creature: "statue", with_land: (one_in: 8, group: (2, 5)),
+                    where: (biomes: ["core:plains"], on: ["#pasture"], height: (0, 90), lit: (9, 15)))"##,
+            ),
+            (
+                "night.ron",
+                r#"(creature: "mymod:statue", over_time: (every_s: 60, most_near: 3), hours: (20, 5),
+                    where: (under_sky: false), leaves: (beyond: 64))"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let spawns: Vec<_> = creatures.spawns().collect();
+    let [(meadow, one), (night, other)] = &spawns[..] else {
+        panic!("{spawns:?}");
+    };
+    assert_eq!((*meadow, *night), ("mymod:meadow", "mymod:night"));
+    assert_eq!(
+        (&*one.creature, &*other.creature),
+        ("mymod:statue", "mymod:statue")
+    );
+    assert_eq!(one.with_land.unwrap().group, (2, 5));
+    assert_eq!(one.place.on, ["mymod:clover", "mymod:hay"]);
+    let over_time = other.over_time.unwrap();
+    assert_eq!((over_time.near, over_time.group), (64.0, (1, 1)));
+    assert_eq!(over_time.away, Between::new(24.0, 64.0));
+    assert_eq!(other.leaves.unwrap().after_s, 0.0);
+}
+
+#[test]
+fn a_file_that_says_nothing_sound_of_where_is_refused() {
+    let statue = ("statue.ron", r#"(body: "walker")"#);
+    for (says, said) in [
+        ("", "none ever comes"),
+        ("with_land: (one_in: 0)", "`with_land.one_in` is 0"),
+        ("with_land: (one_in: 5, group: (0, 2))", "`with_land.group`"),
+        ("with_land: (one_in: 5, group: (3, 2))", "`with_land.group`"),
+        (
+            "with_land: (one_in: 5, group: (1, 17))",
+            "`with_land.group`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (under_sky: false)",
+            "on the surface",
+        ),
+        ("with_land: (one_in: 5), leaves: (beyond: 64)", "come once"),
+        ("with_land: (one_in: 5), hours: (1, 2)", "`hours`"),
+        (
+            "over_time: (every_s: 0, most_near: 1)",
+            "`over_time.every_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 0)",
+            "`over_time.most_near`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1, away: (40, 20))",
+            "`over_time.away`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1, near: 900)",
+            "`over_time.near`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), hours: (3, 25)",
+            "`hours` is 25",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), leaves: (beyond: 1)",
+            "`leaves.beyond`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (height: (9, 1))",
+            "`where.height`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (lit: (3, 16))",
+            "`where.lit`",
+        ),
+        (
+            "with_land: (one_in: 5), where: (on: [\"nothing\"])",
+            "no pack has the block",
+        ),
+        (
+            "with_land: (one_in: 5), where: (biomes: [\"Plains\"])",
+            "`where.biomes`",
+        ),
+    ] {
+        let text = format!(r#"(creature: "statue", {says})"#);
+        let error = load_with(&[statue], &[("a.ron", &text)]).unwrap_err();
+        assert!(error.contains(said), "{says}: {error}");
+        assert!(error.contains("content/mymod/spawns/a.ron"), "{error}");
+    }
+    let error = load_with(
+        &[statue],
+        &[("a.ron", r#"(creature: "ghost", with_land: (one_in: 5))"#)],
+    );
+    assert!(
+        error
+            .unwrap_err()
+            .contains("no pack has the creature `mymod:ghost`")
+    );
+}
+
+/// Every shipped creature comes from somewhere, in biomes the land has.
+#[test]
+fn the_shipped_creatures_come_from_the_land() {
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let source = CreatureSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_CREATURE_FILES[..],
+        tags: &GAME_CREATURE_TAG_FILES[..],
+        spawns: &GAME_SPAWN_FILES[..],
+    };
+    let creatures = load_creatures(&[source], &loaded).unwrap();
+    for (name, _) in creatures.iter() {
+        let from = creatures.spawns().find(|(_, spawn)| spawn.creature == name);
+        assert!(from.is_some(), "{name}");
+    }
+    let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
+    assert_eq!(unknown_biomes(&creatures, &[&land]), []);
 }

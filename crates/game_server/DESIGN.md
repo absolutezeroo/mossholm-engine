@@ -573,7 +573,23 @@ client that receives that player (`PlayerInterest::sees`). It spends from the li
 `/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them
 for days, for `cargo xtask creature-lab` and the test that no animal of the game starves.
 
-Nothing is saved: one goes with its chunk (`Creatures::unload`), and with the server.
+**Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
+already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the
+tick, puts each back, and records what is due. A creature's `Row` says the chunk its row is in and by which tick it is to be
+written (`Kept::due`, one queue): made, in another chunk or left by the players, at once; alive, every
+`creature_save_interval_ticks`; one that waits is written already, so it costs nothing. `ChunkSaves::record_creature` merges the writes of one in
+a tick, and keeps every chunk its row was in unconfirmed: none of them is read, nor loaded again, before the commit.
+`Creatures::now` begins at the world's clock and goes on when that stands still; a gauge read back is held at `now` less the time away,
+a day at most. What cannot be brought back (no such kind, no room) stays in its row.
+
+**Where they come from** (`creatures/spawns.rs`, `make_spawns` after the ways). `Spawns` is the packs' `spawns/` for this world. With the
+land: `arrived` notes the column; four pieces a tick at most, `give_piece` draws from the seed, the file and the piece whether some
+are there and where; the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
+loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
+full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
+(`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
+
+`Creatures::remove` is the end of one, its row with it.
 
 ### Stacks lying in the world
 

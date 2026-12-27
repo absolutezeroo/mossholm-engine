@@ -41,11 +41,12 @@ use crate::commands::{
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::creatures::{
-    CREATURE_WAY_PLACES_RANGE, CREATURE_WAY_THREADS_RANGE, CREATURE_WAYS_PER_TICK_RANGE,
-    CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE, CREATURES_MOVED_PER_TICK_RANGE,
-    CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURE_WAY_PLACES, DEFAULT_CREATURE_WAY_THREADS,
-    DEFAULT_CREATURE_WAYS_PER_TICK, DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST,
-    DEFAULT_CREATURES_MOVED_PER_TICK, DEFAULT_CREATURES_TOLD_RADIUS,
+    CREATURE_SAVE_INTERVAL_RANGE, CREATURE_WAY_PLACES_RANGE, CREATURE_WAY_THREADS_RANGE,
+    CREATURE_WAYS_PER_TICK_RANGE, CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE,
+    CREATURES_MOVED_PER_TICK_RANGE, CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURE_SAVE_INTERVAL,
+    DEFAULT_CREATURE_WAY_PLACES, DEFAULT_CREATURE_WAY_THREADS, DEFAULT_CREATURE_WAYS_PER_TICK,
+    DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST, DEFAULT_CREATURES_MOVED_PER_TICK,
+    DEFAULT_CREATURES_TOLD_RADIUS,
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
@@ -1593,6 +1594,16 @@ server_settings! {
                 "Threads that look for the creatures' ways, beside the tick. Range: {} to {}.",
                 CREATURE_WAY_THREADS_RANGE.start(),
                 CREATURE_WAY_THREADS_RANGE.end()
+            );
+        /// How often a creature that lives is saved.
+        creature_save_interval_ticks: u32 = DEFAULT_CREATURE_SAVE_INTERVAL,
+            range(CREATURE_SAVE_INTERVAL_RANGE),
+            format!(
+                "Ticks (30 a second) between two saves of a creature near a player: what a crash\n\
+                 takes back of it. One that goes into another chunk, or that the players leave, is\n\
+                 saved at once. Range: {} to {}.",
+                CREATURE_SAVE_INTERVAL_RANGE.start(),
+                CREATURE_SAVE_INTERVAL_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

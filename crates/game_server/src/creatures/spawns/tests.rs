@@ -1,0 +1,288 @@
+//! Where creatures come and where they do not, and that the land gives its own once.
+
+use game_content::worldgen::load_worldgen;
+use game_persistence::CreatureIndex;
+use game_sim::HOUR;
+use game_voxel::light::blocker_columns;
+use game_voxel::{BlockId, ChunkPos};
+
+use super::super::tests::{Shipped, feet, field, shipped, shipped_with};
+use super::*;
+use crate::world::{ChunkMessages, SkyFacts};
+
+const NOON: u32 = 12 * HOUR;
+const STATUE: (&str, &str) = ("statue.ron", r#"(body: "hen")"#);
+
+/// The game's blocks, with one creature that never moves and comes as `says`.
+struct Game {
+    shipped: Shipped,
+    world: VoxelWorld,
+    sky: ServerSky,
+    spawns: Spawns,
+}
+
+impl Game {
+    fn new(says: &str) -> Self {
+        let text = format!(r#"(creature: "statue", {says})"#);
+        let shipped = shipped_with(&[STATUE], &[("some.ron", &text)]);
+        let spawns = spawns(&shipped, 7);
+        let mut game = Self {
+            shipped,
+            world: field(),
+            sky: ServerSky::default(),
+            spawns,
+        };
+        game.look_up();
+        game
+    }
+
+    /// The sky learns of the chunks as they are.
+    fn look_up(&mut self) {
+        self.sky = ServerSky::default();
+        for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
+            for y in -1..=0 {
+                let pos = ChunkPos::new(x, y, z);
+                let Some(blocks) = self.world.chunk(pos) else {
+                    continue;
+                };
+                let blockers = blocker_columns(blocks, None, &self.shipped.blocks);
+                let mut messages = ChunkMessages::default();
+                (self.sky).integrate(pos, blockers, SkyFacts::default(), &mut messages);
+            }
+        }
+    }
+
+    fn site(&self, hour: u32) -> Site<'_> {
+        Site {
+            land: self.shipped.land(&self.world),
+            sky: &self.sky,
+            generator: None,
+            hour,
+        }
+    }
+
+    /// The field is given what is to be with it, as it arrives.
+    fn arrives(&self, creatures: &mut Creatures, most: usize) {
+        for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
+            creatures.arrived(ChunkPos::new(x, 0, z));
+        }
+        for _ in 0..4 {
+            creatures.give_land(&self.spawns, &self.shipped.kinds, self.site(NOON), most);
+        }
+    }
+
+    /// `seconds` go by for a player at the middle of the field who looks towards `yaw`.
+    fn time(&self, creatures: &mut Creatures, (yaw, hour): (u16, u32), seconds: u32) {
+        let players = [Near {
+            player: PlayerId::new(1).unwrap(),
+            feet: feet(0, 0, 0),
+            eyes: 3 * SUB_BLOCK_UNITS / 2,
+            yaw,
+        }];
+        for _ in 0..seconds * TICK_HZ {
+            creatures.now += 1;
+            let rules = (&self.spawns, &self.shipped.kinds);
+            creatures.give_time(&players, rules, self.site(hour), 1000);
+        }
+    }
+}
+
+fn spawns(shipped: &Shipped, seed: u64) -> Spawns {
+    let land = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    let land = load_worldgen(land, &shipped.blocks).unwrap();
+    Spawns::new(
+        &shipped.creatures,
+        &shipped.kinds,
+        &shipped.blocks,
+        &land,
+        seed,
+    )
+}
+
+fn places(creatures: &Creatures) -> Vec<BlockPos> {
+    let mut places: Vec<_> = (creatures.all.values())
+        .map(|creature| creature.state.pos.block())
+        .collect();
+    places.sort_by_key(|at| (at.x, at.y, at.z));
+    places
+}
+
+#[test]
+fn the_land_has_its_creatures_once() {
+    let game = Game::new("with_land: (one_in: 1, group: (2, 3))");
+    let mut creatures = Creatures::default();
+    game.arrives(&mut creatures, 1000);
+    let there = places(&creatures);
+    // Four pieces, two or three in each.
+    assert!((8..=12).contains(&there.len()), "{there:?}");
+    assert!(there.iter().all(|at| at.y == 0));
+    assert!(creatures.land_came.is_empty());
+
+    // It comes again: they are its own already.
+    game.arrives(&mut creatures, 1000);
+    assert_eq!(places(&creatures), there);
+
+    // Another server, that reads what was given.
+    let given: Vec<_> = (there.iter())
+        .map(|at| (at.x.div_euclid(64) * 2, at.z.div_euclid(64) * 2))
+        .collect();
+    let index = CreatureIndex {
+        given: (given.iter())
+            .map(|&(x, z)| LandGiven {
+                spawn: "mossholm_survival:some".to_owned(),
+                piece: ColumnKey::of(x, z).unwrap(),
+            })
+            .collect(),
+        ..CreatureIndex::default()
+    };
+    let mut again = Creatures::stored_as(index, WorldClock::at(0));
+    game.arrives(&mut again, 1000);
+    assert_eq!(places(&again), []);
+
+    // The same world has the same; another seed, others.
+    let mut same = Creatures::default();
+    game.arrives(&mut same, 1000);
+    assert_eq!(places(&same), there);
+    let other = Game {
+        spawns: spawns(&game.shipped, 8),
+        ..game
+    };
+    let mut others = Creatures::default();
+    other.arrives(&mut others, 1000);
+    assert_ne!(places(&others), there);
+}
+
+/// Land whose top is not loaded, and land for which there is no room, are given theirs later.
+#[test]
+fn the_land_waits_for_its_ground_and_for_room() {
+    let mut game = Game::new("with_land: (one_in: 1)");
+    let whole = std::mem::take(&mut game.world);
+    game.look_up();
+    let mut creatures = Creatures::default();
+    game.arrives(&mut creatures, 1000);
+    assert_eq!(creatures.counts().0, 0);
+    assert!(creatures.land_came.is_empty(), "asked again with a chunk");
+
+    game.world = whole;
+    game.look_up();
+    game.arrives(&mut creatures, 2);
+    assert_eq!(creatures.counts().0, 2);
+    assert!(!creatures.land_came.is_empty());
+    creatures.give_land(&game.spawns, &game.shipped.kinds, game.site(NOON), 1000);
+    assert_eq!(creatures.counts().0, 4);
+}
+
+#[test]
+fn a_piece_without_a_fit_place_is_given_none() {
+    for says in [
+        r##"on: ["#sand"]"##,
+        "height: (4, 90)",
+        r#"biomes: ["core:plains"]"#,
+        "lit: (0, 7)",
+    ] {
+        let game = Game::new(&format!("with_land: (one_in: 1), where: ({says})"));
+        let mut creatures = Creatures::default();
+        game.arrives(&mut creatures, 1000);
+        assert_eq!(creatures.counts().0, 0, "{says}");
+        // Not looked for again.
+        assert_eq!(creatures.land_came, BTreeSet::new());
+        let piece = LandGiven {
+            spawn: "mossholm_survival:some".to_owned(),
+            piece: ColumnKey::of(0, 0).unwrap(),
+        };
+        assert!(creatures.was_given(&piece), "{says}");
+    }
+}
+
+/// What grows over the ground asked for is passed, unless the sky must be open.
+#[test]
+fn a_creature_of_the_ground_does_not_come_on_what_grows_over_it() {
+    let grown = |says: &str| {
+        let mut game = Game::new(&format!(
+            r#"with_land: (one_in: 1), where: (on: ["stone"]{says})"#
+        ));
+        let planks = (game.shipped.blocks).id_of("mossholm_survival:oak_planks");
+        for (x, z) in (-64..64).flat_map(|x| (-64..64).map(move |z| (x, z))) {
+            game.world
+                .set_block(BlockPos::new(x, 6, z), planks.unwrap());
+        }
+        game.look_up();
+        let mut creatures = Creatures::default();
+        game.arrives(&mut creatures, 1000);
+        places(&creatures)
+    };
+    let under = grown("");
+    assert_eq!(under.len(), 4);
+    assert!(under.iter().all(|at| at.y == 0), "{under:?}");
+    assert_eq!(grown(", under_sky: true"), []);
+}
+
+/// Over time they come behind who plays, neither too near nor too far, and no more than there may be.
+#[test]
+fn over_time_they_come_out_of_sight() {
+    let game = Game::new("over_time: (every_s: 1, most_near: 5, near: 128, away: (16, 40))");
+    let mut creatures = Creatures::default();
+    game.time(&mut creatures, (0, NOON), 120);
+    assert_eq!(creatures.counts().0, 5);
+    for creature in creatures.all.values() {
+        let at = creature.state.pos;
+        let far = apart(at, feet(0, 0, 0));
+        assert!((14.0..=42.0).contains(&far), "{far}");
+        // They look towards -Z: only what is behind or well aside comes.
+        assert!(turned_from((feet(0, 0, 0), 0), at) > SEEN_ASIDE);
+    }
+}
+
+#[test]
+fn they_come_at_their_hours_and_where_it_is_dark_enough() {
+    let count = |says: &str, hour: u32| {
+        let game = Game::new(&format!(
+            "over_time: (every_s: 1, most_near: 5, away: (16, 40)), {says}"
+        ));
+        let mut creatures = Creatures::default();
+        game.time(&mut creatures, (0, hour * HOUR), 60);
+        creatures.counts().0
+    };
+    let hours = "hours: (20, 5)";
+    assert_eq!((count(hours, 12), count(hours, 23)), (0, 5));
+    let dark = "where: (lit: (0, 7))";
+    assert_eq!((count(dark, 12), count(dark, 23)), (0, 5));
+}
+
+/// Under something alone: on a field, nowhere; in a hall under it, there.
+#[test]
+fn those_of_the_deep_come_under_something() {
+    let mut game = Game::new(
+        "over_time: (every_s: 1, most_near: 3, away: (8, 30)), where: (under_sky: false)",
+    );
+    let mut creatures = Creatures::default();
+    game.time(&mut creatures, (0, NOON), 60);
+    assert_eq!(creatures.counts().0, 0);
+    let stone = game.shipped.stone();
+    for (x, z) in (-64..64).flat_map(|x| (-64..64).map(move |z| (x, z))) {
+        for y in -20..-10 {
+            let block = if y == -20 { stone } else { BlockId::AIR };
+            game.world.set_block(BlockPos::new(x, y, z), block);
+        }
+    }
+    game.time(&mut creatures, (0, NOON), 120);
+    assert_eq!(creatures.counts().0, 3);
+    assert!(places(&creatures).iter().all(|at| at.y < 0));
+}
+
+/// Each file of the game finds its creature and all that it names.
+#[test]
+fn the_files_of_the_game_are_ready() {
+    let shipped = shipped();
+    let spawns = spawns(&shipped, 1);
+    assert_eq!(spawns.rules.len(), shipped.creatures.spawns().len());
+    for rule in &spawns.rules {
+        let place = &rule.place;
+        assert!(
+            (place.on.as_ref()).is_some_and(|on| !on.is_empty()),
+            "{}",
+            rule.name
+        );
+        assert_ne!(place.biomes, Some(Places::default()), "{}", rule.name);
+    }
+}

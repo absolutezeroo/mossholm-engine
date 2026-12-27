@@ -1,5 +1,5 @@
-//! Reads the creatures of a set of packs (`creatures/<name>.ron`) and their groups (`creature_tags/<name>.ron`,
-//! ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
+//! Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`creature_tags/<name>.ron`) and
+//! where they come from (`spawns/<name>.ron`, ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,17 +9,20 @@ use super::{
     Creature, CreatureFile, CreatureSenses, CreatureSource, CreatureTagFile, CreatureTest,
     CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling, MAX_ACT_NAME_BYTES,
     MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
-    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_STEPS, MAX_WORTHS,
-    PackCreatures, SEEKS_RANGE, SENSES_RANGE, Step, WITHIN_RANGE, Who, Worth,
+    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_WORTHS,
+    PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, WITHIN_RANGE, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
 use crate::checks::Checks;
 use crate::gauges::{
-    AfterDeath, GaugeRules, GaugeTest, MAX_TEST_DEPTH, PackGauges, ShownTo, problems,
+    AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges, ShownTo,
+    problems,
 };
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
+
+mod spawns;
 
 /// A creature as its file says it.
 struct Written<'a> {
@@ -130,8 +133,41 @@ pub fn load_creatures<S: AsRef<str>>(
             creatures.insert(name, creature);
         }
     }
+    let mut spawns = BTreeMap::new();
+    for pack in packs {
+        let id = pack.manifest.id.as_str();
+        let folder = format!("{}/spawns", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.spawns, &mut errors) {
+            let says = match parsed::<SpawnFile>(&file, text) {
+                Ok(says) => says,
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
+            let mut checks = Checks {
+                at: file,
+                pack: id,
+                needs: needs.get(id).unwrap_or(&none),
+                errors: &mut errors,
+                problem,
+            };
+            let name = format!("{id}:{stem}");
+            if name.len() > MAX_CREATURE_NAME_BYTES {
+                checks.refuse(format!(
+                    "the name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
+                    name.len()
+                ));
+            }
+            spawns.extend(checks.spawn(says, &known).map(|spawn| (name, spawn)));
+        }
+    }
+    if spawns.len() > MAX_SPAWNS {
+        let message = format!("{} files, at most {MAX_SPAWNS}", spawns.len());
+        errors.push(problem("spawns", message));
+    }
     if errors.is_empty() {
-        Ok(PackCreatures(creatures))
+        Ok(PackCreatures { creatures, spawns })
     } else {
         Err(LoadError::Invalid(errors))
     }
@@ -284,6 +320,12 @@ impl Checks<'_> {
             let Some(name) = self.name("gauges", &short) else {
                 continue;
             };
+            if name.len() > MAX_GAUGE_NAME_BYTES {
+                self.refuse(format!(
+                    "`gauges.{short}`: the name is {} bytes, at most {MAX_GAUGE_NAME_BYTES}",
+                    name.len()
+                ));
+            }
             let players = [
                 (!rules.gives.is_empty(), "gives"),
                 (rules.at_min.is_some(), "at_min"),

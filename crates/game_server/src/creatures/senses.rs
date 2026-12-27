@@ -136,46 +136,57 @@ impl Sensing<'_> {
         if far > range {
             return false;
         }
-        let (x, z) = (
-            met.feet.x.saturating_sub(self.feet.x),
-            met.feet.z.saturating_sub(self.feet.z),
-        );
-        // Right over or under it, no way is before nor behind.
-        let aside = if (x, z) == (0, 0) {
-            0
-        } else {
-            let off = yaw_to(x, z).wrapping_sub(self.yaw).cast_signed();
-            off.unsigned_abs()
-        };
-        if f32::from(aside) / 65_536.0 * 360.0 > sight.angle / 2.0 {
-            return false;
-        }
-        let place = |feet: SubBlockPos, eyes: i32| {
-            [feet.x, feet.y.saturating_add(eyes), feet.z]
-                .map(|axis| axis as f32 / SUB_BLOCK_UNITS as f32)
-        };
-        let (from, to) = (place(self.feet, self.eyes), place(met.feet, met.eyes));
-        let way = [0, 1, 2].map(|axis: usize| {
-            to.get(axis).copied().unwrap_or_default() - from.get(axis).copied().unwrap_or_default()
-        });
-        let long = (way.iter().map(|axis| axis * axis).sum::<f32>()).sqrt();
-        let mut unknown = false;
-        let hidden = raycast_cells(from, way, long, |cell| match self.world.cell(cell) {
-            None => {
-                unknown = true;
-                RayCell::Unknown
-            }
-            Some(cell) => {
-                let hides = |id| self.blocks.is(id, BlockFlags::OPAQUE);
-                if hides(cell.first) || hides(cell.second) {
-                    RayCell::Full
-                } else {
-                    RayCell::Empty
-                }
-            }
-        });
-        hidden.is_none() && !unknown
+        turned_from((self.feet, self.yaw), met.feet) <= sight.angle / 2.0
+            && sees_through(
+                (self.world, self.blocks),
+                (self.feet, self.eyes),
+                (met.feet, met.eyes),
+            )
     }
+}
+
+/// How far aside of the way `yaw` one at `from` would turn to face `to`, in degrees.
+pub(super) fn turned_from((from, yaw): (SubBlockPos, u16), to: SubBlockPos) -> f32 {
+    let (x, z) = (to.x.saturating_sub(from.x), to.z.saturating_sub(from.z));
+    // Right over or under it, no way is before nor behind.
+    if (x, z) == (0, 0) {
+        return 0.0;
+    }
+    let off = yaw_to(x, z).wrapping_sub(yaw).cast_signed();
+    f32::from(off.unsigned_abs()) / 65_536.0 * 360.0
+}
+
+/// Whether nothing hides one place from the other, each some units over feet, and all between is loaded.
+pub(super) fn sees_through(
+    (world, blocks): (&VoxelWorld, &BlockRegistry),
+    (from, eyes): (SubBlockPos, i32),
+    (to, up): (SubBlockPos, i32),
+) -> bool {
+    let place = |feet: SubBlockPos, over: i32| {
+        [feet.x, feet.y.saturating_add(over), feet.z]
+            .map(|axis| axis as f32 / SUB_BLOCK_UNITS as f32)
+    };
+    let (from, to) = (place(from, eyes), place(to, up));
+    let way = [0, 1, 2].map(|axis: usize| {
+        to.get(axis).copied().unwrap_or_default() - from.get(axis).copied().unwrap_or_default()
+    });
+    let long = (way.iter().map(|axis| axis * axis).sum::<f32>()).sqrt();
+    let mut unknown = false;
+    let hidden = raycast_cells(from, way, long, |cell| match world.cell(cell) {
+        None => {
+            unknown = true;
+            RayCell::Unknown
+        }
+        Some(cell) => {
+            let hides = |id| blocks.is(id, BlockFlags::OPAQUE);
+            if hides(cell.first) || hides(cell.second) {
+                RayCell::Full
+            } else {
+                RayCell::Empty
+            }
+        }
+    });
+    hidden.is_none() && !unknown
 }
 
 impl Inner {

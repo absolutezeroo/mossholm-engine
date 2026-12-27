@@ -760,6 +760,8 @@
         "mossholm.time.not_an_hour": "Not an hour nor a part of the day: {0}. Try 18:30, 18.5 or one of {1}.",
         "mossholm.time.not_a_rate": "Not a rate: {0}. From 0 to {1}, 1 is the usual.",
         "mossholm.creature.made": "Put there: {1} {0}.",
+        "mossholm.creature.removed": "Creatures taken away: {0}.",
+        "mossholm.creature.none_near": "There is none so near.",
         "mossholm.creature.fewer": "Put there: {1} {0} of the {2} asked for. There was no room for the others.",
         "mossholm.creature.unknown": "Not a creature of this world, or several have that name: {0}.",
         "mossholm.creature.place": "A place takes three numbers after the count: x, y and z.",

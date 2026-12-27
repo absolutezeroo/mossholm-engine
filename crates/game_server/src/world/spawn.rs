@@ -363,6 +363,14 @@ impl ServerWorld {
                 lying.arrived(pos);
             }
         }
+        // And their creatures.
+        if let Some(mut creatures) =
+            (app.world_mut()).get_resource_mut::<crate::creatures::Creatures>()
+        {
+            for &(pos, _) in &self.owes {
+                creatures.arrived(pos);
+            }
+        }
         // What the spawn chunks owe, every one of them already in: a border between two of them is
         // judged on both sides (ADR 0038), the others wait for their neighbour. Caught up in the
         // first ticks, under the budgets; what time did of them is saved with the first tick.

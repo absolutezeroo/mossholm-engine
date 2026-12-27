@@ -20,10 +20,11 @@ use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint}
 use game_protocol::ItemId;
 
 use crate::{
-    ColumnKey, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
-    StoredCapability, StoredCellData, StoredGauge, StoredGrants, StoredLying, StoredPlayer,
-    StoredStack, StoredStatus, StoredTimed, StoredWork, SurfaceEntry, TickBatch, TimedRecord,
-    WorkRecord, WorldDb, WorldProbe, latest_schema_version,
+    ColumnKey, CreatureIndex, CreatureKey, CreatureRecord, IdentityKey, LandGiven, LyingPlace,
+    PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability, StoredCellData,
+    StoredCreatures, StoredGauge, StoredGrants, StoredLying, StoredPlayer, StoredStack,
+    StoredStatus, StoredTimed, StoredWork, SurfaceEntry, TickBatch, TimedRecord, WorkRecord,
+    WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -43,11 +44,12 @@ const ITEM_DATA: i64 = 20_261_227_120_000;
 const LYING_STACKS: i64 = 20_261_227_180_000;
 const CELL_DATA: i64 = 20_261_227_210_000;
 const BLOCK_WORK: i64 = 20_261_227_230_000;
+const CREATURES: i64 = 20_261_228_150_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 21] = [
+const MIGRATIONS: [(i64, &str); 22] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -132,11 +134,15 @@ const MIGRATIONS: [(i64, &str); 21] = [
         BLOCK_WORK,
         "cc9530e507bbfc2e9fd2db48bf9dc02627d3ab2093f792fe893d481ec79fa359f28e08066854015c984d309729a74c3f",
     ),
+    (
+        CREATURES,
+        "dd31657cf22be7ffe07d5b657e5d6a3d8196f3802440f618a0957a17a40137e2fae07f03cddc04cb754e9f572c3f1394",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 14] = [
+const ROWS: [(i64, &[&str]); 15] = [
     (
         WORLD,
         &[
@@ -234,6 +240,15 @@ const ROWS: [(i64, &[&str]); 14] = [
         &[
             "INSERT INTO block_work (chunk, local, recipe, done, burning, burns, at) \
              VALUES (4611692615496105984, 2, 'ns:made', 1500, 30, 80, 40)",
+        ],
+    ),
+    (
+        CREATURES,
+        &[
+            "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
+             VALUES (7, 4611692615496105984, 'ns:walker', 4096, -8192, 12288, 300, 20, 40)",
+            "INSERT INTO creature_gauge (creature, gauge, value) VALUES (7, 'ns:hunger', 7500)",
+            "INSERT INTO creature_land (spawn, piece) VALUES ('ns:walkers', 2199026401279)",
         ],
     ),
 ];
@@ -454,6 +469,41 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         std::thread::yield_now();
     };
     assert_eq!(stored, lying, "{what}");
+
+    let mut index = CreatureIndex::default();
+    let mut creatures = StoredCreatures::default();
+    if has(CREATURES) {
+        index = CreatureIndex {
+            chunks: vec![key(1)],
+            last: 7,
+            given: vec![LandGiven {
+                spawn: "ns:walkers".to_owned(),
+                piece: ColumnKey::of(1, -1).unwrap(),
+            }],
+        };
+        let record = CreatureRecord {
+            kind: "ns:walker".to_owned(),
+            at: SubBlockPos::new(4096, -8192, 12288),
+            yaw: 300,
+            born: 20,
+            saved: 40,
+            gauges: vec![StoredGauge {
+                gauge: "ns:hunger".to_owned(),
+                value: 7500,
+            }],
+        };
+        creatures.creatures = vec![(CreatureKey::new(7).unwrap(), record)];
+    }
+    assert_eq!(client.creatures_blocking().unwrap(), index, "{what}");
+    let mut pending = loads.try_load_creatures(key(1)).unwrap();
+    let stored = loop {
+        match pending.try_answer() {
+            Ok(answer) => break answer.unwrap(),
+            Err(waits) => pending = waits,
+        }
+        std::thread::yield_now();
+    };
+    assert_eq!(stored, creatures, "{what}");
 
     // No id already given is reserved again.
     let next = client.reserve_item_ids_blocking(NonZeroU32::MIN).unwrap();

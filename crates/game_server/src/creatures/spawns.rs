@@ -1,0 +1,527 @@
+//! Where creatures come from (`spawns/` of the packs, ADR 0096).
+//!
+//! **With the land**: a piece of 64 blocks by 64 is given its creatures once and for all, when it is first
+//! loaded around a player, in a world made before the pack too. Which ones is drawn from the world's seed, the
+//! file and the piece: the same world has the same. That a piece was given them is saved with them, so that what
+//! was hunted there does not come back with the chunk.
+//!
+//! **Over time**: every second, each player draws for each file whether some come, around them and out of the
+//! sight of all. The cost follows the players, never the world (INV-30).
+
+use std::collections::BTreeSet;
+
+use bevy::prelude::*;
+use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
+use game_content::worldgen::WorldgenSettings;
+use game_persistence::{ColumnKey, LandGiven};
+use game_protocol::PlayerId;
+use game_sim::{
+    Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ, VoxelWorld, overlaps_solid,
+};
+use game_voxel::registry::BlockType;
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, SUB_BLOCK_UNITS, SubBlockPos};
+use game_worldgen::splitmix64;
+
+use super::light::{level, of_the_sky};
+use super::mind::{Draws, is_between};
+use super::rules::hours;
+use super::senses::{apart, sees_through, turned_from};
+use super::way::{Around, Wet, ahead};
+use super::{
+    Comes, CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, corners,
+    floor_near,
+};
+use crate::loot::Places;
+use crate::session::SessionPlayer;
+use crate::skies::WorldDay;
+use crate::world::{BlockBiomes, ChunkGenerator, ServerSky, WorldClock};
+
+/// How many chunks a side a piece of land has.
+const PIECE: i32 = 2;
+/// The pieces of land looked at in a tick at most.
+const PIECES_PER_TICK: usize = 4;
+/// How many places are tried before none is found.
+const TRIES: u32 = 4;
+/// How far from the first the others of its group come, in blocks.
+const GROUP_WITHIN: i32 = 4;
+/// How far under the top of a column a floor of the blocks asked for is looked for: what grows over it is
+/// passed.
+const UNDER_TOP: i32 = 32;
+/// How far above and below a player the places under something are drawn.
+const DEEP_WITHIN: u32 = 24;
+/// Farther than this from a player, none is seen, in blocks.
+const SEEN_FROM: f32 = 128.0;
+/// How far aside of where a player looks one may be and be seen, in degrees: more than any screen shows.
+const SEEN_ASIDE: f32 = 75.0;
+
+/// What the `spawns/` files say, for the blocks and the land of the world.
+#[derive(Resource, Clone, PartialEq, Debug, Default)]
+pub(crate) struct Spawns {
+    rules: Vec<Spawn>,
+    seed: u64,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+struct Spawn {
+    /// `pack:name` of the file.
+    name: String,
+    kind: KindId,
+    with_land: Option<SpawnWithLand>,
+    over_time: Option<SpawnOverTime>,
+    place: Place,
+    hours: Option<(u32, u32)>,
+    passing: Option<Passing>,
+}
+
+/// Where: all that is there must hold.
+#[derive(Clone, PartialEq, Debug)]
+struct Place {
+    biomes: Option<Places>,
+    on: Option<BTreeSet<BlockType>>,
+    under_sky: Option<bool>,
+    height: Option<(i32, i32)>,
+    lit: Option<(u8, u8)>,
+}
+
+impl Spawns {
+    /// Those of `creatures` whose kind is among `kinds`: the content was checked, so all of them.
+    pub(crate) fn new(
+        creatures: &PackCreatures,
+        kinds: &Kinds,
+        blocks: &BlockRegistry,
+        land: &WorldgenSettings,
+        seed: u64,
+    ) -> Self {
+        let ready = |(name, says): (&str, &SpawnFile)| {
+            let place = &says.place;
+            Some(Spawn {
+                name: name.to_owned(),
+                kind: kinds.named(&says.creature)?,
+                with_land: says.with_land,
+                over_time: says.over_time,
+                place: Place {
+                    biomes: (!place.biomes.is_empty()).then(|| Places::of(&place.biomes, land)),
+                    on: (!place.on.is_empty()).then(|| {
+                        let named = place.on.iter();
+                        named.filter_map(|name| blocks.type_of(name)).collect()
+                    }),
+                    under_sky: place.under_sky,
+                    height: place.height,
+                    lit: place.lit,
+                },
+                hours: says.hours.map(|(from, to)| (hours(from), hours(to))),
+                passing: (says.leaves).map(|leaves| {
+                    let after = (leaves.after_s * TICK_HZ as f32).round() as u64;
+                    Passing::new(leaves.beyond, after)
+                }),
+            })
+        };
+        Self {
+            rules: creatures.spawns().filter_map(ready).collect(),
+            seed,
+        }
+    }
+}
+
+/// What a place is asked in.
+#[derive(Clone, Copy)]
+struct Site<'a> {
+    land: Land<'a>,
+    sky: &'a ServerSky,
+    generator: Option<&'a ChunkGenerator>,
+    hour: u32,
+}
+
+/// Where the ground of a column is.
+enum Ground {
+    At(SubBlockPos),
+    /// None that is asked for.
+    No,
+    /// Its top is not loaded.
+    Unknown,
+}
+
+impl Site<'_> {
+    /// The ground a creature of `kind` finds in the column `(x, z)`, from its top.
+    fn ground(&self, kind: &Kind, place: &Place, (x, z): (i32, i32)) -> Ground {
+        let land = self.land;
+        let Some(top) = self.sky.top_of(land.world, land.blocks, (x, z)) else {
+            return Ground::Unknown;
+        };
+        let feet = BlockPos::new(x, top.saturating_add(1), z);
+        let found = match &place.on {
+            // Under what grows over it, unless the sky must be open.
+            Some(on) if place.under_sky != Some(true) => {
+                self.around(kind, |around| around.floor_of(feet, on, UNDER_TOP))
+            }
+            _ => floor_near(land, kind, feet),
+        };
+        found.map_or(Ground::No, Ground::At)
+    }
+
+    fn around<T>(&self, kind: &Kind, ask: impl FnOnce(&Around<'_>) -> T) -> T {
+        let land = self.land;
+        ask(&Around {
+            world: land.world,
+            blocks: land.blocks,
+            body: &land.bodies.of(Some(&kind.body_in(Default::default()))),
+            ground: &kind.rules.ground,
+        })
+    }
+
+    /// Whether a creature of `kind` may come to stand at `feet`.
+    fn fits(&self, kind: &Kind, place: &Place, feet: SubBlockPos) -> bool {
+        let (land, at) = (self.land, feet.block());
+        let in_height = |(lowest, highest): (i32, i32)| (lowest..=highest).contains(&at.y);
+        if !place.height.is_none_or(in_height) {
+            return false;
+        }
+        let stands = self.around(kind, |around| {
+            let is_free = !overlaps_solid(land.world, land.blocks, around.body.aabb(feet));
+            // What is not loaded stops a body too: it is no floor.
+            let under = BlockPos::new(at.x, at.y.saturating_sub(1), at.z);
+            is_free
+                && land.world.cell(under).is_some()
+                && around.wet(feet) == Some(Wet::Dry)
+                && !around.hurts(feet)
+                && !around.stands_on(feet, &around.ground.never)
+                && (place.on.as_ref()).is_none_or(|on| around.stands_on(feet, on))
+        });
+        // The dearest last.
+        stands
+            && (place.under_sky)
+                .is_none_or(|open| self.sky.falls_to(land.world, land.blocks, at) == open)
+            && place.biomes.as_ref().is_none_or(|biomes| {
+                let here = self
+                    .generator
+                    .map_or_else(BlockBiomes::default, |generator| generator.biomes_at(at));
+                biomes.has(here)
+            })
+            && place.lit.is_none_or(|(least, most)| {
+                (least..=most).contains(&level(land, self.sky, at, of_the_sky(self.hour)))
+            })
+    }
+
+    /// Those of a group of `count` whose first stands at `first`: it, and as many beside as find a place.
+    fn group(
+        &self,
+        kind: &Kind,
+        place: &Place,
+        (first, count): (SubBlockPos, u32),
+        draws: &mut Draws,
+    ) -> Vec<SubBlockPos> {
+        let mut group = vec![first];
+        let at = first.block();
+        // Some of the cells beside are no place.
+        for _ in 0..2 * count {
+            if group.len() >= count as usize {
+                break;
+            }
+            let mut aside = || draws.within(-GROUP_WITHIN, GROUP_WITHIN);
+            let (x, z) = (at.x.saturating_add(aside()), at.z.saturating_add(aside()));
+            let feet = floor_near(self.land, kind, BlockPos::new(x, at.y, z));
+            group.extend(feet.filter(|&feet| {
+                // Not one in another.
+                group.iter().all(|other| apart(*other, feet) >= 1.0) && self.fits(kind, place, feet)
+            }));
+        }
+        group
+    }
+}
+
+/// A player, for what comes around them.
+struct Near {
+    player: PlayerId,
+    feet: SubBlockPos,
+    /// Over the feet, in units.
+    eyes: i32,
+    yaw: u16,
+}
+
+impl Near {
+    /// Whether they may see a body `tall` that stands at `feet`.
+    fn sees(&self, land: Land<'_>, feet: SubBlockPos, tall: i32) -> bool {
+        apart(self.feet, feet) <= SEEN_FROM
+            && turned_from((self.feet, self.yaw), feet) <= SEEN_ASIDE
+            && [0, tall / 2, tall].into_iter().any(|up| {
+                sees_through(
+                    (land.world, land.blocks),
+                    (self.feet, self.eyes),
+                    (feet, up),
+                )
+            })
+    }
+}
+
+/// What became of a piece of land.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Gave {
+    /// All that it is to be given.
+    All,
+    /// Some of its ground is not loaded: asked again with the next chunk of it.
+    Waits,
+    /// There are as many creatures as there may be.
+    Full,
+}
+
+impl Creatures {
+    /// The land that came since is given its creatures, some pieces of it.
+    fn give_land(&mut self, spawns: &Spawns, kinds: &Kinds, site: Site<'_>, most: usize) {
+        for _ in 0..PIECES_PER_TICK {
+            let Some(&(x, z)) = self.land_came.first() else {
+                return;
+            };
+            let piece = (x.div_euclid(PIECE), z.div_euclid(PIECE));
+            if self.give_piece(piece, spawns, kinds, site, most) == Gave::Full {
+                return;
+            }
+            // All of its columns at once.
+            let (x, z) = (piece.0 * PIECE, piece.1 * PIECE);
+            for (aside, along) in (0..PIECE).flat_map(|x| (0..PIECE).map(move |z| (x, z))) {
+                self.land_came.remove(&(x + aside, z + along));
+            }
+        }
+    }
+
+    fn give_piece(
+        &mut self,
+        (x, z): (i32, i32),
+        spawns: &Spawns,
+        kinds: &Kinds,
+        site: Site<'_>,
+        most: usize,
+    ) -> Gave {
+        let mut gave = Gave::All;
+        let Some(key) = ColumnKey::of(x * PIECE, z * PIECE) else {
+            return gave;
+        };
+        for rule in &spawns.rules {
+            let (Some(says), Some(kind)) = (rule.with_land, kinds.get(rule.kind)) else {
+                continue;
+            };
+            let place = (u64::from(x.cast_unsigned()) << 32) | u64::from(z.cast_unsigned());
+            let name = (rule.name.bytes())
+                .fold(spawns.seed, |hash, byte| splitmix64(hash ^ u64::from(byte)));
+            let mut draws = Draws::new(name ^ splitmix64(place));
+            if draws.below(says.one_in) != 0 {
+                continue;
+            }
+            let given = LandGiven {
+                spawn: rule.name.clone(),
+                piece: key,
+            };
+            if self.was_given(&given) {
+                continue;
+            }
+            if self.all.len() >= most {
+                return Gave::Full;
+            }
+            match first_place((x, z), kind, &rule.place, site, &mut draws) {
+                Ground::At(first) => {
+                    let count = draws.between(says.group);
+                    let group = site.group(kind, &rule.place, (first, count), &mut draws);
+                    self.come((rule, kind), group, site.land, most, &mut draws);
+                }
+                // No place of it is fit: not asked again.
+                Ground::No => {}
+                Ground::Unknown => {
+                    gave = Gave::Waits;
+                    continue;
+                }
+            }
+            self.gives(given);
+        }
+        gave
+    }
+
+    /// A creature of `kind` comes to each of `group`.
+    fn come(
+        &mut self,
+        (rule, kind): (&Spawn, &Kind),
+        group: Vec<SubBlockPos>,
+        land: Land<'_>,
+        most: usize,
+        draws: &mut Draws,
+    ) {
+        for feet in group {
+            let comes = Comes {
+                feet,
+                yaw: draws.yaw(),
+                passing: rule.passing,
+            };
+            if self.make_as((rule.kind, kind), comes, land, most) == Err(NotMade::TooMany) {
+                return;
+            }
+        }
+    }
+
+    /// Those that come around `players` in the second that begins for some of them.
+    fn give_time(
+        &mut self,
+        players: &[Near],
+        (spawns, kinds): (&Spawns, &Kinds),
+        site: Site<'_>,
+        most: usize,
+    ) {
+        let second = u64::from(TICK_HZ);
+        for near in players {
+            let own = splitmix64(u64::from(near.player.get()) ^ spawns.seed);
+            // Each at a tick of its own.
+            if !(self.now.wrapping_add(own % second)).is_multiple_of(second) {
+                continue;
+            }
+            let mut draws = Draws::new(own ^ self.now);
+            for rule in &spawns.rules {
+                let (Some(says), Some(kind)) = (rule.over_time, kinds.get(rule.kind)) else {
+                    continue;
+                };
+                if draws.share() * says.every_s >= 1.0 {
+                    continue;
+                }
+                if self.all.len() >= most {
+                    return;
+                }
+                if !rule.hours.is_none_or(|hours| is_between(site.hour, hours)) {
+                    continue;
+                }
+                self.give_around(near, players, (rule, kind, says), site, most, &mut draws);
+            }
+        }
+    }
+
+    fn give_around(
+        &mut self,
+        near: &Near,
+        players: &[Near],
+        (rule, kind, says): (&Spawn, &Kind, SpawnOverTime),
+        site: Site<'_>,
+        most: usize,
+        draws: &mut Draws,
+    ) {
+        let body = (site.land.bodies).of(Some(&kind.body_in(Default::default())));
+        let is_out_of_sight = |feet: SubBlockPos| {
+            players.iter().all(|player| {
+                apart(player.feet, feet) >= says.away.least - 1.0
+                    && !player.sees(site.land, feet, body.eyes)
+            })
+        };
+        for _ in 0..TRIES {
+            let far = says.away.at(draws.share());
+            let (x, z) = ahead(draws.yaw(), (far * SUB_BLOCK_UNITS as f32) as i32);
+            let at = SubBlockPos {
+                x: near.feet.x.saturating_add(x),
+                z: near.feet.z.saturating_add(z),
+                ..near.feet
+            }
+            .block();
+            // One that may come under something as well as not comes to one or the other.
+            let on_top = (rule.place.under_sky).unwrap_or_else(|| draws.below(2) == 0);
+            let feet = if on_top {
+                match site.ground(kind, &rule.place, (at.x, at.z)) {
+                    Ground::At(feet) => Some(feet),
+                    Ground::No | Ground::Unknown => None,
+                }
+            } else {
+                let deep = i32::try_from(DEEP_WITHIN).unwrap_or(0);
+                let y = at.y.saturating_add(draws.within(-deep, deep));
+                floor_near(site.land, kind, BlockPos::new(at.x, y, at.z))
+            };
+            let Some(first) =
+                feet.filter(|&feet| is_out_of_sight(feet) && site.fits(kind, &rule.place, feet))
+            else {
+                continue;
+            };
+            let there = self.count_near(rule.kind, first, says.near);
+            let room = usize::from(says.most_near).saturating_sub(there);
+            if room == 0 {
+                return;
+            }
+            let count = draws.between(says.group);
+            let mut group = site.group(kind, &rule.place, (first, count), draws);
+            group.retain(|&feet| is_out_of_sight(feet));
+            group.truncate(room);
+            self.come((rule, kind), group, site.land, most, draws);
+            return;
+        }
+    }
+
+    /// How many of `kind` are within `far` blocks of `at`.
+    fn count_near(&self, kind: KindId, at: SubBlockPos, far: f32) -> usize {
+        self.chunks_from(corners(at.block(), far.ceil() as i32))
+            .filter_map(|(_, there)| there.get(&kind))
+            .flatten()
+            .filter(|id| (self.all.get(id)).is_some_and(|other| apart(other.state.pos, at) <= far))
+            .count()
+    }
+}
+
+/// The first place that fits among those drawn in the piece `(x, z)`, unless one before it is not loaded.
+fn first_place(
+    (x, z): (i32, i32),
+    kind: &Kind,
+    place: &Place,
+    site: Site<'_>,
+    draws: &mut Draws,
+) -> Ground {
+    let side = CHUNK_SIZE as i32;
+    for _ in 0..TRIES {
+        // Its group is in the same column of chunks: loaded with it.
+        let mut along = |chunk: i32| {
+            let chunk = (chunk * PIECE + draws.within(0, PIECE - 1)) * side;
+            chunk + draws.within(GROUP_WITHIN, side - 1 - GROUP_WITHIN)
+        };
+        let at = (along(x), along(z));
+        match site.ground(kind, place, at) {
+            Ground::At(feet) if site.fits(kind, place, feet) => return Ground::At(feet),
+            Ground::At(_) | Ground::No => {}
+            Ground::Unknown => return Ground::Unknown,
+        }
+    }
+    Ground::No
+}
+
+/// The players around whom creatures come.
+type Playing = (
+    &'static SimPos,
+    &'static PlayerInput,
+    Option<&'static BodyState>,
+    &'static SessionPlayer,
+);
+
+pub(super) fn make_spawns(
+    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
+    (sky, generator): (Option<Res<'_, ServerSky>>, Option<Res<'_, ChunkGenerator>>),
+    (day, clock): (Option<Res<'_, WorldDay>>, Option<Res<'_, WorldClock>>),
+    players: Query<'_, '_, Playing>,
+    mut creatures: ResMut<'_, Creatures>,
+) {
+    let creatures = creatures.bypass_change_detection();
+    let Some(sky) = sky.filter(|_| !spawns.rules.is_empty()) else {
+        creatures.land_came.clear();
+        return;
+    };
+    let site = Site {
+        land: Land {
+            world: &world,
+            blocks: &blocks,
+            bodies: &bodies,
+        },
+        sky: &sky,
+        generator: generator.as_deref(),
+        hour: super::hour(day.as_deref(), clock.as_deref()),
+    };
+    creatures.give_land(&spawns, &kinds, site, limits.most);
+    let players: Vec<Near> = (players.iter())
+        .map(|(at, input, body, session)| Near {
+            player: session.player,
+            feet: at.0,
+            eyes: bodies.of(body).eyes,
+            yaw: input.0.yaw,
+        })
+        .collect();
+    creatures.give_time(&players, (&spawns, &kinds), site, limits.most);
+}
+
+#[cfg(test)]
+mod tests;

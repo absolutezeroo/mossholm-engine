@@ -602,6 +602,10 @@
     creature_way_places: 4000,
     // Threads that look for the creatures' ways, beside the tick. Range: 1 to 8.
     creature_way_threads: 1,
+    // Ticks (30 a second) between two saves of a creature near a player: what a crash
+    // takes back of it. One that goes into another chunk, or that the players leave, is
+    // saved at once. Range: 30 to 108000.
+    creature_save_interval_ticks: 9000,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

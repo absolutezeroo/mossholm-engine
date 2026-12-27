@@ -244,8 +244,8 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   into a fluid it is not already in, never beside a chunk that is not loaded.
 - No block is placed where one stands, by the server's word and in the client's prediction. What a piston pushes, what
   falls and what flows does not ask: left out for its cost, to be settled with what harms them (V6).
-- To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` can hold some
-  once they are saved (V4).
+- To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` could hold some
+  now that they are saved: not written.
 
 ### What V2 is
 
@@ -262,7 +262,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   long and how often it did what, how its gauges went and which deeds none ever did: an animal that starves in a field
   is found there, not in play. A test lives a day of each of the game's.
 - A deed that cannot be done rests two seconds at least, and another is tried at once, three in a thought at most.
-- Left for later: noises lessened by walls, the dark, calls (V5); its gauges are not saved (V4).
+- Left for later: noises lessened by walls, the dark, calls (V5).
 
 ### What V3 is
 
@@ -278,6 +278,24 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - Settings of the server: `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads`.
 - Left out: opening doors, climbing ladders. No animal of the game does either; a door is an edit, which comes with those
   that change blocks (V6 on).
+
+### What V4 is
+
+- Each has one row in the world's database, in the chunk it stands in, under a number never used again: its kind, place,
+  heading, gauges, when it was born and when that was so. Written when it comes, when it goes into another chunk, when the
+  players leave it, when it goes with its chunk, and every `creature_save_interval_ticks` (five minutes) while it lives: a
+  crash takes back that much of one that stays in its chunk, and never makes two of it.
+- It comes back with its chunk, its gauges as time left them, a day of absence at most: hungry, never starved. What it was
+  doing, whom it knew and what it asked for are forgotten. Its place taken, it stands within two blocks, else it stays
+  asleep in the database, as does one whose pack is gone.
+- `spawns/<name>.ron` says where a kind comes from: `with_land` (a piece of 64 blocks by 64 in so many has a group, once
+  and for all, drawn from the seed: worlds made before get theirs as their land is next seen) and `over_time` (around who plays, out
+  of the sight of all, fewer than `most_near`). `where` asks biomes, blocks, the open sky or not, a height, a light; `hours`
+  holds for `over_time`. `leaves` makes one that is not kept and goes when nobody is near: for the things of the dark.
+- Light is worked out by the server at the places tried alone: lamps and sky, a level less a block, the night at 4 of 15.
+- The game's: each of the twelve animals has its file. Rabbits and birds come back slowly; the others do not, before V7 and V10.
+- `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
+- Left for later: `most_close` (V7), a world's option against danger (V6).
 
 ## Cases, each a test before the code
 
@@ -295,6 +313,10 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | It dies as the server stops | Its row goes and what it gives is written in one commit: never both, never neither |
 | It is struck twice in one tick, by two | Dies once; both are told |
 | It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved |
+| Its old chunk is loaded before its new row is written | Not before that is confirmed; a number that is here is never read twice |
+| Its rows cannot be read | Tried again each second; one that is damaged stays as it is, and the chunk without it |
+| A piece of land comes while its ground is not loaded, or the server is full | Given later; hunted out or without a fit place, never again |
+| The top of a wood is leaves, a roof or a bridge | With `on`, the ground asked for under them; else what is on top |
 | Its pack was removed | Kept asleep, unseen, back with the pack |
 | Its file changed body and no longer fits | Put at the nearest free place, else kept asleep |
 | A player joins, comes back to life or is in a menu beside a hunter | Not a target for 5 seconds; a safe place is safe |

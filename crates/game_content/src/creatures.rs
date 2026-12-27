@@ -15,12 +15,18 @@ use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
 use crate::pack::PackManifest;
 
 mod load;
+mod spawns;
 
 #[cfg(test)]
 mod tests;
 
 pub use crate::between::Between;
 pub use load::load_creatures;
+pub use spawns::{
+    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWNS,
+    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile, SpawnLeaves, SpawnOverTime,
+    SpawnPlace, SpawnWithLand, unknown_biomes,
+};
 
 /// The most creatures a set of packs may have.
 pub const MAX_CREATURES: usize = 1024;
@@ -56,7 +62,7 @@ pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
-/// One pack's `creatures/` and `creature_tags/` folders as the caller read them.
+/// One pack's `creatures/`, `creature_tags/` and `spawns/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct CreatureSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -66,6 +72,8 @@ pub struct CreatureSource<'a, S> {
     pub files: &'a [(S, S)],
     /// Those of `creature_tags/`.
     pub tags: &'a [(S, S)],
+    /// Those of `spawns/`.
+    pub spawns: &'a [(S, S)],
 }
 
 /// Contents of a `creature_tags/<name>.ron` file: the group `pack:name` of creatures, which each joins from
@@ -453,23 +461,34 @@ pub struct Creature {
     pub ways: CreatureWays,
 }
 
-/// The creatures of a set of packs, by name (`pack:name`).
+/// The creatures of a set of packs, by name (`pack:name`), and where they come from.
 #[derive(Clone, PartialEq, Debug, Default)]
-pub struct PackCreatures(BTreeMap<String, Creature>);
+pub struct PackCreatures {
+    creatures: BTreeMap<String, Creature>,
+    spawns: BTreeMap<String, SpawnFile>,
+}
 
 impl PackCreatures {
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Creature> {
-        self.0.get(name)
+        self.creatures.get(name)
     }
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Creature)> {
-        (self.0.iter()).map(|(name, creature)| (name.as_str(), creature))
+        (self.creatures.iter()).map(|(name, creature)| (name.as_str(), creature))
+    }
+
+    /// The `spawns/` files, by name (`pack:name`): what they name is there, by its whole name.
+    pub fn spawns(&self) -> impl ExactSizeIterator<Item = (&str, &SpawnFile)> {
+        (self.spawns.iter()).map(|(name, spawn)| (name.as_str(), spawn))
     }
 }
 
 impl FromIterator<(String, Creature)> for PackCreatures {
     fn from_iter<I: IntoIterator<Item = (String, Creature)>>(creatures: I) -> Self {
-        Self(creatures.into_iter().collect())
+        Self {
+            creatures: creatures.into_iter().collect(),
+            ..Self::default()
+        }
     }
 }

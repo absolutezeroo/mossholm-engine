@@ -402,7 +402,7 @@ impl Maker<'_> {
 }
 
 /// An hour of a file, from 0 to 24.
-fn hours(hour: f32) -> u32 {
+pub(super) fn hours(hour: f32) -> u32 {
     // `as` saturates, and makes 0 of what is no number.
     (hour * HOUR as f32).round() as u32
 }

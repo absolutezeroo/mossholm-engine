@@ -32,7 +32,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
-use crate::creatures::{Kinds, what_hurts};
+use crate::creatures::{Kinds, Spawns, what_hurts};
 use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
@@ -340,8 +340,9 @@ pub fn load_content(
         loot_files.push((id.clone(), optional("loot")?));
         let recipes = (optional("recipes")?, optional("recipe_kinds")?);
         recipe_files.push((id.clone(), recipes));
-        let creatures = (optional("creatures")?, optional("creature_tags")?);
-        creature_files.push((id.clone(), creatures));
+        let creatures = ["creatures", "creature_tags", "spawns"];
+        let [creatures, tags, spawns] = creatures.map(optional);
+        creature_files.push((id.clone(), [creatures?, tags?, spawns?]));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -443,12 +444,13 @@ pub fn load_content(
         game_content::worldgen::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
-    // A biome that a sky or a list of what is given names is one of the game's own land, or of what the packs
+    // A biome that a sky, a list of what is given or where creatures come from names is one of the game's own land, or of what the packs
     // make of it. Where they do not merge, only a new world is refused, and for that.
     let lands: Vec<_> = merged.iter().chain([&settings]).collect();
     if merged.is_ok() {
         let mut errors = game_content::skies::unknown_biomes(&loaded.skies, &lands);
         errors.extend(game_content::loot::unknown_biomes(&loot, &lands));
+        errors.extend(game_content::creatures::unknown_biomes(&creatures, &lands));
         if !errors.is_empty() {
             return Err(game_content::LoadError::Invalid(errors))
                 .context("loading the content packs");
@@ -531,10 +533,11 @@ fn load_emotes(
     game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
 }
 
-/// The creatures of `loaded`, from each pack's `creatures/` and `creature_tags/` files, by its id (ADR 0096).
+/// The creatures of `loaded`, from each pack's `creatures/`, `creature_tags/` and `spawns/` files, by its id
+/// (ADR 0096).
 fn load_creatures(
     content_dir: &Path,
-    files: &[(String, (Vec<(String, String)>, Vec<(String, String)>))],
+    files: &[(String, [Vec<(String, String)>; 3])],
     loaded: &game_content::blocks::LoadedPacks,
 ) -> anyhow::Result<PackCreatures> {
     let packs: Vec<_> = files
@@ -546,11 +549,12 @@ fn load_creatures(
         .collect();
     let sources: Vec<_> = packs
         .iter()
-        .map(|(dir, manifest, (files, tags))| CreatureSource {
+        .map(|(dir, manifest, [files, tags, spawns])| CreatureSource {
             dir,
             manifest,
             files,
             tags,
+            spawns,
         })
         .collect();
     game_content::creatures::load_creatures(&sources, loaded)
@@ -971,6 +975,25 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     });
     let kinds = Kinds::new(creatures, bodies, blocks.map(|blocks| &blocks.0), &hurts);
     app.insert_resource(kinds);
+}
+
+/// Where the creatures of the packs come from (ADR 0096), in a world whose biomes are those of `worldgen` and
+/// whose seed is `seed`. Call it after [`insert_creatures`].
+pub fn insert_spawns(
+    app: &mut App,
+    creatures: &PackCreatures,
+    worldgen: &game_content::worldgen::WorldgenSettings,
+    seed: u64,
+) {
+    let world = app.world();
+    let spawns = match (
+        world.get_resource::<Kinds>(),
+        world.get_resource::<game_sim::Blocks>(),
+    ) {
+        (Some(kinds), Some(blocks)) => Spawns::new(creatures, kinds, &blocks.0, worldgen, seed),
+        _ => return,
+    };
+    app.insert_resource(spawns);
 }
 
 /// What the blocks give when they go (ADR 0092), in a world whose biomes are those of `worldgen`. Call it

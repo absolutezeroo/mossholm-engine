@@ -46,10 +46,10 @@ const LEAST_WORTH: f32 = 0.1;
 
 /// Numbers drawn one after the other, a row of its own for each creature.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Draws(u64);
+pub(super) struct Draws(u64);
 
 impl Draws {
-    fn new(seed: u64) -> Self {
+    pub fn new(seed: u64) -> Self {
         Self(splitmix64(seed))
     }
 
@@ -58,8 +58,24 @@ impl Draws {
         self.0
     }
 
+    /// Under `most`; 0 when that is 0.
+    pub fn below(&mut self, most: u32) -> u32 {
+        u32::try_from(self.next() % u64::from(most.max(1))).unwrap_or(0)
+    }
+
+    /// From `least` to `most`, both included.
+    pub fn within(&mut self, least: i32, most: i32) -> i32 {
+        let wide = most.abs_diff(least).saturating_add(1);
+        least.saturating_add_unsigned(self.below(wide))
+    }
+
+    /// How many of a group, from the least to the most.
+    pub fn between(&mut self, (least, most): (u8, u8)) -> u32 {
+        u32::from(least) + self.below(u32::from(most.saturating_sub(least)) + 1)
+    }
+
     /// From 0 to 1, 1 excluded.
-    fn share(&mut self) -> f32 {
+    pub fn share(&mut self) -> f32 {
         // 24 bits: what an `f32` holds exactly.
         (self.next() >> 40) as f32 / (1_u32 << 24) as f32
     }
@@ -70,10 +86,21 @@ impl Draws {
         ticks(s).max(1)
     }
 
-    fn yaw(&mut self) -> u16 {
+    pub fn yaw(&mut self) -> u16 {
         // The high bits: `as` keeps the low ones of what is left.
         (self.next() >> 48) as u16
     }
+}
+
+/// Whether `hour` is from the first to the second, midnight between them or not.
+pub(super) fn is_between(hour: u32, (from, to): (u32, u32)) -> bool {
+    let since = |hour: u32| (hour + DAY_HOURS - from % DAY_HOURS) % DAY_HOURS;
+    // To the first hour again is a whole day.
+    let long = match since(to) {
+        0 => DAY_HOURS,
+        long => long,
+    };
+    since(hour) < long
 }
 
 fn ticks(s: f32) -> u64 {
@@ -151,15 +178,7 @@ impl Ask<'_> {
                 let value = self.gauge(*number, inner);
                 at_least.is_none_or(|least| value >= least) && under.is_none_or(|most| value < most)
             }
-            Test::Hours { from, to } => {
-                let since = |hour: u32| (hour + DAY_HOURS - from % DAY_HOURS) % DAY_HOURS;
-                // To the first hour again is a whole day.
-                let long = match since(*to) {
-                    0 => DAY_HOURS,
-                    long => long,
-                };
-                since(self.hour) < long
-            }
+            Test::Hours { from, to } => is_between(self.hour, (*from, *to)),
             Test::Knows { who, within } => inner.find(who, self).is_some_and(|known| {
                 within.is_none_or(|within| apart(known.met.feet, self.state.pos) <= within)
             }),

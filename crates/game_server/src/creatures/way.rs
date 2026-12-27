@@ -304,7 +304,7 @@ impl Around<'_> {
     }
 
     /// Whether a body whose feet are at `feet` touches a block, or is in a fluid, that hurts.
-    fn hurts(&self, feet: SubBlockPos) -> bool {
+    pub fn hurts(&self, feet: SubBlockPos) -> bool {
         let hurts = &self.ground.hurts;
         if hurts.is_empty() {
             return false;

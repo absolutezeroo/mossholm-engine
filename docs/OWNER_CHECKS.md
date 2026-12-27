@@ -276,6 +276,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     less than a second, then goes round. Block its way as it walks: it stops and looks for another. A ring of magma: none crosses.
     A wolf and a river: it swims across to follow, and never goes in for a mere walk. Aim at one and `/why`: "goes round by".
     Look at: do they cut corners cleanly, or rub against them? Is the halt before they turn too long?
+11zl. **A land that has its animals** (step V4), neither built nor tested yet. Copy a world you care about first: its database gets
+    a migration. Open a new world and walk ten minutes through plains, woods, snow and shore: herds, a stag alone, crabs on
+    the sand, now and then wolves. Open an old world: its land has them too. Look at how many there are, and say too many or too few,
+    and of which (`one_in` and `group` of `content/mossholm_survival/spawns/`). Shut two cows in a pen, note where they stand, go 300
+    blocks away and come back; then quit and open the world again: they are there, once each. Leave the game shut for a night: they are
+    hungry and alive. Stand in a meadow for ten minutes: a rabbit or birds may come, never before your eyes.
+    `/creature_remove 30` takes away those around you.
 
 ## The player (10 minutes)
 

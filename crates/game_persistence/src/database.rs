@@ -16,6 +16,7 @@
 
 mod chunks;
 pub(crate) mod clock;
+mod creatures;
 mod items;
 mod mod_data;
 mod permissions;
@@ -157,6 +158,7 @@ impl Database {
             Request::LyingChunks => items::lying_chunks(&self.writer)
                 .await
                 .map(Outcome::LyingChunks),
+            Request::Creatures => creatures::index(&self.writer).await.map(Outcome::Creatures),
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)

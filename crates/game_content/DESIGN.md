@@ -477,6 +477,10 @@ over, avoids or likes, fluids, how deep it drops); and the deeds, each with a ra
 with each `#tag` replaced by its members. The server's rules alone: neither hashed nor in the registry snapshot, which
 has the bodies.
 
+`spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
+or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land
+at the server's start (`unknown_biomes`), once what the packs make of it is known.
+
 `load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that
 of each act of its deeds, and the bone of the head with how far it turns; `replaces` gives a look to a creature of another
 pack. The client's alone: an act without a clip is no error, it shows nothing.

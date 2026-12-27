@@ -13,7 +13,7 @@ use game_voxel::ChunkPos;
 
 use super::ChunkSaves;
 use super::players::batch_players;
-use super::record::item_chunks;
+use super::record::{creature_chunks, item_chunks};
 use super::schedule::SaveSchedule;
 use crate::world::ChunkBytes;
 
@@ -117,6 +117,8 @@ impl ChunkSaves {
                 })
             })
             .collect();
+        batch.creatures = std::mem::take(&mut self.creatures).into_values().collect();
+        batch.land_given = std::mem::take(&mut self.land_given);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
             match bytes.current(pos).and_then(checkpoint_from) {
@@ -170,6 +172,8 @@ impl ChunkSaves {
             self.timed.clear();
             self.released.clear();
             self.lying.clear();
+            self.creatures.clear();
+            self.land_given.clear();
             self.data.clear();
             self.work.clear();
             self.due.clear();
@@ -197,6 +201,7 @@ impl ChunkSaves {
                 let pending: BTreeSet<ChunkPos> = timed
                     .chain(self.released.keys().copied())
                     .chain(self.lying.values().map(|&(pos, _)| pos))
+                    .chain(self.creatures.values().flat_map(creature_chunks))
                     .chain(self.data.keys().map(|&(pos, _)| pos))
                     .chain(self.work.keys().map(|&(pos, _)| pos))
                     .collect();
@@ -246,6 +251,8 @@ impl ChunkSaves {
         self.timed.clear();
         self.released.clear();
         self.lying.clear();
+        self.creatures.clear();
+        self.land_given.clear();
         self.data.clear();
         self.work.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
@@ -339,6 +346,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         .chain(batch.released.iter().map(|release| release.chunk.pos()))
         .chain(batch.items.iter().flat_map(item_chunks))
         .chain(batch.lying.iter().map(|write| write.chunk.pos()))
+        .chain(batch.creatures.iter().flat_map(creature_chunks))
         .chain(batch.data.iter().map(|write| write.chunk.pos()))
         .chain(batch.work.iter().map(|write| write.chunk.pos()))
         .collect();

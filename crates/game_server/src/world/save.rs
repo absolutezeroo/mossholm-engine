@@ -46,8 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_persistence::{
-    ColumnKey, JournalEdit, LyingPlace, MetaChange, ModSpace, SkyRow, SurfaceWrite, TickBatch,
-    WorkRecord,
+    ColumnKey, CreatureKey, CreatureWrite, JournalEdit, LandGiven, LyingPlace, MetaChange,
+    ModSpace, SkyRow, SurfaceWrite, TickBatch, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::{Tick, VoxelWorld};
@@ -118,6 +118,10 @@ pub struct ChunkSaves {
     released: BTreeMap<ChunkPos, Option<u64>>,
     /// Where the stacks that lie in the world came to be (ADR 0091): each one's chunk and latest place.
     lying: BTreeMap<ItemId, (ChunkPos, LyingPlace)>,
+    /// The creatures that came, moved or are no more (ADR 0096): each one's latest.
+    creatures: BTreeMap<CreatureKey, CreatureWrite>,
+    /// The land that was given its creatures.
+    land_given: Vec<LandGiven>,
     /// What mods keep on blocks, set or gone: each cell's latest.
     data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
     /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
@@ -176,6 +180,8 @@ impl ChunkSaves {
                 || !self.timed.is_empty()
                 || !self.released.is_empty()
                 || !self.lying.is_empty()
+                || !self.creatures.is_empty()
+                || !self.land_given.is_empty()
                 || !self.data.is_empty()
                 || !self.work.is_empty()
                 || !self.due.is_empty()
