@@ -36,9 +36,13 @@ pub enum ItemOp {
     Swap { a: Stack, b: Stack },
     /// `count` new items join `into`, a stack of their type: no free slot is needed.
     Add { into: Stack, count: NonZeroU16 },
-    /// The tool `from`, one item that had taken `wear` uses, takes one more. Its last use is a
+    /// The tool `from`, one item that had taken `wear` uses, takes `by` more. Its last use is a
     /// `Destroy`, not this.
-    Wear { from: Stack, wear: u16 },
+    Wear {
+        from: Stack,
+        wear: u16,
+        by: NonZeroU16,
+    },
     /// `from` carries `data` from now on, `None` for a plain stack again.
     SetData {
         from: Stack,
@@ -111,8 +115,9 @@ impl ItemOp {
                 .checked_add(count.get())
                 .is_none()
                 .then_some("items added past what a stack can count"),
-            Self::Wear { from, wear } => (from.quantity.get() != 1 || *wear == u16::MAX)
-                .then_some("a worn stack that is not one item, or past what can be counted"),
+            Self::Wear { from, wear, by } => (from.quantity.get() != 1
+                || wear.checked_add(by.get()).is_none())
+            .then_some("a worn stack that is not one item, or past what can be counted"),
             Self::SetData { data, .. } => (data.as_ref())
                 .is_some_and(|data| data.is_empty() || data.len() > MAX_STACK_DATA_LEN)
                 .then_some("data of no byte, or past what a stack carries"),

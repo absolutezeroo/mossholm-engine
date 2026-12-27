@@ -148,8 +148,8 @@ async fn apply(
             record(tx, event(a.item, 0, a.quantity.get(), b.at, false)).await?;
             record(tx, event(b.item, 0, b.quantity.get(), a.at, false)).await
         }
-        ItemOp::Wear { from, wear } => {
-            use_once(tx, from, wear).await?;
+        ItemOp::Wear { from, wear, by } => {
+            wear_out(tx, from, (wear, by)).await?;
             record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
         }
         ItemOp::SetData { from, ref data } => {
@@ -330,15 +330,15 @@ async fn grow(
     Ok(held)
 }
 
-/// One use more of the tool `from`, found with `wear` uses.
-async fn use_once(
+/// `by` uses more of the tool `from`, found with `wear` uses.
+async fn wear_out(
     tx: &mut Transaction<'static, Sqlite>,
     from: Stack,
-    wear: u16,
+    (wear, by): (u16, NonZeroU16),
 ) -> Result<(), DbError> {
     let (owner_kind, owner_id) = from.at.owner.columns();
     let done = sqlx::query(
-        "UPDATE item SET wear = wear + 1 WHERE item_id = ?1 AND owner_kind = ?2 \
+        "UPDATE item SET wear = wear + ?7 WHERE item_id = ?1 AND owner_kind = ?2 \
          AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 AND wear = ?6",
     )
     .bind(id(from.item)?)
@@ -347,6 +347,7 @@ async fn use_once(
     .bind(i64::from(from.at.slot))
     .bind(i64::from(from.quantity.get()))
     .bind(i64::from(wear))
+    .bind(i64::from(by.get()))
     .execute(&mut **tx)
     .await?;
     one(&done, from.item)

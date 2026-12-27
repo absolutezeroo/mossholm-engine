@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:oak_shelf` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "PPP",
+        "S S",
+    ],
+    keys: {
+        "P": (item: "mossholm_survival:oak_planks"),
+        "S": (item: "mossholm_survival:stick"),
+    },
+    gives: [(item: "mossholm_survival:oak_shelf")],
+    group: "things",
+)

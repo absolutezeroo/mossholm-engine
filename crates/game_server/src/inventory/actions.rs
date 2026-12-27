@@ -1,18 +1,22 @@
 //! What a slot action does (ADR 0025): checked against the inventory, and the open container
 //! (ADR 0088), as the server holds them, then worked out in full as item operations before
 //! anything is journaled or changed, so a refused action changes nothing. [`apply_across`] does
-//! to the two what the database does with the same operation.
+//! to the two what the database does with the same operation. What is made in a grid is worked out in
+//! `crafting`.
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use game_content::items::ItemRegistry;
+use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
-use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef};
+use game_protocol::{Container, FIRST_GRID_SLOT, ItemId, Seen, SlotAction, SlotRef};
 
 use super::{HeldStack, Inventory, StackData};
+
+mod crafting;
 
 /// Why a slot action does nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,10 +26,12 @@ pub(crate) enum Rejected {
     /// A slot or a count out of range, a container no open screen has, or a slot that cannot
     /// take the stack.
     Invalid,
-    /// Not answered yet: quick stack and craft.
+    /// Not answered yet: quick stack.
     NotYet,
-    /// Nothing can lie where the player is, or nothing more.
+    /// Nothing can lie where the player is, or nothing more; or what is made has nowhere to go.
     NoRoom,
+    /// The player does not hold what the recipe takes.
+    Lacking,
     /// No id left for a new stack.
     NoIds,
     /// The world saves nothing now (halted, or its database behind).
@@ -45,6 +51,23 @@ pub(super) enum Planned {
     Select(u16),
 }
 
+/// The screen a player has open, as its actions go by it; the default with none open.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub(super) struct OpenScreen {
+    /// [`Rules::groups`].
+    pub(super) groups: Vec<(SlotHolder, u16)>,
+    pub(super) grid: Option<OpenGrid>,
+}
+
+/// The grid of an open screen: the player's slots from [`FIRST_GRID_SLOT`], row by row.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct OpenGrid {
+    pub(super) columns: u16,
+    pub(super) count: u16,
+    /// The numbers of the kinds of place it is.
+    pub(super) kinds: Vec<u16>,
+}
+
 /// What an action is judged by.
 pub(super) struct Rules<'a> {
     pub(super) items: &'a ItemRegistry,
@@ -54,6 +77,9 @@ pub(super) struct Rules<'a> {
     /// holder's follow one another from its slot 0. Empty with no screen open. The player's
     /// first is the one the held slot is in.
     pub(super) groups: &'a [(SlotHolder, u16)],
+    /// The grid of that screen, if it has one.
+    pub(super) grid: Option<&'a OpenGrid>,
+    pub(super) recipes: Option<&'a RecipeTable>,
     pub(super) owner: ItemOwner,
     /// The container the open screen shows, if it shows one.
     pub(super) other: Option<Other<'a>>,
@@ -111,7 +137,7 @@ pub(super) fn plan(
                 Some(other)
                     if other.name == held.name
                         && *count == from.quantity
-                        && from.at.slot < of.slots =>
+                        && of.has(from.at.slot) =>
                 {
                     ItemOp::Swap {
                         a: from,
@@ -134,7 +160,7 @@ pub(super) fn plan(
             let (side, _, from) = judge.source(from)?;
             let (there, to) = judge.target(*to)?;
             // A stack past the inventory's slots stays out of them: nothing goes there.
-            if there.at(to) == from.at || from.at.slot >= side.slots {
+            if there.at(to) == from.at || !side.has(from.at.slot) {
                 return Err(Rejected::Invalid);
             }
             let op = match there.inventory.get(to) {
@@ -179,9 +205,13 @@ pub(super) fn plan(
             };
             vec![op]
         }
-        SlotAction::QuickStack | SlotAction::Craft { .. } => {
-            return Err(Rejected::NotYet);
+        SlotAction::Craft { recipe, times, to } => {
+            judge.craft((*recipe, *times, *to), &mut new_id)?
         }
+        SlotAction::FillGrid { recipe, times } => {
+            judge.fill_grid((*recipe, *times), &mut new_id)?
+        }
+        SlotAction::QuickStack => return Err(Rejected::NotYet),
     };
     Ok(Planned::Ops(ops))
 }
@@ -195,9 +225,20 @@ struct Side<'a> {
     inventory: &'a Inventory,
     owner: ItemOwner,
     slots: u16,
+    /// How many slots of a grid it has too, from [`FIRST_GRID_SLOT`].
+    grid: u16,
 }
 
 impl Side<'_> {
+    /// Whether a stack may be put in `slot`.
+    fn has(&self, slot: u16) -> bool {
+        slot < self.slots || self.grid_slots().contains(&slot)
+    }
+
+    fn grid_slots(&self) -> Group {
+        FIRST_GRID_SLOT..FIRST_GRID_SLOT.saturating_add(self.grid)
+    }
+
     fn at(&self, slot: u16) -> ItemSlot {
         ItemSlot {
             owner: self.owner,
@@ -225,6 +266,7 @@ impl<'a> Judge<'a> {
             inventory: self.inventory,
             owner: self.rules.owner,
             slots: self.rules.slots,
+            grid: self.rules.grid.map_or(0, |grid| grid.count),
         }
     }
 
@@ -233,6 +275,7 @@ impl<'a> Judge<'a> {
             inventory: other.inventory,
             owner: other.owner,
             slots: other.slots,
+            grid: 0,
         })
     }
 
@@ -272,7 +315,7 @@ impl<'a> Judge<'a> {
     /// A slot a stack may be put in.
     fn target(&self, to: SlotRef) -> Result<(Side<'a>, u16), Rejected> {
         let side = self.side(to.container)?;
-        (to.slot < side.slots)
+        (side.has(to.slot))
             .then_some((side, to.slot))
             .ok_or(Rejected::Invalid)
     }
@@ -374,6 +417,7 @@ impl<'a> Judge<'a> {
                 let (first, side) = match holder {
                     SlotHolder::Player => (mine, Some(own)),
                     SlotHolder::Block => (theirs, other),
+                    SlotHolder::Grid => return Some(Some((own, own.grid_slots()))),
                 };
                 let start = *first;
                 *first = start.saturating_add(count);
@@ -384,8 +428,9 @@ impl<'a> Judge<'a> {
     }
 
     /// `from` sent away, in the order of the screen's groups: with a container open, from the
-    /// player into it and from it to the player; else to the groups it is not in. Onto the
-    /// stacks of its type with room, then what is left into the first empty slot.
+    /// player into it and from it to the player; else to the groups it is not in. Never into a grid,
+    /// and out of one always to the player's other groups. Onto the stacks of its type with room, then
+    /// what is left into the first empty slot.
     fn quick_move(&self, held: &HeldStack, mut from: Stack) -> Result<Vec<ItemOp>, Rejected> {
         let own = from.at;
         let within =
@@ -393,11 +438,15 @@ impl<'a> Judge<'a> {
         if !self.groups().any(|(side, group)| within(&side, &group)) {
             return Err(Rejected::Invalid);
         }
-        let across = self.rules.other.is_some();
+        let of_grid = |side: &Side<'_>, group: &Group| *group == side.grid_slots();
+        let laid = own.owner == self.rules.owner && self.own().grid_slots().contains(&own.slot);
+        let across = self.rules.other.is_some() && !laid;
         let others: Vec<(Side<'a>, u16)> = self
             .groups()
             .filter(|(side, group)| {
-                if across {
+                if of_grid(side, group) || (laid && side.owner != own.owner) {
+                    false
+                } else if across {
                     side.owner != own.owner
                 } else {
                     !within(side, group)
@@ -445,14 +494,14 @@ impl<'a> Judge<'a> {
         Ok(ops)
     }
 
-    /// Each of the holder's groups of the open screen put in order, except the player's first
+    /// Each of the holder's groups of the open screen put in order, except a grid and the player's first
     /// when it has others (the held slots, which the player arranged): stacks of one type
     /// poured into one another, then laid from the group's first slot by type name, the
     /// fullest first.
     fn sort(&self, of: Side<'a>) -> Result<Vec<ItemOp>, Rejected> {
         let groups: Vec<Group> = self
             .groups()
-            .filter(|(side, _)| side.owner == of.owner)
+            .filter(|(side, group)| side.owner == of.owner && *group != of.grid_slots())
             .map(|(_, group)| group)
             .collect();
         let skipped = usize::from(of.owner == self.rules.owner && groups.len() > 1);
@@ -742,15 +791,28 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 .extend(second.map(|held| (a.at.slot, held)));
         }
         ItemOp::Add { into, count } => grow(inventory, into.at.slot, count),
-        ItemOp::Wear { from, wear } => {
+        ItemOp::Wear { from, wear, by } => {
             if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
-                held.wear = wear.saturating_add(1);
+                held.wear = wear.saturating_add(by.get());
             }
         }
         ItemOp::SetData { from, ref data } => {
             if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
                 held.data = data.as_deref().map(StackData::new);
             }
+        }
+    }
+}
+
+/// What `by` uses more do to `from`, one item that takes `uses` and had taken `wear`: its last destroys
+/// it.
+pub(super) fn used(from: Stack, (wear, uses): (u16, u16), by: NonZeroU16) -> ItemOp {
+    if wear.saturating_add(by.get()) < uses {
+        ItemOp::Wear { from, wear, by }
+    } else {
+        ItemOp::Destroy {
+            from,
+            count: from.quantity,
         }
     }
 }

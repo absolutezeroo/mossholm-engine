@@ -52,8 +52,8 @@ impl Contents {
         self.load(&mut loaded, choice)
     }
 
-    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes and what its
-    /// blocks give as their files are now: an author tries a value without starting the game again
+    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes, recipes and
+    /// what its blocks give as their files are now: an author tries a value without starting the game again
     /// (ADR 0055, ADR 0074, ADR 0092). These alone: nothing the client read at its start depends on them, while it drew the blocks' looks
     /// for the blocks there were then.
     pub fn to_play(&self, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
@@ -63,7 +63,10 @@ impl Contents {
         };
         let (_, fresh) = game_server::load_content(&self.dir, choice)?;
         // A pack taken away since: its blocks are still known here, so is the rest of it.
+        // Recipes name items by their numbers: theirs, or none of them.
+        let recipes = fresh.items == kept.1.items;
         let same = fresh.bodies == kept.1.bodies
+            && (!recipes || fresh.recipes == kept.1.recipes)
             && fresh.emotes == kept.1.emotes
             && fresh.loot == kept.1.loot;
         if !fresh.packs.absent.is_empty() || same {
@@ -73,6 +76,9 @@ impl Contents {
         worldgen.bodies = fresh.bodies;
         worldgen.emotes = fresh.emotes;
         worldgen.loot = fresh.loot;
+        if recipes {
+            worldgen.recipes = fresh.recipes;
+        }
         let content = Arc::new((registry, worldgen));
         loaded.insert(choice.clone(), Arc::clone(&content));
         Ok(content)

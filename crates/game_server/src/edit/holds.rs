@@ -18,7 +18,9 @@ pub(crate) struct EditHolds {
     pub(crate) known: BTreeSet<BlockPos>,
     /// Cells whose stacks are to be read: mined, broken or placed.
     pub(crate) wanted: Vec<BlockPos>,
-    /// The players who used such a block, with its cell, in order.
+    /// The blocks whose use opens a screen that shows nothing of them (ADR 0092).
+    pub(crate) opening: BTreeSet<BlockId>,
+    /// The players who used a block of either sort, with its cell, in order.
     pub(crate) used: Vec<(Entity, BlockPos)>,
 }
 
@@ -28,6 +30,11 @@ impl EditHolds {
         if self.blocks.contains(&block) && self.wanted.len() < MAX_WANTED {
             self.wanted.push(cell);
         }
+    }
+
+    /// Whether using `block` opens a screen.
+    pub(crate) fn opens(&self, block: BlockId) -> bool {
+        self.blocks.contains(&block) || self.opening.contains(&block)
     }
 
     /// Whether `block` may be broken out of `cell`: it holds no stacks, or those it holds are known.

@@ -8,14 +8,13 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::ItemType;
-use game_content::screens::SlotHolder;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
-use game_protocol::{ItemId, PlayerId, SlotAction};
-use game_sim::{Blocks, Items, LyingBody};
+use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
+use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
-use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
+use super::actions::{self, OpenScreen, Other, Planned, Rejected, Rules, Sides};
 use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
@@ -107,6 +106,7 @@ impl Changes {
 pub(crate) struct ItemSystem<'w, 's> {
     pub(super) players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
     pub(super) items: Option<Res<'w, Items>>,
+    pub(super) recipes: Option<Res<'w, Recipes>>,
     pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
@@ -116,13 +116,13 @@ pub(crate) struct ItemSystem<'w, 's> {
 
 impl ItemSystem<'_, '_> {
     /// Does what `action` asks of the inventory of `player` and of the `container` it has
-    /// open: journaled, then applied, or nothing at all. What it throws flies as `thrown` says, and
+    /// open, on the `screen` it has open: journaled, then applied, or nothing at all. What it throws flies as `thrown` says, and
     /// stays where it is without it. The hotbar slot now held, if it selects one.
     pub(super) fn act(
         &mut self,
         player: Entity,
         action: &SlotAction,
-        groups: &[(SlotHolder, u16)],
+        screen: &OpenScreen,
         container: Option<OpenContainer<'_>>,
         thrown: Option<LyingBody>,
     ) -> Result<Option<u16>, Rejected> {
@@ -138,10 +138,13 @@ impl ItemSystem<'_, '_> {
         let owner = ItemOwner::Player(session.player);
         let thrown = thrown.filter(|_| matches!(action, SlotAction::Drop { .. }));
         let slots = self.limits.slots;
+        let recipes = self.recipes.as_deref().map(|recipes| &recipes.0);
         let rules = |ground| Rules {
             items,
             slots,
-            groups,
+            groups: &screen.groups,
+            grid: screen.grid.as_ref(),
+            recipes,
             owner,
             other: container.as_ref().map(|open| Other {
                 session: open.session,
@@ -241,7 +244,7 @@ impl ItemSystem<'_, '_> {
         &self,
         player: Entity,
         action: &SlotAction,
-        groups: &[(SlotHolder, u16)],
+        screen: &OpenScreen,
         container: (u16, BlockPos, u16, &Inventory),
     ) -> Option<(PlayerId, Vec<SlotChange>)> {
         let (session, inventory) = self.players.get(player).ok()?;
@@ -251,7 +254,9 @@ impl ItemSystem<'_, '_> {
         let rules = Rules {
             items: self.items.as_deref()?,
             slots: self.limits.slots,
-            groups,
+            groups: &screen.groups,
+            grid: screen.grid.as_ref(),
+            recipes: self.recipes.as_deref().map(|recipes| &recipes.0),
             owner,
             other: Some(Other {
                 session: number,
@@ -316,22 +321,11 @@ impl ItemSystem<'_, '_> {
             },
             quantity: held.quantity,
         };
-        let breaks = held.wear.saturating_add(1) >= uses;
+        let op = actions::used(from, (held.wear, uses), NonZeroU16::MIN);
         // One that holds stacks is destroyed by nothing: it stays at its last use.
-        if breaks && held.holds_stacks() {
+        if matches!(op, ItemOp::Destroy { .. }) && held.holds_stacks() {
             return;
         }
-        let op = if breaks {
-            ItemOp::Destroy {
-                from,
-                count: held.quantity,
-            }
-        } else {
-            ItemOp::Wear {
-                from,
-                wear: held.wear,
-            }
-        };
         if self.saves.record_item_op(op.clone()) {
             actions::apply(&mut inventory, &op);
             inventory.revision = inventory.revision.wrapping_add(1);
@@ -486,10 +480,12 @@ impl ItemSystem<'_, '_> {
         let kind = items.get(kind).ok_or(Refused::NoInventory)?;
         let into = Room {
             owner: ItemOwner::Player(owner),
-            merge_below: u16::MAX,
+            // Past the inventory's slots too, but never in a grid.
+            merge_below: FIRST_GRID_SLOT,
             free_below: self.limits.slots,
         };
-        let given = fill(&mut ops, ids, inventory, into, (kind, data), count);
+        let mut ids = || ids.allocate();
+        let given = fill(&mut ops, &mut ids, inventory, into, (kind, data), count);
         changes.ops.append(&mut ops);
         given
     }
@@ -568,7 +564,15 @@ impl ItemSystem<'_, '_> {
             free_below: into.slots,
         };
         let mut ops = Vec::new();
-        let given = fill(&mut ops, ids, into.inventory, room, (kind, data), count);
+        let mut ids = || ids.allocate();
+        let given = fill(
+            &mut ops,
+            &mut ids,
+            into.inventory,
+            room,
+            (kind, data),
+            count,
+        );
         // Room was counted: only the ids can run out.
         if given != Ok(count) {
             return Err("no id is left for a new stack");
@@ -791,12 +795,13 @@ impl ItemSystem<'_, '_> {
             quantity: held.quantity,
         };
         let uses = named(&held.name).and_then(|kind| kind.durability);
+        if uses.is_some() && held.quantity != NonZeroU16::MIN {
+            // Stacked before its type had uses: wear is of one.
+            return Err("they are several");
+        }
         let one = match uses {
-            Some(uses) if held.wear.saturating_add(1) < uses => ItemOp::Wear {
-                from,
-                wear: held.wear,
-            },
-            _ => ItemOp::Destroy {
+            Some(uses) => actions::used(from, (held.wear, uses), NonZeroU16::MIN),
+            None => ItemOp::Destroy {
                 from,
                 count: NonZeroU16::MIN,
             },
@@ -944,19 +949,19 @@ fn write_data(
 }
 
 /// Where new items may go.
-struct Room {
-    owner: ItemOwner,
+pub(super) struct Room {
+    pub(super) owner: ItemOwner,
     /// The stacks of these slots are topped up.
-    merge_below: u16,
+    pub(super) merge_below: u16,
     /// New stacks take the free ones of these slots.
-    free_below: u16,
+    pub(super) free_below: u16,
 }
 
-/// Into `inventory`, `count` items of `kind` as `room` allows, each operation added to `ops`: how
-/// many went in.
-fn fill(
+/// Into `inventory`, `count` items of `kind` as `room` allows, each operation added to `ops`, `new_id`
+/// numbering each stack made: how many went in.
+pub(super) fn fill(
     ops: &mut Vec<ItemOp>,
-    ids: &mut ItemIds,
+    new_id: &mut dyn FnMut() -> Option<ItemId>,
     inventory: &mut Inventory,
     room: Room,
     (kind, data): (&ItemType, Option<&StackData>),
@@ -988,7 +993,7 @@ fn fill(
         let Some(slot) = inventory.free_slot(room.free_below) else {
             break;
         };
-        let Some(item) = ids.allocate() else {
+        let Some(item) = new_id() else {
             if left == count {
                 return Err(Refused::NoIds);
             }

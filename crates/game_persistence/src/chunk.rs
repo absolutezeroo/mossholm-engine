@@ -9,6 +9,7 @@
 
 mod batch;
 mod blob;
+mod data;
 mod key;
 mod sky;
 mod surface;
@@ -16,6 +17,7 @@ mod timed;
 
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
+pub use data::{CellWrite, MAX_CELL_DATA_LEN, StoredCellData};
 pub use key::{ChunkKey, ColumnKey};
 pub(crate) use sky::{MASK_BYTES, column_from, mask_from_db, mask_to_db};
 pub use sky::{SkyRow, SkyWrite};

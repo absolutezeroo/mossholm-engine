@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
-use game_content::{gauges::GaugeTable, items::ItemRegistry, skies::PackSkies};
+use game_content::{
+    gauges::GaugeTable, items::ItemRegistry, recipes::RecipeTable, skies::PackSkies,
+};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
 
 /// The block registry as a simulation resource: every block property the simulation reads
@@ -28,6 +30,11 @@ pub struct Skies(pub PackSkies);
 /// with it: what both sides number them by.
 #[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
 pub struct GaugeNames(pub GaugeTable);
+
+/// The recipes and the kinds of places they are made in (ADR 0092), from the same source as [`Blocks`] and
+/// inserted with it: what both sides number them by.
+#[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
+pub struct Recipes(pub RecipeTable);
 
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///

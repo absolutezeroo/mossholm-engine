@@ -1,0 +1,431 @@
+use super::*;
+use crate::LoadError;
+use crate::blocks::{LoadedPacks, PackSource, load_packs};
+use crate::items::{ItemTagSource, load_item_tags};
+use crate::pack::parse_manifest;
+use crate::test_support::{
+    ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, shipped, shipped_recipes,
+};
+
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "^0.1")])"#;
+
+/// What the pack `m` has beside its recipes: `a` to `e`, of which `d` wears, and a tag of two of them.
+const ITEMS: [(&str, &str); 5] = [
+    ("a.ron", r#"(tags: ["m:ab"])"#),
+    ("b.ron", r#"(tags: ["m:ab"])"#),
+    ("c.ron", "(stack: (max: 4))"),
+    ("d.ron", "(durability: (max: 10))"),
+    ("e.ron", "()"),
+];
+const TAGS: [(&str, &str); 2] = [("ab.ron", "()"), ("none.ron", "()")];
+
+fn content() -> LoadedPacks {
+    let engine = PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &ENGINE_BLOCK_FILES[..],
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+    };
+    let pack = PackSource {
+        dir: "content/m",
+        manifest: MANIFEST,
+        block_files: &[],
+        item_files: &ITEMS,
+        ..engine
+    };
+    load_packs(&[engine, pack]).unwrap()
+}
+
+/// The recipes of the pack `m`, that has the kinds `m:hand` and `m:bench`; or every error, one a line.
+fn load(recipes: &[(&str, &str)]) -> Result<RecipeTable, String> {
+    let loaded = content();
+    let manifest = parse_manifest(MANIFEST).unwrap();
+    let tags = ItemTagSource {
+        dir: "content/m",
+        manifest: &manifest,
+        files: &TAGS,
+    };
+    let tags = load_item_tags(&[tags], &loaded).unwrap();
+    let source = RecipeSource {
+        dir: "content/m",
+        manifest: &manifest,
+        recipes,
+        kinds: &[("hand.ron", "()"), ("bench.ron", r#"(icon: "m:e")"#)],
+    };
+    load_recipes(&[source], &loaded, &tags).map_err(|error| match error {
+        LoadError::Invalid(errors) => {
+            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            errors.join("\n")
+        }
+        other => panic!("{other:?}"),
+    })
+}
+
+/// Recipes of every sort on the first items of `items`, for the snapshot's tests.
+pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
+    let one = |items: &[u16]| Ingredient {
+        items: items.iter().copied().map(ItemTypeId).collect(),
+        count: 1,
+        wears: 0,
+        leaves: None,
+        keeps_data: false,
+    };
+    let kind = |name: &str, icon| RecipeKind {
+        name: name.to_owned(),
+        icon,
+    };
+    let kinds = vec![kind("a:bench", Some(ItemTypeId(2))), kind("a:hand", None)];
+    let shaped = Recipe {
+        name: "a:shaped".to_owned(),
+        at: vec![0, 1],
+        ingredients: vec![
+            one(&[0, 1, 300]),
+            Ingredient {
+                leaves: Some(ItemTypeId(4)),
+                ..one(&[3])
+            },
+        ],
+        shape: Some(Shape {
+            columns: 2,
+            places: vec![1, 1, 0, 2],
+            mirrored: true,
+        }),
+        gives: vec![(ItemTypeId(5), 1), (ItemTypeId(6), 1)],
+        group: Some("tools".to_owned()),
+    };
+    let loose = Recipe {
+        name: "a:loose".to_owned(),
+        at: vec![1],
+        ingredients: vec![one(&[1]), one(&[2])],
+        shape: None,
+        gives: vec![(ItemTypeId(0), 1)],
+        group: None,
+    };
+    RecipeTable::new(kinds, vec![loose, shaped], items).unwrap()
+}
+
+/// A recipe of the hand, of `rest`.
+fn hand(rest: &str) -> String {
+    format!("(at: [\"m:hand\"], {rest})")
+}
+
+/// Places row by row: a letter for one of its item, a space for none.
+fn grid(rows: &[&str], items: &ItemRegistry) -> (usize, Vec<Option<Laid>>) {
+    let laid = |letter: char| {
+        let item = items.id_of(&format!("m:{letter}"))?;
+        let uses = items.get(item)?.durability;
+        Some(Laid {
+            item,
+            count: 1,
+            uses,
+        })
+    };
+    let places = rows.iter().flat_map(|row| row.chars()).map(laid);
+    (rows[0].len(), places.collect())
+}
+
+/// The name of what `rows` make in the hand, and how many times.
+fn made(recipes: &RecipeTable, rows: &[&str]) -> Option<(String, u16)> {
+    let items = content().items;
+    let (columns, places) = grid(rows, &items);
+    let grid = Grid {
+        columns,
+        places: &places,
+    };
+    let hand = recipes.kind("m:hand").unwrap();
+    let (number, fit) = recipes.made_in(&[hand], grid)?;
+    let filled = places.iter().filter(|place| place.is_some()).count();
+    assert_eq!(fit.taken.len(), filled);
+    Some((recipes.get(number)?.name.clone(), fit.times))
+}
+
+#[test]
+fn a_shape_fits_anywhere_and_mirrored() {
+    let text = hand(
+        r#"pattern: ["AA ", "  C", "   "], keys: { "A": (item: "m:a"), "C": (item: "m:c") },
+        gives: [(item: "m:e", count: 3)]"#,
+    );
+    let recipes = load(&[("one.ron", &text)]).unwrap();
+    let recipe = &recipes.recipes()[0];
+    // The empty row is cut.
+    let shape = recipe.shape.as_ref().unwrap();
+    assert_eq!((shape.columns, shape.rows()), (3, 2));
+    let found = Some(("m:one".to_owned(), 1));
+    assert_eq!(made(&recipes, &["aa ", "  c", "   "]), found);
+    assert_eq!(made(&recipes, &["   ", " aa", "c  "]), found);
+    assert_eq!(made(&recipes, &["    ", "    ", " aa ", "   c"]), found);
+    for other in [
+        &["aa ", "  c", "b  "][..],
+        &["aa ", "   ", "  c"],
+        &["  c", "aa ", "   "],
+        &["ab ", "  c", "   "],
+        &["aa", "  "],
+        &["   ", "   ", "   "],
+    ] {
+        assert_eq!(made(&recipes, other), None, "{other:?}");
+    }
+
+    let text = text.replace("pattern", "mirrored: false, pattern");
+    let recipes = load(&[("one.ron", &text)]).unwrap();
+    assert_eq!(made(&recipes, &["aa ", "  c", "   "]), found);
+    assert_eq!(made(&recipes, &[" aa", "c  ", "   "]), None);
+}
+
+/// Of a tag's items and one of them, each has its place whatever the order they are laid in.
+#[test]
+fn any_order_gives_each_its_place() {
+    let text = hand(r##"takes: [(item: "#m:ab"), (item: "m:a")], gives: [(item: "m:e")]"##);
+    let recipes = load(&[("one.ron", &text)]).unwrap();
+    let found = Some(("m:one".to_owned(), 1));
+    for fits in [["ab", "  "], ["ba", "  "], ["a ", " b"], ["a ", "a "]] {
+        assert_eq!(made(&recipes, &fits), found, "{fits:?}");
+    }
+    for other in [["bb", "  "], ["a ", "  "], ["ab", "a "], ["ac", "  "]] {
+        assert_eq!(made(&recipes, &other), None, "{other:?}");
+    }
+}
+
+#[test]
+fn how_many_times_is_what_the_least_allows() {
+    let text = hand(
+        r#"takes: [(item: "m:a", count: 2), (item: "m:d", wears: 3)], gives: [(item: "m:e")]"#,
+    );
+    let recipes = load(&[("one.ron", &text)]).unwrap();
+    let items = content().items;
+    let times = |count: u16, uses: u16| {
+        let laid = |name: &str, count, uses| Laid {
+            item: items.id_of(name).unwrap(),
+            count,
+            uses,
+        };
+        let places = [
+            Some(laid("m:d", 1, Some(uses))),
+            Some(laid("m:a", count, None)),
+        ];
+        let grid = Grid {
+            columns: 2,
+            places: &places,
+        };
+        Some(recipes.recipes()[0].fits(grid)?.times)
+    };
+    assert_eq!(times(99, 9), Some(3));
+    // The last use serves, though less is left than it takes.
+    assert_eq!(times(99, 10), Some(4));
+    assert_eq!(times(99, 1), Some(1));
+    assert_eq!(times(5, 9), Some(2));
+    assert_eq!(times(1, 9), None);
+    assert_eq!(times(99, 0), None);
+}
+
+/// One with a shape first, then the one that accepts fewer items, then by name; only of the place asked.
+#[test]
+fn of_several_the_most_precise_is_made() {
+    let recipe = |takes: &str| hand(&format!("{takes}, gives: [(item: \"m:e\")]"));
+    let loose = recipe(r#"takes: [(item: "m:a")]"#);
+    let tag = recipe(r##"pattern: ["A"], keys: { "A": (item: "#m:ab") }"##);
+    let item = recipe(r#"pattern: ["A"], keys: { "A": (item: "m:a") }"#);
+    let bench = item.replace("m:hand", "m:bench");
+    let all = [
+        ("a_loose.ron", loose.as_str()),
+        ("b_bench.ron", &bench),
+        ("c_tag.ron", &tag),
+        ("d_item.ron", &item),
+        ("e_item.ron", &item),
+    ];
+    let name = |files: &[(&str, &str)]| made(&load(files).unwrap(), &["a"]).unwrap().0;
+    assert_eq!(name(&all), "m:d_item");
+    assert_eq!(name(&all[..3]), "m:c_tag");
+    assert_eq!(name(&all[..2]), "m:a_loose");
+}
+
+#[test]
+fn a_recipe_takes_the_place_of_others() {
+    let one = hand(r#"takes: [(item: "m:a")], gives: [(item: "m:e")]"#);
+    let two = one.replace("(at", r#"(replaces: ["m:one"], at"#);
+    let names = |files: &[(&str, &str)]| {
+        let recipes = load(files)?;
+        let names = recipes.recipes().iter().map(|recipe| recipe.name.clone());
+        Ok::<_, String>(names.collect::<Vec<_>>())
+    };
+    assert_eq!(
+        names(&[("one.ron", &one), ("two.ron", &two)]).unwrap(),
+        ["m:two"]
+    );
+    let gone = r#"(replaces: ["m:one"])"#;
+    assert!(
+        names(&[("one.ron", &one), ("two.ron", gone)])
+            .unwrap()
+            .is_empty()
+    );
+    let error = names(&[("two.ron", gone)]).unwrap_err();
+    assert!(error.contains("has the recipe `m:one`"), "{error}");
+}
+
+#[test]
+fn what_cannot_be_is_told_at_its_file() {
+    let gives = r#"gives: [(item: "m:e")]"#;
+    let takes = r#"takes: [(item: "m:a")]"#;
+    let both = |rest: &str| hand(&format!("{rest}, {gives}"));
+    let letters: String = ('\u{4e00}'..='\u{4f2b}')
+        .map(|letter| format!(r#""{letter}": (item: "m:a"), "#))
+        .collect();
+    let cases = [
+        (format!("({takes}, {gives})"), "no place it is made in"),
+        (
+            format!("(at: [\"m:x\"], {takes}, {gives})"),
+            "kind of place `m:x`",
+        ),
+        (
+            format!("(at: [\"m:hand\", \"m:hand\"], {takes}, {gives})"),
+            "twice",
+        ),
+        (hand(gives), "or else `takes`"),
+        (hand(takes), "gives nothing"),
+        (
+            both(&format!(
+                r#"{takes}, pattern: ["A"], keys: {{ "A": (item: "m:a") }}"#
+            )),
+            "or else `takes`",
+        ),
+        (both(r#"takes: [(item: "m:x")]"#), "the item `m:x`"),
+        (both(r#"takes: [(item: "other:x")]"#), "does not depend on"),
+        (both(r##"takes: [(item: "#m:x")]"##), "the tag `m:x`"),
+        (both(r##"takes: [(item: "#m:none")]"##), "holds no item"),
+        (both(r#"takes: [(item: "m:a", count: 0)]"#), "`count`"),
+        (both(r#"takes: [(item: "m:a", wears: 1)]"#), "`durability`"),
+        (
+            both(r#"takes: [(item: "m:d", wears: 1, leaves: "m:a")]"#),
+            "leaves nothing else",
+        ),
+        (
+            both(r#"takes: [(item: "m:a", leaves: "m:x")]"#),
+            "the item `m:x`",
+        ),
+        (
+            both(r#"takes: [(item: "m:a", keeps_data: true), (item: "m:b", keeps_data: true)]"#),
+            "`keeps_data`",
+        ),
+        (
+            both(r#"pattern: ["AA"], keys: { "A": (item: "m:a", keeps_data: true) }"#),
+            "`keeps_data`",
+        ),
+        (
+            both(r#"pattern: ["AB"], keys: { "A": (item: "m:a") }"#),
+            "`B`, which `keys` does not",
+        ),
+        (
+            both(r#"pattern: ["A"], keys: { "A": (item: "m:a"), "B": (item: "m:b") }"#),
+            "nowhere in `pattern`",
+        ),
+        (
+            both(r#"pattern: ["A", "AA"], keys: { "A": (item: "m:a") }"#),
+            "as long as each other",
+        ),
+        (
+            both(r#"pattern: ["A"], keys: { "AB": (item: "m:a") }"#),
+            "not one letter",
+        ),
+        (
+            both(&format!(
+                r#"pattern: ["\u{{4e00}}"], keys: {{ {letters} }}"#
+            )),
+            "more than 81 letters",
+        ),
+        (both(r#"pattern: [" "], keys: {}"#), "is empty"),
+        (
+            both(r#"pattern: ["AAAAAAAAAA"], keys: { "A": (item: "m:a") }"#),
+            "larger than 9 by 9",
+        ),
+        (
+            hand(&format!(r#"{takes}, gives: [(item: "m:c", count: 5)]"#)),
+            "more than one stack",
+        ),
+        (both(&format!(r#"{takes}, group: "No""#)), "`group`"),
+        (both(&format!("{takes}, takse: []")), "takse"),
+    ];
+    for (text, told) in cases {
+        let error = load(&[("one.ron", &text)]).unwrap_err();
+        assert!(error.contains(told), "{text}\n{error}");
+        assert!(error.contains("content/m/recipes/one.ron"), "{error}");
+    }
+    let error = load(&[("No.ron", "()")]).unwrap_err();
+    assert!(error.contains("No.ron"), "{error}");
+}
+
+/// A recipe is made nowhere when no grid is one of its places, or none is large enough.
+#[test]
+fn a_recipe_no_grid_makes_is_found() {
+    use crate::screens::{ScreenDef, ScreenDefs, SlotGroup, SlotHolder};
+    let gives = r#"gives: [(item: "m:e")]"#;
+    let wide = hand(&format!(
+        r#"pattern: ["AAA"], keys: {{ "A": (item: "m:a") }}, {gives}"#
+    ));
+    let small = hand(&format!(
+        r#"pattern: ["A"], keys: {{ "A": (item: "m:a") }}, {gives}"#
+    ));
+    let bench = small.replace("m:hand", "m:bench");
+    let recipes = load(&[
+        ("bench.ron", &bench),
+        ("small.ron", &small),
+        ("wide.ron", &wide),
+    ]);
+    let recipes = recipes.unwrap();
+    let grid = SlotGroup {
+        name: "grid".to_owned(),
+        count: 4,
+        from: SlotHolder::Grid,
+        columns: 2,
+        makes: vec!["m:hand".to_owned(), "m:gone".to_owned()],
+    };
+    assert_eq!(recipes.kinds_of(&grid), [recipes.kind("m:hand").unwrap()]);
+    let screen = ScreenDef {
+        slots: vec![grid],
+        ..ScreenDef::default()
+    };
+    let screens = ScreenDefs::new([("m:hand".to_owned(), screen)].into());
+    assert_eq!(recipes.made_nowhere(&screens), ["m:bench", "m:wide"]);
+}
+
+/// The recipes of the survival pack load, and each is one that a grid of what it takes makes.
+#[test]
+fn the_shipped_recipes_load_and_are_made() {
+    let loaded = shipped();
+    let recipes = shipped_recipes();
+    assert!(recipes.made_nowhere(&loaded.screens).is_empty());
+    for (number, recipe) in (0..).zip(recipes.recipes()) {
+        let laid = |ingredient: &Ingredient| Laid {
+            item: ingredient.items[0],
+            count: ingredient.count,
+            uses: loaded.items.get(ingredient.items[0]).unwrap().durability,
+        };
+        let (columns, places): (usize, Vec<Option<Laid>>) = match &recipe.shape {
+            Some(shape) => {
+                let places = shape.places.iter().map(|&laid_there| {
+                    let one = usize::from(laid_there).checked_sub(1)?;
+                    Some(laid(&recipe.ingredients[one]))
+                });
+                (usize::from(shape.columns), places.collect())
+            }
+            None => (
+                3,
+                recipe
+                    .ingredients
+                    .iter()
+                    .map(|one| Some(laid(one)))
+                    .collect(),
+            ),
+        };
+        let grid = Grid {
+            columns,
+            places: &places,
+        };
+        let made = recipes.made_in(&recipe.at, grid).map(|(number, _)| number);
+        assert_eq!(made, Some(number), "{}", recipe.name);
+    }
+}

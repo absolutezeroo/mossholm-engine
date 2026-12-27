@@ -58,6 +58,7 @@ pub mod missing;
 pub mod pack;
 pub mod particles;
 mod program;
+pub mod recipes;
 pub mod report;
 pub mod screens;
 pub mod script_api;
@@ -366,6 +367,10 @@ pub enum ContentError {
     /// is what names it.
     #[error("{at}: {message}")]
     Loot { at: String, message: String },
+    /// A recipe or a kind of place that cannot be, or that names what nothing has (ADR 0092); `at` is what
+    /// names it.
+    #[error("{at}: {message}")]
+    Recipe { at: String, message: String },
     /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Script { at: String, message: String },

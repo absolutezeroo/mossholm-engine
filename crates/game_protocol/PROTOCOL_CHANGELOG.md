@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v51 — 2026-12-27
+
+- Making things (ADR 0092). `SlotAction::Craft` (variant 9), never answered until now, is laid out anew: `recipe`, a varint; `times`, a varint of 16 bits, no longer one byte; `to`, an option of a slot. New variant 10, `FillGrid { recipe, times }`, two varints. Both inside `ClientIntent::Slot`, on the same channel and at the same rate as the other slot actions; answered by the slots that change.
+- The slots of a player's grid are slots of `Container::Player` from 4096 on (`FIRST_GRID_SLOT`): in the clients' actions and in `UiToClient::Slots` alike.
+- The registry snapshot ends with the recipes: the kinds of place, each a name and an option of an item; then the recipes, each its name, the numbers of its kinds, what it takes (`items`, `count`, `wears`, an option of what it `leaves`, `keeps_data`), an option of its shape (`columns`, one byte a place, `mirrored`), what it gives as items and counts, and an option of its group. Each slot group of a screen ends with its `columns` (one byte) and the kinds of place it is (a list of names, 8 at most), and `SlotHolder` has a new variant 2, `Grid`. `CONTENT_HASH_VERSION` 28.
+- Goldens, for the owner's review: `ui_messages` (the line of `Craft` ends with one more byte, two lines added); `the_preimage_layout_is_pinned` (the version byte `1c`, two more `00` at its end); `PROTOCOL_VERSION` 51: the LAN token request's and announcement's version byte becomes `33` (`tests/lan_golden.rs`).
+
 ## v50 — 2026-12-27
 
 - Stacks lying in the world (ADR 0091). New variant 23 of `WorldToClient`, `Lying { events }` on `WorldChannel`: at most 28 events, in order, each a variant byte then: `Here` (0) and `Came` (1), a stack (`id`, a varint number of the server's run; `kind`, `count`, `at` and `vel`, each three zigzag varints); `Moves` (2) `id`, `at`, `vel`; `Rests` (3) `id`, `at`; `Count` (4) `id`, `count`; `Taken` (5) `id`, `to`, `left`; `Gone` (6) `id`, `why`, one byte. To the clients whose player is near, when something happens to one; nothing for one at rest. Under 1,200 bytes.

@@ -24,9 +24,13 @@ use game_voxel::mining::Tool;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{Consumed, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES};
+use crate::recipes::{
+    Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, Recipe, RecipeKind,
+    RecipeTable, Shape,
+};
 use crate::screens::{
-    MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef,
-    ValueKind, check_definition,
+    MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder,
+    ValueDef, ValueKind, check_definition,
 };
 use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
@@ -593,6 +597,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let screens = decode_screens(&mut reader)?;
     let skies = decode_skies(&mut reader)?;
     let gauges = decode_gauges(&mut reader)?;
+    let (kinds, recipes) = decode_recipes(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -602,10 +607,14 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    if encode_preimage(&registry, &items, &bodies, &screens, &skies, &gauges) != preimage {
+    let recipes = RecipeTable::new(kinds, recipes, &items)?;
+    let again = encode_preimage(
+        &registry, &items, &bodies, &screens, &skies, &gauges, &recipes,
+    );
+    if again != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items, bodies, screens, skies, gauges))
+    Ok((registry, items, bodies, screens, skies, gauges, recipes))
 }
 
 /// How an item is consumed; [`ItemRegistry::new`] holds it to the loader's rules.
@@ -630,6 +639,78 @@ fn decode_gauges(reader: &mut Reader<'_>) -> Result<GaugeTable, SnapshotError> {
         gauges.push((reader.text()?, reader.take::<GaugeBounds>()?));
     }
     Ok(GaugeTable::new(gauges)?)
+}
+
+/// The kinds of places and the recipes, each list's length checked before it is allocated;
+/// [`RecipeTable::new`] holds them to the loader's rules.
+fn decode_recipes(
+    reader: &mut Reader<'_>,
+) -> Result<(Vec<RecipeKind>, Vec<Recipe>), SnapshotError> {
+    // Not reserved ahead, as the items.
+    let mut kinds = Vec::new();
+    for _ in 0..reader.len("kinds of places", MAX_RECIPE_KINDS)? {
+        kinds.push(RecipeKind {
+            name: reader.text()?,
+            icon: reader.take()?,
+        });
+    }
+    let mut recipes = Vec::new();
+    for _ in 0..reader.len("recipes", MAX_RECIPES)? {
+        let name = reader.text()?;
+        let mut at = Vec::new();
+        for _ in 0..reader.len("places of a recipe", MAX_RECIPE_KINDS)? {
+            at.push(reader.take()?);
+        }
+        let mut ingredients = Vec::new();
+        for _ in 0..reader.len("ingredients of a recipe", MAX_INGREDIENTS)? {
+            let mut items = Vec::new();
+            for _ in 0..reader.len("items of an ingredient", MAX_ITEM_TYPES)? {
+                items.push(reader.take()?);
+            }
+            ingredients.push(Ingredient {
+                items,
+                count: reader.take()?,
+                wears: reader.take()?,
+                leaves: reader.take()?,
+                keeps_data: reader.take()?,
+            });
+        }
+        let shape = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let columns = reader.take()?;
+                let mut places = Vec::new();
+                for _ in 0..reader.len("places of a shape", MAX_INGREDIENTS)? {
+                    places.push(reader.take()?);
+                }
+                let mirrored = reader.take()?;
+                Some(Shape {
+                    columns,
+                    places,
+                    mirrored,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
+        let mut gives = Vec::new();
+        for _ in 0..reader.len("stacks a recipe gives", MAX_GIVEN)? {
+            gives.push(reader.take()?);
+        }
+        let group = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(reader.text()?),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
+        recipes.push(Recipe {
+            name,
+            at,
+            ingredients,
+            shape,
+            gives,
+            group,
+        });
+    }
+    Ok((kinds, recipes))
 }
 
 /// The rules of the skies, each list's length checked before it is allocated, then all held to the
@@ -705,10 +786,19 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
         let slot_count = reader.len("slot groups of a screen", MAX_SCREEN_NAMES)?;
         let mut slots = Vec::with_capacity(slot_count);
         for _ in 0..slot_count {
+            let (name, count) = (reader.text()?, reader.take()?);
+            let (from, columns) = (reader.take::<SlotHolder>()?, reader.take()?);
+            let kinds = reader.len("kinds of a grid", MAX_GRID_KINDS)?;
+            let mut makes = Vec::with_capacity(kinds);
+            for _ in 0..kinds {
+                makes.push(reader.text()?);
+            }
             slots.push(SlotGroup {
-                name: reader.text()?,
-                count: reader.take()?,
-                from: reader.take::<SlotHolder>()?,
+                name,
+                count,
+                from,
+                columns,
+                makes,
             });
         }
         let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;

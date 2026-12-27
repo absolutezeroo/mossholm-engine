@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:workbench` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "PP",
+        "PP",
+    ],
+    keys: {
+        "P": (item: "#mossholm_survival:planks"),
+    },
+    gives: [(item: "mossholm_survival:workbench")],
+    group: "things",
+)

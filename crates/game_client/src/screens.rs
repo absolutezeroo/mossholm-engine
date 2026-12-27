@@ -7,6 +7,8 @@
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
+//! - `made`: what the screen's grid makes of what lies in it.
+//! - `book`: the recipes that the screen's grid makes, to look for and lay in it.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
@@ -15,6 +17,8 @@
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
+mod book;
+mod made;
 pub(crate) mod pick;
 mod preview;
 mod server;
@@ -25,7 +29,7 @@ mod tests;
 mod tip;
 mod view;
 
-pub(crate) use slots::{ItemIcons, Shown, SlotContent, draw_stack, left};
+pub(crate) use slots::{ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, left};
 pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
 use std::path::PathBuf;
@@ -75,11 +79,16 @@ pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
     crate::session::reset_on_leave::<server::ServerScreen>(app);
     crate::session::reset_on_leave::<ItemIcons>(app);
+    crate::session::reset_on_leave::<WantedIcons>(app);
     app.init_resource::<crate::texts::Texts>()
         .init_resource::<server::ServerScreen>()
         .init_resource::<pick::Picked>()
         .init_resource::<pick::Dragged>()
+        .init_resource::<made::MadeNow>()
+        .init_resource::<made::Taken>()
+        .init_resource::<book::Book>()
         .init_resource::<ItemIcons>()
+        .init_resource::<WantedIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()
         .add_message::<crate::net::inventory::ScreenRequest>()
@@ -87,12 +96,21 @@ pub fn plugin(app: &mut App) {
         .add_observer(view::click)
         .add_observer(view::close)
         .add_observer(pick::click_slot)
+        .add_observer(made::click)
+        .add_observer(book::click)
         .add_systems(
             Update,
             (
                 view::rescale,
                 view::sync.in_set(ScreenView),
                 slots::fill_slots.in_set(ScreenView),
+                made::follow,
+                made::draw.in_set(ScreenView),
+                made::drag,
+                book::follow,
+                book::draw.in_set(ScreenView),
+                book::draw_tabs.in_set(ScreenView),
+                book::ghosts.in_set(ScreenView),
                 pick::drag,
                 pick::mark_picked,
                 tip::name_hovered,
@@ -106,7 +124,7 @@ pub fn plugin(app: &mut App) {
             (
                 (
                     server::ask_with_key.run_if(crate::player::input_gate::player_controls_active),
-                    server::close_with_key,
+                    server::close_with_key.run_if(crate::player::input_gate::nothing_typed),
                 )
                     .chain()
                     .in_set(ClientSet::Controls),

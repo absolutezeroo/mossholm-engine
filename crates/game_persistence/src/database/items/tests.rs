@@ -328,25 +328,29 @@ fn a_slot_holds_one_stack_and_an_id_is_given_once() {
 }
 
 #[test]
-fn a_tool_wears_one_use_at_a_time_from_the_wear_it_has() {
+fn a_tool_wears_from_the_wear_it_has() {
     let temp = TempDir::new("items-wear");
     block_on(async {
         let db = world(&temp).await;
-        let use_from = |wear| ItemOp::Wear {
+        let use_by = |wear, by| ItemOp::Wear {
             from: stack(1, 0, 1),
             wear,
+            by: count(by),
         };
+        let use_from = |wear| use_by(wear, 1);
         commit(&db, of(vec![create(1, ROD, 0, 1)])).await;
         commit(&db, of(vec![use_from(0), use_from(1)])).await;
         assert_eq!(wear_of(&db, 1).await, 2);
+        commit(&db, of(vec![use_by(2, 5)])).await;
+        assert_eq!(wear_of(&db, 1).await, 7);
         // A wear the database does not have is a divergence: the whole tick fails.
-        let tick = of(vec![use_from(2), use_from(2)]);
+        let tick = of(vec![use_from(7), use_from(7)]);
         let twice = try_commit(&db, tick).await;
         assert!(
             matches!(twice, Err(DbError::ItemDiverged { .. })),
             "{twice:?}"
         );
-        assert_eq!(wear_of(&db, 1).await, 2);
+        assert_eq!(wear_of(&db, 1).await, 7);
         assert_eq!(unbalanced(&db).await, Vec::<i64>::new());
         db.close().await.unwrap();
     });
@@ -400,10 +404,12 @@ fn a_meaningless_operation_is_an_invalid_batch() {
         ItemOp::Wear {
             from: stack(1, 0, 2),
             wear: 0,
+            by: count(1),
         },
         ItemOp::Wear {
             from: stack(1, 0, 1),
-            wear: u16::MAX,
+            wear: u16::MAX - 1,
+            by: count(2),
         },
     ];
     for (case, op) in cases.into_iter().enumerate() {

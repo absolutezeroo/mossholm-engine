@@ -470,6 +470,7 @@ impl Model {
                     fluids: checkpoint.fluids.clone(),
                     timed: StoredTimed::default(),
                     edits: Vec::new(),
+                    data: Default::default(),
                 },
             );
         }

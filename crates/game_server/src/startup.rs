@@ -21,6 +21,7 @@ use game_content::{
     loot::PackLoot,
     missing::ConsentToken,
     pack::{OnDeath, PackManifest},
+    recipes::RecipeTable,
     scripts::{PackScript, ScriptSource},
     skins::WardrobePack,
 };
@@ -35,6 +36,7 @@ use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
+use crate::world::BlockData;
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
 };
@@ -85,6 +87,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.mechanism_limits())
         .insert_resource(config.join_limits())
         .insert_resource(config.inventory_limits())
+        .insert_resource(config.block_data_limits())
         .insert_resource(config.slot_action_limits())
         .insert_resource(config.lying_limits())
         .insert_resource(config.slow_tick_settings())
@@ -285,6 +288,7 @@ pub fn load_content(
     let mut status_files = Vec::with_capacity(wanted.len());
     let mut item_tag_files = Vec::with_capacity(wanted.len());
     let mut loot_files = Vec::with_capacity(wanted.len());
+    let mut recipe_files = Vec::with_capacity(wanted.len());
     let mut script_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
@@ -326,6 +330,8 @@ pub fn load_content(
         status_files.push((id.clone(), optional("statuses")?));
         item_tag_files.push((id.clone(), optional("item_tags")?));
         loot_files.push((id.clone(), optional("loot")?));
+        let recipes = (optional("recipes")?, optional("recipe_kinds")?);
+        recipe_files.push((id.clone(), recipes));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -377,7 +383,9 @@ pub fn load_content(
     loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
-    let loot = load_loot(content_dir, &item_tag_files, &loot_files, &loaded)?;
+    let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
+    let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
+    let loot = load_loot(content_dir, &loot_files, &loaded, tags)?;
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
@@ -466,6 +474,7 @@ pub fn load_content(
         bodies: loaded.bodies,
         emotes,
         loot,
+        recipes,
         scripts,
         screens: PackScreens {
             defs: loaded.screens,
@@ -555,24 +564,26 @@ fn load_statuses(
         .context("loading the packs' statuses")
 }
 
-/// What the blocks of `loaded` give when they go, with the tables of each pack's `loot/` files and the
-/// tags of its `item_tags/` files, by its id (ADR 0092).
-fn load_loot(
+/// The packs of `files`, those of each by its id, with their folders as messages show them.
+fn of_packs<'a, T>(
     content_dir: &Path,
-    tag_files: &[(String, Vec<(String, String)>)],
+    files: &'a [(String, T)],
+    loaded: &'a game_content::blocks::LoadedPacks,
+) -> Vec<(String, &'a PackManifest, &'a T)> {
+    let found = files.iter().filter_map(|(id, files)| {
+        let dir = content_dir.join(id).display().to_string();
+        Some((dir, loaded.manifest(id)?, files))
+    });
+    found.collect()
+}
+
+/// The tags of items of `loaded`, from each pack's `item_tags/` files, by its id (ADR 0092).
+fn load_item_tags(
+    content_dir: &Path,
     files: &[(String, Vec<(String, String)>)],
     loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<PackLoot> {
-    let of_packs = |files: &[(String, Vec<(String, String)>)]| -> Vec<_> {
-        files
-            .iter()
-            .filter_map(|(id, files)| {
-                let dir = content_dir.join(id).display().to_string();
-                Some((dir, loaded.manifest(id)?.clone(), files.clone()))
-            })
-            .collect()
-    };
-    let packs = of_packs(tag_files);
+) -> anyhow::Result<game_content::items::ItemTags> {
+    let packs = of_packs(content_dir, files, loaded);
     let sources: Vec<_> = packs
         .iter()
         .map(
@@ -583,9 +594,47 @@ fn load_loot(
             },
         )
         .collect();
-    let tags = game_content::items::load_item_tags(&sources, loaded)
-        .context("loading the packs' tags of items")?;
-    let packs = of_packs(files);
+    game_content::items::load_item_tags(&sources, loaded)
+        .context("loading the packs' tags of items")
+}
+
+/// The recipes of `loaded`, from each pack's `recipes/` and `recipe_kinds/` files, by its id (ADR 0092).
+fn load_recipes(
+    content_dir: &Path,
+    files: &[(String, (Vec<(String, String)>, Vec<(String, String)>))],
+    loaded: &game_content::blocks::LoadedPacks,
+    tags: &game_content::items::ItemTags,
+) -> anyhow::Result<RecipeTable> {
+    let packs = of_packs(content_dir, files, loaded);
+    let sources: Vec<_> = packs
+        .iter()
+        .map(
+            |(dir, manifest, (recipes, kinds))| game_content::recipes::RecipeSource {
+                dir,
+                manifest,
+                recipes,
+                kinds,
+            },
+        )
+        .collect();
+    let recipes = game_content::recipes::load_recipes(&sources, loaded, tags)
+        .context("loading the packs' recipes")?;
+    let nowhere = recipes.made_nowhere(&loaded.screens);
+    if !nowhere.is_empty() {
+        warn!(recipes = ?nowhere, "no screen has a grid that makes these recipes");
+    }
+    Ok(recipes)
+}
+
+/// What the blocks of `loaded` give when they go, with the tables of each pack's `loot/` files, by its id
+/// (ADR 0092).
+fn load_loot(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+    tags: game_content::items::ItemTags,
+) -> anyhow::Result<PackLoot> {
+    let packs = of_packs(content_dir, files, loaded);
     let sources: Vec<_> = packs
         .iter()
         .map(|(dir, manifest, files)| game_content::loot::LootSource {
@@ -865,6 +914,9 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(rules.collapse.clone());
     world.insert_resource(rules.scripted.clone());
     world.insert_resource(rules.containers.clone());
+    world.insert_resource(rules.opens.clone());
+    world.insert_resource(rules.keeping.clone());
+    world.init_resource::<BlockData>();
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)

@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:stick` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+// Planks of any wood: `#` names a tag, of items or of blocks.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "P",
+        "P",
+    ],
+    keys: {
+        "P": (item: "#mossholm_survival:planks"),
+    },
+    gives: [(item: "mossholm_survival:stick", count: 4)],
+    group: "things",
+)

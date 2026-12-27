@@ -4,12 +4,14 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
+use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
-use game_protocol::SlotAction;
+use game_protocol::{Container, FIRST_GRID_SLOT, Seen, SlotAction, SlotRef};
 use game_sim::{Bodies, BodyState, LyingBody, PlayerInput, SimPos, Tick, VoxelWorld};
 use game_voxel::{BlockPos, SubBlockPos};
 
-use super::actions::Rejected;
+use super::Inventory;
+use super::actions::{OpenGrid, OpenScreen, Rejected};
 use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
@@ -101,20 +103,28 @@ impl UiRequests {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct SelectedSlot(pub u16);
 
-/// The groups of the screen `session` has open, as who holds each and its slot count: what a
-/// quick move and a sort go by.
-fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<(SlotHolder, u16)> {
-    session
+/// The screen `session` has open, as its actions go by it.
+fn open_screen(
+    session: &ScreenSession,
+    screens: &PackScreens,
+    recipes: Option<&RecipeTable>,
+) -> OpenScreen {
+    let shown = session
         .current()
-        .and_then(|screen| screens.defs.get(screen))
-        .map(|(_, screen)| {
-            screen
-                .slots
-                .iter()
-                .map(|group| (group.from, group.count))
-                .collect()
-        })
-        .unwrap_or_default()
+        .and_then(|screen| screens.defs.get(screen));
+    let Some((_, screen)) = shown else {
+        return OpenScreen::default();
+    };
+    let groups = screen.slots.iter();
+    let grid = screen.grid().map(|grid| OpenGrid {
+        columns: u16::from(grid.columns),
+        count: grid.count,
+        kinds: recipes.map_or_else(Vec::new, |recipes| recipes.kinds_of(grid)),
+    });
+    OpenScreen {
+        groups: groups.map(|group| (group.from, group.count)).collect(),
+        grid,
+    }
 }
 
 /// Where a player is and looks, for what it throws.
@@ -192,7 +202,8 @@ pub(super) fn apply_ui_requests(
             let done = match request {
                 _ if refused => false,
                 UiRequest::Slot(ref action) => {
-                    let groups = open_groups(&session, &screens);
+                    let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
+                    let screen = open_screen(&session, &screens, recipes);
                     let open = session.container().zip(
                         session
                             .current()
@@ -206,7 +217,7 @@ pub(super) fn apply_ui_requests(
                             .get(cell)
                             .and_then(|held| {
                                 let container = (number, cell, slots, held);
-                                items.would_move(player, action, &groups, container)
+                                items.would_move(player, action, &screen, container)
                             })
                             .is_some_and(|(mover, changes)| {
                                 changes.iter().any(|change| {
@@ -242,7 +253,7 @@ pub(super) fn apply_ui_requests(
                     } else {
                         let thrown = (bodies.as_ref().zip(world.as_ref()))
                             .and_then(|(bodies, world)| thrown(bodies, world, stands));
-                        items.act(player, action, &groups, container, thrown)
+                        items.act(player, action, &screen, container, thrown)
                     };
                     if let Some(((_, cell), slots)) = open
                         && let Some((before, now)) = before.zip(containers.get(cell))
@@ -323,6 +334,96 @@ pub(super) fn apply_ui_requests(
                 told.forget();
             }
         }
+    }
+}
+
+/// Gives back to each inventory what lies in a grid that is no longer the one open (ADR 0092): the screen
+/// closed or another opened, however that came, or the player is back from a stop that found it full. What
+/// has no room is thrown before the player; what may not lie there stays, and is tried again at each tick.
+pub(super) fn give_grids_back(
+    mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands), With<Inventory>>,
+    mut items: ItemSystem<'_, '_>,
+    screens: Res<'_, PackScreens>,
+    (bodies, world): (Option<Res<'_, Bodies>>, Option<Res<'_, VoxelWorld>>),
+) {
+    for (player, mut session, stands) in &mut players {
+        if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
+            if session.just_opened() {
+                session.settle();
+            }
+            continue;
+        }
+        // Of a grid opened in place of another, all is what the other held.
+        let open = open_screen(&session, &screens, None).grid;
+        let kept = open.filter(|_| !session.just_opened());
+        let kept = kept.map_or(0, |grid| grid.count);
+        let strays = items.laid_past(player, FIRST_GRID_SLOT.saturating_add(kept));
+        if strays.is_empty() {
+            continue;
+        }
+        let thrown = (bodies.as_ref().zip(world.as_ref()))
+            .and_then(|(bodies, world)| thrown(bodies, world, stands));
+        for slot in strays {
+            if !items.take_back(player, slot, thrown) {
+                // No room anywhere: the others wait too, rather than each being tried at every tick.
+                break;
+            }
+        }
+        if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
+            session.settle();
+        }
+    }
+}
+
+impl ItemSystem<'_, '_> {
+    /// The slots from `first` on where `player` has something.
+    fn laid_past(&self, player: Entity, first: u16) -> Vec<u16> {
+        let Ok((_, inventory)) = self.players.get(player) else {
+            return Vec::new();
+        };
+        let laid = inventory.stacks.range(first..);
+        laid.map(|(&slot, _)| slot).collect()
+    }
+
+    /// What lies in the slot `slot` of a grid goes to the inventory of `player`, and what is left of it flies
+    /// as `thrown` says. Whether nothing stays there.
+    fn take_back(&mut self, player: Entity, slot: u16, thrown: Option<LyingBody>) -> bool {
+        let screen = OpenScreen {
+            groups: vec![
+                (SlotHolder::Player, self.limits.slots),
+                (SlotHolder::Grid, 0),
+            ],
+            grid: Some(OpenGrid {
+                columns: 1,
+                count: slot.saturating_sub(FIRST_GRID_SLOT).saturating_add(1),
+                kinds: Vec::new(),
+            }),
+        };
+        let seen = |items: &Self| {
+            let (_, inventory) = items.players.get(player).ok()?;
+            let held = inventory.get(slot)?;
+            Some(Seen {
+                at: SlotRef {
+                    container: Container::Player,
+                    slot,
+                },
+                item: held.item,
+                count: held.quantity,
+                revision: inventory.revision(),
+            })
+        };
+        if let Some(from) = seen(self) {
+            let back = SlotAction::QuickMove { from };
+            // Refused when nothing of it has room.
+            let _ = self.act(player, &back, &screen, None, None);
+        }
+        if let Some(from) = seen(self) {
+            let count = from.count;
+            let rest = SlotAction::Drop { from, count };
+            // Refused where nothing may lie: it stays, and is tried again.
+            let _ = self.act(player, &rest, &screen, None, thrown);
+        }
+        seen(self).is_none()
     }
 }
 
@@ -523,6 +624,99 @@ mod tests {
             .collect();
         assert_eq!(slots, [9]);
         assert_eq!(counted(&app, player), (0, 1));
+    }
+
+    /// `app()` with the shipped inventory screen, whose grid holds what is asked, given back as it closes.
+    fn with_a_grid(stacks: &[(u16, u16)]) -> (App, Entity) {
+        let (mut app, player) = app();
+        let screens = game_content::test_support::shipped().screens;
+        app.insert_resource(PackScreens {
+            inventory: screens.number_of("mossholm_survival:inventory"),
+            defs: screens,
+        })
+        .add_systems(Update, give_grids_back.after(apply_ui_requests));
+        let stored = stacks.iter().map(|&(slot, quantity)| StoredStack {
+            item: ItemId::new(u64::from(slot) + 1).unwrap(),
+            name: "mossholm_survival:amethyst_block".to_owned(),
+            quantity: NonZeroU16::new(quantity).unwrap(),
+            slot,
+            wear: 0,
+            data: None,
+            inside: Vec::new(),
+        });
+        let inventory = Inventory::from_stored(stored.collect());
+        app.world_mut().entity_mut(player).insert(inventory);
+        (app, player)
+    }
+
+    fn slots(app: &App, player: Entity) -> Vec<(u16, u16)> {
+        let inventory = app.world().get::<Inventory>(player).unwrap();
+        let stacks = inventory.iter();
+        stacks
+            .map(|(slot, held)| (slot, held.quantity.get()))
+            .collect()
+    }
+
+    fn laid(app: &App, player: Entity, from: u16, to: u16) -> UiRequest {
+        let inventory = app.world().get::<Inventory>(player).unwrap();
+        let stack = inventory.get(from).unwrap();
+        let at = |slot| SlotRef {
+            container: Container::Player,
+            slot,
+        };
+        UiRequest::Slot(SlotAction::Move {
+            from: Seen {
+                at: at(from),
+                item: stack.item,
+                count: stack.quantity,
+                revision: inventory.revision(),
+            },
+            to: at(to),
+            count: NonZeroU16::new(4).unwrap(),
+        })
+    }
+
+    #[test]
+    fn what_lies_in_a_grid_comes_back_when_its_screen_closes() {
+        let (mut app, player) = with_a_grid(&[(0, 10)]);
+        // No grid is open yet.
+        let lay = laid(&app, player, 0, FIRST_GRID_SLOT);
+        request(&mut app, player, lay.clone());
+        assert_eq!(slots(&app, player), [(0, 10)]);
+        request(&mut app, player, UiRequest::OpenInventory);
+        request(&mut app, player, lay);
+        app.update();
+        assert_eq!(slots(&app, player), [(0, 6), (FIRST_GRID_SLOT, 4)]);
+        request(&mut app, player, UiRequest::CloseScreen { session: 1 });
+        assert_eq!(slots(&app, player), [(0, 10)]);
+    }
+
+    #[test]
+    fn what_a_stop_left_in_a_grid_comes_back_with_the_player_and_before_another_opens() {
+        let (mut app, player) = with_a_grid(&[(1, 2), (FIRST_GRID_SLOT + 80, 3)]);
+        app.update();
+        assert_eq!(slots(&app, player), [(1, 5)]);
+        let (mut app, player) = with_a_grid(&[(1, 2), (FIRST_GRID_SLOT, 3)]);
+        request(&mut app, player, UiRequest::OpenInventory);
+        assert_eq!(slots(&app, player), [(1, 5)]);
+    }
+
+    /// Nothing can be thrown here, with no world: it is lost no more than anywhere else.
+    #[test]
+    fn what_has_nowhere_to_go_stays_until_it_has() {
+        let shipped = ITEMS.id_of("mossholm_survival:amethyst_block").unwrap();
+        let full = ITEMS.get(shipped).unwrap().max_stack;
+        let mut stacks: Vec<(u16, u16)> = (0..9).map(|slot| (slot, full)).collect();
+        stacks.push((FIRST_GRID_SLOT, 3));
+        let (mut app, player) = with_a_grid(&stacks);
+        app.update();
+        assert_eq!(slots(&app, player), stacks);
+        app.insert_resource(InventoryLimits {
+            slots: 10,
+            ..InventoryLimits::default()
+        });
+        app.update();
+        assert_eq!(slots(&app, player).last(), Some(&(9, 3)));
     }
 
     #[test]

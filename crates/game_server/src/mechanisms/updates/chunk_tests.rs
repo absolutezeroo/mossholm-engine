@@ -69,6 +69,8 @@ fn every_rule_goes_where_it_is_read() {
     let ContentRules {
         scripted: _,
         containers: _,
+        opens: _,
+        keeping: _,
         collapse,
         flow,
         reverts,

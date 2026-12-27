@@ -1,0 +1,9 @@
+// The workbench: the player's inventory and a grid of three by three (ADR 0092), as in
+// `screens/inventory.ron`. Its look is `assets/screens/workbench.ron`.
+(
+    slots: [
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+        (name: "grid", from: Grid, count: 9, columns: 3, makes: ["mossholm_survival:crafting"]),
+    ],
+)

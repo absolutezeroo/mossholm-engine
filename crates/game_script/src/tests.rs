@@ -81,6 +81,10 @@ impl ScriptWorld for Flat {
         None
     }
 
+    fn block_data(&self, _: &str, _: (i32, i32, i32)) -> Option<Vec<u8>> {
+        None
+    }
+
     fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
         None
     }
@@ -1386,6 +1390,43 @@ fn a_handler_reads_the_data_it_set() {
         "#,
     );
     assert_eq!(written.len(), 2);
+}
+
+#[test]
+fn a_handler_reads_the_data_it_set_on_a_block() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            assert(blocks.data(event.at) == nil)
+            blocks.set_data(event.at, { n = 1 })
+            assert(blocks.data(event.at).n == 1)
+            assert(containers.data(event.at, 1) == nil)
+            blocks.set_data(event.at, nil)
+            assert(blocks.data(event.at) == nil)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let written: Vec<bool> = (tick.commands.into_iter())
+        .filter_map(|asked| match asked.command {
+            Command::BlocksSetData(set) => Some(set.value.is_some()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(written, [true, false]);
+}
+
+#[test]
+fn data_that_cannot_be_kept_on_a_block_stops_the_script() {
+    for source in [
+        "blocks.set_data(event.at)",
+        "blocks.set_data(event.at, function() end)",
+        "blocks.set_data(event.at, string.rep('x', 20000))",
+        "blocks.set_data(5, 1)",
+        "blocks.data(nil)",
+    ] {
+        failure_of(source);
+    }
 }
 
 #[test]

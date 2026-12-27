@@ -114,6 +114,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Drawn>()
         .init_resource::<ItemLooks>()
         .init_resource::<lying::ShownLying>()
+        .init_resource::<crate::screens::WantedIcons>()
         .add_systems(
             Update,
             // What lies in the world before the hands: they count the frames nothing is held.

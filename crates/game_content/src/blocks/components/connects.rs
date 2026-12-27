@@ -68,7 +68,9 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }
             | Component::Script { .. }
-            | Component::Container { .. } => {}
+            | Component::Container { .. }
+            | Component::Opens { .. }
+            | Component::KeepsData => {}
         }
     }
     connects

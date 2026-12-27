@@ -34,7 +34,9 @@ use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
-use crate::world::{ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits};
+use crate::world::{
+    BlockData, ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits,
+};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>()
@@ -258,13 +260,13 @@ pub(crate) fn apply_edit_requests(
             if let (Some(applied), Some(editor)) = (&applied, editor) {
                 frame.did(Deed::of(edit, editor.player, applied));
             }
-            // A container placed is read; one used is for who opens it.
+            // A container placed is read; a block used that opens a screen is for who opens it.
             if let Some(applied) = &applied {
                 match edit {
                     Edit::Place { block, .. } => holds.want(block, applied.pos),
                     Edit::Interact { .. } => {
                         let block = ctx.world.cell(applied.pos).map(|cell| cell.first);
-                        if block.is_some_and(|block| holds.blocks.contains(&block))
+                        if block.is_some_and(|block| holds.opens(block))
                             && let Some(player) = player
                         {
                             holds.used.push((player, applied.pos));
@@ -367,6 +369,7 @@ pub(crate) struct Followers<'w> {
     sky: ResMut<'w, ServerSky>,
     surface: Option<ResMut<'w, ServerSurface>>,
     saves: ResMut<'w, ChunkSaves>,
+    data: Option<ResMut<'w, BlockData>>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
@@ -401,6 +404,7 @@ pub(crate) fn settle_edits(
         mut sky,
         mut surface,
         mut saves,
+        mut data,
         mut particles,
         mut sounds,
         mut struck,
@@ -506,6 +510,9 @@ pub(crate) fn settle_edits(
     if let Some(surface) = surface.as_deref_mut() {
         frame.update_surface(surface, &world, &blocks, &sky, *tick);
         saves.record_surface(surface.take_writes());
+    }
+    if let Some(data) = data.as_deref_mut() {
+        frame.follow_block_data(data, &blocks, &mut saves);
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
 }

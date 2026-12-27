@@ -337,8 +337,12 @@ declare blocks: {
 	get: (at: Pos) -> BlockName?,
 	--- The `params` a block's `script` component gives this script, nothing for a block without one or with another script's.
 	params: (block: BlockName) -> Value?,
+	--- What this mod keeps on the block of a cell, nothing for none or where the world is not loaded. A table is a copy. After `set_data` in the same handler, what was set.
+	data: (at: Pos) -> Value?,
 	--- Puts a block in a loaded cell. `mossholm:air` empties it.
 	set: (at: Pos, block: BlockName) -> (),
+	--- Keeps a value of this mod on the block of a cell, one that says `keeps_data`: it goes with the block, and a change of the cell to another block takes it away. Refused past the server's sizes. In a handler that writes data, `set` of this cell before it is made first, then what it asks of items and data together or none of it: see `server.on_refused`. A handler that decides an action writes no data.
+	set_data: (at: Pos, value: Value?) -> (),
 	--- Refuses what a player is about to do: from `on_breaking`, `on_placing` or `on_using` alone. The other scripts are not asked.
 	refuse: (why: string) -> (),
 }

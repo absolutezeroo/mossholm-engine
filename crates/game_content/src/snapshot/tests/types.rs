@@ -51,13 +51,13 @@ fn a_block_tag_goes_through_the_snapshot() {
 fn a_tag_table_past_its_bounds_is_refused() {
     let canonical = preimage_of(&typed_lamp());
     // No block tag, no item type, no body nor one players have, no screen, no sky nor one
-    // worlds have: a table takes the first one's place.
-    let ends_without_tags = canonical.ends_with(&[0; 7]);
+    // worlds have, no gauge, no kind of place and no recipe: a table takes the first one's place.
+    let ends_without_tags = canonical.ends_with(&[0; 10]);
     assert!(ends_without_tags);
     let with = |table: &[u8]| {
-        let mut bytes = canonical[..canonical.len() - 7].to_vec();
+        let mut bytes = canonical[..canonical.len() - 10].to_vec();
         bytes.extend_from_slice(table);
-        bytes.extend_from_slice(&[0; 6]);
+        bytes.extend_from_slice(&[0; 9]);
         bytes
     };
     // One tag `core:t` naming type 9, which the snapshot does not hold.

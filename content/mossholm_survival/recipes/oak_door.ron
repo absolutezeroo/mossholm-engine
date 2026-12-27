@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:oak_door` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "PP",
+        "PP",
+        "PP",
+    ],
+    keys: {
+        "P": (item: "mossholm_survival:oak_planks"),
+    },
+    gives: [(item: "mossholm_survival:oak_door", count: 3)],
+    group: "building",
+)

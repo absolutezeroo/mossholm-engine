@@ -234,6 +234,7 @@ fn run_world(
         world.screens,
         world.skies,
         &world.gauges,
+        world.recipes,
         &world.packs,
     )
     .context("building the registry snapshot the client receives")?;

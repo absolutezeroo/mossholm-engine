@@ -19,7 +19,7 @@ use game_persistence::{
     ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_INNER_STACKS, MAX_LYING_STACKS,
     PendingLyingLoad, Stack as SavedStack, StoredLying,
 };
-use game_protocol::{ItemId, LyingEnd, LyingId, PlayerId};
+use game_protocol::{FIRST_GRID_SLOT, ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, SimPos, TICK_HZ, VoxelWorld,
 };
@@ -552,7 +552,8 @@ fn picked_up(
     let mut ops = Vec::new();
     for (slot, other) in inventory
         .iter()
-        .filter(|(_, other)| held.stacks_with(other))
+        // Never into a grid.
+        .filter(|(slot, other)| *slot < FIRST_GRID_SLOT && held.stacks_with(other))
     {
         let room = most.unwrap_or(0).saturating_sub(other.quantity.get());
         let Some(count) = NonZeroU16::new(room.min(from.quantity.get())) else {

@@ -24,6 +24,7 @@ use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::Generated;
 
 use super::ChunkGenerator;
+use super::block_data::LoadedData;
 use super::generation::{GenerationError, generate};
 use super::sky::SkyFacts;
 use crate::mechanisms::ChunkOwes;
@@ -155,6 +156,8 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// The journal rows replayed after its checkpoint.
         journal_rows: usize,
+        /// What mods keep on its blocks.
+        data: LoadedData,
         /// What it owes the world it enters.
         owes: ChunkOwes,
         /// What it tells the sky (ADR 0042).
@@ -340,9 +343,12 @@ fn finish(
         Next::Decode(mut stored) => {
             let journal_rows = stored.edits.len();
             let kept = std::mem::take(&mut stored.timed);
+            let data = std::mem::take(&mut stored.data);
             tell_unreadable_cells(pos, &kept);
             match timed(&RESTORE, pos, || restore(pos, stored, saved)) {
                 Ok((mut chunk, mut message)) => {
+                    // Before time does its work: what it turns into another block keeps nothing.
+                    let data = LoadedData::read(data, &chunk.blocks);
                     let aged = timed(&AGE, pos, || {
                         saved.age(pos, &mut chunk, &mut message, &kept)
                     });
@@ -367,6 +373,7 @@ fn finish(
                         chunk,
                         message,
                         journal_rows,
+                        data,
                         owes,
                         sky,
                     }

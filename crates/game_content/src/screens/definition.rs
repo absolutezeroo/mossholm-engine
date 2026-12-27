@@ -28,6 +28,9 @@ pub enum SlotHolder {
     Player,
     /// The container block the screen was opened on (ADR 0088).
     Block,
+    /// The grid where the player looking lays what it makes something of (ADR 0092): its own, given back
+    /// to its inventory when the screen closes.
+    Grid,
 }
 
 impl ScreenDef {
@@ -40,6 +43,14 @@ impl ScreenDef {
             .filter(|group| group.from == holder)
             .fold(0, |total, group| total.saturating_add(group.count))
     }
+
+    /// Its grid, if it has one: one group at most is `from: Grid`.
+    #[must_use]
+    pub fn grid(&self) -> Option<&SlotGroup> {
+        self.slots
+            .iter()
+            .find(|group| group.from == SlotHolder::Grid)
+    }
 }
 
 /// A run of slots the screen shows from one container.
@@ -50,10 +61,18 @@ pub struct SlotGroup {
     pub name: String,
     /// How many slots, at least 1.
     pub count: u16,
-    /// Whose they are: `Player`, the default, or `Block`, the container the screen was
-    /// opened on.
+    /// Whose they are: `Player`, the default, `Block`, the container the screen was opened on, or
+    /// `Grid`, where the player lays what it makes something of. One group at most is a `Grid`.
     #[serde(default)]
     pub from: SlotHolder,
+    /// Of a `Grid` only, where it is needed: how many columns it has, 1 to 9. Its `count` fills whole
+    /// rows, 9 of them at most.
+    #[serde(default)]
+    pub columns: u8,
+    /// Of a `Grid` only, where it is needed: the kinds of place it is, `pack:name` (files of
+    /// `recipe_kinds/`), 1 to 8. It makes the recipes that name one of them in `at`.
+    #[serde(default)]
+    pub makes: Vec<String>,
 }
 
 /// One value the server tells the screen.

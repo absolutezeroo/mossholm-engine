@@ -497,7 +497,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &bare.bodies,
             &bare.screens,
             &bare.skies,
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         )
         .unwrap()
         .hash,
@@ -507,7 +508,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &shipped.bodies,
             &shipped.screens,
             &shipped.skies,
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         )
         .unwrap()
         .hash

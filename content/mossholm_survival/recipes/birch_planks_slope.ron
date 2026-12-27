@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:birch_planks_slope` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "P ",
+        "PP",
+    ],
+    keys: {
+        "P": (item: "mossholm_survival:birch_planks"),
+    },
+    gives: [(item: "mossholm_survival:birch_planks_slope", count: 6)],
+    group: "building",
+)

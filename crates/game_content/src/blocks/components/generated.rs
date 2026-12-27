@@ -98,7 +98,9 @@ impl Component {
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
             | Self::Script { .. }
-            | Self::Container { .. } => None,
+            | Self::Container { .. }
+            | Self::Opens { .. }
+            | Self::KeepsData => None,
         }
     }
 

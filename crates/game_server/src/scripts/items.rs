@@ -29,6 +29,21 @@ pub(super) struct Written {
     bytes: BTreeMap<String, usize>,
 }
 
+impl Written {
+    /// `bytes` more written by `pack`, within the `most` it may write in a tick.
+    pub(super) fn add(&mut self, pack: &str, bytes: usize, most: usize) -> Result<(), String> {
+        if bytes > 0 {
+            let total = self.bytes.entry(pack.to_owned()).or_default();
+            let after = total.saturating_add(bytes);
+            if after > most {
+                return Err("too much data written in this tick".to_owned());
+            }
+            *total = after;
+        }
+        Ok(())
+    }
+}
+
 /// Whether `command` changes stacks.
 pub(super) fn is_about_items(command: &Command) -> bool {
     matches!(
@@ -99,15 +114,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
         self.work(changes, command, (pack, whole))?;
         // What is written, not what was asked: a gift of several stacks writes its data on each,
         // and a change writes what the other packs keep on the stack again.
-        let bytes = changes.data_bytes_since(mark);
-        if bytes > 0 {
-            let total = written.bytes.entry(pack.to_owned()).or_default();
-            let after = total.saturating_add(bytes);
-            if after > *most {
-                return Err("too much data written in this tick".to_owned());
-            }
-            *total = after;
-        }
+        written.add(pack, changes.data_bytes_since(mark), *most)?;
         Ok(())
     }
 

@@ -85,7 +85,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 
 - Any change to what `content_hash` hashes bumps `CONTENT_HASH_VERSION`. The snapshot payload
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` (read
-  back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType`, `src/skies/rules.rs`' types, `src/gauges.rs`' `GaugeBounds` or `game_voxel`'s `registry.rs`
+  back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType`, `src/skies/rules.rs`' types, `src/recipes.rs`' table, `src/gauges.rs`' `GaugeBounds` or `game_voxel`'s `registry.rs`
   and `mining.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
   (`collapse`, `floodable`, scripts; of `signal`, only where wires are drawn is: `SignalShape`), the source
@@ -132,6 +132,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
 | Tags of items (ADR 0092) | `src/items/tags.rs` | Items |
 | What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
+| Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Bodies (ADR 0055) | `src/bodies.rs`, `src/bodies/` | Bodies |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |

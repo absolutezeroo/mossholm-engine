@@ -339,3 +339,109 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
         assert!(errors.contains(expected), "{expected}: {errors}");
     }
 }
+
+/// A grid says its columns and what it makes, fills whole rows, and is alone; what is made is shown where
+/// there is one.
+#[test]
+fn a_grid_is_whole_and_says_what_it_makes() {
+    let grid =
+        |rest: &str| format!(r#"slots: [(name: "input", count: 4), (name: "laid", {rest})]"#);
+    let with = |rest: &str| {
+        let mut pack = good();
+        let (_, definition) = pack.definitions.first_mut().expect("one definition");
+        *definition = definition.replace(r#"slots: [(name: "input", count: 4)]"#, &grid(rest));
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, "(kind: Made()),");
+        pack
+    };
+    let screens = load(&[with(
+        r#"count: 6, from: Grid, columns: 3, makes: ["ns:hand"]"#,
+    )])
+    .expect("loads");
+    let laid = screens["ns:press"].definition.grid().expect("a grid");
+    assert_eq!((laid.count, laid.columns), (6, 3));
+    for (rest, expected) in [
+        (
+            r#"count: 5, from: Grid, columns: 3, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        (r#"count: 6, from: Grid, makes: ["ns:hand"]"#, "rows"),
+        (
+            r#"count: 20, from: Grid, columns: 2, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        (
+            r#"count: 10, from: Grid, columns: 10, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        ("count: 6, from: Grid, columns: 3", "kinds of place"),
+        (
+            r#"count: 6, from: Grid, columns: 3, makes: ["hand"]"#,
+            "kinds of place",
+        ),
+        (
+            r#"count: 6, from: Grid, columns: 3, makes: ["ns:hand", "ns:hand"]"#,
+            "each once",
+        ),
+        (r#"count: 6, columns: 3"#, "from: Grid"),
+        (r#"count: 6"#, "a Made shows"),
+        (
+            r#"count: 1, from: Grid, columns: 1, makes: ["ns:hand"]), (name: "other", count: 1,
+                from: Grid, columns: 1, makes: ["ns:hand"]"#,
+            "at most 1",
+        ),
+    ] {
+        let error = load(&[with(rest)]).expect_err("refused").to_string();
+        assert!(error.contains(expected), "{rest}: {error}");
+    }
+}
+
+/// The recipe book is of a grid, whole, and in one piece.
+#[test]
+fn a_recipe_book_goes_with_a_grid() {
+    let with = |grid: bool, elements: &str| {
+        let mut pack = good();
+        if grid {
+            let (_, definition) = pack.definitions.first_mut().expect("one definition");
+            *definition = definition.replace(
+                r#"slots: [(name: "input", count: 4)]"#,
+                r#"slots: [(name: "input", count: 4),
+                    (name: "laid", count: 4, from: Grid, columns: 2, makes: ["ns:hand"])]"#,
+            );
+        }
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, elements);
+        pack
+    };
+    let search =
+        r#"(kind: RecipeSearch(hint: "ns.find"), layout: (width: Px(60), height: Px(12))),"#;
+    let book = r#"(kind: Recipes(columns: 5, rows: 6, veil: "00000080")),"#;
+    let whole = format!("(kind: RecipeTabs(columns: 5)),{search}{book}");
+    assert!(load(&[with(true, &whole)]).is_ok());
+    for (grid, elements, expected) in [
+        (false, book.to_owned(), "a Recipes shows"),
+        (true, search.to_owned(), "goes with a Recipes"),
+        (true, format!("{book}{book}"), "at most"),
+        (
+            true,
+            "(kind: Recipes(columns: 0, rows: 6)),".to_owned(),
+            "places",
+        ),
+        (
+            true,
+            "(kind: Recipes(columns: 99, rows: 99)),".to_owned(),
+            "places",
+        ),
+        (
+            true,
+            format!("{book}(kind: RecipeSearch()),"),
+            "needs a width",
+        ),
+        (true, book.replace("00000080", "see-through"), "see-through"),
+    ] {
+        let error = load(&[with(grid, &elements)])
+            .expect_err("refused")
+            .to_string();
+        assert!(error.contains(expected), "{elements}: {error}");
+    }
+}

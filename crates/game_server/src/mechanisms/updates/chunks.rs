@@ -50,6 +50,8 @@ impl BlockUpdates {
             collapse: _,
             scripted: _,
             containers: _,
+            opens: _,
+            keeping: _,
             flow,
             reverts,
             falls,

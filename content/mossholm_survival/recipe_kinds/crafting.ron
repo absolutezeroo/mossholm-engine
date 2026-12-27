@@ -1,0 +1,4 @@
+// The kind of place `mossholm_survival:crafting` (ADR 0092): where things are put together by hand. A recipe
+// names it in `at`, a screen's grid in `makes`; how large a recipe a grid makes is its size alone: the
+// inventory's is two by two, the workbench's three by three. `icon` stands for it in the recipe book.
+(icon: "mossholm_survival:workbench")

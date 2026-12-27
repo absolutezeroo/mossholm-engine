@@ -58,7 +58,8 @@ pub(super) fn ask_with_key(
     }
 }
 
-/// The inventory key closes the server's screen, as Escape does.
+/// The inventory key closes the server's screen, as Escape does. Not under what the player types
+/// (`input_gate::nothing_typed`): in a field of the screen it is a letter.
 pub(super) fn close_with_key(
     actions: Actions<'_, '_>,
     opened: Res<'_, ServerScreen>,

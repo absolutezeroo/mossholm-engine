@@ -313,6 +313,16 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 
 **Stacks inside a stack** (`inventory/inside.rs`). An item whose file says `holds` (slots, `per_slot`) holds real stacks, saved under the holder's id (`owner_kind` 2) and read with their player or container. `put_inside` and `take_inside` move them: all of the count or nothing, one end of each operation in the inventory's own slots, so the player or the chunk waits for the write. A holder that holds something stacks with nothing, goes into no other holder and is destroyed by nothing: taking by name or from its slot, placing, consuming, and wear (a tool stays at its last use). Lying in the world, a holder that holds something never goes by itself and no block destroys it, and a chunk takes no more inner stacks than a load reads: past that it is not thrown, crosses no edge or stays with the dead. The holders of one inventory or container hold `inner_stacks` stacks together at most (`server.ron`), a move between containers that would pass it included. A move in or out copies all the holder holds, so it counts as sixteen of a tick's commands. The client is told nothing of what is inside.
 
+### What mods keep on blocks
+
+`docs/specs/mod-data.md`. `BlockData` (`src/world/block_data.rs`) holds the data of the blocks of the loaded chunks, each cell's as the stacks' data is (one compartment a pack) with the block type it was put on. It comes with its chunk (`collect_generated`, the spawn area) and leaves with it. Only a block with `keeps_data` takes a write.
+
+**It goes with the block.** Every change of a frame is looked at before data is written and before the frame is journaled (`FrameEdits::follow_block_data`): a record of another type removes the cell's data, in the tick's batch with the change. A change of state keeps it. A read compares the type too, for a change not followed yet. At a chunk's arrival a row whose cell is empty, or holds another type than the chunk was saved with (time worked on it while it was away, and records no change), is deleted; a block that no longer says `keeps_data` keeps what it had, so a content update loses nothing.
+
+**Saved** as `cell_data` rows in the tick's batch (`ChunkSaves::record_data`), which keep the chunk unconfirmed. A chunk never saved gets its checkpoint in the same batch: a load reads no data of a chunk it has to generate.
+
+**Writes** (`scripts/block_data.rs`) are part of the transaction of a call that writes data. They are worked out first, against the block each cell will hold (`blocks.set` earlier in the call), with `block_data_bytes`, `chunk_data_bytes` (`server.ron`, growth only past them) and the pack's `script_storage_tick_kib`; then the blocks set before them are placed, then the items committed, then the data written. A refusal at any of these drops the rest of what the handler asked. A block already set when a later one is refused stays: a set is not undone. A handler that decides an edit reads the data, from the same table (`BlockData` is shared, not copied), and writes none.
+
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
 A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
@@ -454,7 +464,7 @@ Inventories (step I2, ADR 0024, `src/inventory.rs` and `inventory/`): a player's
 
 **What a client is told** (`inventory/sync.rs`, ADR 0025): the item system raises the inventory's `revision` (0 at spawn, never saved) at each change. `send_inventories` (stage `Send`, only for a changed `Inventory`) compares what the inventory shows with what the link was last told (`Told`, on the player's entity) and sends the difference on `UiChannel` as `UiToClient::Slots`, emptied slots first, at most `MAX_SLOT_CHANGES` a message; the first time, every stack, the first message with `clear`. A stack of a type the content no longer has is kept and not shown; Nothing to a link cut off. Tests: `inventory/sync.rs`, and `tests/connection/items.rs` (the client's copy equals the server's, as items are given and on joining again).
 
-**Slot actions** (`inventory/actions.rs`, `requests.rs`, ADR 0025): the intent reader queues each `ClientIntent::Slot`, with what is asked of screens, on the link's own player (`UiRequests`, at most 8 a frame) and `apply_ui_requests` (stage `Intents`, after the edits) takes them in order, at a bounded rate (`slot_action_burst`, `slot_action_refill_ticks`). `actions::plan` judges one against the inventory as the server holds it and works out every operation before anything is journaled: a source must be what the client saw (id, quantity, revision), a target one of the inventory's slots. Move (part of a stack, or onto one of its type, as much as fits), split over the slots of a drag, gather (double-click), swap, quick move, sort and hotbar selection are answered; drop, quick stack and craft are refused. Quick move and sort go by the slot groups of the player's open screen (refused with none), which follow one another from slot 0 and the first of which holds the held slots: a quick move sends a stack to the other groups, onto the stacks of its type with room then into the first empty slot; a sort orders every group but the first (a lone group is ordered), by type name, the fullest first, as merges, moves and swaps. `ItemSystem::act` journals then applies them (`actions::apply` does what the database does) and raises the revision; a refused action changes nothing, and one that did not match what the server holds sends the client its whole inventory again, once a frame at most. The selected slot (`SelectedSlot`) says which tool wears. Tests: `inventory/actions/tests.rs` (each action, refusals, a proptest of conservation checking every operation finds its rows), `inventory/requests.rs` (rate, a halted world), `tests/connection/slots.rs` (over the link, and after a restart).
+**Slot actions** (`inventory/actions.rs`, `requests.rs`, ADR 0025): the intent reader queues each `ClientIntent::Slot`, with what is asked of screens, on the link's own player (`UiRequests`, at most 8 a frame) and `apply_ui_requests` (stage `Intents`, after the edits) takes them in order, at a bounded rate (`slot_action_burst`, `slot_action_refill_ticks`). `actions::plan` judges one against the inventory as the server holds it and works out every operation before anything is journaled: a source must be what the client saw (id, quantity, revision), a target one of the inventory's slots. Move (part of a stack, or onto one of its type, as much as fits), split over the slots of a drag, gather (double-click), swap, quick move, sort, drop, craft, the filling of a grid and hotbar selection are answered; quick stack is refused. Quick move and sort go by the slot groups of the player's open screen (refused with none), which follow one another from slot 0 and the first of which holds the held slots: a quick move sends a stack to the other groups, onto the stacks of its type with room then into the first empty slot; a sort orders every group but the first (a lone group is ordered), by type name, the fullest first, as merges, moves and swaps. `ItemSystem::act` journals then applies them (`actions::apply` does what the database does) and raises the revision; a refused action changes nothing, and one that did not match what the server holds sends the client its whole inventory again, once a frame at most. The selected slot (`SelectedSlot`) says which tool wears. What the actions go by of the open screen is `actions::OpenScreen`. Tests: `inventory/actions/tests.rs` (each action, refusals, a proptest of conservation checking every operation finds its rows), `inventory/requests.rs` (rate, a halted world), `tests/connection/slots.rs` (over the link, and after a restart).
 
 **Wear** (ADR 0023): a granted break of a block that takes time, mined with a tool held at its start, is that tool's work (`EditLimiter::tool_at_work`, read before the break, which ends the mining). `FrameEdits` carries the player and the item type to `wear_tools` (stage `Intents`, after the frame's blocks are journaled, so both are in the tick's one transaction), which takes one use from the stack in the selected slot if it is of that type, else from the first that is; its last use destroys it (`ItemOp::Destroy`). Nothing wears for an instant break, a refused one, a placement, a frame that never reached the journal, or a player with no stack of the type. Tests: `edit/tests/mining.rs`, `inventory/tests.rs`, `tests/connection/items.rs` (mined, told and there after a restart).
 
@@ -481,6 +491,32 @@ then what each player walks over, the nearest first and then the lowest `PlayerI
 until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
+
+### What is made in a grid
+
+ADR 0092. A grid is slots of the **player**, from `FIRST_GRID_SLOT` on: its stacks move, are split and saved as the
+others, and are in no container. Only the slots of the open screen's grid may be aimed at; nothing given, picked up,
+sorted or sent by a quick move goes there.
+
+`actions/crafting.rs` works everything out on a copy of the inventory (`Making`), and gives the operations only when
+all of it holds:
+
+- `craft`: the recipe the client names must be made in this kind of place and fit the server's own grid (`Stale`
+  otherwise). It is made as many times as asked, laid and housed: the largest number that has room is searched for
+  with ids that are not used up. What an ingredient `leaves` goes in its place if that is empty now. A stack that holds
+  stacks, or of a type the content lost, refuses the whole.
+- `fill_grid`: what lay there goes back first, then each place is given items of one kind out of the smallest
+  stacks, for the largest number of times the player can pay, looked for on counts alone. Moves only.
+
+`requests::give_grids_back` (stage `Commands`, after all that may close a screen or move a player) gives back what lies
+in a grid that is not the open one: closed, replaced, walked away from, or found after a stop. What has no room is
+thrown; where nothing may lie it stays, the others after it too, and is tried again. The dead leave it with the rest.
+
+A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its screen in the frame of its use
+(`ScreenSession::open_at`) and closes it out of reach or when the block is another.
+
+Tests: `inventory/actions/crafting/tests.rs` (each refusal, wear, what is left, room), `inventory/requests.rs` (given
+back), `inventory/containers/tests.rs` (opened, closed).
 
 ### What blocks give
 

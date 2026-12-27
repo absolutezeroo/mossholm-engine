@@ -127,13 +127,13 @@ pub use streaming::{
 #[cfg(any(test, feature = "load_test"))]
 pub use world::scatter_players;
 pub use world::{
-    ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves,
-    ContentChange, DatabaseReport, LoadedWorld, MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS,
-    OpenedStore, OpenedWorld, PackWorldgen, STARTED_FILE, SavedBlocks, ServerSky, ServerWorld,
-    SkyFacts, SpawnPoint, WORLD_FILE, WorkPlaces, WorldClock, WorldCloser, WorldDatabase,
-    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLoads, WorldLock, WorldPacks,
-    WorldPlayerLoads, WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
-    packs_of_world, prefill_world,
+    BlockDataLimits, ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError,
+    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedWorld,
+    MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, OpenedStore, OpenedWorld, PackWorldgen,
+    STARTED_FILE, SavedBlocks, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WORLD_FILE,
+    WorkPlaces, WorldClock, WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError,
+    WorldLimits, WorldLoads, WorldLock, WorldPacks, WorldPlayerLoads, WorldRules, chunk_data,
+    open_existing_world, open_world, open_world_database, packs_of_world, prefill_world,
 };
 /// A world made by hand, for the benchmarks (`bench_world`, an example of the `game` crate).
 pub mod scene {

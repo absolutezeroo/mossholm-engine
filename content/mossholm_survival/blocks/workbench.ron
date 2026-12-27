@@ -1,0 +1,13 @@
+// Block `mossholm_survival:workbench`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour; the in-game look is in assets/blocks/workbench.ron.
+// Its use opens a screen that shows nothing of the block itself (`opens`, ADR 0092): the grid of
+// screens/workbench.ron is the player's, what lies in it goes back as it closes.
+(
+    color: (139, 100, 60),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
+    components: [
+        orientable(family: horizontal),
+        interact(action: use),
+        opens(screen: "mossholm_survival:workbench"),
+    ],
+)

@@ -120,6 +120,12 @@ pub fn player_controls_active(controls: PlayerControls<'_, '_>) -> bool {
     controls.active()
 }
 
+/// Run condition: no text field has the keys ([`PlayerControls::typing`]). For a key that works on an open
+/// screen.
+pub fn nothing_typed(controls: PlayerControls<'_, '_>) -> bool {
+    !controls.typing()
+}
+
 /// Run condition: the keys that move the player do ([`PlayerControls::walks`]). For what follows the
 /// moving player and reads neither the mouse nor another key.
 pub fn player_walks(controls: PlayerControls<'_, '_>) -> bool {

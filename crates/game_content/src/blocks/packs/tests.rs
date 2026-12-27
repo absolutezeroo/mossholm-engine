@@ -73,7 +73,8 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
             &engine.bodies,
             &engine.screens,
             &engine.skies,
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         ),
         content_hash(
             &alone,
@@ -81,7 +82,8 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
             &Default::default(),
             &Default::default(),
             &Default::default(),
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         )
     );
     let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();
@@ -157,6 +159,7 @@ fn a_small_pack_of_plants_names_its_grounds() {
         &loaded.screens,
         &loaded.skies,
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     let id = |name: &str| loaded.registry.id_of(name).unwrap();

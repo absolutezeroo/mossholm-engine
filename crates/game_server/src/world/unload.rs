@@ -285,6 +285,7 @@ pub(crate) fn unload_idle_chunks(
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
     mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    mut data: Option<ResMut<'_, super::BlockData>>,
 ) {
     let LoadedChunks {
         mut world,
@@ -330,6 +331,9 @@ pub(crate) fn unload_idle_chunks(
             messages.0.remove(&pos);
             stale.unloaded(pos);
             saves.forget(pos);
+            if let Some(data) = data.as_deref_mut() {
+                data.unloaded(pos);
+            }
             // What it owed goes: its next load works it out again, with what time does of its cells
             // from now on.
             if let Some(updates) = updates.as_deref_mut()

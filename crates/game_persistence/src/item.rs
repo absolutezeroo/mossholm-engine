@@ -23,8 +23,8 @@ pub use lying::{LyingPlace, LyingWrite, StoredLying};
 pub(crate) use lying::{LyingRow, place_from_db, place_to_db};
 
 /// The most stacks one player may hold: a bound on what a load allocates from an untrusted file,
-/// far above any inventory.
-pub const MAX_PLAYER_STACKS: usize = 1024;
+/// 1024 of an inventory, far above any, and 81 of the largest grid (ADR 0092).
+pub const MAX_PLAYER_STACKS: usize = 1024 + 81;
 
 /// The most stacks one container may hold, as a screen shows at most that many slots.
 pub const MAX_CONTAINER_STACKS: usize = 256;

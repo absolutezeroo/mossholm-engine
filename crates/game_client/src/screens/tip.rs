@@ -5,6 +5,8 @@ use bevy::prelude::*;
 use game_sim::Items;
 
 use super::ScreenRoot;
+use super::book::{BookNames, RecipeNode, TabNode};
+use super::made::{MadeNode, MadeNow};
 use super::slots::inventory_slot;
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
@@ -21,7 +23,7 @@ pub(super) struct SlotTip(String);
 
 /// What a player reads of the item `id` (`pack:path`): the text `pack.item.path` of the language
 /// files, else the words of its path.
-fn item_name(texts: &Texts, id: &str) -> String {
+pub(super) fn item_name(texts: &Texts, id: &str) -> String {
     let (pack, path) = id.split_once(':').unwrap_or(("", id));
     texts
         .find(&format!("{pack}.item.{path}"))
@@ -29,7 +31,7 @@ fn item_name(texts: &Texts, id: &str) -> String {
 }
 
 /// `two_words` as `Two words`.
-fn in_words(path: &str) -> String {
+pub(super) fn in_words(path: &str) -> String {
     let words = path.replace(['_', '/'], " ");
     let mut letters = words.chars();
     letters.next().map_or_else(String::new, |first| {
@@ -37,12 +39,23 @@ fn in_words(path: &str) -> String {
     })
 }
 
-/// Keeps one name shown: that of the stack in the slot under the pointer.
+/// What the pointer may be over: a slot, what a grid makes, or a part of the recipe book.
+type Named<'a> = (Entity, Option<&'a SlotNode>, &'a SlotStyle, &'a Hovered);
+type HasName = Or<(
+    With<SlotNode>,
+    With<MadeNode>,
+    With<RecipeNode>,
+    With<TabNode>,
+)>;
+
+/// Keeps one name shown: that of the stack in the slot under the pointer, of what the grid makes, or of what
+/// the recipe book has there.
 pub(super) fn name_hovered(
     screens: Query<'_, '_, &ScreenRoot>,
-    slots: Query<'_, '_, (Entity, &SlotNode, &SlotStyle, &Hovered)>,
+    slots: Query<'_, '_, Named<'_>, HasName>,
     tips: Query<'_, '_, (Entity, &ChildOf, &SlotTip)>,
-    mirror: Option<Res<'_, InventoryMirror>>,
+    (mirror, made): (Option<Res<'_, InventoryMirror>>, Res<'_, MadeNow>),
+    book: BookNames<'_, '_>,
     items: Option<Res<'_, Items>>,
     texts: Res<'_, Texts>,
     theme: Res<'_, UiTheme>,
@@ -50,10 +63,18 @@ pub(super) fn name_hovered(
 ) {
     let wanted = screens.single().ok().and_then(|screen| {
         let (entity, node, style, _) = slots.iter().find(|(.., hovered)| hovered.get())?;
-        let mirror = mirror.as_ref()?;
-        let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
-        let item = items.as_ref()?.get(stack.kind)?;
-        let name = item_name(&texts, &item.name);
+        let items = &items.as_ref()?.0;
+        let name = if book.is_part(entity) {
+            book.name_of(entity, items, &texts, mirror.as_deref())?
+        } else {
+            let kind = if let Some(node) = node {
+                let mirror = mirror.as_ref()?;
+                mirror.at(inventory_slot(screen, node, mirror)?)?.kind
+            } else {
+                made.0?.item
+            };
+            item_name(&texts, &items.get(kind)?.name)
+        };
         Some((entity, name, &style.0, screen.scale))
     });
     let mut shown = false;

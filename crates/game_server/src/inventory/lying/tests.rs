@@ -13,7 +13,7 @@ use game_sim::Items;
 use game_voxel::BlockRegistry;
 use proptest::prelude::*;
 
-use super::super::actions::Rejected;
+use super::super::actions::{OpenScreen, Rejected};
 use super::super::{InventoryLimits, ItemIds};
 use super::*;
 use crate::mechanisms::TouchRules;
@@ -111,7 +111,7 @@ fn throw(
     };
     app.world_mut()
         .run_system_once(move |mut system: ItemSystem<'_, '_>| {
-            system.act(player, &action, &[], None, Some(body))
+            system.act(player, &action, &OpenScreen::default(), None, Some(body))
         })
         .unwrap()
         .map(|_| ())

@@ -50,7 +50,7 @@ use game_persistence::{
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::ChunkPos;
+use game_voxel::{ChunkPos, LocalPos};
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
 use crate::mechanisms::TimedRows;
@@ -117,6 +117,8 @@ pub struct ChunkSaves {
     released: BTreeMap<ChunkPos, Option<u64>>,
     /// Where the stacks that lie in the world came to be (ADR 0091): each one's chunk and latest place.
     lying: BTreeMap<ItemId, (ChunkPos, LyingPlace)>,
+    /// What mods keep on blocks, set or gone: each cell's latest.
+    data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
     leaving: BTreeSet<ChunkPos>,
     /// Those that may be loaded again since the last [`Self::take_gone`].
@@ -171,6 +173,7 @@ impl ChunkSaves {
                 || !self.timed.is_empty()
                 || !self.released.is_empty()
                 || !self.lying.is_empty()
+                || !self.data.is_empty()
                 || !self.due.is_empty()
                 || !self.meta.is_empty()
                 || !self.mod_data.is_empty()

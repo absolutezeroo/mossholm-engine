@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:cherry_planks_stairs` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "P  ",
+        "PP ",
+        "PPP",
+    ],
+    keys: {
+        "P": (item: "mossholm_survival:cherry_planks"),
+    },
+    gives: [(item: "mossholm_survival:cherry_planks_stairs", count: 8)],
+    group: "building",
+)

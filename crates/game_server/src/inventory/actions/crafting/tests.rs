@@ -1,0 +1,426 @@
+//! What a grid makes and how it is filled: what each one comes to, what is refused, and that nothing is
+//! taken when what is made has nowhere to go.
+
+use std::sync::LazyLock;
+
+use game_content::items::ItemRegistry;
+use game_content::recipes::{RecipeKind, RecipeTable, Shape};
+use game_content::screens::SlotHolder;
+use game_persistence::StoredStack;
+use game_protocol::{Container, PlayerId, SlotAction};
+
+use super::super::{Planned, Rules, plan};
+use super::*;
+
+const BLOCK: &str = "mossholm_survival:amethyst_block";
+const LAMP: &str = "mossholm_survival:amber_lamp";
+const PICK: &str = "mossholm_survival:wooden_pickaxe";
+const BOTTLE: &str = "mossholm_survival:glass_bottle";
+const SLOTS: u16 = 4;
+const GROUPS: [(SlotHolder, u16); 2] = [(SlotHolder::Player, SLOTS), (SlotHolder::Grid, 4)];
+const G: u16 = FIRST_GRID_SLOT;
+
+/// A lamp of a block above a block.
+const SHAPED: u16 = 0;
+/// Two lamps of a block, one use of a pick, and a bottle left for the lamp taken.
+const WORKED: u16 = 1;
+/// A pick of a pick and a block, that keeps what the first was.
+const RENEWED: u16 = 2;
+/// Made in a place that is not this one.
+const ELSEWHERE: u16 = 3;
+
+static ITEMS: LazyLock<ItemRegistry> =
+    LazyLock::new(|| game_content::test_support::shipped().items);
+
+fn id(name: &str) -> ItemTypeId {
+    ITEMS.id_of(name).unwrap()
+}
+
+static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
+    let one = |name| Ingredient {
+        items: vec![id(name)],
+        count: 1,
+        wears: 0,
+        leaves: None,
+        keeps_data: false,
+    };
+    let recipe = |name: &str, ingredients, gives| Recipe {
+        name: name.to_owned(),
+        at: vec![1],
+        ingredients,
+        shape: None,
+        gives: vec![gives],
+        group: None,
+    };
+    let kind = |name: &str| RecipeKind {
+        name: name.to_owned(),
+        icon: None,
+    };
+    let shaped = Recipe {
+        shape: Some(Shape {
+            columns: 1,
+            places: vec![1, 1],
+            mirrored: true,
+        }),
+        ..recipe("t:a", vec![one(BLOCK)], (id(LAMP), 1))
+    };
+    let worked = vec![
+        Ingredient {
+            leaves: Some(id(BOTTLE)),
+            ..one(LAMP)
+        },
+        Ingredient {
+            wears: 1,
+            ..one(PICK)
+        },
+    ];
+    let renewed = vec![
+        Ingredient {
+            keeps_data: true,
+            ..one(PICK)
+        },
+        one(BLOCK),
+    ];
+    let recipes = vec![
+        shaped,
+        recipe("t:b", worked, (id(BLOCK), 2)),
+        recipe("t:c", renewed, (id(PICK), 1)),
+        Recipe {
+            at: vec![0],
+            ..recipe("t:d", vec![one(BLOCK)], (id(LAMP), 1))
+        },
+    ];
+    RecipeTable::new(vec![kind("t:away"), kind("t:here")], recipes, &ITEMS).unwrap()
+});
+
+fn stored(slot: u16, name: &str, quantity: u16, wear: u16) -> StoredStack {
+    StoredStack {
+        item: ItemId::new(u64::from(slot) + 1).unwrap(),
+        name: name.to_owned(),
+        quantity: NonZeroU16::new(quantity).unwrap(),
+        slot,
+        wear,
+        data: None,
+        inside: Vec::new(),
+    }
+}
+
+fn inventory(stacks: &[(u16, &str, u16)]) -> Inventory {
+    let stacks = stacks.iter();
+    Inventory::from_stored(
+        stacks
+            .map(|&(slot, name, quantity)| stored(slot, name, quantity, 0))
+            .collect(),
+    )
+}
+
+fn held(inventory: &Inventory) -> Vec<(u16, &str, u16)> {
+    let stacks = inventory.iter();
+    stacks
+        .map(|(slot, stack)| (slot, stack.name.as_str(), stack.quantity.get()))
+        .collect()
+}
+
+fn held_as(inventory: &Inventory) -> Vec<(u16, String, u16)> {
+    let held = held(inventory).into_iter();
+    held.map(|(slot, name, count)| (slot, name.to_owned(), count))
+        .collect()
+}
+
+fn max_stack(name: &str) -> u16 {
+    ITEMS.get(id(name)).unwrap().max_stack
+}
+
+fn uses(name: &str) -> u16 {
+    ITEMS.get(id(name)).unwrap().durability.unwrap()
+}
+
+/// Plans `action` with a grid of two by two open, then applies it.
+fn act(inventory: &mut Inventory, action: &SlotAction) -> Result<Vec<ItemOp>, Rejected> {
+    let grid = OpenGrid {
+        columns: 2,
+        count: 4,
+        kinds: vec![1],
+    };
+    act_in(inventory, action, Some(&grid))
+}
+
+fn act_in(
+    inventory: &mut Inventory,
+    action: &SlotAction,
+    grid: Option<&OpenGrid>,
+) -> Result<Vec<ItemOp>, Rejected> {
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        groups: &GROUPS,
+        grid,
+        recipes: Some(&RECIPES),
+        owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
+        other: None,
+        ground: None,
+    };
+    let mut next = 100_000;
+    let planned = plan(inventory, &rules, action, || {
+        next += 1;
+        ItemId::new(next)
+    })?;
+    let Planned::Ops(ops) = planned else {
+        panic!("{planned:?}");
+    };
+    for op in &ops {
+        apply(inventory, op);
+    }
+    Ok(ops)
+}
+
+fn craft(recipe: u16, times: u16) -> SlotAction {
+    let to = None;
+    SlotAction::Craft { recipe, times, to }
+}
+
+fn into(recipe: u16, slot: u16) -> SlotAction {
+    let container = Container::Player;
+    SlotAction::Craft {
+        recipe,
+        times: 1,
+        to: Some(SlotRef { container, slot }),
+    }
+}
+
+#[test]
+fn what_lies_in_the_grid_is_made_as_often_as_asked_and_as_it_allows() {
+    let mut mine = inventory(&[(G, BLOCK, 5), (G + 2, BLOCK, 3)]);
+    act(&mut mine, &craft(SHAPED, 1)).unwrap();
+    assert_eq!(
+        held(&mine),
+        [(0, LAMP, 1), (G, BLOCK, 4), (G + 2, BLOCK, 2)]
+    );
+    act(&mut mine, &craft(SHAPED, u16::MAX)).unwrap();
+    assert_eq!(held(&mine), [(0, LAMP, 3), (G, BLOCK, 2)]);
+    // Nothing of it lies there any more.
+    assert_eq!(act(&mut mine, &craft(SHAPED, 1)), Err(Rejected::Stale));
+    assert_eq!(held(&mine), [(0, LAMP, 3), (G, BLOCK, 2)]);
+}
+
+#[test]
+fn what_is_made_goes_to_the_slot_asked_when_it_has_room_there() {
+    let grid = [(G, BLOCK, 3), (G + 2, BLOCK, 3)];
+    let mut mine = inventory(&[(1, LAMP, 1), (2, BLOCK, 1), grid[0], grid[1]]);
+    act(&mut mine, &into(SHAPED, 3)).unwrap();
+    act(&mut mine, &into(SHAPED, 1)).unwrap();
+    let after = [
+        (1, LAMP, 2),
+        (2, BLOCK, 1),
+        (3, LAMP, 1),
+        (G, BLOCK, 1),
+        (G + 2, BLOCK, 1),
+    ];
+    assert_eq!(held(&mine), after);
+    for (slot, why) in [
+        (2, Rejected::NoRoom),
+        (SLOTS, Rejected::Invalid),
+        (G + 1, Rejected::Invalid),
+        (G + 4, Rejected::Invalid),
+    ] {
+        assert_eq!(act(&mut mine, &into(SHAPED, slot)), Err(why), "{slot}");
+    }
+    assert_eq!(held(&mine), after);
+}
+
+#[test]
+fn as_many_are_made_as_there_is_room_for_and_none_takes_nothing() {
+    let full = max_stack(BLOCK);
+    let lamps = max_stack(LAMP);
+    let mut mine = inventory(&[
+        (0, BLOCK, full),
+        (1, BLOCK, full),
+        (2, BLOCK, full),
+        (3, LAMP, lamps - 2),
+        (G, BLOCK, 9),
+        (G + 2, BLOCK, 9),
+    ]);
+    act(&mut mine, &craft(SHAPED, u16::MAX)).unwrap();
+    let after = [(3, LAMP, lamps), (G, BLOCK, 7), (G + 2, BLOCK, 7)];
+    assert_eq!(held(&mine)[3..], after);
+    assert_eq!(act(&mut mine, &craft(SHAPED, 1)), Err(Rejected::NoRoom));
+    assert_eq!(held(&mine)[3..], after);
+}
+
+#[test]
+fn a_tool_wears_and_what_is_left_takes_the_place_of_what_was_taken() {
+    let mut mine = inventory(&[(G, LAMP, 3), (G + 1, PICK, 1)]);
+    let ops = act(&mut mine, &craft(WORKED, 2)).unwrap();
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, ItemOp::Wear { wear: 0, by, .. } if by.get() == 2)),
+        "{ops:?}"
+    );
+    assert_eq!(mine.get(G + 1).unwrap().wear, 2);
+    // The place is not empty yet: the bottles go to the inventory, before what is made.
+    assert_eq!(
+        held(&mine),
+        [
+            (0, BOTTLE, 2),
+            (1, BLOCK, 4),
+            (G, LAMP, 1),
+            (G + 1, PICK, 1)
+        ]
+    );
+    act(&mut mine, &craft(WORKED, 1)).unwrap();
+    assert_eq!(mine.get(G).unwrap().name, BOTTLE);
+}
+
+#[test]
+fn the_last_use_of_a_tool_takes_it() {
+    let wear = uses(PICK) - 1;
+    let mut mine =
+        Inventory::from_stored(vec![stored(G, LAMP, 5, 0), stored(G + 1, PICK, 1, wear)]);
+    act(&mut mine, &craft(WORKED, u16::MAX)).unwrap();
+    assert_eq!(held(&mine), [(0, BOTTLE, 1), (1, BLOCK, 2), (G, LAMP, 4)]);
+}
+
+/// Tools stacked before their type had uses: neither worn nor destroyed together.
+#[test]
+fn several_tools_in_one_place_are_not_worn() {
+    let mut mine = inventory(&[(G, LAMP, 2), (G + 1, PICK, 2)]);
+    let before = held_as(&mine);
+    assert_eq!(act(&mut mine, &craft(WORKED, 1)), Err(Rejected::Invalid));
+    assert_eq!(held_as(&mine), before);
+}
+
+#[test]
+fn what_keeps_what_it_was_made_of_is_made_once() {
+    let mut worn = stored(G, PICK, 1, 7);
+    worn.data = Some(Box::from(&b"kept"[..]));
+    let mut mine = Inventory::from_stored(vec![worn, stored(G + 1, BLOCK, 5, 0)]);
+    act(&mut mine, &craft(RENEWED, u16::MAX)).unwrap();
+    let made = mine.get(0).unwrap();
+    assert_eq!((made.name.as_str(), made.wear), (PICK, 7));
+    assert_eq!(made.data.as_ref().unwrap().bytes(), b"kept");
+    assert_eq!(held(&mine), [(0, PICK, 1), (G + 1, BLOCK, 4)]);
+}
+
+#[test]
+fn a_craft_that_cannot_be_is_refused_and_takes_nothing() {
+    let stacks = [(0, BLOCK, 1), (G, BLOCK, 2)];
+    let mut mine = inventory(&stacks);
+    for (action, why) in [
+        (craft(ELSEWHERE, 1), Rejected::Invalid),
+        (craft(99, 1), Rejected::Invalid),
+        (craft(SHAPED, 0), Rejected::Invalid),
+        (craft(SHAPED, 1), Rejected::Stale),
+        (craft(WORKED, 1), Rejected::Stale),
+    ] {
+        assert_eq!(act(&mut mine, &action), Err(why), "{action:?}");
+    }
+    assert_eq!(
+        act_in(&mut mine, &craft(SHAPED, 1), None),
+        Err(Rejected::Invalid)
+    );
+    assert_eq!(held(&mine), stacks);
+
+    // One of a type the content lost is destroyed by nothing.
+    let lost = [(G, "gone:block", 1), (G + 2, BLOCK, 1)];
+    let mut mine = inventory(&lost);
+    assert_eq!(act(&mut mine, &craft(SHAPED, 1)), Err(Rejected::Invalid));
+    assert_eq!(held(&mine), lost);
+}
+
+fn lay(recipe: u16, times: u16) -> SlotAction {
+    SlotAction::FillGrid { recipe, times }
+}
+
+#[test]
+fn a_grid_is_filled_with_what_the_recipe_takes_for_as_many_times_as_can_be() {
+    let mut mine = inventory(&[(0, BLOCK, 7), (1, BLOCK, 2)]);
+    act(&mut mine, &lay(SHAPED, 1)).unwrap();
+    // The smallest stack first.
+    assert_eq!(
+        held(&mine),
+        [(0, BLOCK, 7), (G, BLOCK, 1), (G + 2, BLOCK, 1)]
+    );
+    // What lay there counts too: nine blocks make four.
+    act(&mut mine, &lay(SHAPED, u16::MAX)).unwrap();
+    assert_eq!(
+        held(&mine),
+        [(0, BLOCK, 1), (G, BLOCK, 4), (G + 2, BLOCK, 4)]
+    );
+    act(&mut mine, &craft(SHAPED, 4)).unwrap();
+    assert_eq!(held(&mine), [(0, BLOCK, 1), (1, LAMP, 4)]);
+}
+
+#[test]
+fn a_tool_is_laid_once_whatever_the_times() {
+    let mut mine = inventory(&[(0, PICK, 1), (1, LAMP, 6)]);
+    act(&mut mine, &lay(WORKED, 5)).unwrap();
+    assert_eq!(held(&mine), [(1, LAMP, 1), (G, LAMP, 5), (G + 1, PICK, 1)]);
+}
+
+#[test]
+fn a_grid_that_cannot_be_filled_stays_as_it_is() {
+    let stacks = [(0, LAMP, 3), (G + 3, BLOCK, 1)];
+    let mut mine = inventory(&stacks);
+    for (action, why) in [
+        (lay(SHAPED, 1), Rejected::Lacking),
+        (lay(WORKED, 1), Rejected::Lacking),
+        (lay(SHAPED, 0), Rejected::Invalid),
+        (lay(ELSEWHERE, 1), Rejected::Invalid),
+        (lay(99, 1), Rejected::Invalid),
+    ] {
+        assert_eq!(act(&mut mine, &action), Err(why), "{action:?}");
+    }
+    assert_eq!(held(&mine), stacks);
+
+    // What lies there has no room in the inventory.
+    let full = max_stack(BLOCK);
+    let stacks = [
+        (0, BLOCK, full),
+        (1, BLOCK, full),
+        (2, BLOCK, full),
+        (3, BLOCK, full),
+        (G, LAMP, 1),
+    ];
+    let mut mine = inventory(&stacks);
+    assert_eq!(act(&mut mine, &lay(SHAPED, 1)), Err(Rejected::NoRoom));
+    assert_eq!(held(&mine), stacks);
+}
+
+#[test]
+fn a_stack_is_laid_and_sent_back_and_the_grid_is_no_place_to_send_to() {
+    let mut mine = inventory(&[(0, BLOCK, 5), (1, BLOCK, 2)]);
+    let seen = |inventory: &Inventory, slot| {
+        let stack = inventory.get(slot).unwrap();
+        game_protocol::Seen {
+            at: SlotRef {
+                container: Container::Player,
+                slot,
+            },
+            item: stack.item,
+            count: stack.quantity,
+            revision: inventory.revision(),
+        }
+    };
+    let to = |slot| SlotRef {
+        container: Container::Player,
+        slot,
+    };
+    let move_to = |from, slot| SlotAction::Move {
+        from,
+        to: to(slot),
+        count: NonZeroU16::new(5).unwrap(),
+    };
+    let from = seen(&mine, 0);
+    let beyond = move_to(from, G + 4);
+    assert_eq!(act(&mut mine, &beyond), Err(Rejected::Invalid));
+    act(&mut mine, &move_to(from, G + 3)).unwrap();
+    assert_eq!(held(&mine), [(1, BLOCK, 2), (G + 3, BLOCK, 5)]);
+
+    // The player has no other group to send it to than the grid.
+    let from = seen(&mine, 1);
+    let _ = act(&mut mine, &SlotAction::QuickMove { from });
+    assert_eq!(held(&mine), [(1, BLOCK, 2), (G + 3, BLOCK, 5)]);
+    let from = seen(&mine, G + 3);
+    act(&mut mine, &SlotAction::QuickMove { from }).unwrap();
+    assert_eq!(held(&mine), [(1, BLOCK, 7)]);
+}

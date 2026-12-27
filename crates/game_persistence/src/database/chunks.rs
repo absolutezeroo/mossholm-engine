@@ -8,8 +8,9 @@ use game_voxel::{ChunkRevision, LocalPos};
 use sqlx::{Sqlite, Transaction};
 
 use crate::chunk::{
-    Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite,
-    check_entries, entries_to_db, mask_to_db, record_to_db, time_to_db,
+    CellWrite, Checkpoint, ChunkBlob, ChunkKey, JournalEdit, MAX_CELL_DATA_LEN, SkyWrite,
+    SurfaceWrite, TimedRelease, TimedWrite, check_entries, entries_to_db, mask_to_db, record_to_db,
+    time_to_db,
 };
 use crate::{DbError, TickBatch};
 
@@ -53,6 +54,18 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         if !cells.insert((write.chunk, write.local)) {
             return Err(DbError::InvalidBatch(format!(
                 "two records of cell {:?} of chunk {:?} in one tick",
+                write.local,
+                write.chunk.pos()
+            )));
+        }
+    }
+    let mut written = BTreeSet::new();
+    for write in &batch.data {
+        let too_large = (write.data.as_ref())
+            .is_some_and(|data| data.is_empty() || data.len() > MAX_CELL_DATA_LEN);
+        if too_large || !written.insert((write.chunk, write.local)) {
+            return Err(DbError::InvalidBatch(format!(
+                "data of cell {:?} of chunk {:?}: twice in one tick, empty or too large",
                 write.local,
                 write.chunk.pos()
             )));
@@ -245,6 +258,37 @@ pub(super) async fn write_timed(
             }
             None => {
                 sqlx::query("DELETE FROM timed_cell WHERE chunk = ?1 AND local = ?2")
+                    .bind(write.chunk.get())
+                    .bind(local)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What mods keep on blocks: each cell's row set, or deleted.
+pub(super) async fn write_data(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[CellWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        let local = local_index(write.local);
+        match &write.data {
+            Some(data) => {
+                sqlx::query(
+                    "INSERT INTO cell_data (chunk, local, data) VALUES (?1, ?2, ?3) \
+                     ON CONFLICT (chunk, local) DO UPDATE SET data = excluded.data",
+                )
+                .bind(write.chunk.get())
+                .bind(local)
+                .bind(data.as_slice())
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM cell_data WHERE chunk = ?1 AND local = ?2")
                     .bind(write.chunk.get())
                     .bind(local)
                     .execute(&mut **tx)

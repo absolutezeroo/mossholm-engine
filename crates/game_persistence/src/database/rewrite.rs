@@ -153,6 +153,7 @@ async fn delete_forgotten(
             "DELETE FROM chunk_sky WHERE key = ?1",
             "DELETE FROM timed_cell WHERE chunk = ?1",
             "DELETE FROM timed_chunk WHERE chunk = ?1",
+            "DELETE FROM cell_data WHERE chunk = ?1",
         ] {
             sqlx::query(delete)
                 .bind(chunk.get())

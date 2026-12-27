@@ -19,7 +19,7 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 use super::Inventory;
 use super::sync::{differences, messages, shown};
 use crate::edit::{EditHolds, reaches};
-use crate::mechanisms::BlockContainers;
+use crate::mechanisms::{BlockContainers, BlockScreens};
 use crate::screens::{PackScreens, ScreenSession};
 use crate::streaming::ChunkStream;
 use crate::world::WorldLoads;
@@ -27,14 +27,19 @@ use crate::world::WorldLoads;
 /// Cells held that are looked at in a tick, to forget those whose chunk left memory.
 const PRUNED_PER_TICK: usize = 64;
 
-/// The blocks that hold stacks, on the world's ids: the number of the screen each opens.
+/// The blocks whose use opens a screen, on the world's ids: the number of the screen of each.
 #[derive(Resource, Default, Debug)]
-pub(crate) struct ContainerBlocks(BTreeMap<BlockId, u16>);
+pub(crate) struct ContainerBlocks {
+    /// Those that hold stacks, which the screen shows.
+    holding: BTreeMap<BlockId, u16>,
+    /// Those that hold nothing: a place to work at (ADR 0092).
+    opening: BTreeMap<BlockId, u16>,
+}
 
 impl ContainerBlocks {
     /// Each block that holds stacks, with the screen it opens.
     pub(crate) fn screens(&self) -> impl Iterator<Item = (BlockId, u16)> {
-        self.0.iter().map(|(&block, &screen)| (block, screen))
+        (self.holding.iter()).map(|(&block, &screen)| (block, screen))
     }
 }
 
@@ -160,9 +165,12 @@ impl Containers {
     }
 }
 
-/// Finds the ids of the blocks that hold stacks, when the world's content arrives.
+/// Finds the ids of the blocks whose use opens a screen, when the world's content arrives.
 pub(crate) fn follow_content(
-    rules: Option<Res<'_, BlockContainers>>,
+    (rules, opens): (
+        Option<Res<'_, BlockContainers>>,
+        Option<Res<'_, BlockScreens>>,
+    ),
     blocks: Option<Res<'_, Blocks>>,
     screens: Res<'_, PackScreens>,
     mut kept: ResMut<'_, ContainerBlocks>,
@@ -171,19 +179,22 @@ pub(crate) fn follow_content(
     let (Some(rules), Some(blocks)) = (rules, blocks) else {
         return;
     };
-    if !(rules.is_changed() || blocks.is_changed() || screens.is_changed()) {
+    let opens_changed = opens.as_ref().is_some_and(DetectChanges::is_changed);
+    if !(rules.is_changed() || opens_changed || blocks.is_changed() || screens.is_changed()) {
         return;
     }
-    kept.0 = blocks
-        .ids()
-        .filter_map(|id| {
+    let of = |named: &BTreeMap<String, String>| -> BTreeMap<BlockId, u16> {
+        let screen_of = |id| {
             let name = blocks.type_name(blocks.block_type(id)?)?;
-            let screen = rules.0.get(name)?;
-            let number = screens.defs.iter().position(|(known, _)| known == screen)?;
-            Some((id, u16::try_from(number).ok()?))
-        })
-        .collect();
-    holds.blocks = kept.0.keys().copied().collect();
+            let screen = named.get(name)?;
+            Some((id, screens.defs.number_of(screen)?))
+        };
+        blocks.ids().filter_map(screen_of).collect()
+    };
+    kept.holding = of(&rules.0);
+    kept.opening = opens.map_or_else(BTreeMap::new, |opens| of(&opens.0));
+    holds.blocks = kept.holding.keys().copied().collect();
+    holds.opening = kept.opening.keys().copied().collect();
 }
 
 /// Takes what the frame's edits asked and used, moves each read on, forgets some cells whose
@@ -201,29 +212,43 @@ pub(crate) fn serve_containers(
     for cell in holds.wanted.drain(..) {
         containers.want(cell);
     }
-    for (player, cell) in holds.used.drain(..) {
-        if let Ok((mut session, ..)) = players.get_mut(player) {
+    let used = std::mem::take(&mut holds.used);
+    let (Some(world), Some(bodies)) = (world, bodies) else {
+        return;
+    };
+    let block_at = |cell| world.cell(cell).map(|held| held.first);
+    for (player, cell) in used {
+        let Ok((mut session, ..)) = players.get_mut(player) else {
+            continue;
+        };
+        // Reached and granted in this very frame.
+        if let Some(&screen) = block_at(cell).and_then(|block| kept.opening.get(&block)) {
+            session.open_at(screen, cell);
+        } else {
             session.set_opening(Some(cell));
             containers.want(cell);
         }
     }
-    let (Some(world), Some(bodies)) = (world, bodies) else {
-        return;
-    };
     containers.prune(&world, holds);
     containers.read(loads.as_deref(), holds);
     for (mut session, at, body) in &mut players {
         let (open, opening) = (session.container(), session.opening());
-        if open.is_none() && opening.is_none() {
+        let at_block = session.block();
+        if open.is_none() && opening.is_none() && at_block.is_none() {
             continue;
         }
         let motion = bodies.of(body);
-        let screen_of = |cell| {
-            world
-                .cell(cell)
-                .and_then(|held| kept.0.get(&held.first))
-                .copied()
-        };
+        let screen_of = |cell| kept.holding.get(&block_at(cell)?).copied();
+        if let Some(cell) = at_block
+            && !(reaches(at.0, &motion, cell)
+                && block_at(cell)
+                    .and_then(|block| kept.opening.get(&block))
+                    .copied()
+                    == session.current())
+        {
+            session.dismiss();
+            session.set_opening(opening);
+        }
         // The open one first, whatever else waits to be opened: no action on it may follow.
         if let Some((_, cell)) = open
             && !(reaches(at.0, &motion, cell)

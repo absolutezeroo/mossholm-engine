@@ -204,6 +204,62 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// What the screen's grid makes of what lies in it, drawn as a slot (ADR 0092), empty while it makes
+    /// nothing. A click makes it once, dragging it to a slot puts it there, and a click with Shift held
+    /// makes as many as can be. In a screen with a group `from: Grid` only.
+    Made {
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
+    /// The recipes that the screen's grid makes (ADR 0092), each shown as a slot holding what it gives, those
+    /// the player has the ingredients of first. The wheel goes through them. A click lays one in the
+    /// grid out of what the player holds, once more if it lies there already, and as many times as can be
+    /// with Shift held; while the pointer is on one, the empty slots of the grid show how it is laid. One in a
+    /// screen, with a group `from: Grid`.
+    Recipes {
+        /// How many there are in a row.
+        columns: u16,
+        /// How many rows show at a time.
+        rows: u16,
+        #[serde(default)]
+        slot: Option<SlotLook>,
+        /// The colour laid over what the player lacks something for, and over what is not laid yet in the
+        /// grid, `RRGGBBAA`: see-through, or nothing shows under it.
+        #[serde(default)]
+        veil: Option<String>,
+        /// The colour of the bar beside them, which says which rows show when not all of them do.
+        #[serde(default)]
+        bar: Option<String>,
+    },
+    /// Where the player types part of a name, for `Recipes` to show those alone. Its `layout` gives its width
+    /// and its height. With a `Recipes` only, once.
+    RecipeSearch {
+        /// How high its letters are.
+        #[serde(default)]
+        size: Option<u16>,
+        /// A key of the language files (ADR 0073), shown while nothing is typed.
+        #[serde(default)]
+        hint: Option<String>,
+        /// Written as a `Text`'s `color`; `text` without.
+        #[serde(default)]
+        color: Option<String>,
+        /// What fills it, written the same way; the theme's fields' without.
+        #[serde(default)]
+        background: Option<String>,
+    },
+    /// The groups of the recipes (`group` in their files), each as a slot holding the first thing it gives, after
+    /// one for all of them; the one shown has the slot's `picked` border. Those that nothing is in are not drawn.
+    /// The name of one is the text `pack.recipe_group.group` of the language files, of the pack of its first
+    /// recipe. With a `Recipes` only, once.
+    RecipeTabs {
+        /// How many there are in a row.
+        columns: u16,
+        /// How many rows at most: the groups past the last place are among all the recipes alone.
+        #[serde(default = "one_row")]
+        rows: u16,
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
     /// The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
     Tabs { of: String },
     /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
@@ -213,6 +269,10 @@ pub enum ElementKind {
     /// where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
     /// menu only.
     Template { of: String },
+}
+
+fn one_row() -> u16 {
+    1
 }
 
 /// How a slot and what it holds look. Each field left out is the screen's (`ScreenLook::slot`),

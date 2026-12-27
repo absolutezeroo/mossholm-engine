@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:cherry_planks` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [(item: "mossholm_survival:cherry_log")],
+    gives: [(item: "mossholm_survival:cherry_planks", count: 4)],
+    group: "building",
+)

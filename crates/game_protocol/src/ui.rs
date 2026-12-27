@@ -10,6 +10,9 @@ use crate::{BoundedList, BoundedText, ItemId};
 
 /// Slots one [`SlotAction::Split`] spreads a stack over.
 pub const MAX_SPLIT_SLOTS: usize = 64;
+/// The first of the slots of a player's grid (ADR 0092), past any inventory's: the grid of the screen it
+/// has open, row by row from the top. They are slots of [`Container::Player`] like the others.
+pub const FIRST_GRID_SLOT: u16 = 4096;
 /// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
 /// whole inventory is several of them.
 pub const MAX_SLOT_CHANGES: usize = 48;
@@ -19,7 +22,7 @@ pub const MAX_SCREEN_VALUE_BYTES: usize = 256;
 /// A container the client may name a slot of.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Container {
-    /// The player's own inventory.
+    /// The player's own inventory, its grid from [`FIRST_GRID_SLOT`] on.
     Player,
     /// The container the screen of that session was opened on. The session is named so that an
     /// action sent before a screen closed never reaches the next one.
@@ -74,8 +77,17 @@ pub enum SlotAction {
     QuickStack,
     /// The hotbar slot the player holds.
     SelectHotbar { slot: u8 },
-    /// The recipe of that number, `times` times.
-    Craft { recipe: u16, times: u8 },
+    /// The recipe of that number, made of what lies in the grid of the open screen, `times` times or as
+    /// many as can be if that is fewer. What it gives first goes `to` that slot alone, or without one into
+    /// the inventory.
+    Craft {
+        recipe: u16,
+        times: u16,
+        to: Option<SlotRef>,
+    },
+    /// What the recipe of that number takes, laid from the inventory in the grid of the open screen, for
+    /// `times` times or as many as can be if that is fewer. What lay in the grid goes back first.
+    FillGrid { recipe: u16, times: u16 },
 }
 
 /// A stack as the server sends it.

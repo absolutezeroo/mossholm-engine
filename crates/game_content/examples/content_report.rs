@@ -43,7 +43,10 @@ use game_content::{
     blocks::{LoadedPacks, PackChoice},
     emotes::{EmoteSource, PackEmotes},
     item_looks::{ItemDrawn, ItemLookPack},
+    items::ItemTags,
     lang::{LanguageSource, PackLanguage},
+    pack::PackManifest,
+    recipes::RecipeTable,
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
     skies::{
@@ -133,6 +136,7 @@ fn run() -> Result<bool, String> {
     let options = check_options(&packs, &mut texts);
     let mut languages = Vec::new();
     let emotes = read_emotes(&packs, &loaded);
+    let recipes = read_recipes(&packs, &loaded);
     let checks = [
         Check {
             name: "harms",
@@ -146,6 +150,12 @@ fn run() -> Result<bool, String> {
         Check {
             name: "loot",
             result: check_loot(&packs, &loaded),
+        },
+        Check {
+            name: "recipes",
+            result: (recipes.as_ref())
+                .map(|recipes| told_of_recipes(recipes, &loaded))
+                .map_err(Clone::clone),
         },
         Check {
             name: "appearances",
@@ -213,6 +223,7 @@ fn run() -> Result<bool, String> {
                 &loaded.screens,
                 &loaded.skies,
                 &loaded.gauges.table(),
+                recipes.as_ref().unwrap_or(&RecipeTable::default()),
             )
             .map(|built| {
                 format!(
@@ -225,7 +236,10 @@ fn run() -> Result<bool, String> {
         },
     ];
     // A failed appearance check leaves the layers out: `texture layers: not checked`.
-    let report = ContentReport::of_packs(&loaded, appearances.as_ref().ok());
+    let mut report = ContentReport::of_packs(&loaded, appearances.as_ref().ok());
+    if let Ok(recipes) = &recipes {
+        report.add_recipes(recipes);
+    }
 
     let mut text = report.to_text();
     text.push_str("\nchecks\n");
@@ -432,37 +446,81 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
     game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())
 }
 
-/// What the packs' blocks give, and their tables and tags of items, as a server reads them (ADR 0092).
-fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
-    let read = |folder: &str| {
-        let folders = packs.iter().map(|pack| {
-            let dir = pack.path.join(folder);
-            if dir.is_dir() {
-                read_folder(&dir)
-            } else {
-                Ok(Vec::new())
-            }
-        });
-        folders.collect::<Result<Vec<_>, String>>()
-    };
-    let (tag_files, table_files) = (read("item_tags")?, read("loot")?);
-    let (mut tags, mut tables) = (Vec::new(), Vec::new());
-    for ((pack, tag_files), table_files) in packs.iter().zip(&tag_files).zip(&table_files) {
-        let manifest = loaded
-            .manifest(&pack.id)
-            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
-        tags.push(game_content::items::ItemTagSource {
+/// The files of the folder `folder` of each pack, none for a pack without it.
+fn read_folders(packs: &[PackFolder], folder: &str) -> Result<Vec<Vec<(String, String)>>, String> {
+    let folders = packs.iter().map(|pack| {
+        let dir = pack.path.join(folder);
+        if dir.is_dir() {
+            read_folder(&dir)
+        } else {
+            Ok(Vec::new())
+        }
+    });
+    folders.collect()
+}
+
+fn manifest_of<'a>(pack: &PackFolder, loaded: &'a LoadedPacks) -> Result<&'a PackManifest, String> {
+    loaded
+        .manifest(&pack.id)
+        .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
+}
+
+/// The packs' tags of items, as a server reads them (ADR 0092).
+fn read_item_tags(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<ItemTags, String> {
+    let files = read_folders(packs, "item_tags")?;
+    let mut sources = Vec::with_capacity(packs.len());
+    for (pack, files) in packs.iter().zip(&files) {
+        sources.push(game_content::items::ItemTagSource {
             dir: &pack.dir,
-            manifest,
-            files: tag_files,
-        });
-        tables.push(game_content::loot::LootSource {
-            dir: &pack.dir,
-            manifest,
-            files: table_files,
+            manifest: manifest_of(pack, loaded)?,
+            files,
         });
     }
-    let tags = game_content::items::load_item_tags(&tags, loaded).map_err(|e| e.to_string())?;
+    game_content::items::load_item_tags(&sources, loaded).map_err(|e| e.to_string())
+}
+
+/// The packs' recipes, as a server reads them (ADR 0092).
+fn read_recipes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<RecipeTable, String> {
+    let tags = read_item_tags(packs, loaded)
+        .map_err(|_| "not read: a tag of items is wrong".to_owned())?;
+    let recipes = read_folders(packs, "recipes")?;
+    let kinds = read_folders(packs, "recipe_kinds")?;
+    let mut sources = Vec::with_capacity(packs.len());
+    for ((pack, recipes), kinds) in packs.iter().zip(&recipes).zip(&kinds) {
+        sources.push(game_content::recipes::RecipeSource {
+            dir: &pack.dir,
+            manifest: manifest_of(pack, loaded)?,
+            recipes,
+            kinds,
+        });
+    }
+    game_content::recipes::load_recipes(&sources, loaded, &tags).map_err(|e| e.to_string())
+}
+
+/// How many recipes there are, and those that nothing loaded makes.
+fn told_of_recipes(recipes: &RecipeTable, loaded: &LoadedPacks) -> String {
+    let nowhere = recipes.made_nowhere(&loaded.screens);
+    let count = recipes.recipes().len();
+    if nowhere.is_empty() {
+        format!("ok, {count} of them")
+    } else {
+        let nowhere = nowhere.join(", ");
+        format!("ok, {count} of them, but no grid of a screen makes: {nowhere}")
+    }
+}
+
+/// What the packs' blocks give, and their tables, as a server reads them (ADR 0092).
+fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let tags = read_item_tags(packs, loaded)?;
+    let files = read_folders(packs, "loot")?;
+    let mut tables = Vec::with_capacity(packs.len());
+    for (pack, files) in packs.iter().zip(&files) {
+        tables.push(game_content::loot::LootSource {
+            dir: &pack.dir,
+            manifest: manifest_of(pack, loaded)?,
+            files,
+        });
+    }
     let loot = game_content::loot::load_loot(&tables, loaded, tags).map_err(|e| e.to_string())?;
     Ok(format!(
         "ok, {} tables, {} blocks that do not give themselves",

@@ -595,6 +595,22 @@ int containers_data(lua_State* L) {
     return push_kept(L, kept);
 }
 
+// What this mod keeps on a block. `set_here` files it as the slot 0 of its cell, which no
+// container has.
+int blocks_data(lua_State* L) {
+    reading(L);
+    mossholm_script_api_types_pos_t at = position(L, 1);
+    auto set = set_here.find(stack_of_cell(at, 0));
+    if (set != set_here.end())
+        return push_kept(L, set->second);
+    mossholm_script_api_blocks_stored_value_t found{};
+    if (!mossholm_script_api_blocks_data(&at, &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_blocks_stored_value_free(&found);
+    return push_kept(L, kept);
+}
+
 int blocks_params(lua_State* L) {
     reading(L);
     mod_string_t which = name(L, 1);
@@ -916,6 +932,21 @@ int blocks_set(lua_State* L) {
     out.val.blocks_set.at = position(L, 1);
     out.val.blocks_set.block = name(L, 2);
     asked.push_back(out);
+    return 0;
+}
+
+int blocks_set_data(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_SET_DATA);
+    if (lua_gettop(L) < 2)
+        luaL_error(L, "a value to keep, or nil to take it away");
+    out.val.blocks_set_data.at = position(L, 1);
+    bool keeps = !lua_isnil(L, 2);
+    std::string kept = keeps ? pack(L, 2) : std::string();
+    out.val.blocks_set_data.value.is_some = keeps;
+    if (keeps)
+        carry(out.val.blocks_set_data.value.val, kept);
+    asked.push_back(out);
+    set_here[stack_of_cell(out.val.blocks_set_data.at, 0)] = kept;
     return 0;
 }
 
@@ -1388,7 +1419,9 @@ const std::vector<Module>& modules() {
          {{"get", blocks_get},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
-          {"params", blocks_params}}},
+          {"params", blocks_params},
+          {"data", blocks_data},
+          {"set_data", blocks_set_data}}},
         {"players",
          {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
           {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT}},

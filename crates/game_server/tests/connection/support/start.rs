@@ -121,6 +121,7 @@ impl Net {
             screens,
             shipped.skies,
             &shipped.gauges,
+            game_content::test_support::shipped_recipes(),
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();

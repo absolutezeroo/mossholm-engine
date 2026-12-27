@@ -29,6 +29,7 @@ fn preimage_of(registry: &BlockRegistry) -> Vec<u8> {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
 }
 
@@ -40,6 +41,7 @@ fn hash_of(registry: &BlockRegistry) -> ContentHash {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
 }
 
@@ -51,6 +53,7 @@ fn snapshot_of(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError>
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
 }
 
@@ -221,9 +224,11 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
+        // No kind of place, no recipe (ADR 0092).
+        &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 27);
+    assert_eq!(CONTENT_HASH_VERSION, 28);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -289,6 +294,8 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
+        // No kind of place, no recipe (ADR 0092).
+        &[0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&typed_lamp()), typed);
@@ -485,8 +492,8 @@ fn the_typed_encoding_is_postcards() {
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
         // No item type (ADR 0023), no body nor one players have (ADR 0055), no screen (ADR
         // 0071), no sky nor one worlds have (ADR 0080), no gauge
-        // (ADR 0086).
-        vec![0, 0, 0, 0, 0, 0, 0],
+        // (ADR 0086), no kind of place nor recipe (ADR 0092).
+        vec![0; 9],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
@@ -527,6 +534,7 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
@@ -540,6 +548,7 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     );
     let refused = |at: usize, byte: u8| {
         let mut bytes = canonical.clone();
@@ -547,16 +556,17 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         *bytes.get_mut(at).unwrap() = byte;
         verify_cached(hash_preimage(&bytes), &bytes)
     };
-    // The players' body, before the screens' count, the two of the skies and the gauges' count: one that is not there.
+    // The players' body, before the screens' count, the two of the skies, the gauges' count and the two of the
+    // recipes: one that is not there.
     assert_eq!(
-        refused(5, 2),
+        refused(7, 2),
         Err(SnapshotError::InvalidBodies(PackBodiesError::Players(2)))
     );
     // Neither no body nor one: postcard's own refusal.
-    assert!(matches!(refused(6, 7), Err(SnapshotError::Decode(_))));
+    assert!(matches!(refused(8, 7), Err(SnapshotError::Decode(_))));
     // More bodies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 6);
+    many.truncate(many.len() - 8);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         verify_cached(hash_preimage(&many), &many),
@@ -577,6 +587,7 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
             &ScreenDefs::default(),
             skies,
             &crate::gauges::GaugeTable::default(),
+            &Default::default(),
         )
     };
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
@@ -584,14 +595,14 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     assert_eq!(read(&canonical).unwrap().skies(), &shipped);
     assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
 
-    // The sky worlds have, before the gauges' count: one that is not there.
+    // The sky worlds have, before the counts of the gauges and of the recipes: one that is not there.
     let mut other = canonical.clone();
-    let at = other.len() - 2;
+    let at = other.len() - 4;
     *other.get_mut(at).unwrap() = 1;
     assert!(matches!(read(&other), Err(SnapshotError::InvalidSkies(_))));
     // More skies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 3);
+    many.truncate(many.len() - 5);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         read(&many),
@@ -600,7 +611,7 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     // Each list of a sky, at its count: `a:s`, then what comes before it, then 65,535.
     let sky = |before: &[u8]| {
         let mut bytes = preimage_of(&blocks);
-        bytes.truncate(bytes.len() - 3);
+        bytes.truncate(bytes.len() - 5);
         bytes.extend_from_slice(&[1, 3, b'a', b':', b's']);
         bytes.extend_from_slice(before);
         bytes.extend_from_slice(&[0xff, 0xff, 0x03]);
@@ -631,15 +642,17 @@ fn gauges_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let shipped = crate::test_support::shipped().gauges.table();
     assert_ne!(shipped.iter().len(), 0);
     let mut canonical = preimage_of(&blocks);
-    canonical.truncate(canonical.len() - 1);
+    // The gauges' count, then the two of the recipes.
+    canonical.truncate(canonical.len() - 3);
     let empty = canonical.clone();
     crate::content_hash::encode_gauges(&shipped, &mut canonical);
+    canonical.extend_from_slice(&[0, 0]);
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     assert_eq!(read(&canonical).unwrap().gauges(), &shipped);
     assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
 
     // After the skies: a count, then each name and its bounds (zigzag varints).
-    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges].concat());
+    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges, &[0, 0]].concat());
     assert!(hostile(&[1, 3, b'a', b':', b'g', 0, 2]).is_ok());
     // More gauges than there may be, refused at their count.
     assert!(matches!(
@@ -653,5 +666,69 @@ fn gauges_go_through_the_snapshot_and_hostile_ones_are_refused() {
         &[2, 3, b'a', b':', b'h', 0, 2, 3, b'a', b':', b'g', 0, 2][..],
     ] {
         assert!(hostile(refused).is_err(), "{refused:?}");
+    }
+}
+
+/// The recipes travel resolved, and a server's are held to what a pack could say (ADR 0092).
+#[test]
+fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    let shipped = crate::test_support::shipped();
+    let recipes = crate::recipes::tests::sample(&shipped.items);
+    let encoded = |recipes: &RecipeTable| {
+        encode_preimage(
+            &shipped.registry,
+            &shipped.items,
+            &PackBodies::default(),
+            &ScreenDefs::default(),
+            &PackSkies::default(),
+            &GaugeTable::default(),
+            recipes,
+        )
+    };
+    let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let canonical = encoded(&recipes);
+    assert_eq!(read(&canonical).unwrap().recipes(), &recipes);
+    let none = encoded(&RecipeTable::default());
+    assert_ne!(hash_preimage(&canonical), hash_preimage(&none));
+
+    // The kinds, then the recipes: each a count, then what postcard writes of them.
+    let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 2], recipes].concat());
+    let kind = [3, b'a', b':', b'k', 0];
+    let whole = |rest: &[u8]| [&[1][..], &kind, &[1, 3, b'a', b':', b'r'], rest].concat();
+    // Made at the kind 0 of one item 0, in any order, giving one item 0, in no group.
+    let good = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0];
+    assert!(hostile(&whole(&good)).is_ok());
+    let count = [0xff, 0xff, 0x03];
+    for (bytes, list) in [
+        (count.to_vec(), "kinds of places"),
+        ([&[0][..], &count].concat(), "recipes"),
+        (whole(&count), "places of a recipe"),
+        (
+            whole(&[&[1, 0][..], &count].concat()),
+            "ingredients of a recipe",
+        ),
+        (
+            whole(&[&[1, 0, 1][..], &[0xff, 0xff, 0x07]].concat()),
+            "items of an ingredient",
+        ),
+        (
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 1][..], &count].concat()),
+            "places of a shape",
+        ),
+        (
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0][..], &count].concat()),
+            "stacks a recipe gives",
+        ),
+    ] {
+        match hostile(&bytes) {
+            Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),
+            other => panic!("{list}: {other:?}"),
+        }
+    }
+    // A kind that is not there; an ingredient of no item; none of it taken; none given.
+    for (at, byte) in [(1, 1), (4, 0xff), (5, 0), (12, 0)] {
+        let mut bytes = good;
+        *bytes.get_mut(at).unwrap() = byte;
+        assert!(hostile(&whole(&bytes)).is_err(), "{at}");
     }
 }

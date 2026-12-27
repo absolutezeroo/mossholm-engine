@@ -522,7 +522,7 @@ mod tests {
             store.get(&CHUNKS_LOADED).and_then(Diagnostic::value),
             Some(7.0)
         );
-        let value = |path| store.get(path).and_then(Diagnostic::value);
+        let value = |path: &DiagnosticPath| store.get(path).and_then(Diagnostic::value);
         assert_eq!(value(&FLUID_STEPS), Some(900.0));
         assert_eq!(value(&LYING_MOVING), Some(40.0));
         assert_eq!(

@@ -25,7 +25,7 @@ use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
-use crate::world::WorldClock;
+use crate::world::{BlockData, WorldClock};
 
 /// How long a player is told why it was refused.
 const WHY_SECONDS: u32 = 4;
@@ -39,6 +39,8 @@ const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
 #[derive(Default)]
 pub(super) struct View {
     blocks: Option<Arc<BlockRegistry>>,
+    /// What blocks keep: the world's own table, shared.
+    data: BlockData,
     /// The item types: what tells whether a stack holds stacks.
     items: Arc<Items>,
     scripted: BlockScripts,
@@ -158,6 +160,7 @@ fn ask_scripts(
         containers: Containers::default(),
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
+        data: view.data.clone(),
     };
     let (back, refused) = host.decide(looked, event);
     match back {
@@ -209,7 +212,7 @@ pub(super) fn look(
     screens: Res<'_, PackScreens>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     (blocks, items): (Res<'_, Blocks>, Option<Res<'_, Items>>),
-    scripted: Option<Res<'_, BlockScripts>>,
+    (scripted, data): (Option<Res<'_, BlockScripts>>, Option<Res<'_, BlockData>>),
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
     (day, weather, skies): (
         Res<'_, WorldDay>,
@@ -233,6 +236,7 @@ pub(super) fn look(
         view.blocks = Some(Arc::new(blocks.0.clone()));
         view.items = Arc::new(items.as_deref().cloned().unwrap_or_default());
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
+        view.data = data.as_deref().cloned().unwrap_or_default();
         view.gauge_names =
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
     }

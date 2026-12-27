@@ -76,6 +76,7 @@ fn a_client_knows_how_long_it_takes_and_when_it_may_begin() {
         &loaded.screens,
         &loaded.skies,
         &gauges,
+        &Default::default(),
     )
     .unwrap();
     let read = crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)

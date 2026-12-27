@@ -143,6 +143,10 @@
     // sent to the players who see it.
     // Range: 1 to 600.
     emote_cooldown_ticks: 15,
+    // Blocks around the spawn point, each way, up and down too, where nothing harms a
+    // player: no fall, no block, no fluid. 0: nowhere.
+    // Range: 0 to 1024.
+    safe_spawn_blocks: 0,
     // Mebibytes of memory of one mod's script.
     // Range: 1 to 256.
     script_memory_mib: 16,
@@ -180,6 +184,12 @@
     // Timers one script may have at once (`timers`).
     // Range: 16 to 16384.
     script_timers: 1024,
+    // Areas one pack's scripts may protect at once (`areas`); every edit is looked up in them.
+    // Range: 1 to 4096.
+    script_areas: 256,
+    // Let mods' scripts use the experimental parts of the script API (`emotes`), which may
+    // change or go with a later version. Off by default: a script that uses one is left out.
+    script_experimental: false,
     // Commands of the scripts made in one tick; past them they are refused.
     // Range: 1 to 100000.
     script_commands_per_tick: 1024,
@@ -529,9 +539,18 @@
     // Slots of each player's inventory that new items go into. Lowering it keeps the
     // items already past it. Range: 1 to 1024.
     inventory_slots: 36,
-    // Bytes of data one item stack carries for mods, all of them together. A write past it is
-    // refused; what is kept already stays. Range: 0 to 65536.
+    // Bytes of data one item stack carries for mods, all of them together. A write past
+    // it is refused; what is kept already stays. Range: 0 to 65536.
     stack_data_bytes: 16384,
+    // Stacks that the stacks of one inventory or container may hold inside them, all
+    // together. Past it a put is refused; what is held already stays. Range: 0 to 4096.
+    inner_stacks: 1024,
+    // Bytes of data one block keeps for mods, all of them together. A write past it is
+    // refused; what is kept already stays. Range: 0 to 65536.
+    block_data_bytes: 32768,
+    // Bytes of data the blocks of one chunk (32x32x32) keep for mods together. A write
+    // past it is refused; what is kept already stays. Range: 0 to 4194304.
+    chunk_data_bytes: 262144,
     // Inventory actions (move, split, swap...) a player may ask in a burst.
     // Range: 1 to 1000.
     slot_action_burst: 20,

@@ -2,14 +2,15 @@
 //! ([`ServerRules`]) to what follows it, the chunks that arrive (`world::SavedBlocks`) and the
 //! frames' changes ([`BlockUpdates::follow`](super::BlockUpdates)).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules};
 use game_content::items::{ConsumedItems, LyingItems};
 use game_content::statuses::PackStatuses;
-use game_voxel::BlockRegistry;
+use game_voxel::registry::BlockType;
+use game_voxel::{BlockId, BlockRegistry};
 
 use super::{
     CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SignalRules,
@@ -25,6 +26,30 @@ pub struct BlockScripts(pub(crate) Arc<BTreeMap<String, ScriptedBlock>>);
 #[derive(Resource, Clone, Default, Debug)]
 pub struct BlockContainers(pub(crate) Arc<BTreeMap<String, String>>);
 
+/// The screen that the use of each block type opens without showing anything of it (`opens`, ADR 0092), by
+/// type name: no mechanism either.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct BlockScreens(pub(crate) Arc<BTreeMap<String, String>>);
+
+/// The names of the block types that declare `keeps_data`, the list the rules hand on.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct BlocksKeeping(pub(crate) Arc<BTreeSet<String>>);
+
+impl BlocksKeeping {
+    /// The type of `block`, when it keeps data.
+    pub(crate) fn kind_of(
+        &self,
+        registry: &BlockRegistry,
+        block: BlockId,
+    ) -> Result<BlockType, &'static str> {
+        let kind = registry
+            .block_type(block)
+            .ok_or("the block keeps no data")?;
+        let keeps = (registry.type_name(kind)).is_some_and(|name| self.0.contains(name));
+        keeps.then_some(kind).ok_or("the block keeps no data")
+    }
+}
+
 /// Every block mechanism's rules on a world's ids; none of them does anything by default. Whoever
 /// hands them on takes the struct apart without `..`, so that a mechanism more does not compile until
 /// each of them says what it does of it.
@@ -34,6 +59,10 @@ pub struct ContentRules {
     pub scripted: BlockScripts,
     /// The blocks that hold stacks, for the inventory to take.
     pub containers: BlockContainers,
+    /// The blocks that open a screen of theirs, for the inventory to take too.
+    pub opens: BlockScreens,
+    /// The block types that keep data of mods.
+    pub keeping: BlocksKeeping,
     /// Structures that fall when they lose the ground (ADR 0045); its counters are the world's
     /// resource's, never read here.
     pub collapse: CollapseRules,
@@ -87,6 +116,8 @@ impl ContentRules {
             lying,
             scripted,
             containers,
+            opens,
+            keeps_data,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
@@ -108,6 +139,8 @@ impl ContentRules {
             lying: Arc::new(lying.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),
+            opens: BlockScreens(Arc::new(opens.clone())),
+            keeping: BlocksKeeping(Arc::new(keeps_data.clone())),
         }
     }
 }

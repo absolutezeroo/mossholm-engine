@@ -1,0 +1,81 @@
+// How `screens/workbench.ron` looks: the grid and what it makes above, the inventory below. What a slot
+// may say of its look is in `inventory.ron`.
+(
+    backdrop: "3a2528b3",
+    slot: (
+        background: "45292a",
+        border: "825f60",
+        picked: "ffd071",
+        item_inset: 1,
+        count_color: "ffd7a8",
+        wear_color: "ffa64d",
+        tip_color: "ffd7a8",
+        tip_background: "45292af2",
+    ),
+    root: (
+        kind: Panel,
+        image: "book_cover",
+        slice: 12,
+        layout: (gap: 4, padding: 8),
+        children: [
+            // The recipes that this grid makes, shown by the button beside it. A click lays one in the grid, with Shift
+            // as many times as can be. All of it may go: the grid does not need it.
+            (
+                name: "recipes",
+                visible: false,
+                kind: Panel,
+                image: "book_page",
+                slice: 8,
+                layout: (direction: Column, gap: 4, padding: 8),
+                children: [
+                    (
+                        kind: RecipeSearch(
+                            size: 7,
+                            hint: "mossholm_survival.screen.recipes.search",
+                            color: "ffd7a8",
+                            background: "45292a",
+                        ),
+                        layout: (width: Px(80), height: Px(13)),
+                    ),
+                    (kind: RecipeTabs(columns: 5, rows: 2, slot: (side: 16))),
+                    (
+                        kind: Recipes(
+                            columns: 5,
+                            rows: 7,
+                            slot: (side: 16),
+                            veil: "45292ab0",
+                            bar: "825f60",
+                        ),
+                    ),
+                ],
+            ),
+            (
+                kind: Panel,
+                image: "book_page",
+                slice: 8,
+                layout: (direction: Column, gap: 6, padding: 12),
+                children: [
+                    (kind: Text(text: "mossholm_survival.screen.workbench.title", color: "493333")),
+                    // What is laid, and what it makes: a click takes it once, with Shift as many times as can be.
+                    (
+                        kind: Panel,
+                        layout: (direction: Row, gap: 10, center: true),
+                        children: [
+                            (kind: SlotGrid(group: "grid", columns: 3)),
+                            (kind: Image(texture: "arrow"), layout: (width: Px(24), height: Px(16))),
+                            (kind: Made()),
+                            (
+                                kind: Button(on_click: [Toggle("recipes")]),
+                                layout: (padding: 3, center: true),
+                                children: [(kind: Text(text: "mossholm_survival.screen.recipes.title"))],
+                            ),
+                        ],
+                    ),
+                    (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "493333")),
+                    (kind: SlotGrid(group: "storage", columns: 9)),
+                    (kind: SlotGrid(group: "hotbar", columns: 9)),
+                ],
+            ),
+        ],
+    ),
+)

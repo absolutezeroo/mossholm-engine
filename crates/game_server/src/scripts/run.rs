@@ -24,8 +24,9 @@ use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
     Statuses, status_ticks,
 };
-use game_voxel::{Aabb, BlockPos, SubBlockPos};
+use game_voxel::{Aabb, BlockId, BlockPos, SubBlockPos};
 
+use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
 use super::items::{self, Hands, Written};
 use super::judge::Judged;
@@ -267,7 +268,11 @@ pub(super) fn run_scripts(
     mut frame: ResMut<'_, FrameEdits>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
-    (items, scripted): (Option<Res<'_, Items>>, Option<Res<'_, BlockScripts>>),
+    (items, scripted, mut writes): (
+        Option<Res<'_, Items>>,
+        Option<Res<'_, BlockScripts>>,
+        BlockWrites<'_>,
+    ),
     mut present: Present<'_, '_>,
     mut inventories: ItemSystem<'_, '_>,
     // Those that are only asked of, as one parameter: a system takes so many.
@@ -342,6 +347,8 @@ pub(super) fn run_scripts(
     let at_tick = (clock.ticks(), next);
     let moment = Moment::after(*tick, *clock);
     let players = present.seen(&mut inventories, at_tick);
+    // What the blocks changed before now kept is gone before a script reads it.
+    writes.follow(&mut frame, registry, inventories.saves());
     let looked = Looked {
         // Lent without copying a chunk: a change would be seen by nothing else.
         world: std::mem::take(world.bypass_change_detection()),
@@ -356,6 +363,7 @@ pub(super) fn run_scripts(
                 .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
         ),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
+        data: writes.shared(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
@@ -389,17 +397,16 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
-        // A call that writes data: what it asks of items is made at once, before the rest, or
-        // nothing it asked is.
+        // A call that writes data: what it asks of items and data, and the blocks it set where
+        // it writes, are made before the rest, or nothing it asked is.
         let mut batch = batch;
         if batch.iter().any(|asked| writes_data(&asked.command)) {
-            let (things, rest): (Vec<Asked>, Vec<Asked>) = batch
-                .into_iter()
-                .partition(|asked| items::is_about_items(&asked.command));
+            let (together, rest) = block_data::part(batch);
             batch = rest;
-            made = (things.iter())
+            made = (together.iter())
                 .map(|asked| items::cost(&asked.command))
                 .fold(made, usize::saturating_add);
+            let saving = inventories.saves().accepts_edits();
             let mut hands = Hands {
                 items: items.as_deref(),
                 inventories: &mut inventories,
@@ -408,28 +415,72 @@ pub(super) fn run_scripts(
                 world: ctx.world,
             };
             let mut changes = Changes::default();
+            let mut planned = Planned::default();
+            let mut sets: Vec<(&Asked, BlockPos, BlockId)> = Vec::new();
+            let mut about_items = None;
             let mut failed = None;
-            for asked in &things {
+            for asked in &together {
                 let pack = pack_of(&asked.script);
                 let done = if made > settings.commands_per_tick {
                     Err("too many commands in this tick".to_owned())
                 } else {
-                    hands.work_out(&mut changes, &asked.command, (pack, true), &mut written)
+                    match &asked.command {
+                        Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
+                            Some(to) => {
+                                let pos = block_pos(set.at);
+                                planned.places((hands.world, ctx.registry), pos, to);
+                                sets.push((asked, pos, to));
+                                Ok(())
+                            }
+                            None => Err(format!("no block {:?}", set.block)),
+                        },
+                        Command::BlocksSetData(set) => writes.work_out(
+                            &mut planned,
+                            (hands.world, ctx.registry),
+                            block_pos(set.at),
+                            (pack, set.value.as_deref()),
+                            saving,
+                            &mut written,
+                        ),
+                        command => {
+                            about_items = Some(asked);
+                            hands.work_out(&mut changes, command, (pack, true), &mut written)
+                        }
+                    }
                 };
                 if let Err(why) = done {
                     failed = Some((asked, why));
                     break;
                 }
             }
-            if failed.is_none()
-                && let Some(last) = things.last()
-                && let Err(why) = hands.commit(&mut changes)
-            {
-                failed = Some((last, why));
+            if failed.is_none() {
+                for &(asked, pos, to) in &sets {
+                    if let Err(why) = frame.set_block(&mut ctx, &boxes, pos, to) {
+                        failed = Some((asked, why.to_string()));
+                        break;
+                    }
+                }
             }
-            if let Some((asked, why)) = failed {
-                refuse(asked, why, &mut told, &mut trouble);
-                batch.clear();
+            if failed.is_none()
+                && let Some(last) = about_items
+            {
+                let mut hands = Hands {
+                    items: items.as_deref(),
+                    inventories: &mut inventories,
+                    containers: &mut containers,
+                    present: &present,
+                    world: ctx.world,
+                };
+                if let Err(why) = hands.commit(&mut changes) {
+                    failed = Some((last, why));
+                }
+            }
+            match failed {
+                None => writes.commit(planned, &mut frame, ctx.registry, inventories.saves()),
+                Some((asked, why)) => {
+                    refuse(asked, why, &mut told, &mut trouble);
+                    batch.clear();
+                }
             }
         }
         for asked in batch {
@@ -442,6 +493,8 @@ pub(super) fn run_scripts(
                     Command::BlocksRefuse(_) | Command::ContainersRefuse(_) => {
                         Some("only while an action is decided".to_owned())
                     }
+                    // Taken apart above: never among the rest.
+                    Command::BlocksSetData(_) => None,
                     Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
                         Some(to) => frame
                             .set_block(&mut ctx, &boxes, block_pos(set.at), to)
@@ -728,6 +781,7 @@ pub(super) fn run_scripts(
                 seen.inventory = inventories.lend(seen.entity);
             }
         }
+        writes.follow(&mut frame, &blocks, inventories.saves());
         looked.world = std::mem::take(world.bypass_change_detection());
         looked.containers = containers.lend();
         (looked, told)
@@ -786,6 +840,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::BlocksSet(set) => {
             (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
             "blocks.set"
+        }
+        Command::BlocksSetData(set) => {
+            told.at = Some(set.at);
+            "blocks.set_data"
         }
         Command::PlayersTeleport(to) => {
             (told.player, told.at) = (Some(to.player), Some(to.at));

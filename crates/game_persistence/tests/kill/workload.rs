@@ -389,8 +389,9 @@ impl Workload {
                 }
                 let stack = self.items.get_mut(&from.item)?;
                 let wear = stack.wear;
-                stack.wear = wear.checked_add(1)?;
-                Some(ItemOp::Wear { from, wear })
+                let by = count(1 + self.item_rng.below(3));
+                stack.wear = wear.checked_add(by.get())?;
+                Some(ItemOp::Wear { from, wear, by })
             }
             7 => {
                 let data = (self.item_rng.below(3) > 0).then(|| self.item_rng.below(3) as u8);

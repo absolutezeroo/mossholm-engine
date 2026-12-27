@@ -283,3 +283,58 @@ fn what_a_mod_refuses_stays_where_it_was() {
     moved(&mut app, player, theirs, SlotRef { slot: 1, ..theirs });
     assert_eq!(held(&app), [(0, 10)]);
 }
+
+/// What opens a screen that shows nothing of the block: here the one of the inventory, at a lamp.
+fn at_a_lamp() -> (App, Entity, BlockPos) {
+    let (mut app, player, _, cell) = app();
+    let lamp = (app.world().resource::<Blocks>())
+        .id_of("mossholm_survival:amber_lamp")
+        .expect("the shipped lamp");
+    let opens = [(
+        "mossholm_survival:amber_lamp".to_owned(),
+        "mossholm_survival:inventory".to_owned(),
+    )];
+    app.insert_resource(BlockScreens(Arc::new(opens.into())));
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.set_block(cell, lamp).expect("in the loaded chunk");
+    app.update();
+    (app, player, cell)
+}
+
+fn shown(app: &App, player: Entity) -> Option<u16> {
+    app.world().get::<ScreenSession>(player).unwrap().current()
+}
+
+#[test]
+fn a_block_that_opens_a_screen_opens_it_at_once_and_shows_no_stacks() {
+    let (mut app, player, cell) = at_a_lamp();
+    assert!(app.world().resource::<EditHolds>().opening.len() == 1);
+    used(&mut app, player, cell);
+    assert_eq!(
+        shown(&app, player),
+        app.world().resource::<PackScreens>().inventory
+    );
+    assert_eq!(open(&app, player), None);
+    assert!(app.world().resource::<Containers>().get(cell).is_none());
+}
+
+#[test]
+fn the_screen_of_a_block_closes_out_of_reach_and_with_it() {
+    let (mut app, player, cell) = at_a_lamp();
+    used(&mut app, player, cell);
+    assert!(shown(&app, player).is_some());
+    *app.world_mut().get_mut::<SimPos>(player).unwrap() = feet(20);
+    app.update();
+    assert_eq!(shown(&app, player), None);
+    // Used from too far, it does not stay open.
+    used(&mut app, player, cell);
+    assert_eq!(shown(&app, player), None);
+
+    *app.world_mut().get_mut::<SimPos>(player).unwrap() = feet(0);
+    used(&mut app, player, cell);
+    assert!(shown(&app, player).is_some());
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.set_block(cell, BlockId::AIR);
+    app.update();
+    assert_eq!(shown(&app, player), None);
+}
