@@ -46,8 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_persistence::{
-    ColumnKey, JournalEdit, LyingPlace, MetaChange, ModSpace, SkyRow, SurfaceWrite, TickBatch,
-    WorkRecord,
+    ColumnKey, FluidRecord, JournalEdit, LyingPlace, MetaChange, ModSpace, SkyRow, SurfaceWrite,
+    TickBatch, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::{Tick, VoxelWorld};
@@ -122,6 +122,8 @@ pub struct ChunkSaves {
     data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
     /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
     work: BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>>,
+    /// The fluids blocks hold (ADR 0098), set or gone: each cell's latest.
+    fluids: BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
     leaving: BTreeSet<ChunkPos>,
     /// Those that may be loaded again since the last [`Self::take_gone`].
@@ -178,6 +180,7 @@ impl ChunkSaves {
                 || !self.lying.is_empty()
                 || !self.data.is_empty()
                 || !self.work.is_empty()
+                || !self.fluids.is_empty()
                 || !self.due.is_empty()
                 || !self.meta.is_empty()
                 || !self.mod_data.is_empty()

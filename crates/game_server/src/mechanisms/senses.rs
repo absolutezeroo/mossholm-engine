@@ -79,8 +79,9 @@ impl Sensor {
                 .map(|side| turn.face(side.face()))
                 .collect(),
             faster_than: rule.faster_than,
-            level: rule.level.get(state).copied()?,
+            level: rule.steps.level.get(state).copied()?,
             shows: rule
+                .steps
                 .shows
                 .get(state)?
                 .iter()

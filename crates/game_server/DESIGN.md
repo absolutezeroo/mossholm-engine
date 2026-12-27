@@ -258,6 +258,19 @@ Moving stacks (ADR 0095): `MoverRules` (`src/mechanisms/movers.rs`) are the pack
 
 Tests: `mechanisms/movers/tests.rs`; `inventory/movers/tests.rs` (`nothing_appears_nor_goes`, random columns; `a_thing_goes_down_a_row_one_block_at_a_time`).
 
+### Fluids kept in blocks
+
+`BlockFluids` (`src/world/block_fluid.rs`, ADR 0098) is what the blocks of the loaded chunks hold, each the name of a fluid and an amount in thousandths of a source. It comes with its chunk (`LoadedFluids`, judged before time does its work), leaves with it, belongs to the type of its block, and every change is in the tick's batch (`ChunkSaves::record_fluid`). `ReservoirRules` (`src/mechanisms/reservoirs.rs`) are the packs' `reservoir`, `draws` and `drains` on the world's ids. `ReservoirUpdates` (`reservoirs/updates.rs`) keeps the blocks of the loaded chunks that move a fluid or show what they hold: a date for each way of each that is awake, on the world's clock, and those whose level is to be looked at.
+
+- **In the frame** (`edit/frame/reservoirs.rs`): `pour`, right before `flow`, makes the moves due; `show_fluids`, right after it and before the blocks settle, changes the blocks whose level is another (`Cause::Filled`); `follow_reservoirs`, at the end, follows the rest. Both steps first take away what a block that changed type held (`follow_block_fluids`), or one broken and put back in a tick would keep it.
+- **One move**: with the first side that lets one, from the reservoir there (its `sides`, `Reservoir::room`), else, with `sources`, from or into the world. A source is written as the flow writes (`FrameEdits::apply`: modified chunk, revision, record), and counted only if it was. Its records are the first of the flow's (`FrameEdits::poured`), so clients are told of it by the flow's messages.
+- **What wakes one**: a record of the frame at its cell or beside it, a change of what it or one beside it holds (`changed`), a chunk that comes against it. Whatever changes an amount calls `changed`. A move refused for want of room among the modified chunks is tried again a second later (`Went::Later`).
+- **Levels**: 0 when empty, the last when full, and neither in between (`Reservoir::showing`). A player in the way, or no room: tried again after `revert_retry_ticks`.
+- **Areas**: `Areas::lets_through` between two blocks, as for stacks; `Areas::lets_flow` for a source, stricter: an area whose blocks anyone may use still keeps its water.
+- **Bounds**: `fluid_moves_per_tick`, moves and looks that find nothing, and as many levels; 4,096 blocks a chunk (`reservoirs_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `reservoirs_made`, `reservoirs_idle`, `reservoirs_put_off`, `reservoirs_waiting`.
+
+Tests: `mechanisms/reservoirs/tests.rs`, `edit/frame/reservoirs/tests.rs` (`a_row_of_blocks_carries_a_fluid_and_loses_none`), `world/block_fluid/tests.rs`.
+
 ### Signals
 
 Signals (ADR 0075, `src/mechanisms/signals.rs`; nothing to do with `src/signals.rs`, the system's stop signals): `SignalRules` are the packs' `signal` on the world's ids (`ContentRules::signals`): per state, how strong it gives by each side of the world, what it is when it shows each strength, what it becomes as a signal comes or goes. `look` reads what is around a carrier (six sides, eight more over the edges when it climbs, and what is given through the blocks beside it that conduct); `agrees` says whether it shows that. Each step takes at least 1, so carriers that all agree are all right, and only one that disagrees has its network worked out.

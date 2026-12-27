@@ -313,6 +313,7 @@ impl Explains<'_> {
             Cause::Waited => return "its time in this state is over".to_owned(),
             Cause::Time => return "its time has come".to_owned(),
             Cause::Counted => return "it counted what is around it".to_owned(),
+            Cause::Filled => return "it holds more or less of a fluid".to_owned(),
             Cause::Matched => return "its structure came, or is there no more".to_owned(),
             Cause::Push => return "it pushes or pulls".to_owned(),
             Cause::Moved => return "moved by another block".to_owned(),

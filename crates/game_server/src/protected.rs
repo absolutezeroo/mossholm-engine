@@ -169,6 +169,14 @@ impl Areas {
             .all(|area| area.usable || !area.holds(to) || area.holds(from))
     }
 
+    /// Whether a block at `from` may take a fluid away from the cell `to`, or put one there, by itself: not
+    /// from outside an area.
+    pub(crate) fn lets_flow(&self, from: BlockPos, to: BlockPos) -> bool {
+        self.0
+            .values()
+            .all(|area| !area.holds(to) || area.holds(from))
+    }
+
     /// Whether nothing harms a player whose feet are in the cell `at`.
     fn harmless(&self, at: BlockPos) -> bool {
         self.0.values().any(|area| area.harmless && area.holds(at))

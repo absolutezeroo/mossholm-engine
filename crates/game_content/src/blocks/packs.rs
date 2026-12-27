@@ -146,6 +146,9 @@ pub struct ServerRules {
     /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
     /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
     pub movers: super::components::Movers,
+    /// The blocks that keep a fluid, and those that move it (ADR 0098), the fluids they accept named once
+    /// every pack is read ([`super::load_reservoirs`]).
+    pub reservoirs: super::components::Reservoirs,
     /// The items that burn in them.
     pub fuels: crate::items::FuelItems,
     /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
@@ -596,6 +599,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             }),
         &registry,
     );
+    let reservoirs =
+        super::components::reservoirs_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let networks =
         super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
@@ -649,6 +654,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             keeps_data,
             works,
             movers,
+            reservoirs,
             fuels,
             accepts,
             slots: crate::screens::SlotRules::default(),

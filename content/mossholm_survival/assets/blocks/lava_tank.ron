@@ -1,0 +1,37 @@
+// Appearance of `mossholm_survival:lava_tank` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Provisional.
+// The glass is the block's; what it holds is a part inside (`moving`, ADR 0059), as high as `level` says. A block
+// shows how much it holds, never of which fluid: this one takes a single one, whose texture it is.
+(
+    textures: all("glass"),
+    connect: (with: same_block, inner_faces: false),
+    moving: [
+        (
+            name: "fluid",
+            when: { "level": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+            boxes: [(from: (1, 1, 1), to: (15, 15, 15))],
+            textures: all("lava_still"),
+            render: opaque,
+            pivot: (8, 1, 8),
+            poses: [
+                (when: { "level": 1 }, scale: (1, 0.067, 1)),
+                (when: { "level": 2 }, scale: (1, 0.133, 1)),
+                (when: { "level": 3 }, scale: (1, 0.2, 1)),
+                (when: { "level": 4 }, scale: (1, 0.267, 1)),
+                (when: { "level": 5 }, scale: (1, 0.333, 1)),
+                (when: { "level": 6 }, scale: (1, 0.4, 1)),
+                (when: { "level": 7 }, scale: (1, 0.467, 1)),
+                (when: { "level": 8 }, scale: (1, 0.533, 1)),
+                (when: { "level": 9 }, scale: (1, 0.6, 1)),
+                (when: { "level": 10 }, scale: (1, 0.667, 1)),
+                (when: { "level": 11 }, scale: (1, 0.733, 1)),
+                (when: { "level": 12 }, scale: (1, 0.8, 1)),
+                (when: { "level": 13 }, scale: (1, 0.867, 1)),
+                (when: { "level": 14 }, scale: (1, 0.933, 1)),
+                (when: { "level": 15 }, scale: (1, 1, 1)),
+            ],
+            ease: (ms: 400),
+        ),
+    ],
+    sounds: (set: "glass"),
+)

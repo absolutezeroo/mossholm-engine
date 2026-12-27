@@ -8,9 +8,9 @@ use game_voxel::{ChunkRevision, LocalPos};
 use sqlx::{Sqlite, Transaction};
 
 use crate::chunk::{
-    CellWrite, Checkpoint, ChunkBlob, ChunkKey, JournalEdit, MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN,
-    SkyWrite, SurfaceWrite, TimedRelease, TimedWrite, WorkWrite, check_entries, entries_to_db,
-    mask_to_db, record_to_db, time_to_db, work_to_db,
+    CellWrite, Checkpoint, ChunkBlob, ChunkKey, FluidWrite, JournalEdit, MAX_CELL_DATA_LEN,
+    MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite,
+    WorkWrite, check_entries, entries_to_db, mask_to_db, record_to_db, time_to_db, work_to_db,
 };
 use crate::{DbError, TickBatch};
 
@@ -78,6 +78,18 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         if too_long || !worked.insert((write.chunk, write.local)) {
             return Err(DbError::InvalidBatch(format!(
                 "work of cell {:?} of chunk {:?}: twice in one tick, or a name too long",
+                write.local,
+                write.chunk.pos()
+            )));
+        }
+    }
+    let mut filled = BTreeSet::new();
+    for write in &batch.fluids {
+        let named = 1..=MAX_FLUID_NAME_LEN;
+        let misnamed = (write.held.as_ref()).is_some_and(|held| !named.contains(&held.fluid.len()));
+        if misnamed || !filled.insert((write.chunk, write.local)) {
+            return Err(DbError::InvalidBatch(format!(
+                "fluid of cell {:?} of chunk {:?}: twice in one tick, or a name empty or too long",
                 write.local,
                 write.chunk.pos()
             )));
@@ -340,6 +352,39 @@ pub(super) async fn write_work(
             }
             None => {
                 sqlx::query("DELETE FROM block_work WHERE chunk = ?1 AND local = ?2")
+                    .bind(write.chunk.get())
+                    .bind(local)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The fluids blocks hold: each cell's row set, or deleted.
+pub(super) async fn write_fluids(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[FluidWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        let local = local_index(write.local);
+        match &write.held {
+            Some(held) => {
+                sqlx::query(
+                    "INSERT INTO block_fluid (chunk, local, fluid, amount) VALUES (?1, ?2, ?3, ?4) \
+                     ON CONFLICT (chunk, local) DO UPDATE SET fluid = excluded.fluid, \
+                     amount = excluded.amount",
+                )
+                .bind(write.chunk.get())
+                .bind(local)
+                .bind(held.fluid.as_str())
+                .bind(i64::from(held.amount.get()))
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM block_fluid WHERE chunk = ?1 AND local = ?2")
                     .bind(write.chunk.get())
                     .bind(local)
                     .execute(&mut **tx)

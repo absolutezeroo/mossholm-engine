@@ -1,0 +1,26 @@
+// Block `mossholm_survival:fluid_pump`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// It takes the sources that lie under it, one a second, and pushes them into what stands over it or beside it:
+// a tank, a pipe (`draws` and `drains`, ADR 0098). A signal stops it.
+// `color` is only the map colour; the in-game look is in assets/blocks/fluid_pump.ron.
+(
+    mining: (ticks: 60, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    color: (150, 100, 70),
+    properties: { "powered": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        push(reaction: stays),
+        // `sides` says what the others may do by each side; the pump itself goes by all of them.
+        reservoir(holds: 2000, sides: [(from: [up, front, back, left, right], may: [take])]),
+        signal(reads: [(remembers: "powered")]),
+    ],
+    permutations: [
+        (
+            when: { "powered": false },
+            components: [
+                // `sources`: those of the world too, and not only what a block under it holds.
+                draws(from: [down], sources: true, every_s: 1),
+                drains(to: [up, front, back, left, right], amount: 500),
+            ],
+        ),
+    ],
+)

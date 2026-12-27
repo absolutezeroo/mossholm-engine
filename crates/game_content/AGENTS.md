@@ -135,6 +135,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Blocks that work alone, fuel, what slots take (ADR 0092) | `src/blocks/components/works.rs`, `src/items/fuel.rs`, `src/slot_rules.rs` | Recipes, "Blocks that work" |
 | Sides of containers, blocks that move stacks (ADR 0095) | `src/blocks/components/movers.rs` | Components and shapes, "Moving stacks" |
+| Blocks that keep a fluid and move it (ADR 0098) | `src/blocks/components/reservoirs.rs` | Components and shapes, "Fluids kept" |
 | Bodies (ADR 0055) | `src/bodies.rs`, `src/bodies/` | Bodies |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |

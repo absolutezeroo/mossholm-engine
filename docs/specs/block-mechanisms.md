@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K31
-are written; K35 and K36 were asked by the owner later the same day. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K36.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K32
+are written, the last in part; K35 and K36 were asked by the owner later the same day. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K36.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -20,7 +20,7 @@ then what scripts are told of quick changes, then one new mechanism, then the lo
 | P1 `sensor` | `entered`, `left`, `occupied` for a contact; nothing counts | K29 |
 | P1 `structure_match` | nothing | K30 |
 | P1 `container`: rights by side | nothing goes in or out by a side yet but by script | K31, with L4 |
-| P2 `reservoir` | nothing | K32 |
+| P2 `reservoir` | before K32, nothing | K32 |
 | P2 `mechanical_drive` | step 3 of `mod-data.md` | K33 |
 | P2 `access` | `areas.protect`, `blocks.refuse`, `containers.refuse` | K34: no component |
 
@@ -41,7 +41,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
 | K30 | `matches`: a structure built block by block | written (ADR 0094), the guest and all to be built and tested |
 | K31 | A container's groups by side, `gathers`, `throws` | written (ADR 0095), to be built and tested |
-| K32 | `reservoir`: an amount of fluid in a block | `pours` (C3 of `item-components.md`) |
+| K32 | `reservoir`, `draws`, `drains`: an amount of fluid in a block | written (ADR 0098), to be built and tested; then scripts, and the bucket with `pours` (C3 of `item-components.md`) |
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
 | K34 | A lock as an example mod | K26 |
 | K35 | Help to build a structure: what is missing, wrong or turned wrong, ghosts, how far it is | K30 played; its own record, since the drawing is sent |
@@ -363,15 +363,50 @@ moves; one asleep before a closed area is not woken when the area opens, but by 
 
 ## K32: `reservoir`
 
-An amount of one fluid, kept with the cell. `holds_fluid` stays what it is: water that is really there and flows.
+**Its first part written 2026-12-27 (ADR 0098), not built nor run yet.** An amount of one fluid, kept with the cell, in
+thousandths of a source. `holds_fluid` stays what it is: water that is really there and flows.
 
-`reservoir(holds: 8, accepts: ["#ns:fluids"], shows: "level", sides: [..])`: in sources, a bucket being one, counted in
-thousandths. `level` (0 to 15) is for the look, `signal` and `compares`. The amount is a row of the cell, written in the
-tick's transaction with what gave it. `pours` (C3) fills and empties it by the bucket; a network does by the thousandth.
+- `reservoir(holds: 8000, accepts: ["#ns:fluids"], shows: "level", sides: [(from: [up], may: [put])])`: per type. `shows`
+  is a `bool` or an `int(0, n)`, for the look, a `signal` and the tests of `responds`. Without `sides`, both ways by all.
+- `draws(from: [down], sources: true, amount: 250, every_s: 0.4)`: fills itself from the reservoirs against it and, with
+  `sources`, from the world.
+- `drains(to: [up], sources: true, amount: 250, every_s: 0.4)`: empties itself into them and, with `sources`, into the
+  world.
+- The last two are said by state, as `gathers` and `throws`: a signal or a hand stops them.
+- The pack's `water_tank`, `lava_tank`, `fluid_pump`, `fluid_pipe` and `fluid_tap`.
 
-Cases to settle in its plan: a bucket when less than one is left (refused); two fluids (refused until empty); broken (lost,
-or in the item with `keeps_data`); a type changed by an update to a smaller one (kept, takes no more); overflow (never:
-what does not fit stays where it was).
+| Case | What happens |
+|---|---|
+| A fluid no pack has, a block that is none, a side twice, no `reservoir`, no `push(reaction: stays)` | refused at load, every mistake named |
+| `sources` on one that holds less than a source | refused at load |
+| Room for some of it | that much goes, the rest stays |
+| Full, or another fluid is there | the next side; with none left, it sleeps |
+| A source and room for less than one | left where it lies |
+| Less than a source left, and nothing but the world to drain into | stays inside |
+| A source already lies there, or another fluid, or a block that lets none in | the next side |
+| A thinner water of the same fluid lies there | becomes a source |
+| The modified chunks have no room | nothing is taken nor counted, tried again a second later |
+| The chunk beside not loaded | nothing there; it looks again when that one comes |
+| Broken, or another type put there | what it held is lost |
+| Broken and put back in one tick | empty |
+| Another state of the block | keeps what it holds, and its pace where it does the same |
+| A content update made it smaller | keeps all, takes no more until there is room |
+| A content update took the fluid away | stays there and moves no more |
+| A row that cannot be read | that block is empty, and it is logged |
+| Time turned the block into another while its chunk was away | the row goes |
+| Its level closes the block on a player | shown once they are gone |
+| Two that fill one another | goes round as long as they stand, within the tick's bound |
+| A closed area (`areas.protect`) | nothing passes its border |
+| An area anyone may use | blocks give and take across its border; a source inside is neither taken nor made from outside |
+| The saves are halted | nothing moves |
+| Ten thousand at once | `fluid_moves_per_tick` (256), the earliest first |
+| More than 4,096 in a chunk | the others do nothing, and the operator is told once |
+
+**To come**: `fluids.at`, `fluids.put`, `fluids.take` and `fluids.move` for scripts, all or nothing; the bucket (`pours`,
+C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a source.
+
+**Left out**: what a broken block held, kept in its item; which fluid a block holds, told to clients (a tank for each
+fluid draws its own); `senses` of what a reservoir holds (its level is a signal already); a fluid renamed by its pack.
 
 ## K33: shafts
 

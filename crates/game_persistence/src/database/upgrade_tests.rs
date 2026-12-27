@@ -20,10 +20,10 @@ use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint}
 use game_protocol::ItemId;
 
 use crate::{
-    ColumnKey, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
-    StoredCapability, StoredCellData, StoredGauge, StoredGrants, StoredLying, StoredPlayer,
-    StoredStack, StoredStatus, StoredTimed, StoredWork, SurfaceEntry, TickBatch, TimedRecord,
-    WorkRecord, WorldDb, WorldProbe, latest_schema_version,
+    ColumnKey, FluidRecord, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot,
+    SkyRow, StoredCapability, StoredCellData, StoredFluids, StoredGauge, StoredGrants, StoredLying,
+    StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredWork, SurfaceEntry, TickBatch,
+    TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -43,11 +43,12 @@ const ITEM_DATA: i64 = 20_261_227_120_000;
 const LYING_STACKS: i64 = 20_261_227_180_000;
 const CELL_DATA: i64 = 20_261_227_210_000;
 const BLOCK_WORK: i64 = 20_261_227_230_000;
+const BLOCK_FLUID: i64 = 20_261_228_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 21] = [
+const MIGRATIONS: [(i64, &str); 22] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -132,11 +133,15 @@ const MIGRATIONS: [(i64, &str); 21] = [
         BLOCK_WORK,
         "cc9530e507bbfc2e9fd2db48bf9dc02627d3ab2093f792fe893d481ec79fa359f28e08066854015c984d309729a74c3f",
     ),
+    (
+        BLOCK_FLUID,
+        "682c4095194825e40f6d9412524ec6bf5f876afd5121efc0cdf9ad1cd0c6d809ca5573b0ad1330e9e70547256d5fda78",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 14] = [
+const ROWS: [(i64, &[&str]); 15] = [
     (
         WORLD,
         &[
@@ -236,6 +241,11 @@ const ROWS: [(i64, &[&str]); 14] = [
              VALUES (4611692615496105984, 2, 'ns:made', 1500, 30, 80, 40)",
         ],
     ),
+    (
+        BLOCK_FLUID,
+        &["INSERT INTO block_fluid (chunk, local, fluid, amount) \
+             VALUES (4611692615496105984, 2, 'ns:flows', 2500)"],
+    ),
 ];
 
 /// A closed world at `path` as a build whose last migration was `version` left it.
@@ -326,6 +336,15 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             work.cells = vec![(LocalPos::from_index(2).unwrap(), record)];
         }
         assert_eq!(chunk.work, work, "{what}");
+        let mut held = StoredFluids::default();
+        if has(BLOCK_FLUID) {
+            let record = FluidRecord {
+                fluid: "ns:flows".to_owned(),
+                amount: 2500.try_into().unwrap(),
+            };
+            held.cells = vec![(LocalPos::from_index(2).unwrap(), record)];
+        }
+        assert_eq!(chunk.held, held, "{what}");
     }
 
     let player = if has(PLAYERS) {

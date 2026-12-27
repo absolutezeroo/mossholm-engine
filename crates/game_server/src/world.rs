@@ -19,6 +19,7 @@
 
 mod acquire;
 mod block_data;
+mod block_fluid;
 mod block_work;
 mod check;
 mod clock;
@@ -61,6 +62,8 @@ pub(crate) use block_data::{
     DEFAULT_CHUNK_DATA_BYTES, DataGone,
 };
 pub use block_data::{BlockDataLimits, LoadedData};
+pub(crate) use block_fluid::BlockFluids;
+pub use block_fluid::LoadedFluids;
 pub(crate) use block_work::BlockWork;
 pub use block_work::LoadedWork;
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
