@@ -237,6 +237,8 @@ impl SavedBlocks {
             answers: self.answers(cells),
             bare: self.bare(cells, edited),
             signals: self.signals(pos, cells),
+            senses: self.senses(cells),
+            cores: self.cores(cells),
             timed,
         }
     }
@@ -338,6 +340,23 @@ impl SavedBlocks {
                 let parts = cells.parts.as_ref();
                 rules.signals.scan(pos, &cells.blocks, parts)
             }
+        }
+    }
+
+    /// The cells that count what is around them ([`SenseRules::scan`](crate::mechanisms::SenseRules)), generated
+    /// or saved.
+    pub(crate) fn senses(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => rules.senses.scan(&cells.blocks),
+        }
+    }
+
+    /// The cores of structures ([`MatchRules::scan`](crate::mechanisms::MatchRules)), generated or saved.
+    pub(crate) fn cores(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => rules.matches.scan(&cells.blocks),
         }
     }
 

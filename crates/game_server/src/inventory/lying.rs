@@ -815,10 +815,17 @@ fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
         .saturating_add(axis(one.z, other.z))
 }
 
-/// Those that rest beside a cell the frame changed move again.
-pub(crate) fn wake(frame: Res<'_, FrameEdits>, lying: Option<ResMut<'_, Lying>>) {
+/// Those that rest beside a cell the frame changed, or where it changed what draws them, move again.
+pub(crate) fn wake(
+    frame: Res<'_, FrameEdits>,
+    world: Option<Res<'_, VoxelWorld>>,
+    lying: Option<ResMut<'_, Lying>>,
+) {
     if let Some(mut lying) = lying {
         lying.wake_around(frame.changed_cells());
+        if let Some(world) = world {
+            lying.wake_drawn(&world, frame.changed_cells());
+        }
     }
 }
 

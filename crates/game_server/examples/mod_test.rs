@@ -7,7 +7,8 @@
 //! `Respawned`, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`, each
 //! with whether it is `refused`) and of `Asks`: what the scripts asked since the last one, by
 //! name, in order. The world it plays in is empty: no block is read, a player holds nothing and
-//! has no gauge; a status is held from when a script gives it until one takes it.
+//! has no gauge; a block an event names has one cell, and the step's number is its chunk's; a
+//! status is held from when a script gives it until one takes it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -42,11 +43,17 @@ enum Step {
         player: u32,
         at: (i32, i32, i32),
         block: String,
+        /// What the cell held before: nothing unless said.
+        #[serde(default)]
+        was: Option<String>,
     },
     Used {
         player: u32,
         at: (i32, i32, i32),
         block: String,
+        /// What the block was before: the same unless said.
+        #[serde(default)]
+        was: Option<String>,
     },
     /// A player tries to break a block: asked before, and checked.
     Breaking {
@@ -132,6 +139,30 @@ struct Played {
 impl ScriptWorld for Played {
     fn block(&self, _: (i32, i32, i32)) -> Option<String> {
         None
+    }
+
+    fn origin(&self, _: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+        None
+    }
+
+    fn revision(&self, _: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+
+    /// Those the name writes, each read for what it looks like: no registry says what it may be.
+    fn properties(&self, block: &str) -> Option<ScriptParam> {
+        let written = block.split_once('[').map_or("", |(_, written)| written);
+        let pairs = written.trim_end_matches(']').split_terminator(',');
+        let properties = pairs.map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            let read = match (value, value.parse()) {
+                ("true" | "false", _) => ScriptParam::Bool(value == "true"),
+                (_, Ok(number)) => ScriptParam::Int(number),
+                _ => ScriptParam::Text(value.to_owned()),
+            };
+            Some((name.to_owned(), read))
+        });
+        Some(ScriptParam::Map(properties.collect::<Option<_>>()?))
     }
 
     fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
@@ -412,25 +443,51 @@ fn play(
             } => {
                 world.players.insert(player);
                 let at = at(cell);
-                host.push(Event::BlocksBroken(BlocksBrokenEvent { player, at, block }));
+                host.push(Event::BlocksBroken(BlocksBrokenEvent {
+                    player,
+                    at,
+                    origin: at,
+                    part: 0,
+                    was: block.clone(),
+                    block,
+                    revision: number,
+                }));
             }
             Step::Placed {
                 player,
                 at: cell,
                 block,
+                was,
             } => {
                 world.players.insert(player);
                 let at = at(cell);
-                host.push(Event::BlocksPlaced(BlocksPlacedEvent { player, at, block }));
+                host.push(Event::BlocksPlaced(BlocksPlacedEvent {
+                    player,
+                    at,
+                    origin: at,
+                    part: 0,
+                    was: was.unwrap_or_else(|| "mossholm:air".to_owned()),
+                    block,
+                    revision: number,
+                }));
             }
             Step::Used {
                 player,
                 at: cell,
                 block,
+                was,
             } => {
                 world.players.insert(player);
                 let at = at(cell);
-                host.push(Event::BlocksUsed(BlocksUsedEvent { player, at, block }));
+                host.push(Event::BlocksUsed(BlocksUsedEvent {
+                    player,
+                    at,
+                    origin: at,
+                    part: 0,
+                    was: was.unwrap_or_else(|| block.clone()),
+                    block,
+                    revision: number,
+                }));
             }
             Step::Breaking {
                 player,

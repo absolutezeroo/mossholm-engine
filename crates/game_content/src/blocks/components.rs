@@ -41,6 +41,7 @@ mod fluid;
 mod generated;
 mod interact;
 mod light;
+mod matches;
 mod motion;
 mod multi_cell;
 mod named;
@@ -48,6 +49,7 @@ mod parse;
 mod pushes;
 mod responds;
 mod rules;
+mod senses;
 mod signal;
 mod spreads;
 mod surface;
@@ -89,6 +91,8 @@ pub use interact::{
 };
 pub(super) use interact::{type_interact, type_revert};
 pub(super) use light::{type_dampens, type_light, type_sky_cap};
+pub(super) use matches::matches_of;
+pub use matches::{MatchRule, Matches};
 pub(super) use motion::type_motion;
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
@@ -109,6 +113,11 @@ pub use responds::{
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
+};
+pub(super) use senses::senses_of;
+pub use senses::{
+    Counted, MAX_SENSED_AWAY, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES, MAX_SENSED_SIDE,
+    MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
 };
 pub(super) use signal::type_signal;
 pub use signal::{
@@ -604,6 +613,24 @@ pub enum Component {
         #[serde(default)]
         sneaking: Option<bool>,
     },
+    /// The state draws towards the middle of its cell the stacks that lie in the world around it, or
+    /// pushes them away (ADR 0093). `mode`: `attract` or `repel`; `reach`: how far, 1 to 16 blocks from
+    /// the middle, a ball, through walls (the stacks themselves stop at them); `strength`: the speed it
+    /// adds, in blocks per second each second (2 to 60). `falloff`: `linear` (when left out: nothing is
+    /// left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
+    /// 20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
+    /// there, or against the block when that one is solid; what is pushed away keeps its weight, so
+    /// that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+    /// act. Per state: a permutation switches it on and off.
+    Field {
+        mode: FieldMode,
+        reach: u8,
+        strength: Speed,
+        #[serde(default)]
+        falloff: Option<FieldFalloff>,
+        #[serde(default)]
+        max_speed: Option<Speed>,
+    },
     /// What the block does when something happens to it (ADR 0058): a list of rules, at most 16,
     /// each `(on: [..], when: {..}, if: .., do: [..])`. `on`: what it answers, one of `pressed`,
     /// `changed`, `beside(sides)`, `told(word, from)`, `after(ms)`, `loaded`, `stepped_on`,
@@ -699,6 +726,33 @@ pub enum Component {
         #[serde(default)]
         conducts: Option<bool>,
     },
+    /// It counts what is in a box around it, and shows how many in a property of its own, which its
+    /// `signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
+    /// feel, any part of the body in the box), `stacks` (those lying with their middle in it) or `items`
+    /// (all that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none
+    /// named: all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+    /// block's own cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the
+    /// property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
+    /// writes; `each` (1): how many make one step. A higher count shows at once, a lower one once it
+    /// lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
+    Senses {
+        counts: Counted,
+        #[serde(default)]
+        only: Vec<String>,
+        #[serde(rename = "box")]
+        cells: [i8; 6],
+        shows: String,
+        #[serde(default = "senses::one")]
+        each: u16,
+        #[serde(default = "senses::keeps_ms")]
+        keeps_ms: u32,
+    },
+    /// It is the core of a structure that players build block by block (ADR 0094), and shows whether that
+    /// one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
+    /// else writes. The rest of the block reads it: `light` in a permutation, `works`, `interact`, `signal`,
+    /// `responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
+    /// Per type (root list only).
+    Matches { structure: String, property: String },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
     /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
@@ -783,6 +837,26 @@ pub struct Speed(pub f64);
 
 // Compared as the file wrote it; a NaN is refused before anything compares it.
 impl Eq for Speed {}
+
+/// Which way a `field` moves what is around it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldMode {
+    /// Towards the middle of the block.
+    Attract,
+    /// Away from it.
+    Repel,
+}
+
+/// What the distance takes of a `field`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldFalloff {
+    /// Nothing: it is as strong everywhere in its reach.
+    None,
+    /// The farther the weaker, down to nothing where its reach ends.
+    Linear,
+}
 
 /// A height as a pack writes it, in blocks (as [`Speed`]: checked where it is compiled).
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
@@ -956,6 +1030,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Drag { .. }
         | Component::Carries { .. }
         | Component::Lift { .. }
+        | Component::Field { .. }
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. }
@@ -973,6 +1048,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Timed { .. }
         | Component::Spreads { .. }
         | Component::Signal { .. }
+        | Component::Senses { .. }
+        | Component::Matches { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1016,10 +1093,13 @@ impl Component {
             Self::Drag { .. } => "drag",
             Self::Carries { .. } => "carries",
             Self::Lift { .. } => "lift",
+            Self::Field { .. } => "field",
             Self::Responds { .. } => "responds",
             Self::Timed { .. } => "timed",
             Self::Spreads { .. } => "spreads",
             Self::Signal { .. } => "signal",
+            Self::Senses { .. } => "senses",
+            Self::Matches { .. } => "matches",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
@@ -1071,6 +1151,8 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
+            | Self::Senses { .. }
+            | Self::Matches { .. }
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
@@ -1086,6 +1168,7 @@ impl Component {
             | Self::Drag { .. }
             | Self::Carries { .. }
             | Self::Lift { .. }
+            | Self::Field { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }

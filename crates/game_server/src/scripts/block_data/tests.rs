@@ -182,6 +182,7 @@ fn set(x: i32) -> Command {
     Command::BlocksSet(BlocksSetCommand {
         at: Pos { x, y: 0, z: 0 },
         block: "ns:block".to_owned(),
+        was: None,
     })
 }
 

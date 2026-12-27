@@ -14,7 +14,7 @@ use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 
 use super::noted::outcome;
 use super::scheduled::Changing;
-use crate::edit::{FlowContext, FrameEdits, Gives};
+use crate::edit::{FlowContext, FrameEdits, Gives, Reached};
 use crate::mechanisms::around::Around;
 use crate::mechanisms::responses::{
     Event, Judged, ResponseLimits, ResponseRules, ResponseUpdates, whole,
@@ -211,6 +211,12 @@ impl FrameEdits {
         let next = generation.saturating_add(1);
         let start = self.records.len();
         if let Some(to) = run.to {
+            // Read while what the block answers is still there.
+            let signal = match event {
+                Event::Signal(way) => signals.heard(around, pos, (way, true)),
+                Event::Pulse(way) => signals.heard(around, pos, (way, false)),
+                _ => None,
+            };
             let changing = self.change(ctx, bodies, run.at, run.from, to);
             self.notes.say(start..self.records.len());
             self.notes_of(note.map(|note| {
@@ -219,8 +225,15 @@ impl FrameEdits {
             }));
             match changing {
                 Changing::Made(_) => {
-                    if matches!(event, Event::Signal(_) | Event::Pulse(_)) {
-                        self.reached.push((run.at, to));
+                    let revision = ctx.messages.revision(run.at.chunk());
+                    if let (Some(signal), Some(revision)) = (signal, revision) {
+                        self.reached.push(Reached {
+                            pos: run.at,
+                            was: run.from,
+                            block: to,
+                            revision,
+                            signal,
+                        });
                     }
                     self.answered.made(start..self.records.len(), next);
                 }

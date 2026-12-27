@@ -17,14 +17,14 @@ use game_protocol::{
     StartsAt,
 };
 use game_script::{
-    Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Hook, Pos,
-    ServerRefusedEvent, Space, Tick, writes_data,
+    Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
+    Hook, Pos, ServerRefusedEvent, Space, Tick, writes_data,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
     Statuses, status_ticks,
 };
-use game_voxel::{Aabb, BlockId, BlockPos, SubBlockPos};
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
@@ -33,9 +33,9 @@ use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::sky::Sky;
 use super::tell::Lines;
-use super::world::{Looked, Seen, Vitals};
+use super::world::{Looked, Seen, Vitals, place_in_block};
 use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
-use crate::edit::{Deed, Did, FlowContext, FrameEdits};
+use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
@@ -352,6 +352,7 @@ pub(super) fn run_scripts(
     let looked = Looked {
         // Lent without copying a chunk: a change would be seen by nothing else.
         world: std::mem::take(world.bypass_change_detection()),
+        messages: std::mem::take(messages.bypass_change_detection()),
         blocks: Arc::clone(registry),
         players,
         now: clock.ticks(),
@@ -377,6 +378,7 @@ pub(super) fn run_scripts(
     let (back, mut ran) = host.run_each(looked, |mut looked, batch| {
         // The world goes back while the commands are made, and the inventories they touch.
         *world.bypass_change_detection() = std::mem::take(&mut looked.world);
+        *messages.bypass_change_detection() = std::mem::take(&mut looked.messages);
         containers.give_back(std::mem::take(&mut looked.containers));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
@@ -416,7 +418,7 @@ pub(super) fn run_scripts(
             };
             let mut changes = Changes::default();
             let mut planned = Planned::default();
-            let mut sets: Vec<(&Asked, BlockPos, BlockId)> = Vec::new();
+            let mut sets: Vec<(&Asked, SetBlock)> = Vec::new();
             let mut about_items = None;
             let mut failed = None;
             for asked in &together {
@@ -425,15 +427,10 @@ pub(super) fn run_scripts(
                     Err("too many commands in this tick".to_owned())
                 } else {
                     match &asked.command {
-                        Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
-                            Some(to) => {
-                                let pos = block_pos(set.at);
-                                planned.places((hands.world, ctx.registry), pos, to);
-                                sets.push((asked, pos, to));
-                                Ok(())
-                            }
-                            None => Err(format!("no block {:?}", set.block)),
-                        },
+                        Command::BlocksSet(set) => SetBlock::of(ctx.registry, set).map(|set| {
+                            planned.places((hands.world, ctx.registry), set.pos, set.to);
+                            sets.push((asked, set));
+                        }),
                         Command::BlocksSetData(set) => writes.work_out(
                             &mut planned,
                             (hands.world, ctx.registry),
@@ -466,12 +463,12 @@ pub(super) fn run_scripts(
                 }
             }
             if failed.is_none() {
-                for &(asked, pos, to) in &sets {
+                for (asked, set) in &sets {
                     frame.quietly(asked.of_a_change);
-                    let set = frame.set_block(&mut ctx, &boxes, pos, to);
+                    let made = set.make(&mut frame, &mut ctx, &boxes);
                     frame.quietly(false);
-                    if let Err(why) = set {
-                        failed = Some((asked, why.to_string()));
+                    if let Err(why) = made {
+                        failed = Some((*asked, why));
                         break;
                     }
                 }
@@ -510,16 +507,13 @@ pub(super) fn run_scripts(
                     }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
-                    Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
-                        Some(to) => {
-                            frame.quietly(asked.of_a_change);
-                            let done = frame.set_block(&mut ctx, &boxes, block_pos(set.at), to);
-                            frame.quietly(false);
-                            done.err().map(|why| why.to_string())
-                        }
-                        // Quoted and escaped: a script's text starts no line of the log.
-                        None => Some(format!("no block {:?}", set.block)),
-                    },
+                    Command::BlocksSet(set) => {
+                        frame.quietly(asked.of_a_change);
+                        let done = SetBlock::of(ctx.registry, set)
+                            .and_then(|set| set.make(&mut frame, &mut ctx, &boxes));
+                        frame.quietly(false);
+                        done.err()
+                    }
                     Command::PlayersTeleport(to) => {
                         let cell = block_pos(to.at);
                         match present.entity(to.player) {
@@ -802,6 +796,7 @@ pub(super) fn run_scripts(
         }
         writes.follow(&mut frame, &blocks, inventories.saves());
         looked.world = std::mem::take(world.bypass_change_detection());
+        looked.messages = std::mem::take(messages.bypass_change_detection());
         looked.containers = containers.lend();
         (looked, told)
     });
@@ -811,6 +806,7 @@ pub(super) fn run_scripts(
         return;
     };
     *world.bypass_change_detection() = looked.world;
+    *messages.bypass_change_detection() = looked.messages;
     containers.give_back(looked.containers);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
@@ -1145,18 +1141,88 @@ fn block_pos(at: Pos) -> BlockPos {
     BlockPos::new(at.x, at.y, at.z)
 }
 
+pub(super) fn script_pos(at: BlockPos) -> Pos {
+    Pos {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+    }
+}
+
+/// A `blocks.set` whose names are blocks of the world.
+struct SetBlock {
+    pos: BlockPos,
+    /// What the cell has to hold, when that is asked.
+    was: Option<BlockId>,
+    to: BlockId,
+}
+
+impl SetBlock {
+    /// `set`, or why it cannot be, in words.
+    fn of(registry: &BlockRegistry, set: &BlocksSetCommand) -> Result<Self, String> {
+        // Quoted and escaped: a script's text starts no line of the log.
+        let id = |name: &String| {
+            let known = registry.id_of(name);
+            known.ok_or_else(|| format!("no block {name:?}"))
+        };
+        Ok(Self {
+            pos: block_pos(set.at),
+            was: set.was.as_ref().map(id).transpose()?,
+            to: id(&set.block)?,
+        })
+    }
+
+    fn make(
+        &self,
+        frame: &mut FrameEdits,
+        ctx: &mut FlowContext<'_>,
+        boxes: &[Aabb],
+    ) -> Result<(), String> {
+        let set = frame.set_block(ctx, boxes, self.pos, (self.was, self.to));
+        set.map_err(|why| match why {
+            NotSet::Holds(block) => {
+                format!("the cell holds {}", ctx.registry.name(block).unwrap_or("?"))
+            }
+            why => why.to_string(),
+        })
+    }
+}
+
 /// The event of `deed`, `None` for a block without a name.
-fn event(registry: &game_voxel::BlockRegistry, deed: Deed) -> Option<Event> {
+fn event(registry: &BlockRegistry, deed: Deed) -> Option<Event> {
     let player = deed.player.get();
-    let at = Pos {
-        x: deed.pos.x,
-        y: deed.pos.y,
-        z: deed.pos.z,
-    };
+    let (origin, part) = place_in_block(registry, deed.block, deed.pos);
+    let (at, origin, part) = (script_pos(deed.pos), script_pos(origin), u32::from(part));
     let block = registry.name(deed.block)?.to_owned();
+    let was = registry.name(deed.was)?.to_owned();
+    let revision = deed.revision.0;
     Some(match deed.did {
-        Did::Broke => Event::BlocksBroken(BlocksBrokenEvent { player, at, block }),
-        Did::Placed => Event::BlocksPlaced(BlocksPlacedEvent { player, at, block }),
-        Did::Used => Event::BlocksUsed(BlocksUsedEvent { player, at, block }),
+        Did::Broke => Event::BlocksBroken(BlocksBrokenEvent {
+            player,
+            at,
+            origin,
+            part,
+            block,
+            was,
+            revision,
+        }),
+        Did::Placed => Event::BlocksPlaced(BlocksPlacedEvent {
+            player,
+            at,
+            origin,
+            part,
+            block,
+            was,
+            revision,
+        }),
+        Did::Used => Event::BlocksUsed(BlocksUsedEvent {
+            player,
+            at,
+            origin,
+            part,
+            block,
+            was,
+            revision,
+        }),
     })
 }

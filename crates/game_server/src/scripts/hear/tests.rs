@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use game_content::blocks::{ScriptParam, ScriptedBlock};
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_voxel::{BlockRegistry, ChunkStorage};
+use game_voxel::{BlockRegistry, ChunkRevision, ChunkStorage};
 
 use super::*;
 use crate::edit::FrameEdits;
@@ -78,6 +78,7 @@ fn hear(beside: &str, was: &str, now: &str) -> Vec<(String, String)> {
         pos: AT,
         was: cell(&blocks, was),
         now: cell(&blocks, now),
+        revision: ChunkRevision(1),
     };
     let mut heard = Heard::default();
     changes(&mut heard, &blocks, &world, &scripted(), &[change]);
@@ -138,10 +139,9 @@ fn a_quiet_change_and_one_of_no_block_are_not_kept() {
     frame.record(&mut messages, AT, [one, one], BlockId::AIR);
     assert_eq!(frame.take_changed(), []);
     frame.record(&mut messages, AT, [one, none], BlockId::AIR);
-    let change = CellChanged {
-        pos: AT,
-        was: one,
-        now: none,
-    };
-    assert_eq!(frame.take_changed(), [change]);
+    let taken = frame.take_changed();
+    let cells: Vec<(BlockPos, Cell, Cell)> = (taken.iter())
+        .map(|change| (change.pos, change.was, change.now))
+        .collect();
+    assert_eq!(cells, [(AT, one, none)]);
 }

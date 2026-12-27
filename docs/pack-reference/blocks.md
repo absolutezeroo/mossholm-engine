@@ -644,6 +644,26 @@ one carries a walker back; opposite ones subtract. Per state.
 | `floats` | `true` or `false` | allowed |
 | `sneaking` | `true` or `false` | allowed |
 
+### `field`
+
+The state draws towards the middle of its cell the stacks that lie in the world around it, or
+pushes them away (ADR 0093). `mode`: `attract` or `repel`; `reach`: how far, 1 to 16 blocks from
+the middle, a ball, through walls (the stacks themselves stop at them); `strength`: the speed it
+adds, in blocks per second each second (2 to 60). `falloff`: `linear` (when left out: nothing is
+left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
+20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
+there, or against the block when that one is solid; what is pushed away keeps its weight, so
+that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+act. Per state: a permutation switches it on and off.
+
+| Field | Value | Left out |
+|---|---|---|
+| `mode` | [FieldMode](#fieldmode) | refused |
+| `reach` | whole number, 0 to 255 | refused |
+| `strength` | [Speed](#speed) | refused |
+| `falloff` | [FieldFalloff](#fieldfalloff) | allowed |
+| `max_speed` | [Speed](#speed) | allowed |
+
 ### `responds`
 
 What the block does when something happens to it (ADR 0058): a list of rules, at most 16,
@@ -737,6 +757,40 @@ type (root list only).
 | `reads` | list of [SignalRead](#signalread) | allowed |
 | `compares` | [SignalCompared](#signalcompared) | allowed |
 | `conducts` | `true` or `false` | allowed |
+
+### `senses`
+
+It counts what is in a box around it, and shows how many in a property of its own, which its
+`signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks feel,
+any part of the body in the box), `stacks` (those lying with their middle in it) or `items` (all
+that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none named:
+all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the block's own
+cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the property,
+a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else writes; `each`
+(1): how many make one step. A higher count shows at once, a lower one once it lasted `keeps_ms`
+(500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `counts` | [Counted](#counted) | refused |
+| `only` | list of text | allowed |
+| `box` | `(…)` of 6 × whole number, -128 to 127 | refused |
+| `shows` | text | refused |
+| `each` | whole number, 0 to 65535 | allowed |
+| `keeps_ms` | whole number, 0 or more | allowed |
+
+### `matches`
+
+It is the core of a structure that players build block by block (ADR 0094), and shows whether that
+one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
+else writes. The rest of the block reads it: `light` in a permutation, `works`, `interact`, `signal`,
+`responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
+Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `structure` | text | refused |
+| `property` | text | refused |
 
 ### `hurts`
 
@@ -1165,6 +1219,24 @@ it is compiled).
 
 Written as number.
 
+## FieldMode
+
+Which way a `field` moves what is around it.
+
+| Written | What it is |
+|---|---|
+| `attract` | Towards the middle of the block. |
+| `repel` | Away from it. |
+
+## FieldFalloff
+
+What the distance takes of a `field`.
+
+| Written | What it is |
+|---|---|
+| `none` | Nothing: it is as strong everywhere in its reach. |
+| `linear` | The farther the weaker, down to nothing where its reach ends. |
+
 ## Response
 
 One rule of a `responds`.
@@ -1530,6 +1602,16 @@ How a block compares signals.
 | `against` | list of [LocalFace](#localface) | refused | The sides those it is compared with come by, the block's own: the strongest is the one. There it hears only what carries a signal, and what gives one by a `through` side. |
 | `subtracts` | map from text to [Condition](#condition) | allowed | The states in which it comes out less the other, as a permutation says them. In every other one, and without it, the signal comes out whole, or not at all when the other is stronger. |
 | `after_ms` | whole number, 0 or more | allowed | How long after one of them changed it answers, `100` to `60000`; 0: at the next tick. |
+
+## Counted
+
+What a `senses` counts.
+
+| Written | What it is |
+|---|---|
+| `players` | The players any part of whose body is in the box: those a block feels under their feet. |
+| `stacks` | The stacks of items lying with their middle in the box. |
+| `items` | The items these stacks hold, all together. |
 
 ## PermutationFile
 

@@ -6,7 +6,10 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
+use game_content::items::ItemRegistry;
+use game_content::structures::{StructureSource, load_structures};
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
@@ -17,11 +20,13 @@ use game_voxel::{
 };
 
 use super::outcome::block_changed;
-use super::{FlowContext, FrameEdits};
+use super::{Counts, FlowContext, FrameEdits};
+use crate::lying::Lying;
 use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{
-    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, ResponseLimits, ScheduleLimits,
-    SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules, TimedWorld,
+    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, MatchLimits, ResponseLimits,
+    ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules,
+    TimedWorld,
 };
 use crate::world::{
     ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
@@ -61,6 +66,10 @@ pub(crate) struct Game {
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
+    pub matches: MatchLimits,
+    /// What lies in the world, and what each item is.
+    pub lying: Lying,
+    pub items: ItemRegistry,
     /// What is kept for who watches: nobody, unless the test says so.
     pub trace: MechanismTrace,
     /// The world's clock.
@@ -154,9 +163,14 @@ pub(crate) fn apply(
 impl Game {
     /// No chunk loaded, and the blocks of `files`: names and contents.
     pub fn of(files: &[(&str, &str)]) -> Self {
+        Self::built(files, &[])
+    }
+
+    /// [`Self::of`], with these structures.
+    pub fn built(files: &[(&str, &str)], structures: &[(&str, &str)]) -> Self {
         let mut files = files.to_vec();
         files.sort_unstable();
-        let loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
+        let mut loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &files,
@@ -168,6 +182,12 @@ impl Game {
             gauge_files: &[],
         }])
         .unwrap();
+        let source = StructureSource {
+            dir: ENGINE_DIR,
+            manifest: loaded.manifest("mossholm").unwrap(),
+            files: structures,
+        };
+        loaded.rules.structures = load_structures(&[source], &loaded).unwrap();
         Self::with(loaded)
     }
 
@@ -205,6 +225,9 @@ impl Game {
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
+            matches: MatchLimits::default(),
+            lying: Lying::default(),
+            items: loaded.items,
             trace: MechanismTrace::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
@@ -418,6 +441,18 @@ impl Game {
             &players,
             &bodies,
         );
+        frame.sense(
+            &mut ctx,
+            &mut self.updates.senses,
+            self.responses,
+            Counts {
+                players: &players,
+                lying: Some(&mut self.lying),
+                items: Some(&self.items),
+            },
+            &bodies,
+        );
+        frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
         frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
@@ -428,6 +463,8 @@ impl Game {
             observed,
         );
         frame.tell_trace(&ctx, &mut self.updates.responses, &mut self.trace);
+        frame.follow_senses(&self.world, &mut self.updates.senses);
+        frame.follow_matches(&self.world, &mut self.updates.matches);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,
@@ -482,6 +519,8 @@ impl Game {
             && self.updates.responses.is_empty()
             && self.updates.spreads.is_empty()
             && self.updates.signals.is_empty()
+            && self.updates.senses.is_empty()
+            && self.updates.matches.is_empty()
     }
 
     /// Ticks until nothing is left to judge.
@@ -494,6 +533,57 @@ impl Game {
             self.tick(&[]);
         }
         panic!("never calm");
+    }
+}
+
+/// Ten seconds of ticks, over which a wave that is spread out goes.
+pub(crate) const SPREAD: usize = 300;
+
+/// What of `all` a wave over `ticks` ticks switches at its tick `tick`: as many at each, in order.
+pub(crate) fn share<T>(all: &[T], ticks: usize, tick: usize) -> &[T] {
+    let upto = |tick: usize| all.len() * tick.min(ticks) / ticks;
+    &all[upto(tick)..upto(tick + 1)]
+}
+
+/// What a wave of changes costs, tick after tick: printed, never judged, a time being a measure of one
+/// machine.
+#[derive(Default)]
+pub(crate) struct Wave {
+    times: Vec<Duration>,
+    /// The most that waited after a tick, and the most ticks one waited past its turn.
+    waiting: usize,
+    overdue: u32,
+}
+
+impl Wave {
+    /// A tick took so long, and left so many waiting, the oldest so many ticks past its turn.
+    pub fn tick(&mut self, took: Duration, waiting: usize, overdue: u32) {
+        self.times.push(took);
+        self.waiting = self.waiting.max(waiting);
+        self.overdue = self.overdue.max(overdue);
+        assert!(self.times.len() < 20_000, "it never comes to rest");
+    }
+
+    /// Ticks so far.
+    pub fn ticks(&self) -> usize {
+        self.times.len()
+    }
+
+    /// Says it of the wave `name`, switched over `ticks` ticks, which made `changes`.
+    pub fn print(mut self, name: &str, ticks: usize, changes: usize) {
+        self.times.sort_unstable();
+        let at = |per_mille: usize| self.times[(self.times.len() - 1) * per_mille / 1000];
+        eprintln!(
+            "{name}: {changes} changes, at rest after {} ticks, {} past the last switch; at most {} \
+             waiting, {} ticks late; a tick {:?} median, {:?} p99, {:?} worst",
+            self.times.len(),
+            self.times.len().saturating_sub(ticks),
+            self.waiting,
+            self.overdue,
+            at(500),
+            at(990),
+            at(1000),
+        );
     }
 }
 

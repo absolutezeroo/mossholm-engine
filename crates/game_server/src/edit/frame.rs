@@ -4,11 +4,13 @@
 
 mod falls;
 mod flow;
+mod matches;
 mod noted;
 mod pushes;
 mod responses;
 mod scheduled;
 mod scripted;
+mod senses;
 mod signals;
 mod spreads;
 mod timed;
@@ -16,5 +18,7 @@ mod timed;
 pub(super) use falls::{Bodies, Fallen, Settling};
 pub(crate) use flow::FlowContext;
 pub(super) use responses::Answered;
+pub(crate) use scripted::NotSet;
+pub(crate) use senses::Counts;
 pub(super) use signals::Signalled;
 pub(super) use timed::Aged;

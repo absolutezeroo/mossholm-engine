@@ -1,0 +1,13 @@
+// Appearance of `mossholm_survival:shrine_core` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Provisional: the
+// smooth stone, tinted gold once the shrine is whole.
+(
+    textures: all("smooth_stone"),
+    states: [
+        (
+            when: { "formed": true },
+            tint: (faces: [up, down, north, south, east, west], color: "#ffd678"),
+        ),
+    ],
+    sounds: (set: "stone"),
+)

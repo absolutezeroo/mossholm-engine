@@ -244,7 +244,21 @@ pub(crate) fn motion_words(motion: &Motion) -> Vec<String> {
             ],
         )
     });
-    [drag, carry, lift].into_iter().flatten().collect()
+    let field = motion.field.map(|field| {
+        let (does, sides) = if field.repels {
+            ("pushes away", "within")
+        } else {
+            ("draws", "from within")
+        };
+        with(
+            format!(
+                "{does} at {} up to {} {sides} {}",
+                field.strength, field.max_speed, field.reach
+            ),
+            &[(field.fades, "fading")],
+        )
+    });
+    [drag, carry, lift, field].into_iter().flatten().collect()
 }
 
 /// A climb in the report's order: its up, down, sideways and sneaking speeds in thousandths of a

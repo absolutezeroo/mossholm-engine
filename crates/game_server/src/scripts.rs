@@ -287,9 +287,10 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
-/// The scripts that blocks name hear what changed their blocks this frame, and the signals that
-/// did, before the frame is sent and emptied. The cost is that of the changes made: nothing
-/// looks at a loaded block that did not change, nor beside one that did not.
+/// The scripts that blocks name hear what changed their blocks this frame, the signals that did
+/// and that their structure came or went, before the frame is sent and emptied. The cost is that
+/// of the changes made: nothing looks at a loaded block that did not change, nor beside one that
+/// did not.
 fn hear_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     blocks: Res<'_, Blocks>,
@@ -298,13 +299,15 @@ fn hear_blocks(
     mut heard: ResMut<'_, Heard>,
 ) {
     let changed = frame.take_changed();
-    let reached = frame.take_reached();
-    let Some(scripted) = scripted.filter(|_| !changed.is_empty() || !reached.is_empty()) else {
+    let (reached, built) = (frame.take_reached(), frame.take_built());
+    let is_told = !(changed.is_empty() && reached.is_empty() && built.is_empty());
+    let Some(scripted) = scripted.filter(|_| is_told) else {
         return;
     };
     // What players did comes before what it changed.
     heard.take_deeds(&mut frame);
     hear::changes(&mut heard, &blocks, &world, &scripted, &changed);
+    hear::structures(&mut heard, &blocks, &scripted, built);
     hear::signals(&mut heard, &blocks, &scripted, reached);
 }
 

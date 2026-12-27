@@ -81,6 +81,7 @@ impl Component {
             | Self::Drag { .. }
             | Self::Carries { .. }
             | Self::Lift { .. }
+            | Self::Field { .. }
             | Self::SkyCap { .. }
             | Self::Dampens { .. }
             | Self::Collapse { .. }
@@ -94,6 +95,8 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
+            | Self::Senses { .. }
+            | Self::Matches { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }

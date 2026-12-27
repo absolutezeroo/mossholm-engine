@@ -12,7 +12,8 @@ use proptest::prelude::*;
 use game_voxel::registry::BlockNameRow;
 
 use super::*;
-use crate::edit::test_game::{FLOW, Game, apply, at, told};
+use crate::edit::Reached;
+use crate::edit::test_game::{FLOW, Game, SPREAD, Wave, apply, at, share, told};
 use crate::mechanisms::{BlockCounters, FlowUpdates};
 use crate::world::{ChunkCells, ModifiedCaps, SavedBlocks};
 
@@ -1408,6 +1409,65 @@ fn switching_measured() {
     }
 }
 
+/// What a thousand and ten thousand blocks cost that a signal comes to, then leaves, all at once or over
+/// ten seconds: lines of carriers with a reader on either side of each. An optimised build tells.
+#[test]
+#[ignore = "measurement: run alone, by name"]
+fn waves_measured() {
+    /// The carriers of a line, and what changes of one with its readers.
+    const LONG: i32 = 14;
+    const CELLS: usize = 42;
+    /// Lines in a row.
+    const ROW: i32 = 8;
+    for cells in [1_000_usize, 10_000] {
+        for (how, ticks) in [("at once", 1), ("over ten seconds", SPREAD)] {
+            let mut game = Game::of(&BLOCKS);
+            game.caps = ModifiedCaps {
+                global: usize::MAX,
+                per_client: usize::MAX,
+            };
+            for (x, y, z) in (0..108).map(|i| (i % 6 - 1, i / 36 - 1, i / 6 % 6 - 1)) {
+                game.load(ChunkPos::new(x, y, z), ChunkStorage::default());
+            }
+            let switches: Vec<BlockPos> = (0..)
+                .take(cells.div_ceil(CELLS))
+                .map(|i| at(i % ROW * 16, 5, i / ROW * 4 + 1))
+                .collect();
+            for &from in &switches {
+                line(&mut game, at(from.x + 1, 5, from.z), LONG, "wire");
+                line(&mut game, at(from.x + 1, 5, from.z - 1), LONG, "lamp");
+                line(&mut game, at(from.x + 1, 5, from.z + 1), LONG, "lamp");
+            }
+            game.settle();
+            for (what, to) in [("comes", ON), ("goes", OFF)] {
+                let mut changes = 0;
+                let mut wave = Wave::default();
+                while wave.ticks() < ticks || !game.is_calm() {
+                    let switched: Vec<(BlockPos, &str)> = share(&switches, ticks, wave.ticks())
+                        .iter()
+                        .map(|&pos| (pos, to))
+                        .collect();
+                    let started = std::time::Instant::now();
+                    let frame = game.tick(&switched);
+                    let took = started.elapsed();
+                    changes += frame.records().count();
+                    let (responses, signals) = (&game.updates.responses, &game.updates.signals);
+                    let waiting = responses.len() + signals.len();
+                    wave.tick(took, waiting, responses.overdue(game.now));
+                }
+                let dropped = game.updates.responses.dropped + game.updates.signals.dropped;
+                wave.print(&format!("readers, {cells} {how}, {what}"), ticks, changes);
+                assert_eq!(dropped, 0, "what is lost is not measured");
+                // Or it measured something else.
+                for &from in &switches {
+                    let last = at(from.x + LONG, 5, from.z + 1);
+                    assert_eq!(on(&game, last), what == "comes", "{last:?}");
+                }
+            }
+        }
+    }
+}
+
 /// The blocks a drawn world is made of, by their weight in it.
 const DRAWN: [&str; 22] = [
     "air",
@@ -1772,4 +1832,134 @@ proptest! {
             }
         }
     }
+}
+
+/// Blocks whose signals are told, each with a script; and one that has none.
+const TOLD: [(&str, &str); 7] = [
+    ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+    (
+        "brief.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [script(id: \"mossholm:test\", params: {}),
+            signal(reads: [(remembers: \"on\", after_ms: 100, stretches: true)])])",
+    ),
+    (
+        "level.ron",
+        "(color: (1, 1, 1), properties: { \"power\": int(0, 15) }, components: [
+            script(id: \"mossholm:test\", params: {}), orientable(family: horizontal), signal(
+                gives: [(shows: \"power\", sides: [back])],
+                compares: (shows: \"power\", sides: [front], against: [left, right]))])",
+    ),
+    (
+        "mute.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            signal(reads: [(remembers: \"on\")])])",
+    ),
+    (
+        "switch.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            signal(gives: [(when: { \"on\": true }, level: 15)])])",
+    ),
+    (
+        "tall.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            multi_cell(cells: [(0, 1, 0)]), script(id: \"mossholm:test\", params: {}),
+            signal(reads: [(remembers: \"on\")])])",
+    ),
+    (
+        "weak.ron",
+        "(color: (1, 1, 1), components: [signal(gives: [(level: 5)])])",
+    ),
+];
+
+/// A chunk and those around it, all of air.
+fn told_game() -> Game {
+    let mut game = Game::of(&TOLD);
+    for (x, y, z) in (0..27).map(|i| (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1)) {
+        game.load(ChunkPos::new(x, y, z), ChunkStorage::default());
+    }
+    game
+}
+
+/// What scripts are to hear of `writes`, over that tick and so many more.
+fn reached(game: &mut Game, writes: &[(BlockPos, &str)], ticks: usize) -> Vec<Reached> {
+    let mut all = game.tick(writes).take_reached();
+    for _ in 0..ticks {
+        all.extend(game.tick(&[]).take_reached());
+    }
+    all
+}
+
+#[test]
+fn a_script_is_told_what_its_block_was_became_and_heard() {
+    let mut game = told_game();
+    let (below, above) = (at(5, 5, 5), at(5, 6, 5));
+    let first = game.id("tall[on=false]");
+    for (part, pos) in (0..).zip([below, above]) {
+        let block = game.registry.as_part(first, part).unwrap();
+        game.world.set_block(pos, block).unwrap();
+    }
+    // In another chunk, whose changes are not numbered with the first's.
+    let mute = at(40, 5, 5);
+    game.set(mute, "mute");
+    // One comes to the upper cell of the block, one to the other block: only the block with a script is
+    // told, once.
+    let on = [(at(6, 6, 5), "switch[on=true]"), (at(40, 6, 5), "weak")];
+    let heard = reached(&mut game, &on, 4);
+    assert_eq!(game.value(mute, "on"), 1, "it answers all the same");
+    let [came] = heard.as_slice() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(came.pos, below, "the first cell, whichever hears it");
+    assert_eq!((came.was, came.block), (first, game.id("tall[on=true]")));
+    let signal = HeardSignal {
+        strength: 15,
+        came: true,
+    };
+    assert_eq!(came.signal, signal);
+    // Nothing changed the chunk since.
+    assert_eq!(Some(came.revision), game.messages.revision(below.chunk()));
+    let off = [(at(6, 6, 5), "air")];
+    let heard = reached(&mut game, &off, 4);
+    let [went] = heard.as_slice() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!((went.was, went.block), (came.block, came.was));
+    let signal = HeardSignal {
+        strength: 0,
+        came: false,
+    };
+    assert_eq!(went.signal, signal);
+    assert_ne!(went.revision, came.revision);
+}
+
+/// It came, though nothing of it is left by the time it is answered.
+#[test]
+fn a_signal_gone_before_its_answer_is_told_as_one_that_came() {
+    let mut game = told_game();
+    game.set(at(5, 5, 5), "brief");
+    let mut heard = reached(&mut game, &[(at(6, 5, 5), "switch[on=true]")], 0);
+    heard.extend(reached(&mut game, &[(at(6, 5, 5), "air")], 20));
+    let heard: Vec<(u8, bool)> = heard
+        .iter()
+        .map(|one| (one.signal.strength, one.signal.came))
+        .collect();
+    assert_eq!(heard, [(0, true), (0, false)]);
+}
+
+#[test]
+fn a_block_that_compares_is_told_how_strong_what_comes_is() {
+    let mut game = told_game();
+    // Its front is to the north.
+    game.set(at(5, 5, 5), "level[facing=north]");
+    let heard = reached(&mut game, &[(at(5, 5, 4), "weak")], 10);
+    let [came] = heard.as_slice() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!((came.signal.strength, came.signal.came), (5, true));
+    assert_eq!(came.block, game.id("level[facing=north,power=5]"));
+    let heard = reached(&mut game, &[(at(5, 5, 4), "air")], 10);
+    let [went] = heard.as_slice() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!((went.signal.strength, went.signal.came), (0, false));
 }

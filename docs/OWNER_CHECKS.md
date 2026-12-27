@@ -228,6 +228,22 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     under a desert. Is there too much or too little of each, are the veins too small or too big, and is what you
     look for too long to find? Somewhere are regions of great lodes of iron or copper. The amounts are in
     `content/mossholm_survival/worldgen.ron`, `veins`.
+11zd. **The crystal that draws items** (`field`, ADR 0093), neither built nor tested yet. `/give` a "pull crystal", put
+    it down with a lever beside it and throw items around, up to 8 blocks away: nothing moves. Pull the lever: it glows,
+    the items leave the ground and come to it, and stay against it; one behind a wall comes to the wall and stops. Push
+    the lever back: they fall. Lit again, use the crystal: it turns orange and pushes them away; one thrown over it
+    hangs in the air. Say if it draws too fast or too slowly, or if you want players drawn too. Its look is provisional.
+11ze. **The blocks that count** (`senses`), neither built nor tested yet. `/give` a "presence sensor", put copper wire
+    and a lamp beside it: both light up as you come within three blocks, from the other side of a wall too, and go out a
+    second after you left. Then an "item scale" with a wire: throw items on it, the wire carries one step more for
+    every four items (F3 shows how strong), and less as you pick them up. Say if the distance and the second are right.
+    Their looks are provisional.
+11zf. **A structure built block by block** (`matches`, ADR 0094), neither built nor tested yet. `/give` a "shrine core"
+    and build around it what `content/mossholm_survival/structures/shrine.ron` draws: a floor of five by five in
+    cobblestone with a gold block in its middle, the core on it, a post of two stone walls at each corner, a glow
+    crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
+    Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
+    build by? Its look is provisional.
 
 ## The player (10 minutes)
 

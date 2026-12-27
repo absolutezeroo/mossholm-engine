@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use anyhow::Context as _;
+use bevy::ecs::schedule::{Schedules, SingleThreadedExecutor};
 use bevy::log::{error, info};
 use bevy::prelude::{App, AppExit, IntoScheduleConfigs as _, Update, default};
 use crossbeam_channel::Sender;
@@ -330,6 +331,7 @@ fn run_world(
         ),
     );
 
+    stay_on_this_thread(&mut app);
     progress.started();
     info!("integrated server started");
     // The dedicated server's loop and final save; `stop` is raised by `stop_servers` (entering
@@ -346,4 +348,51 @@ fn run_world(
         anyhow::bail!("the integrated server stopped with error code {code}");
     }
     Ok(())
+}
+
+/// Has the systems of `app` run one after another on the thread that updates it, never on the pool
+/// Bevy keeps for the whole program: the client draws with that one. A thread of the client that
+/// waits there for some small work of its own takes whatever comes next meanwhile, and a system of
+/// the server is a whole tick's work: the frame then waited for it, 26 ms at worst. The server
+/// loses nothing by it, nearly all of its tick being one system.
+fn stay_on_this_thread(app: &mut App) {
+    if let Some(mut schedules) = app.world_mut().get_resource_mut::<Schedules>() {
+        for (_, schedule) in schedules.iter_mut() {
+            schedule.set_executor(SingleThreadedExecutor::new());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread::{ThreadId, current};
+
+    use bevy::prelude::{MinimalPlugins, Res, Resource};
+    use crossbeam_channel::unbounded;
+
+    use super::*;
+
+    #[derive(Resource)]
+    struct Ran(Sender<ThreadId>);
+
+    /// None of the server's systems runs on a thread the client may be waiting on. Failed before:
+    /// those that may run together went to the shared pool.
+    #[test]
+    fn the_servers_systems_stay_on_its_thread() {
+        let (sender, ran) = unbounded();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).insert_resource(Ran(sender));
+        for _ in 0..16 {
+            app.add_systems(Update, |ran: Res<'_, Ran>| {
+                ran.0.send(current().id()).unwrap();
+            });
+        }
+        stay_on_this_thread(&mut app);
+        for _ in 0..4 {
+            app.update();
+        }
+        let threads: Vec<ThreadId> = ran.try_iter().collect();
+        assert_eq!(threads.len(), 64);
+        assert!(threads.iter().all(|&thread| thread == current().id()));
+    }
 }

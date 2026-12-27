@@ -98,6 +98,21 @@ pub struct BlockCounters {
     pub signals_dropped: u64,
     pub signals_waiting: usize,
     pub signals_parked: usize,
+    /// Blocks changed since the start for what they count around them; changes put off for a player in the
+    /// way or for want of room; blocks that count nothing, past what a chunk may have; those that have to
+    /// count, now or later.
+    pub senses_made: u64,
+    pub senses_put_off: u64,
+    pub senses_dropped: u64,
+    pub senses_waiting: usize,
+    /// Cores changed since the start as their structure came or went (ADR 0094), and the cells looked at
+    /// for that; changes put off for a player in the way or for want of room; cores that do not look, past
+    /// what a chunk may have; those that have to look, now or later.
+    pub matches_made: u64,
+    pub matches_looked: u64,
+    pub matches_put_off: u64,
+    pub matches_dropped: u64,
+    pub matches_waiting: usize,
 }
 
 impl BlockCounters {
@@ -121,6 +136,8 @@ impl BlockCounters {
             timed,
             spreads,
             signals,
+            senses,
+            matches,
         } = updates;
         Self {
             blocks_broken: *broken,
@@ -181,6 +198,15 @@ impl BlockCounters {
             signals_dropped: signals.dropped,
             signals_waiting: signals.len(),
             signals_parked: signals.parked(),
+            senses_made: senses.made,
+            senses_put_off: senses.put_off,
+            senses_dropped: senses.dropped,
+            senses_waiting: senses.len(),
+            matches_made: matches.made,
+            matches_looked: matches.looked,
+            matches_put_off: matches.put_off,
+            matches_dropped: matches.dropped,
+            matches_waiting: matches.len(),
         }
     }
 }

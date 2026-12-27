@@ -21,6 +21,12 @@ use crate::timers::{MAX_SECONDS, Timers};
 pub trait ScriptWorld: 'static {
     /// The block of a cell, `None` where nothing is loaded.
     fn block(&self, at: (i32, i32, i32)) -> Option<String>;
+    /// The first cell of the block of a cell, `None` as [`Self::block`].
+    fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)>;
+    /// The number of a cell's chunk, one more at each of its changes.
+    fn revision(&self, at: (i32, i32, i32)) -> Option<u32>;
+    /// The properties of the state named `block`, a map of them; `None` for no block's name.
+    fn properties(&self, block: &str) -> Option<ScriptParam>;
     /// The cell a player's feet are in, `None` for one who left.
     fn position(&self, player: u32) -> Option<(i32, i32, i32)>;
     /// What a player holds.
@@ -137,7 +143,7 @@ fn bounded(command: &Command) -> bool {
             })
     };
     match command {
-        Command::BlocksSet(set) => name(&set.block),
+        Command::BlocksSet(set) => name(&set.block) && set.was.as_ref().is_none_or(name),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
@@ -294,6 +300,20 @@ impl<W: ScriptWorld> blocks::Host for State<W> {
         // Lent apart from the name, which `read` borrows the whole state beside.
         let name = self.name.clone();
         let found = self.read()?.params(&name, &block);
+        Ok(found.as_ref().map(kept::value))
+    }
+
+    fn origin(&mut self, at: Pos) -> wasmtime::Result<Option<Pos>> {
+        let found = self.read()?.origin((at.x, at.y, at.z));
+        Ok(found.map(|(x, y, z)| Pos { x, y, z }))
+    }
+
+    fn revision(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.revision((at.x, at.y, at.z)))
+    }
+
+    fn properties(&mut self, block: String) -> wasmtime::Result<Option<Vec<u8>>> {
+        let found = self.read()?.properties(&block);
         Ok(found.as_ref().map(kept::value))
     }
 
@@ -658,6 +678,7 @@ impl<W: ScriptWorld> Script<W> {
                 exports.call_blocks_neighbor_changed(store, event)
             }
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
+            Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),

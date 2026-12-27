@@ -112,6 +112,7 @@ pub(super) fn state_shapes(
             | Component::Drag { .. }
             | Component::Carries { .. }
             | Component::Lift { .. }
+            | Component::Field { .. }
             | Component::SkyCap { .. }
             | Component::Dampens { .. }
             | Component::Collapse { .. }
@@ -128,6 +129,8 @@ pub(super) fn state_shapes(
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
+            | Component::Senses { .. }
+            | Component::Matches { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }

@@ -17,15 +17,15 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksNeighborChangedEvent,
-    BlocksPlacedEvent, BlocksPlacingEvent, BlocksSetCommand, BlocksSetDataCommand,
-    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
-    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
-    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent, ItemsUsedEvent, LabelLine,
-    PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksMatchedEvent,
+    BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSetCommand,
+    BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command,
+    CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
+    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent,
+    ItemsUsedEvent, LabelLine, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos,
+    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

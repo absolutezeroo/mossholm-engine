@@ -369,6 +369,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid's `motion` moves a body in it",
     },
+    // ADR 0093.
+    Rule {
+        subject: "field",
+        needs: &[],
+        excludes: &["half_cell", "fluid"],
+        excludes_because: "it draws to the middle of a cell the block has to itself, and a fluid's \
+                           `motion` moves a body in it",
+    },
     // ADR 0058.
     Rule {
         subject: "responds",
@@ -400,6 +408,21 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["half_cell", "branching", "collapse", "fluid"],
         excludes_because: "it goes from a whole block to the one beside it: not through a cell two \
                            halves share, a member of a structure or a fluid",
+    },
+    Rule {
+        subject: "senses",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid", "multi_cell"],
+        excludes_because: "it counts around one block, whole and alone in its cell: not a half, a \
+                           member of a structure, a fluid or a part of a larger block",
+    },
+    // ADR 0094.
+    Rule {
+        subject: "matches",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid", "multi_cell"],
+        excludes_because: "a structure is drawn around one block, whole and alone in its cell: not a \
+                           half, a block that falls with others, a fluid or a part of a larger block",
     },
     // ADR 0086.
     Rule {

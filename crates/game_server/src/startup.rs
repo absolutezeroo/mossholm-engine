@@ -287,6 +287,7 @@ pub fn load_content(
     let mut emote_files = Vec::with_capacity(wanted.len());
     let mut harm_files = Vec::with_capacity(wanted.len());
     let mut status_files = Vec::with_capacity(wanted.len());
+    let mut structure_files = Vec::with_capacity(wanted.len());
     let mut item_tag_files = Vec::with_capacity(wanted.len());
     let mut loot_files = Vec::with_capacity(wanted.len());
     let mut recipe_files = Vec::with_capacity(wanted.len());
@@ -329,6 +330,7 @@ pub fn load_content(
         script_files.push((id.clone(), optional("scripts")?));
         harm_files.push((id.clone(), optional("harms")?));
         status_files.push((id.clone(), optional("statuses")?));
+        structure_files.push((id.clone(), optional("structures")?));
         item_tag_files.push((id.clone(), optional("item_tags")?));
         loot_files.push((id.clone(), optional("loot")?));
         let recipes = (optional("recipes")?, optional("recipe_kinds")?);
@@ -383,8 +385,11 @@ pub fn load_content(
     }
     loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
+    loaded.rules.structures = load_structures(content_dir, &structure_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
+    loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
+        .context("loading what the packs' blocks count")?;
     let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
     loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
         .context("loading what the slots of the containers accept")?;
@@ -537,6 +542,34 @@ fn load_harms(
         })
         .collect();
     game_content::harms::load_harms(&sources, loaded).context("loading the packs' harms")
+}
+
+/// The structures of `loaded` that players build, from each pack's `structures/` files, by its id (ADR
+/// 0094).
+fn load_structures(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<game_content::structures::PackStructures> {
+    let packs: Vec<_> = files
+        .iter()
+        .filter_map(|(id, files)| {
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, loaded.manifest(id)?, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(
+            |(dir, manifest, files)| game_content::structures::StructureSource {
+                dir,
+                manifest,
+                files,
+            },
+        )
+        .collect();
+    game_content::structures::load_structures(&sources, loaded)
+        .context("loading the packs' structures")
 }
 
 /// The statuses of `loaded`, whose harms are read, from each pack's `statuses/` files, by its id

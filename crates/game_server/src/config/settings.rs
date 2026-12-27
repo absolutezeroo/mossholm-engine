@@ -1069,6 +1069,15 @@ server_settings! {
                  it the signal stays as it was there. Range: 1 to {} (code ceiling).",
                 crate::mechanisms::MAX_SIGNAL_NETWORK_MAX_CELLS
             );
+        /// Cells looked at per tick for the structures players build (ADR 0094, `matches`).
+        structure_cells_per_tick: usize = crate::mechanisms::DEFAULT_STRUCTURE_CELLS_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_STRUCTURE_CELLS_PER_TICK),
+            format!(
+                "Cells looked at per tick, in all, to tell whether the structures players build\n\
+                 around a block are there, once one of their cells changed or their chunk came.\n\
+                 Past it the others wait for the next ticks. Range: 1 to {} (code ceiling).",
+                crate::mechanisms::MAX_STRUCTURE_CELLS_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),

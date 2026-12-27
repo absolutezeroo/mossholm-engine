@@ -5,13 +5,15 @@
 //! chunk that was not loaded, is not told: a script reads the cell to be sure.
 
 use game_script::{
-    BlocksChangedEvent, BlocksNeighborChangedEvent, BlocksSignalledEvent, Event, Pos,
+    BlocksChangedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksSignalledEvent, Event,
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Cell, Face};
 
+use super::run::script_pos;
+use super::world::place_in_block;
 use super::{Happened, Heard};
-use crate::edit::CellChanged;
+use crate::edit::{Built, CellChanged, Reached};
 use crate::mechanisms::BlockScripts;
 
 /// The script the type of `block` names, with the block's name.
@@ -24,14 +26,6 @@ fn named<'a>(
     let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
     let named = scripted.0.get(kind)?;
     Some((&named.script, name))
-}
-
-fn script_pos(pos: BlockPos) -> Pos {
-    Pos {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-    }
 }
 
 /// The blocks of a cell: one, or two halves.
@@ -48,12 +42,11 @@ fn own(
     scripted: &BlockScripts,
     (cell, other): (Cell, Cell),
     script: &str,
-) -> Option<String> {
+) -> BlockId {
     let its =
         |block: &BlockId| named(blocks, scripted, *block).is_some_and(|(named, _)| named == script);
     let came = held(cell).filter(its).find(|&block| !holds(other, block));
-    let block = came.or_else(|| held(cell).find(its)).unwrap_or(cell.first);
-    blocks.name(block).map(str::to_owned)
+    came.or_else(|| held(cell).find(its)).unwrap_or(cell.first)
 }
 
 fn holds(cell: Cell, block: BlockId) -> bool {
@@ -72,7 +65,13 @@ pub(super) fn changes(
     if scripted.0.is_empty() {
         return;
     }
-    for &CellChanged { pos, was, now } in changed {
+    for &CellChanged {
+        pos,
+        was,
+        now,
+        revision,
+    } in changed
+    {
         let mut told: Vec<&str> = Vec::new();
         for (script, _) in held(was)
             .chain(held(now))
@@ -82,14 +81,24 @@ pub(super) fn changes(
                 continue;
             }
             told.push(script);
-            let (Some(was), Some(block)) = (
-                own(blocks, scripted, (was, now), script),
-                own(blocks, scripted, (now, was), script),
-            ) else {
+            let before = own(blocks, scripted, (was, now), script);
+            let after = own(blocks, scripted, (now, was), script);
+            let (Some(was), Some(block)) = (blocks.name(before), blocks.name(after)) else {
                 continue;
             };
-            let at = script_pos(pos);
-            let event = Event::BlocksChanged(BlocksChangedEvent { at, was, block });
+            // Filed under the block that is the script's: the one that came, else the one
+            // that went.
+            let is_its = named(blocks, scripted, after).is_some_and(|(named, _)| named == script);
+            let filed = if is_its { after } else { before };
+            let (origin, part) = place_in_block(blocks, filed, pos);
+            let event = Event::BlocksChanged(BlocksChangedEvent {
+                at: script_pos(pos),
+                origin: script_pos(origin),
+                part: part.into(),
+                was: was.to_owned(),
+                block: block.to_owned(),
+                revision: revision.0,
+            });
             heard.0.push(Happened::Told(script.to_owned(), event));
         }
         beside(heard, blocks, world, scripted, (pos, was, now));
@@ -114,9 +123,15 @@ fn beside(
         let Some(cell) = world.cell(at) else {
             continue;
         };
-        for (script, block) in held(cell).filter_map(|block| named(blocks, scripted, block)) {
+        for id in held(cell) {
+            let Some((script, block)) = named(blocks, scripted, id) else {
+                continue;
+            };
+            let (origin, part) = place_in_block(blocks, id, at);
             let event = Event::BlocksNeighborChanged(BlocksNeighborChangedEvent {
                 at: script_pos(at),
+                origin: script_pos(origin),
+                part: part.into(),
                 block: block.to_owned(),
                 beside: script_pos(pos),
                 there: there.to_owned(),
@@ -126,20 +141,62 @@ fn beside(
     }
 }
 
+/// Tells of the cores whose structure came or went.
+pub(super) fn structures(
+    heard: &mut Heard,
+    blocks: &Blocks,
+    scripted: &BlockScripts,
+    built: Vec<Built>,
+) {
+    for built in built {
+        let Some((script, name)) = named(blocks, scripted, built.block) else {
+            continue;
+        };
+        let Some(was) = blocks.name(built.was) else {
+            continue;
+        };
+        let (origin, part) = place_in_block(blocks, built.block, built.pos);
+        let (turns, mirrored) = built.stands.unwrap_or_default();
+        let event = Event::BlocksMatched(BlocksMatchedEvent {
+            at: script_pos(built.pos),
+            origin: script_pos(origin),
+            part: part.into(),
+            block: name.to_owned(),
+            was: was.to_owned(),
+            revision: built.revision.0,
+            stands: built.stands.is_some(),
+            turns: turns.into(),
+            mirrored,
+        });
+        heard.0.push(Happened::Told(script.to_owned(), event));
+    }
+}
+
 /// Tells of the blocks a signal changed, with what each became.
 pub(super) fn signals(
     heard: &mut Heard,
     blocks: &Blocks,
     scripted: &BlockScripts,
-    reached: Vec<(BlockPos, BlockId)>,
+    reached: Vec<Reached>,
 ) {
-    for (cell, block) in reached {
-        let Some((script, block)) = named(blocks, scripted, block) else {
+    for reached in reached {
+        let Some((script, name)) = named(blocks, scripted, reached.block) else {
             continue;
         };
-        let at = script_pos(cell);
-        let block = block.to_owned();
-        let event = Event::BlocksSignalled(BlocksSignalledEvent { at, block });
+        let Some(was) = blocks.name(reached.was) else {
+            continue;
+        };
+        let (origin, part) = place_in_block(blocks, reached.block, reached.pos);
+        let event = Event::BlocksSignalled(BlocksSignalledEvent {
+            at: script_pos(reached.pos),
+            origin: script_pos(origin),
+            part: part.into(),
+            block: name.to_owned(),
+            was: was.to_owned(),
+            revision: reached.revision.0,
+            strength: reached.signal.strength.into(),
+            came: reached.signal.came,
+        });
         heard.0.push(Happened::Told(script.to_owned(), event));
     }
 }

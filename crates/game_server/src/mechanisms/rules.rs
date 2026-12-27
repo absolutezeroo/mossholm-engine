@@ -14,8 +14,8 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry};
 
 use super::{
-    CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SignalRules,
-    SpreadRules, TimedRules, TimedWorld, TouchRules,
+    CollapseRules, FallRules, FlowRules, MatchRules, PushRules, ResponseRules, RevertRules,
+    SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld, TouchRules,
 };
 
 /// Each block type's `script` component, by type name: what the scripts read of blocks.
@@ -96,6 +96,10 @@ pub struct ContentRules {
     pub spreads: Arc<SpreadRules>,
     /// The blocks that give, carry and read a signal (ADR 0075).
     pub signals: Arc<SignalRules>,
+    /// The blocks that count what is around them.
+    pub senses: Arc<SenseRules>,
+    /// The cores of the structures players build (ADR 0094).
+    pub matches: Arc<MatchRules>,
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
     /// with the rest.
     pub touch: Arc<TouchRules>,
@@ -124,6 +128,9 @@ impl ContentRules {
             timed,
             spreads,
             signals,
+            senses,
+            matches,
+            structures,
             touch,
             harms,
             statuses,
@@ -151,7 +158,12 @@ impl ContentRules {
             responds: Arc::new(responds),
             timed: Arc::new(timed),
             spreads: Arc::new(spreads),
-            signals: Arc::new(SignalRules::new(signals, registry)),
+            // What a signal makes of a block with a script is told to it.
+            signals: Arc::new(
+                SignalRules::new(signals, registry).telling(scripted.keys(), registry),
+            ),
+            senses: Arc::new(SenseRules::new(senses, registry)),
+            matches: Arc::new(MatchRules::new(matches, structures, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),

@@ -195,6 +195,7 @@ impl FrameEdits {
                         pos,
                         was,
                         now: cell,
+                        revision,
                     });
                 }
                 self.records.push(EditRecord {

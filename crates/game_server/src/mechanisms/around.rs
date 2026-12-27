@@ -14,6 +14,14 @@ use game_voxel::{
 use super::falls::draw;
 use super::responses::touches;
 
+/// The chunks of the cells from `low` to `high`.
+pub(crate) fn chunks_of((low, high): (BlockPos, BlockPos)) -> impl Iterator<Item = ChunkPos> {
+    let (low, high) = (low.chunk(), high.chunk());
+    (low.x..=high.x).flat_map(move |x| {
+        (low.y..=high.y).flat_map(move |y| (low.z..=high.z).map(move |z| ChunkPos::new(x, y, z)))
+    })
+}
+
 /// Whether the sky is open over a cell: what the world knows of the chunks above, loaded or not.
 pub(crate) trait OpenSky {
     /// Whether nothing above `pos`, in its chunk of `world` or in those above, stops the sky's fall.

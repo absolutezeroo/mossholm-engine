@@ -70,6 +70,33 @@ fn a_script_puts_back_what_a_player_broke() {
     assert_eq!(server_block(&net, cell), Some(before));
 }
 
+/// What a break is told with is what the world says, and a change asked for where something else
+/// stands is refused, its reason naming what does.
+#[test]
+fn a_script_hears_what_was_there_and_changes_it_only_as_it_expects() {
+    let (mut net, [cell, _]) = with_script(
+        r#"local before
+        blocks.on_broken(function(event)
+            assert(event.was == event.block and event.part == 0)
+            local origin = blocks.origin(event.at)
+            assert(origin.x == event.origin.x and origin.x == event.at.x)
+            -- Not the event's when something else changed in the chunk since.
+            assert(event.revision > 0 and blocks.revision(event.at) > 0)
+            assert(type(blocks.properties(event.was)) == "table")
+            before = event
+            blocks.set(event.at, event.was, event.was)
+        end)
+        server.on_refused(function(event)
+            assert(event.command == "blocks.set")
+            assert(event.why == "the cell holds mossholm:air")
+            blocks.set(before.at, before.was, "mossholm:air")
+        end)"#,
+    );
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell) == [BlockId::AIR, before]);
+}
+
 /// The first break gives items, past two commands that are refused; holding them, the player
 /// finds the second block put back.
 #[test]

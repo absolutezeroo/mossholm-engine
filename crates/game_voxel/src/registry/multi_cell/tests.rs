@@ -99,6 +99,11 @@ fn a_part_finds_the_others_wherever_it_is() {
     assert_eq!(registry.as_part(north(2), 1), Some(north(1)));
     assert_eq!(registry.as_part(north(2), 3), None);
     assert_eq!(registry.as_part(BlockId::AIR, 0), None);
+    assert_eq!(
+        [0, 1, 2].map(|part| registry.part_of(north(part))),
+        [0, 1, 2].map(Some)
+    );
+    assert_eq!(registry.part_of(BlockId::AIR), None);
     assert!(registry.is_part(east(0)));
     assert!(!registry.is_part(BlockId::AIR));
     // Declared back as given.
