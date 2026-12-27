@@ -63,7 +63,8 @@ impl Hotbar {
     }
 }
 
-/// The block bar of a world where blocks are free, `worked` naming the items that work some.
+/// The block bar of a world where blocks are free, `worked` naming the items that work some and those that take and
+/// pour fluids.
 fn free(
     blocks: &BlockRegistry,
     items: Option<&Items>,
@@ -72,6 +73,12 @@ fn free(
     let work: BTreeSet<ItemTypeId> = (worked.into_iter())
         .flat_map(|worked| worked.iter().flat_map(|(_, rules)| rules))
         .flat_map(|rule| rule.by.iter().copied())
+        .chain(
+            (worked.into_iter())
+                .flat_map(|worked| worked.pours().iter())
+                .flat_map(|fluid| &fluid.vessels)
+                .flat_map(|vessel| [vessel.full, vessel.empty]),
+        )
         .collect();
     let work = &work;
     let of_block = |block: BlockId| {

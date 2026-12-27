@@ -97,6 +97,16 @@ impl OwedUses {
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct UseStock(pub Option<InUse>);
 
+/// On a player whose hand holds what a fluid makes another item of: what its inventory had room for at the end of
+/// the last frame, less what came since.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct RoomStock {
+    /// The slots with nothing in them.
+    pub free: u16,
+    /// How many more of each type its stacks take.
+    pub grows: BTreeMap<ItemTypeId, u32>,
+}
+
 /// A stack that is no worn-out item.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct InUse {
@@ -141,6 +151,7 @@ pub(crate) struct Purse<'w, 's> {
     tools: Query<'w, 's, &'static mut ToolStock>,
     owed: Query<'w, 's, &'static mut OwedUses>,
     in_use: Query<'w, 's, &'static mut UseStock>,
+    rooms: Query<'w, 's, &'static mut RoomStock>,
     /// What the clients say they hold, which counts only where nothing is paid for.
     said: Query<'w, 's, &'static SaidHand>,
     cooldowns: Query<'w, 's, (&'static mut Cooldowns, &'static SessionPlayer)>,
@@ -282,6 +293,62 @@ impl Purse<'_, '_> {
         })
     }
 
+    /// Whether one of the stack in the hand of `player` may become `kind`: the last leaves it its slot. Always,
+    /// where nothing is paid for.
+    pub(super) fn has_room(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
+        if self.paid.is_none() {
+            return true;
+        }
+        let Some(player) = player else {
+            return false;
+        };
+        let held = self.in_use.get(player).ok().and_then(|stock| stock.0);
+        held.is_some_and(|held| held.left == 1)
+            || self.rooms.get(player).is_ok_and(|room| {
+                room.free > 0 || room.grows.get(&kind).is_some_and(|&more| more > 0)
+            })
+    }
+
+    /// One of the stack in the hand of `player` becomes `becomes`, a fluid having been taken or poured, which
+    /// changed `cell`: what that costs, for the item system; nothing where nothing is paid for.
+    pub(super) fn exchange(
+        &mut self,
+        player: Entity,
+        becomes: ItemTypeId,
+        cell: (BlockPos, BlockId),
+        items: &ItemRegistry,
+    ) -> Option<Worked> {
+        self.paid.as_ref()?;
+        let mut stock = self.in_use.get_mut(player).ok()?;
+        let held = stock.0.as_mut()?;
+        let (stack, places) = ((held.slot, held.item), held.places);
+        held.left = held.left.saturating_sub(1);
+        if held.left == 0 {
+            // It comes in the slot this frees, as another stack: the hand has it from the next frame on.
+            stock.0 = None;
+        } else if let Ok(mut room) = self.rooms.get_mut(player) {
+            let most = items.get(becomes).map_or(1, |kind| kind.max_stack);
+            let room = &mut *room;
+            let more = room.grows.entry(becomes).or_default();
+            if *more > 0 {
+                *more -= 1;
+            } else {
+                room.free = room.free.saturating_sub(1);
+                *more = u32::from(most.saturating_sub(1));
+            }
+        }
+        if let Some(block) = places {
+            self.count_off(player, block, 1);
+        }
+        Some(Worked {
+            player,
+            stack,
+            cost: WorkCost::Taken(NonZeroU16::MIN, Some(becomes)),
+            block: cell,
+            gives: None,
+        })
+    }
+
     /// `count` items that place `block` are no more in the hand of `player`: no placement counts on them.
     fn count_off(&mut self, player: Entity, block: BlockId, count: u16) {
         if let Ok(mut hand) = self.hands.get_mut(player)
@@ -328,6 +395,8 @@ impl Purse<'_, '_> {
     }
 }
 
+#[cfg(test)]
+mod exchange_tests;
 #[cfg(test)]
 mod tests {
     use bevy::ecs::system::RunSystemOnce as _;

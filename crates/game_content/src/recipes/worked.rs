@@ -8,6 +8,7 @@ use game_voxel::registry::{BlockTypeDef, PropertyId, is_valid_name};
 use game_voxel::{BlockId, BlockRegistry, Face, ItemTypeId};
 use serde::Serialize;
 
+use super::PoursTable;
 use super::load::{Names, wrong};
 use crate::ContentError;
 use crate::blocks::{Condition, LootTool, MAX_WORKED_RULES, WorkedRule, state_values, turn_of};
@@ -48,9 +49,13 @@ pub enum Makes {
     Set(Vec<(u8, u16)>),
 }
 
-/// The rules of the blocks that something works, by name.
+/// What is done to the world with what is in hand: the rules of the blocks that something works, by name, and the
+/// fluids taken and poured.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct WorkedTable(BTreeMap<String, Vec<Work>>);
+pub struct WorkedTable {
+    blocks: BTreeMap<String, Vec<Work>>,
+    pours: PoursTable,
+}
 
 /// What a player uses on a block.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,12 +94,27 @@ impl WorkedTable {
             }
             table.insert(name, rules);
         }
-        Ok(Self(table))
+        Ok(Self {
+            blocks: table,
+            pours: PoursTable::default(),
+        })
+    }
+
+    /// The same, with the fluids taken and poured.
+    #[must_use]
+    pub fn with_pours(self, pours: PoursTable) -> Self {
+        Self { pours, ..self }
+    }
+
+    /// The fluids that things in hand take and pour.
+    #[must_use]
+    pub fn pours(&self) -> &PoursTable {
+        &self.pours
     }
 
     /// The rules of each block, in name order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &[Work])> {
-        self.0
+        self.blocks
             .iter()
             .map(|(name, rules)| (name.as_str(), rules.as_slice()))
     }
@@ -107,7 +127,7 @@ impl WorkedTable {
 
     fn rules(&self, registry: &BlockRegistry, id: BlockId) -> Option<&[Work]> {
         let name = registry.type_name(registry.block_type(id)?)?;
-        self.0.get(name).map(Vec::as_slice)
+        self.blocks.get(name).map(Vec::as_slice)
     }
 
     /// What `hand`, used on the `face` of the block `id`, makes of it: the first rule that fits, and the state

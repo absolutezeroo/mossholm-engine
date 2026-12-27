@@ -286,6 +286,56 @@ fn what_worked_a_block_is_paid_once() {
     assert_eq!(held(&app, player), []);
 }
 
+/// The room for what a fluid makes of the item in hand is counted for such an item alone, and one filled goes where
+/// that count says: beside the stack, or in its slot when it was the last.
+#[test]
+fn the_room_is_counted_for_what_becomes_another_item() {
+    use crate::edit::RoomStock;
+    const EMPTY: &str = "mossholm_survival:bucket";
+    const FULL: &str = "mossholm_survival:water_bucket";
+    let app_of = |slots| {
+        let (mut app, player) = app(slots);
+        app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
+            .insert_resource(game_sim::Recipes(
+                game_content::test_support::shipped_recipes(),
+            ))
+            .init_resource::<FrameEdits>();
+        (app, player)
+    };
+    let room = |app: &mut App, player| {
+        stock(app, player);
+        let room = app.world().get::<RoomStock>(player).unwrap();
+        (room.free, room.grows.clone())
+    };
+    let one = std::num::NonZeroU16::MIN;
+    let filled = WorkCost::Taken(one, ITEMS.id_of(FULL));
+    let id = |name: &str| ITEMS.id_of(name).unwrap();
+
+    let (mut app, player) = app_of(4);
+    give(&mut app, player, EMPTY, 3).unwrap();
+    give(&mut app, player, BLOCK, 90).unwrap();
+    let grows = BTreeMap::from([(id(EMPTY), 13), (id(BLOCK), 9)]);
+    assert_eq!(room(&mut app, player), (2, grows));
+    pay(&mut app, player, filled);
+    pay(&mut app, player, filled);
+    let expected = [
+        (0, EMPTY.to_owned(), 1),
+        (1, BLOCK.to_owned(), 90),
+        (2, FULL.to_owned(), 1),
+        (3, FULL.to_owned(), 1),
+    ];
+    assert_eq!(held(&app, player), expected);
+    assert_eq!(room(&mut app, player).0, 0);
+    // The last leaves its slot, in a full bag too.
+    pay(&mut app, player, filled);
+    assert_eq!(held(&app, player)[0], (0, FULL.to_owned(), 1));
+
+    // A hand that has nothing to do with fluids asks for no count.
+    let (mut app, player) = app_of(4);
+    give(&mut app, player, BLOCK, 5).unwrap();
+    assert_eq!(room(&mut app, player), (0, BTreeMap::new()));
+}
+
 /// Only a world where blocks are paid for tells its players so.
 #[test]
 fn the_players_of_a_paid_world_are_told() {

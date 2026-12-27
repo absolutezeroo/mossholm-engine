@@ -109,8 +109,10 @@ pub fn encode_preimage(
 
 /// ADR 0092 (version 28): the kinds of places in name order, then the recipes in name order, each as
 /// postcard lays [`RecipeKind`] and [`Recipe`] out; then (version 30) the blocks that something in hand works, in
-/// name order, each its name then its rules as postcard lays [`Work`] out.
+/// name order, each its name then its rules as postcard lays [`Work`] out, and the fluids taken and poured, in name
+/// order, each as postcard lays [`PouredFluid`] out.
 ///
+/// [`PouredFluid`]: crate::recipes::PouredFluid
 /// [`Work`]: crate::recipes::Work
 /// [`RecipeKind`]: crate::recipes::RecipeKind
 /// [`Recipe`]: crate::recipes::Recipe
@@ -131,6 +133,11 @@ pub(crate) fn encode_recipes(recipes: &RecipeTable, out: &mut Vec<u8>) {
         for rule in rules {
             out.extend(postcard::to_stdvec(rule).unwrap_or_default());
         }
+    }
+    let pours = recipes.worked().pours();
+    varint(pours.iter().len(), out);
+    for fluid in pours.iter() {
+        out.extend(postcard::to_stdvec(fluid).unwrap_or_default());
     }
 }
 

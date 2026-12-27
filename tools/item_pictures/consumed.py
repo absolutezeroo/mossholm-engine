@@ -1,4 +1,4 @@
-"""The pictures of what is eaten and drunk (`assets/textures/items/` of the game pack), from a copy of the
+"""The pictures of what is eaten and drunk, and of the buckets (`assets/textures/items/` of the game pack), from a copy of the
 Faithful 32x resource pack: most of them as they are, each potion its bottle over what fills it, tinted.
 
 Usage: python tools/item_pictures/consumed.py <folder of Faithful 32x, the one that holds `assets/`>
@@ -10,7 +10,10 @@ from pathlib import Path
 from PIL import Image
 
 OUT = Path(__file__).parents[2] / "content/mossholm_survival/assets/textures/items"
-AS_IT_IS = ["apple", "bowl", "bread", "dried_kelp", "glass_bottle", "golden_apple", "honey_bottle", "mushroom_stew"]
+AS_IT_IS = [
+    "apple", "bowl", "bread", "bucket", "dried_kelp", "glass_bottle", "golden_apple", "honey_bottle", "lava_bucket",
+    "mushroom_stew", "water_bucket",
+]
 # What fills the bottle of each status: ours, near the tint of its look (`assets/statuses/`).
 POTIONS = {
     "feather_fall": "#d9e2f0", "fire_resistance": "#f0902e", "leaping": "#4fd67a", "poison": "#6fae3f",

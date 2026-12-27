@@ -189,6 +189,19 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 
 **Accepted risk.** A change of the flow's own code is seen by neither test: it asks for a `GENERATOR_VERSION` bump when generated fluid no longer rests (`no_generated_fluid_can_flow`).
 
+### Fluids carried (amendment of 2026-12-27, `docs/specs/item-components.md` step C3; Proposed)
+
+An item's `pours` names the fluid it holds, the item it is once empty, and what is heard. The empty item says nothing of it: every fluid that some full item names it for, it takes, so a mod's fluid goes in the game's empty item with one file. Two full items for one fluid and one empty item are refused at load.
+
+- **Two edits**, appended to `Edit`: `Scoop { cell, expected }` and `Pour { against, face, fluid }`. They name a cell and a fluid state, never an item: the server uses the stack it counts in the slot selected, as for `worked` (ADR 0041), and refuses what that item does not hold or take (`NotCarried`). Both sides follow one function, `game_sim::resolve_poured`.
+- **A whole source only.** A flow is never taken, and `expected` that is no longer there is refused, so that a source asked for twice in a tick is given once.
+- **Where it goes**: the cell aimed at, if the fluid may share it, or if it is replaceable or washed away by that fluid; else the cell across the face. A source of the same fluid is passed over; a flow, or another fluid, gives its place. The two do not react there: what is around does, by its own rules.
+- **It is an edit like any other**: reach, rates, caps, areas, the right to build, journal. A mod's scripts and the areas see a break of the fluid when it is taken, and a placement when it is poured.
+- **The exchange is in the tick's transaction** with the fluid. One of a stack becomes the other item in its own slot when it is the last, else where there is room, and without room the edit is refused (`NoRoom`) before anything changes. The client does not count the room: it predicts, and is undone.
+- The table travels with the recipes in the registry snapshot (`CONTENT_HASH_VERSION` 30), with what each fluid washes away, which only the server knew. The sounds are the server's alone.
+- An item that pours places no block, holds no stacks and does not wear; the empty one, and a full one that is not consumed, wait for no `cooldown`.
+- Not built: an amount on a stack, a fluid taken from or put in a block that stores it, creatures that are carried.
+
 ### Consequences
 
 - Positive:
@@ -261,5 +274,5 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 
 - The default budget, the per-chunk cap and the drain delay come from benches and the owner's test in game.
 - Measurements before deciding: per-cell light attenuation (an ocean scenario in `benches/light.rs`), and dynamic re-sorting of translucent quads (only after an artefact is seen).
-- Done at W10a: flooded caves (C11), as still bowls declared by the pack rather than an aquifer grid (`docs/specs/water.md`). Later: rivers from ADR 0016's coarse map, buckets with items, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
+- Done at W10a: flooded caves (C11), as still bowls declared by the pack rather than an aquifer grid (`docs/specs/water.md`). Later: rivers from ADR 0016's coarse map, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
 - Research: `reports/Optimized Minecraft style water.md` and its notes; ADR 0017 (superseded), 0029, 0033, 0036, 0037, 0038, 0042, 0044, 0046.

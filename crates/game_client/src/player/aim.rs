@@ -9,14 +9,14 @@ use game_protocol::{Edit, PlaceAim};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Face,
     appearance::Moved,
-    shape::{Ramp, Shape},
+    shape::{Box16, Ramp, Shape},
     spatial::{RayCell, RayHit, raycast_cells},
 };
 
 use crate::player::camera::{CameraTarget, OrbitCamera};
-use crate::player::control::Mining;
+use crate::player::control::{Hotbar, Mining, SelectedBlock};
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, Bodies, BodyState, Tick, VoxelWorld, worked_by};
+use game_sim::{Blocks, Bodies, BodyState, Recipes, Tick, VoxelWorld, worked_by};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
@@ -26,8 +26,14 @@ use crate::units::to_blocks_f32;
 #[derive(Resource, Default)]
 pub struct TargetedBlock(pub Option<RayHit>);
 
+/// The source of a fluid that what is in hand takes, met by the ray before any block (ADR 0047): its cell and its
+/// state. Nothing for a hand that takes none.
+#[derive(Resource, Default, PartialEq, Eq, Debug)]
+pub struct TargetedSource(pub Option<(BlockPos, BlockId)>);
+
 pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<TargetedBlock>(app);
+    crate::session::reset_on_leave::<TargetedSource>(app);
     keep_aiming(app);
     app.add_systems(
         Update,
@@ -38,18 +44,20 @@ pub fn plugin(app: &mut App) {
 }
 
 fn keep_aiming(app: &mut App) {
-    app.init_resource::<TargetedBlock>().add_systems(
-        RunFixedMainLoop,
-        // After the camera has been placed for this frame. No aiming from the F4 free
-        // camera (the ray would not start behind the player), nor while the pause menu is
-        // open or a text field has focus. While an emote is picked the player walks on: so does
-        // what it aims at, or the first click after it would be for a block left behind.
-        update_target
-            .run_if(crate::player::input_gate::player_walks)
-            .run_if(resource_exists::<Blocks>)
-            .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
-            .after(crate::player::camera::follow_target),
-    );
+    app.init_resource::<TargetedBlock>()
+        .init_resource::<TargetedSource>()
+        .add_systems(
+            RunFixedMainLoop,
+            // After the camera has been placed for this frame. No aiming from the F4 free
+            // camera (the ray would not start behind the player), nor while the pause menu is
+            // open or a text field has focus. While an emote is picked the player walks on: so does
+            // what it aims at, or the first click after it would be for a block left behind.
+            update_target
+                .run_if(crate::player::input_gate::player_walks)
+                .run_if(resource_exists::<Blocks>)
+                .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
+                .after(crate::player::camera::follow_target),
+        );
 }
 
 fn update_target(
@@ -63,7 +71,12 @@ fn update_target(
         (&Transform, Option<&EasedCorrection>, Option<&BodyState>),
         With<CameraTarget>,
     >,
-    mut targeted: ResMut<'_, TargetedBlock>,
+    (selected, hotbar, recipes): (
+        Option<Res<'_, SelectedBlock>>,
+        Option<Res<'_, Hotbar>>,
+        Option<Res<'_, Recipes>>,
+    ),
+    (mut targeted, mut source): (ResMut<'_, TargetedBlock>, ResMut<'_, TargetedSource>),
 ) {
     let (Ok(camera), Ok((target, correction, body))) = (cameras.single(), targets.single()) else {
         return;
@@ -71,13 +84,64 @@ fn update_target(
     let body = bodies.of(body);
     // The reach is measured from where the player is, not from where it is still drawn.
     let feet = target.translation - correction.map_or(Vec3::ZERO, EasedCorrection::offset);
-    targeted.0 = aim(
+    let eye = feet + Vec3::Y * to_blocks_f32(body.eyes);
+    let (from, dir, reach) = (
         camera.translation,
         *camera.forward(),
-        feet + Vec3::Y * to_blocks_f32(body.eyes),
         to_blocks_f32(body.reach),
-        |p| chunks::ray_cell(&world, &blocks.0, p),
     );
+    targeted.0 = aim(from, dir, eye, reach, |p| {
+        chunks::ray_cell(&world, &blocks.0, p)
+    });
+    let item = (selected.zip(hotbar))
+        .and_then(|(selected, hotbar)| hotbar.in_use(selected.0))
+        .map(|hand| hand.item);
+    let taken = item.zip(recipes.as_deref()).and_then(|(item, recipes)| {
+        let pours = recipes.0.worked().pours();
+        // Most hands take no fluid: no second ray for them.
+        pours.takes(item).then_some(())?;
+        let takes = |fluid| pours.filled(&blocks.0, item, fluid).is_some();
+        aim_source(&world, &blocks.0, (from, dir, eye, reach), takes)
+    });
+    source.set_if_neq(TargetedSource(taken));
+}
+
+/// The first source of a fluid that `takes` along the ray of [`aim`], its cell and its state, when no block
+/// stands before it. A flow, and a fluid that is not taken, are gone through.
+pub fn aim_source(
+    world: &VoxelWorld,
+    blocks: &BlockRegistry,
+    (camera, dir, eye, reach): (Vec3, Vec3, Vec3, f32),
+    takes: impl Fn(BlockId) -> bool,
+) -> Option<(BlockPos, BlockId)> {
+    let source = |pos| {
+        let fluid = world.fluid(pos).filter(|&fluid| takes(fluid))?;
+        Some((fluid, blocks.fluid(fluid)?))
+    };
+    let hit = aim(camera, dir, eye, reach, |pos| {
+        let Some((fluid, state)) = source(pos) else {
+            return chunks::ray_cell(world, blocks, pos);
+        };
+        // As it is drawn: up to its surface, or all of its cell under the same fluid.
+        let above = world.fluid(Face::PosY.neighbor(pos));
+        let under = above.is_some_and(|above| blocks.block_type(above) == blocks.block_type(fluid));
+        if under {
+            return RayCell::Full;
+        }
+        let surface = Box16 {
+            min: [0; 3],
+            max: [16, state.surface(), 16],
+        };
+        // What stands in it, above its surface, stops the ray too: it is taken all the same.
+        let mut boxes = vec![surface];
+        match chunks::ray_cell(world, blocks, pos) {
+            RayCell::Full | RayCell::Unknown => return RayCell::Full,
+            RayCell::Boxes(stands) => boxes.extend(stands.iter().copied()),
+            RayCell::Empty | RayCell::Ramp(_) => {}
+        }
+        RayCell::Boxes(boxes.into())
+    })?;
+    Some((hit.block, source(hit.block)?.0))
 }
 
 /// Outlines the targeted block's selection boxes (a half-cell block's half, a full
@@ -318,6 +382,30 @@ pub fn interact_edit(
     })
 }
 
+/// What a click does with a fluid (ADR 0047): `source`, one that what is in `hand` takes, is taken, whatever is
+/// behind it; else what `hand` holds is poured against `hit`. `None` for a hand that has nothing to do with fluids,
+/// and for a hit without a face.
+pub fn fluid_edit(
+    blocks: &BlockRegistry,
+    hit: Option<&RayHit>,
+    source: Option<(BlockPos, BlockId)>,
+    (table, hand): (&WorkedTable, InHand),
+) -> Option<Edit> {
+    let pours = table.pours();
+    if let Some((cell, expected)) = source
+        && pours.filled(blocks, hand.item, expected).is_some()
+    {
+        return Some(Edit::Scoop { cell, expected });
+    }
+    let (poured, _) = pours.poured_by(hand.item)?;
+    let hit = hit?;
+    Some(Edit::Pour {
+        against: hit.block,
+        face: hit.face?,
+        fluid: poured.source(blocks)?,
+    })
+}
+
 /// The placement of `block` (its default state) for a click on `hit` (ADR 0035):
 /// `against` is the aimed cell itself, never rewritten (the shared resolver decides whether the
 /// block goes into it, a replaceable block or the other half of a half-cell block, or beside
@@ -442,6 +530,94 @@ mod tests {
         assert!(!press(Face::PosY, false, None));
     }
 
+    /// A hand that takes a fluid meets its source before the block behind it, up to the surface that is drawn; it
+    /// goes through flows and through what it does not take, and not through a block.
+    #[test]
+    fn the_source_of_a_fluid_is_aimed_at_by_a_hand_that_takes_it() {
+        use game_content::test_support::{shipped, shipped_recipes};
+        use game_voxel::{ChunkPos, ChunkStorage};
+        let (packs, recipes) = (shipped(), shipped_recipes());
+        let blocks = &packs.registry;
+        let pours = recipes.worked().pours();
+        let fluid = |name: &str, level: u8| {
+            let key = format!("mossholm_survival:{name}[fluid_falling=false,fluid_level={level}]");
+            blocks.id_of(&key).unwrap()
+        };
+        let stone = blocks.id_of("mossholm_survival:stone").unwrap();
+        let empty = VoxelWorld::default();
+        let world = |fluids: &[(i32, BlockId)], block: Option<i32>| {
+            let mut world = empty.clone();
+            world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+            for &(x, id) in fluids {
+                world.set_fluid(BlockPos::new(x, 1, 1), id);
+            }
+            if let Some(x) = block {
+                world.set_block(BlockPos::new(x, 1, 1), stone);
+            }
+            world
+        };
+        let item = |name: &str| {
+            let name = format!("mossholm_survival:{name}");
+            packs.items.id_of(&name).unwrap()
+        };
+        // From (0.5, `height`, 1.5) to the east.
+        let taken = |world: &VoxelWorld, height: f32, name: &str| {
+            let (eye, item) = (Vec3::new(0.5, height, 1.5), item(name));
+            aim_source(world, blocks, (eye, Vec3::X, eye, REACH), |fluid| {
+                pours.filled(blocks, item, fluid).is_some()
+            })
+            .map(|(cell, fluid)| (cell.x, fluid))
+        };
+        let (water, lava, flow) = (fluid("water", 0), fluid("lava", 0), fluid("water", 2));
+        let sources = world(&[(1, flow), (2, water), (3, lava)], Some(4));
+        assert_eq!(taken(&sources, 1.25, "bucket"), Some((2, water)));
+        assert_eq!(taken(&sources, 1.25, "stick"), None);
+        assert_eq!(taken(&sources, 1.25, "water_bucket"), None);
+        // Over its surface, and beyond a block.
+        assert_eq!(taken(&sources, 1.99, "bucket"), None);
+        assert_eq!(taken(&world(&[(2, water)], Some(1)), 1.25, "bucket"), None);
+        // From within: the eye's own cell.
+        assert_eq!(
+            taken(&world(&[(0, water)], None), 1.25, "bucket"),
+            Some((0, water))
+        );
+        // Too far.
+        assert_eq!(taken(&world(&[(20, water)], None), 1.25, "bucket"), None);
+
+        // What a press then asks for.
+        let hit = RayHit {
+            block: BlockPos::new(4, 1, 1),
+            face: Some(Face::NegX),
+            point: [4.0, 1.25, 1.5],
+            distance: 3.5,
+        };
+        let press = |hit: Option<&RayHit>, source, name: &str| {
+            let hand = InHand {
+                item: item(name),
+                count: Some(1),
+            };
+            fluid_edit(blocks, hit, source, (recipes.worked(), hand))
+        };
+        let cell = BlockPos::new(2, 1, 1);
+        let scoop = Some(Edit::Scoop {
+            cell,
+            expected: water,
+        });
+        assert_eq!(press(Some(&hit), Some((cell, water)), "bucket"), scoop);
+        assert_eq!(press(None, Some((cell, water)), "bucket"), scoop);
+        assert_eq!(press(Some(&hit), None, "bucket"), None);
+        let pour = Some(Edit::Pour {
+            against: hit.block,
+            face: Face::NegX,
+            fluid: water,
+        });
+        assert_eq!(press(Some(&hit), None, "water_bucket"), pour);
+        assert_eq!(press(None, None, "water_bucket"), None);
+        let inside = RayHit { face: None, ..hit };
+        assert_eq!(press(Some(&inside), None, "water_bucket"), None);
+        assert_eq!(press(Some(&hit), None, "stick"), None);
+    }
+
     /// ADR 0070: while a correction is eased in, the player is drawn away from where it is, and so
     /// is its eye; what it reaches is still measured from where the server knows it to be.
     #[test]
@@ -472,7 +648,8 @@ mod tests {
                 .insert_resource(Blocks(registry.clone()))
                 // Its own eyes and reach, not the ordinary player's.
                 .insert_resource(crate::units::tall_body())
-                .init_resource::<TargetedBlock>();
+                .init_resource::<TargetedBlock>()
+                .init_resource::<TargetedSource>();
             app.world_mut().spawn((
                 CameraTarget,
                 Transform::from_translation(drawn),

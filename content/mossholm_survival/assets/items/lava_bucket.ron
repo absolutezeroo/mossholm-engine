@@ -1,0 +1,5 @@
+// What the item `mossholm_survival:lava_bucket` looks like in the hand (ADR 0023): its player sees by what glows in it.
+(
+    picture: "assets/textures/items/lava_bucket.png",
+    light: (13, 8, 4),
+)

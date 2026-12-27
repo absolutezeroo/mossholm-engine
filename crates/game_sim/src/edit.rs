@@ -7,13 +7,16 @@
 //! so the client checks them while aiming and the server re-checks them from its own eye
 //! position before calling this function.
 
+mod pours;
 mod resolve;
 mod trace;
 mod worked;
 mod writes;
 
+use game_content::recipes::{InHand, WorkedTable};
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell};
+pub use pours::{Poured, exchanged, resolve_poured};
 pub use resolve::{
     Resolution, part_at, placements_in, ray_cell, resolve_interact, resolve_place,
     resolve_place_traced, selection_in, without_part,
@@ -135,6 +138,9 @@ pub enum EditError {
     /// first, or the request is a duplicate.
     #[error("the block changed since the interaction was asked")]
     Stale,
+    /// A fluid that what is in hand neither takes nor holds (ADR 0047).
+    #[error("what is in hand takes or pours no such fluid")]
+    NotCarried,
 }
 
 /// Applies `edit` at tick `now` if every rule passes.
@@ -274,6 +280,15 @@ pub fn try_edit_traced<O: PlaceObserver>(
             hit,
             expected,
         } => resolve_interact(world, registry, block, face, hit, expected, players, actor)?,
+        Edit::Scoop { .. } | Edit::Pour { .. } => {
+            let hand = actor.and_then(|actor| actor.hand);
+            let poured = resolve_poured(world, registry, edit, players, hand)?;
+            let mut applied = write_whole(world, registry, &[(poured.pos, poured.cell)])?;
+            world.set_fluid(poured.pos, poured.fluid);
+            applied.new_fluid = poured.fluid;
+            *cooldown = EditCooldown::armed_at(now);
+            return Ok(applied);
+        }
     };
     let applied = write_whole(world, registry, &writes)?;
     *cooldown = EditCooldown::armed_at(now);
@@ -318,12 +333,13 @@ fn write_whole(
 /// block, or the placement's destination, [`resolve_place`]), then those of a block of several
 /// cells (ADR 0056): what the server caps by chunk, the first what it names in a
 /// refusal (ADR 0035: `Edit::Place`'s `against` is the aimed cell, not its neighbour). Pure;
-/// the cooldown is not looked at.
+/// the cooldown is not looked at. `hand`: what its player uses, which says where a fluid may be poured.
 pub fn edit_cells(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
+    hand: Option<(&WorkedTable, InHand)>,
 ) -> Result<Vec<BlockPos>, EditError> {
     match edit {
         Edit::Break { block } | Edit::BreakPart { block, .. } | Edit::Interact { block, .. } => {
@@ -334,6 +350,10 @@ pub fn edit_cells(
                 cells.extend(others.into_iter().map(|(at, _)| at));
             }
             Ok(cells)
+        }
+        Edit::Scoop { .. } | Edit::Pour { .. } => {
+            let poured = resolve_poured(world, registry, edit, players, hand)?;
+            Ok(vec![poured.pos])
         }
         Edit::Place {
             against,

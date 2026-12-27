@@ -483,3 +483,98 @@ fn a_block_of_an_area_that_may_be_used_is_not_worked_by_others() {
     let unanswered = Some(EditRejection::from(EditError::NotInteractive));
     assert_eq!(refusal(2, None), unanswered);
 }
+
+/// A fluid is taken and poured as a block is broken and placed: with the right to build, where the player may, and
+/// with room for what the item in hand becomes. A refusal changes nothing.
+#[test]
+fn a_fluid_is_taken_and_poured_as_a_block_is_broken_and_placed() {
+    use crate::protected::{Area, AreaRules, Areas};
+    let recipes = game_content::test_support::shipped_recipes();
+    let items = game_content::test_support::shipped().items;
+    let feet = SubBlockPos::new(U / 2, U, U / 2);
+    let (scooped, against) = (BlockPos::new(2, 1, 0), BlockPos::new(1, 0, 0));
+    let poured = Face::PosY.neighbor(against);
+    let rules = AreaRules {
+        usable: true,
+        harmless: false,
+    };
+    // The first player alone may act where the fluid is taken and where it is poured.
+    let mut areas = Areas::default();
+    assert!(areas.protect(1, "ns", "home", Area::new(poured, scooped, &[1], rules)));
+
+    let ask = |link: u32, pour: bool, item: &str, stocked: bool, may_build: bool| {
+        let mut q = Quotas::new(NO_CAP);
+        let water = (q.f.registry)
+            .id_of("mossholm_survival:water[fluid_falling=false,fluid_level=0]")
+            .unwrap();
+        q.f.world.set_fluid(scooped, water);
+        let before = q.f.world.clone();
+        q.frame.decisions = Some(Vec::new());
+        let mut editor = editor_of(link, feet).unwrap();
+        editor.may_build = may_build;
+        editor.hand = items
+            .id_of(&format!("mossholm_survival:{item}"))
+            .map(|item| game_content::recipes::InHand {
+                item,
+                count: Some(1),
+            });
+        let edit = if pour {
+            Edit::Pour {
+                against,
+                face: Face::PosY,
+                fluid: water,
+            }
+        } else {
+            Edit::Scoop {
+                cell: scooped,
+                expected: water,
+            }
+        };
+        q.frame.request(
+            &mut EditContext {
+                world: &mut q.f.world,
+                registry: &q.f.registry,
+                players: &[],
+                residency: &mut q.residency,
+                caps: q.caps,
+                now: q.now,
+                scheduled: None,
+                timed: None,
+                worked: Some(recipes.worked()),
+            },
+            &mut q.messages,
+            Requester {
+                areas: Some(&areas),
+                judge: None,
+                holds: None,
+                stocked,
+                asked_at: q.now,
+                link: Entity::from_raw_u32(link).unwrap(),
+                host: false,
+                editor: Some(editor),
+                limiter: &mut EditLimiter::new(NOW, &EditLimits::default()),
+            },
+            0,
+            edit,
+        );
+        let refusal = q.frame.decisions.unwrap()[0].refusal;
+        assert_eq!(q.f.world == before, refusal.is_some(), "{edit:?}");
+        let there = [scooped, poured].map(|at| q.f.world.fluid(at) == Some(water));
+        assert_eq!(
+            there,
+            [pour || refusal.is_some(), pour && refusal.is_none()]
+        );
+        refusal
+    };
+    for (pour, item, cell) in [(false, "bucket", scooped), (true, "water_bucket", poured)] {
+        assert_eq!(ask(1, pour, item, true, true), None);
+        let no_room = Some(EditRejection::NoRoom(cell));
+        assert_eq!(ask(1, pour, item, false, true), no_room);
+        let forbidden = Some(EditRejection::Forbidden);
+        assert_eq!(ask(1, pour, item, true, false), forbidden);
+        // The area may be used by all, which is not to change what is in it.
+        assert_eq!(ask(2, pour, item, true, true), forbidden);
+        let not_carried = Some(EditRejection::from(EditError::NotCarried));
+        assert_eq!(ask(1, pour, "stick", true, true), not_carried);
+    }
+}

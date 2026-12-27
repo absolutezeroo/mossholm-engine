@@ -500,3 +500,41 @@ fn what_a_player_did_is_told_with_what_was_there() {
         "the half that went, and what the cell read as"
     );
 }
+
+/// A fluid taken is told as a block broken, and one poured as a block placed, whatever stands in the cell.
+#[test]
+fn a_fluid_taken_or_poured_is_told_as_the_block_it_is() {
+    let (stands, fluid) = (BlockId(3), BlockId(9));
+    let pos = BlockPos::new(1, 2, 3);
+    let told = |edit, old, new, old_fluid, new_fluid| {
+        let applied = Applied {
+            pos,
+            old: Cell::single(old),
+            new: Cell::single(new),
+            old_fluid,
+            new_fluid,
+            others: Vec::new(),
+        };
+        let deed = Deed::of(edit, PlayerId::FIRST, &applied, ChunkRevision(7));
+        assert_eq!((deed.pos, deed.revision), (pos, ChunkRevision(7)));
+        (deed.did, deed.was, deed.block)
+    };
+    let scoop = Edit::Scoop {
+        cell: pos,
+        expected: fluid,
+    };
+    assert_eq!(
+        told(scoop, stands, stands, fluid, BlockId::AIR),
+        (Did::Broke, fluid, fluid)
+    );
+    let pour = Edit::Pour {
+        against: pos,
+        face: Face::PosY,
+        fluid,
+    };
+    // In place of what it washes away.
+    assert_eq!(
+        told(pour, stands, BlockId::AIR, BlockId::AIR, fluid),
+        (Did::Placed, stands, fluid)
+    );
+}

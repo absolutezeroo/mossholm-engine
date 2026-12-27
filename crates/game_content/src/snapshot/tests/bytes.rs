@@ -88,8 +88,9 @@ fn an_invalid_registry_is_refused() {
             vec![2, 0, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0, 0],
             // No block tag (ADR 0040), no item type (ADR 0023), no body nor one players have
             // (ADR 0055), no screen (ADR 0071), no sky nor one worlds have (ADR 0080),
-            // no gauge (ADR 0086), no kind of place nor recipe (ADR 0092).
-            vec![0; 10],
+            // no gauge (ADR 0086), no kind of place nor recipe (ADR 0092), no block worked (ADR 0041), no fluid
+            // poured (ADR 0047).
+            vec![0; 12],
         ]
         .concat();
         assert!(

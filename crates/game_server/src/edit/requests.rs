@@ -66,6 +66,8 @@ impl FrameEdits {
                     Err(EditRejection::Forbidden)
                 } else if !stocked && matches!(edit, Edit::Place { .. }) {
                     Err(EditRejection::NotHeld(cell))
+                } else if !stocked && matches!(edit, Edit::Scoop { .. } | Edit::Pour { .. }) {
+                    Err(EditRejection::NoRoom(cell))
                 } else if let Some(chunk) = uncached {
                     // Checked before anything is applied: an edit is accepted only when its
                     // change can be broadcast. Never expected (world and cache
@@ -240,6 +242,9 @@ fn allowed(
             let held = ctx.world.cell(edit.targeted());
             held.map(|held| (Doing::Using, edit.targeted(), held.first))
         }
+        // A fluid is a block of the packs: taken as one is broken, poured as one is placed.
+        Edit::Scoop { expected, .. } => Some((Doing::Breaking, cell, expected)),
+        Edit::Pour { fluid, .. } => Some((Doing::Placing, cell, fluid)),
     };
     asked.is_none_or(|(doing, at, block)| {
         let ask = Ask {

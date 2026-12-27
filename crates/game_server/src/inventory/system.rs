@@ -24,8 +24,8 @@ use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
 };
 use crate::edit::{
-    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, PaidBuilding, ToolStock,
-    UseStock, WorkCost, Worked,
+    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, PaidBuilding, RoomStock,
+    ToolStock, UseStock, WorkCost, Worked,
 };
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
@@ -1373,6 +1373,7 @@ type Counted = (
     &'static mut HandStock,
     &'static mut ToolStock,
     &'static mut UseStock,
+    &'static mut RoomStock,
 );
 
 /// Counts anew what each player whose inventory or hand changed may place, and the tools it has.
@@ -1380,12 +1381,17 @@ pub(crate) fn count_stocks(
     items: Option<Res<'_, Items>>,
     blocks: Option<Res<'_, Blocks>>,
     keeping: Option<Res<'_, BlocksKeeping>>,
+    recipes: Option<Res<'_, Recipes>>,
+    limits: Option<Res<'_, InventoryLimits>>,
     mut players: Query<'_, '_, Counted, Or<(Changed<Inventory>, Changed<SelectedSlot>)>>,
 ) {
     let (Some(items), Some(blocks)) = (items, blocks) else {
         return;
     };
-    for (inventory, selected, mut stock, mut hand, mut tools, mut in_use) in &mut players {
+    let pours = recipes.as_deref().map(|recipes| recipes.0.worked().pours());
+    let slots = limits.map_or(0, |limits| limits.slots);
+    for (inventory, selected, mut stock, mut hand, mut tools, mut in_use, mut room) in &mut players
+    {
         in_use.0 = inventory.get(selected.0).and_then(|held| {
             let id = items.id_of(&held.name)?;
             let kind = items.get(id).filter(|kind| !kind.is_worn_out(held.wear))?;
@@ -1406,6 +1412,15 @@ pub(crate) fn count_stocks(
                 places: placed_by(&items, &blocks, &held.name),
                 uses,
             })
+        });
+        // Counted only for what becomes another item: nothing else asks.
+        let becomes_another = pours.zip(in_use.0).is_some_and(|(pours, held)| {
+            pours.takes(held.kind) || pours.poured_by(held.kind).is_some()
+        });
+        room.set_if_neq(if becomes_another {
+            room_in(inventory, &items, slots)
+        } else {
+            RoomStock::default()
         });
         tools.0 = (inventory.iter())
             .filter_map(|(_, held)| {
@@ -1441,6 +1456,31 @@ pub(crate) fn count_stocks(
                 })
             });
     }
+}
+
+/// The room `inventory` has for new items, in its first `slots` and in its stacks.
+fn room_in(inventory: &Inventory, items: &Items, slots: u16) -> RoomStock {
+    let mut room = RoomStock {
+        free: u16::try_from(
+            (0..slots)
+                .filter(|&slot| inventory.get(slot).is_none())
+                .count(),
+        )
+        .unwrap_or(u16::MAX),
+        ..RoomStock::default()
+    };
+    for (_, held) in inventory.iter() {
+        let Some(id) = items.id_of(&held.name) else {
+            continue;
+        };
+        let most = items.get(id).map_or(0, |kind| kind.max_stack);
+        let more = most.saturating_sub(held.quantity.get());
+        if more > 0 && held.takes_new(&held.name, None) {
+            let all = room.grows.entry(id).or_default();
+            *all = all.saturating_add(more.into());
+        }
+    }
+    room
 }
 
 /// As much of `left` as `room` holds, `None` for nothing.

@@ -31,6 +31,8 @@ actions! {
     "place" = ClientIntent::EditRequest { edit: Edit::Place { .. }, .. },
     "break part" = ClientIntent::EditRequest { edit: Edit::BreakPart { .. }, .. },
     "interact" = ClientIntent::EditRequest { edit: Edit::Interact { .. }, .. },
+    "scoop" = ClientIntent::EditRequest { edit: Edit::Scoop { .. }, .. },
+    "pour" = ClientIntent::EditRequest { edit: Edit::Pour { .. }, .. },
     "chunk ack" = ClientIntent::ChunkAck { .. },
     "view distance" = ClientIntent::SetViewDistance { .. },
     "command" = ClientIntent::Command { .. },
@@ -69,6 +71,8 @@ const EXCUSED: &[(&str, &str)] = &[
         "needs a cell of two halves: a bot holds no world",
     ),
     ("interact", "names the state it sees: a bot holds no world"),
+    ("scoop", "names the fluid it sees: a bot holds no world"),
+    ("pour", "a bot holds no item"),
     (
         "mine",
         "needs the block's time: a bot holds no world, the load test's server asks for none",

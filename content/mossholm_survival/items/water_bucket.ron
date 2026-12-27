@@ -1,0 +1,10 @@
+// The item `mossholm_survival:water_bucket`: a source of water, poured by its use (ADR 0047).
+(
+    stack: (max: 1),
+    pours: (
+        fluid: "mossholm_survival:water",
+        empty: "mossholm_survival:bucket",
+        taken_sound: "mossholm:splash_small",
+        poured_sound: "mossholm:splash_small",
+    ),
+)

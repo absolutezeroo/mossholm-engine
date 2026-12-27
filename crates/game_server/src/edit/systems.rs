@@ -12,9 +12,11 @@ use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
-use game_protocol::{Edit, PlayerId, WorldToClient};
-use game_sim::{Applied, Blocks, Bodies, BodyState, Items, Recipes, SimPos, Tick, VoxelWorld};
-use game_voxel::{Aabb, BlockPos};
+use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
+use game_sim::{
+    Applied, Blocks, Bodies, BodyState, Items, Recipes, SimPos, Tick, VoxelWorld, exchanged,
+};
+use game_voxel::{Aabb, BlockId, BlockPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
@@ -275,7 +277,9 @@ pub(crate) fn apply_edit_requests(
             bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
             // Asked at each press: the one before may have used it up.
-            if let (Some(editor), Edit::Interact { .. }) = (&mut editor, edit) {
+            if let (Some(editor), Edit::Interact { .. } | Edit::Scoop { .. } | Edit::Pour { .. }) =
+                (&mut editor, edit)
+            {
                 let early = limiter.mining_tolerance;
                 editor.hand = purse.hand(
                     player,
@@ -306,6 +310,9 @@ pub(crate) fn apply_edit_requests(
                 Edit::Place { block, .. } => Some(block),
                 _ => None,
             };
+            // What the item in hand becomes by a fluid it takes or pours.
+            let hand = editor.and_then(|editor| editor.hand);
+            let exchange = (ctx.worked.zip(hand)).and_then(|hand| exchanged(&blocks, edit, hand));
             let from = Requester {
                 link,
                 host,
@@ -317,7 +324,7 @@ pub(crate) fn apply_edit_requests(
                             let room = block_data.as_deref().zip(data_limits.as_deref());
                             room.is_some_and(|room| data_fits(room, edit, bytes))
                         })
-                }),
+                }) && exchange.is_none_or(|(becomes, _)| purse.has_room(player, becomes)),
                 areas: areas.as_deref(),
                 judge: judge.0.as_deref_mut(),
                 holds: Some(&mut holds),
@@ -347,7 +354,10 @@ pub(crate) fn apply_edit_requests(
                             holds.used.push((player, applied.pos));
                         }
                     }
-                    Edit::Break { .. } | Edit::BreakPart { .. } => {}
+                    Edit::Break { .. }
+                    | Edit::BreakPart { .. }
+                    | Edit::Scoop { .. }
+                    | Edit::Pour { .. } => {}
                 }
             }
             // Granted or not, a break is the end of a mining: refused, its client starts again.
@@ -380,6 +390,29 @@ pub(crate) fn apply_edit_requests(
                     let block = (applied.pos, applied.old.first);
                     // What comes out of it waits for that to be paid (`take_placed`).
                     let cost = purse.work(by, work, block, items, (*tick, &mut *saves));
+                    if let Some(cost) = cost {
+                        frame.worked_block(cost);
+                    }
+                }
+                if let Some((becomes, sound)) = exchange
+                    && let Some(applied) = &applied
+                {
+                    for change in applied.cells() {
+                        let cells = [change.old, change.new];
+                        frame.went(&blocks, change.pos, cells, Way::Washed, None);
+                    }
+                    if let Some(sound) = sound.and_then(SoundName::new) {
+                        frame.heard_at(sound, applied.pos);
+                    }
+                    let (taken, poured) = (applied.old_fluid, applied.new_fluid);
+                    let fluid = if poured == BlockId::AIR {
+                        taken
+                    } else {
+                        poured
+                    };
+                    let cost = player.zip(items.as_deref()).and_then(|(player, items)| {
+                        purse.exchange(player, becomes, (applied.pos, fluid), items)
+                    });
                     if let Some(cost) = cost {
                         frame.worked_block(cost);
                     }

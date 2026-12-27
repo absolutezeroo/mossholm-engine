@@ -24,7 +24,7 @@ use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
-use crate::player::aim::TargetedBlock;
+use crate::player::aim::{TargetedBlock, TargetedSource};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::Hotbar;
 use crate::terrain::moving::passages::CellWritten;
@@ -122,7 +122,8 @@ pub(crate) fn mine_nothing(
 /// selected block (its default state) by clicking the targeted face, with the camera's aim
 /// (`aim::place_edit`; where it goes is the shared resolver's call, ADR 0035): the edit for
 /// [`predict_edit`]. Reach was already checked by the aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
-/// used (`use_in_hand`).
+/// used (`use_in_hand`). Between the block's own press and the placement, a hand that takes the source of a fluid
+/// under the crosshair takes it, and one that holds a fluid pours it (`aim::fluid_edit`).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -130,7 +131,7 @@ pub(crate) fn mine_nothing(
 pub(crate) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
-    targeted: Res<'_, TargetedBlock>,
+    (targeted, source): (Res<'_, TargetedBlock>, Option<Res<'_, TargetedSource>>),
     (selected, hotbar, recipes): (
         Res<'_, SelectedBlock>,
         Res<'_, Hotbar>,
@@ -158,8 +159,21 @@ pub(crate) fn edit_from_mouse(
         stop_mining(&mut mining, *tick, &mut senders);
     }
     let uses = actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK);
+    // What waits for its cooldown works nothing, and pours nothing.
+    let hand = hotbar.in_use(selected.0).filter(|hand| {
+        let kind = items.as_deref().and_then(|items| items.get(hand.item));
+        !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), *tick)
+    });
+    let hand = recipes.as_deref().map(|it| it.0.worked()).zip(hand);
+    let source = source.and_then(|source| source.0);
+    let with_fluid = |hit: Option<&RayHit>| {
+        hand.and_then(|hand| crate::player::aim::fluid_edit(&blocks, hit, source, hand))
+    };
     let Some(hit) = hit else {
         if uses && grabbed && !breaking {
+            if let Some(edit) = with_fluid(None) {
+                return Some(edit);
+            }
             consuming.press();
             use_in_hand(
                 hotbar.get(selected.0),
@@ -177,15 +191,12 @@ pub(crate) fn edit_from_mouse(
         // `interact` answers a sneaking player), and a
         // `half_cell` block clicked on a side goes vertical.
         let sneak = actions.pressed(action::SNEAK);
-        // What waits for its cooldown works nothing.
-        let hand = hotbar.in_use(selected.0).filter(|hand| {
-            let kind = items.as_deref().and_then(|items| items.get(hand.item));
-            !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), *tick)
-        });
-        let hand = recipes.as_deref().map(|it| it.0.worked()).zip(hand);
         let interact = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak, hand);
         if let Some(interact) = interact {
             return Some(interact);
+        }
+        if let Some(edit) = with_fluid(Some(&hit)) {
+            return Some(edit);
         }
         let Some(block) = hotbar.get(selected.0).block else {
             if !breaking {

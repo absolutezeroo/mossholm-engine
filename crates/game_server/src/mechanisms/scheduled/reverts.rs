@@ -122,6 +122,8 @@ impl RevertRules {
             Edit::Break { .. } | Edit::BreakPart { .. } => {
                 held.map(|held| registry.left_by(held, Loss::Broken))
             }
+            Edit::Pour { .. } => held.map(|held| registry.left_by(held, Loss::Washed)),
+            Edit::Scoop { .. } => None,
         };
         written.is_some_and(|block| self.of(block).is_some())
     }

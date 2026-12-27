@@ -5,7 +5,7 @@
 // choice of 2026-12-22). Speeds are Minecraft's in blocks per second (swim 2, sprint 4, a
 // current of 1.4). The sky under it is capped at 12 until the light bench decides on a
 // per-cell fade. A lamp's light fades in it red first, then green, so it turns blue with the
-// distance. Not placeable nor breakable until buckets exist.
+// distance. Neither placed nor broken as a block: a bucket takes and pours it (items/water_bucket.ron).
 (
     color: (63, 118, 228),
     solid: false,

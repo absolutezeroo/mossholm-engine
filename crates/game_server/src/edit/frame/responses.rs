@@ -287,6 +287,14 @@ impl FrameEdits {
             .map(|_| run.at)
     }
 
+    /// `sound` is heard at `at`.
+    pub(in crate::edit) fn heard_at(&mut self, sound: SoundName, at: BlockPos) {
+        if self.sounds.len() < MAX_STARTED {
+            let at = StartsAt::Block(at);
+            self.sounds.push(SoundStarted { sound, at });
+        }
+    }
+
     /// Keeps `note`, if there is one.
     fn notes_of(&mut self, note: Option<Note>) {
         if let Some(note) = note {

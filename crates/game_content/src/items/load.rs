@@ -8,7 +8,7 @@ use serde::Deserialize;
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
     FuelRules, Holds, ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES,
-    MAX_MENDS, MAX_USE_COST, Mend, UseCosts, check,
+    MAX_MENDS, MAX_USE_COST, Mend, PouringItems, PoursRules, UseCosts, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -60,6 +60,9 @@ struct ItemFile {
     /// How long one of it burns in a block that `works`.
     #[serde(default)]
     fuel: Option<FuelRules>,
+    /// The fluid it holds, poured by its use.
+    #[serde(default)]
+    pours: Option<PoursRules>,
     /// The groups of items it is in (`pack:name`, a file of `item_tags/`, or of `block_tags/` for a tag
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
@@ -96,7 +99,7 @@ struct Most {
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
 /// a file changing the block item of its name; what consuming them does; what becomes of those
-/// that lie in the world; how long they burn; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
+/// that lie in the world; how long they burn; the fluids they hold; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
@@ -105,6 +108,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     ConsumedItems,
     LyingItems,
     FuelItems,
+    PouringItems,
     Vec<ItemJoins>,
 ) {
     let blocks: BTreeSet<&str> = packs
@@ -133,6 +137,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();
     let mut lying: BTreeMap<String, LyingRules> = BTreeMap::new();
     let mut fuels: BTreeMap<String, FuelRules> = BTreeMap::new();
+    let mut pouring: BTreeMap<String, PoursRules> = BTreeMap::new();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -166,6 +171,9 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     leaves.push((file.clone(), name.clone(), "fuel", left.clone()));
                 }
                 fuels.insert(name.clone(), rules);
+            }
+            if let Some(rules) = read.pours.take() {
+                pouring.insert(name.clone(), rules);
             }
             if !read.tags.is_empty() {
                 joins.push(ItemJoins {
@@ -248,6 +256,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         ConsumedItems(consumed),
         LyingItems(lying),
         FuelItems(fuels),
+        PouringItems(pouring),
         joins,
     )
 }

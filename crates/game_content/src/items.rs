@@ -11,6 +11,7 @@ mod cooldown;
 mod fuel;
 mod load;
 mod lying;
+mod pours;
 mod tags;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,7 @@ pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
+pub use pours::{PouringItems, PoursRules};
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
 

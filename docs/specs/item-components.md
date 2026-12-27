@@ -377,23 +377,24 @@ So bone meal, a key, wax, a dye or shears are the same line as a hoe.
 
 ```ron
 // items/water_bucket.ron
-(stack: (max: 1), pours: (fluid: "mossholm_survival:water", empty: "mossholm_survival:bucket"))
+(stack: (max: 1), pours: (fluid: "mossholm_survival:water", empty: "mossholm_survival:bucket",
+    taken_sound: "mossholm:splash_small", poured_sound: "mossholm:splash_small"))
 ```
 
 The full one says it all. The empty one says nothing: an item that some `pours` names as `empty` takes that fluid. So a
 mod's new fluid goes in the game's bucket with one file. Two full items for the same pair of empty and fluid are
 refused at load, both files named. No amount on a stack: a tank is `keeps_data` or a mod's.
 
-- Two edits, appended to `Edit`: `Scoop { cell, expected }` and `Pour { against, face, expected }`, predicted as
+- Two edits, appended to `Edit`: `Scoop { cell, expected }` and `Pour { against, face, fluid }`, predicted as
   the others. The commit holds the fluid's change and the exchange of items.
 - To take, the ray also stops at a source of that fluid. Only a source is taken, never a flow.
 
 | Case | What happens |
 |---|---|
-| Several empty ones in the stack | one becomes full, in the first free slot; without room, refused |
-| Poured where it already is a source | refused, the item stays full |
+| Several empty ones in the stack | one becomes full, in a stack that takes it or the first free slot; without room, refused. The last keeps its slot, so a full bag is no obstacle to it |
+| Poured where it already is a source | in the cell beside, across the face aimed at; refused if it is one too, and the item stays full |
 | Poured in a flow of the same fluid | becomes a source |
-| Poured in another fluid | the reaction of the two (ADR 0047), then the item is empty |
+| Poured in another fluid | takes its place, as in Minecraft; what is around reacts by its own rules (ADR 0047) |
 | In a block that `holds_fluid` | fills it; taken from it in the same way |
 | On a `floodable` or `replaceable` block | washes it away, which gives as `washed` |
 | In a chunk not loaded, an area, out of reach | refused as an edit |
@@ -667,7 +668,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 | `holds` | `screen`, `supplies`, and how many of each kind to its player | the rest |
 | `cooldown` | all | |
 | `worked` | all: it is predicted | `gives` |
-| `pours` | all | |
+| `pours` | the fluid, what it washes away, the two items | the sounds |
 | `held`, `worn` | the slot; the slots' files | what they give: it comes as statuses |
 | `strikes` | `every_s`, `reach` | the rest |
 | `drawn`, `projectiles` | what the way and the clip need | what it does at its end |

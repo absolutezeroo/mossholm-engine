@@ -53,6 +53,17 @@ pub enum Edit {
         hit: [u8; 3],
         expected: BlockId,
     },
+    /// Take the source of a fluid that lies in `cell`, whose state the client sees as `expected`, with what is in
+    /// hand (ADR 0047, protocol v56). What is in hand is never said: the server knows it, and so what it becomes.
+    Scoop { cell: BlockPos, expected: BlockId },
+    /// Pour the `fluid` in hand, its source, by clicking `face` of the aimed cell `against` (protocol v56):
+    /// `game_sim::resolve_pour` decides whether it goes there or beside. Refused when what the server knows in
+    /// that hand holds another, or none.
+    Pour {
+        against: BlockPos,
+        face: Face,
+        fluid: BlockId,
+    },
 }
 
 /// How a placement was aimed (protocol v14, ADR 0033): the player's choice; the
@@ -110,7 +121,8 @@ impl Edit {
             Self::Break { block }
             | Self::BreakPart { block, .. }
             | Self::Interact { block, .. } => block,
-            Self::Place { against, .. } => against,
+            Self::Place { against, .. } | Self::Pour { against, .. } => against,
+            Self::Scoop { cell, .. } => cell,
         }
     }
 }

@@ -32,7 +32,7 @@ use game_content::recipes::MAX_INGREDIENTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
-use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, ToolStock, UseStock};
+use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolStock, UseStock};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -180,6 +180,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     HandStock,
     ToolStock,
     UseStock,
+    RoomStock,
     OwedUses,
     lying::Footing
 )]

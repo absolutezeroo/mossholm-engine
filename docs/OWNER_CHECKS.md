@@ -278,6 +278,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     (logs stripped by an axe, farmland), whose blocks and textures do not exist yet?
 11zn. **A tool that breaks**, neither built nor tested yet: a snap and a few grey chips from the hand, for you and for
     those near (`assets/ui/items.ron`; the sound is the engine's knock played higher). Loud enough, too much?
+11zo. **Buckets**, neither built nor tested yet. Three iron ingots in a V make one. Take water in a lake, from above and
+    from within; pour it against a wall, on a ladder, on a cobweb, beside lava; the same with lava. A stack of several:
+    each full one goes in a slot of its own, and with the bag full only the last can be filled. Nothing flickers? Lava in
+    hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?
 
 ## The player (10 minutes)
 

@@ -262,6 +262,21 @@ fn action_text(registry: &BlockRegistry, edit: &Edit) -> String {
             face_text(face)
         ),
         Edit::Interact { block, .. } => format!("interact with {}", pos_text(block)),
+        Edit::Scoop { cell, expected } => format!(
+            "take {} from {}",
+            cell_text(registry, Cell::single(expected)),
+            pos_text(cell)
+        ),
+        Edit::Pour {
+            against,
+            face,
+            fluid,
+        } => format!(
+            "pour {} against {} ({})",
+            cell_text(registry, Cell::single(fluid)),
+            pos_text(against),
+            face_text(face)
+        ),
     }
 }
 

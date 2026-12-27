@@ -201,7 +201,7 @@ fn a_block_of_several_cells_is_placed_whole() {
     let mut scene = Scene::new();
     let at = up(FLOOR, 1);
     let place = scene.place_on(FLOOR, "door");
-    let named = edit_cells(&scene.world, &scene.registry, place, &[]).unwrap();
+    let named = edit_cells(&scene.world, &scene.registry, place, &[], None).unwrap();
     let applied = scene.edit(place, &[]).unwrap();
     let written: Vec<_> = applied.cells().map(|change| change.pos).collect();
     assert_eq!(written, [at, up(at, 1)]);
@@ -564,7 +564,7 @@ proptest! {
                 }
             };
             let before = scene.world.clone();
-            let named = edit_cells(&scene.world, &scene.registry, edit, &bodies);
+            let named = edit_cells(&scene.world, &scene.registry, edit, &bodies, None);
             match scene.edit(edit, &bodies) {
                 Ok(applied) => {
                     let written: Vec<_> = applied.cells().map(|change| change.pos).collect();

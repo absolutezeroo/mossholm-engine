@@ -1,0 +1,3 @@
+// The item `mossholm_survival:bucket`: used on a source of water or of lava, one of them holds it (`pours` of
+// `water_bucket.ron` and `lava_bucket.ron`; ADR 0047).
+(stack: (max: 16))

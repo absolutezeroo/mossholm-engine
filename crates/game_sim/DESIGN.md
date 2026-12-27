@@ -107,6 +107,10 @@ Traced placements (owner's audit V3, D12 O02-a, `src/edit/trace.rs`): `resolve_p
 
 Interact (ADR 0041, `edit/resolve.rs` `resolve_interact`, `try_edit_by`): `Edit::Interact { block, face, hit, expected }`, decided in order: the cell loaded and single, its state `expected` (else `EditError::Stale`: another change came first in the frame, or a duplicate request), the hit on that state's selection (`TargetChanged`), a transition (`BlockRegistry::swung`: a closed swing opens away from the actor, the side from integer box centres, `actor_in_front`; an open one closes; else what the block's `interact` writes; else `edit/worked.rs` `worked_by`, what the actor holds makes of it, refused where that would not stand; else `NotInteractive`), and no player in the state written, the actor included (`state_obstructs`, the placement's rule, and `neighbours_obstruct`: `ObstructedByPlayer`, a gate never closes on anyone). `try_edit_by` takes an `Actor`: its box (the server's editor box, the client's local player) and what it holds; `try_edit` is it without one. Tests `edit/worked/tests.rs` and `edit/resolve/tests/gates.rs` (`a_gate_opens_away_from_the_player_and_closes`, `a_second_interact_on_the_same_state_is_refused`, `a_gate_never_closes_on_a_player`, `an_interact_needs_a_transition_and_a_hit_on_the_block`).
 
+### Fluids taken and poured
+
+`Edit::Scoop` and `Edit::Pour` (ADR 0047, `edit/pours.rs`): `resolve_poured` says which cell changes and what it holds then, from the table and what is in hand; nothing in hand that takes or holds that fluid is `EditError::NotCarried`. A scoop wants the source it saw (`Stale` else). A pour enters the cell aimed at (`entered`: the fluid fits there, or the block is replaceable or washed away) or the one across the face, never a source of its own (`Occupied`). `edit_cells` names the cell beforehand, for the caps. `exchanged` says what the item becomes and what is heard. Tests `edit/pours/tests.rs`.
+
 ## Time
 
 ### Timed processes

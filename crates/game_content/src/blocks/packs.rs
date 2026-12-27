@@ -151,6 +151,9 @@ pub struct ServerRules {
     pub movers: super::components::Movers,
     /// The items that burn in them.
     pub fuels: crate::items::FuelItems,
+    /// The items that hold a fluid, as their files write them: the recipes' table has them resolved
+    /// ([`crate::recipes::WorkedTable::pours`]).
+    pub pouring: crate::items::PouringItems,
     /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
     /// for the items.
     pub accepts: BTreeMap<String, Vec<(std::ops::Range<u16>, crate::screens::Accepts)>>,
@@ -388,7 +391,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying, fuels, item_joins) = load_items(&item_packs, &mut errors);
+    let (items, consumed, lying, fuels, pouring, item_joins) = load_items(&item_packs, &mut errors);
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -659,6 +662,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             worked,
             movers,
             fuels,
+            pouring,
             accepts,
             slots: crate::screens::SlotRules::default(),
         },

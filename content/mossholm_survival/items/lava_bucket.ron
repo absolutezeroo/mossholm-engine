@@ -1,0 +1,12 @@
+// The item `mossholm_survival:lava_bucket`: a source of lava, poured by its use (ADR 0047), or burnt, which leaves
+// its bucket (ADR 0092).
+(
+    stack: (max: 1),
+    pours: (
+        fluid: "mossholm_survival:lava",
+        empty: "mossholm_survival:bucket",
+        taken_sound: "mossholm_survival:lava_enters",
+        poured_sound: "mossholm_survival:lava_enters",
+    ),
+    fuel: (burns_s: 1000, leaves: "mossholm_survival:bucket"),
+)

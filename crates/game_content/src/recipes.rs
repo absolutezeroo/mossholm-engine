@@ -17,6 +17,7 @@ use crate::screens::MAX_GRID_SIDE;
 mod fits;
 mod grids;
 mod load;
+mod pours;
 mod rivals;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -24,6 +25,7 @@ mod worked;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
+pub use pours::{MAX_POURED_FLUIDS, MAX_WASHED_BLOCKS, PouredFluid, PoursTable, Vessel};
 pub use rivals::Rivals;
 pub use worked::{InHand, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, Work, WorkedTable};
 
@@ -294,6 +296,8 @@ pub enum RecipeTableError {
     Recipe { name: String, problem: &'static str },
     #[error("what is worked: {0}")]
     Worked(String),
+    #[error("what is poured: {0}")]
+    Pours(String),
 }
 
 impl RecipeTable {

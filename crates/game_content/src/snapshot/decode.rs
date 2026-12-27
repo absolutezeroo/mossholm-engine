@@ -28,9 +28,9 @@ use crate::items::{
     Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
 };
 use crate::recipes::{
-    Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, MAX_WORKED_BLOCKS,
-    MAX_WORKED_SET, Makes, Recipe, RecipeKind, RecipeTable, RecipeTableError, Shape, Work,
-    WorkedTable,
+    Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_POURED_FLUIDS, MAX_RECIPE_KINDS, MAX_RECIPES,
+    MAX_WASHED_BLOCKS, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, PouredFluid, PoursTable, Recipe,
+    RecipeKind, RecipeTable, RecipeTableError, Shape, Vessel, Work, WorkedTable,
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
@@ -618,6 +618,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let gauges = decode_gauges(&mut reader)?;
     let (kinds, recipes) = decode_recipes(&mut reader)?;
     let worked = decode_worked(&mut reader)?;
+    let pours = decode_pours(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -628,7 +629,8 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     };
     let items = ItemRegistry::new(items, &registry)?;
     let worked = WorkedTable::new(worked, &registry, &items).map_err(RecipeTableError::Worked)?;
-    let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked);
+    let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
+    let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));
     let again = encode_preimage(
         &registry, &items, &bodies, &screens, &skies, &gauges, &recipes,
     );
@@ -705,6 +707,34 @@ fn decode_worked(reader: &mut Reader<'_>) -> Result<Vec<(String, Vec<Work>)>, Sn
         blocks.push((name, rules));
     }
     Ok(blocks)
+}
+
+/// What things in hand take and pour, each list's length checked before it is allocated; [`PoursTable::new`] holds
+/// it to the loader's rules.
+fn decode_pours(reader: &mut Reader<'_>) -> Result<Vec<PouredFluid>, SnapshotError> {
+    let mut fluids = Vec::new();
+    for _ in 0..reader.len("fluids that are poured", MAX_POURED_FLUIDS)? {
+        let fluid = reader.text()?;
+        let mut washes = Vec::new();
+        for _ in 0..reader.len("blocks a poured fluid washes away", MAX_WASHED_BLOCKS)? {
+            washes.push(reader.text()?);
+        }
+        let mut vessels = Vec::new();
+        for _ in 0..reader.len("items that hold a fluid", MAX_ITEM_TYPES)? {
+            vessels.push(Vessel {
+                full: reader.take()?,
+                empty: reader.take()?,
+                taken_sound: None,
+                poured_sound: None,
+            });
+        }
+        fluids.push(PouredFluid {
+            fluid,
+            washes,
+            vessels,
+        });
+    }
+    Ok(fluids)
 }
 
 /// The kinds of places and the recipes, each list's length checked before it is allocated;

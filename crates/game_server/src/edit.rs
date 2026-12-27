@@ -32,7 +32,8 @@
 //!    ([`EditRejection::TimedFull`]);
 //! 9. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]), and for a placement in a world without cheats, the block in
-//!    the player's inventory ([`EditRejection::NotHeld`], `stock`);
+//!    the player's inventory ([`EditRejection::NotHeld`], `stock`), and that what a fluid taken or poured makes
+//!    of the item in hand has room there ([`EditRejection::NoRoom`]);
 //! 10. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
 //!     edits were made at ([`EditLimiter::made_at`]).
 //!
@@ -74,8 +75,8 @@ mod settle;
 mod stock;
 mod systems;
 pub(crate) use stock::{
-    BlockStock, Carried, HandStock, InUse, OwedUses, PaidBuilding, ToolStock, UseStock, WorkCost,
-    Worked,
+    BlockStock, Carried, HandStock, InUse, OwedUses, PaidBuilding, RoomStock, ToolStock, UseStock,
+    WorkCost, Worked,
 };
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
@@ -330,12 +331,18 @@ impl Deed {
             }
             Edit::Place { .. } => (Did::Placed, only(applied.new, applied.old)),
             Edit::Interact { .. } => (Did::Used, applied.new.first),
+            Edit::Scoop { .. } => (Did::Broke, applied.old_fluid),
+            Edit::Pour { .. } => (Did::Placed, applied.new_fluid),
+        };
+        let was = match edit {
+            Edit::Scoop { .. } => applied.old_fluid,
+            _ => applied.old.first,
         };
         Self {
             did,
             player,
             pos: applied.pos,
-            was: applied.old.first,
+            was,
             block,
             revision,
         }

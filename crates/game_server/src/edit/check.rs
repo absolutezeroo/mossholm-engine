@@ -40,6 +40,9 @@ pub enum EditRejection {
     /// A placement in a world where blocks are paid for, by a player who holds none of it.
     #[error("the block placed at {0:?} is not in the inventory")]
     NotHeld(BlockPos),
+    /// One of several items would become another, by a fluid taken or poured, which no slot has room for.
+    #[error("no room for what the item in hand becomes at {0:?}")]
+    NoRoom(BlockPos),
     /// The break of a block that takes time, not started long enough before (ADR 0023).
     #[error("block {0:?} was not mined long enough")]
     NotMined(BlockPos),
@@ -214,7 +217,9 @@ pub(super) fn broken(ctx: &EditContext<'_>, edit: Edit) -> Option<(Cell, BlockId
     let (block, aimed) = match edit {
         Edit::Break { block } => (block, None),
         Edit::BreakPart { block, face, hit } => (block, Some((face, hit))),
-        Edit::Place { .. } | Edit::Interact { .. } => return None,
+        Edit::Place { .. } | Edit::Interact { .. } | Edit::Scoop { .. } | Edit::Pour { .. } => {
+            return None;
+        }
     };
     let cell = ctx.world.cell(block)?;
     if !cell.is_mixed() {
@@ -245,7 +250,11 @@ pub(super) fn check(
     let editor = editor.ok_or(EditRejection::NoPlayer)?;
     let allowed = match edit {
         Edit::Interact { .. } => editor.may_interact,
-        Edit::Place { .. } | Edit::Break { .. } | Edit::BreakPart { .. } => editor.may_build,
+        Edit::Place { .. }
+        | Edit::Break { .. }
+        | Edit::BreakPart { .. }
+        | Edit::Scoop { .. }
+        | Edit::Pour { .. } => editor.may_build,
     };
     if !allowed {
         return Err(EditRejection::Forbidden);
@@ -283,15 +292,21 @@ pub(super) fn check(
     // neighbour, decided by the shared resolver, which also checks it is in the world and
     // loaded; ADR 0056: with it, the other cells of its block): the caps are on their chunks,
     // for all of them or none.
-    let cells =
-        game_sim::edit_cells(ctx.world, ctx.registry, edit, ctx.players).map_err(|error| {
-            match error {
-                // The same rejections as for the target: where the edit lands is not there.
-                EditError::OutOfWorld(pos) => EditRejection::OutOfWorld(pos),
-                EditError::NotLoaded(pos) => EditRejection::NotLoaded(pos),
-                other => EditRejection::Rule(other),
-            }
-        })?;
+    let cells = game_sim::edit_cells(
+        ctx.world,
+        ctx.registry,
+        edit,
+        ctx.players,
+        ctx.worked.zip(editor.hand),
+    )
+    .map_err(|error| {
+        match error {
+            // The same rejections as for the target: where the edit lands is not there.
+            EditError::OutOfWorld(pos) => EditRejection::OutOfWorld(pos),
+            EditError::NotLoaded(pos) => EditRejection::NotLoaded(pos),
+            other => EditRejection::Rule(other),
+        }
+    })?;
     let chunks: BTreeSet<ChunkPos> = cells.iter().map(|cell| cell.chunk()).collect();
     let mut new = chunks
         .iter()

@@ -67,6 +67,8 @@ impl FrameEdits {
             Edit::Break { .. } | Edit::BreakPart { .. } => (Cause::Broken, old),
             Edit::Place { .. } => (Cause::Placed, new),
             Edit::Interact { .. } => (Cause::Pressed, old),
+            // The block of the cell, which a fluid poured may wash away.
+            Edit::Scoop { .. } | Edit::Pour { .. } => (Cause::Other, old),
         };
         let outcome = if applied.old == applied.new {
             Outcome::Stayed

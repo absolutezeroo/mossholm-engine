@@ -212,6 +212,8 @@ Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, mending, an
 
 **What things in hand make of blocks** (`worked`, ADR 0041; `blocks/components/worked.rs`, `recipes/worked.rs`): the component is read with the blocks (`ServerRules::worked`), its items, tags and classes looked for with the recipes, since only then is every item known. `WorkedTable`, held by the `RecipeTable`, gives each rule its items in order and, by state, the faces of the world it answers on: none in a state its `when` leaves out or its `set` would not change, so that the next rule may take it. `WorkedTable::new` holds a server's to the same. Its loot tables are checked with the others (`loot.rs`). Tests: `src/recipes/worked/tests.rs`.
 
+**Fluids carried** (`pours`, ADR 0047; `items/pours.rs`, `recipes/pours.rs`): read with the items (`PouringItems`), resolved with the recipes into a `PoursTable` that `WorkedTable` holds. By fluid: the types it washes away, turned round from the blocks' `floodable`, and its `Vessel`s, each a full item and its empty one. `filled` answers for a hand that takes, `poured_by` for one that pours. `PoursTable::new` holds a server's to what a pack may say (`problem`); the sounds are neither hashed nor sent. Tests: `src/recipes/pours/tests.rs`, `src/snapshot/tests.rs`.
+
 ### Recipes that compete
 
 `rivals` (`src/recipes/rivals.rs`) finds every two recipes of one kind of place that some grid fits both, mirrors and

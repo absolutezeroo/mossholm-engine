@@ -224,8 +224,8 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
-        // No kind of place, no recipe, no block that something works (ADR 0092).
-        &[0, 0, 0],
+        // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
+        &[0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 30);
@@ -294,8 +294,8 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
-        // No kind of place, no recipe, no block that something works (ADR 0092).
-        &[0, 0, 0],
+        // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
+        &[0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&typed_lamp()), typed);
@@ -556,17 +556,17 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         *bytes.get_mut(at).unwrap() = byte;
         verify_cached(hash_preimage(&bytes), &bytes)
     };
-    // The players' body, before the screens' count, the two of the skies, the gauges' count and the three of the
+    // The players' body, before the screens' count, the two of the skies, the gauges' count and the four of the
     // recipes: one that is not there.
     assert_eq!(
-        refused(8, 2),
+        refused(9, 2),
         Err(SnapshotError::InvalidBodies(PackBodiesError::Players(2)))
     );
     // Neither no body nor one: postcard's own refusal.
-    assert!(matches!(refused(9, 7), Err(SnapshotError::Decode(_))));
+    assert!(matches!(refused(10, 7), Err(SnapshotError::Decode(_))));
     // More bodies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 9);
+    many.truncate(many.len() - 10);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         verify_cached(hash_preimage(&many), &many),
@@ -597,12 +597,12 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
 
     // The sky worlds have, before the counts of the gauges and of the recipes: one that is not there.
     let mut other = canonical.clone();
-    let at = other.len() - 5;
+    let at = other.len() - 6;
     *other.get_mut(at).unwrap() = 1;
     assert!(matches!(read(&other), Err(SnapshotError::InvalidSkies(_))));
     // More skies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 6);
+    many.truncate(many.len() - 7);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         read(&many),
@@ -611,7 +611,7 @@ fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     // Each list of a sky, at its count: `a:s`, then what comes before it, then 65,535.
     let sky = |before: &[u8]| {
         let mut bytes = preimage_of(&blocks);
-        bytes.truncate(bytes.len() - 6);
+        bytes.truncate(bytes.len() - 7);
         bytes.extend_from_slice(&[1, 3, b'a', b':', b's']);
         bytes.extend_from_slice(before);
         bytes.extend_from_slice(&[0xff, 0xff, 0x03]);
@@ -642,17 +642,17 @@ fn gauges_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let shipped = crate::test_support::shipped().gauges.table();
     assert_ne!(shipped.iter().len(), 0);
     let mut canonical = preimage_of(&blocks);
-    // The gauges' count, then the three of the recipes.
-    canonical.truncate(canonical.len() - 4);
+    // The gauges' count, then the four of the recipes.
+    canonical.truncate(canonical.len() - 5);
     let empty = canonical.clone();
     crate::content_hash::encode_gauges(&shipped, &mut canonical);
-    canonical.extend_from_slice(&[0, 0, 0]);
+    canonical.extend_from_slice(&[0, 0, 0, 0]);
     let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     assert_eq!(read(&canonical).unwrap().gauges(), &shipped);
     assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
 
     // After the skies: a count, then each name and its bounds (zigzag varints).
-    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges, &[0, 0, 0]].concat());
+    let hostile = |gauges: &[u8]| read(&[&empty[..], gauges, &[0, 0, 0, 0]].concat());
     assert!(hostile(&[1, 3, b'a', b':', b'g', 0, 2]).is_ok());
     // More gauges than there may be, refused at their count.
     assert!(matches!(
@@ -691,8 +691,9 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let none = encoded(&RecipeTable::default());
     assert_ne!(hash_preimage(&canonical), hash_preimage(&none));
 
-    // The kinds, then the recipes: each a count, then what postcard writes of them; then no block worked.
-    let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 3], recipes, &[0]].concat());
+    // The kinds, then the recipes: each a count, then what postcard writes of them; then no block worked and no fluid
+    // poured.
+    let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 4], recipes, &[0, 0]].concat());
     let kind = [3, b'a', b':', b'k', 0];
     let whole = |rest: &[u8]| [&[1][..], &kind, &[1, 3, b'a', b':', b'r'], rest].concat();
     // Made at the kind 0 of one item 0, in any order, giving one item 0, in no group.
@@ -760,9 +761,21 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
             .collect::<Vec<_>>()
     };
     assert_eq!(both(known.recipes()), both(&recipes));
+    // The fluids too, but for what is heard.
+    let poured = |table: &RecipeTable| {
+        let pours = table.worked().pours().iter();
+        pours
+            .map(|one| {
+                let vessels = one.vessels.iter().map(|vessel| (vessel.full, vessel.empty));
+                (one.fluid.clone(), one.washes.clone(), vessels.collect())
+            })
+            .collect::<Vec<(_, _, Vec<_>)>>()
+    };
+    assert_eq!(poured(&recipes).len(), 2);
+    assert_eq!(poured(known.recipes()), poured(&recipes));
 
     let none = encoded(&RecipeTable::default());
-    let hostile = |worked: &[u8]| read(&[&none[..none.len() - 1], worked].concat());
+    let hostile = |worked: &[u8]| read(&[&none[..none.len() - 2], worked, &[0]].concat());
     let text = |name: &str| [&[u8::try_from(name.len()).unwrap()][..], name.as_bytes()].concat();
     let (block, other) = ("mossholm_survival:coarse_dirt", "mossholm_survival:dirt");
     // One block, one rule: worked by the items `by`, none taken, on `faces`, whatever is over it, into `to`.
@@ -811,6 +824,66 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
             [&named[..], &[1, 0, 0, 0, 0, 1], &count].concat(),
             "properties a rule sets",
         ),
+    ] {
+        match hostile(&bytes) {
+            Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),
+            other => panic!("{list}: {other:?}"),
+        }
+    }
+
+    // One fluid that washes `washes` away, held by one item: `full`, then what it is without it.
+    let hostile = |pours: &[u8]| read(&[&none[..none.len() - 1], pours].concat());
+    let item = |name: &str| {
+        let id = known
+            .items()
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap();
+        postcard::to_stdvec(&id).unwrap()
+    };
+    let (full, empty) = (item("water_bucket"), item("bucket"));
+    let fluid = "mossholm_survival:water";
+    let poured = |fluid: &str, washes: &[u8], vessels: &[&[u8]]| {
+        [&[1][..], &text(fluid), washes, &vessels.concat()].concat()
+    };
+    let web = [&[1][..], &text("mossholm_survival:cobweb")].concat();
+    assert!(hostile(&poured(fluid, &web, &[&[1], &full, &empty])).is_ok());
+    let twice = [&[2][..], &web[1..], &web[1..]].concat();
+    for (what, bytes) in [
+        ("no fluid", poured(other, &[0], &[&[1], &full, &empty])),
+        ("no block", poured("a:none", &[0], &[&[1], &full, &empty])),
+        (
+            "washes twice",
+            poured(fluid, &twice, &[&[1], &full, &empty]),
+        ),
+        ("held by nothing", poured(fluid, &[0], &[&[0]])),
+        ("held by itself", poured(fluid, &[0], &[&[1], &full, &full])),
+        (
+            "no item",
+            poured(fluid, &[0], &[&[1], &[0xff, 0x7f], &empty]),
+        ),
+        (
+            "two for one",
+            poured(
+                fluid,
+                &[0],
+                &[&[2], &empty, &item("bowl"), &full, &item("bowl")],
+            ),
+        ),
+        (
+            "a tool",
+            poured(fluid, &[0], &[&[1], &full, &item("iron_axe")]),
+        ),
+    ] {
+        assert!(hostile(&bytes).is_err(), "{what}");
+    }
+    let of = [&[1][..], &text(fluid)].concat();
+    for (bytes, list) in [
+        (count.to_vec(), "fluids that are poured"),
+        (
+            [&of[..], &count].concat(),
+            "blocks a poured fluid washes away",
+        ),
+        ([&of[..], &[0], &count].concat(), "items that hold a fluid"),
     ] {
         match hostile(&bytes) {
             Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),

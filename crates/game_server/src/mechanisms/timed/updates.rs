@@ -402,7 +402,10 @@ impl TimedUpdates {
             Edit::Interact { face, expected, .. } => registry.pressed(expected, face).or(worked)?,
             Edit::Place { block, .. } => block,
             // Never refused for what it leaves, which then stays as it is.
-            Edit::Break { .. } | Edit::BreakPart { .. } => return None,
+            Edit::Break { .. }
+            | Edit::BreakPart { .. }
+            | Edit::Scoop { .. }
+            | Edit::Pour { .. } => return None,
         };
         // Something is kept of the first of its cells alone.
         let written = registry.as_part(written, 0).unwrap_or(written);

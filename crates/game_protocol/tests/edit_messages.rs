@@ -83,6 +83,15 @@ fn edit() -> impl Strategy<Value = Edit> {
                 expected: BlockId(expected),
             }
         ),
+        (block_pos(), any::<u16>()).prop_map(|(cell, expected)| Edit::Scoop {
+            cell,
+            expected: BlockId(expected),
+        }),
+        (block_pos(), face(), any::<u16>()).prop_map(|(against, face, fluid)| Edit::Pour {
+            against,
+            face,
+            fluid: BlockId(fluid),
+        }),
     ]
 }
 
@@ -295,8 +304,11 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
     assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
-    // EditRequest, seq 0, tick 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, tick 0, Edit variant 6 does not exist (5 is `Pour`, ADR 0047).
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, tick 0, Scoop at (0, 0, 0), no expected state; Pour on a face there is not.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 4, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 5, 0, 0, 0, 6, 1]).is_err());
     // EditRequest, seq 0, tick 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
     assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
     // EditRequest, seq 0, tick 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
@@ -451,6 +463,29 @@ fn golden_wire_format() {
                     face: Face::PosX,
                     hit: [144, 128, 128],
                     expected: BlockId(7),
+                },
+            },
+        ),
+        (
+            "take the source 7 of (1, -2, 3), seq 11, tick 4",
+            ClientIntent::EditRequest {
+                seq: 11,
+                tick: 4,
+                edit: Edit::Scoop {
+                    cell: BlockPos::new(1, -2, 3),
+                    expected: BlockId(7),
+                },
+            },
+        ),
+        (
+            "pour the source 300 on +X of (1, -2, 3), seq 12, tick 5",
+            ClientIntent::EditRequest {
+                seq: 12,
+                tick: 5,
+                edit: Edit::Pour {
+                    against: BlockPos::new(1, -2, 3),
+                    face: Face::PosX,
+                    fluid: BlockId(300),
                 },
             },
         ),

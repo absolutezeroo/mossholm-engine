@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::ItemTypeId;
 use serde::de::DeserializeOwned;
 
+use super::pours::load_pours;
 use super::worked::load_worked;
 use super::{
     ALWAYS, GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS,
@@ -89,6 +90,7 @@ pub fn load_recipes<S: AsRef<str>>(
     }
     places_of_screens(loaded, &kinds, &mut errors);
     let worked = load_worked(&names, &mut errors);
+    let worked = worked.with_pours(load_pours(&names, &mut errors));
     if errors.is_empty() {
         RecipeTable::new(found_kinds, recipes, &loaded.items)
             .map(|table| table.with_worked(worked))
