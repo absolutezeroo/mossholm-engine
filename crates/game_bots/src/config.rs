@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range, parse_layer,
 };
+use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
 pub use crate::behaviour::Mix;
@@ -56,6 +57,7 @@ struct BotsLayer {
     /// The first name of `behaviours.builder.interval_ticks`, still read.
     edit_interval_ticks: Option<u32>,
     session: Option<SessionParams>,
+    mode: Option<String>,
     requires: Option<Requires>,
     joins_per_second: Option<u32>,
     duration_secs: Option<u32>,
@@ -118,6 +120,9 @@ pub struct BotsConfig {
     pub behaviours: Sourced<BehaviourParams>,
     /// What each bot asks for because it joins ([`crate::session`]).
     pub session: Sourced<SessionParams>,
+    /// The mode the run's new world starts in (ADR 0099), by its full name; empty: the one its packs propose. The
+    /// bots do nothing with it: whoever starts the server does.
+    pub mode: Sourced<String>,
     /// What the run must have exercised ([`crate::requires`]).
     pub requires: Sourced<Requires>,
     /// Bots started per second (the join ramp).
@@ -192,6 +197,7 @@ impl BotsConfig {
             mix: Sourced::resolve(Mix::default(), [origin.attach(layer.mix)]),
             behaviours: Sourced::resolve(BehaviourParams::default(), [origin.attach(behaviours)]),
             session: Sourced::resolve(SessionParams::default(), [origin.attach(layer.session)]),
+            mode: Sourced::resolve(String::new(), [origin.attach(layer.mode)]),
             requires: Sourced::resolve(Requires::new(), [origin.attach(layer.requires)]),
             joins_per_second: Sourced::resolve(
                 DEFAULT_JOINS_PER_SECOND,
@@ -250,6 +256,13 @@ impl BotsConfig {
                 "mix",
                 &self.mix.origin,
                 format!("each weight 0 to {MIX_WEIGHT_MAX}, at least one above 0"),
+            );
+        }
+        if !self.mode.value.is_empty() && !is_valid_name(&self.mode.value) {
+            fail(
+                "mode",
+                &self.mode.origin,
+                "the full name of a mode, `ns:mode`, or nothing".to_owned(),
             );
         }
         for (name, least) in &self.requires.value {
@@ -354,6 +367,13 @@ impl BotsConfig {
         SessionParams::default()
             .describe(template)
             .end_section()
+            .field(
+                "mode",
+                "The mode the run's new world starts in, by its full name: `cargo xtask load-test`\n\
+                 writes it in the server's settings. Empty: the one the packs propose. The bots\n\
+                 that place blocks take them from the catalogue: a mode without one gives none.",
+                &String::new(),
+            )
             .field(
                 "requires",
                 "What a load test must have exercised, or it fails: counters, each with the least\n\

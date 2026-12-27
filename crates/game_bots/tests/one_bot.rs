@@ -19,7 +19,7 @@ use bevy::time::TimeUpdateStrategy;
 use game_bots::{BotInput, BotStats, bot_app, connect, dev_authentication, udp_transport};
 use game_protocol::{MoveInput, RefusalReason};
 use game_server::{ChunkStream, JoinLimits, Sessions};
-use game_sim::{SimPos, TICK_DURATION};
+use game_sim::{GameModes, SimPos, TICK_DURATION};
 
 const DEADLINE: Duration = Duration::from_secs(60);
 
@@ -157,8 +157,9 @@ fn a_refused_bot_disconnects_itself() {
     assert!(!stats(&run.bot).in_game);
 }
 
-/// A bot that places blocks finds one in the content the server sends, and the server accepts
-/// them on the ground it walked: the flat world stops nothing, so it never breaks.
+/// A bot that places blocks finds one in the content the server sends, takes a stack of it from the catalogue of
+/// a mode whose blocks are free, and the server accepts those it places on the ground it walked: the flat world
+/// stops nothing, so it never breaks.
 #[test]
 fn a_settler_bot_places_blocks_and_the_server_accepts_them() {
     use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentKind, Profile};
@@ -166,19 +167,27 @@ fn a_settler_bot_places_blocks_and_the_server_accepts_them() {
     let mut params = BehaviourParams::default();
     params.settler.interval_ticks = 30;
     let mut run = Run::new(JoinLimits::default());
+    let world = run.server.world_mut();
+    // As in a load test: what is placed comes out of an inventory.
+    world.remove_resource::<game_server::AsksNoInventory>();
+    let mode = world.resource::<GameModes>().0.named("creative");
+    assert!(mode.is_some());
+    world.insert_resource(game_server::WorldMode(mode));
     run.bot.insert_resource(Behaviour::new(
         Profile::Settler,
         BotRng::for_bot(1, 0),
         &params,
     ));
-    let edits = |bot: &App| {
+    let counts = |bot: &App, kind| {
         let behaviour = bot.world().resource::<Behaviour>();
-        behaviour.counts().get(IntentKind::EditRequest)
+        behaviour.counts().get(kind)
     };
     run.step_until("the settler's blocks were never accepted", |run| {
-        edits(&run.bot).accepted >= 3
+        counts(&run.bot, IntentKind::EditRequest).accepted >= 3
     });
-    assert_eq!(edits(&run.bot).held_back, 0);
+    assert_eq!(counts(&run.bot, IntentKind::EditRequest).held_back, 0);
+    let taken = counts(&run.bot, IntentKind::SlotAction);
+    assert_eq!((taken.sent, taken.held_back), (1, 0));
 }
 
 /// A builder bot digs under its feet on the real server: its edits are accepted, one per

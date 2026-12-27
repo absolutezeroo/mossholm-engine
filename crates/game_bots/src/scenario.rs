@@ -29,6 +29,8 @@ pub struct Scenario {
     pub behaviours: BTreeMap<Profile, Played>,
     pub joins_per_second: u32,
     pub session: SessionParams,
+    /// The mode the server's new world must start in, empty for the one its packs propose.
+    pub mode: String,
     /// Whether some bot needs a right that a player does not have: the server's world must then
     /// allow cheats, and the rights be given (`wants` in the stats' rows).
     pub needs_rights: bool,
@@ -66,6 +68,10 @@ impl Scenario {
         if session != SessionParams::default() {
             let _ = writeln!(text, "session {}", serde_json::to_string(&session)?);
         }
+        let mode = config.mode.value.clone();
+        if !mode.is_empty() {
+            let _ = writeln!(text, "mode {mode}");
+        }
         let mut bots = BTreeMap::new();
         for index in 0..config.bots.value {
             *bots.entry(config.bot(index).1).or_default() += 1;
@@ -81,6 +87,7 @@ impl Scenario {
             first_id: config.first_id.value,
             joins_per_second,
             session,
+            mode,
             requires: config.requires.value.clone(),
         })
     }
@@ -119,6 +126,7 @@ mod tests {
             "(mix: (crowd: 5, builder: 5), first_id: 77, stats_file: \"a\")",
             "(mix: (crowd: 5, builder: 5), requires: {\"server.edits_accepted\": 9})",
             "(mix: (crowd: 5, builder: 5), session: (view_distance: 0, looks: []))",
+            "(mix: (crowd: 5, builder: 5), mode: \"\")",
         ] {
             assert_eq!(key(same), base, "{same}");
         }
@@ -129,6 +137,7 @@ mod tests {
             "(mix: (crowd: 5, builder: 5), behaviours: (builder: (interval_ticks: 31)))",
             "(mix: (crowd: 5, builder: 5), joins_per_second: 21)",
             "(mix: (crowd: 5, builder: 5), session: (far_view: 1))",
+            "(mix: (crowd: 5, builder: 5), mode: \"ns:free\")",
             "(mix: (crowd: 5, builder: 5), session: (looks: [(shape: \"slim\")]))",
         ] {
             assert_ne!(key(other), base, "{other}");
@@ -163,8 +172,8 @@ mod tests {
                 "0307e714eeefcbf0",
                 "8b7d263e41cc24fa",
                 "1b03b090dc6ac497",
-                "2f16e46ccd7627e8",
-                "93c8a0c6f873fb50",
+                "caeea4a0e92384f7",
+                "c12822c991f9cfbf",
             ]
         );
     }

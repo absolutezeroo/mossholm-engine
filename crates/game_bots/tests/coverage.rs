@@ -72,14 +72,10 @@ const EXCUSED: &[(&str, &str)] = &[
     ),
     ("interact", "names the state it sees: a bot holds no world"),
     ("scoop", "names the fluid it sees: a bot holds no world"),
-    ("pour", "a bot holds no item"),
+    ("pour", "a bot holds nothing but blocks"),
     (
         "mine",
         "needs the block's time: a bot holds no world, the load test's server asks for none",
-    ),
-    (
-        "slot action",
-        "the server answers none yet (step I3c), and a bot holds no item",
     ),
     (
         "open inventory",
@@ -88,7 +84,10 @@ const EXCUSED: &[(&str, &str)] = &[
     ("screen action", "the server opens no screen yet (step I3d)"),
     ("close screen", "the server opens no screen yet (step I3d)"),
     ("stop mining", "comes after a \"mine\""),
-    ("hold", "a bot holds no item"),
+    (
+        "hold",
+        "a bot draws nothing, so it says of no hand what it shows",
+    ),
     (
         "emote",
         "a pack's, and a bot reads no pack; it costs what a look does, which bots send",
@@ -97,7 +96,7 @@ const EXCUSED: &[(&str, &str)] = &[
         "come back",
         "a dead player's, once: the load test's server has no gauge that kills",
     ),
-    ("consume", "a bot holds no item"),
+    ("consume", "a bot holds nothing but blocks"),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.
@@ -119,8 +118,14 @@ fn played() -> BTreeSet<&'static str> {
         .chain(&session.in_game)
         .map(name_of)
         .collect();
+    let shipped = game_content::test_support::shipped();
+    let registry = game_content::test_support::shipped_registry();
+    let block = registry.id_of("mossholm_survival:stone");
     for profile in Profile::ALL {
         let mut behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), &params);
+        if behaviour.places() {
+            behaviour.stock_up(&registry, &shipped.items, block);
+        }
         for tick in 0..5_000_i32 {
             // On its way, then held by something.
             let feet = Some(BlockPos::new(tick.min(2_500) / 6, 9, 0));

@@ -86,8 +86,8 @@ pub use explain::{BlockReport, publish_block_reports};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits, OwedGives, SelectedSlot,
-    SlotActionLimits, StackData, WorksLimits,
+    DEFAULT_SLOT_ACTION_REFILL_TICKS, HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits,
+    OwedGives, SelectedSlot, SlotActionLimits, StackData, WorksLimits,
 };
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
@@ -110,7 +110,7 @@ pub use scripts::{PackScript, ScriptSettings, insert_scripts, watch_scripts};
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
-    SessionPlayer, Sessions, WorldContentError, insert_world_registry,
+    SessionPlayer, Sessions, WorldContentError, WorldMode, insert_world_registry,
 };
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,

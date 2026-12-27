@@ -32,14 +32,16 @@ mod spread;
 mod tests;
 mod walk;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU16;
 
 use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};
+use game_content::items::{ItemRegistry, ItemType};
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome};
 use game_sim::{SimPos, Tick};
-use game_voxel::{BlockId, BlockPos, BlockRegistry};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
@@ -296,8 +298,19 @@ pub struct Behaviour {
     /// The blocks its parameters name, and those of them the server's content has.
     blocks: Vec<String>,
     named: BTreeMap<String, BlockId>,
+    /// The stacks of the blocks it places that it did not take yet: placing asks for the item in every mode
+    /// (ADR 0099). A mode whose blocks are free leaves it what it took.
+    to_take: Vec<(ItemTypeId, NonZeroU16)>,
     /// Its player's number, asked for only if it needs a right.
     player: Option<u32>,
+}
+
+/// The first item of `items` that places the block `block`, by type name.
+pub(crate) fn item_placing<'a>(
+    items: &'a ItemRegistry,
+    block: &str,
+) -> Option<(ItemTypeId, &'a ItemType)> {
+    (items.iter()).find(|(_, item)| item.places.as_deref() == Some(block))
 }
 
 /// Ticks between two questions about its player's number: its player may not exist yet.
@@ -330,6 +343,7 @@ impl Behaviour {
             places: params.places(profile),
             blocks: params.blocks(profile),
             named: BTreeMap::new(),
+            to_take: Vec::new(),
             player: None,
         }
     }
@@ -363,6 +377,26 @@ impl Behaviour {
                 }
             }
         }
+    }
+
+    /// Will take, once it plays, a full stack of each block it places: those it named ([`Self::learn`]) and
+    /// `block`, by the `items` of the server's content.
+    pub fn stock_up(
+        &mut self,
+        registry: &BlockRegistry,
+        items: &ItemRegistry,
+        block: Option<BlockId>,
+    ) {
+        let chosen = block.and_then(|block| registry.type_name(registry.block_type(block)?));
+        let named = self.named.keys().map(String::as_str);
+        let names: BTreeSet<&str> = named.chain(chosen).collect();
+        self.to_take = names
+            .into_iter()
+            .filter_map(|name| {
+                let (item, kind) = item_placing(items, name)?;
+                Some((item, NonZeroU16::new(kind.max_stack)?))
+            })
+            .collect();
     }
 
     /// Counts the server's `answers`; the next decision sees them too.
@@ -408,6 +442,12 @@ impl Behaviour {
             && self.tick.is_multiple_of(ASK_PLAYER_TICKS)
         {
             act.command(CommandLine::truncated("whoami"));
+        }
+        if let Some(&(item, count)) = self.to_take.last()
+            && (self.tick).is_multiple_of(IntentKind::SlotAction.interval_ticks())
+            && act.take(item, count)
+        {
+            self.to_take.pop();
         }
         self.tick += 1;
         self.plan.decide(&seen, &mut self.rng, &mut act);
