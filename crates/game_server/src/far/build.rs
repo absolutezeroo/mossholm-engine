@@ -1,8 +1,14 @@
-//! A tile build (ADR 0046 "Production"), run as a task on the server's generation pool, never
+//! A tile build (ADR 0046 "Production"), run as a task on the far view's own pool, never
 //! in a system: the generator's tile of untouched land (exact at level 1, estimated above:
 //! `game_worldgen::TilePath`), then the edited block columns applied over it (the stored
 //! surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this
 //! run's entries, copied into the task when it starts), then encoded and compressed.
+//!
+//! An exact tile of land nobody was near takes tens of milliseconds. It is made in parts of one or
+//! two ([`WorldGenerator::prepare_exact_tile`]), the task giving its thread and its place among the
+//! work behind the frame (`game_work`) back between two, so that what is more urgent never waits for
+//! a whole tile. As many tiles are begun as the pool has threads (`turns`): else all those asked for
+//! would go forward together, and the nearest come no sooner than the last.
 //!
 //! Applying an edited block column ([`apply_edits`]): the sample reading that column takes its
 //! top; every sample is raised to the highest edited top inside its cell (the `2^L × 2^L`
@@ -15,6 +21,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use bevy::tasks::futures_lite::future::yield_now;
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceEntry};
 use game_profiler::Measure;
 use game_protocol::TilePayload;
@@ -23,11 +30,13 @@ use game_voxel::{
     far::{MIN_TILE_LEVEL, TileKey, Under},
 };
 use game_worldgen::{TilePath, WorldGenerator};
+use tokio::sync::Semaphore;
 
 use super::rings::tile_columns;
 
-/// A tile of untouched land made, exact (the near ring) or estimated, the edits put over it, and the
-/// whole encoded and compressed.
+/// A tile of untouched land made, exact (the near ring: each of its parts, then its end) or
+/// estimated, the edits put over it, and the whole encoded and compressed.
+static EXACT_PART: Measure = Measure::new("far.make_exact_part");
 static EXACT: Measure = Measure::new("far.make_exact");
 static ESTIMATED: Measure = Measure::new("far.make_estimated");
 static EDITS: Measure = Measure::new("far.edits");
@@ -40,6 +49,8 @@ static ENCODE: Measure = Measure::new("far.encode");
 #[derive(Resource, Clone)]
 pub struct TileGenerator {
     tile: Arc<dyn Fn(TileKey) -> SurfaceTile + Send + Sync>,
+    /// Makes one part of a tile beforehand, `false` once there is none left.
+    prepare: Arc<dyn Fn(TileKey, usize) -> bool + Send + Sync>,
 }
 
 impl TileGenerator {
@@ -47,20 +58,39 @@ impl TileGenerator {
     /// estimated surface above (no chunk column sampled, no cache touched).
     #[must_use]
     pub fn new(generator: Arc<WorldGenerator>) -> Self {
-        Self::from_fn(move |key| {
-            let path = if key.level() == MIN_TILE_LEVEL {
-                TilePath::Exact
-            } else {
-                TilePath::Estimated
-            };
-            generator.surface_tile(key, path)
-        })
+        let parts = Arc::clone(&generator);
+        Self {
+            prepare: Arc::new(move |key, part| {
+                key.level() == MIN_TILE_LEVEL && parts.prepare_exact_tile(key, part)
+            }),
+            ..Self::from_fn(move |key| {
+                let path = if key.level() == MIN_TILE_LEVEL {
+                    TilePath::Exact
+                } else {
+                    TilePath::Estimated
+                };
+                generator.surface_tile(key, path)
+            })
+        }
     }
 
     /// Any tile function (tests: a stand-in, or one that blocks).
     pub fn from_fn(tile: impl Fn(TileKey) -> SurfaceTile + Send + Sync + 'static) -> Self {
         Self {
             tile: Arc::new(tile),
+            prepare: Arc::new(|_, _| false),
+        }
+    }
+
+    /// The same tiles, `prepare` called first for each part.
+    #[cfg(test)]
+    pub(crate) fn in_parts(
+        self,
+        prepare: impl Fn(TileKey, usize) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            prepare: Arc::new(prepare),
+            ..self
         }
     }
 
@@ -98,13 +128,15 @@ pub(crate) struct BuildOutcome {
 
 /// Builds tile `key` at `revision`: `generator`'s tile, the stored surface rows of its chunk
 /// columns (`loads`; none without a world database), then `run`, this run's edited entries
-/// (applied after the stored ones: they are newer). For the generation pool, never a system.
+/// (applied after the stored ones: they are newer). For the far view's pool, never a system.
+/// `turns` has one permit a thread of it.
 pub(crate) async fn build_tile(
     key: TileKey,
     revision: u32,
     generator: TileGenerator,
     loads: Option<ChunkLoads>,
     run: ColumnEntries,
+    turns: Arc<Semaphore>,
 ) -> BuildOutcome {
     let outcome = |built| BuildOutcome {
         key,
@@ -123,8 +155,23 @@ pub(crate) async fn build_tile(
             Err(error) => return outcome(Built::Retry(error.to_string())),
         },
     };
+    // Held to the end, so that a tile begun is ended before another is. Never an error: nobody
+    // closes it.
+    let _turn = turns.acquire().await;
     // A panic fails this tile, not the server; the generator's caches are memos of a pure
     // function whose lock recovers from poisoning (`game_worldgen`).
+    let panicked = || Built::Failed("the tile generator panicked".to_owned());
+    for part in 0.. {
+        let more = catch_unwind(AssertUnwindSafe(|| {
+            let _scope = EXACT_PART.scope();
+            (generator.prepare)(key, part)
+        }));
+        match more {
+            Ok(true) => yield_now().await,
+            Ok(false) => break,
+            Err(_) => return outcome(panicked()),
+        }
+    }
     let built = catch_unwind(AssertUnwindSafe(|| {
         let make = if key.level() == MIN_TILE_LEVEL {
             &EXACT
@@ -151,7 +198,7 @@ pub(crate) async fn build_tile(
             unreadable,
         },
         Ok(Err(error)) => Built::Failed(error),
-        Err(_) => Built::Failed("the tile generator panicked".to_owned()),
+        Err(_) => panicked(),
     })
 }
 

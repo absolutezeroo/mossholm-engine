@@ -47,7 +47,7 @@ Where the time goes, in the build everybody runs (ADR 0077).
   - used by: `capture`, `perfetto`, `game_client::terrain::light::worker`, `game_client::terrain::meshing::attempts`, `game_server::world::generation::progress`
 - **`measure`** `crates/game_profiler/src/measure.rs`: Named pieces of work: `Measure` and the `Scope` that times one of them.
   - uses: `(crate root)`, `clock`, `histogram`, `record`
-  - used by: `capture`, `journey`, `report`, `game_profiler_bevy`, `game_client::debug::capture`, `game_client::debug::profiler`, `game_client::net::world_sync`, `game_client::skies::falling`, `game_client::terrain::chunks`, `game_client::terrain::chunks::build`, `game_client::terrain::far::meshing`, `game_client::terrain::light` and 8 more
+  - used by: `capture`, `journey`, `report`, `game_profiler_bevy`, `game_client::debug::capture`, `game_client::debug::profiler`, `game_client::net::world_sync`, `game_client::skies::falling`, `game_client::terrain::chunks`, `game_client::terrain::chunks::build`, `game_client::terrain::far::meshing`, `game_client::terrain::light` and 9 more
 - **`os_threads`** `crates/game_profiler/src/os_threads.rs`: What the system says of this process's threads: the processor time each one got, and how long it was ready to run without a core.
   - used by: `capture`
 - **`perfetto`** `crates/game_profiler/src/perfetto.rs`: A capture as a Perfetto trace, the format its timeline (`ui.perfetto.dev`, which reads the file in the browser) and its SQL shell (`trace_processor`) open: a list of `TracePacket`s in the protobuf encoding, of which only three forms are needed (a varint, a 64-bit number, a length and its bytes), so no library is.
@@ -1207,7 +1207,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::caves::pools`, `(crate root)`, `caves::entrances`, `column`, `noise`, `sea`
   - used by: `caves`
 - **`chunk`** `crates/game_worldgen/src/chunk.rs`: One chunk generated: the early exits that prove it uniform, then its terrain, features, caves and fluids, in that order.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `(crate root)`, `caves`, `column`, `density`, `features::view`, `sea`, `work`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `(crate root)`, `caves`, `column`, `density`, `features`, `features::view`, `sea`, `work`
 - **`climate`** `crates/game_worldgen/src/climate.rs`: Climate: the values a biome is chosen from, each a field of the pack (`fields`), read per block column.
   - used by: `(crate root)`, `caves::biomes`, `column`, `features::anchors`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: the pack's fields → climate, surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
@@ -1238,7 +1238,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `game_server::far::build`
 - **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21): drawn from the pre-grown programs of the `features` section of `worldgen.ron` (`game_content::worldgen::FeatureSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `game_content::worldgen::programs`, `(crate root)`, `biome`, `column`, `features::crowns`, `features::scatter`, `features::shapes`, `hash`, `noise`
-  - used by: `(crate root)`, `build`, `features::anchors`, `features::crowns`, `features::scatter`, `features::shapes`, `features::view`
+  - used by: `(crate root)`, `build`, `chunk`, `features::anchors`, `features::crowns`, `features::scatter`, `features::shapes`, `features::view`
 - **`features::anchors`** `crates/game_worldgen/src/features/anchors.rs`: Where features stand: at most one anchor per grid cell of each placement, kept or refused by its own block column alone (level one of `super`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::worldgen::features`, `biome`, `climate`, `column`, `features`, `hash`
   - used by: `(crate root)`, `features::scatter`, `features::view`
@@ -2232,11 +2232,14 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `character::animation::first_person`, `character::light`, `character::particles`, `debug::overlay::lines`, `debug::remote::status`, `happened::players`, `net::players::smoothing`, `player::aim`, `player::camera`, `shading::held_light`
 - **`video`** `crates/game_client/src/video.rs`: The picture's settings (stages O-5 to O-7 of `docs/specs/options-menu.md`, the `video` section of `client.ron`): the field of view, the window's mode, VSync and the frame cap, each applied in the running game when its setting changes.
-  - uses: `(crate root)`, `schedule`, `settings::fields`, `terrain::far::camera`, `video::failure`, `video::memory`, `video::placement`, `video::renderer`, `video::screens`
+  - uses: `(crate root)`, `schedule`, `settings::fields`, `terrain::far::camera`, `video::failure`, `video::give_back`, `video::memory`, `video::placement`, `video::renderer`, `video::screens`
   - used by: `(crate root)`, `menu::keep_display`, `menu::notices`, `settings::layer`, `settings::sections`, `shading::lighting`, `terrain::animation`, `terrain::covered`, `terrain::facing`, `terrain::moving`, `video::memory`, `video::renderer`
 - **`video::failure`** `crates/game_client/src/video/failure.rs`: A renderer that failed (a lost graphics card, its memory full): the game closes, and says why in its log, to who ran it, and on the title of the next start.
   - uses: `texts`
   - used by: `video`, `game_client (bin)`, `game`
+- **`video::give_back`** `crates/game_client/src/video/give_back.rs`: What a finished frame held on the graphics card, given back behind the next one (`GiveBack`).
+  - uses: `game_profiler::measure`
+  - used by: `video`
 - **`video::memory`** `crates/game_client/src/video/memory.rs`: The game's share of the graphics card's memory: past `VideoSettings::memory_limit_mib`, the client asks the server for a smaller view distance and the player is told, where the game went on until the card was full and closed.
   - uses: `app_state`, `net::view_distance`, `schedule`, `settings::view`, `terrain::chunks::entities`, `terrain::meshing`, `video`
   - used by: `video`
@@ -2432,7 +2435,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`far`** `crates/game_server/src/far.rs`: The far view (ADR 0046): the server builds surface tiles of the world around each player who asks and streams them to it, after the full chunks, on the far channel (`game_net::FarChannel`).
   - uses: `game_protocol::far`, `far::systems`, `schedule`, `session::join::limits`, `shutdown`, `world::generation`, `world::places`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `far::stream`, `far::surface`, `far::systems`
-- **`far::build`** `crates/game_server/src/far/build.rs`: A tile build (ADR 0046 "Production"), run as a task on the server's generation pool, never in a system: the generator's tile of untouched land (exact at level 1, estimated above: `game_worldgen::TilePath`), then the edited block columns applied over it (the stored surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this run's entries, copied into the task when it starts), then encoded and compressed.
+- **`far::build`** `crates/game_server/src/far/build.rs`: A tile build (ADR 0046 "Production"), run as a task on the far view's own pool, never in a system: the generator's tile of untouched land (exact at level 1, estimated above: `game_worldgen::TilePath`), then the edited block columns applied over it (the stored surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this run's entries, copied into the task when it starts), then encoded and compressed.
   - uses: `game_profiler::measure`, `game_voxel::far`, `game_voxel::spatial::coords`, `game_protocol::far`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::writer::load`, `game_worldgen`, `game_worldgen::far`, `far::rings`
   - used by: `far::surface`, `far::systems`, `startup`, `world::generation::generator`
 - **`far::cache`** `crates/game_server/src/far/cache.rs`: The built tiles kept in memory (ADR 0046 "Production": never stored whole): a bounded cache by tile, each entry at one revision, the least recently used dropped first.

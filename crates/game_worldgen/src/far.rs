@@ -58,6 +58,32 @@ impl WorldGenerator {
         }
     }
 
+    /// Computes part `part` (from 0) of what the exact tile of `key` reads, and keeps it for
+    /// [`Self::surface_tile`]; `false` once there is none left. Cold, a tile takes many times
+    /// longer than any of its parts: a thread that others wait for can stop between two. It
+    /// changes no tile, only what is left to compute.
+    pub fn prepare_exact_tile(&self, key: TileKey, part: usize) -> bool {
+        let part = i32::try_from(part).unwrap_or(i32::MAX);
+        let side = 1_i32 << key.level();
+        let (x, z) = (key.x() * side, key.z() * side);
+        // The features reach a chunk column from those around it.
+        let reach = side + 2;
+        let mut before = 0;
+        if let Some(features) = &self.features {
+            if part < reach * reach {
+                self.anchors_in(features, x - 1 + part % reach, z - 1 + part / reach);
+                return true;
+            }
+            before = reach * reach;
+        }
+        let part = part - before;
+        if part < side * side {
+            NearColumn::of(self, ChunkPos::new(x + part % side, 0, z + part / side));
+            return true;
+        }
+        false
+    }
+
     fn exact_tile(&self, key: TileKey) -> SurfaceTile {
         self.exact_tile_from(key, false)
     }

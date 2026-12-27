@@ -85,6 +85,14 @@ The owner asked for the second layer the open points kept: a shallow fluid lost 
 - **Edits.** A sample whose top an edit changed tells nothing under it: a stored surface row holds the top alone. A build is a full column, a changed fluid lies over the grey. An edit lower than the top (a sea bottom dug, the space under a crown filled) changes no row: the tile goes on telling the ground as generated.
 - **Accepted differences.** What stands between a crown and the ground (a lower crown) is not shown at level 1. A thin stem that an edit leaves as the top of its column is shown as a full block of itself, not as its cover.
 
+## Amendment (2026-12-27, Proposed): no level under full chunks that hide it, exact tiles in parts
+
+Measured in a flight at 32 chunks: 992 exact tiles took 12 s of the 14 s of the far view's thread, up to 33 ms each, for tiles no one saw. Level 1 ends at 24 chunks, under the full chunks.
+
+- **A level whose whole ring lies under the drawn chunks is left out**, the next one covering its place. That is level 1 from a view distance of 31. What is seen past the chunks does not change; "streaming holes show land" still holds, one level coarser. This is a part of the lever kept for stage L7, "no tile under full chunks".
+- **An exact tile is made in parts**, its thread and its place among the work behind the frame (ADR 0089) given back in between. One tile a thread is begun at a time.
+- Rejected: leaving out the level 1 tiles one by one as the chunks reach them. With a small view they are already built and sent by then, and a coarser one would be built and sent again.
+
 ## Open points and references
 
 - What an edited column holds under its top, if builds that hang look wrong; far lights at night (dark in v1).

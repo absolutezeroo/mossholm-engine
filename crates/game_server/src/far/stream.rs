@@ -5,9 +5,10 @@
 //! the server's `far_view_radius`, applied at most once per `view_distance_cooldown_ticks`)
 //! and acknowledges tiles (`TileAck`, freeing the window like `ChunkAck`); the server alone
 //! picks the tiles, around its own position of the player (INV-18). The desired tiles
-//! (`rings::desired_tiles`) are computed again only when the player's chunk column or the
-//! radius changes; between two changes a tick costs what it sends: the places left to send are
-//! kept (`waiting`), so what the client already holds is never walked again (INV-30).
+//! (`rings::desired_tiles`) are computed again only when the player's chunk column, the
+//! radius or how far its full chunks are drawn changes; between two changes a tick costs what
+//! it sends: the places left to send are kept (`waiting`), so what the client already holds is
+//! never walked again (INV-30).
 //!
 //! Sending is nearest first and stops at the first tile not built yet, like the chunks: a tile
 //! is sent when it is not held, or held at an older revision than the server's. A held tile no
@@ -82,6 +83,8 @@ pub struct TileStream {
     pending: Option<u8>,
     /// The player's chunk column the desired tiles were computed for.
     centre: Option<(i32, i32)>,
+    /// How far its full chunks are drawn, in chunks: they hide the tiles under them.
+    drawn: i32,
     /// The desired tiles, nearest first, and each one's place in that order.
     desired: Vec<TileKey>,
     index: BTreeMap<TileKey, usize>,
@@ -134,6 +137,7 @@ impl TileStream {
             cooldown_left: 0,
             pending: None,
             centre: None,
+            drawn: 0,
             desired: Vec::new(),
             index: BTreeMap::new(),
             waiting: BTreeSet::new(),
@@ -235,14 +239,16 @@ impl TileStream {
         })
     }
 
-    /// One server tick of following the player at chunk column `centre`: the desired tiles
-    /// computed again when it changed (constant work otherwise). Returns the tiles to unload
+    /// One server tick of following the player at chunk column `centre`, its full chunks drawn out to
+    /// `drawn` chunks: the desired tiles computed again when either changed (constant work
+    /// otherwise). Returns the tiles to unload
     /// at once (no desired tile overlaps them, or every one that does is held).
-    pub fn follow(&mut self, centre: (i32, i32)) -> Vec<TileKey> {
-        if self.centre == Some(centre) {
+    pub fn follow(&mut self, centre: (i32, i32), drawn: i32) -> Vec<TileKey> {
+        if self.centre == Some(centre) && self.drawn == drawn {
             return Vec::new();
         }
         self.centre = Some(centre);
+        self.drawn = drawn;
         self.recompute()
     }
 
@@ -251,7 +257,7 @@ impl TileStream {
     /// those that may go at once.
     fn recompute(&mut self) -> Vec<TileKey> {
         self.desired = match self.centre {
-            Some(centre) => desired_tiles(centre, self.radius),
+            Some(centre) => desired_tiles(centre, self.radius, self.drawn),
             None => Vec::new(),
         };
         self.index = self

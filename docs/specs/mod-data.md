@@ -16,8 +16,8 @@ cables at every tick would not hold with 100 players (ADR 0029).
 | 1 | Data on item stacks and on blocks (this file) | all three |
 | 2 | A mod is told of all that happens to its blocks: placed, gone, moved, a neighbour changed | all three |
 | 3 | Networks of connected blocks, and calls from one mod to another | cables, pipes, shafts, add-ons |
-| 4 | Recipes and crafting | autocrafting, processing machines |
-| 5 | Items in the world: dropped, carried by belts | altars, belts |
+| 4 | Recipes and crafting ([`items-in-the-world.md`](items-in-the-world.md), L3 and L4) | autocrafting, processing machines |
+| 5 | Items in the world: dropped, carried by belts ([`items-in-the-world.md`](items-in-the-world.md), L1 and L2) | altars, belts |
 | 6 | Entities: projectiles, then creatures | bursts, mobs |
 | 7 | Structures that move | contraptions |
 

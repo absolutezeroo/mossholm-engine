@@ -251,6 +251,18 @@ pub fn moved(words: [u32; 3], away: Away) -> [u32; 3] {
     ]
 }
 
+/// How many of the packed `vertices`, four a face, are of faces that lie on the grid of the
+/// blocks, drawn in their place and whose texture runs along no flow: those a lighter vertex would
+/// hold (ADR 0090).
+#[must_use]
+pub fn on_the_grid(vertices: &[[u32; 3]]) -> usize {
+    // A whole block is sixteen sixteenths: the low bits of each coordinate are then none.
+    const WITHIN: u32 = 15 | 15 << POSITION_BITS | 15 << (2 * POSITION_BITS);
+    let (faces, _) = vertices.as_chunks::<4>();
+    let whole = |[at, look, _]: &[u32; 3]| at & WITHIN == 0 && look & 7 < FLOWING_TOP;
+    4 * faces.iter().filter(|face| face.iter().all(whole)).count()
+}
+
 /// The face whose outward normal is the mesher's axis-aligned unit `normal`.
 #[must_use]
 pub fn face_of(normal: [f32; 3]) -> Face {

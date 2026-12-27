@@ -39,7 +39,7 @@ pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 pub use cells::block_or_air;
 pub use cells::{collision_cell, ray_cell};
 pub use count::{ChunkCounter, Counted};
-pub use entities::{Bucket, ChunkEntities, MeshSize};
+pub use entities::{Bucket, ChunkEntities, Makeup, MeshSize};
 
 /// The meshes made within the frame, for the blocks the player changed.
 static MESH_NOW: Measure = Measure::new("mesh.now");
@@ -274,9 +274,10 @@ impl ChunkMeshes<'_, '_> {
     /// place; a bucket's `None` removes its mesh. Only asset inserts and entity spawns or
     /// despawns: the meshes were built off the main thread.
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
-        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque, mesh.opaque_runs);
-        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout, mesh.cutout_runs);
-        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent, None);
+        let [opaque, cutout, blended] = mesh.on_the_grid;
+        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque, mesh.opaque_runs, opaque);
+        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout, mesh.cutout_runs, cutout);
+        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent, None, blended);
         self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
@@ -287,7 +288,7 @@ impl ChunkMeshes<'_, '_> {
 
     fn apply_models(&mut self, pos: ChunkPos, models: Option<ModelMesh>) {
         let (mesh, until) = models.map(|models| (models.mesh, models.until)).unzip();
-        self.apply_bucket(pos, Bucket::Models, mesh, None);
+        self.apply_bucket(pos, Bucket::Models, mesh, None, 0);
         let entity = self.entities.map.get(&(pos, Bucket::Models));
         if let (Some(chunk), Some(until)) = (entity, until) {
             self.commands.entity(chunk.entity).insert(until);
@@ -300,6 +301,7 @@ impl ChunkMeshes<'_, '_> {
         bucket: Bucket,
         mesh: Option<Mesh>,
         runs: Option<Runs>,
+        on_the_grid: usize,
     ) {
         let key = (pos, bucket);
         let Some(mesh) = mesh else {
@@ -311,6 +313,7 @@ impl ChunkMeshes<'_, '_> {
         };
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
+        let makeup = Makeup::of(&mesh, on_the_grid);
         let bounds = fixed_bounds(&mesh);
         let sides = runs.map(|runs| Sides { chunk: pos, runs });
         let culls = self.culls();
@@ -319,9 +322,11 @@ impl ChunkMeshes<'_, '_> {
             entities.totals.subtract(chunk.size);
             entities.totals.add(size);
             chunk.size = size;
+            let (entity, id) = (chunk.entity, chunk.handle.id());
+            entities.made_of(key, makeup);
             // An `Index` id from `Assets::add` is always accepted.
-            let _ = self.meshes.insert(chunk.handle.id(), mesh);
-            let mut entity = self.commands.entity(chunk.entity);
+            let _ = self.meshes.insert(id, mesh);
+            let mut entity = self.commands.entity(entity);
             if let Some(bounds) = bounds {
                 entity.try_insert(bounds);
             }
@@ -363,6 +368,7 @@ impl ChunkMeshes<'_, '_> {
             entity.insert(NoCpuCulling);
         }
         self.entities.insert(key, entity.id(), handle, size);
+        self.entities.made_of(key, makeup);
     }
 }
 

@@ -57,7 +57,8 @@ anyhow.workspace = true
 # The `signals` thread (src/signals.rs): a current-thread runtime with the OS
 # stop requests (only tokio keeps Windows' console close grace period); its events reach the
 # thread's loop through a channel.
-tokio = { workspace = true, features = ["rt", "signal"] }
+# `sync`: the turns of the far view's tiles (src/far/build.rs), a lock that needs no runtime.
+tokio = { workspace = true, features = ["rt", "signal", "sync"] }
 async-channel.workspace = true
 
 [dev-dependencies]

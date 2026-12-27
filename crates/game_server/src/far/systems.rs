@@ -118,7 +118,7 @@ pub(crate) fn stream_tiles(
             continue;
         }
         let centre = pos.0.block().chunk();
-        let mut unload = tiles.follow((centre.x, centre.z));
+        let mut unload = tiles.follow((centre.x, centre.z), chunks.drawn_radius());
         let change = tiles.apply_request();
         if let Some(change) = &change {
             unload.extend(change.unload.iter().copied());

@@ -61,7 +61,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Accepted (2026-12-23) |
 | 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Accepted (2026-12-23) (`falls`, `span` and `chance` amendments accepted 2026-12-25) |
-| 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Accepted (2026-12-23) |
+| 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Accepted (2026-12-23; hidden level and exact tiles in parts Proposed 2026-12-27) |
 | 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Accepted (2026-12-23) (amendment on which worlds distrust their generated fluid accepted 2026-12-25) |
 | 0048 | [The options menu edits the client's settings live, and the game writes `client.ron` at runtime](0048-the-options-menu-edits-client-settings-live-and-the-game-wri.md) | Accepted (2026-12-23) |
 | 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Accepted (2026-12-23) |
@@ -96,3 +96,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0087 | [The sides of a chunk that face away are left out, by drawing a run of its indices](0087-the-sides-of-a-chunk-that-face-away-are-left-out-by-drawing-a-run-of-its-indices.md) | Proposed (2026-12-26) |
 | 0088 | [A container's stacks belong to its cell, not to its block](0088-a-container-s-stacks-belong-to-its-cell-not-to-its-block.md) | Proposed (2026-12-26) |
 | 0089 | [The work behind the frame shares a number of places, counted from the machine](0089-the-work-behind-the-frame-shares-a-number-of-places.md) | Proposed (2026-12-26) |
+| 0090 | [A whole block's face takes eight bytes a corner, and every index two](0090-a-whole-block-s-face-takes-eight-bytes-a-corner.md) | Accepted (2026-12-27) |
