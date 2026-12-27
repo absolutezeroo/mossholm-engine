@@ -348,8 +348,12 @@ fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Play
     let mut host = ScriptHost::new(guest, Limits::default(), &allowed)
         .map_err(|error| anyhow!("the runtime does not start: {error}"))?;
     for script in scripts {
+        host.expect_data(&script.name, script.data_version);
         host.load(&script.name, &script.source)
             .map_err(|error| anyhow!("{}: {error}", script.name))?;
+    }
+    if let Some(failure) = host.check_data().first() {
+        bail!("{}: {}", failure.script, failure.why);
     }
     Ok(host)
 }
@@ -425,6 +429,8 @@ fn play(
         ..Played::default()
     };
     let mut asked = Vec::new();
+    // A new world's data is upgraded from nothing before anything happens in it.
+    world = settle(&mut host, world, &mut asked)?;
     for (number, step) in (1..).zip(steps) {
         let at = |(x, y, z): (i32, i32, i32)| Pos { x, y, z };
         match step {

@@ -16,7 +16,7 @@ use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, PUBLIC, pack_of};
-use crate::storage::{MAX_KEY, MAX_VALUE, Pack};
+use crate::storage::{MAX_KEY, MAX_VALUE, Pack, RESERVED};
 use crate::timers::{MAX_SECONDS, Timers};
 
 /// What a script reads of the world, answered by the server.
@@ -562,7 +562,17 @@ impl<W> storage::Host for State<W> {
     fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
         // A question like the others, asked from a handler alone.
         self.read()?;
-        Ok(self.pack.get(&key).cloned())
+        let kept = (!key.starts_with(RESERVED)).then(|| self.pack.get(&key));
+        Ok(kept.flatten().cloned())
+    }
+
+    fn keys(&mut self, prefix: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        self.read()?;
+        let long = after.as_ref().is_some_and(|after| after.len() > MAX_KEY);
+        if prefix.len() > MAX_KEY || long {
+            return Err(wasmtime::Error::msg("a key past its bounds"));
+        }
+        Ok(self.pack.keys(&prefix, after.as_deref()))
     }
 
     fn set(&mut self, key: String, value: Option<Vec<u8>>) -> wasmtime::Result<bool> {
@@ -571,6 +581,9 @@ impl<W> storage::Host for State<W> {
         let long = value.as_ref().is_some_and(|value| value.len() > MAX_VALUE);
         if key.is_empty() || key.len() > MAX_KEY || long {
             return Err(wasmtime::Error::msg("a key or a value past its bounds"));
+        }
+        if key.starts_with(RESERVED) {
+            return Ok(false);
         }
         Ok(self.pack.set(&self.limits, key, value))
     }
@@ -689,6 +702,8 @@ impl<W: ScriptWorld> Script<W> {
         others: &Arc<Others>,
     ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
+        // Those of this call: an upgrade is held to others.
+        state.limits = *limits;
         state.world = Some(world);
         state.others = Some(Arc::clone(others));
         std::mem::swap(&mut state.pack, pack);
@@ -763,6 +778,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
+            Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
             Event::ModsMessage(event) => exports.call_mods_message(store, event),

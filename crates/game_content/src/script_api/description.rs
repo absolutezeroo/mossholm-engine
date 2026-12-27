@@ -749,9 +749,24 @@ pub const API: &[Module] = &[
         name: "storage",
         doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
               seen by no other. Its changes are made at once, and kept only if every handler of \
-              the event ends well.",
+              the event ends well. A pack whose `pack.ron` raises `data_version` hears \
+              `on_upgrade` before anything else; one older than its world's data runs no script.",
         experimental: false,
-        events: &[],
+        events: &[Event {
+            name: "upgrade",
+            doc: "The data was kept by an older `data_version` of the pack: brought to this one \
+                  by one handler, in one script, whose writes and the new version are saved \
+                  together or not at all. It has far more steps, questions and written bytes than \
+                  an ordinary event.",
+            fields: &[
+                field(
+                    "was",
+                    Kind::Count,
+                    "The version of the data, 0 for none said, a new world's too.",
+                ),
+                field("version", Kind::Count, "The pack's `data_version`."),
+            ],
+        }],
         reads: &[
             Read {
                 name: "get",
@@ -772,6 +787,23 @@ pub const API: &[Module] = &[
                     },
                 ],
                 gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "keys",
+                doc: "The keys that begin with a text, in byte order, 256 at a time.",
+                takes: &[
+                    field(
+                        "prefix",
+                        Kind::Text,
+                        "What they begin with, 256 bytes at most.",
+                    ),
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Key),
+                        doc: "Those after this one alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::Key),
             },
         ],
         commands: &[],

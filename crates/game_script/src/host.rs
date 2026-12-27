@@ -1,7 +1,7 @@
 //! Every script of a server: loading them, queueing what happens and running, each tick, what
 //! the tick's budget of steps holds.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -11,7 +11,8 @@ use wasmtime::component::{Component, Linker};
 use wasmtime::{Collector, Config, Engine};
 
 use crate::bindings::{
-    Command, Hook, ModPre, ModsMessageEvent, ServerRefusedEvent, TimersFiredEvent,
+    Command, Hook, ModPre, ModsMessageEvent, ServerRefusedEvent, StorageUpgradeEvent,
+    TimersFiredEvent,
 };
 use crate::event::Event;
 use crate::limits::{CLOCK_MS, Limits};
@@ -166,6 +167,10 @@ pub struct ScriptHost<W: 'static> {
     scripts: Vec<Hearing<W>>,
     /// What each pack keeps, by name: what was saved, and what its scripts set.
     packs: Vec<(String, Pack)>,
+    /// The `data_version` of each pack with a script.
+    declared: BTreeMap<String, u32>,
+    /// Packs one of whose scripts did not load.
+    incomplete: BTreeSet<String>,
     /// The timers saved for scripts that are not loaded, by script.
     kept: BTreeMap<String, Timers>,
     /// What each script knows of the others.
@@ -284,6 +289,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             allowed,
             scripts: Vec::new(),
             packs: Vec::new(),
+            declared: BTreeMap::new(),
+            incomplete: BTreeSet::new(),
             kept: BTreeMap::new(),
             others: Arc::default(),
             outbox: Vec::new(),
@@ -305,13 +312,16 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 why: "its name is not one a script may have".to_owned(),
             });
         }
-        let (script, lines) = Script::load(&self.pre, &self.limits, name, source, &self.allowed)
-            .map_err(|why| LoadError::Script {
-                name: name.to_owned(),
-                why,
-            })?;
-        // A script's name begins with its pack's.
-        let pack = self.pack(name.split_once(':').map_or(name, |(pack, _)| pack));
+        let loaded = Script::load(&self.pre, &self.limits, name, source, &self.allowed);
+        let (script, lines) = match loaded {
+            Ok(loaded) => loaded,
+            Err(why) => {
+                self.incomplete.insert(pack_of(name).to_owned());
+                let name = name.to_owned();
+                return Err(LoadError::Script { name, why });
+            }
+        };
+        let pack = self.pack(pack_of(name));
         Arc::make_mut(&mut self.others)
             .running
             .insert(name.to_owned());
@@ -325,6 +335,103 @@ impl<W: ScriptWorld> ScriptHost<W> {
             timers: self.kept.remove(name).unwrap_or_default(),
         });
         Ok(lines)
+    }
+
+    /// Says what `data_version` the pack of the script `script` is of, before it loads.
+    pub fn expect_data(&mut self, script: &str, version: u32) {
+        self.declared.insert(pack_of(script).to_owned(), version);
+    }
+
+    /// Compares what each pack's data is of with what the pack says, once what was saved is
+    /// restored and the scripts are loaded: an upgrade is queued, to be heard before anything
+    /// else of its pack, or the pack's scripts are stopped. Why, for each one stopped.
+    pub fn check_data(&mut self) -> Vec<Failure> {
+        let mut stopped = Vec::new();
+        for (name, version) in self.declared.clone() {
+            let index = self.pack(&name);
+            let hearers: Vec<usize> = (self.scripts.iter().enumerate())
+                .filter(|(_, hearing)| {
+                    hearing.pack == index && hearing.script.hears.contains(&Hook::StorageUpgrade)
+                })
+                .map(|(at, _)| at)
+                .collect();
+            let Some((_, pack)) = self.packs.get_mut(index) else {
+                continue;
+            };
+            let why = match pack.data_version() {
+                Some(was) if was == version => continue,
+                None => "the version of its data cannot be read".to_owned(),
+                Some(was) if was > version => format!(
+                    "its data is of version {was}, newer than the pack's {version}: left as it is"
+                ),
+                Some(_) if self.incomplete.contains(&name) => {
+                    "a script of its pack did not load: its data is not brought up to date"
+                        .to_owned()
+                }
+                Some(was) => match hearers.as_slice() {
+                    // Nothing to change in it.
+                    [] => {
+                        pack.stamp(version);
+                        pack.keep();
+                        continue;
+                    }
+                    &[at] => {
+                        pack.upgrading = true;
+                        let event = Event::StorageUpgrade(StorageUpgradeEvent { was, version });
+                        if let Some(hearing) = self.scripts.get_mut(at) {
+                            hearing.queue.push_front(Queued {
+                                // Before all that was queued.
+                                place: 0,
+                                event: Arc::new(event),
+                                after: After::default(),
+                                since: self.now,
+                            });
+                        }
+                        continue;
+                    }
+                    _ => "two scripts of its pack hear storage.on_upgrade".to_owned(),
+                },
+            };
+            stopped.extend(self.hold(index, &why));
+        }
+        stopped
+    }
+
+    /// Stops every script of the pack at `index` that still runs.
+    fn hold(&mut self, index: usize, why: &str) -> Vec<Failure> {
+        let mut stopped = Vec::new();
+        for hearing in &mut self.scripts {
+            if hearing.pack != index || hearing.script.stopped {
+                continue;
+            }
+            hearing.script.stopped = true;
+            hearing.queue.clear();
+            hearing.failure = Some(why.to_owned());
+            Arc::make_mut(&mut self.others)
+                .running
+                .remove(&hearing.script.name);
+            stopped.push(Failure {
+                script: hearing.script.name.clone(),
+                why: why.to_owned(),
+            });
+        }
+        if let Some((_, pack)) = self.packs.get_mut(index) {
+            pack.upgrading = false;
+        }
+        stopped
+    }
+
+    /// After the upgrade of the pack at `index` to `version` ran: its other scripts run if it
+    /// was made, none does otherwise.
+    fn end_upgrade(&mut self, index: usize, version: u32) -> Vec<Failure> {
+        let Some((_, pack)) = self.packs.get_mut(index) else {
+            return Vec::new();
+        };
+        pack.upgrading = false;
+        if pack.data_version() == Some(version) {
+            return Vec::new();
+        }
+        self.hold(index, "its data was not brought up to date")
     }
 
     /// The place of the pack `name`, a new one when it has none.
@@ -417,16 +524,22 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
         Arc::make_mut(&mut self.others).running.clear();
         self.outbox.clear();
+        self.declared.clear();
+        self.incomplete.clear();
+        for (_, pack) in &mut self.packs {
+            pack.upgrading = false;
+        }
         self.dropped = 0;
     }
 
     /// Takes over from `old`, which a reload replaces: what the packs keep, the timers and, for
     /// the scripts of the same name, what waits to be heard. `old` is left with nothing.
-    pub fn take_over(&mut self, old: &mut Self) {
+    pub fn take_over(&mut self, old: &mut Self) -> Vec<Failure> {
         for (name, pack) in old.packs.drain(..) {
             let index = self.pack(&name);
             if let Some((_, place)) = self.packs.get_mut(index) {
                 *place = pack;
+                place.upgrading = false;
             }
         }
         self.kept.append(&mut old.kept);
@@ -446,8 +559,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     let script = &new.script;
                     new.queue = (hearing.queue.into_iter())
                         .filter(|queued| {
-                            !matches!(*queued.event, Event::TimersFired(_))
-                                && script.hears.contains(&queued.event.hook())
+                            // Both are queued again, from what they tell of.
+                            !matches!(
+                                *queued.event,
+                                Event::TimersFired(_) | Event::StorageUpgrade(_)
+                            ) && script.hears.contains(&queued.event.hook())
                         })
                         .collect();
                 }
@@ -464,6 +580,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
         self.pushed = old.pushed;
         (self.now, self.rate) = (old.now, old.rate);
+        self.check_data()
     }
 
     /// The stats of every script, in load order, or of `only` that one: those given are counted
@@ -533,7 +650,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 script: script.name.clone(),
                 why,
             };
-            if script.stopped || self.deciding >= self.limits.tick_steps {
+            // A pack whose data is not brought up to date yet decides nothing.
+            let upgrading = (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
+            if script.stopped || upgrading || self.deciding >= self.limits.tick_steps {
                 return (world, Some(refused(String::new())));
             }
             let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
@@ -793,7 +912,13 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn next(&self, share: u64) -> Option<usize> {
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
-                let place = hearing.queue.front()?.place;
+                let front = hearing.queue.front()?;
+                let upgrading =
+                    (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
+                if upgrading && !matches!(*front.event, Event::StorageUpgrade(_)) {
+                    return None;
+                }
+                let place = front.place;
                 let over = hearing.spent >= share;
                 let order = if over { hearing.spent } else { place };
                 Some(((over, order), index))
@@ -888,9 +1013,26 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let timers = &mut hearing.timers;
             // Where what the handler changes begins: a timer it hears has fired for good.
             let fired = timers.mark();
+            let upgrade = match &*event {
+                Event::StorageUpgrade(upgrade) => Some(upgrade.version),
+                _ => None,
+            };
+            let at = hearing.pack;
+            let limits = match upgrade {
+                // Said with what the handler writes: both stay, or neither.
+                Some(version) => {
+                    pack.stamp(version);
+                    self.limits.upgrading()
+                }
+                None => self.limits,
+            };
             let (answer, lines, steps, back) =
-                script.call(&self.limits, &event, lent, pack, timers, &self.others);
+                script.call(&limits, &event, lent, pack, timers, &self.others);
             world = back;
+            // The bytes of an upgrade are not this tick's: its messages are still sent.
+            if upgrade.is_some() {
+                pack.tick();
+            }
             publish(&mut self.others, &script.name, pack);
             hearing.spent = hearing.spent.saturating_add(steps);
             hearing.counts.events = hearing.counts.events.saturating_add(1);
@@ -953,6 +1095,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     hearing.queue.clear();
                     Arc::make_mut(&mut self.others).running.remove(&script.name);
                 }
+            }
+            if let Some(version) = upgrade {
+                tick.failures.extend(self.end_upgrade(at, version));
             }
         }
         for (name, pack) in &mut self.packs {

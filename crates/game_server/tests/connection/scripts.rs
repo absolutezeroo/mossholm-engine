@@ -22,6 +22,7 @@ fn with_script(source: &str) -> (Net, [BlockPos; 2]) {
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
@@ -522,6 +523,7 @@ fn commands_past_the_ticks_share_are_refused() {
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
@@ -548,6 +550,7 @@ fn run_on_disk(path: &Path, source: &str, east: i32) -> (Vec<ModEntry>, BlockId)
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &kept);
     let (_, feet) = net.server_players()[0];
