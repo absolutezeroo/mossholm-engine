@@ -639,7 +639,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
     let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));
     let again = encode_preimage(
-        &registry, &items, &bodies, &screens, &skies, &gauges, &recipes, modes,
+        &registry, &items, &bodies, &screens, &skies, &gauges, &recipes, &modes,
     );
     if again != preimage {
         return Err(SnapshotError::NonCanonical);
