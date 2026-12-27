@@ -113,6 +113,10 @@ async fn apply(
             use_once(tx, from, wear).await?;
             record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
         }
+        ItemOp::SetData { from, ref data } => {
+            set_data(tx, from, data.as_deref()).await?;
+            record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
+        }
     }
 }
 
@@ -163,7 +167,8 @@ async fn create(
          SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
          WHERE ?1 < (SELECT next FROM id_blocks WHERE name = 'item') \
          AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_id = ?1) \
-         AND (?4 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?5))",
+         AND (?4 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?5)) \
+         AND (?4 <> 2 OR EXISTS (SELECT 1 FROM item WHERE item_id = ?5 AND owner_kind <> 2))",
     )
     .bind(id(stack.item)?)
     .bind(name)
@@ -187,13 +192,14 @@ async fn split_off(
     let (from_kind, from_owner) = from.at.owner.columns();
     let (to_kind, to_owner) = to.owner.columns();
     let done = sqlx::query(
-        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot, wear) \
-         SELECT ?1, type_name, ?2, ?3, ?4, ?5, wear FROM item \
+        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot, wear, data) \
+         SELECT ?1, type_name, ?2, ?3, ?4, ?5, wear, data FROM item \
          WHERE item_id = ?6 AND owner_kind = ?7 AND owner_id = ?8 AND slot = ?9 \
          AND quantity = ?10 \
          AND ?1 < (SELECT next FROM id_blocks WHERE name = 'item') \
          AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_id = ?1) \
-         AND (?3 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?4))",
+         AND (?3 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?4)) \
+         AND (?3 <> 2 OR EXISTS (SELECT 1 FROM item WHERE item_id = ?4 AND owner_kind <> 2))",
     )
     .bind(id(into)?)
     .bind(i64::from(count.get()))
@@ -210,7 +216,8 @@ async fn split_off(
     one(&done, into)
 }
 
-/// Takes `count` from `from`, deleting its row when that is all of it; what is left.
+/// Takes `count` from `from`, deleting its row when that is all of it; what is left. A stack that
+/// holds stacks is never deleted.
 async fn take(
     tx: &mut Transaction<'static, Sqlite>,
     from: Stack,
@@ -225,7 +232,8 @@ async fn take(
     let statement = if left == 0 {
         sqlx::query(
             "DELETE FROM item WHERE item_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-             AND slot = ?4 AND quantity = ?5",
+             AND slot = ?4 AND quantity = ?5 \
+             AND NOT EXISTS (SELECT 1 FROM item WHERE owner_kind = 2 AND owner_id = ?1)",
         )
     } else {
         sqlx::query(
@@ -250,7 +258,8 @@ async fn take(
     Ok(left)
 }
 
-/// Adds `count` to `into`, only if `from` is of its type; what it holds then.
+/// Adds `count` to `into`, only if `from` is of its type and carries the same data; what it holds
+/// then.
 async fn grow(
     tx: &mut Transaction<'static, Sqlite>,
     into: Stack,
@@ -266,7 +275,8 @@ async fn grow(
     let done = sqlx::query(
         "UPDATE item SET quantity = ?6 WHERE item_id = ?1 AND owner_kind = ?2 \
          AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 \
-         AND type_name = (SELECT type_name FROM item WHERE item_id = ?7)",
+         AND type_name = (SELECT type_name FROM item WHERE item_id = ?7) \
+         AND data IS (SELECT data FROM item WHERE item_id = ?7)",
     )
     .bind(id(into.item)?)
     .bind(owner_kind)
@@ -303,6 +313,28 @@ async fn use_once(
     one(&done, from.item)
 }
 
+/// The data of `from`, replaced by `data`.
+async fn set_data(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    data: Option<&[u8]>,
+) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = from.at.owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET data = ?6 WHERE item_id = ?1 AND owner_kind = ?2 \
+         AND owner_id = ?3 AND slot = ?4 AND quantity = ?5",
+    )
+    .bind(id(from.item)?)
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(from.at.slot))
+    .bind(i64::from(from.quantity.get()))
+    .bind(data)
+    .execute(&mut **tx)
+    .await?;
+    one(&done, from.item)
+}
+
 /// Two stacks exchange their places: `a` waits aside while `b` takes its slot, since a slot
 /// never holds two, not even inside a transaction.
 async fn swap(tx: &mut Transaction<'static, Sqlite>, a: Stack, b: Stack) -> Result<(), DbError> {
@@ -325,7 +357,10 @@ async fn place(
         "UPDATE item SET owner_kind = ?6, owner_id = ?7, slot = ?8 \
          WHERE item_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND slot = ?4 \
          AND quantity = ?5 \
-         AND (?6 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?7))",
+         AND (?6 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?7)) \
+         AND (?6 <> 2 OR (?7 <> ?1 \
+         AND EXISTS (SELECT 1 FROM item WHERE item_id = ?7 AND owner_kind <> 2) \
+         AND NOT EXISTS (SELECT 1 FROM item WHERE owner_kind = 2 AND owner_id = ?1)))",
     )
     .bind(id(stack.item)?)
     .bind(from_kind)

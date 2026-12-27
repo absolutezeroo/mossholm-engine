@@ -153,8 +153,10 @@ interface types {
         item: item-name,
         /// How many, 1 or more.
         count: u32,
+        /// What this mod keeps on each of them: none for plain items.
+        data: option<stored-value>,
     }
-    /// Takes items from a player, worn tools first: all of the count, or none.
+    /// Takes items from a player, worn tools first: all of the count, or none. Stacks with data are left alone.
     record items-take-command {
         /// The player.
         player: player,
@@ -162,6 +164,24 @@ interface types {
         item: item-name,
         /// How many, 1 or more.
         count: u32,
+    }
+    /// Takes items from the stack in a slot, whatever it carries: all of the count, or none.
+    record items-take-slot-command {
+        /// The player.
+        player: player,
+        /// The slot, from 1.
+        slot: u32,
+        /// How many, 1 or more.
+        count: u32,
+    }
+    /// Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+    record items-set-data-command {
+        /// The player.
+        player: player,
+        /// The slot, from 1.
+        slot: u32,
+        /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
+        value: option<stored-value>,
     }
     /// The stacks of a cell this script asked for are read.
     record containers-loaded-event {
@@ -229,8 +249,10 @@ interface types {
         item: item-name,
         /// 1 to 65535.
         count: u32,
+        /// What this mod keeps on each of them: none for plain items.
+        data: option<stored-value>,
     }
-    /// Takes items out of a container, worn tools first: all of the count, or none.
+    /// Takes items out of a container, worn tools first: all of the count, or none. Stacks with data are left alone.
     record containers-take-command {
         /// The block's cell.
         at: pos,
@@ -238,6 +260,24 @@ interface types {
         item: item-name,
         /// 1 to 65535.
         count: u32,
+    }
+    /// Takes items from the stack in a slot, whatever it carries: all of the count, or none.
+    record containers-take-slot-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot, from 1.
+        slot: u32,
+        /// 1 to 65535.
+        count: u32,
+    }
+    /// Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks merge only when what they carry is the same. In a handler that writes data, every command about items is made at once or none is, and then nothing else it asked: see `server.on_refused`. `storage` and `timers` are not part of it: what was written there is undone by the handler of the refusal. A handler that decides an action writes no data: if it asks to, nothing it asked is made, its refusal apart.
+    record containers-set-data-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot, from 1.
+        slot: u32,
+        /// Numbers, strings, booleans and tables of them; `nil` takes away what was there.
+        value: option<stored-value>,
     }
     /// Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
     record containers-deposit-command {
@@ -555,9 +595,13 @@ interface types {
         players-teleport(players-teleport-command),
         items-give(items-give-command),
         items-take(items-take-command),
+        items-take-slot(items-take-slot-command),
+        items-set-data(items-set-data-command),
         containers-load(containers-load-command),
         containers-give(containers-give-command),
         containers-take(containers-take-command),
+        containers-take-slot(containers-take-slot-command),
+        containers-set-data(containers-set-data-command),
         containers-deposit(containers-deposit-command),
         containers-withdraw(containers-withdraw-command),
         containers-refuse(containers-refuse-command),
@@ -647,24 +691,28 @@ interface players {
 
 /// The players' things.
 interface items {
-    use types.{player, item-name, stack};
+    use types.{player, item-name, stack, stored-value};
     /// The items a player holds, each named once.
     all: func(player: player) -> list<item-name>;
     /// What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
     slot: func(player: player, slot: u32) -> option<stack>;
-    /// How many of an item a player holds, over all its slots.
+    /// What this mod keeps on the stack in a slot of a player's inventory, nothing for none. A table is a copy. After `set_data` in the same handler, what was set.
+    data: func(player: player, slot: u32) -> option<stored-value>;
+    /// How many of an item a player holds, over all its slots, those with data (any mod's) left out: what `take` may take.
     count: func(player: player, item: item-name) -> u32;
 }
 
 /// The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
 interface containers {
-    use types.{pos, item-name, stack};
+    use types.{pos, item-name, stack, stored-value};
     /// How many of an item a container holds; nothing where there is none, or its stacks are not read.
     count: func(at: pos, item: item-name) -> option<u32>;
     /// How many more of an item it takes; nothing as `count`, or for no item.
     space: func(at: pos, item: item-name) -> option<u32>;
     /// What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
     slot: func(at: pos, slot: u32) -> option<stack>;
+    /// What this mod keeps on the stack in a slot; nothing for none, or as `count`. After `set_data` in the same handler, what was set.
+    data: func(at: pos, slot: u32) -> option<stored-value>;
     /// The items it holds, each named once; none as `count` gives nothing.
     items: func(at: pos) -> list<item-name>;
 }

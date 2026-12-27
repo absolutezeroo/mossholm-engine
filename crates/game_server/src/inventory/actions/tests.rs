@@ -40,6 +40,8 @@ fn inventory(stacks: &[(u16, &str, u16)]) -> Inventory {
                 quantity: count(quantity),
                 slot,
                 wear: 0,
+                data: None,
+                inside: Vec::new(),
             })
             .collect(),
     )
@@ -163,6 +165,38 @@ fn a_move_takes_the_whole_stack_part_of_it_or_tops_another_up() {
             "{refused:?}"
         );
     }
+}
+
+#[test]
+fn stacks_that_carry_different_data_never_merge() {
+    let kept = |slot: u16, quantity: u16, data: Option<u8>| StoredStack {
+        item: ItemId::new(u64::from(slot) + 1).unwrap(),
+        name: BLOCK.to_owned(),
+        quantity: count(quantity),
+        slot,
+        wear: 0,
+        data: data.map(|byte| vec![byte].into()),
+        inside: Vec::new(),
+    };
+    let mut mine = Inventory::from_stored(vec![kept(0, 10, Some(1)), kept(1, 20, Some(2))]);
+    // A part has nowhere to go: the other stack carries something else.
+    let part = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: here(1),
+        count: count(5),
+    };
+    assert!(act(&mut mine, &part).is_err());
+    // The whole stack changes places with it.
+    let whole = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: here(1),
+        count: count(10),
+    };
+    assert!(matches!(
+        act(&mut mine, &whole).unwrap().as_slice(),
+        [ItemOp::Swap { .. }]
+    ));
+    assert_eq!(held(&mine), [(0, BLOCK, 20), (1, BLOCK, 10)]);
 }
 
 #[test]
@@ -436,7 +470,8 @@ fn replay(rows: &mut BTreeMap<u16, (ItemId, String, u16)>, op: &ItemOp) {
         ItemOp::Create { .. }
         | ItemOp::Destroy { .. }
         | ItemOp::Add { .. }
-        | ItemOp::Wear { .. } => {
+        | ItemOp::Wear { .. }
+        | ItemOp::SetData { .. } => {
             panic!("no slot action makes or destroys items: {op:?}")
         }
     }

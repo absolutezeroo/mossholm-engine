@@ -12,6 +12,24 @@ const fn field(name: &'static str, kind: Kind, doc: &'static str) -> Field {
 
 const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
+const SLOT: Field = field("slot", Kind::Count, "The slot, from 1.");
+/// What new items carry, and what a stack is to carry from now on.
+const DATA_GIVEN: Field = Field {
+    name: "data",
+    of: Type::Optional(Kind::Value),
+    doc: "What this mod keeps on each of them: none for plain items.",
+};
+const DATA_SET: Field = Field {
+    name: "value",
+    of: Type::Optional(Kind::Value),
+    doc: "Numbers, strings, booleans and tables of them; `nil` takes away what was there.",
+};
+const DATA_WRITE: &str = "Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks \
+     merge only when what they carry is the same. In a handler that writes data, every command \
+     about items is made at once or none is, and then nothing else it asked: see \
+     `server.on_refused`. `storage` and `timers` are not part of it: what was written there is \
+     undone by the handler of the refusal. A handler that decides an action writes no data: if it \
+     asks to, nothing it asked is made, its refusal apart.";
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
 const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
@@ -239,8 +257,17 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Stack),
             },
             Read {
+                name: "data",
+                doc: "What this mod keeps on the stack in a slot of a player's inventory, \
+                      nothing for none. A table is a copy. After `set_data` in the same \
+                      handler, what was set.",
+                takes: &[PLAYER, SLOT],
+                gives: Type::Optional(Kind::Value),
+            },
+            Read {
                 name: "count",
-                doc: "How many of an item a player holds, over all its slots.",
+                doc: "How many of an item a player holds, over all its slots, those with data \
+                      (any mod's) left out: what `take` may take.",
                 takes: &[PLAYER, field("item", Kind::Item, "What to count.")],
                 gives: Type::One(Kind::Count),
             },
@@ -253,16 +280,33 @@ pub const API: &[Module] = &[
                     PLAYER,
                     field("item", Kind::Item, "What to give."),
                     field("count", Kind::Count, "How many, 1 or more."),
+                    DATA_GIVEN,
                 ],
             },
             Command {
                 name: "take",
-                doc: "Takes items from a player, worn tools first: all of the count, or none.",
+                doc: "Takes items from a player, worn tools first: all of the count, or none. \
+                      Stacks with data are left alone.",
                 takes: &[
                     PLAYER,
                     field("item", Kind::Item, "What to take."),
                     field("count", Kind::Count, "How many, 1 or more."),
                 ],
+            },
+            Command {
+                name: "take_slot",
+                doc: "Takes items from the stack in a slot, whatever it carries: all of the \
+                      count, or none.",
+                takes: &[
+                    PLAYER,
+                    SLOT,
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
+            },
+            Command {
+                name: "set_data",
+                doc: DATA_WRITE,
+                takes: &[PLAYER, SLOT, DATA_SET],
             },
         ],
     },
@@ -356,6 +400,13 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Stack),
             },
             Read {
+                name: "data",
+                doc: "What this mod keeps on the stack in a slot; nothing for none, or as \
+                      `count`. After `set_data` in the same handler, what was set.",
+                takes: &[AT, SLOT],
+                gives: Type::Optional(Kind::Value),
+            },
+            Read {
                 name: "items",
                 doc: "The items it holds, each named once; none as `count` gives nothing.",
                 takes: &[AT],
@@ -376,17 +427,29 @@ pub const API: &[Module] = &[
                     AT,
                     field("item", Kind::Item, "What to put there."),
                     field("count", Kind::Count, "1 to 65535."),
+                    DATA_GIVEN,
                 ],
             },
             Command {
                 name: "take",
                 doc: "Takes items out of a container, worn tools first: all of the count, or \
-                      none.",
+                      none. Stacks with data are left alone.",
                 takes: &[
                     AT,
                     field("item", Kind::Item, "What to take."),
                     field("count", Kind::Count, "1 to 65535."),
                 ],
+            },
+            Command {
+                name: "take_slot",
+                doc: "Takes items from the stack in a slot, whatever it carries: all of the \
+                      count, or none.",
+                takes: &[AT, SLOT, field("count", Kind::Count, "1 to 65535.")],
+            },
+            Command {
+                name: "set_data",
+                doc: DATA_WRITE,
+                takes: &[AT, SLOT, DATA_SET],
             },
             Command {
                 name: "deposit",

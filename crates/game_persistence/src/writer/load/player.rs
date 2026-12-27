@@ -14,7 +14,7 @@ use sqlx::Connection;
 use sqlx::sqlite::SqliteConnection;
 
 use super::LoadRequest;
-use crate::item::{MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, StoredStack};
+use crate::item::{MAX_PLAYER_STACKS, StoredStack, stacks_of};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::{
     MAX_GAUGE_NAME_LEN, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, StoredGauge,
@@ -167,18 +167,7 @@ pub(super) async fn load_player_with(
     .bind(i64::try_from(MAX_GRANTS + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
-    // Bounded the same way; a name is fetched only once its length is one a type can have.
-    let stacks: Vec<(i64, Option<String>, i64, i64, i64)> = sqlx::query_as(
-        "SELECT item_id, \
-         CASE WHEN length(CAST(type_name AS BLOB)) <= ?3 THEN type_name END, quantity, slot, \
-         wear \
-         FROM item WHERE owner_kind = 0 AND owner_id = ?1 ORDER BY slot LIMIT ?2",
-    )
-    .bind(player)
-    .bind(i64::try_from(MAX_PLAYER_STACKS + 1).unwrap_or(i64::MAX))
-    .bind(i64::try_from(MAX_ITEM_NAME_LEN).unwrap_or(i64::MAX))
-    .fetch_all(&mut *tx)
-    .await?;
+    let items = stacks_of(&mut tx, (0, player), MAX_PLAYER_STACKS).await?;
     let gauges: Vec<(Option<String>, i64)> = sqlx::query_as(
         "SELECT CASE WHEN length(CAST(gauge AS BLOB)) <= ?3 THEN gauge END, value \
          FROM player_gauge WHERE player = ?1 ORDER BY gauge LIMIT ?2",
@@ -211,15 +200,6 @@ pub(super) async fn load_player_with(
             format!("player {} has more than {MAX_GRANTS} grants", player.get()),
         ));
     }
-    if stacks.len() > MAX_PLAYER_STACKS {
-        return Err(DbError::corrupt(
-            "item",
-            format!(
-                "player {} holds more than {MAX_PLAYER_STACKS} stacks",
-                player.get()
-            ),
-        ));
-    }
     if gauges.len() > MAX_STORED_GAUGES {
         return Err(DbError::corrupt(
             "player_gauge",
@@ -245,10 +225,6 @@ pub(super) async fn load_player_with(
     let gauges = gauges
         .into_iter()
         .map(|(gauge, value)| StoredGauge::from_db("player_gauge", gauge, value))
-        .collect::<Result<Vec<_>, _>>()?;
-    let items = stacks
-        .into_iter()
-        .map(|row| StoredStack::from_db("item", row))
         .collect::<Result<Vec<_>, _>>()?;
     let grants = StoredGrants {
         role: role.map(role_from_db).transpose()?,

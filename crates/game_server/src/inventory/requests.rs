@@ -321,7 +321,10 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(Items(ITEMS.clone()))
             .insert_resource(ItemIds::default())
-            .insert_resource(InventoryLimits { slots: 9 })
+            .insert_resource(InventoryLimits {
+                slots: 9,
+                ..InventoryLimits::default()
+            })
             .insert_resource(SlotActionLimits {
                 burst: 5,
                 refill_ticks: 10,
@@ -342,6 +345,8 @@ mod tests {
             quantity: NonZeroU16::new(10).unwrap(),
             slot: 0,
             wear: 0,
+            data: None,
+            inside: Vec::new(),
         }]);
         let player = app.world_mut().spawn((session, inventory)).id();
         (app, player)
@@ -453,7 +458,10 @@ mod tests {
     #[test]
     fn a_quick_move_needs_an_open_screen_and_goes_to_its_other_group() {
         let (mut app, player) = app();
-        app.insert_resource(InventoryLimits { slots: 36 });
+        app.insert_resource(InventoryLimits {
+            slots: 36,
+            ..InventoryLimits::default()
+        });
         let screens = game_content::test_support::shipped().screens;
         let inventory = screens.number_of("mossholm_survival:inventory").unwrap();
         app.insert_resource(PackScreens {

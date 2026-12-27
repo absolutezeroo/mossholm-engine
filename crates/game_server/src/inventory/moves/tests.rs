@@ -24,6 +24,7 @@ fn inventory(first: u64, stacks: &[(u16, &str, u16, u16)]) -> Inventory {
                 name: name.to_owned(),
                 quantity: NonZeroU16::new(quantity).expect("not 0"),
                 wear,
+                data: None,
             };
             (slot, stack)
         })
@@ -120,7 +121,7 @@ fn room_counts_what_the_stacks_alike_and_the_free_slots_take() {
         1,
         &[(0, NAME, 4, 0), (1, "ns:other", 1, 0), (5, NAME, 1, 0)],
     );
-    assert_eq!(room(&inventory, 3, NAME, 10), 16);
+    assert_eq!(room(&inventory, 3, NAME, None, 10), 16);
     assert_eq!(held(&inventory, 3, NAME), 4);
 }
 

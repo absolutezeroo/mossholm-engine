@@ -12,7 +12,7 @@ use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
 use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef};
 
-use super::{HeldStack, Inventory};
+use super::{HeldStack, Inventory, StackData};
 
 /// Why a slot action does nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -78,7 +78,7 @@ pub(super) fn plan(
     let judge = Judge { inventory, rules };
     let ops = match action {
         SlotAction::Move { from, to, count } => {
-            let (_, held, from) = judge.source(from)?;
+            let (of, held, from) = judge.source(from)?;
             let (side, to) = judge.target(*to)?;
             if side.at(to) == from.at || *count > from.quantity {
                 return Err(Rejected::Invalid);
@@ -94,12 +94,24 @@ pub(super) fn plan(
                     into: new_id().ok_or(Rejected::NoIds)?,
                     to: side.at(to),
                 },
-                Some(other) if other.name == held.name => {
+                Some(other) if held.stacks_with(other) => {
                     let count = judge.fitting(other, *count).ok_or(Rejected::Invalid)?;
                     ItemOp::Merge {
                         from,
                         into: side.stack(to, other),
                         count,
+                    }
+                }
+                // One type but two things: the client sees one kind, and a whole stack put onto
+                // the other means they change places.
+                Some(other)
+                    if other.name == held.name
+                        && *count == from.quantity
+                        && from.at.slot < of.slots =>
+                {
+                    ItemOp::Swap {
+                        a: from,
+                        b: side.stack(to, other),
                     }
                 }
                 Some(_) => return Err(Rejected::Invalid),
@@ -273,6 +285,10 @@ impl<'a> Judge<'a> {
             if other.is_some_and(|other| other.name != held.name) {
                 return Err(Rejected::Invalid);
             }
+            // One type but another thing: the drag passes over it.
+            if other.is_some_and(|other| !held.stacks_with(other)) {
+                continue;
+            }
             targets.push((side, slot, other));
         }
         let share = u16::try_from(targets.len())
@@ -375,7 +391,7 @@ impl<'a> Judge<'a> {
             let Some(other) = side
                 .inventory
                 .get(slot)
-                .filter(|other| other.name == held.name)
+                .filter(|other| held.stacks_with(other))
             else {
                 continue;
             };
@@ -444,7 +460,7 @@ impl<'a> Judge<'a> {
                 else {
                     continue;
                 };
-                if target.name != source.name {
+                if !target.stacks_with(source) {
                     continue;
                 }
                 let Some(count) = self.fitting(target, source.quantity) else {
@@ -526,7 +542,7 @@ impl<'a> Judge<'a> {
             for (slot, other) in from.inventory.iter() {
                 // A container's hidden slots are left alone.
                 let hidden = from.owner != self.rules.owner && slot >= from.slots;
-                if from.at(slot) == into.at || other.name != held.name || hidden {
+                if from.at(slot) == into.at || !held.stacks_with(other) || hidden {
                     continue;
                 }
                 let room = max.saturating_sub(into.quantity.get());
@@ -595,20 +611,15 @@ pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
             let Some(inventory) = sides.of(from.at.owner) else {
                 return;
             };
-            let Some((name, wear)) = inventory
-                .stacks
-                .get(&from.at.slot)
-                .map(|held| (held.name.clone(), held.wear))
-            else {
+            let Some(source) = inventory.stacks.get(&from.at.slot) else {
                 return;
             };
-            take(inventory, from.at.slot, count);
             let held = HeldStack {
                 item: into,
-                name,
                 quantity: count,
-                wear,
+                ..source.clone()
             };
+            take(inventory, from.at.slot, count);
             if let Some(inventory) = sides.of(to.owner) {
                 inventory.stacks.insert(to.slot, held);
             }
@@ -639,7 +650,8 @@ pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
         ItemOp::Create { .. }
         | ItemOp::Destroy { .. }
         | ItemOp::Add { .. }
-        | ItemOp::Wear { .. } => {}
+        | ItemOp::Wear { .. }
+        | ItemOp::SetData { .. } => {}
     }
 }
 
@@ -656,6 +668,7 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 name: name.clone(),
                 quantity: stack.quantity,
                 wear: 0,
+                data: None,
             };
             inventory.stacks.insert(stack.at.slot, held);
         }
@@ -671,20 +684,15 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
             into,
             to,
         } => {
-            let Some((name, wear)) = inventory
-                .stacks
-                .get(&from.at.slot)
-                .map(|held| (held.name.clone(), held.wear))
-            else {
+            let Some(source) = inventory.stacks.get(&from.at.slot) else {
                 return;
             };
-            take(inventory, from.at.slot, count);
             let held = HeldStack {
                 item: into,
-                name,
                 quantity: count,
-                wear,
+                ..source.clone()
             };
+            take(inventory, from.at.slot, count);
             inventory.stacks.insert(to.slot, held);
         }
         ItemOp::Merge { from, into, count } => {
@@ -704,6 +712,11 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
         ItemOp::Wear { from, wear } => {
             if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
                 held.wear = wear.saturating_add(1);
+            }
+        }
+        ItemOp::SetData { from, ref data } => {
+            if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
+                held.data = data.as_deref().map(StackData::new);
             }
         }
     }

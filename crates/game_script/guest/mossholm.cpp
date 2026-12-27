@@ -2,9 +2,11 @@
 // contract of wit/mossholm.wit. The script registers handlers as it loads; each event then runs
 // them and gives back the commands they asked for. Nothing here is trusted by the host: a script
 // that broke out of the VM would still be inside Wasm, and the host bounds what it takes back.
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,9 @@ lua_State* vm = nullptr;
 lua_State* script = nullptr;
 std::vector<int> handlers[HOOKS];
 std::vector<mod_command_t> asked;
+// What the event running set on stacks, as it is kept, empty for what it took away: `data` reads
+// it before what the world holds.
+std::map<std::string, std::string> set_here;
 bool loading = false;
 bool in_event = false;
 int lines = 0;
@@ -341,16 +346,44 @@ void encode(lua_State* L, int index, int depth, std::string& out) {
         size_t at = out.size();
         uint32_t count = 0;
         put(L, out, &count, sizeof(count));
+        // Written in the order of the keys, numbers then strings: equal tables are written as
+        // equal bytes, which is what tells whether two stacks carry the same.
+        std::vector<double> numbers;
+        std::vector<std::string> names;
         lua_pushnil(L);
         while (lua_next(L, index) != 0) {
-            int under = lua_type(L, -2);
-            if (under != LUA_TNUMBER && under != LUA_TSTRING)
+            lua_pop(L, 1);
+            int under = lua_type(L, -1);
+            if (under == LUA_TNUMBER) {
+                numbers.push_back(lua_tonumber(L, -1));
+            } else if (under == LUA_TSTRING) {
+                size_t size = 0;
+                const char* filed = lua_tolstring(L, -1, &size);
+                names.emplace_back(filed, size);
+            } else {
                 luaL_error(L, "a saved table is filed under strings and numbers, not a %s",
                            lua_typename(L, under));
-            encode(L, -2, depth + 1, out);
+            }
+            // Each pair takes two bytes at least.
+            if (numbers.size() + names.size() > MAX_VALUE / 2)
+                luaL_error(L, "a value of more than %d bytes", static_cast<int>(MAX_VALUE));
+        }
+        std::sort(numbers.begin(), numbers.end());
+        std::sort(names.begin(), names.end());
+        auto pair = [&] {
+            encode(L, -1, depth + 1, out);
+            lua_rawget(L, index);
             encode(L, -1, depth + 1, out);
             lua_pop(L, 1);
             count++;
+        };
+        for (double filed : numbers) {
+            lua_pushnumber(L, filed);
+            pair();
+        }
+        for (const std::string& filed : names) {
+            lua_pushlstring(L, filed.data(), filed.size());
+            pair();
         }
         std::memcpy(&out[at], &count, sizeof(count));
         break;
@@ -509,6 +542,57 @@ int storage_set(lua_State* L) {
         reinterpret_cast<uint8_t*>(&kept[0]), kept.size()};
     lua_pushboolean(L, mossholm_script_api_storage_set(&where, forget ? nullptr : &value));
     return 1;
+}
+
+// ---- What a mod keeps on stacks -------------------------------------------------------------
+
+// Where a stack is, as `set_here` files it.
+std::string stack_of_player(uint32_t who, uint32_t slot) {
+    return "p" + std::to_string(who) + ":" + std::to_string(slot);
+}
+
+template <typename Pos> std::string stack_of_cell(const Pos& at, uint32_t slot) {
+    return "c" + std::to_string(at.x) + "," + std::to_string(at.y) + "," + std::to_string(at.z) +
+           ":" + std::to_string(slot);
+}
+
+// Pushes what `kept` holds, `nil` for nothing.
+int push_kept(lua_State* L, const std::string& kept) {
+    if (kept.empty())
+        lua_pushnil(L);
+    else if (!unpack(L, kept))
+        luaL_error(L, "the saved value is damaged");
+    return 1;
+}
+
+int items_data(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    uint32_t slot = slot_number(L, 2);
+    auto set = set_here.find(stack_of_player(who, slot));
+    if (set != set_here.end())
+        return push_kept(L, set->second);
+    mossholm_script_api_items_stored_value_t found{};
+    if (!mossholm_script_api_items_data(who, slot, &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_items_stored_value_free(&found);
+    return push_kept(L, kept);
+}
+
+int containers_data(lua_State* L) {
+    reading(L);
+    mossholm_script_api_containers_pos_t at = position(L, 1);
+    uint32_t slot = slot_number(L, 2);
+    auto set = set_here.find(stack_of_cell(at, slot));
+    if (set != set_here.end())
+        return push_kept(L, set->second);
+    mossholm_script_api_containers_stored_value_t found{};
+    if (!mossholm_script_api_containers_data(&at, slot, &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_containers_stored_value_free(&found);
+    return push_kept(L, kept);
 }
 
 int blocks_params(lua_State* L) {
@@ -743,6 +827,14 @@ mod_command_t command(lua_State* L, int tag) {
     return out;
 }
 
+// `kept` as a command carries it: its own copy, freed with the command.
+template <typename Value> void carry(Value& out, const std::string& kept) {
+    uint8_t* bytes = static_cast<uint8_t*>(need(kept.size()));
+    std::memcpy(bytes, kept.data(), kept.size());
+    out.ptr = bytes;
+    out.len = kept.size();
+}
+
 int blocks_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_SET);
     out.val.blocks_set.at = position(L, 1);
@@ -779,8 +871,39 @@ int items_give(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE);
     out.val.items_give.player = player(L, 1);
     out.val.items_give.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
+    bool keeps = !lua_isnoneornil(L, 4);
+    std::string kept = keeps ? pack(L, 4) : std::string();
     out.val.items_give.item = name(L, 2);
+    out.val.items_give.data.is_some = keeps;
+    if (keeps)
+        carry(out.val.items_give.data.val, kept);
     asked.push_back(out);
+    return 0;
+}
+
+int items_take_slot(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_TAKE_SLOT);
+    out.val.items_take_slot.player = player(L, 1);
+    out.val.items_take_slot.slot = slot_number(L, 2);
+    out.val.items_take_slot.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
+int items_set_data(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_SET_DATA);
+    // `set_data(player, slot)` is a mistake more often than a wish to take away.
+    if (lua_gettop(L) < 3)
+        luaL_error(L, "a value to keep, or nil to take it away");
+    out.val.items_set_data.player = player(L, 1);
+    out.val.items_set_data.slot = slot_number(L, 2);
+    bool keeps = !lua_isnil(L, 3);
+    std::string kept = keeps ? pack(L, 3) : std::string();
+    out.val.items_set_data.value.is_some = keeps;
+    if (keeps)
+        carry(out.val.items_set_data.value.val, kept);
+    asked.push_back(out);
+    set_here[stack_of_player(out.val.items_set_data.player, out.val.items_set_data.slot)] = kept;
     return 0;
 }
 
@@ -1032,8 +1155,38 @@ int containers_give(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_GIVE);
     out.val.containers_give.at = position(L, 1);
     out.val.containers_give.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
+    bool keeps = !lua_isnoneornil(L, 4);
+    std::string kept = keeps ? pack(L, 4) : std::string();
     out.val.containers_give.item = name(L, 2);
+    out.val.containers_give.data.is_some = keeps;
+    if (keeps)
+        carry(out.val.containers_give.data.val, kept);
     asked.push_back(out);
+    return 0;
+}
+
+int containers_take_slot(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_TAKE_SLOT);
+    out.val.containers_take_slot.at = position(L, 1);
+    out.val.containers_take_slot.slot = slot_number(L, 2);
+    out.val.containers_take_slot.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_set_data(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_SET_DATA);
+    if (lua_gettop(L) < 3)
+        luaL_error(L, "a value to keep, or nil to take it away");
+    out.val.containers_set_data.at = position(L, 1);
+    out.val.containers_set_data.slot = slot_number(L, 2);
+    bool keeps = !lua_isnil(L, 3);
+    std::string kept = keeps ? pack(L, 3) : std::string();
+    out.val.containers_set_data.value.is_some = keeps;
+    if (keeps)
+        carry(out.val.containers_set_data.value.val, kept);
+    asked.push_back(out);
+    set_here[stack_of_cell(out.val.containers_set_data.at, out.val.containers_set_data.slot)] = kept;
     return 0;
 }
 
@@ -1177,8 +1330,11 @@ const std::vector<Module>& modules() {
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
+          {"data", items_data},
           {"give", items_give},
-          {"take", items_take}}},
+          {"take", items_take},
+          {"take_slot", items_take_slot},
+          {"set_data", items_set_data}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
           {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
@@ -1189,9 +1345,12 @@ const std::vector<Module>& modules() {
           {"space", containers_space},
           {"items", containers_items},
           {"slot", containers_slot},
+          {"data", containers_data},
           {"load", containers_load},
           {"give", containers_give},
           {"take", containers_take},
+          {"take_slot", containers_take_slot},
+          {"set_data", containers_set_data},
           {"deposit", containers_deposit},
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},
@@ -1318,6 +1477,7 @@ bool run(int hook, mod_list_command_t* ret, mod_string_t* err) {
     lua_setreadonly(script, -1, true);
     int event = lua_gettop(script);
     in_event = true;
+    set_here.clear();
     lines = 0;
     for (int handler : handlers[hook]) {
         lua_getref(script, handler);

@@ -36,6 +36,11 @@ pub trait ScriptWorld: 'static {
     fn stack(&self, player: u32, slot: u32) -> Option<Stack>;
     /// What the slot `slot`, from 1, of the container of a cell holds.
     fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack>;
+    /// What the pack `pack` keeps on the stack of slot `slot`, from 1, of a player's inventory,
+    /// as the guest wrote it.
+    fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>>;
+    /// The same of the container of a cell.
+    fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>>;
     /// What a player has of the gauge `pack:name`, in the units its file writes; `None` for one
     /// who left or a gauge of no pack.
     fn gauge(&self, player: u32, gauge: &str) -> Option<f64>;
@@ -112,6 +117,8 @@ fn line(text: &str) -> String {
 /// Whether what `command` holds is within the contract's bounds.
 fn bounded(command: &Command) -> bool {
     let name = |name: &String| name.len() <= MAX_NAME;
+    let value =
+        |value: &Option<Vec<u8>>| (value.as_ref()).is_none_or(|value| value.len() <= MAX_VALUE);
     match command {
         Command::BlocksSet(set) => name(&set.block),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
@@ -132,7 +139,7 @@ fn bounded(command: &Command) -> bool {
         Command::ScreensSetItem(set) => {
             name(&set.screen) && name(&set.name) && set.item.as_ref().is_none_or(name)
         }
-        Command::ItemsGive(give) => name(&give.item),
+        Command::ItemsGive(give) => name(&give.item) && value(&give.data),
         Command::ItemsTake(take) => name(&take.item),
         Command::ParticlesEmit(emit) => name(&emit.effect),
         Command::SoundsPlay(play) => name(&play.sound),
@@ -149,7 +156,10 @@ fn bounded(command: &Command) -> bool {
         Command::TimeSet(_) | Command::TimeSetRate(_) | Command::WeatherFree => true,
         Command::WeatherSet(set) => name(&set.weather),
         Command::ContainersLoad(_) => true,
-        Command::ContainersGive(give) => name(&give.item),
+        Command::ContainersGive(give) => name(&give.item) && value(&give.data),
+        Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        Command::ItemsSetData(set) => value(&set.value),
+        Command::ContainersSetData(set) => value(&set.value),
         Command::ContainersTake(take) => name(&take.item),
         Command::ContainersDeposit(moved) => name(&moved.item),
         Command::ContainersWithdraw(moved) => name(&moved.item),
@@ -184,6 +194,28 @@ impl<W> State<W> {
         self.world
             .as_ref()
             .ok_or_else(|| wasmtime::Error::msg("the world is read from a handler"))
+    }
+
+    /// As [`Self::read`], with the pack of the script that asks.
+    fn read_as_pack(&mut self) -> wasmtime::Result<(&W, &str)> {
+        self.read()?;
+        let world = (self.world.as_ref())
+            .ok_or_else(|| wasmtime::Error::msg("the world is read from a handler"))?;
+        let name = self.name.as_str();
+        let pack = name.split_once(':').map_or(name, |(pack, _)| pack);
+        Ok((world, pack))
+    }
+}
+
+/// Whether `command` writes what mods keep on stacks: the server makes such a call's commands about
+/// items at once or not at all, and none is made of an action being decided.
+#[must_use]
+pub fn writes_data(command: &Command) -> bool {
+    match command {
+        Command::ItemsSetData(_) | Command::ContainersSetData(_) => true,
+        Command::ItemsGive(give) => give.data.is_some(),
+        Command::ContainersGive(give) => give.data.is_some(),
+        _ => false,
     }
 }
 
@@ -259,6 +291,11 @@ impl<W: ScriptWorld> players::Host for State<W> {
 }
 
 impl<W: ScriptWorld> items::Host for State<W> {
+    fn data(&mut self, player: u32, slot: u32) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.stack_data(pack, player, slot))
+    }
+
     fn all(&mut self, player: u32) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.items(player))
     }
@@ -309,6 +346,11 @@ impl<W: ScriptWorld> time::Host for State<W> {
 }
 
 impl<W: ScriptWorld> containers::Host for State<W> {
+    fn data(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.container_data(pack, (at.x, at.y, at.z), slot))
+    }
+
     fn slot(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Stack>> {
         Ok(self.read()?.container_stack((at.x, at.y, at.z), slot))
     }
