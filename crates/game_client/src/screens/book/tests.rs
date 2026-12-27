@@ -73,6 +73,7 @@ impl Open {
             .init_resource::<Texts>()
             .init_resource::<Book>()
             .init_resource::<MadeNow>()
+            .init_resource::<super::super::pick::Picked>()
             .init_resource::<WantedIcons>()
             .init_resource::<AccumulatedMouseScroll>()
             .init_resource::<MouseScrollPixelsPerLine>()

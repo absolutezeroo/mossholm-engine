@@ -82,7 +82,7 @@ pub struct ScreenAction {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct ScreenView;
 
-/// The systems of the tooltip over a slot: a set for the same reason.
+/// The systems of the tooltip over a slot and of the stack in hand: a set for the same reason.
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Tooltips;
 
@@ -143,6 +143,8 @@ pub fn plugin(app: &mut App) {
                     catalogue::drag,
                 )
                     .chain(),
+                // Before what shows the stacks: they lack what is in hand.
+                (pick::drag, pick::keep).chain(),
                 slots::fill_slots.in_set(ScreenView),
                 made::follow,
                 made::draw.in_set(ScreenView),
@@ -151,8 +153,10 @@ pub fn plugin(app: &mut App) {
                 book::draw.in_set(ScreenView),
                 book::draw_tabs.in_set(ScreenView),
                 book::ghosts.in_set(ScreenView),
-                pick::drag,
                 pick::mark_picked,
+                (pick::hand::draw, pick::hand::follow)
+                    .chain()
+                    .in_set(Tooltips),
                 tip::name_hovered.in_set(Tooltips),
                 tip::place_tip.in_set(Tooltips),
                 view::picture_buttons,

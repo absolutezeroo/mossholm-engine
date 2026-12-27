@@ -377,6 +377,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
     1 to 9 pick from the first places of the inventory. In survival, placing a block takes one; nothing is
     placed without it, in creative either.
+14c. **A stack in hand.** In the inventory, a chest and a workbench: click a stack, it leaves its slot and follows the
+    pointer by its middle, as large as in the slot. Right click: half stays. Put it down, swap it, lay one at a time,
+    drag it over several slots, throw it beside the window: it never flashes back in its first slot. Try to wear
+    a block: it goes back by itself after half a second. Take a thing from the crafting grid: what it made goes.
+    Once with the interface at another size.
 14a. **Modes** (ADR 0099), merged and tested, not seen yet.
     Create a world in survival and one in creative: the choice in the form, cheats proposed with creative, the mode
     in the list of worlds. Your worlds from before: one with cheats opens in creative, the others in survival, with

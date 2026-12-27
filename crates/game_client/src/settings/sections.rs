@@ -892,6 +892,11 @@ section! {
         edit_answer_timeout_ms: u64 = 4_000..=60_000 => {
             scale: Scale::Exponential,
         },
+        /// How long a stack you put down in an inventory waits for the server's answer before it is
+        /// shown back in its slot, in ms. Under your connection's delay, stacks may flicker.
+        slot_answer_timeout_ms: u64 = 100..=5_000 => {
+            scale: Scale::Exponential,
+        },
         /// Longest wait, once in the world, for the land around you to be drawn before the
         /// loading screen goes, in ms.
         land_timeout_ms: u64 = 500..=60_000 => {
