@@ -32,8 +32,8 @@ use game_persistence::SkyRow;
 use game_protocol::{SkyMask, WorldToClient};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, Face, LocalPos, WORLD_MAX_Y, WORLD_MIN_Y,
-    chunk::ColumnMask, light::is_sky_blocker,
+    BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, Face, LocalPos, WORLD_MAX_Y,
+    WORLD_MIN_Y, chunk::ColumnMask, light::is_sky_blocker,
 };
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, MessageSender};
@@ -158,7 +158,7 @@ fn message_sky(messages: &mut ChunkMessages, pos: ChunkPos) -> Option<&mut SkyMa
 
 /// The union of a column's layers walked from the top down: the known layers' blockers, and
 /// the lowest unknown layer met so far (its prediction stands for every unknown one above).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Above {
     known: ColumnMask,
     lowest_unknown: Option<i32>,
@@ -384,31 +384,34 @@ impl ServerSky {
             .copied()
     }
 
-    /// Whether a layer above `pos` that is not loaded in `world` stops the sky's fall in its column
-    /// `(x, z)`, as far as the server knows: something stands there that no walk down the loaded
-    /// chunks has seen.
-    pub(crate) fn hidden_above(&self, world: &VoxelWorld, pos: ChunkPos, x: u16, z: u16) -> bool {
-        let above = self.above_where(pos, |layer| world.chunk(layer).is_none());
-        self.blocked(pos, above).contains(x, z)
+    /// The chunks of the chunk column `(x, z)` loaded in `world`, from the highest down, each with
+    /// its hidden columns: those where a layer above it that is not loaded stops the sky's fall, as
+    /// far as the server knows. Something stands there that no walk down the loaded chunks has seen.
+    /// One walk, what is above carried down.
+    pub(crate) fn loaded_down<'w>(
+        &self,
+        world: &'w VoxelWorld,
+        (x, z): (i32, i32),
+    ) -> Vec<(ChunkPos, &'w ChunkStorage, ColumnMask)> {
+        let (bottom, top) = layers();
+        let mut above = Above::default();
+        let mut loaded = Vec::new();
+        for y in (bottom..=top).rev() {
+            let pos = ChunkPos::new(x, y, z);
+            match world.chunk(pos) {
+                Some(blocks) => loaded.push((pos, blocks, self.blocked(pos, above))),
+                None => self.add(&mut above, pos),
+            }
+        }
+        loaded
     }
 
     /// The layers strictly above `pos` to the world's top.
     fn above(&self, pos: ChunkPos) -> Above {
-        self.above_where(pos, |_| true)
-    }
-
-    /// Those of the layers strictly above `pos` that `counts` keeps.
-    fn above_where(&self, pos: ChunkPos, counts: impl Fn(ChunkPos) -> bool) -> Above {
         let (_, top) = layers();
-        let mut above = Above {
-            known: ColumnMask::EMPTY,
-            lowest_unknown: None,
-        };
+        let mut above = Above::default();
         for y in (pos.y.saturating_add(1)..=top).rev() {
-            let layer = ChunkPos::new(pos.x, y, pos.z);
-            if counts(layer) {
-                self.add(&mut above, layer);
-            }
+            self.add(&mut above, ChunkPos::new(pos.x, y, pos.z));
         }
         above
     }

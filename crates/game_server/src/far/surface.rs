@@ -40,7 +40,7 @@ use tokio::sync::Semaphore;
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
 use super::cache::TileCache;
-use super::edits::{changed_columns, column_index, column_top};
+use super::edits::{changed_columns, column_index, column_layers, column_top};
 use super::rings::tile_columns;
 use super::stream::TileReady;
 use crate::world::{ServerSky, WorkPlaces};
@@ -320,8 +320,8 @@ impl ServerSurface {
     /// its highest change gets that top ([`column_top`]), and the tiles holding it are marked dirty
     /// at `now` unless this run already knew it. What is not seen from afar, changed over untouched
     /// land, so writes the generated top once. Bounded by
-    /// the frame's changes: one walk down a chunk column per changed block column, four tiles
-    /// per changed top.
+    /// the frame's changes: one look at the layers of each changed chunk column, one walk down its
+    /// cells per changed block column, four tiles per changed top.
     pub(crate) fn cells_changed(
         &mut self,
         world: &VoxelWorld,
@@ -330,8 +330,13 @@ impl ServerSurface {
         cells: impl IntoIterator<Item = BlockPos>,
         now: Tick,
     ) {
+        let mut layers = BTreeMap::new();
         for ((x, z), highest_changed) in changed_columns(cells) {
-            let Some(top) = column_top(world, registry, sky, x, z) else {
+            let (column, _) = column_index(x, z);
+            let layers = layers
+                .entry(column)
+                .or_insert_with(|| column_layers(world, registry, sky, column));
+            let Some(top) = column_top(layers, registry, x, z) else {
                 continue;
             };
             // Every cell above the highest change is as it was: so is the top.

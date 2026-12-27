@@ -47,7 +47,7 @@ impl FrameEdits {
     }
 
     /// Tells the sky the frame's changed cells (ADR 0042): a column that starts or
-    /// stops holding a blocker changes the masks of the loaded chunks below it.
+    /// stops holding a blocker changes the masks of the loaded chunks below it. A fluid is none.
     pub(crate) fn update_sky(
         &mut self,
         sky: &mut crate::world::ServerSky,
@@ -55,8 +55,10 @@ impl FrameEdits {
         registry: &BlockRegistry,
         messages: &mut ChunkMessages,
     ) {
-        for record in &self.records {
-            sky.cell_changed(world, registry, record.pos);
+        for (index, record) in self.records.iter().enumerate() {
+            if !self.answered.is_fluid_alone(index) {
+                sky.cell_changed(world, registry, record.pos);
+            }
         }
         sky.flush(messages);
         // Taken in any case: what no block reads is not kept for a later tick.

@@ -16,6 +16,17 @@ fn full() -> BlockRegistry {
     .unwrap()
 }
 
+fn column_top(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    sky: &ServerSky,
+    x: i32,
+    z: i32,
+) -> Option<Top> {
+    let layers = column_layers(world, registry, sky, column_index(x, z).0);
+    super::column_top(&layers, registry, x, z)
+}
+
 fn world_with(blocks: &[(BlockPos, BlockId)]) -> VoxelWorld {
     let mut world = VoxelWorld::default();
     for &(pos, block) in blocks {
@@ -65,6 +76,16 @@ fn a_column_under_an_unknown_blocker_has_no_known_top() {
         &mut ChunkMessages::default(),
     );
     assert_eq!(column_top(&world, &full(), &sky, -3, 7), None);
+    // A loaded chunk of air in between changes nothing: what is over it is over what is under it.
+    let mut between = world.clone();
+    between.insert_chunk(ChunkPos::new(-1, 0, 0), ChunkStorage::default());
+    assert_eq!(column_top(&between, &full(), &sky, -3, 7), None);
+    // One loaded over the chunk not loaded is seen all the same.
+    between.insert_chunk(ChunkPos::new(-1, 2, 0), ChunkStorage::Uniform(BLOCK));
+    assert_eq!(
+        column_top(&between, &full(), &sky, -3, 7).map(|top| top.height),
+        Some(95)
+    );
     // Without it, the block is the top.
     assert_eq!(
         column_top(&world, &full(), &ServerSky::default(), -3, 7).map(|top| top.height),
