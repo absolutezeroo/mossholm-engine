@@ -310,7 +310,15 @@ fn shown(app: &App, player: Entity) -> Option<u16> {
 #[test]
 fn a_block_that_opens_a_screen_opens_it_at_once_and_shows_no_stacks() {
     let (mut app, player, cell) = at_a_lamp();
-    assert!(app.world().resource::<EditHolds>().opening.len() == 1);
+    // The lamp in each of its states, and nothing else.
+    let blocks = app.world().resource::<Blocks>();
+    let lamp = blocks.type_of("mossholm_survival:amber_lamp");
+    let states: BTreeSet<BlockId> = (blocks.ids())
+        .filter(|&id| blocks.block_type(id) == lamp)
+        .collect();
+    let opening = &app.world().resource::<EditHolds>().opening;
+    assert_eq!(*opening, states);
+    assert!(!opening.is_empty());
     used(&mut app, player, cell);
     assert_eq!(
         shown(&app, player),
