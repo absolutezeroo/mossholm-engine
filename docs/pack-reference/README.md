@@ -11,6 +11,8 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`block_tags/<name>.ron`](block-tags.md) | A named group of blocks. |
 | [`families/<name>.ron`](families.md) | Block files written from one description (`cargo xtask families`). |
 | [`items/<name>.ron`](items.md) | An item. |
+| [`item_tags/<name>.ron`](item-tags.md) | A named group of items. |
+| [`loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it. |
 | [`bodies/<name>.ron`](bodies.md) | A body: its size and how it moves. |
 | [`characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
 | [`wardrobes/<name>.ron`](wardrobes.md) | Skin layers, categories, colours, parts and body shapes a pack adds to the character of another. |
