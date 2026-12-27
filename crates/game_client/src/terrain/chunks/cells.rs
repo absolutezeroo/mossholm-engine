@@ -1,6 +1,8 @@
 //! A cell of the world as bodies hit it and as the aim meets it.
 
 use game_sim::VoxelWorld;
+#[cfg(test)]
+use game_voxel::BlockId;
 use game_voxel::{BlockPos, BlockRegistry, spatial::RayCell};
 
 /// Unloaded chunks read as air: only for chunks outside the world (meshing waits for loaded

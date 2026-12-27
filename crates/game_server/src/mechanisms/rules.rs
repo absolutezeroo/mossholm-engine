@@ -13,6 +13,7 @@ use game_content::statuses::PackStatuses;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry};
 
+use super::networks::NetworkRules;
 use super::{
     CollapseRules, FallRules, FlowRules, MatchRules, MoverRules, PushRules, ResponseRules,
     RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld, TouchRules,
@@ -100,6 +101,8 @@ pub struct ContentRules {
     pub senses: Arc<SenseRules>,
     /// The cores of the structures players build (ADR 0094).
     pub matches: Arc<MatchRules>,
+    /// The blocks that are in networks, and by which faces.
+    pub networks: Arc<NetworkRules>,
     /// The blocks that move stacks by themselves, and the sides of containers (ADR 0095).
     pub movers: Arc<MoverRules>,
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
@@ -133,6 +136,7 @@ impl ContentRules {
             senses,
             matches,
             structures,
+            networks,
             touch,
             harms,
             statuses,
@@ -167,6 +171,7 @@ impl ContentRules {
             ),
             senses: Arc::new(SenseRules::new(senses, registry)),
             matches: Arc::new(MatchRules::new(matches, structures, registry)),
+            networks: Arc::new(NetworkRules::new(networks, registry)),
             movers: Arc::new(MoverRules::new(movers, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),

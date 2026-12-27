@@ -31,6 +31,8 @@ pub struct ChunkOwes {
     pub senses: Vec<LocalPos>,
     /// Its cells that are the core of a structure (ADR 0094).
     pub cores: Vec<LocalPos>,
+    /// Its cells that are in a network.
+    pub networks: Vec<LocalPos>,
     /// Its cells that move stacks by themselves (ADR 0095).
     pub movers: Vec<LocalPos>,
     /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
@@ -69,6 +71,7 @@ impl BlockUpdates {
             signals,
             senses,
             matches,
+            networks,
             movers,
             touch: _,
             statuses: _,
@@ -94,6 +97,7 @@ impl BlockUpdates {
             signals: signalling,
             senses: counting,
             matches: matching,
+            networks: joined,
             movers: moving,
         } = self;
         flows.follow(flow);
@@ -107,6 +111,7 @@ impl BlockUpdates {
         signalling.follow(signals);
         counting.follow(senses);
         matching.follow(matches);
+        joined.follow(networks);
         moving.follow(movers);
     }
 
@@ -135,6 +140,7 @@ impl BlockUpdates {
             signals: owed_signals,
             senses: owed_senses,
             cores,
+            networks: joining,
             movers: owed_movers,
             timed: aged,
         } = owes;
@@ -158,6 +164,7 @@ impl BlockUpdates {
             signals,
             senses,
             matches,
+            networks,
             movers,
         } = self;
         catch_up.integrated(
@@ -180,6 +187,8 @@ impl BlockUpdates {
         }
         senses.integrated(chunk, owed_senses, |at| world.block(at));
         matches.integrated(chunk, cores, |at| world.block(at));
+        let cells = joining.iter().map(|&local| chunk.block(local));
+        networks.set(cells.map(|at| (at, world.block(at))));
         movers.integrated(chunk, owed_movers, |at| world.block(at));
         timed.integrated(chunk, aged);
     }
@@ -207,6 +216,7 @@ impl BlockUpdates {
             signals,
             senses,
             matches,
+            networks,
             movers,
         } = self;
         let aged = timed.holds(chunk);
@@ -220,6 +230,7 @@ impl BlockUpdates {
         signals.unloaded(chunk);
         senses.unloaded(chunk);
         matches.unloaded(chunk);
+        networks.unloaded(chunk);
         movers.unloaded(chunk);
         timed.unloaded(chunk);
         aged

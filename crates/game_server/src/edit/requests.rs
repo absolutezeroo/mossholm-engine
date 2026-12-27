@@ -190,11 +190,13 @@ impl FrameEdits {
         match messages.bump_revision(chunk) {
             Some(revision) => {
                 self.touched.insert(chunk);
-                if was != cell && !self.quiet {
+                if was != cell {
                     self.changed.push(crate::edit::CellChanged {
                         pos,
                         was,
                         now: cell,
+                        quiet: self.quiet,
+                        unnetworked: self.unnetworked,
                         revision,
                     });
                 }

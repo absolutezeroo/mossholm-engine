@@ -424,6 +424,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a structure is drawn around one block, whole and alone in its cell: not a \
                            half, a block that falls with others, a fluid or a part of a larger block",
     },
+    Rule {
+        subject: "network",
+        needs: &[],
+        excludes: &["half_cell", "fluid"],
+        excludes_because: "a network joins blocks face to face: not a cell two halves share, nor a \
+                           fluid",
+    },
     // ADR 0086.
     Rule {
         subject: "hurts",

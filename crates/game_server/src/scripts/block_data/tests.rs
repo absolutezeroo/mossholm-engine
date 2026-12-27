@@ -175,6 +175,7 @@ fn asked(command: Command) -> Asked {
         command,
         of_a_refusal: false,
         of_a_change: false,
+        of_a_network: false,
     }
 }
 

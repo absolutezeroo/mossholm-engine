@@ -285,7 +285,104 @@ no more than half of it, so that a flood leaves room for the rest; what does not
 counted and logged. Queued events are lost with a stop. So an event is news, not the
 state: a script reads the cell (`blocks.get`) before acting on what it keeps.
 
-### Left for step 3
+Telling a mod of the blocks of a chunk that loads is left to step 3: its networks say it.
 
-Telling a mod of the blocks of a chunk that loads (what a network needs to be built again after a
-start, a reload or a dropped event).
+## Step 3a: mods that talk
+
+A mod reaches another in two ways, both without one script running inside another.
+
+```lua
+mods.has("other:machines")                       -- is that script loaded and running
+mods.send("other:machines", "charge", { n = 5 }) -- a message, heard the next tick
+mods.on_message(function(e) ... end)             -- e.sender, e.topic, e.value
+storage.set("public:rates", { iron = 2 })        -- kept as any key, and readable by all
+mods.read("other", "public:rates")               -- what that pack publishes, at once
+```
+
+A direct call (one script running a function of another and reading its answer) is not offered: it
+would run one sandbox inside another, with two budgets and loops to bound. A question is a message
+and its answer another; what is asked often is published.
+
+| Case | What happens |
+|---|---|
+| The target is not loaded, is stopped, or hears no message | the send is refused (`server.on_refused`) |
+| A script sends to itself | heard, the next tick |
+| Two scripts answer each other for ever | one exchange a tick at most, within each budget |
+| The value is past a kept value's size | refused, as `storage.set` refuses it |
+| Many messages at once | a quarter of the receiver's queue holds them, so the news of blocks still comes; past it they are dropped and counted |
+| Empty messages without end | each counts 64 bytes beside what it carries |
+| New scripts take over at a reload | what was published is read as before |
+| A stop | messages not yet heard are lost; a reload keeps what waits |
+| `mods.read` of a key that does not start with `public:` | nothing |
+| `mods.read` of a pack that is not there, or a key never set | nothing |
+
+The sender's name is the engine's: a message cannot claim to come from another script.
+
+## Step 3b: networks of connected blocks
+
+A block says in its file that it belongs to networks, and by which faces:
+
+```ron
+components: [
+    network(kind: "ns:power", sides: [up, down]),
+    network(kind: "ns:items"), // every side
+]
+```
+
+Two blocks against each other are of one network of a kind when each offers that kind on the face
+they share. The engine keeps the networks of the loaded world; a mod asks and is told:
+
+```lua
+networks.at(pos, "ns:power")                  -- the network of the block there, nothing if none
+networks.count(network, block?)               -- how many blocks, or how many of that block
+networks.members(network, block?, after?)     -- their places, 256 at a time, those after `after`
+networks.on_changed(function(e) ... end)      -- e.kind, e.network, e.at (one of the script's blocks)
+```
+
+### Every case
+
+| What happens | The networks |
+|---|---|
+| A block is placed | it joins the network beside it, makes one, or joins several into the largest |
+| A block goes, or turns a face away | what stays joined keeps the number for the largest piece; each other piece is a new network |
+| A block turns into another with the same faces | same networks, told again |
+| A state changes that changes neither the block nor its faces | nothing: `blocks.on_changed` says it |
+| A chunk loads | its blocks join as the chunk enters the world, and are told at the next tick |
+| A chunk unloads | its blocks leave: a network cut there is two until it comes back |
+| A block of several cells | its cells join like any blocks, by the faces each offers: without `sides` they are joined |
+| A cell of two halves | no network: `network` with `half_cell` or `fluid` is refused in a pack file |
+| A piston or a fall moves a block | it leaves one cell and joins at the other |
+| A server starts | nothing is saved: networks are built as chunks load, and told then |
+| A change a handler of a `blocks` event asks | the networks follow and are told; no `blocks` event is |
+| A change a handler of `networks.on_changed` asks | the networks follow and nobody is told, of the blocks nor of the networks: it cannot loop |
+
+A network keeps nothing of its own: what must last is in its blocks (`blocks.set_data`). Its number
+holds while the server runs and the network is not cut or joined into a larger one; a number that
+is gone counts no block and lists none. A network that disappears whole is told to nobody.
+
+`on_changed` is told once a tick to each script a member names, whatever changed in it.
+
+### Bounds (INV-30)
+
+Joining costs the smaller networks; cutting costs the pieces other than the largest, walked from
+every side of the cut at once so that a loop closes early. A loaded chunk whose palette holds no
+such block is not read, and the others are scanned off the tick; joining their cells is bounded by
+the chunks a tick takes in. Members are read 256 at a time. At most 4 kinds a block.
+
+## Next: what the owner's guide asks (`docs/refs/Mossholm_Luau.md`)
+
+The guide was written against API 0.5.0; what it asks still holds. In this order.
+
+1. **An exchange that is one operation.** Today `items.take` takes all or nothing and `items.give`
+   gives what fits, each on its own: a shop takes the price of a buyer whose inventory is full. One
+   command says what is given, what is due, between whom, and a tag; the script is told whether it
+   was done, and shows sounds and messages only then. It must hold: not enough to pay, nothing
+   made; no room for the whole reward, nothing taken; two buyers of one unit, one purchase;
+   closed or stopped half way, the outcome is saved; no success shown before it is confirmed. To
+   settle with its design: whether a `storage` write can be part of it.
+2. **What each mod costs and loses**: events received, run, put off and dropped, the age of the
+   oldest waiting, refusals by command, stops. `/scripts profile` gives events and steps only.
+3. **Migrations of `storage`**: tested over saves of several versions; a script reading a newer
+   version stops without writing over it.
+4. **An example pack for each capability.**
+5. A burst of signals with several mods measured, general callbacks against those of `script`.
