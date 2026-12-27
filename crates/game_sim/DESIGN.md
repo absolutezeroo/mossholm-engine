@@ -132,7 +132,8 @@ among those `next_change` looks ahead for. The server compares them with what th
 
 `harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
-there. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
+there. Emptied by a harm or a command, one that kills stays so until its rates are worked out again: the
+server looks for the dead at the next tick, when one that heals would already hold something. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
 player's statuses add: gauges moved beside their own rules, and the part of each harm not taken.
 
 ### Statuses
