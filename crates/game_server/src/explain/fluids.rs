@@ -35,14 +35,17 @@ impl Explains<'_> {
             lines.push("no pack has this fluid any more: it stays here".to_owned());
             return;
         }
-        let areas = self.areas.as_deref();
+        // No block followed is farther than there are blocks followed, nor what is beside it than one more.
+        let reach = i32::try_from(MAX_FOLLOWED).unwrap_or(i32::MAX);
+        let areas = self.areas.as_deref().map(|areas| areas.near(at, reach));
+        let areas = areas.unwrap_or_default();
         let around = Around {
             world: &self.world,
             registry: &self.blocks,
             rules,
             held: &held,
-            lets_through: &|from, to| areas.is_none_or(|areas| areas.lets_through(from, to)),
-            lets_flow: &|from, to| areas.is_none_or(|areas| areas.lets_flow(from, to)),
+            lets_through: &|from, to| areas.lets_through(from, to),
+            lets_flow: &|from, to| areas.lets_flow(from, to),
         };
         if let Some(circuit) = follow(&around, at, fluid) {
             self.circuit(&circuit, lines);
@@ -73,7 +76,7 @@ impl Explains<'_> {
         let Circuit { ends, round, cut } = circuit;
         let open: Vec<_> = ends.iter().filter(|(_, end)| end.is_open()).collect();
         // What keeps it or lets it out, before a way that merely ends.
-        let first = (open.iter()).find(|(_, end)| !matches!(end, End::Last(_)));
+        let first = (open.iter()).find(|(_, end)| matches!(end, End::Room(_) | End::World));
         if let Some(&&(at, end)) = first.or(open.first()) {
             let goes = match end {
                 End::World => format!(
@@ -81,18 +84,19 @@ impl Explains<'_> {
                     place(at)
                 ),
                 End::Last(room) => format!(
-                    "ends at {}, which has room for {room} and nothing to give it to",
+                    "can reach {}, which has room for {room}, and goes no further",
                     self.named(at)
                 ),
                 End::Room(room) => {
                     format!("can reach {}, which has room for {room}", self.named(at))
                 }
+                End::Back => "comes back to this block, which keeps it".to_owned(),
                 // Not open.
                 _ => "goes no further".to_owned(),
             };
             let others = match open.len() {
                 0 | 1 => String::new(),
-                all => format!(", and {} more", all - 1),
+                all => format!(" (and {} more)", all - 1),
             };
             lines.push(format!("from here a fluid {goes}{others}"));
         } else if *cut || ends.iter().any(|(_, end)| *end == End::Unloaded) {
@@ -116,7 +120,7 @@ impl Explains<'_> {
         }
         let others = stops.count();
         if others > 0 {
-            lines.push(format!("{others} more such places"));
+            lines.push(format!("and {others} more places that stop it"));
         }
         if *cut {
             lines.push(format!("not followed past {MAX_FOLLOWED} blocks"));
@@ -137,13 +141,13 @@ impl Explains<'_> {
             }
             End::Taken => return format!("stopped at {}: a fluid lies there already", place(at)),
             End::Full => "it is full",
-            End::Stopped => "it does not empty itself in this state",
+            End::Stopped => "in this state it gives nothing further",
             End::Shut => "it is closed on that side",
             End::Area => "a protected area",
             End::Refused => "it does not take this fluid",
             End::Another => "it holds another fluid",
             // Not stops.
-            End::Room(_) | End::World | End::Last(_) => "it goes in",
+            End::Room(_) | End::World | End::Last(_) | End::Back => "it goes in",
         };
         format!("stopped at {}: {why}", self.named(at))
     }

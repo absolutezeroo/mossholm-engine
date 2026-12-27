@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
-use super::{Reservoir, ReservoirRules, Way, may_lie};
+use super::{Pouring, Reservoir, ReservoirRules, Way, may_lie};
 use crate::mechanisms::timed::alone;
 
 /// The most blocks followed for one answer.
@@ -39,8 +39,10 @@ pub(crate) enum End {
     Room(u32),
     /// A cell of the world where a source may be made.
     World,
-    /// A block that would give it further and has nothing to give it to, with room for so much.
+    /// A block past which it goes no further, as things are, with room for so much.
     Last(u32),
+    /// The block asked about, which keeps what comes back to it.
+    Back,
     /// A block that keeps it and is full.
     Full,
     /// A block that gives nothing further in the state it is in, and would in another.
@@ -62,7 +64,10 @@ pub(crate) enum End {
 impl End {
     /// Whether the fluid may leave by it, as things are.
     pub(crate) const fn is_open(self) -> bool {
-        matches!(self, Self::Room(_) | Self::World | Self::Last(_))
+        matches!(
+            self,
+            Self::Room(_) | Self::World | Self::Last(_) | Self::Back
+        )
     }
 }
 
@@ -71,7 +76,7 @@ impl End {
 pub(crate) struct Circuit {
     /// What the ways come to, the nearest first.
     pub ends: Vec<(BlockPos, End)>,
-    /// The blocks that give to one another in rounds nothing is known to leave: the nearest, and how many.
+    /// The blocks that give to one another in a round nothing is known to leave: the nearest, and how many.
     pub round: Option<(BlockPos, usize)>,
     /// Whether it goes on past [`MAX_FOLLOWED`] blocks.
     pub cut: bool,
@@ -79,8 +84,11 @@ pub(crate) struct Circuit {
 
 /// What is by one side of a block.
 enum Beside {
-    /// A block it gives to, or that takes from it.
-    Next(BlockPos),
+    /// A block it gives to (`given`), or that takes from it.
+    Next {
+        cell: BlockPos,
+        given: bool,
+    },
     End(BlockPos, End),
 }
 
@@ -110,8 +118,8 @@ impl<'a> Around<'a> {
         }
     }
 
-    /// Where the block `own` of `pos` may send `fluid` by `side`; `None` when it has nothing to do with what
-    /// is there.
+    /// Where the block `own` of `pos` may send `fluid` by `side`, the world left out ([`Self::outside`]);
+    /// `None` when it has nothing to do with what is there.
     fn beside(
         &self,
         (pos, own): (BlockPos, &Reservoir),
@@ -122,45 +130,55 @@ impl<'a> Around<'a> {
         if !cell.is_in_world() {
             return None;
         }
-        let gives = (own.way(Way::Drains)).filter(|does| does.sides.contains(&side));
+        let gives = gives_by(own, side).is_some();
         if self.world.cell(cell).is_none() {
             // One there could take from it, too.
-            let may = gives.is_some() || own.lets(side, false);
+            let may = gives || own.lets(side, false);
             return may.then_some(Beside::End(cell, End::Unloaded));
         }
-        if let Some(other) = self.reservoir(cell) {
-            let back = side.opposite();
-            let takes = (other.way(Way::Draws)).is_some_and(|does| does.sides.contains(&back));
-            if gives.is_none() && !takes {
-                return None;
-            }
-            let given = gives.is_some() && other.lets(back, true);
-            let taken = takes && own.lets(side, false);
-            if !given && !taken {
-                // Its own side when it is only taken from.
-                let shut = if gives.is_some() { cell } else { pos };
-                return Some(Beside::End(shut, End::Shut));
-            }
-            // An area is asked about the one that reaches out.
-            let reaches =
-                given && (self.lets_through)(pos, cell) || taken && (self.lets_through)(cell, pos);
-            if !reaches {
-                return Some(Beside::End(cell, End::Area));
-            }
-            return Some(match self.refusal(other, cell, fluid) {
-                Some(end) => Beside::End(cell, end),
-                None => Beside::Next(cell),
-            });
+        let other = self.reservoir(cell)?;
+        let back = side.opposite();
+        let takes = (other.way(Way::Draws)).is_some_and(|does| does.sides.contains(&back));
+        if !gives && !takes {
+            return None;
         }
-        gives.filter(|does| does.sources)?;
-        if !(self.lets_flow)(pos, cell) {
+        let given = gives && other.lets(back, true);
+        let taken = takes && own.lets(side, false);
+        if !given && !taken {
+            // Its own side when it is only taken from.
+            return Some(Beside::End(if gives { cell } else { pos }, End::Shut));
+        }
+        // An area is asked about the one that reaches out.
+        let given = given && (self.lets_through)(pos, cell);
+        let taken = taken && (self.lets_through)(cell, pos);
+        if !given && !taken {
             return Some(Beside::End(cell, End::Area));
         }
-        if self.may_lie(cell, fluid) {
-            return Some(Beside::End(cell, End::World));
+        Some(match self.refusal(other, cell, fluid) {
+            Some(end) => Beside::End(cell, end),
+            None => Beside::Next { cell, given },
+        })
+    }
+
+    /// What the block `own` of `pos` finds of the world by `side`, if it makes sources there. A block that
+    /// keeps a fluid comes first, and says itself why it takes none.
+    fn outside(
+        &self,
+        (pos, own): (BlockPos, &Reservoir),
+        side: Face,
+        fluid: Option<&str>,
+    ) -> Option<(BlockPos, End)> {
+        gives_by(own, side).filter(|does| does.sources)?;
+        let cell = side.neighbor(pos);
+        let lies = self.world.fluid(cell).filter(|_| cell.is_in_world())?;
+        let is_free = self.reservoir(cell).is_none();
+        if !(self.lets_flow)(pos, cell) {
+            return is_free.then_some((cell, End::Area));
         }
-        let lies = self.world.fluid(cell).filter(|&lies| lies != BlockId::AIR);
-        lies.map(|_| Beside::End(cell, End::Taken))
+        if self.may_lie(cell, fluid) {
+            return Some((cell, End::World));
+        }
+        (is_free && lies != BlockId::AIR).then_some((cell, End::Taken))
     }
 
     /// How much more `own`, which holds what the block of `pos` does, takes of a fluid it lets in.
@@ -168,6 +186,12 @@ impl<'a> Around<'a> {
         let amount = (self.held)(pos).map_or(0, |(_, amount)| amount);
         own.holds.saturating_sub(amount)
     }
+}
+
+/// What `own` does to empty itself, when it does by `side`.
+fn gives_by(own: &Reservoir, side: Face) -> Option<&Pouring> {
+    own.way(Way::Drains)
+        .filter(|does| does.sides.contains(&side))
 }
 
 /// Where `fluid` may go from the block of `start`; any fluid for `None`. `None` when no block there keeps one.
@@ -181,79 +205,112 @@ pub(crate) fn follow(around: &Around<'_>, start: BlockPos, fluid: Option<&str>) 
     let mut ends: Vec<(BlockPos, BlockPos, End)> = Vec::new();
     // Those from which the way goes on past what is followed.
     let mut unfollowed = BTreeSet::new();
+    let mut start_keeps = false;
     while let Some(pos) = waiting.pop_front() {
         reached.push(pos);
         let Some(own) = around.reservoir(pos) else {
             continue;
         };
-        let before = ends.len();
-        let mut goes_on = false;
+        // Whether it gives to something by itself, and whether anything gets some from it at all.
+        let (mut gives_on, mut goes_on) = (false, false);
         for side in Face::ALL {
             match around.beside((pos, own), side, fluid) {
-                Some(Beside::Next(cell)) => {
+                Some(Beside::Next { cell, given }) => {
                     goes_on = true;
-                    if !links.contains_key(&cell) {
-                        if links.len() >= MAX_FOLLOWED {
-                            unfollowed.insert(pos);
-                            continue;
-                        }
-                        links.insert(cell, BTreeSet::new());
-                        waiting.push_back(cell);
+                    gives_on |= given;
+                    if links.contains_key(&cell) || links.len() < MAX_FOLLOWED {
+                        links.entry(pos).or_default().insert(cell);
+                        links.entry(cell).or_insert_with(|| {
+                            waiting.push_back(cell);
+                            BTreeSet::new()
+                        });
+                    } else {
+                        unfollowed.insert(pos);
                     }
-                    links.entry(pos).or_default().insert(cell);
                 }
-                Some(Beside::End(cell, end)) => ends.push((pos, cell, end)),
+                Some(Beside::End(cell, end)) => {
+                    gives_on |= end == End::Unloaded && gives_by(own, side).is_some();
+                    ends.push((pos, cell, end));
+                }
                 None => {}
             }
+            if let Some((cell, end)) = around.outside((pos, own), side, fluid) {
+                gives_on |= end == End::World;
+                ends.push((pos, cell, end));
+            }
         }
-        // One that empties itself keeps nothing for as long as it may give, and what stops it is said already.
-        if own.way(Way::Drains).is_some() && (goes_on || ends.len() > before) {
+        if own.stopped && !goes_on {
+            ends.push((pos, pos, End::Stopped));
+        }
+        // What asks is no end of its own way.
+        if pos == start {
+            start_keeps = !gives_on;
             continue;
         }
-        let room = around.room(own, pos);
-        let end = match own.way(Way::Drains) {
-            _ if own.stopped && !goes_on => End::Stopped,
-            // What asks is no end of its own way.
-            _ if pos == start => continue,
-            None if room > 0 => End::Room(room),
-            Some(_) if room > 0 => End::Last(room),
-            _ if goes_on => continue,
-            _ => End::Full,
+        // One that gives nothing by itself keeps what it gets, even if others take from it.
+        let end = match around.room(own, pos) {
+            _ if gives_on => continue,
+            0 if goes_on || own.stopped => continue,
+            0 => End::Full,
+            room if goes_on || own.way(Way::Drains).is_none() && !own.stopped => End::Room(room),
+            room => End::Last(room),
         };
         ends.push((pos, pos, end));
     }
-    // Unless it keeps what comes back to it.
-    if let Some(own) = around.reservoir(start)
-        && own.way(Way::Drains).is_none()
-        && links.values().any(|tos| tos.contains(&start))
-    {
-        let room = around.room(own, start);
-        if room > 0 {
-            ends.push((start, start, End::Room(room)));
-        }
+    if start_keeps && links.values().any(|tos| tos.contains(&start)) {
+        ends.push((start, start, End::Back));
     }
     // Shut by one side, and reached by another.
     ends.retain(|(from, at, end)| {
         !matches!(end, End::Shut | End::Area) || from == at || !links.contains_key(at)
     });
-    // A round that nothing leaves, for all that is known.
+    // What is left leads nowhere, for all that is known.
     let leaves = (ends.iter())
         .filter(|(_, _, end)| end.is_open() || *end == End::Unloaded)
         .map(|&(from, ..)| from)
         .chain(unfollowed.iter().copied());
-    let leaving = sources_of(&links, leaves);
+    let leaving = spread(&turned(&links), leaves);
     links.retain(|pos, _| !leaving.contains(pos));
-    let rounds = without_ends(turned(&without_ends(links)));
-    let nearest = reached.iter().find(|&pos| rounds.contains_key(pos));
+    // Before what stops it, the last blocks that have room are filled all the same.
+    let rounds = without_ends(links.clone());
+    let room = |pos: BlockPos| {
+        if pos == start || rounds.contains_key(&pos) {
+            return 0;
+        }
+        around.reservoir(pos).map_or(0, |own| around.room(own, pos))
+    };
+    let mut last = Vec::new();
+    for &pos in &reached {
+        let Some(tos) = links.get(&pos) else {
+            continue;
+        };
+        let own = room(pos);
+        if own > 0 && !tos.iter().any(|&to| room(to) > 0) {
+            last.push(pos);
+            ends.push((pos, pos, End::Last(own)));
+        }
+    }
+    let filled = spread(&turned(&links), last.into_iter());
+    links.retain(|pos, _| !filled.contains(pos));
     let mut told = BTreeSet::new();
     Some(Circuit {
         ends: (ends.into_iter())
             .map(|(_, at, end)| (at, end))
             .filter(|end| told.insert(*end))
             .collect(),
-        round: nearest.map(|&pos| (pos, rounds.len())),
+        round: round(links, &reached),
         cut: !unfollowed.is_empty(),
     })
+}
+
+/// The round of `links` nearest in `reached`: its first block, and how many it has.
+fn round(links: Links, reached: &[BlockPos]) -> Option<(BlockPos, usize)> {
+    let rounds = without_ends(turned(&without_ends(links)));
+    let &nearest = reached.iter().find(|&pos| rounds.contains_key(pos))?;
+    // Two of them may be joined by a way: those it both leads to and comes from.
+    let before = spread(&rounds, [nearest].into_iter());
+    let after = spread(&turned(&rounds), [nearest].into_iter());
+    Some((nearest, before.intersection(&after).count()))
 }
 
 /// `links` the other way: which blocks give to each.
@@ -269,14 +326,13 @@ fn turned(links: &Links) -> Links {
     back
 }
 
-/// `ends`, and every block from which one of them is reached.
-fn sources_of(links: &Links, ends: impl Iterator<Item = BlockPos>) -> BTreeSet<BlockPos> {
-    let back = turned(links);
-    let mut waiting: Vec<BlockPos> = ends.collect();
+/// `from`, and every block `links` lead to from there.
+fn spread(links: &Links, from: impl Iterator<Item = BlockPos>) -> BTreeSet<BlockPos> {
+    let mut waiting: Vec<BlockPos> = from.collect();
     let mut found = BTreeSet::new();
     while let Some(pos) = waiting.pop() {
         if found.insert(pos) {
-            waiting.extend(back.get(&pos).into_iter().flatten());
+            waiting.extend(links.get(&pos).into_iter().flatten());
         }
     }
     found

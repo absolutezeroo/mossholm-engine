@@ -11,9 +11,15 @@ const FLUID: &str = "mossholm:flow";
 const REACHES_NOTHING: &str = "from here a fluid reaches nothing that takes it";
 const NOT_TAKEN: &str = "nothing beside it takes a fluid from it";
 
-const BLOCKS: [(&str, &str); 11] = [
+const BLOCKS: [(&str, &str); 13] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     ("bare.ron", "(color: (1, 1, 1))"),
+    // As the pack's: it keeps a fluid, and gives it to one under it.
+    (
+        "basin.ron",
+        "(color: (1, 1, 1), components: [push(reaction: stays), reservoir(holds: 8000),
+            drains(to: [down])])",
+    ),
     ("flow.ron", FLOW),
     // As the pipe, and above it first.
     (
@@ -26,6 +32,12 @@ const BLOCKS: [(&str, &str); 11] = [
         "(color: (1, 1, 1), properties: { \"open\": bool }, components: [
             push(reaction: stays), orientable(family: horizontal), reservoir(holds: 1000)],
             permutations: [(when: { \"open\": true }, components: [drains(to: [back])])])",
+    ),
+    // Pushes above it, and lets nothing in.
+    (
+        "lift.ron",
+        "(color: (1, 1, 1), components: [push(reaction: stays),
+            reservoir(holds: 2000, sides: [(from: [up], may: [take])]), drains(to: [up])])",
     ),
     ("other.ron", FLOW),
     // Takes from before it, gives behind it.
@@ -81,7 +93,8 @@ fn hold(game: &mut Game, pos: BlockPos, fluid: &str, amount: u32) {
 fn said(game: Game) -> Vec<String> {
     let mut app = app(game);
     let mut said = lines(&mut app, START);
-    said.retain(|line| !line.contains("itself") && !line.starts_with("nothing happened"));
+    let others = ["fills itself", "empties itself", "nothing happened"];
+    said.retain(|line| !others.iter().any(|other| line.starts_with(other)));
     said
 }
 
@@ -207,15 +220,18 @@ fn what_stops_it_is_said() {
     let mut shut = game();
     put(&mut shut, &row("gate[facing=west,open=false]"));
     assert_eq!(
-        said(shut)[2],
-        "stopped at mossholm:gate[facing=west,open=false] at 9 8 8: it does not empty itself in this state"
+        said(shut)[1..],
+        [
+            "from here a fluid can reach mossholm:gate[facing=west,open=false] at 9 8 8, which has room for 1000, and goes no further",
+            "stopped at mossholm:gate[facing=west,open=false] at 9 8 8: in this state it gives nothing further",
+        ]
     );
     let mut open = game();
     put(&mut open, &row("gate[facing=west,open=true]"));
     assert_eq!(
         said(open)[1..],
         [
-            "from here a fluid ends at mossholm:gate[facing=west,open=true] at 9 8 8, which has room           for 1000 and nothing to give it to"
+            "from here a fluid can reach mossholm:gate[facing=west,open=true] at 9 8 8, which has room for 1000, and goes no further"
         ]
     );
 
@@ -250,7 +266,67 @@ fn what_comes_back_to_a_block_that_keeps_it_is_kept() {
     put(&mut game, &blocks);
     assert_eq!(
         said(game)[1..],
-        ["from here a fluid can reach mossholm:tank at 8 8 8, which has room for 4000"]
+        ["from here a fluid comes back to this block, which keeps it"]
+    );
+}
+
+/// Most blocks that keep a fluid also give it to one under them: they keep it all the same.
+#[test]
+fn a_block_that_keeps_a_fluid_and_gives_it_under_it_is_a_way_out() {
+    let mut lifted = game();
+    put(&mut lifted, &[(START, "lift"), (at(8, 9, 8), "basin")]);
+    assert_eq!(
+        said(lifted)[1..],
+        [
+            "from here a fluid can reach mossholm:basin at 8 9 8, which has room for 8000, and goes no further"
+        ]
+    );
+
+    let mut piled = game();
+    let under = at(9, 7, 8);
+    put(
+        &mut piled,
+        &[
+            (START, "pipe[facing=west]"),
+            (at(9, 8, 8), "basin"),
+            (under, "basin"),
+        ],
+    );
+    hold(&mut piled, under, FLUID, 8_000);
+    assert_eq!(
+        said(piled)[1..],
+        [
+            "from here a fluid can reach mossholm:basin at 9 8 8, which has room for 8000, and goes no further",
+            "stopped at mossholm:basin at 9 7 8: it is full",
+        ]
+    );
+
+    // In the ring's third place, taken from by the fourth.
+    let mut in_ring = game();
+    let mut ring = ring("pipe");
+    ring[2].1 = "basin".to_owned();
+    let blocks: Vec<(BlockPos, &str)> = (ring.iter())
+        .map(|(pos, block)| (*pos, block.as_str()))
+        .collect();
+    put(&mut in_ring, &blocks);
+    assert_eq!(
+        said(in_ring)[1..],
+        ["from here a fluid can reach mossholm:basin at 10 8 8, which has room for 8000"]
+    );
+}
+
+#[test]
+fn a_full_way_out_leaves_a_ring() {
+    let mut game = with_ring("fork", "tank");
+    hold(&mut game, START, FLUID, 10);
+    hold(&mut game, ABOVE, FLUID, 4_000);
+    assert_eq!(
+        said(game)[1..],
+        [
+            REACHES_NOTHING,
+            "it goes round through 8 blocks and finds no way out, 8 8 8 is one",
+            "stopped at mossholm:tank at 9 9 8: it is full",
+        ]
     );
 }
 

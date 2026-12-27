@@ -429,9 +429,9 @@ the sides that let it (`explain/fluids.rs`, `reservoirs/circuit.rs`). It only re
 | A block that keeps it, with room; a cell of the world where a source may be made | "can reach", which one, the room, and how many others |
 | Blocks in a ring with nothing on it | "goes round through 8 blocks and finds no way out" |
 | A ring whose only way out is closed, full or holds another fluid | the same, and where it is stopped and by what |
-| A ring that comes back to a block that keeps it | that block can be reached: no ring to mend |
-| The last block empties itself, and nothing is there to take it | "ends at", with the room left in it; once full, "it is full" |
-| A block that a signal or a hand stopped | "it does not empty itself in this state" |
+| A ring with a block that gives nothing by itself, taken from by the next | it keeps what comes: "can reach", or "comes back to this block, which keeps it" when it is the one asked about |
+| The last block has nothing to give to, or what is after it is stopped | "can reach", with the room left in it, "and goes no further"; once full, "it is full" |
+| A block that a signal or a hand stopped | the room left in it, and "in this state it gives nothing further" |
 | A side that lets nothing by, a protected area, a fluid it does not accept, a source that lies there already | where, and which of these |
 | A chunk not loaded | "what is past it is not known", and no claim that there is no way out |
 | More than 512 blocks | "not followed past 512 blocks", and no claim either |

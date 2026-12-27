@@ -81,6 +81,27 @@ impl Area {
             && (self.min.2..=self.max.2).contains(&at.z)
     }
 
+    /// Whether a block at `from` may use the container at `to` by itself, for all this area says.
+    fn lets_through(&self, from: BlockPos, to: BlockPos) -> bool {
+        self.usable || self.lets_flow(from, to)
+    }
+
+    /// Whether a block at `from` may change the fluid of the cell `to` by itself, for all this area says.
+    fn lets_flow(&self, from: BlockPos, to: BlockPos) -> bool {
+        !self.holds(to) || self.holds(from)
+    }
+
+    /// Whether it holds a cell at most `reach` blocks from `at` along each axis.
+    fn is_near(&self, at: BlockPos, reach: i32) -> bool {
+        [
+            (self.min.0, at.x, self.max.0),
+            (self.min.1, at.y, self.max.1),
+            (self.min.2, at.z, self.max.2),
+        ]
+        .into_iter()
+        .all(|(min, at, max)| min <= at.saturating_add(reach) && max >= at.saturating_sub(reach))
+    }
+
     pub(crate) fn encode(&self) -> Vec<u8> {
         let says = |what: bool, bit: u8| if what { bit } else { 0 };
         let rules = says(self.usable, USABLE) | says(self.harmless, HARMLESS);
@@ -164,22 +185,40 @@ impl Areas {
     /// Whether a block at `from` may take from the container at `to`, or put into it, by itself: not from
     /// outside an area whose containers not everybody may open.
     pub(crate) fn lets_through(&self, from: BlockPos, to: BlockPos) -> bool {
-        self.0
-            .values()
-            .all(|area| area.usable || !area.holds(to) || area.holds(from))
+        self.0.values().all(|area| area.lets_through(from, to))
     }
 
     /// Whether a block at `from` may take a fluid away from the cell `to`, or put one there, by itself: not
     /// from outside an area.
     pub(crate) fn lets_flow(&self, from: BlockPos, to: BlockPos) -> bool {
-        self.0
-            .values()
-            .all(|area| !area.holds(to) || area.holds(from))
+        self.0.values().all(|area| area.lets_flow(from, to))
+    }
+
+    /// Those with a cell at most `reach` blocks from `at` along each axis, for who asks of many cells there.
+    pub(crate) fn near(&self, at: BlockPos, reach: i32) -> NearAreas<'_> {
+        let near = self.0.values().filter(|area| area.is_near(at, reach));
+        NearAreas(near.collect())
     }
 
     /// Whether nothing harms a player whose feet are in the cell `at`.
     fn harmless(&self, at: BlockPos) -> bool {
         self.0.values().any(|area| area.harmless && area.holds(at))
+    }
+}
+
+/// The protected areas around a place.
+#[derive(Default)]
+pub(crate) struct NearAreas<'a>(Vec<&'a Area>);
+
+impl NearAreas<'_> {
+    /// [`Areas::lets_through`].
+    pub(crate) fn lets_through(&self, from: BlockPos, to: BlockPos) -> bool {
+        self.0.iter().all(|area| area.lets_through(from, to))
+    }
+
+    /// [`Areas::lets_flow`].
+    pub(crate) fn lets_flow(&self, from: BlockPos, to: BlockPos) -> bool {
+        self.0.iter().all(|area| area.lets_flow(from, to))
     }
 }
 
@@ -216,6 +255,30 @@ impl SafePlaces<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Asked of the areas around a place, the answer is the one all of them give.
+    #[test]
+    fn the_areas_around_a_place_answer_as_all_do() {
+        let rules = AreaRules {
+            usable: false,
+            harmless: false,
+        };
+        let cell = |x| BlockPos::new(x, 0, 0);
+        let mut areas = Areas::default();
+        for (name, x) in [("beside", 4), ("far", 100)] {
+            let area = Area::new(cell(x), cell(x + 2), &[], rules);
+            assert!(areas.protect(10, "mossholm", name, area));
+        }
+        let near = areas.near(cell(0), 4);
+        assert_eq!(near.0.len(), 1, "one of them touches the box");
+        assert_eq!(areas.near(cell(0), 3).0.len(), 0);
+        for (from, to) in [(3, 4), (4, 5), (4, 3), (0, 1)] {
+            let (from, to) = (cell(from), cell(to));
+            assert_eq!(near.lets_flow(from, to), areas.lets_flow(from, to));
+            assert_eq!(near.lets_through(from, to), areas.lets_through(from, to));
+        }
+        assert!(!near.lets_flow(cell(3), cell(4)));
+    }
 
     fn area(allowed: &[u32], usable: bool) -> Area {
         Area::new(
