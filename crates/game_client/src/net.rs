@@ -29,7 +29,9 @@ mod world_sync;
 
 pub use world_sync::ChunkRevisions;
 pub use world_sync::WorldInbox;
-pub(crate) use world_sync::{LyingTold, ParticlesTold, SoundsTold, apply_world_messages};
+pub(crate) use world_sync::{
+    BreaksTold, LyingTold, ParticlesTold, SoundsTold, apply_world_messages,
+};
 
 #[cfg(test)]
 mod tests;

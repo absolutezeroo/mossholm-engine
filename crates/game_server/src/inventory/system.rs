@@ -15,6 +15,7 @@ use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
 use super::actions::{self, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
+use super::broken::ItemsBroken;
 use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::Ground;
@@ -148,6 +149,8 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
     pub(super) ground: Ground<'w>,
+    /// The items whose last use is taken.
+    broken: Option<ResMut<'w, ItemsBroken>>,
     pub(super) chances: Local<'s, Chances>,
 }
 
@@ -433,12 +436,14 @@ impl ItemSystem<'_, '_> {
         else {
             return false;
         };
-        let durability = (items.id_of(&held.name))
+        let kind = items.id_of(&held.name);
+        let durability = kind
             .and_then(|kind| items.get(kind))
             .and_then(|kind| kind.durability.as_ref());
-        let Some(durability) = durability else {
+        let Some((kind, durability)) = kind.zip(durability) else {
             return false;
         };
+        let ends = by.get() >= durability.max.saturating_sub(held.wear);
         let from = SavedStack {
             item,
             at: ItemSlot {
@@ -458,6 +463,9 @@ impl ItemSystem<'_, '_> {
         if recorded {
             actions::apply(&mut inventory, &op);
             inventory.revision = inventory.revision.wrapping_add(1);
+            if let Some(broken) = self.broken.as_mut().filter(|_| ends) {
+                broken.note(player, kind);
+            }
         }
         recorded
     }
@@ -986,6 +994,10 @@ impl ItemSystem<'_, '_> {
                 count: count.unwrap_or(NonZeroU16::MIN),
             });
         let goes = matches!(one, ItemOp::Destroy { .. });
+        // The last use of one that wears, not one taken whole.
+        let ends = durability
+            .filter(|wears| count.is_none() && held.wear.saturating_add(1) >= wears.max)
+            .and_then(|_| items.id_of(&held.name));
         // Worked out on a copy: refused, nothing changed.
         let mut next = inventory.clone();
         actions::apply(&mut next, &one);
@@ -1031,6 +1043,9 @@ impl ItemSystem<'_, '_> {
             actions::apply(&mut inventory, &op);
         }
         inventory.revision = inventory.revision.wrapping_add(1);
+        if let Some((kind, broken)) = ends.zip(self.broken.as_mut()) {
+            broken.note(player, kind);
+        }
         Ok(())
     }
 

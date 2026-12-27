@@ -3,7 +3,8 @@
 //! `assets/items/<name>.ron` is about the pack's own item `pack:name`: a model
 //! (`.glb`), or a picture the client gives thickness to, and how the hand holds it. An item that
 //! places a block needs no file: it is drawn as that block. The file also says what is written of the item under
-//! the pointer: a text of its own, and the colour of its name.
+//! the pointer: a text of its own, and the colour of its name; the light its player sees by while holding it; and
+//! what is heard and seen as it breaks, which `assets/ui/items.ron` ([`EveryItem`]) says of every item.
 //!
 //! Looks only: neither in the content hash nor sent to clients.
 //!
@@ -11,14 +12,20 @@
 //! with forward (-Z), its grip at the origin. [`HandPlace`] says how the hand holds that, as the
 //! others see it and, where it differs, as its own player does in first person. [`IconPlace`] says how a slot shows a block.
 
+mod every;
+
 use std::collections::{BTreeMap, BTreeSet};
 
+use game_voxel::light::{Emission, MAX_LIGHT_LEVEL};
 use serde::Deserialize;
 
+use crate::lying_looks::{LyingLook, LyingMoment};
 use crate::{
     ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, lang::is_text_key,
-    lying_looks::LyingLook, pack::PackManifest, parse_ron_with, screens::is_color,
+    pack::PackManifest, parse_ron_with, screens::is_color,
 };
+
+pub use every::{EveryItem, MAX_EVERY_ITEM_FILE_BYTES, load_every_item};
 
 /// The most bytes one item look file may have, checked before it is parsed.
 pub const MAX_ITEM_LOOK_FILE_BYTES: usize = 16 * 1024;
@@ -81,6 +88,14 @@ struct ItemLookFile {
     /// The colour of its name there, `RRGGBB` or `RRGGBBAA`, instead of the slot's `tip_color`.
     #[serde(default)]
     name_color: Option<String>,
+    /// What is heard and seen where its player stands as its last use is taken, instead of what
+    /// `assets/ui/items.ron` says of every item; `()` for nothing at all.
+    #[serde(default)]
+    breaks: Option<LyingMoment>,
+    /// The light its own player sees by while holding it: red, green and blue, 0 to 15 each, one less for each
+    /// block away. An item that places a block has that block's when this is left out. None once worn out.
+    #[serde(default)]
+    light: Option<[u8; 3]>,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -139,6 +154,10 @@ pub struct ItemLook {
     pub words: Option<String>,
     /// The colour of its name, as a code.
     pub name_color: Option<String>,
+    /// As its last use is taken; `None`: as every item.
+    pub breaks: Option<LyingMoment>,
+    /// The light it gives in the hand; `None`: that of the block it places.
+    pub light: Option<Emission>,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -237,6 +256,21 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
             "`name_color`: `{color}`: expected `RRGGBB` or `RRGGBBAA`"
         )));
     }
+    let mut breaks = read.breaks;
+    if let Some(moment) = &mut breaks {
+        moment.check(pack, "breaks").map_err(refused)?;
+    }
+    let light = match read.light {
+        None => None,
+        Some([red, green, blue]) => {
+            let light = Emission::new(red, green, blue);
+            Some(light.ok_or_else(|| {
+                refused(format!(
+                    "a `light` takes three levels, 0 to {MAX_LIGHT_LEVEL}"
+                ))
+            })?)
+        }
+    };
     let ground =
         (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
@@ -247,6 +281,8 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         ground,
         words: read.words,
         name_color: read.name_color,
+        breaks,
+        light,
         file: file.to_owned(),
     })
 }

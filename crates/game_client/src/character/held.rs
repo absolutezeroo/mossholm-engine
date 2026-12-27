@@ -12,6 +12,7 @@
 
 mod icons;
 mod lying;
+mod moments;
 mod shape;
 
 use bevy::platform::collections::{HashMap, HashSet};
@@ -20,11 +21,13 @@ use bevy::world_serialization::WorldInstanceReady;
 use game_content::item_looks::{HandPlace, ItemDrawn, ItemLook};
 use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
+use game_voxel::light::Emission;
 
 use super::light::tag_again;
 use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::spawn::{CharacterModel, KeyBones};
 use crate::content::ItemsInHand;
+use crate::net::BreaksTold;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{LocalHand, LocalPlayer};
@@ -37,7 +40,7 @@ const EMPTIED_FRAMES: u8 = 2;
 
 /// What the packs say their items look like.
 #[derive(Resource, Clone, Default, Debug)]
-pub(super) struct ItemLooks(pub ItemsInHand);
+pub(crate) struct ItemLooks(pub ItemsInHand);
 
 /// The item a character's model holds, or none: what was last put in its hand.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -110,9 +113,18 @@ struct Drawn {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct HoldsItems;
 
+impl ItemLooks {
+    /// The light an item of type `kind` gives in the hand, when it says one.
+    pub(crate) fn light_of(&self, kind: ItemTypeId, items: &Items) -> Option<Emission> {
+        self.0.looks.get(&items.0.get(kind)?.name)?.light
+    }
+}
+
 pub(super) fn plugin(app: &mut App) {
+    crate::session::reset_on_leave::<BreaksTold>(app);
     app.init_resource::<Drawn>()
         .init_resource::<ItemLooks>()
+        .init_resource::<BreaksTold>()
         .init_resource::<lying::ShownLying>()
         .init_resource::<crate::screens::WantedIcons>()
         .init_resource::<crate::screens::ItemWords>()
@@ -141,7 +153,8 @@ pub(super) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            lying::give
+            (lying::give, moments::show_breaks)
+                .chain()
                 .run_if(resource_exists::<Blocks>)
                 .in_set(crate::schedule::ClientSet::Scene)
                 .after(HoldsItems)

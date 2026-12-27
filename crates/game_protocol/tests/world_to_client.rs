@@ -6,7 +6,7 @@ mod wire;
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
     ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
-    LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    ItemBroke, LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
     MAX_FALLEN_COLUMNS, MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted,
     PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
     WorldToClient,
@@ -267,6 +267,12 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             WorldToClient::Lying {
                 events: BoundedList::new(events).expect("at most the bound"),
             }
+        }),
+        any::<(u16, i32, i32, i32)>().prop_map(|(item, x, y, z)| {
+            WorldToClient::ItemBroke(ItemBroke {
+                item: ItemTypeId(item),
+                at: SubBlockPos::new(x, y, z),
+            })
         }),
         proptest::option::of("[a-z0-9_.]{0,160}").prop_map(|words| WorldToClient::Died {
             words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
@@ -939,6 +945,13 @@ fn golden_wire_format() {
                 ])
                 .unwrap(),
             },
+        ),
+        (
+            "the item 3 breaks at 1.5 2 0",
+            WorldToClient::ItemBroke(ItemBroke {
+                item: ItemTypeId(3),
+                at: SubBlockPos::new(6144, 8192, 0),
+            }),
         ),
     ];
     let dump: String = cases

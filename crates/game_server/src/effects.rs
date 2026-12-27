@@ -1,11 +1,11 @@
 //! What the server has those near a place see and hear: the effects of particles (ADR 0083) and the
-//! sounds (ADR 0084) a block's rule or a command asks for. Never needed: what does not fit in a tick is
+//! sounds (ADR 0084) a block's rule or a command asks for, and the items that break. Never needed: what does not fit in a tick is
 //! left out, and nothing is kept for who comes later. All the others, a client starts by itself from
 //! what it sees.
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_protocol::{ParticlesStarted, SoundStarted, StartsAt, WorldToClient};
+use game_protocol::{ItemBroke, ParticlesStarted, SoundStarted, StartsAt, WorldToClient};
 use game_voxel::ChunkPos;
 use lightyear::prelude::MessageSender;
 
@@ -47,12 +47,23 @@ impl Starts for SoundStarted {
     }
 }
 
+impl Starts for ItemBroke {
+    fn at(&self) -> StartsAt {
+        StartsAt::Point(self.at)
+    }
+
+    fn message(self) -> WorldToClient {
+        WorldToClient::ItemBroke(self)
+    }
+}
+
 /// What is to start, until the end of the tick.
 #[derive(Resource, Debug)]
 pub(crate) struct Asked<T: Starts>(Vec<T>);
 
 pub(crate) type ParticlesAsked = Asked<ParticlesStarted>;
 pub(crate) type SoundsAsked = Asked<SoundStarted>;
+pub(crate) type BreaksAsked = Asked<ItemBroke>;
 
 // Not derived: it would ask the same of `T`.
 impl<T: Starts> Default for Asked<T> {
@@ -83,10 +94,15 @@ impl<T: Starts> Asked<T> {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<ParticlesAsked>()
         .init_resource::<SoundsAsked>()
+        .init_resource::<BreaksAsked>()
         .add_systems(
             Update,
             // After the changes of the tick, and one after the other with the senders of this channel.
-            (tell::<ParticlesStarted>, tell::<SoundStarted>)
+            (
+                tell::<ParticlesStarted>,
+                tell::<SoundStarted>,
+                tell::<ItemBroke>,
+            )
                 .chain()
                 .in_set(ServerSet::Send)
                 .after(crate::skies::told::tell_weather)

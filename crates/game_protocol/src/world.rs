@@ -6,7 +6,7 @@
 use std::fmt;
 
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, ChunkRevision, Face, SubBlockPos,
+    BlockId, BlockPos, ChunkPos, ChunkRevision, Face, ItemTypeId, SubBlockPos,
     chunk::{ColumnMask, MAX_COMPRESSED_CHUNK_LEN},
 };
 use serde::de::{self, Visitor};
@@ -217,6 +217,11 @@ pub enum WorldToClient {
     Lying {
         events: BoundedList<crate::LyingEvent, { crate::MAX_LYING_EVENTS }>,
     },
+    /// The last use of an item was taken (protocol v56): it broke in the hand of who used it, its player or
+    /// another. Sent as [`Self::Particles`], and as little needed: the client starts what its packs say of that
+    /// item, which the server does not know. Decoding validates nothing: a client ignores an item its registry
+    /// has not, and the place may be any.
+    ItemBroke(ItemBroke),
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.
@@ -256,6 +261,14 @@ pub struct ParticlesStarted {
 pub struct SoundStarted {
     pub sound: crate::SoundName,
     pub at: StartsAt,
+}
+
+/// See [`WorldToClient::ItemBroke`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ItemBroke {
+    pub item: ItemTypeId,
+    /// About where the hand is.
+    pub at: SubBlockPos,
 }
 
 /// Where an effect or a sound starts.

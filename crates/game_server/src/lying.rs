@@ -671,7 +671,7 @@ pub(crate) fn plugin(app: &mut App) {
         // Before the chunks, one after the other with the senders of this channel.
         tell_lying
             .in_set(ServerSet::Send)
-            .after(crate::effects::tell::<game_protocol::SoundStarted>)
+            .after(crate::effects::tell::<game_protocol::ItemBroke>)
             .before(crate::streaming::stream_chunks)
             .run_if(crate::shutdown::running),
     );

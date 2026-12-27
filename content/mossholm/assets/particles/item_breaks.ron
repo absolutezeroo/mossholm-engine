@@ -1,0 +1,17 @@
+// The last use of an item is taken: a few chips of it fly from the hand.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        count: (7, 11),
+        from: ball(radius: 0.12),
+        color: ["#8a8378", "#b3aa9b", "#5f5a52"],
+        toward: (0, 1, 0),
+        spread_degrees: 80,
+        speed: (0.8, 1.9),
+        gravity: 14,
+        at_blocks: bounces(0.2),
+        life_s: (0.35, 0.8),
+        size: (0.035, 0.065),
+        size_over_life: [(0, 1), (0.8, 1), (1, 0)],
+    )],
+)

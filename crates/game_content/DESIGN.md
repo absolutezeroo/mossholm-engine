@@ -396,6 +396,11 @@ fills each slot and over what. Looks only: in neither the content hash nor the s
 hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
 a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
 
+An item's `light` is what its own player sees by while holding it, in place of the block's it places. Its `breaks`
+is what starts as its last use is taken; what is said of every item is in `assets/ui/items.ron` (`EveryItem`,
+`item_looks/every.rs`), a pack read after another going over it, and an item's own over both. `()` is silence, not
+the lack of an answer.
+
 **Items lying in the world** (`src/lying_looks.rs`, ADR 0091): `load_lying_looks` reads each pack's
 `assets/ui/lying.ron` in the packs' order, each field over what the packs before say: `all` for every item,
 `blocks` over it for those drawn as their block. `ground` in an item's look goes over both

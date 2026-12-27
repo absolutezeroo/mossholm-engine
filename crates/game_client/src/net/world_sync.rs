@@ -22,7 +22,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_profiler::{Measure, now};
-use game_protocol::{ClientIntent, LyingEvent, ParticlesStarted, SoundStarted, WorldToClient};
+use game_protocol::{
+    ClientIntent, ItemBroke, LyingEvent, ParticlesStarted, SoundStarted, WorldToClient,
+};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
@@ -53,13 +55,14 @@ const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
 /// The most effects the server starts in a frame, and the most sounds.
 const MOST_TOLD: usize = 256;
 
-/// What the server had start since the last frame: effects of particles ([`ParticlesTold`]) or sounds
-/// ([`SoundsTold`]).
+/// What the server had start since the last frame: effects of particles ([`ParticlesTold`]), sounds
+/// ([`SoundsTold`]), or what the packs say of items that broke ([`BreaksTold`]).
 #[derive(Resource, Debug)]
 pub struct Told<T: Send + Sync + 'static>(Vec<T>);
 
 pub type ParticlesTold = Told<ParticlesStarted>;
 pub type SoundsTold = Told<SoundStarted>;
+pub type BreaksTold = Told<ItemBroke>;
 
 // Not derived: it would ask the same of `T`.
 impl<T: Send + Sync + 'static> Default for Told<T> {
@@ -462,6 +465,13 @@ pub(crate) fn apply_world_messages(
                 commands.queue(move |world: &mut World| {
                     if let Some(mut told) = world.get_resource_mut::<SoundsTold>() {
                         told.add(started);
+                    }
+                });
+            }
+            WorldToClient::ItemBroke(broke) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<BreaksTold>() {
+                        told.add(broke);
                     }
                 });
             }

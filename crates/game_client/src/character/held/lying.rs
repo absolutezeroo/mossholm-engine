@@ -14,12 +14,10 @@ use game_sim::Items;
 use game_voxel::ItemTypeId;
 
 use super::super::light::ItemInWorld;
+use super::moments::Moments;
 use super::shape::PICTURE_MIDDLE;
 use super::{Drawn, ItemLooks, Workshop, place, put};
 use crate::lying::{Lying, LyingDid, LyingSettings};
-use crate::particles::Starts;
-use crate::particles::pool::{Place, Start};
-use crate::sounds::voices::{Play, Plays};
 
 /// Where each copy is from the first, times how far apart they are.
 const COPIES: [[f32; 3]; 8] = [
@@ -276,15 +274,7 @@ fn phase(of: Of) -> f32 {
 }
 
 /// Starts the sounds and the particles of what happened to stacks.
-pub(super) fn give(
-    lying: Res<'_, Lying>,
-    shown: Res<'_, ShownLying>,
-    (sounds, particles): (
-        Res<'_, crate::sounds::looks::Looks>,
-        Res<'_, crate::particles::looks::Looks>,
-    ),
-    (mut plays, mut starts): (ResMut<'_, Plays>, ResMut<'_, Starts>),
-) {
+pub(super) fn give(lying: Res<'_, Lying>, shown: Res<'_, ShownLying>, mut moments: Moments<'_>) {
     for one in &lying.happened {
         let Some(ground) = shown.looks.get(&one.kind) else {
             continue;
@@ -296,20 +286,8 @@ pub(super) fn give(
             LyingDid::Taken => &look.taken,
             LyingDid::Destroyed => &look.destroyed,
         };
-        let Some(moment) = moment else { continue };
-        for name in &moment.sounds {
-            match sounds.0.sounds.get(name) {
-                Some(sound) => plays.push(Play::at(sound, one.at)),
-                None => {
-                    debug!("a stack on the ground asks for the sound `{name}`, which is not here")
-                }
-            }
-        }
-        for name in &moment.particles {
-            match particles.particles.effects.get(name) {
-                Some(effect) => starts.push(Start::new(effect, Place::point(one.at), None)),
-                None => debug!("a stack on the ground asks for `{name}`, which is not here"),
-            }
+        if let Some(moment) = moment {
+            moments.start(moment, one.at);
         }
     }
 }

@@ -104,6 +104,10 @@ fn what_is_never_seen_is_told() {
         first_person: HandPlace::default(),
         icon: IconPlace::default(),
         ground: LyingLook::default(),
+        words: None,
+        name_color: None,
+        breaks: None,
+        light: None,
         file: "f.ron".to_owned(),
     };
     let told = |looks: &[(&str, ItemDrawn)]| {
@@ -156,4 +160,60 @@ fn an_item_says_its_words_and_the_colour_of_its_name() {
         let told = refusal("a.ron", file);
         assert!(told.contains("a.ron") && told.contains(expected), "{told}");
     }
+}
+
+#[test]
+fn an_item_says_how_it_breaks_and_the_light_it_gives() {
+    let looks = load(&[
+        (
+            "a.ron",
+            r#"(breaks: (sounds: ["snap", "other:ring"]), light: (15, 12, 7))"#,
+        ),
+        ("b.ron", "(breaks: ())"),
+        ("c.ron", "()"),
+    ])
+    .unwrap();
+    let breaks = |name| looks[name].breaks.clone();
+    assert_eq!(breaks("mod:a").unwrap().sounds, ["mod:snap", "other:ring"]);
+    // Nothing at all is not the same as nothing said.
+    assert_eq!(breaks("mod:b"), Some(LyingMoment::default()));
+    assert_eq!(breaks("mod:c"), None);
+    assert_eq!(looks["mod:a"].light, Emission::new(15, 12, 7));
+    assert_eq!(looks["mod:b"].light, None);
+    for (src, expected) in [
+        ("(light: (16, 0, 0))", "0 to 15"),
+        (r#"(breaks: (sounds: ["No Name"]))"#, "`breaks.sounds`"),
+    ] {
+        let told = refusal("a.ron", src);
+        assert!(told.contains(expected), "{src}: {told}");
+    }
+}
+
+#[test]
+fn a_pack_read_after_says_how_every_item_breaks() {
+    let manifest = |id: &str| {
+        let text = format!(r#"(id: "{id}", version: "0.1.0", api_version: 1)"#);
+        parse_manifest(&text).unwrap()
+    };
+    let (one, other) = (manifest("one"), manifest("other"));
+    let every = |second| {
+        let first = ("one", &one, r#"(breaks: (sounds: ["snap"]))"#);
+        load_every_item([first, ("other", &other, second)])
+    };
+    let sounds = |second| every(second).unwrap().breaks.unwrap().sounds;
+    assert_eq!(sounds("()"), ["one:snap"]);
+    assert_eq!(sounds(r#"(breaks: (sounds: ["ring"]))"#), ["other:ring"]);
+    assert!(every("(breaks: (loud: true))").is_err());
+    assert!(every("(comes: ())").is_err());
+}
+
+/// The engine's own pack says it, so that no item breaks in silence for want of a file.
+#[test]
+fn the_engines_own_file_says_how_an_item_breaks() {
+    use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+    let manifest = parse_manifest(ENGINE_MANIFEST).unwrap();
+    let text = include_str!("../../../../content/mossholm/assets/ui/items.ron");
+    let every = load_every_item([(ENGINE_DIR, &manifest, text)]).unwrap();
+    let breaks = every.breaks.unwrap();
+    assert!(!breaks.sounds.is_empty() && !breaks.particles.is_empty());
 }

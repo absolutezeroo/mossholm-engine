@@ -276,6 +276,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zm. **A block worked by a tool**, neither built nor tested yet. A hoe on the top of coarse dirt, with nothing over it,
     makes it dirt and loses a use; sneaking, or on a side, it does nothing. Which others do you want in the game
     (logs stripped by an axe, farmland), whose blocks and textures do not exist yet?
+11zn. **A tool that breaks**, neither built nor tested yet: a snap and a few grey chips from the hand, for you and for
+    those near (`assets/ui/items.ron`; the sound is the engine's knock played higher). Loud enough, too much?
 
 ## The player (10 minutes)
 

@@ -274,6 +274,8 @@ fn the_first_person_falls_back_on_the_hand() {
         ground: game_content::lying_looks::LyingLook::default(),
         words: None,
         name_color: None,
+        breaks: None,
+        light: None,
         file: String::new(),
     };
     let places = Places::new(Some(&look), BLOCK);

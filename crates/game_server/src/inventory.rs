@@ -4,6 +4,7 @@
 //! never-reused ids of new stacks (INV-25).
 
 mod actions;
+mod broken;
 mod chances;
 mod containers;
 mod data;
@@ -241,6 +242,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<EditHolds>()
         .init_resource::<lying::LyingStacks>()
         .init_resource::<OwedGives>()
+        .init_resource::<broken::ItemsBroken>()
+        .init_resource::<crate::effects::BreaksAsked>()
         .init_resource::<WorksLimits>()
         .init_resource::<MoversLimits>()
         .init_resource::<works::WorkingBlocks>()
@@ -269,6 +272,13 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Send)
                 .after(containers::send_containers)
                 .before(sync::send_inventories)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            broken::tell_broken
+                .in_set(ServerSet::Send)
+                .before(crate::effects::tell::<game_protocol::ItemBroke>)
                 .run_if(crate::shutdown::running),
         )
         .add_systems(

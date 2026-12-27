@@ -1,6 +1,7 @@
 //! The local held light (ADR 0042; the owner's choice of 2026-12-20: purely visual,
-//! the local player first): the block the block bar holds lights the terrain and the
-//! characters around the player's eyes with its emission, one level less per block of
+//! the local player first): what the block bar holds lights the terrain and the
+//! characters around the player's eyes with the light its item's look says (`light` in
+//! `assets/items/`), else the emission of the block it places, one level less per block of
 //! distance, in each channel, as a block light would. Nothing is computed per block nor
 //! meshed again: the shaders read [`HeldLight`] from the buffer of what the frame shares
 //! ([`frame_light`](super::frame_light)), written in place when the light moves. It ignores
@@ -8,9 +9,10 @@
 //! other players hold is not drawn.
 
 use bevy::prelude::*;
-use game_sim::{Blocks, Bodies, BodyState};
+use game_sim::{Blocks, Bodies, BodyState, Items};
 use game_voxel::light::{Emission, MAX_LIGHT_LEVEL};
 
+use crate::character::ItemLooks;
 use crate::player::control::{Hotbar, LocalPlayer, SelectedBlock};
 use crate::units::to_blocks_f32;
 
@@ -54,19 +56,26 @@ pub fn plugin(app: &mut App) {
     );
 }
 
-/// Writes the held light when it changed: the selected block's emission (in the server's
-/// registry, while in game), at the local player's eyes.
+/// Writes the held light when it changed: what the selected item says, else the selected block's
+/// emission (in the server's registry, while in game), at the local player's eyes. A worn-out item
+/// gives none.
 pub fn follow_held_light(
     mut held: ResMut<'_, HeldLight>,
     blocks: Option<Res<'_, Blocks>>,
     selected: Option<Res<'_, SelectedBlock>>,
     hotbar: Option<Res<'_, Hotbar>>,
+    (items, looks): (Option<Res<'_, Items>>, Option<Res<'_, ItemLooks>>),
     bodies: Res<'_, Bodies>,
     players: Query<'_, '_, (&GlobalTransform, Option<&BodyState>), With<LocalPlayer>>,
 ) {
     let emission = blocks.as_ref().and_then(|blocks| {
-        let block = hotbar.as_ref()?.get(selected.as_ref()?.0).block?;
-        Some(blocks.0.emission(block))
+        let slot = hotbar.as_ref()?.get(selected.as_ref()?.0);
+        if slot.worn_out {
+            return None;
+        }
+        let own = (slot.item.zip(items.as_ref()).zip(looks.as_ref()))
+            .and_then(|((item, items), looks)| looks.light_of(item, items));
+        own.or_else(|| Some(blocks.0.emission(slot.block?)))
     });
     let eyes = players
         .single()
@@ -153,5 +162,40 @@ mod tests {
         app.update();
         let expected = HeldLight::of(Some(emission), Some(moved + Vec3::Y * 2.75));
         assert_eq!(held(&app), shown(expected));
+    }
+
+    /// What an item says goes before the block it places; worn out, it gives nothing.
+    #[test]
+    fn an_item_gives_the_light_it_says() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        let shipped = game_content::test_support::shipped();
+        let item = shipped.items.id_of("mossholm_survival:stick").unwrap();
+        let content = crate::content::default_content_dir();
+        let mut looks = crate::content::load_server_items_in_hand(&content).unwrap();
+        let red = Emission::new(9, 1, 1);
+        (looks.looks.get_mut("mossholm_survival:stick").unwrap()).light = red;
+        let lamp = (shipped.registry).id_of("mossholm_survival:amber_lamp[lit=true]");
+        let mut app = App::new();
+        app.insert_resource(Blocks(shipped.registry))
+            .insert_resource(Items(shipped.items))
+            .insert_resource(ItemLooks(looks))
+            .insert_resource(SelectedBlock(0))
+            .init_resource::<HeldLight>()
+            .init_resource::<Bodies>();
+        app.world_mut()
+            .spawn((LocalPlayer, GlobalTransform::default()));
+        let mut color = |worn_out| {
+            let slots = vec![HotbarSlot {
+                block: lamp,
+                item: Some(item),
+                worn_out,
+                ..HotbarSlot::default()
+            }];
+            app.insert_resource(Hotbar { slots, paid: false });
+            app.world_mut().run_system_once(follow_held_light).unwrap();
+            app.world().resource::<HeldLight>().color
+        };
+        assert_eq!(color(false), HeldLight::of(red, Some(Vec3::ZERO)).color);
+        assert_eq!(color(true), Vec4::ZERO);
     }
 }

@@ -70,7 +70,7 @@ pub struct LyingLook {
     pub destroyed: Option<LyingMoment>,
 }
 
-/// What starts once, where the stack is.
+/// What starts once: where a stack is, or where an item broke.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct LyingMoment {
@@ -78,6 +78,29 @@ pub struct LyingMoment {
     pub sounds: Vec<String>,
     /// Particles, files of `assets/particles/`: `name`, or `pack:name`; 8 at most.
     pub particles: Vec<String>,
+}
+
+impl LyingMoment {
+    /// Checks it, `field` of a file of `pack`, and makes its names whole: those without a pack are of `pack`.
+    pub(crate) fn check(&mut self, pack: &str, field: &str) -> Result<(), String> {
+        for (kind, names) in [
+            ("sounds", &mut self.sounds),
+            ("particles", &mut self.particles),
+        ] {
+            if names.len() > MAX_LYING_GIVEN {
+                return Err(format!("`{field}.{kind}`: {MAX_LYING_GIVEN} at most"));
+            }
+            for name in names {
+                if !name.contains(':') {
+                    *name = format!("{pack}:{name}");
+                }
+                if !is_valid_name(name) {
+                    return Err(format!("`{field}.{kind}`: `{name}` is no `pack:name`"));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl LyingLook {
@@ -147,22 +170,8 @@ impl LyingLook {
             ("destroyed", &mut self.destroyed),
         ];
         for (field, moment) in moments {
-            let Some(moment) = moment else { continue };
-            for (kind, names) in [
-                ("sounds", &mut moment.sounds),
-                ("particles", &mut moment.particles),
-            ] {
-                if names.len() > MAX_LYING_GIVEN {
-                    return Err(format!("`{field}.{kind}`: {MAX_LYING_GIVEN} at most"));
-                }
-                for name in names {
-                    if !name.contains(':') {
-                        *name = format!("{pack}:{name}");
-                    }
-                    if !is_valid_name(name) {
-                        return Err(format!("`{field}.{kind}`: `{name}` is no `pack:name`"));
-                    }
-                }
+            if let Some(moment) = moment {
+                moment.check(pack, field)?;
             }
         }
         Ok(self)

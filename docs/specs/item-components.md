@@ -197,7 +197,7 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 | `mends` past a full repair | full; the ingredient is taken whole; an item with all its uses fits no such recipe |
 | A stack with data or improvements | same data; same id by `/repair`, a new one in a grid, as all that is made there |
 | The recipe's name has a file already | refused at load, the item's file named |
-| Its last use | a sound and particles (`assets/items/`: `breaks`), told to those near, and the slot drawn broken |
+| Its last use | a sound and particles (`assets/items/`: `breaks`, else what `assets/ui/items.ron` says of every item), told to those near, and the slot drawn broken; not told of one that ends in a grid |
 | Two uses in one tick at the last one | the second finds it broken: nothing is taken |
 | Free builders | nothing wears, as today |
 
@@ -232,7 +232,7 @@ share it.
 `name_color`, `breaks` (sounds, particles) and `light` (the held light of an item that places no block). The hover box
 adds by itself, as the slot's look says (`tip_facts: [Uses, Mends, Cooldown]`, a list that hides and orders): uses left, what mends
 it, cooldown; with the steps that bring them, what it gives and resists, strike, improvements. `words`, `name_color`
-and these lines are written; `breaks` and `light` are not yet. A client's own look: neither hashed nor sent. A script may add lines to one stack later,
+and these lines are written, `breaks` and `light` too. A client's own look: neither hashed nor sent. A script may add lines to one stack later,
 with the names of items.
 
 ## C2: `tool`, `places` and `lies` say more

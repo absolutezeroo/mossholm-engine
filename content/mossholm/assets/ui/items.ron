@@ -1,0 +1,7 @@
+// What every item sounds and looks like when something happens to it. Format: `EveryItem` in
+// crates/game_content/src/item_looks/every.rs. A pack changes it in a file of its own of this name, and an item
+// says its own in its look (`breaks: (...)` in `assets/items/<name>.ron`; `()` for nothing).
+(
+    // Its last use is taken.
+    breaks: (sounds: ["item_breaks"], particles: ["item_breaks"]),
+)

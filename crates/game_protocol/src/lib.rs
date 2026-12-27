@@ -75,7 +75,7 @@ pub use ui::{
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
-    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_DEATH_WORDS_BYTES, MAX_FALLEN_CELLS,
+    ItemBroke, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_DEATH_WORDS_BYTES, MAX_FALLEN_CELLS,
     MAX_FALLEN_COLUMNS, MAX_NOTICE_BYTES, MAX_OFFERED_EMOTES, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES,
     ParticlesStarted, PayloadTooLarge, SkyMask, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
     WorldToClient,

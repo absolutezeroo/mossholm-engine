@@ -56,7 +56,7 @@ pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
 #[cfg(test)]
 pub(crate) use animation::{carrying_hand, shipped_clips};
 pub(crate) use assets::CharacterKit;
-pub(crate) use held::HoldsItems;
+pub(crate) use held::{HoldsItems, ItemLooks};
 pub use spawn::Character;
 
 /// Adds the player characters, built from the definition of the world's game: the first until a

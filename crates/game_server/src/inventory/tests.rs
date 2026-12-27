@@ -15,6 +15,7 @@ use game_protocol::{ItemId, PlayerId};
 use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
+use super::broken::ItemsBroken;
 use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
 use crate::edit::{
     BlockStock, FrameEdits, Gives, InUse, PaidBuilding, ToolStock, UseStock, WorkCost, Worked,
@@ -225,7 +226,8 @@ fn what_worked_a_block_is_paid_once() {
     let app_of = |slots| {
         let (mut app, player) = app(slots);
         app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
-            .init_resource::<FrameEdits>();
+            .init_resource::<FrameEdits>()
+            .init_resource::<ItemsBroken>();
         (app, player)
     };
     let (mut app, player) = app_of(1);
@@ -241,6 +243,10 @@ fn what_worked_a_block_is_paid_once() {
     // Worn out, it works nothing more.
     pay(&mut app, player, WorkCost::Uses(uses));
     assert_eq!(in_use(&mut app, player), None);
+    // Those near hear it, once.
+    let kind = ITEMS.id_of(AXE).unwrap();
+    let broken = app.world_mut().resource_mut::<ItemsBroken>().take();
+    assert_eq!(broken, [(player, kind)]);
 
     let left = ITEMS.id_of(OTHER);
     let taken = |count| WorkCost::Taken(std::num::NonZeroU16::new(count).unwrap(), left);

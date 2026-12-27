@@ -128,6 +128,7 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::StructureCollapsed { .. }
         | WorldToClient::SavesStopped
         | WorldToClient::DayTime(_)
+        | WorldToClient::ItemBroke(_)
         | WorldToClient::Weather(_) => 0,
         WorldToClient::Gauges(now) => size_of_val(now.gauges.as_slice()),
         WorldToClient::Lying { events } => size_of_val(events.as_slice()),

@@ -12,7 +12,9 @@ use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
     creature_looks::{CreatureLookPack, CreatureLooks},
-    item_looks::{ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE},
+    item_looks::{
+        EveryItem, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
+    },
     lang::{
         LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, parse_languages,
     },
@@ -696,22 +698,31 @@ fn load_items_in_hand(
     for item in left_out {
         looks.remove(&item);
     }
-    let lying = manifests
-        .iter()
-        .map(|manifest| {
+    // The file `name` of each pack that has one, with the pack's folder.
+    let of_each = |name: &str| -> anyhow::Result<Vec<(String, &PackManifest, String)>> {
+        let mut found = Vec::new();
+        for manifest in manifests {
             let dir = content_dir.join(&manifest.id);
-            let path = dir.join("assets/ui/lying.ron");
-            let text = path.exists().then(|| read_file(&path)).transpose()?;
-            Ok(text.map(|text| (dir.display().to_string(), manifest, text)))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    let lying = (lying.iter().flatten()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
+            let path = dir.join(name);
+            if path.exists() {
+                found.push((dir.display().to_string(), manifest, read_file(&path)?));
+            }
+        }
+        Ok(found)
+    };
+    let lying = of_each("assets/ui/lying.ron")?;
+    let lying = (lying.iter()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
     let lying = game_content::lying_looks::load_lying_looks(lying)
         .context("loading the looks of what lies in the world")?;
+    let every = of_each("assets/ui/items.ron")?;
+    let every = (every.iter()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
+    let every = game_content::item_looks::load_every_item(every)
+        .context("loading what is said of every item")?;
     Ok(ItemsInHand {
         looks,
         pictures,
         lying,
+        every,
     })
 }
 
@@ -914,6 +925,8 @@ pub struct ItemsInHand {
     pub pictures: BTreeMap<String, ItemPicture>,
     /// What those that lie in the world look and sound like.
     pub lying: LyingLooks,
+    /// What is said of every item, over which its own look goes.
+    pub every: EveryItem,
 }
 
 /// The player character of each game installed, a game built on another before it, each as its game
