@@ -273,6 +273,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zl. **What is written of an item** under the pointer, neither built nor tested yet. In the inventory: a pickaxe says its
     uses left and what mends it, in the order of `tip_facts`; the golden apple has a golden name and a line of its own
     (`assets/items/golden_apple.ron`). Is it too much text on every tool?
+11zm. **A block worked by a tool**, neither built nor tested yet. A hoe on the top of coarse dirt, with nothing over it,
+    makes it dirt and loses a use; sneaking, or on a side, it does nothing. Which others do you want in the game
+    (logs stripped by an axe, farmland), whose blocks and textures do not exist yet?
 
 ## The player (10 minutes)
 

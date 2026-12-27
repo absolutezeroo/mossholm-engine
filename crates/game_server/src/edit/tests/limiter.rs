@@ -39,6 +39,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
                 now,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             brk(3, 0, 0),
             editor(f.feet),
@@ -187,6 +188,7 @@ fn presses_have_their_own_rate() {
             now,
             scheduled: None,
             timed: None,
+            worked: None,
         };
         check_and_apply(&mut ctx, edit, who, &mut limiter)
     };

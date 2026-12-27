@@ -71,6 +71,7 @@ impl Fixture {
                 now: Tick(NOW.0 + after),
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             edit,
             editor(self.feet),

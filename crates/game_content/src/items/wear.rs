@@ -94,11 +94,17 @@ pub struct UseCosts {
     /// told when it costs something.
     #[serde(rename = "use")]
     pub told: u16,
+    /// It worked a block (`worked`), which did not take the item itself: 1 without this.
+    pub work: u16,
 }
 
 impl Default for UseCosts {
     fn default() -> Self {
-        Self { mine: 1, told: 0 }
+        Self {
+            mine: 1,
+            told: 0,
+            work: 1,
+        }
     }
 }
 

@@ -57,6 +57,7 @@ mod spreads;
 mod surface;
 mod timed;
 mod touch;
+mod worked;
 mod works;
 mod written;
 
@@ -149,6 +150,8 @@ pub use timed::{
 pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
 pub(super) use touch::touches;
 pub use touch::{HURTS_MS_RANGE, Hurts, StateTouch};
+pub(super) use worked::type_worked;
+pub use worked::{MAX_WORKED_RULES, WorkedAbove, WorkedRule};
 pub(super) use works::working;
 pub use works::{WORK_SPEEDS, WorkGauge, WorkingBlock};
 pub(super) use written::written;
@@ -910,6 +913,13 @@ pub enum Component {
         #[serde(default)]
         times: Option<u8>,
     },
+    /// What a player holds changes the block when it uses it: at most 16 `rules`, the first that fits being the one.
+    /// Each: `by` (an item, a tag of items, or a class of tools), then `into`, the block it becomes, or `set`,
+    /// the properties it changes; if wanted, the `faces` pressed, the states it is in (`when`), `above: clear`,
+    /// how many of the item it `takes` and what that `leaves`, and what the block `gives`. The block's
+    /// `interact` or `swing` comes first where it answers; a player that sneaks does neither. Shared: a
+    /// press is predicted. Never on a fluid. Per type (root list only).
+    Worked { rules: Vec<WorkedRule> },
 }
 
 /// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
@@ -1115,6 +1125,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Lift { .. }
         | Component::Field { .. }
         | Component::SkyCap { .. }
+        | Component::Worked { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. }
         | Component::Hurts { .. }
@@ -1197,6 +1208,7 @@ impl Component {
             Self::Works { .. } => "works",
             Self::Gathers { .. } => "gathers",
             Self::Throws { .. } => "throws",
+            Self::Worked { .. } => "worked",
         }
     }
 
@@ -1247,7 +1259,8 @@ impl Component {
             | Self::Container { .. }
             | Self::Opens { .. }
             | Self::KeepsData
-            | Self::Works { .. } => true,
+            | Self::Works { .. }
+            | Self::Worked { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }
@@ -1305,7 +1318,7 @@ const fn collides() -> bool {
 
 /// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033
 /// order).
-pub(super) fn state_values(
+pub(crate) fn state_values(
     def: &game_voxel::registry::BlockTypeDef,
     index: usize,
 ) -> BTreeMap<&str, &str> {

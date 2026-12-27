@@ -476,6 +476,19 @@ fn one_of_each() -> Vec<Component> {
             every_ms: 400,
             times: None,
         },
+        Component::Worked {
+            rules: vec![WorkedRule {
+                by: crate::blocks::LootTool::Item("a:b".to_owned()),
+                into: Some("a:c".to_owned()),
+                set: BTreeMap::new(),
+                faces: Vec::new(),
+                when: BTreeMap::new(),
+                above: None,
+                takes: 0,
+                leaves: None,
+                gives: None,
+            }],
+        },
     ];
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
@@ -530,6 +543,7 @@ fn one_of_each() -> Vec<Component> {
         Component::Works { .. } => 49,
         Component::Gathers { .. } => 50,
         Component::Throws { .. } => 51,
+        Component::Worked { .. } => 52,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

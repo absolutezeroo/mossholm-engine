@@ -266,9 +266,9 @@ fn wear_problems(
         return Vec::new();
     };
     let mut problems = Vec::new();
-    let UseCosts { mine, told } = durability.costs;
+    let UseCosts { mine, told, work } = durability.costs;
     let at_end = durability.at_end();
-    for (cost, of) in [(mine, "mine"), (told, "use")] {
+    for (cost, of) in [(mine, "mine"), (told, "use"), (work, "work")] {
         if cost > MAX_USE_COST {
             problems.push(format!("`{of}` costs {cost}, at most {MAX_USE_COST}"));
         }

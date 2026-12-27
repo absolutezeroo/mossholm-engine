@@ -20,10 +20,12 @@ mod load;
 mod rivals;
 #[cfg(test)]
 pub(crate) mod tests;
+mod worked;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
 pub use rivals::Rivals;
+pub use worked::{InHand, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, Work, WorkedTable};
 
 /// The most recipes a set of packs may have.
 pub const MAX_RECIPES: usize = 8_192;
@@ -274,6 +276,7 @@ impl Shape {
 pub struct RecipeTable {
     kinds: Vec<RecipeKind>,
     recipes: Vec<Recipe>,
+    worked: WorkedTable,
 }
 
 /// Why a list of recipes is none (a snapshot's, from a server that may be hostile).
@@ -289,6 +292,8 @@ pub enum RecipeTableError {
     Order(String),
     #[error("recipe `{name}`: {problem}")]
     Recipe { name: String, problem: &'static str },
+    #[error("what is worked: {0}")]
+    Worked(String),
 }
 
 impl RecipeTable {
@@ -317,7 +322,23 @@ impl RecipeTable {
                 return Err(RecipeTableError::Recipe { name, problem });
             }
         }
-        Ok(Self { kinds, recipes })
+        Ok(Self {
+            kinds,
+            recipes,
+            worked: WorkedTable::default(),
+        })
+    }
+
+    /// The same, with what things in hand make of the blocks they are used on.
+    #[must_use]
+    pub fn with_worked(self, worked: WorkedTable) -> Self {
+        Self { worked, ..self }
+    }
+
+    /// What things in hand make of the blocks they are used on.
+    #[must_use]
+    pub fn worked(&self) -> &WorkedTable {
+        &self.worked
     }
 
     /// Every kind of place: a kind's number is its place here.

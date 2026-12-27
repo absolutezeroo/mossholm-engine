@@ -136,7 +136,11 @@ pub fn load_loot<S: AsRef<str>>(
         let found = names.block_problems(block, drops, &most).into_iter();
         errors.extend(found.map(|message| problem(&drops.at, message)));
     }
-    for (block, table) in loaded.rules.responds.tables() {
+    let of_worked = loaded.rules.worked.iter().flat_map(|(block, rules)| {
+        let tables = rules.iter().filter_map(|rule| rule.gives.as_ref());
+        tables.map(move |table| (block, table))
+    });
+    for (block, table) in loaded.rules.responds.tables().chain(of_worked) {
         let at = format!("block `{block}`");
         let found = loaded
             .manifest(pack_of(block))

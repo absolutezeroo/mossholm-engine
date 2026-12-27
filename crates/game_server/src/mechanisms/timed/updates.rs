@@ -387,18 +387,19 @@ impl TimedUpdates {
 
     /// The chunk where `edit`, which changes `cells`, would put a block that changes with time while
     /// it holds the most it may: refused, so a player does not set one that stays as it is. What is
-    /// kept follows the world at the end of the frame: of several set in one, the last may.
+    /// kept follows the world at the end of the frame: of several set in one, the last may. `worked`: what a
+    /// press makes of a block that what is in hand works.
     pub(crate) fn refuses(
         &self,
         registry: &BlockRegistry,
-        edit: Edit,
+        (edit, worked): (Edit, Option<BlockId>),
         cells: &[BlockPos],
     ) -> Option<ChunkPos> {
         if self.rules.is_empty() {
             return None;
         }
         let written = match edit {
-            Edit::Interact { face, expected, .. } => registry.pressed(expected, face)?,
+            Edit::Interact { face, expected, .. } => registry.pressed(expected, face).or(worked)?,
             Edit::Place { block, .. } => block,
             // Never refused for what it leaves, which then stays as it is.
             Edit::Break { .. } | Edit::BreakPart { .. } => return None,

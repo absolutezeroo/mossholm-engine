@@ -107,15 +107,16 @@ impl RevertRules {
         self.of.get(usize::from(block.0)).copied().flatten()
     }
 
-    /// Whether `edit` of a cell where `held` stands, once accepted, leaves a state owed a revert.
+    /// Whether `edit` of a cell where `held` stands, once accepted, leaves a state owed a revert; a press leaves
+    /// `worked` where what is in hand works the block.
     pub(crate) fn owed_after(
         &self,
         registry: &BlockRegistry,
-        edit: Edit,
+        (edit, worked): (Edit, Option<BlockId>),
         held: Option<BlockId>,
     ) -> bool {
         let written = match edit {
-            Edit::Interact { face, expected, .. } => registry.pressed(expected, face),
+            Edit::Interact { face, expected, .. } => registry.pressed(expected, face).or(worked),
             Edit::Place { block, .. } => Some(block),
             // What the block leaves in its place (ADR 0033).
             Edit::Break { .. } | Edit::BreakPart { .. } => {

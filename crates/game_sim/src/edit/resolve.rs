@@ -39,7 +39,10 @@ use game_voxel::{
 };
 
 use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
-use super::writes::{cell_after, change_whole, clear_the_rest, obstruction, writes_obstruct};
+use super::worked::{Actor, worked_by};
+use super::writes::{
+    all_stand, cell_after, change_whole, clear_the_rest, obstruction, writes_obstruct,
+};
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
 
@@ -340,7 +343,8 @@ fn settle<O: PlaceObserver>(
 /// change came first, or the request is a duplicate); the hit lies on that state's selection
 /// (else `TargetChanged`); a transition changes it (`BlockRegistry::swung`: a closed swing
 /// opens away from `actor`, an open one closes; else `BlockRegistry::pressed`, what its
-/// `interact` writes from this state on this face; else `NotInteractive`); the state written
+/// `interact` writes from this state on this face; else [`worked_by`], what `actor` holds makes of
+/// it, where that stands; else `NotInteractive`); the state written
 /// holds no player, the actor included, nor turns a neighbour around one (else
 /// `ObstructedByPlayer`: a gate never closes on anyone).
 #[expect(
@@ -355,7 +359,7 @@ pub fn resolve_interact(
     hit: [u8; 3],
     expected: BlockId,
     players: &[Aabb],
-    actor: Option<&Aabb>,
+    actor: Option<Actor<'_>>,
 ) -> Result<Vec<(BlockPos, Cell)>, EditError> {
     loaded_block(world, block)?;
     let cell = world.cell(block).ok_or(EditError::NotLoaded(block))?;
@@ -371,12 +375,23 @@ pub fn resolve_interact(
     }
     let in_front = actor
         .zip(registry.front_face(old))
-        .is_some_and(|(actor, front)| actor_in_front(actor, block, front));
-    let new = registry
-        .swung(old, in_front)
-        .or_else(|| registry.pressed(old, face))
-        .ok_or(EditError::NotInteractive)?;
-    let writes = change_whole(world, registry, block, old, new)?;
+        .is_some_and(|(actor, front)| actor_in_front(actor.body, block, front));
+    let answered = (registry.swung(old, in_front)).or_else(|| registry.pressed(old, face));
+    let writes = match answered {
+        Some(new) => change_whole(world, registry, block, old, new)?,
+        None => {
+            let hand = actor.and_then(|actor| actor.hand);
+            let (_, new) = (hand.and_then(|hand| worked_by(world, registry, block, face, hand)))
+                .ok_or(EditError::NotInteractive)?;
+            let writes = change_whole(world, registry, block, old, new)?;
+            // What is worked must not go at once for want of what holds it up.
+            if !all_stand(world, registry, &writes)? {
+                return Err(EditError::NoSupport);
+            }
+            writes
+        }
+    };
+    let new = (writes.first()).map_or(old, |(_, cell)| cell.first);
     // A press that changes nothing puts nothing where a player stands.
     if new != old && writes_obstruct(world, registry, &writes, players) {
         return Err(EditError::ObstructedByPlayer);

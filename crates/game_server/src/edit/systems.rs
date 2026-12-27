@@ -13,13 +13,13 @@ use game_content::blocks::Way;
 use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
-use game_sim::{Applied, Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
+use game_sim::{Applied, Blocks, Bodies, BodyState, Items, Recipes, SimPos, Tick, VoxelWorld};
 use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
-use super::check::broken;
-use super::gone::Breaker;
+use super::check::{broken, worked};
+use super::gone::{Breaker, Gives};
 use super::stock::{Purse, Spent};
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
@@ -141,6 +141,7 @@ impl Editors<'_, '_> {
             player: session?.player,
             may_build,
             may_interact,
+            hand: None,
         };
         Some((player, editor))
     }
@@ -199,14 +200,15 @@ pub(crate) fn apply_edit_requests(
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
     // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
-    // Last, the data a block placed out of a hand brings, and what it is held to.
-    (areas, mut judge, mut holds, trace, mut block_data, data_limits): (
+    // Then the data a block placed out of a hand brings, and what it is held to; last, what items make of blocks.
+    (areas, mut judge, mut holds, trace, mut block_data, data_limits, recipes): (
         Option<Res<'_, Areas>>,
         ResMut<'_, EditJudge>,
         ResMut<'_, EditHolds>,
         Res<'_, MechanismTrace>,
         Option<ResMut<'_, BlockData>>,
         Option<Res<'_, BlockDataLimits>>,
+        Option<Res<'_, Recipes>>,
     ),
 ) {
     let LoadedChunks {
@@ -231,7 +233,7 @@ pub(crate) fn apply_edit_requests(
         {
             // The same for every request of the link: looked up at its first one.
             let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights));
-            let (player, editor) = asking.unzip();
+            let (player, mut editor) = asking.unzip();
             let mut action = player.and_then(|player| actions.get_mut(player).ok());
             let mut show = |act: Act, broke: bool| {
                 if let Some(action) = action.as_mut() {
@@ -272,6 +274,15 @@ pub(crate) fn apply_edit_requests(
             bodies.truncate(*players);
             bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
+            // Asked at each press: the one before may have used it up.
+            if let (Some(editor), Edit::Interact { .. }) = (&mut editor, edit) {
+                let early = limiter.mining_tolerance;
+                editor.hand = purse.hand(
+                    player,
+                    items.as_deref().map(|items| &items.0),
+                    (*tick, early),
+                );
+            }
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -281,11 +292,14 @@ pub(crate) fn apply_edit_requests(
                 now: *tick,
                 scheduled: Some((&updates.scheduled, limits.schedule.max_per_chunk)),
                 timed: Some(&updates.timed),
+                worked: recipes.as_deref().map(|recipes| recipes.0.worked()),
             };
             // Before the break: granted, it ends the mining that says what worked.
             let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
                 limiter.tool_at_work(&blocks, edit.targeted(), cell, block)
             });
+            // Before the press too: granted, the block is another.
+            let work = worked(&ctx, edit, editor).map(|(work, _)| work);
             let places = match edit {
                 Edit::Place { block, .. } => Some(block),
                 _ => None,
@@ -321,6 +335,8 @@ pub(crate) fn apply_edit_requests(
             if let Some(applied) = &applied {
                 match edit {
                     Edit::Place { block, .. } => holds.want(block, applied.pos),
+                    // One that was worked was not opened.
+                    Edit::Interact { .. } if work.is_some() => {}
                     Edit::Interact { .. } => {
                         let block = ctx.world.cell(applied.pos).map(|cell| cell.first);
                         if block.is_some_and(|block| holds.opens(block))
@@ -352,6 +368,21 @@ pub(crate) fn apply_edit_requests(
             } else if applied.is_some() {
                 if let Some(action) = action.as_mut() {
                     action.used = action.used.wrapping_add(1);
+                }
+                if let Some(work) = work
+                    && let Some(applied) = &applied
+                    && let Some(items) = items.as_deref()
+                    && let Some(by) = player.zip(editor.and_then(|editor| editor.hand))
+                {
+                    let block = (applied.pos, applied.old.first);
+                    // What comes out of it, only where blocks are paid for (`give_blocks`).
+                    if let Some(table) = &work.gives {
+                        frame.turned(block.0, block.1, Gives::Table(table.as_str().into()));
+                    }
+                    let cost = purse.work(by, work, block, items, (*tick, &mut *saves));
+                    if let Some(cost) = cost {
+                        frame.worked_block(cost);
+                    }
                 }
                 if let Some((player, block)) = player.zip(places) {
                     match purse.spend(player, block) {

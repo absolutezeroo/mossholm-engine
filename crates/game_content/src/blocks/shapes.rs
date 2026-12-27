@@ -324,7 +324,8 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::KeepsData
         | Component::Works { .. }
         | Component::Gathers { .. }
-        | Component::Throws { .. } => None,
+        | Component::Throws { .. }
+        | Component::Worked { .. } => None,
         Component::Connected {
             post,
             arm,

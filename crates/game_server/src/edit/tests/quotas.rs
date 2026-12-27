@@ -44,6 +44,7 @@ fn a_client_over_its_quota_does_not_block_another() {
             now: Tick(q.now.0 + EDIT_REFILL_TICKS),
             scheduled: None,
             timed: None,
+            worked: None,
         },
         Edit::Break {
             block: chunks[2].block(LocalPos::new(10, 0, 10).unwrap()),
@@ -96,6 +97,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
             now: Tick(NOW.0 + EDIT_REFILL_TICKS),
             scheduled: None,
             timed: None,
+            worked: None,
         },
         &mut q.messages,
         Requester {
@@ -224,6 +226,7 @@ fn the_caps_are_counted_on_the_destinations_chunk() {
             now: NOW,
             scheduled: None,
             timed: None,
+            worked: None,
         },
         place,
         editor_of(1, feet),
@@ -271,6 +274,7 @@ fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
             now: NOW,
             scheduled: Some((&scheduled, most)),
             timed: None,
+            worked: None,
         };
         let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
         check_and_apply(&mut ctx, press, editor(f.feet), &mut limiter)

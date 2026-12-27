@@ -9,6 +9,7 @@
 
 mod resolve;
 mod trace;
+mod worked;
 mod writes;
 
 pub use game_protocol::Edit;
@@ -18,6 +19,7 @@ pub use resolve::{
     resolve_place_traced, selection_in, without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
+pub use worked::{Actor, worked_by};
 pub use writes::{
     all_stand, change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct,
 };
@@ -162,14 +164,15 @@ pub fn try_edit(
     try_edit_by(world, registry, edit, players, None, cooldown, now)
 }
 
-/// [`try_edit`] knowing the editor's box (`actor`, also among `players`): an interact opens a
-/// `swing` away from it (ADR 0041); without one it opens toward the front.
+/// [`try_edit`] knowing who edits (`actor`, whose box is also among `players`): an interact opens a
+/// `swing` away from it (ADR 0041), and what it holds may work the block; without one a swing opens
+/// toward the front, and nothing is worked.
 pub fn try_edit_by(
     world: &mut VoxelWorld,
     registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
-    actor: Option<&Aabb>,
+    actor: Option<Actor<'_>>,
     cooldown: &mut EditCooldown,
     now: Tick,
 ) -> Result<Applied, EditError> {
@@ -197,7 +200,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
     registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
-    actor: Option<&Aabb>,
+    actor: Option<Actor<'_>>,
     cooldown: &mut EditCooldown,
     now: Tick,
     observer: &mut O,

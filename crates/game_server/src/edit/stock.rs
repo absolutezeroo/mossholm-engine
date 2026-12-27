@@ -1,15 +1,24 @@
-//! What a placement costs, and the tools a player has (ADR 0024). In a world where blocks are paid for ([`PaidBuilding`]),
+//! What a placement costs, what a block worked costs, and the tools a player has (ADR 0024). In a world where blocks are paid for ([`PaidBuilding`]),
 //! each player places only what its [`BlockStock`] counts: the item system keeps the count from
 //! its inventory, and takes the item for each placement the edits noted
 //! ([`FrameEdits::placed_block`](super::FrameEdits::placed_block)). The dependency stays one
 //! way: the edits never read an inventory.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_voxel::{BlockId, ItemTypeId};
+use game_content::items::ItemRegistry;
+use game_content::recipes::{InHand, Work};
+use game_protocol::ItemId;
+use game_sim::Tick;
+use game_voxel::{BlockId, BlockPos, ItemTypeId};
+
+use crate::gaze::SaidHand;
+use crate::session::{Cooldowns, SessionPlayer};
+use crate::world::ChunkSaves;
 
 /// Present in a world that does not allow cheats: a placed block comes out of the player's
 /// inventory. Absent, blocks are free.
@@ -50,6 +59,42 @@ pub(crate) enum Spent {
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
 
+/// On a player: the stack in its hand, when it may work blocks, as it was at the end of the last frame, less what
+/// that took since.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct UseStock(pub Option<InUse>);
+
+/// A stack that is no worn-out item.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct InUse {
+    pub slot: u16,
+    pub item: ItemId,
+    pub kind: ItemTypeId,
+    /// How many of it may be taken: none of one that holds stacks, which nothing destroys.
+    pub left: u16,
+    /// The uses it has left; `None` for one that never wears.
+    pub uses: Option<u16>,
+}
+
+/// What a block worked costs its player.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Worked {
+    pub player: Entity,
+    /// The stack in its hand, and its slot.
+    pub stack: (u16, ItemId),
+    pub cost: WorkCost,
+    /// The block worked, before.
+    pub block: (BlockPos, BlockId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum WorkCost {
+    /// So many of its uses.
+    Uses(u16),
+    /// So many of the stack, for one of the item it leaves.
+    Taken(NonZeroU16, Option<ItemTypeId>),
+}
+
 /// What the edits of a frame are made with: the blocks placed, the tools at work.
 #[derive(SystemParam)]
 pub(crate) struct Purse<'w, 's> {
@@ -57,6 +102,10 @@ pub(crate) struct Purse<'w, 's> {
     stocks: Query<'w, 's, &'static mut BlockStock>,
     hands: Query<'w, 's, &'static mut HandStock>,
     tools: Query<'w, 's, &'static ToolStock>,
+    in_use: Query<'w, 's, &'static mut UseStock>,
+    /// What the clients say they hold, which counts only where nothing is paid for.
+    said: Query<'w, 's, &'static SaidHand>,
+    cooldowns: Query<'w, 's, (&'static mut Cooldowns, &'static SessionPlayer)>,
 }
 
 impl Purse<'_, '_> {
@@ -88,6 +137,81 @@ impl Purse<'_, '_> {
             || player
                 .and_then(|player| self.tools.get(player).ok())
                 .is_some_and(|tools| tools.0.contains(&kind))
+    }
+
+    /// What `player` may work a block with at `now`: what the server counts in its hand, or what its client says it
+    /// holds where blocks are free. `None` for an item that waits for its cooldown for more than `early` ticks.
+    pub(super) fn hand(
+        &self,
+        player: Option<Entity>,
+        items: Option<&ItemRegistry>,
+        (now, early): (Tick, u32),
+    ) -> Option<InHand> {
+        let player = player?;
+        let hand = if self.paid.is_some() {
+            let held = self.in_use.get(player).ok()?.0?;
+            InHand {
+                item: held.kind,
+                count: Some(held.left),
+            }
+        } else {
+            InHand {
+                item: self.said.get(player).ok()?.0?,
+                count: None,
+            }
+        };
+        let cooldown = items?.get(hand.item)?.cooldown.as_ref();
+        let waits = cooldown.is_some_and(|cooldown| {
+            let known = self.cooldowns.get(player);
+            known.is_ok_and(|(known, _)| known.left(&cooldown.group, now) > early)
+        });
+        (!waits).then_some(hand)
+    }
+
+    /// `player` worked the `block` with `hand`, as `work` says: its cooldown starts, whoever pays or not, and what
+    /// that costs is taken out of the count and returned for the item system, if anything.
+    pub(super) fn work(
+        &mut self,
+        (player, hand): (Entity, InHand),
+        work: &Work,
+        block: (BlockPos, BlockId),
+        items: &ItemRegistry,
+        (now, saves): (Tick, &mut ChunkSaves),
+    ) -> Option<Worked> {
+        let kind = items.get(hand.item)?;
+        if let Some(cooldown) = &kind.cooldown
+            && let Ok((mut cooldowns, session)) = self.cooldowns.get_mut(player)
+        {
+            cooldowns.start(hand.item, cooldown, now);
+            Cooldowns::save(&mut cooldowns, saves, *session, now);
+        }
+        self.paid.as_ref()?;
+        let mut stock = self.in_use.get_mut(player).ok()?;
+        let held = stock.0.as_mut()?;
+        let (stack, cost) = if let Some(takes) = NonZeroU16::new(work.takes) {
+            held.left = held.left.saturating_sub(takes.get());
+            let gone = held.left == 0;
+            let stack = (held.slot, held.item);
+            if gone {
+                stock.0 = None;
+            }
+            (stack, WorkCost::Taken(takes, work.leaves))
+        } else {
+            let by = kind.durability.as_ref()?.costs.work;
+            let left = held.uses?.saturating_sub(by);
+            held.uses = Some(left);
+            let stack = (held.slot, held.item);
+            if left == 0 {
+                stock.0 = None;
+            }
+            (stack, WorkCost::Uses(by))
+        };
+        Some(Worked {
+            player,
+            stack,
+            cost,
+            block,
+        })
     }
 
     /// Takes the one `block` that `player` placed out of its count: what pays for it, the stack
@@ -206,6 +330,129 @@ mod tests {
         assert_eq!(
             holds_then_spends(&mut app, player),
             (true, Spent::Free, true)
+        );
+    }
+
+    /// What works blocks: `cooldown` in its file, wears, `takes` of it gone at each.
+    fn works(takes: u16) -> (ItemRegistry, Work) {
+        use game_content::items::{Cooldown, Durability, ItemType};
+        use game_content::recipes::Makes;
+        let item = ItemType {
+            name: "a:tool".to_owned(),
+            max_stack: 1,
+            durability: Some(Durability::of(9)),
+            places: None,
+            tool: None,
+            consumed: None,
+            cooldown: Some(Cooldown {
+                lasts_ms: 1000,
+                group: "a:tools".to_owned(),
+            }),
+            holds: None,
+        };
+        let registry = game_content::test_support::shipped_registry();
+        let work = Work {
+            by: vec![TOOL],
+            takes,
+            faces: vec![0x3f],
+            clear: false,
+            makes: Makes::Block("a:other".to_owned()),
+            leaves: None,
+            gives: None,
+        };
+        (ItemRegistry::new(vec![item], &registry).unwrap(), work)
+    }
+
+    const TOOL: ItemTypeId = ItemTypeId(0);
+    fn stack() -> InUse {
+        InUse {
+            slot: 3,
+            item: ItemId::new(7).unwrap(),
+            kind: TOOL,
+            left: 1,
+            uses: Some(2),
+        }
+    }
+
+    /// Works a block at tick 10, then asks what is in the hand at once and once the wait is over.
+    fn work_once(paid: bool, takes: u16, stack: InUse) -> (Option<Worked>, [Option<InHand>; 3]) {
+        let mut app = App::new();
+        if paid {
+            app.init_resource::<PaidBuilding>();
+        }
+        app.init_resource::<ChunkSaves>();
+        let session = SessionPlayer {
+            player: game_protocol::PlayerId::new(1).unwrap(),
+            session: game_persistence::PlayerSession::FIRST,
+        };
+        let player = (app.world_mut())
+            .spawn((
+                session,
+                Cooldowns::default(),
+                UseStock(Some(stack)),
+                SaidHand(Some(TOOL)),
+            ))
+            .id();
+        let (items, work) = works(takes);
+        let run = move |mut purse: Purse<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
+            let hand =
+                |purse: &Purse<'_, '_>, now| purse.hand(Some(player), Some(&items), (Tick(now), 0));
+            let before = hand(&purse, 10);
+            let block = (BlockPos::new(1, 2, 3), BLOCK);
+            let cost = before.and_then(|held| {
+                purse.work((player, held), &work, block, &items, (Tick(10), &mut saves))
+            });
+            (cost, [before, hand(&purse, 11), hand(&purse, 40)])
+        };
+        app.world_mut().run_system_once(run).unwrap()
+    }
+
+    #[test]
+    fn what_works_a_block_is_counted_down_and_waits() {
+        let hand = |count| Some(InHand { item: TOOL, count });
+        let cost = |cost| {
+            Some(Worked {
+                player: Entity::PLACEHOLDER,
+                stack: (3, ItemId::new(7).unwrap()),
+                cost,
+                block: (BlockPos::new(1, 2, 3), BLOCK),
+            })
+        };
+        let of = |(worked, hands): (Option<Worked>, [Option<InHand>; 3])| {
+            let worked = worked.map(|worked| Worked {
+                player: Entity::PLACEHOLDER,
+                ..worked
+            });
+            (worked, hands)
+        };
+        // One use of two: it is there again once its cooldown is over.
+        assert_eq!(
+            of(work_once(true, 0, stack())),
+            (
+                cost(WorkCost::Uses(1)),
+                [hand(Some(1)), None, hand(Some(1))]
+            )
+        );
+        // The last use, and the last of the stack.
+        let last = InUse {
+            uses: Some(1),
+            ..stack()
+        };
+        assert_eq!(
+            of(work_once(true, 0, last)),
+            (cost(WorkCost::Uses(1)), [hand(Some(1)), None, None])
+        );
+        assert_eq!(
+            of(work_once(true, 1, stack())),
+            (
+                cost(WorkCost::Taken(NonZeroU16::MIN, None)),
+                [hand(Some(1)), None, None]
+            )
+        );
+        // Where blocks are free it waits all the same, and costs nothing.
+        assert_eq!(
+            of(work_once(false, 1, stack())),
+            (None, [hand(None), None, hand(None)])
         );
     }
 }

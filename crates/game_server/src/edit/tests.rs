@@ -38,6 +38,7 @@ fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
         player: player(link),
         may_build: true,
         may_interact: true,
+        hand: None,
     })
 }
 
@@ -112,6 +113,7 @@ impl Fixture {
                 now: NOW,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             edit,
             editor(self.feet),
@@ -189,6 +191,7 @@ impl Quotas {
                 now: self.now,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             &mut self.messages,
             Requester {

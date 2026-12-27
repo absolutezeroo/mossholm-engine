@@ -221,12 +221,13 @@ impl ScheduledChanges {
     }
 
     /// The chunk where `edit`, which changes `cells`, would leave more than `max` changes owed:
-    /// refused, so a block is never pressed without its revert.
+    /// refused, so a block is never pressed without its revert. `worked`: what a press makes of a block that what
+    /// is in hand works.
     pub(crate) fn refuses(
         &self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        edit: Edit,
+        (edit, worked): (Edit, Option<BlockId>),
         cells: &[BlockPos],
         max: usize,
     ) -> Option<ChunkPos> {
@@ -239,7 +240,7 @@ impl ScheduledChanges {
             let (chunk, local) = pos.split();
             let pending = self.chunks.get(&chunk).map(|pending| &pending.cells);
             if pending.is_some_and(|cells| cells.contains_key(&local))
-                || !self.reverts.owed_after(registry, edit, world.block(pos))
+                || !(self.reverts).owed_after(registry, (edit, worked), world.block(pos))
             {
                 continue;
             }

@@ -343,8 +343,9 @@ worked(rules: [
 
 A rule: `by` (an item, a `#tag`, or a class with its least tier), then `into` (another block, the properties both have
 kept) or `set` (a property and its value), and if wanted `faces`, `when` (states), `above: clear`,
-`gives` (as an entry of `drops`), `leaves` (the item in hand becomes this one), `takes` (how many of the item in hand
-go). The first that fits is the one. At most 16.
+`gives` (a table, a file of `loot/`), `takes` (how many of the item in hand go) and with it `leaves` (the item given for
+them). The first that fits is the one. At most 16. `set` is written `{"stage": 2}`, as `when`. **Built 2026-12-27**, but
+for what is marked so below.
 
 So bone meal, a key, wax, a dye or shears are the same line as a hoe.
 
@@ -352,17 +353,23 @@ So bone meal, a key, wax, a dye or shears are the same line as a hoe.
   (ADR 0041). The server reads the selected slot; slot changes travel on the same ordered channel.
 - `into` follows the rules of any change of block: nobody trapped, a block of several cells whole, supports judged
   again, falls and fluids woken.
-- Looks: `worked` in `assets/blocks/` for sounds and particles; the arm plays `use`, by class.
+- Looks, to come: `worked` in `assets/blocks/` for sounds and particles. The arm plays `use`, by class.
+- It takes the right to build, as well as the one to interact, and an area whose blocks may be used keeps them from being
+  worked.
+- A cooldown of the item holds it back and starts with it.
 
 | Case | What happens |
 |---|---|
 | Two players, one block, one tick | the first; the second's expected state is wrong, refused |
 | The tool breaks by it | the block is worked, the tool is broken after |
-| `gives` with a full bag | lies in the world at the face pressed, as drops |
+| `gives` | lies in the world where the block is, as drops |
+| `leaves` with a full bag | the same |
 | `into` a block that is not there | refused at load, file and line |
 | `worked` and `interact` on one block | `interact` first; sneaking skips both |
-| A mixed cell | the half aimed at, if the result may share the cell; else refused |
-| A script | `blocks.on_working` before (may refuse), `blocks.on_worked` after |
+| A mixed cell | nothing, for now (to come: the half aimed at, if the result may share the cell) |
+| What it becomes would not stand there | refused |
+| The item holds stacks | works, unless the rule takes it: nothing destroys what is inside |
+| A script | `blocks.on_used` after, as any press; to come: `blocks.on_working` before (may refuse), `blocks.on_worked` |
 | Free builders | works, nothing worn nor taken; `gives` nothing |
 
 ### `pours`: a bucket, a flask

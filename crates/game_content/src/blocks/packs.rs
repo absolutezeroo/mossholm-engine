@@ -143,6 +143,9 @@ pub struct ServerRules {
     pub keeps_data: BTreeSet<String>,
     /// The types that work by themselves (ADR 0092), by name.
     pub works: BTreeMap<String, super::components::WorkingBlock>,
+    /// The rules of the types that what a player holds changes, by name, as their files write them: the
+    /// recipes' table has them resolved ([`crate::recipes::RecipeTable::worked`]).
+    pub worked: BTreeMap<String, Vec<super::components::WorkedRule>>,
     /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
     /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
     pub movers: super::components::Movers,
@@ -596,6 +599,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             }),
         &registry,
     );
+    let worked = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), super::components::type_worked(block)?)))
+        .collect();
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let networks =
         super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
@@ -648,6 +656,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             opens,
             keeps_data,
             works,
+            worked,
             movers,
             fuels,
             accepts,

@@ -25,8 +25,8 @@
 //! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
 //! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, last of all; version 29
 //! (ADR 0093) the field of each state's motion, last of it; version 30 (ADR 0092) what each thing a
-//! recipe takes gives back of its uses, last of it, and what each item makes its player wait for, last of the
-//! item. Aliases are never hashed nor sent (a registry and its
+//! recipe takes gives back of its uses, last of it, what each item makes its player wait for, last of the
+//! item, and what things in hand make of the blocks they are used on, after the recipes. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -108,8 +108,10 @@ pub fn encode_preimage(
 }
 
 /// ADR 0092 (version 28): the kinds of places in name order, then the recipes in name order, each as
-/// postcard lays [`RecipeKind`] and [`Recipe`] out.
+/// postcard lays [`RecipeKind`] and [`Recipe`] out; then (version 30) the blocks that something in hand works, in
+/// name order, each its name then its rules as postcard lays [`Work`] out.
 ///
+/// [`Work`]: crate::recipes::Work
 /// [`RecipeKind`]: crate::recipes::RecipeKind
 /// [`Recipe`]: crate::recipes::Recipe
 pub(crate) fn encode_recipes(recipes: &RecipeTable, out: &mut Vec<u8>) {
@@ -121,6 +123,14 @@ pub(crate) fn encode_recipes(recipes: &RecipeTable, out: &mut Vec<u8>) {
     varint(recipes.recipes().len(), out);
     for recipe in recipes.recipes() {
         out.extend(postcard::to_stdvec(recipe).unwrap_or_default());
+    }
+    varint(recipes.worked().iter().len(), out);
+    for (block, rules) in recipes.worked().iter() {
+        string(block, out);
+        varint(rules.len(), out);
+        for rule in rules {
+            out.extend(postcard::to_stdvec(rule).unwrap_or_default());
+        }
     }
 }
 

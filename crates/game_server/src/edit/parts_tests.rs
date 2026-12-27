@@ -133,6 +133,7 @@ impl Server {
                 now: Tick(100),
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             edit,
             Some(editor),
@@ -147,6 +148,7 @@ impl Server {
             player: PlayerId::new(player).unwrap(),
             may_build: true,
             may_interact: true,
+            hand: None,
         }
     }
 
@@ -167,6 +169,7 @@ impl Server {
                     now: Tick(100),
                     scheduled: None,
                     timed: None,
+                    worked: None,
                 },
                 &mut self.messages,
                 Requester {

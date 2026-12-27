@@ -22,7 +22,10 @@ use super::moves::{self, Holder, SlotChange};
 use super::{
     HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
 };
-use crate::edit::{BlockStock, Carried, FrameEdits, HandStock, PaidBuilding, ToolStock};
+use crate::edit::{
+    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, PaidBuilding, ToolStock, UseStock,
+    WorkCost, Worked,
+};
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -77,6 +80,7 @@ pub(super) struct OpenContainer<'a> {
 }
 
 const NOT_SAVING: &str = "the world is not being saved";
+const NO_ROOM: &str = "no room for what it leaves";
 
 /// A container as whoever asks for an item and a count changes it.
 pub(crate) struct ContainerSlots<'a> {
@@ -924,6 +928,18 @@ impl ItemSystem<'_, '_> {
         item: ItemId,
         leaves: Option<&str>,
     ) -> Result<(), &'static str> {
+        self.spend(player, (slot, item), None, leaves)
+    }
+
+    /// `count` of the stack `item` in `slot` of `player` go, or one use of it when no count is given, as
+    /// [`Self::consume`] says.
+    fn spend(
+        &mut self,
+        player: Entity,
+        (slot, item): (u16, ItemId),
+        count: Option<NonZeroU16>,
+        leaves: Option<&str>,
+    ) -> Result<(), &'static str> {
         if !self.saves.accepts_edits() {
             return Err(NOT_SAVING);
         }
@@ -947,16 +963,20 @@ impl ItemSystem<'_, '_> {
             quantity: held.quantity,
         };
         let durability = named(&held.name).and_then(|kind| kind.durability.as_ref());
-        if durability.is_some() && held.quantity != NonZeroU16::MIN {
+        if count.is_some_and(|count| count > held.quantity) {
+            return Err("they are too few");
+        }
+        if count.is_none() && durability.is_some() && held.quantity != NonZeroU16::MIN {
             // Stacked before its type had uses: wear is of one.
             return Err("they are several");
         }
         // One past its last use, its type having had more, goes as at its last.
         let one = durability
+            .filter(|_| count.is_none())
             .and_then(|durability| actions::used(from, (held.wear, durability), NonZeroU16::MIN))
             .unwrap_or(ItemOp::Destroy {
                 from,
-                count: NonZeroU16::MIN,
+                count: count.unwrap_or(NonZeroU16::MIN),
             });
         let goes = matches!(one, ItemOp::Destroy { .. });
         // Worked out on a copy: refused, nothing changed.
@@ -983,8 +1003,8 @@ impl ItemSystem<'_, '_> {
                         count: NonZeroU16::MIN,
                     },
                     None => {
-                        let slot = (freed.or_else(|| next.free_slot(self.limits.slots)))
-                            .ok_or("no room for what it leaves")?;
+                        let slot =
+                            (freed.or_else(|| next.free_slot(self.limits.slots))).ok_or(NO_ROOM)?;
                         let stack = SavedStack {
                             item: ids.allocate().ok_or("no id for what it leaves")?,
                             at: ItemSlot { owner, slot },
@@ -1005,6 +1025,37 @@ impl ItemSystem<'_, '_> {
         }
         inventory.revision = inventory.revision.wrapping_add(1);
         Ok(())
+    }
+
+    /// Takes what a block worked costs. The item its player is left when it has no room for it: it lies where the
+    /// block is.
+    pub(super) fn pay_work(&mut self, worked: &Worked) -> Option<ItemTypeId> {
+        let Worked {
+            player,
+            stack,
+            cost,
+            ..
+        } = *worked;
+        let (count, leaves) = match cost {
+            WorkCost::Uses(by) => {
+                self.take_uses(player, stack, by);
+                return None;
+            }
+            WorkCost::Taken(count, leaves) => (count, leaves),
+        };
+        let name = leaves.and_then(|kind| Some(self.items.as_ref()?.get(kind)?.name.clone()));
+        let taken = self.spend(player, stack, Some(count), name.as_deref());
+        let (taken, left) = if taken == Err(NO_ROOM) {
+            (self.spend(player, stack, Some(count), None), leaves)
+        } else {
+            (taken, None)
+        };
+        if let Err(reason) = taken {
+            // Counted at the end of the last frame: never expected.
+            debug!(?player, reason, "what worked a block was not taken");
+            return None;
+        }
+        left
     }
 
     /// The saves, which this holds: for what is saved with a change of items, in the same batch.
@@ -1239,8 +1290,8 @@ pub(crate) fn wear_tools(
     }
 }
 
-/// Takes the item of each block the frame placed out of an inventory, in the tick's batch with
-/// the block (INV-24).
+/// Takes the item of each block the frame placed out of an inventory, and what each block it worked costs, in
+/// the tick's batch with the block (INV-24).
 pub(crate) fn take_placed(
     mut frame: ResMut<'_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
@@ -1254,6 +1305,12 @@ pub(crate) fn take_placed(
     for (player, block, held) in placed {
         let slot = selected.get(player).map_or(0, |selected| selected.0);
         items.take_placed(&blocks, player, block, (slot, held));
+    }
+    for worked in frame.take_worked() {
+        if let Some(left) = items.pay_work(&worked) {
+            let (at, block) = worked.block;
+            frame.turned(at, block, Gives::One(left));
+        }
     }
 }
 
@@ -1284,6 +1341,7 @@ type Counted = (
     &'static mut BlockStock,
     &'static mut HandStock,
     &'static mut ToolStock,
+    &'static mut UseStock,
 );
 
 /// Counts anew what each player whose inventory or hand changed may place, and the tools it has.
@@ -1296,7 +1354,23 @@ pub(crate) fn count_stocks(
     let (Some(items), Some(blocks)) = (items, blocks) else {
         return;
     };
-    for (inventory, selected, mut stock, mut hand, mut tools) in &mut players {
+    for (inventory, selected, mut stock, mut hand, mut tools, mut in_use) in &mut players {
+        in_use.0 = inventory.get(selected.0).and_then(|held| {
+            let id = items.id_of(&held.name)?;
+            let kind = items.get(id).filter(|kind| !kind.is_worn_out(held.wear))?;
+            let uses = (kind.durability.as_ref()).map(|wears| wears.max.saturating_sub(held.wear));
+            Some(InUse {
+                slot: selected.0,
+                item: held.item,
+                kind: id,
+                left: if held.holds_stacks() {
+                    0
+                } else {
+                    held.quantity.get()
+                },
+                uses,
+            })
+        });
         tools.0 = (inventory.iter())
             .filter_map(|(_, held)| {
                 let id = items.id_of(&held.name)?;

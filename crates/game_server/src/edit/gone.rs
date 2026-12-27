@@ -39,6 +39,8 @@ pub(crate) enum Gives {
     Own,
     /// What this table of the packs says.
     Table(Arc<str>),
+    /// One of this item, whatever the packs say of the block: what its player had no room for.
+    One(ItemTypeId),
 }
 
 impl FrameEdits {

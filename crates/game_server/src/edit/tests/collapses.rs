@@ -188,6 +188,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 now: NOW,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             &mut messages,
             &mut rules,
@@ -205,6 +206,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 player,
                 may_build: true,
                 may_interact: true,
+                hand: None,
             }),
             4096,
         );
@@ -282,6 +284,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
             now: NOW,
             scheduled: None,
             timed: None,
+            worked: None,
         };
         let editor = editor_of(1, SubBlockPos::from_block(BlockPos::new(5, 1, 7)));
         let from = Requester {

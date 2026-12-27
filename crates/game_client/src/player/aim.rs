@@ -4,6 +4,7 @@
 //! (report "Local playable voxel loop", third-person targeting section).
 
 use bevy::prelude::*;
+use game_content::recipes::{InHand, WorkedTable};
 use game_protocol::{Edit, PlaceAim};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Face,
@@ -15,7 +16,7 @@ use game_voxel::{
 use crate::player::camera::{CameraTarget, OrbitCamera};
 use crate::player::control::Mining;
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, Bodies, BodyState, Tick, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, Tick, VoxelWorld, worked_by};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
@@ -279,15 +280,16 @@ pub fn break_edit(world: &VoxelWorld, hit: &RayHit) -> Option<Edit> {
 }
 
 /// The interact for a click on `hit` (ADR 0041) when the aimed block answers it (a `swing` for
-/// a player who does not sneak, an `interact` on this face as its `sneaking` says), carrying the
-/// state the client sees there; `None` for any other block (the click then places), a mixed
-/// cell, or a hit without a face. A press that would change nothing is still a press: it never
-/// places a block instead.
+/// a player who does not sneak, an `interact` on this face as its `sneaking` says), or when `hand`,
+/// what a player who does not sneak may use, works it; it carries the state the client sees there.
+/// `None` for any other block (the click then places), a mixed cell, or a hit without a face. A
+/// press that would change nothing is still a press: it never places a block instead.
 pub fn interact_edit(
     world: &VoxelWorld,
     blocks: &BlockRegistry,
     hit: &RayHit,
     sneak: bool,
+    hand: Option<(&WorkedTable, InHand)>,
 ) -> Option<Edit> {
     let cell = world.cell(hit.block)?;
     if cell.is_mixed() {
@@ -301,7 +303,10 @@ pub fn interact_edit(
     let answers = (swings && !sneak)
         || blocks
             .interact_on(cell.first, face)
-            .is_some_and(|interact| interact.sneaking.answers(sneak));
+            .is_some_and(|interact| interact.sneaking.answers(sneak))
+        || hand.is_some_and(|hand| {
+            !sneak && worked_by(world, blocks, hit.block, face, hand).is_some()
+        });
     if !answers {
         return None;
     }
@@ -398,6 +403,43 @@ mod tests {
             place_edit(&RayHit { face: None, ..hit }, block, 0, 0.0, false),
             None
         );
+    }
+
+    /// What is in hand works a block as a press of use; sneaking, or with nothing that works it, it does not.
+    #[test]
+    fn a_click_with_what_works_a_block_is_an_interact() {
+        use game_content::test_support::{shipped, shipped_recipes};
+        use game_voxel::{ChunkPos, ChunkStorage, Face};
+        let (packs, recipes) = (shipped(), shipped_recipes());
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let at = BlockPos::new(1, 1, 1);
+        let there = packs.registry.id_of("mossholm_survival:coarse_dirt");
+        world.set_block(at, there.unwrap());
+        let press = |face, sneak, item: Option<&str>| {
+            let hit = RayHit {
+                block: at,
+                face: Some(face),
+                point: [1.5, 2.0, 1.5],
+                distance: 1.0,
+            };
+            let hand = item.map(|item| InHand {
+                item: packs.items.id_of(item).unwrap(),
+                count: Some(1),
+            });
+            let hand = hand.map(|hand| (recipes.worked(), hand));
+            interact_edit(&world, &packs.registry, &hit, sneak, hand).is_some()
+        };
+        let hoe = Some("mossholm_survival:wooden_hoe");
+        assert!(press(Face::PosY, false, hoe));
+        assert!(!press(Face::PosY, true, hoe));
+        assert!(!press(Face::PosX, false, hoe));
+        assert!(!press(
+            Face::PosY,
+            false,
+            Some("mossholm_survival:wooden_axe")
+        ));
+        assert!(!press(Face::PosY, false, None));
     }
 
     /// ADR 0070: while a correction is eased in, the player is drawn away from where it is, and so
@@ -640,7 +682,7 @@ mod tests {
             distance: 1.0,
         };
         assert_eq!(
-            interact_edit(&world, &registry, &hit(at_gate), false),
+            interact_edit(&world, &registry, &hit(at_gate), false, None),
             Some(Edit::Interact {
                 block: at_gate,
                 face: Face::PosY,
@@ -649,9 +691,12 @@ mod tests {
             })
         );
         // Sneaking places against it.
-        assert_eq!(interact_edit(&world, &registry, &hit(at_gate), true), None);
         assert_eq!(
-            interact_edit(&world, &registry, &hit(at_stone), false),
+            interact_edit(&world, &registry, &hit(at_gate), true, None),
+            None
+        );
+        assert_eq!(
+            interact_edit(&world, &registry, &hit(at_stone), false, None),
             None
         );
     }
@@ -688,7 +733,7 @@ mod tests {
                 point: [1.5, 1.5, 1.5],
                 distance: 1.0,
             };
-            interact_edit(&world, &registry, &hit, sneak).is_some()
+            interact_edit(&world, &registry, &hit, sneak, None).is_some()
         };
         for (sneaking, standing, sneaks) in [
             ("refused", true, false),

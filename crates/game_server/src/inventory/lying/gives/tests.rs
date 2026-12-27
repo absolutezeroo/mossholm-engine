@@ -358,6 +358,16 @@ fn opened_with(app: &mut App, list: Vec<OwedGive>) {
     app.insert_resource(OwedGives::stored_in(stored, &ITEMS));
 }
 
+/// What a player had no room for lies there, whatever the packs say the block gives.
+#[test]
+fn one_item_lies_where_its_player_had_no_room_for_it() {
+    let mut app = giving();
+    let left = ITEMS.id_of(COBBLE).unwrap();
+    (app.world_mut().resource_mut::<FrameEdits>()).turned(AT, id(STONE), Gives::One(left));
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+}
+
 /// Nothing is written for what is made in its own tick.
 #[test]
 fn what_is_made_at_once_is_never_owed() {

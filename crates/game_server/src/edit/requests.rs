@@ -2,10 +2,10 @@
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, try_edit_by};
+use game_sim::{Actor, Applied, try_edit_by};
 use game_voxel::{BlockId, BlockPos, Cell};
 
-use super::check::check;
+use super::check::{check, worked};
 use super::decisions::{EditDecision, ObservedEdit};
 use super::judge::{Ask, Doing, Judge};
 use super::{EditContext, EditRejection, FrameEdits, Requester, check::broken};
@@ -55,7 +55,9 @@ impl FrameEdits {
                     ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none()
                 });
                 let player = editor.map(|editor| editor.player);
-                let used = matches!(edit, Edit::Interact { .. });
+                // To work a block is to change it: an area whose blocks may be used keeps it.
+                let used =
+                    matches!(edit, Edit::Interact { .. }) && worked(ctx, edit, editor).is_none();
                 // Refused as a missing right: after the reach, like any refusal of a cell.
                 let kept_out = areas.is_some_and(|areas| areas.forbids(player, cell, used));
                 let result = if self.not_saving {
@@ -71,7 +73,8 @@ impl FrameEdits {
                     error!(?chunk, "a loaded chunk has no cached message: edit refused");
                     Err(EditRejection::NotCached(chunk))
                 } else {
-                    let actor = editor.map(|editor| editor.aabb());
+                    let body = editor.map(|editor| editor.aabb());
+                    let hand = (ctx.worked).zip(editor.and_then(|editor| editor.hand));
                     let made_at = limiter.made_at(asked_at, ctx.now);
                     // A container stays until what it holds is known.
                     let pinned = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
@@ -91,7 +94,7 @@ impl FrameEdits {
                             ctx.registry,
                             edit,
                             ctx.players,
-                            actor.as_ref(),
+                            body.as_ref().map(|body| Actor { body, hand }),
                             &mut limiter.cooldown,
                             made_at,
                         )

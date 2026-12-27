@@ -73,7 +73,9 @@ mod requests;
 mod settle;
 mod stock;
 mod systems;
-pub(crate) use stock::{BlockStock, Carried, HandStock, PaidBuilding, ToolStock};
+pub(crate) use stock::{
+    BlockStock, Carried, HandStock, InUse, PaidBuilding, ToolStock, UseStock, WorkCost, Worked,
+};
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
 pub(crate) use decisions::EditDecisionSink;
@@ -175,6 +177,8 @@ pub(crate) struct FrameEdits {
     /// The blocks placed that an item is owed for, by player, and whether the one in the hand
     /// with data paid: for the item system to take.
     placed: Vec<(Entity, BlockId, bool)>,
+    /// What the blocks worked cost, for the item system to take.
+    worked: Vec<Worked>,
     /// The blocks that went, for the item system to give what comes out of them.
     gone: Vec<Gone>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
@@ -424,6 +428,16 @@ impl FrameEdits {
     /// when `held`.
     pub(crate) fn placed_block(&mut self, player: Entity, block: BlockId, held: bool) {
         self.placed.push((player, block, held));
+    }
+
+    /// A player worked a block with what it holds.
+    pub(crate) fn worked_block(&mut self, worked: Worked) {
+        self.worked.push(worked);
+    }
+
+    /// What the blocks worked since the last taking cost.
+    pub(crate) fn take_worked(&mut self) -> Vec<Worked> {
+        std::mem::take(&mut self.worked)
     }
 
     /// The block of `pos`, of the type `kind`, went with `data`.

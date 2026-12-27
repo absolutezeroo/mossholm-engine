@@ -186,6 +186,7 @@ impl Scene {
                 now: Tick(100),
                 scheduled: None,
                 timed: None,
+                worked: None,
             };
             let editor = Editor {
                 feet: game_voxel::SubBlockPos::from_block(self.feet),
@@ -193,6 +194,7 @@ impl Scene {
                 player: game_protocol::PlayerId::new(seq + 1).unwrap(),
                 may_build: true,
                 may_interact: true,
+                hand: None,
             };
             frame.request(
                 &mut ctx,
@@ -345,6 +347,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         now: Tick(100),
         scheduled: None,
         timed: None,
+        worked: None,
     };
     frame.request(
         &mut ctx,
@@ -364,6 +367,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
                 player: game_protocol::PlayerId::new(1).unwrap(),
                 may_build: true,
                 may_interact: true,
+                hand: None,
             }),
             limiter: &mut limiter,
         },

@@ -22,6 +22,7 @@ fn connection_without_player_is_rejected() {
             now: NOW,
             scheduled: None,
             timed: None,
+            worked: None,
         },
         brk(3, 0, 0),
         None,
@@ -199,6 +200,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
                 now: q.now,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             &mut q.messages,
             Requester {
@@ -244,6 +246,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             now: q.now,
             scheduled: None,
             timed: None,
+            worked: None,
         },
         &mut q.messages,
         Requester {
@@ -284,6 +287,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             now: q.now,
             scheduled: None,
             timed: None,
+            worked: None,
         },
         &mut q.messages,
         Requester {
@@ -343,6 +347,7 @@ fn an_editor_without_the_capability_is_refused() {
                     now: NOW,
                     scheduled: None,
                     timed: None,
+                    worked: None,
                 },
                 edit,
                 Some(who),
@@ -360,4 +365,56 @@ fn an_editor_without_the_capability_is_refused() {
             assert_eq!(f.world, before);
         }
     }
+}
+
+/// Who may only use what is there may not turn it into something else: to work a block takes the right to build
+/// too, and the reach before it, whose refusal says nothing of the block.
+#[test]
+fn to_work_a_block_takes_the_right_to_build() {
+    let recipes = game_content::test_support::shipped_recipes();
+    let items = game_content::test_support::shipped().items;
+    let hoe = items.id_of("mossholm_survival:wooden_hoe").unwrap();
+    let worked = |may_build, x| {
+        let mut f = fixture();
+        let at = BlockPos::new(x, 0, 0);
+        let (before, after) = (
+            f.registry.id_of("mossholm_survival:coarse_dirt").unwrap(),
+            f.registry.id_of("mossholm_survival:dirt").unwrap(),
+        );
+        f.world.set_block(at, before);
+        let mut who = editor(f.feet).unwrap();
+        who.may_build = may_build;
+        who.hand = Some(game_content::recipes::InHand {
+            item: hoe,
+            count: Some(1),
+        });
+        let result = check_and_apply(
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &[],
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+                scheduled: None,
+                timed: None,
+                worked: Some(recipes.worked()),
+            },
+            Edit::Interact {
+                block: at,
+                face: Face::PosY,
+                hit: [128, 255, 128],
+                expected: before,
+            },
+            Some(who),
+            &mut EditLimiter::new(NOW, &EditLimits::default()),
+        );
+        let now = f.world.block(at).unwrap();
+        assert_eq!(now, if result.is_ok() { after } else { before });
+        result.map(|applied| applied.new.first == after)
+    };
+    assert_eq!(worked(true, 3), Ok(true));
+    assert_eq!(worked(false, 3), Err(EditRejection::Forbidden));
+    let far = BlockPos::new(30, 0, 0);
+    assert_eq!(worked(false, 30), Err(EditRejection::OutOfReach(far)));
 }

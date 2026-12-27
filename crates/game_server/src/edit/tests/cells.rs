@@ -81,6 +81,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
                 now: NOW,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             &mut messages,
             Requester {
@@ -205,6 +206,7 @@ fn an_edit_carries_its_cells_fluid() {
                 now: NOW,
                 scheduled: None,
                 timed: None,
+                worked: None,
             },
             &mut messages,
             Requester {

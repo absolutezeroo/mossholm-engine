@@ -348,7 +348,7 @@ fn a_full_chunk_refuses_one_more() {
     };
     let refuses = |edit, pos, max| {
         game.scheduled
-            .refuses(&game.world, &game.registry, edit, &[pos], max)
+            .refuses(&game.world, &game.registry, (edit, None), &[pos], max)
             .is_some()
     };
     assert!(refuses(press(rest), at(5, 1, 1), 2));
@@ -384,7 +384,7 @@ fn a_full_chunk_refuses_a_break_that_leaves_one_more() {
         let brk = Edit::Break { block: pos };
         let refuses = |max| {
             game.scheduled
-                .refuses(&game.world, &game.registry, brk, &[pos], max)
+                .refuses(&game.world, &game.registry, (brk, None), &[pos], max)
                 .is_some()
         };
         assert_eq!(refuses(1), refused);
@@ -519,7 +519,7 @@ fn a_full_chunk_counts_every_part() {
         };
         let refuses = |max| {
             game.scheduled
-                .refuses(&game.world, &game.registry, press, &cells, max)
+                .refuses(&game.world, &game.registry, (press, None), &cells, max)
         };
         assert_eq!(refuses(2), refused);
         assert_eq!(refuses(3), None, "room left");

@@ -21,14 +21,16 @@ use super::{ClimbTuple, Definitions, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
 use game_voxel::mining::Tool;
 
+use crate::blocks::MAX_WORKED_RULES;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
     Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
 };
 use crate::recipes::{
-    Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, Recipe, RecipeKind,
-    RecipeTable, Shape,
+    Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, MAX_WORKED_BLOCKS,
+    MAX_WORKED_SET, Makes, Recipe, RecipeKind, RecipeTable, RecipeTableError, Shape, Work,
+    WorkedTable,
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
@@ -615,6 +617,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let skies = decode_skies(&mut reader)?;
     let gauges = decode_gauges(&mut reader)?;
     let (kinds, recipes) = decode_recipes(&mut reader)?;
+    let worked = decode_worked(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -624,7 +627,8 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    let recipes = RecipeTable::new(kinds, recipes, &items)?;
+    let worked = WorkedTable::new(worked, &registry, &items).map_err(RecipeTableError::Worked)?;
+    let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked);
     let again = encode_preimage(
         &registry, &items, &bodies, &screens, &skies, &gauges, &recipes,
     );
@@ -656,6 +660,51 @@ fn decode_gauges(reader: &mut Reader<'_>) -> Result<GaugeTable, SnapshotError> {
         gauges.push((reader.text()?, reader.take::<GaugeBounds>()?));
     }
     Ok(GaugeTable::new(gauges)?)
+}
+
+/// What things in hand make of blocks, each list's length checked before it is allocated; [`WorkedTable::new`] holds
+/// the rules to the loader's.
+fn decode_worked(reader: &mut Reader<'_>) -> Result<Vec<(String, Vec<Work>)>, SnapshotError> {
+    // Not reserved ahead, as the items.
+    let mut blocks = Vec::new();
+    for _ in 0..reader.len("blocks that are worked", MAX_WORKED_BLOCKS)? {
+        let name = reader.text()?;
+        let mut rules = Vec::new();
+        for _ in 0..reader.len("rules of a worked block", MAX_WORKED_RULES)? {
+            let mut by = Vec::new();
+            for _ in 0..reader.len("items that work a block", MAX_ITEM_TYPES)? {
+                by.push(reader.take()?);
+            }
+            let takes = reader.take()?;
+            let mut faces = Vec::new();
+            for _ in 0..reader.len("states of a worked block", MAX_STATES_PER_BLOCK)? {
+                faces.push(reader.take()?);
+            }
+            let clear = reader.take()?;
+            let makes = match reader.take::<u8>()? {
+                0 => Makes::Block(reader.text()?),
+                1 => {
+                    let mut values = Vec::new();
+                    for _ in 0..reader.len("properties a rule sets", MAX_WORKED_SET)? {
+                        values.push(reader.take()?);
+                    }
+                    Makes::Set(values)
+                }
+                tag => return Err(SnapshotError::BadOption(tag)),
+            };
+            rules.push(Work {
+                by,
+                takes,
+                faces,
+                clear,
+                makes,
+                leaves: None,
+                gives: None,
+            });
+        }
+        blocks.push((name, rules));
+    }
+    Ok(blocks)
 }
 
 /// The kinds of places and the recipes, each list's length checked before it is allocated;

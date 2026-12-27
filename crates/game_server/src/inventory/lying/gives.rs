@@ -97,6 +97,10 @@ pub(crate) fn give_blocks(
             Gives::Nothing => continue,
             Gives::Own => None,
             Gives::Table(table) => Some(&**table),
+            Gives::One(item) => {
+                owed.add(went.pos, (*item, None), 1);
+                continue;
+            }
         };
         let Some(rules) = &rules else {
             continue;

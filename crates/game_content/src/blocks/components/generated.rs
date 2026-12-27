@@ -107,7 +107,8 @@ impl Component {
             | Self::KeepsData
             | Self::Works { .. }
             | Self::Gathers { .. }
-            | Self::Throws { .. } => None,
+            | Self::Throws { .. }
+            | Self::Worked { .. } => None,
         }
     }
 

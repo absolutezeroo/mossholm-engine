@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 
 use crate::mechanisms::{ScheduledChanges, TimedUpdates};
 use bevy::prelude::*;
+use game_content::recipes::{InHand, Work, WorkedTable};
 use game_protocol::{Edit, PlayerId};
 #[cfg(test)]
-use game_sim::{Applied, try_edit_by};
-use game_sim::{BodyMotion, EditError, Tick, VoxelWorld, part_at};
+use game_sim::{Actor, Applied, try_edit_by};
+use game_sim::{BodyMotion, EditError, Tick, VoxelWorld, part_at, worked_by};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -102,6 +103,9 @@ pub struct Editor {
     /// (ADR 0041), checked before the reach; `false` when its rights are unknown (fail closed).
     pub may_build: bool,
     pub may_interact: bool,
+    /// What it may work a block with, as the server knows it: `None` for nothing, or what still waits for its
+    /// cooldown.
+    pub hand: Option<InHand>,
 }
 
 /// What an edit is checked against and applied to: the server's world and the state the rules
@@ -121,6 +125,31 @@ pub struct EditContext<'a> {
     pub scheduled: Option<(&'a ScheduledChanges, usize)>,
     /// The blocks that change as time passes (ADR 0053); `None`: there are none.
     pub timed: Option<&'a TimedUpdates>,
+    /// What items make of blocks (ADR 0041, `worked`); `None`: nothing.
+    pub worked: Option<&'a WorkedTable>,
+}
+
+/// The rule that `edit`, a press, follows when it works a block with what `editor` holds, and what it makes of
+/// the block; `None` for any other edit, one of a block that is no longer the expected one included.
+pub(super) fn worked<'a>(
+    ctx: &EditContext<'a>,
+    edit: Edit,
+    editor: Option<Editor>,
+) -> Option<(&'a Work, BlockId)> {
+    let Edit::Interact {
+        block,
+        face,
+        expected,
+        ..
+    } = edit
+    else {
+        return None;
+    };
+    let hand = ctx.worked.zip(editor?.hand)?;
+    if ctx.world.block(block) != Some(expected) {
+        return None;
+    }
+    worked_by(ctx.world, ctx.registry, block, face, hand)
 }
 
 /// Checks `edit` from `editor` (`None` if the connection has no player), made at `ctx.now`, and
@@ -134,13 +163,14 @@ pub fn check_and_apply(
     limiter: &mut EditLimiter,
 ) -> Result<Applied, EditRejection> {
     check(ctx, edit, editor, limiter)?;
-    let actor = editor.map(|editor| editor.aabb());
+    let body = editor.map(|editor| editor.aabb());
+    let hand = (ctx.worked).zip(editor.and_then(|editor| editor.hand));
     Ok(try_edit_by(
         ctx.world,
         ctx.registry,
         edit,
         ctx.players,
-        actor.as_ref(),
+        body.as_ref().map(|body| Actor { body, hand }),
         &mut limiter.cooldown,
         ctx.now,
     )?)
@@ -236,6 +266,12 @@ pub(super) fn check(
     if !within_reach(editor.eyes(), targeted, editor.body.reach + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
+    // One that works the block changes it as a break or a placement does: who may only use what is there may
+    // not. After the reach: before it, the answer would say what the block is.
+    let worked = worked(ctx, edit, Some(editor)).map(|(_, made)| made);
+    if worked.is_some() && !editor.may_build {
+        return Err(EditRejection::Forbidden);
+    }
     // ADR 0023: a block that takes time breaks only once it has been mined. A break of no block
     // (a part not hit, a plain break of a mixed cell) is the rules' to refuse.
     if let Some((cell, block)) = broken(ctx, edit)
@@ -272,12 +308,12 @@ pub(super) fn check(
         }
     }
     if let Some((scheduled, max)) = ctx.scheduled
-        && let Some(chunk) = scheduled.refuses(ctx.world, ctx.registry, edit, &cells, max)
+        && let Some(chunk) = scheduled.refuses(ctx.world, ctx.registry, (edit, worked), &cells, max)
     {
         return Err(EditRejection::ScheduleFull(chunk));
     }
     if let Some(timed) = ctx.timed
-        && let Some(chunk) = timed.refuses(ctx.registry, edit, &cells)
+        && let Some(chunk) = timed.refuses(ctx.registry, (edit, worked), &cells)
     {
         return Err(EditRejection::TimedFull(chunk));
     }

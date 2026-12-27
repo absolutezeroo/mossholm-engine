@@ -77,7 +77,8 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::KeepsData
             | Component::Works { .. }
             | Component::Gathers { .. }
-            | Component::Throws { .. } => {}
+            | Component::Throws { .. }
+            | Component::Worked { .. } => {}
         }
     }
     connects

@@ -539,7 +539,7 @@ fn a_chunk_holds_so_many() {
         block: game.id(name),
         aim: PlaceAim::at_face_centre(Face::PosY),
     };
-    let refused = |name: &str, pos| timed.refuses(&game.registry, place(name), &[pos]);
+    let refused = |name: &str, pos| timed.refuses(&game.registry, (place(name), None), &[pos]);
     assert_eq!(refused("bud", east(3)), Some(HERE));
     assert_eq!(refused("bud", at(40, 5, 5)), None, "another chunk's");
     assert_eq!(refused("rock", east(3)), None);

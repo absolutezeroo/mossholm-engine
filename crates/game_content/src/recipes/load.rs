@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::ItemTypeId;
 use serde::de::DeserializeOwned;
 
+use super::worked::load_worked;
 use super::{
     ALWAYS, GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS,
     MAX_RECIPE_FILE_BYTES, Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape,
@@ -87,8 +88,10 @@ pub fn load_recipes<S: AsRef<str>>(
         recipes.push(made);
     }
     places_of_screens(loaded, &kinds, &mut errors);
+    let worked = load_worked(&names, &mut errors);
     if errors.is_empty() {
         RecipeTable::new(found_kinds, recipes, &loaded.items)
+            .map(|table| table.with_worked(worked))
             .map_err(|error| LoadError::Invalid(vec![wrong("recipes", error.to_string())]))
     } else {
         Err(LoadError::Invalid(errors))
@@ -164,7 +167,7 @@ fn mending(item: &str, mend: &Mend) -> RecipeFile {
     }
 }
 
-fn wrong(at: &str, message: String) -> ContentError {
+pub(super) fn wrong(at: &str, message: String) -> ContentError {
     ContentError::Recipe {
         at: at.to_owned(),
         message,
@@ -306,20 +309,20 @@ fn places(
 }
 
 /// What the names of recipes are looked for in.
-struct Names<'a> {
-    loaded: &'a LoadedPacks,
-    tags: &'a ItemTags,
+pub(super) struct Names<'a> {
+    pub(super) loaded: &'a LoadedPacks,
+    pub(super) tags: &'a ItemTags,
 }
 
 impl Names<'_> {
-    fn item(&self, pack: &PackManifest, item: &str) -> Result<ItemTypeId, String> {
+    pub(super) fn item(&self, pack: &PackManifest, item: &str) -> Result<ItemTypeId, String> {
         may_name(pack, "item", item)?;
         (self.loaded.items.id_of(item))
             .ok_or_else(|| format!("no loaded pack has the item `{item}`"))
     }
 
     /// The items `name` names: itself, or those of the tag it is after its `#`.
-    fn items(&self, pack: &PackManifest, name: &str) -> Result<Vec<ItemTypeId>, String> {
+    pub(super) fn items(&self, pack: &PackManifest, name: &str) -> Result<Vec<ItemTypeId>, String> {
         let Some(tag) = name.strip_prefix('#') else {
             return Ok(vec![self.item(pack, name)?]);
         };

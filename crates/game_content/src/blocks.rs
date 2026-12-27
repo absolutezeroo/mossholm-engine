@@ -24,6 +24,7 @@ use game_voxel::{
     registry::{BlockDef, BlockTypeDef},
 };
 
+pub(crate) use components::state_values;
 pub use components::{
     BadLanding, BodyDeed, CollapseOwns, CollapseRule, Component, Condition, ContainerSide, Counted,
     EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec, FluidOutcome,
@@ -38,15 +39,15 @@ pub use components::{
     MAX_SENSED_STEPS, MAX_SIGNAL, MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_DELAYS,
     MAX_SIGNAL_GIVES, MAX_SIGNAL_READS, MAX_SPREAD_MS, MAX_SPREAD_READS, MAX_THROWN_TIMES,
     MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
-    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, MatchRule, Matches, MoveRule, Movers, MovingBlock,
-    NetworkOffer, Networks, Passes, Permutation, Placed, PushReaction, Pushed, PusherRule,
-    PusherState, Pushes, Responds, Response, ResponseAction, ResponseBodies, ResponseChange,
-    ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, ScriptedBlock,
-    SenseRule, Senses, Shown, SideRule, SidedBlock, SignalCarried, SignalCarries, SignalCompared,
-    SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule,
-    Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed, TimedEnd,
-    TimedRule, TimedSpan, TimedSpeed, TypeResponses, WORK_SPEEDS, WorkGauge, WorkingBlock,
-    load_moved, load_sensed, scope,
+    MAX_WORKED_RULES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, MatchRule, Matches, MoveRule,
+    Movers, MovingBlock, NetworkOffer, Networks, Passes, Permutation, Placed, PushReaction, Pushed,
+    PusherRule, PusherState, Pushes, Responds, Response, ResponseAction, ResponseBodies,
+    ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam,
+    ScriptedBlock, SenseRule, Senses, Shown, SideRule, SidedBlock, SignalCarried, SignalCarries,
+    SignalCompared, SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads,
+    SignalRule, Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed,
+    TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, WORK_SPEEDS, WorkGauge, WorkedAbove,
+    WorkedRule, WorkingBlock, load_moved, load_sensed, scope,
 };
 pub(crate) use drops::problems as loot_problems;
 pub use drops::{

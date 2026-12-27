@@ -6,8 +6,8 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
-    Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, SimPos, Tick, VoxelWorld,
-    mining_outcome, part_at, try_edit_by, try_edit_traced,
+    Actor, Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, Recipes, SimPos, Tick,
+    VoxelWorld, mining_outcome, part_at, try_edit_by, try_edit_traced, worked_by,
 };
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
 use lightyear::prelude::client::Client;
@@ -118,10 +118,10 @@ pub(crate) fn mine_nothing(
 
 /// Holding the break button breaks the targeted block, at once or after its mining time with
 /// what is in hand (`mining`); right click interacts with a block that has a transition (a gate,
-/// ADR 0041) unless sneaking, else places the selected block (its default state) by clicking the
-/// targeted face, with the camera's aim (`aim::place_edit`; where it goes is the shared
-/// resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was already checked by the
-/// aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
+/// ADR 0041), or works it with what is in hand (`worked`), unless sneaking, else places the
+/// selected block (its default state) by clicking the targeted face, with the camera's aim
+/// (`aim::place_edit`; where it goes is the shared resolver's call, ADR 0035): the edit for
+/// [`predict_edit`]. Reach was already checked by the aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
 /// used (`use_in_hand`).
 #[expect(
     clippy::too_many_arguments,
@@ -131,7 +131,11 @@ pub(crate) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
-    (selected, hotbar): (Res<'_, SelectedBlock>, Res<'_, Hotbar>),
+    (selected, hotbar, recipes): (
+        Res<'_, SelectedBlock>,
+        Res<'_, Hotbar>,
+        Option<Res<'_, Recipes>>,
+    ),
     blocks: Res<'_, Blocks>,
     items: Option<Res<'_, Items>>,
     cameras: Query<'_, '_, &OrbitCamera>,
@@ -173,7 +177,14 @@ pub(crate) fn edit_from_mouse(
         // `interact` answers a sneaking player), and a
         // `half_cell` block clicked on a side goes vertical.
         let sneak = actions.pressed(action::SNEAK);
-        if let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak) {
+        // What waits for its cooldown works nothing.
+        let hand = hotbar.in_use(selected.0).filter(|hand| {
+            let kind = items.as_deref().and_then(|items| items.get(hand.item));
+            !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), *tick)
+        });
+        let hand = recipes.as_deref().map(|it| it.0.worked()).zip(hand);
+        let interact = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak, hand);
+        if let Some(interact) = interact {
             return Some(interact);
         }
         let Some(block) = hotbar.get(selected.0).block else {
@@ -315,6 +326,14 @@ pub fn predict_edit(
         Option<Res<'_, ChunkRevisions>>,
         Option<ResMut<'_, LocalHand>>,
     ),
+    // What is in the hand, what that works, and the wait it starts.
+    (selected, hotbar, recipes, items, cooldowns): (
+        Option<Res<'_, SelectedBlock>>,
+        Option<Res<'_, Hotbar>>,
+        Option<Res<'_, Recipes>>,
+        Option<Res<'_, Items>>,
+        Option<ResMut<'_, Cooldowns>>,
+    ),
 ) {
     let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
         return;
@@ -333,10 +352,20 @@ pub fn predict_edit(
         )
         .collect();
     // The local player's own box: an interact opens away from it (ADR 0041), as the server's.
-    let actor = players
+    let body = players
         .iter()
         .find(|(_, _, local)| *local)
         .map(|(pos, body, _)| box_of(pos, body));
+    let in_use = (selected.zip(hotbar)).and_then(|(selected, hotbar)| hotbar.in_use(selected.0));
+    let in_use = recipes.as_deref().map(|it| it.0.worked()).zip(in_use);
+    let actor = body.as_ref().map(|body| Actor { body, hand: in_use });
+    // Before it is applied: the block is another after.
+    let works = match edit {
+        Edit::Interact { block, face, .. } => {
+            in_use.filter(|&hand| worked_by(&world, &blocks, block, face, hand).is_some())
+        }
+        _ => None,
+    };
     // Traced only while the inspector keeps edits: `try_edit_by` is the untraced resolver.
     let mut trace = trace.filter(|trace| trace.enabled());
     let mut steps = PlaceTrace::default();
@@ -346,7 +375,7 @@ pub fn predict_edit(
             &blocks,
             edit,
             &bodies,
-            actor.as_ref(),
+            actor,
             &mut cooldown.0,
             *tick,
             &mut steps,
@@ -357,7 +386,7 @@ pub fn predict_edit(
             &blocks,
             edit,
             &bodies,
-            actor.as_ref(),
+            actor,
             &mut cooldown.0,
             *tick,
         )
@@ -386,6 +415,10 @@ pub fn predict_edit(
     for change in applied.cells() {
         let (pos, old, new) = (change.pos, change.old, change.new);
         light.written(CellWritten { pos, old, new }, change.new_fluid);
+    }
+    let used = works.and_then(|(_, hand)| items.as_deref()?.get(hand.item)?.cooldown.as_ref());
+    if let Some((cooldown, mut cooldowns)) = used.zip(cooldowns) {
+        cooldowns.sent(cooldown, *tick);
     }
     // A break is seen as `Mining` counts it.
     if !matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
@@ -438,7 +471,7 @@ mod tests {
         let holding = |block| HotbarSlot {
             block,
             item,
-            worn_out: false,
+            ..HotbarSlot::default()
         };
         assert_eq!(used_item(holding(None), None), item);
         assert_eq!(used_item(holding(block), None), None);

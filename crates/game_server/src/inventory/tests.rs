@@ -16,7 +16,9 @@ use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
 use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
-use crate::edit::{BlockStock, FrameEdits, PaidBuilding, ToolStock};
+use crate::edit::{
+    BlockStock, FrameEdits, Gives, InUse, PaidBuilding, ToolStock, UseStock, WorkCost, Worked,
+};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -183,6 +185,78 @@ fn a_placement_takes_from_the_selected_stack_else_the_first() {
         held(&app, player),
         [(0, BLOCK.to_owned(), 98), (2, PICK.to_owned(), 1)]
     );
+}
+
+/// The stack in the slot 0, as the edits count it.
+fn in_use(app: &mut App, player: Entity) -> Option<InUse> {
+    stock(app, player);
+    app.world().get::<UseStock>(player).unwrap().0
+}
+
+/// Takes what a block worked with the stack in the slot 0 costs; the items left lying.
+fn pay(app: &mut App, player: Entity, cost: WorkCost) -> Vec<Gives> {
+    let stack = in_use(app, player).unwrap();
+    let blocks = app.world().resource::<Blocks>();
+    let block = blocks
+        .default_state(blocks.type_of(BLOCK).unwrap())
+        .unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.worked_block(Worked {
+        player,
+        stack: (stack.slot, stack.item),
+        cost,
+        block: (game_voxel::BlockPos::new(1, 2, 3), block),
+    });
+    app.world_mut()
+        .run_system_once(super::system::take_placed)
+        .unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame
+        .take_gone()
+        .into_iter()
+        .map(|gone| gone.gives)
+        .collect()
+}
+
+/// What worked a block wears, or goes and leaves what its rule says: in the bag, else where the block is.
+#[test]
+fn what_worked_a_block_is_paid_once() {
+    let app_of = |slots| {
+        let (mut app, player) = app(slots);
+        app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
+            .init_resource::<FrameEdits>();
+        (app, player)
+    };
+    let (mut app, player) = app_of(1);
+    give(&mut app, player, AXE, 1).unwrap();
+    let uses = in_use(&mut app, player).unwrap().uses.unwrap();
+    assert_eq!(pay(&mut app, player, WorkCost::Uses(1)), []);
+    assert_eq!(worn(&app, player), [(0, 1)]);
+    assert_eq!(in_use(&mut app, player).unwrap().uses, Some(uses - 1));
+    // Worn out, it works nothing more.
+    pay(&mut app, player, WorkCost::Uses(uses));
+    assert_eq!(in_use(&mut app, player), None);
+
+    let left = ITEMS.id_of(OTHER);
+    let taken = |count| WorkCost::Taken(std::num::NonZeroU16::new(count).unwrap(), left);
+    let (mut app, player) = app_of(1);
+    give(&mut app, player, BLOCK, 5).unwrap();
+    // The slot is not free yet: what is left lies in the world.
+    let lies = [Gives::One(left.unwrap())];
+    assert_eq!(pay(&mut app, player, taken(2)), lies);
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 3)]);
+    // More than there are: nothing is taken, and nothing given for it.
+    assert_eq!(pay(&mut app, player, taken(4)), []);
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 3)]);
+    // The last ones leave their slot to it.
+    assert_eq!(pay(&mut app, player, taken(3)), []);
+    assert_eq!(held(&app, player), [(0, OTHER.to_owned(), 1)]);
+
+    let (mut app, player) = app_of(2);
+    give(&mut app, player, BLOCK, 5).unwrap();
+    assert_eq!(pay(&mut app, player, taken(2)), []);
+    let expected = [(0, BLOCK.to_owned(), 3), (1, OTHER.to_owned(), 1)];
+    assert_eq!(held(&app, player), expected);
 }
 
 /// Only a world where blocks are paid for tells its players so.

@@ -204,7 +204,7 @@ bodies: 0
 skies: 0
 gauges: 0
 recipes: 0
-preimage: 291 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2, gauge table 1, recipe table 2)
+preimage: 292 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2, gauge table 1, recipe table 3)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked

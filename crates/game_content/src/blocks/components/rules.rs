@@ -546,6 +546,12 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    Rule {
+        subject: "worked",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "nobody aims at a fluid",
+    },
 ];
 
 /// Whether `component` answers to `name`: its own name, or for `orientable` its refined name

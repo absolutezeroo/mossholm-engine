@@ -76,7 +76,7 @@ fn apply(
         registry,
         edit,
         players,
-        actor,
+        actor.map(|body| crate::Actor { body, hand: None }),
         &mut crate::EditCooldown::default(),
         crate::Tick(0),
     )

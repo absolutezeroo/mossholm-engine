@@ -138,3 +138,15 @@ Open questions for the owner:
 ## Amendment, 2026-12-26 (Proposed): `use`, a press that changes nothing
 
 A mod's block opens a screen on a right click without a state to change (ADR 0050). The action `use` compiles to the press table with property 255 and no value: the client predicts the state it had, the server accepts it, saves and tells nothing, and the scripts hear it. It names no `property` and has no `revert`. The snapshot's layout does not change.
+
+## Amendment, 2026-12-27 (Proposed): `worked`, a press that depends on what is in hand
+
+A block's `worked` component lists what things in hand make of it (`docs/specs/item-components.md`, C3): an item, a tag or a class of tools with its least tier, then another block (`into`) or other values of its properties (`set`), and if wanted the `faces` pressed, the states it is for (`when`), `above: clear`, how many of the item go (`takes`), the item left for them (`leaves`) and a loot table that comes out of the block (`gives`). The first rule that fits is the one.
+
+- **It is an ordinary `Edit::Interact`**, with its expected state, reach and rates: no new message. The names are resolved at load into `WorkedTable`, which travels with the recipes in the registry snapshot (`CONTENT_HASH_VERSION` 30), so both sides follow the same function (`game_sim::worked_by`). `gives` and `leaves` are the server's alone.
+- **The block's own answer goes first** (`swing`, `interact`), and nothing is worked while sneaking, which is the client's gesture as before.
+- **The message does not say what is in hand.** The server uses the stack it counts in the slot selected; where blocks are free no stack is held, and the item the client last said it holds counts, since nothing is taken. A slot changed in the few ticks before a press is applied may have it refused: it is undone like any other.
+- **To work a block takes the right to build** as well as the right to interact, and an area whose blocks may be used does not let them be worked: it changes the block as a break and a placement would.
+- What it costs is in the tick's transaction with the block: uses (`costs.work`, 1 without it), or the items taken. What is left for them goes in the inventory, else lies where the block is.
+- What would not stand once worked is refused, unlike a press, whose states are one block's.
+- Not built: a half of a mixed cell, sounds and particles of its own, and a mod's say before it (`blocks.on_used` hears it after, as any press).

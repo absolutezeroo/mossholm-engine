@@ -381,8 +381,8 @@ impl ContentReport {
         let sky_table_bytes = varint_len(0) + 1;
         // No gauge: the list's length alone (`add_gauges`).
         let gauge_table_bytes = varint_len(0);
-        // No recipe nor kind of place: the two lists' lengths alone ([`Self::add_recipes`]).
-        let recipe_table_bytes = 2 * varint_len(0);
+        // No recipe, kind of place nor block that is worked: the three lists' lengths alone ([`Self::add_recipes`]).
+        let recipe_table_bytes = 3 * varint_len(0);
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes

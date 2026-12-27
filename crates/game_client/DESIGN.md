@@ -445,7 +445,7 @@ Mixed cells (steps M6b and M6c, ADR 0036 amendment): `chunks::build_mesh` takes 
 
 ### Interact
 
-Interact (ADR 0041): a right click on a block with a transition (a gate) sends `Edit::Interact` with the state seen there (`aim::interact_edit`), sneaking still places; predicted by `game_sim::try_edit_by` with the local player's own box, rolled back by the ack like any edit. Tests `player::aim::tests::a_click_on_a_gate_is_an_interact_with_the_state_seen`, `net::tests::edits::shapes::a_gate_opens_once_for_two_clients_and_every_machine_agrees`.
+Interact (ADR 0041): a right click on a block with a transition (a gate) sends `Edit::Interact` with the state seen there (`aim::interact_edit`), sneaking still places; predicted by `game_sim::try_edit_by` with the local player's own box, rolled back by the ack like any edit. A block that what is in hand works (`game_sim::worked_by`, `Hotbar::in_use`) is pressed the same way, unless its item waits for its cooldown, which the press starts here at once. Tests `player::aim::tests::a_click_on_a_gate_is_an_interact_with_the_state_seen`, `net::tests::edits::shapes::a_gate_opens_once_for_two_clients_and_every_machine_agrees`.
 
 ### Fly
 
