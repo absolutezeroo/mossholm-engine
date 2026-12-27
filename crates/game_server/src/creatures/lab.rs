@@ -32,7 +32,8 @@ const NO_DAY: u32 = 20 * 60 * TICK_HZ;
 pub struct CreatureLab {
     /// The kinds, by name, and how many of each.
     pub kinds: Vec<(String, u32)>,
-    /// The block the field is made of; without it, the first that one of the kinds says it does something on.
+    /// The block the field is made of; without it, the first that one of the kinds says it does something on,
+    /// or else the first opaque cube a player may place.
     pub floor: Option<String>,
     pub days: f32,
 }
@@ -150,7 +151,10 @@ fn live(
         }
         None => (asked.iter())
             .find_map(|(_, kind, _)| does_something_on(&kind.rules, blocks))
-            .or_else(|| blocks.ids().find(|&id| blocks.is(id, BlockFlags::SOLID)))
+            .or_else(|| {
+                let plain = BlockFlags::OPAQUE.union(BlockFlags::PLACEABLE);
+                (blocks.ids()).find(|&id| blocks.is(id, plain) && is_whole(blocks, id))
+            })
             .unwrap_or(BlockId::AIR),
     };
     let world = field(floor);
@@ -358,11 +362,16 @@ fn does_something_on(rules: &Rules, blocks: &BlockRegistry) -> Option<BlockId> {
         goes.chain(deed.when.as_ref().and_then(on))
     });
     found.find_map(|kinds| {
-        let mut solid = (kinds.iter())
+        let mut whole = (kinds.iter())
             .filter_map(|&kind| blocks.default_state(kind))
-            .filter(|&id| blocks.is(id, BlockFlags::SOLID));
-        solid.next()
+            .filter(|&id| is_whole(blocks, id));
+        whole.next()
     })
+}
+
+/// Whether a field of `id` has its top at height 0: a thinner block leaves nothing to stand on there.
+fn is_whole(blocks: &BlockRegistry, id: BlockId) -> bool {
+    blocks.is(id, BlockFlags::SOLID) && blocks.collision(id).is_full()
 }
 
 /// A field of `floor`, whose top is at height 0.
