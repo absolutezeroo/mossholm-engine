@@ -155,6 +155,9 @@ impl ContentRules {
             fuels,
             accepts: _,
             slots,
+            // Resolved by the recipes' table, where the edits read them.
+            worked: _,
+            pouring: _,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);

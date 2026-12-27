@@ -36,13 +36,13 @@ use game_persistence::{
     StoredGrants, StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
-use game_sim::{Bodies, GaugeNames, Tick};
+use game_sim::{Bodies, GaugeNames, PlayModes, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::LinkIdentity;
 use super::ids::PlayerIds;
-use super::modes::KeptMode;
+use super::modes::{KeptMode, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;

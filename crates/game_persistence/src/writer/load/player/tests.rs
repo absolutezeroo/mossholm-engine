@@ -589,7 +589,7 @@ fn a_player_is_loaded_with_its_gauges_its_statuses_and_its_cooldowns() {
 fn a_player_comes_back_with_its_mode_and_what_it_has_aside() {
     let temp = TempDir::new("player-load-mode");
     let WorldDb {
-        client,
+        mut client,
         player_loads,
         writer,
         ..
