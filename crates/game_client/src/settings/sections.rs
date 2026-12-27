@@ -591,13 +591,14 @@ section! {
 section! {
     /// The stacks of items that lie in the world.
     "lying": LyingLayer => LyingSettings {
-        /// How far the items on the ground are drawn, in blocks.
-        distance: f32 = 8.0..=128.0 => {
+        /// How far the items on the ground are drawn, in blocks: no further than the server tells of
+        /// them, 128 blocks unless its settings say otherwise.
+        distance: f32 = 8.0..=512.0 => {
             page: Page::Video,
             level: Level::Player,
         },
         /// Items on the ground drawn at once at most, the nearest first.
-        most: usize = 16..=4096 => {
+        most: usize = 16..=16384 => {
             level: Level::Advanced,
             scale: Scale::Exponential,
         },

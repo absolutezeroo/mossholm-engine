@@ -69,7 +69,7 @@ A database that is gone (`src/world/started.rs`, audit A09): `world.sqlite` is m
 
 ### A scene laid by hand
 
-`src/world/scene.rs` writes a world for the benchmarks (`crates/game/examples/bench_world.rs`, `cargo xtask bench-world`): a `Scene` read from `perf/scenes/*.ron` (stations, each a pattern of characters copied many times; a character is a block or a stack of items that lies there for ever) replaces the generated chunks around the spawn, saved at revision 1, so that they come as chunks somebody built in and what moves in them begins (`SavedBlocks::owes`). The server never calls it. Tests `scene/tests.rs` (`the_machines_never_stop` and one like it for each other scene: the lamps, pistons, water and items of its first copy still work after hundreds of ticks).
+`src/world/scene.rs` writes a world for the benchmarks (`crates/game/examples/bench_world.rs`, `cargo xtask bench-world`): a `Scene` read from `perf/scenes/*.ron` (stations, each a pattern of characters copied many times; a character is a block or a stack of items that lies there for ever; its `centre` is so many chunks from the spawn's, the shipped ones wholly north of it) replaces the generated chunks around the spawn, saved at revision 1, so that they come as chunks somebody built in and what moves in them begins (`SavedBlocks::owes`). The server never calls it. Tests `scene/tests.rs` (`the_machines_never_stop` and one like it for each other scene: the lamps, pistons, water and items of its first copy still work after hundreds of ticks).
 
 ### Missing content
 
@@ -318,6 +318,8 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 `docs/specs/mod-data.md`. `BlockData` (`src/world/block_data.rs`) holds the data of the blocks of the loaded chunks, each cell's as the stacks' data is (one compartment a pack) with the block type it was put on. It comes with its chunk (`collect_generated`, the spawn area) and leaves with it. Only a block with `keeps_data` takes a write.
 
 **It goes with the block.** Every change of a frame is looked at before data is written and before the frame is journaled (`FrameEdits::follow_block_data`): a record of another type removes the cell's data, in the tick's batch with the change. A change of state keeps it. A read compares the type too, for a change not followed yet. At a chunk's arrival a row whose cell is empty, or holds another type than the chunk was saved with (time worked on it while it was away, and records no change), is deleted; a block that no longer says `keeps_data` keeps what it had, so a content update loses nothing.
+
+**It follows its item.** `count_stocks` puts aside the stack in the hand that has data and places a block with `keeps_data` (`HandStock`); a placement it pays for (`Spent::Held`) brings the data along, put on the block at once, the frame's earlier changes followed first, so that a later request of the same tick finds it. `take_placed` then takes the item from that slot alone. What a followed change removes is kept beside the frame (`DataGone`) and `give_blocks` puts it on one item of the block itself, when what it gives has one; piles are told apart by their data.
 
 **Saved** as `cell_data` rows in the tick's batch (`ChunkSaves::record_data`), which keep the chunk unconfirmed. A chunk never saved gets its checkpoint in the same batch: a load reads no data of a chunk it has to generate.
 

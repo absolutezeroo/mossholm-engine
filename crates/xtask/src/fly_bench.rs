@@ -56,7 +56,7 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   one is passed.
   --seconds N        forward flight time, 1 to 60 (default 60)
   --rise-ms N        time spent rising before the flight, 0 to 60000 (default: 120 blocks up, over
-                     the trees and the hills; 4000 with --still or --descend-ms)
+                     the trees and the hills; 8000 with --still, 4000 with --descend-ms)
   --descend-ms N     then time spent going down (left Ctrl), 0 to 60000 (default 0): with
                      --noclip, an underground flight through rock and caves
   --noclip           noclip while flying (`game/fly`; needs the world's cheats, which the
@@ -88,7 +88,7 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --server FIELDS    fields of the bench's server.ron, every other at its default, for example
                      --server \"fluid_updates_per_tick: 2048\"
   --still            stay in the air instead of flying forward: what stands there is measured,
-                     not what streams in
+                     not what streams in; view distance 12 unless told otherwise, a whole scene
   --fresh            delete world `bench-N` first: the flight streams freshly generated
                      terrain
   --offscreen        no window: the game draws into a 1280x720 image (ADR 0054); compare such
@@ -219,8 +219,23 @@ fn suite(options: &Options) -> Result<()> {
     }
 }
 
+/// `options` with the settings its scene needs, but for those the command line gives.
+fn with_its_settings(options: &Options) -> Options {
+    let mut options = options.clone();
+    let of = options.world.as_deref();
+    if let Some((server, client)) = of.and_then(crate::bench_world::settings_of) {
+        println!(
+            "fly-bench: server.ron ({server}), client.ron ({client}), unless --server or --client"
+        );
+        options.server.get_or_insert_with(|| server.to_owned());
+        options.client.get_or_insert_with(|| client.to_owned());
+    }
+    options
+}
+
 /// One flight: the file of its telemetry, and what the budgets say of it.
 fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
+    let options = &with_its_settings(options);
     let root = workspace_root();
     let out_dir = root.join("target").join("fly-bench");
     if let Some(scene) = &options.world {

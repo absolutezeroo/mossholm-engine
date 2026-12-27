@@ -19,7 +19,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::check::broken;
 use super::gone::Breaker;
-use super::stock::Purse;
+use super::stock::{Purse, Spent};
 use super::{
     Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor, FlowContext,
     FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
@@ -35,7 +35,8 @@ use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
-    BlockData, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits,
+    BlockData, BlockDataLimits, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks,
+    WorldClock, WorldLimits,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -154,17 +155,20 @@ pub(crate) fn apply_edit_requests(
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
     limits: Res<'_, MechanismLimits>,
-    saves: Res<'_, ChunkSaves>,
+    mut saves: ResMut<'_, ChunkSaves>,
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
     // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
-    (areas, mut judge, mut holds, trace): (
+    // Last, the data a block placed out of a hand brings, and what it is held to.
+    (areas, mut judge, mut holds, trace, mut block_data, data_limits): (
         Option<Res<'_, Areas>>,
         ResMut<'_, EditJudge>,
         ResMut<'_, EditHolds>,
         Res<'_, MechanismTrace>,
+        Option<ResMut<'_, BlockData>>,
+        Option<Res<'_, BlockDataLimits>>,
     ),
 ) {
     let LoadedChunks {
@@ -246,7 +250,13 @@ pub(crate) fn apply_edit_requests(
                 host,
                 editor,
                 asked_at,
-                stocked: places.is_none_or(|block| purse.holds(player, block)),
+                stocked: places.is_none_or(|block| {
+                    purse.holds(player, block)
+                        && purse.carried_len(player, block).is_none_or(|bytes| {
+                            let room = block_data.as_deref().zip(data_limits.as_deref());
+                            room.is_some_and(|room| data_fits(room, edit, bytes))
+                        })
+                }),
                 areas: areas.as_deref(),
                 judge: judge.0.as_deref_mut(),
                 holds: Some(&mut holds),
@@ -296,10 +306,23 @@ pub(crate) fn apply_edit_requests(
                 if let Some(action) = action.as_mut() {
                     action.used = action.used.wrapping_add(1);
                 }
-                if let Some((player, block)) = player.zip(places)
-                    && purse.spend(player, block)
-                {
-                    frame.placed_block(player, block);
+                if let Some((player, block)) = player.zip(places) {
+                    match purse.spend(player, block) {
+                        Spent::Free => {}
+                        Spent::Plain => frame.placed_block(player, block, false),
+                        Spent::Held(data) => {
+                            frame.placed_block(player, block, true);
+                            let put = applied.as_ref().zip(block_data.as_deref_mut());
+                            if let Some((applied, table)) = put
+                                && let Some(kind) = blocks.block_type(block)
+                            {
+                                // What came before is followed first: the cell may have lost a
+                                // block this frame.
+                                frame.follow_block_data(table, &blocks, &mut saves);
+                                table.set(applied.pos, kind, Some(data), &mut saves);
+                            }
+                        }
+                    }
                 }
             }
             // A break may bring a structure down with it (ADR 0045).
@@ -315,6 +338,19 @@ pub(crate) fn apply_edit_requests(
             }
         }
     }
+}
+
+/// Whether the blocks of the chunks a placement of `edit` may land in have room for `bytes`
+/// more of data.
+fn data_fits((data, limits): (&BlockData, &BlockDataLimits), edit: Edit, bytes: usize) -> bool {
+    let Edit::Place { against, face, .. } = edit else {
+        return false;
+    };
+    bytes <= limits.block_bytes
+        && [against, face.neighbor(against)].into_iter().all(|pos| {
+            let chunk = pos.chunk();
+            data.chunk_bytes(chunk).saturating_add(bytes) <= limits.chunk_bytes
+        })
 }
 
 /// A player in the world: where it is, who it is, the link that plays it, and whether it is dead.

@@ -20,7 +20,8 @@ use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes};
-use crate::edit::{BlockStock, FrameEdits, PaidBuilding, ToolStock};
+use crate::edit::{BlockStock, Carried, FrameEdits, HandStock, PaidBuilding, ToolStock};
+use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -356,13 +357,14 @@ impl ItemSystem<'_, '_> {
     }
 
     /// One item that places `block` leaves the inventory of `player`, who placed it: from the
-    /// stack in `selected` if that one places it, else from the first that does.
+    /// stack in `selected` if that one places it, else from the first that does. A stack with
+    /// data pays only when `held`, from `selected` alone: its data is on the block.
     pub(super) fn take_placed(
         &mut self,
         blocks: &BlockRegistry,
         player: Entity,
         block: BlockId,
-        selected: u16,
+        (selected, held_data): (u16, bool),
     ) {
         if !self.saves.accepts_edits() {
             return;
@@ -373,15 +375,20 @@ impl ItemSystem<'_, '_> {
         let Some(items) = &self.items else {
             return;
         };
-        // A stack with data or stacks inside is not spent: no block keeps any yet.
-        let places_it = |held: &HeldStack| {
-            held.is_plain() && placed_by(items, blocks, &held.name) == Some(block)
+        // A stack with stacks inside is never spent, one with data only as the one in the hand.
+        let places = |held: &HeldStack| placed_by(items, blocks, &held.name) == Some(block);
+        let plain = |held: &HeldStack| held.is_plain() && places(held);
+        let in_hand = inventory.get(selected);
+        let found = if held_data {
+            in_hand
+                .filter(|held| held.data.is_some() && !held.holds_stacks() && places(held))
+                .map(|held| (selected, held))
+        } else {
+            in_hand
+                .filter(|held| plain(held))
+                .map(|held| (selected, held))
+                .or_else(|| inventory.iter().find(|(_, held)| plain(held)))
         };
-        let found = inventory
-            .get(selected)
-            .filter(|held| places_it(held))
-            .map(|held| (selected, held))
-            .or_else(|| inventory.iter().find(|(_, held)| places_it(held)));
         let Some((slot, held)) = found else {
             return;
         };
@@ -1142,9 +1149,9 @@ pub(crate) fn take_placed(
     let Some(blocks) = blocks else {
         return;
     };
-    for (player, block) in placed {
+    for (player, block, held) in placed {
         let slot = selected.get(player).map_or(0, |selected| selected.0);
-        items.take_placed(&blocks, player, block, slot);
+        items.take_placed(&blocks, player, block, (slot, held));
     }
 }
 
@@ -1168,16 +1175,26 @@ pub(super) fn mark_paying(
     }
 }
 
-/// Counts anew what each player whose inventory changed may place, and the tools it has.
+/// What [`count_stocks`] writes of one player.
+type Counted = (
+    &'static Inventory,
+    &'static SelectedSlot,
+    &'static mut BlockStock,
+    &'static mut HandStock,
+    &'static mut ToolStock,
+);
+
+/// Counts anew what each player whose inventory or hand changed may place, and the tools it has.
 pub(crate) fn count_stocks(
     items: Option<Res<'_, Items>>,
     blocks: Option<Res<'_, Blocks>>,
-    mut players: Query<'_, '_, (&Inventory, &mut BlockStock, &mut ToolStock), Changed<Inventory>>,
+    keeping: Option<Res<'_, BlocksKeeping>>,
+    mut players: Query<'_, '_, Counted, Or<(Changed<Inventory>, Changed<SelectedSlot>)>>,
 ) {
     let (Some(items), Some(blocks)) = (items, blocks) else {
         return;
     };
-    for (inventory, mut stock, mut tools) in &mut players {
+    for (inventory, selected, mut stock, mut hand, mut tools) in &mut players {
         tools.0 = (inventory.iter())
             .filter_map(|(_, held)| items.id_of(&held.name))
             .filter(|&kind| items.get(kind).is_some_and(|kind| kind.tool.is_some()))
@@ -1189,6 +1206,19 @@ pub(crate) fn count_stocks(
                 *left = left.saturating_add(u32::from(held.quantity.get()));
             }
         }
+        // The stack in the hand, when it has data and places a block that keeps some.
+        hand.0 = inventory
+            .get(selected.0)
+            .filter(|held| !held.holds_stacks())
+            .and_then(|held| {
+                let block = placed_by(&items, &blocks, &held.name)?;
+                keeping.as_ref()?.kind_of(&blocks, block).ok()?;
+                Some(Carried {
+                    block,
+                    left: held.quantity.get().into(),
+                    data: held.data.as_ref()?.bytes().into(),
+                })
+            });
     }
 }
 

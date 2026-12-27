@@ -34,11 +34,12 @@ const LAND: &str = "land";
 
 pub const USAGE: &str = "cargo xtask bench-world [SCENE] [--worlds DIR]
   Makes the world of perf/scenes/SCENE.ron (default machines: signals, pistons, falling
-  water, dark halls with blinking lamps, houses, on flat ground around the spawn), again if it
+  water, dark halls with blinking lamps, houses, on flat ground north of the spawn), again if it
   was made before; `fly-bench --world SCENE` flies over a copy of it. Scenes signals, lamps,
   pistons, water and items have thousands of one of them each. Scene `land` is the
   generated land as it is the day it is made, for flights over terrain that streams in: later
-  changes of the generator's settings do not reach it. SCENE `all`: every one of them, what
+  changes of the generator's settings do not reach it. SCENE `all`: every one of them (`land`
+  only if it is not there yet), what
   `fly-bench --suite` needs. It builds the game too (target/profiling/game): a game older than
   a world may not open it.
   --worlds DIR       makes it there instead, as world bench-SCENE, to play in it by hand; refused
@@ -71,9 +72,14 @@ pub fn run(args: &[String]) -> Result<()> {
     build.extend(["--bins", "--example", "bench_world"]);
     cargo(&build)?;
     if scene == ALL {
+        // The land is the one of the day it was made: flights are compared over the same.
+        let kept = worlds.is_none() && scenes(&workspace_root()).join(world_of(LAND)).is_dir();
+        if kept {
+            println!("bench-world: `{LAND}` stays as it is; name it alone to make it again");
+        }
         return SUITE
             .into_iter()
-            .chain([LAND])
+            .chain((!kept).then_some(LAND))
             .try_for_each(|scene| make(scene, worlds.as_deref()));
     }
     make(&scene, worlds.as_deref())
@@ -103,6 +109,16 @@ fn make(scene: &str, worlds: Option<&str>) -> Result<()> {
     run.extend(BUILD);
     run.extend(["--example", "bench_world", "--", &file, &worlds]);
     cargo(&run)
+}
+
+/// What a flight over `scene` changes of the settings, the fields of `server.ron` then `client.ron`'s,
+/// for all of it to be at work and seen: by default the items beyond 128 blocks are not told of, and 512
+/// of them move in a tick.
+pub fn settings_of(scene: &str) -> Option<(&'static str, &'static str)> {
+    (scene == "items").then_some((
+        "lying_told_radius: 12, lying_moved_per_tick: 4096",
+        "lying: (distance: 384, most: 8192)",
+    ))
 }
 
 /// The scene's name, and the folder asked for.

@@ -5,6 +5,7 @@
 //! way: the edits never read an inventory.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -20,6 +21,31 @@ pub(crate) struct PaidBuilding;
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct BlockStock(pub BTreeMap<BlockId, u32>);
 
+/// On a player: the stack in its hand that carries data and places a block that keeps some, as
+/// it was at the end of the last frame: what is placed of it takes the data with it.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct HandStock(pub Option<Carried>);
+
+/// A stack of blocks with data.
+#[derive(PartialEq, Eq, Debug)]
+pub(crate) struct Carried {
+    pub block: BlockId,
+    /// How many of them it may still place.
+    pub left: u32,
+    pub data: Arc<[u8]>,
+}
+
+/// What pays for one block placed.
+#[derive(PartialEq, Eq, Debug)]
+pub(crate) enum Spent {
+    /// Nothing: blocks are free here.
+    Free,
+    /// An item without data, from any slot.
+    Plain,
+    /// The item in the hand, whose data goes to the block.
+    Held(Arc<[u8]>),
+}
+
 /// On a player: the tools its inventory held at the end of the last frame.
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
@@ -29,6 +55,7 @@ pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
 pub(crate) struct Purse<'w, 's> {
     paid: Option<Res<'w, PaidBuilding>>,
     stocks: Query<'w, 's, &'static mut BlockStock>,
+    hands: Query<'w, 's, &'static mut HandStock>,
     tools: Query<'w, 's, &'static ToolStock>,
 }
 
@@ -36,9 +63,22 @@ impl Purse<'_, '_> {
     /// Whether `player` may pay for one `block`; always, where blocks are free.
     pub(super) fn holds(&self, player: Option<Entity>, block: BlockId) -> bool {
         self.paid.is_none()
+            || self.carried(player, block).is_some()
             || player
                 .and_then(|player| self.stocks.get(player).ok())
                 .is_some_and(|stock| stock.0.get(&block).is_some_and(|&left| left > 0))
+    }
+
+    /// The bytes of data the next `block` that `player` places brings with it, when its hand
+    /// holds such a stack.
+    pub(super) fn carried_len(&self, player: Option<Entity>, block: BlockId) -> Option<usize> {
+        let carried = self.paid.as_ref().and(self.carried(player, block))?;
+        Some(carried.data.len())
+    }
+
+    fn carried(&self, player: Option<Entity>, block: BlockId) -> Option<&Carried> {
+        let hand = self.hands.get(player?).ok()?.0.as_ref()?;
+        (hand.block == block && hand.left > 0).then_some(hand)
     }
 
     /// Whether `player` has the tool `kind` its client says it mines with; whatever it says, where blocks are
@@ -50,18 +90,26 @@ impl Purse<'_, '_> {
                 .is_some_and(|tools| tools.0.contains(&kind))
     }
 
-    /// Takes the one `block` that `player` placed out of its count. Whether an item is owed for
-    /// it.
-    pub(super) fn spend(&mut self, player: Entity, block: BlockId) -> bool {
+    /// Takes the one `block` that `player` placed out of its count: what pays for it, the stack
+    /// in its hand before any other when that one carries data.
+    pub(super) fn spend(&mut self, player: Entity, block: BlockId) -> Spent {
         if self.paid.is_none() {
-            return false;
+            return Spent::Free;
+        }
+        if let Ok(mut hand) = self.hands.get_mut(player)
+            && let Some(carried) = &mut hand.0
+            && carried.block == block
+            && carried.left > 0
+        {
+            carried.left -= 1;
+            return Spent::Held(carried.data.clone());
         }
         if let Ok(mut stock) = self.stocks.get_mut(player)
             && let Some(left) = stock.0.get_mut(&block)
         {
             *left = left.saturating_sub(1);
         }
-        true
+        Spent::Plain
     }
 }
 
@@ -73,7 +121,7 @@ mod tests {
 
     const BLOCK: BlockId = BlockId(1);
 
-    fn holds_then_spends(app: &mut App, player: Entity) -> (bool, bool, bool) {
+    fn holds_then_spends(app: &mut App, player: Entity) -> (bool, Spent, bool) {
         app.world_mut()
             .run_system_once(move |mut purse: Purse<'_, '_>| {
                 let before = purse.holds(Some(player), BLOCK);
@@ -91,7 +139,10 @@ mod tests {
             .world_mut()
             .spawn(BlockStock(BTreeMap::from([(BLOCK, 1)])))
             .id();
-        assert_eq!(holds_then_spends(&mut app, player), (true, true, false));
+        assert_eq!(
+            holds_then_spends(&mut app, player),
+            (true, Spent::Plain, false)
+        );
         let empty = app.world_mut().spawn(BlockStock::default()).id();
         assert!(!holds_then_spends(&mut app, empty).0);
         // No count, or no player: nothing to pay with.
@@ -123,9 +174,38 @@ mod tests {
     }
 
     #[test]
+    fn the_stack_in_the_hand_pays_first_and_gives_its_data() {
+        let mut app = App::new();
+        app.init_resource::<PaidBuilding>();
+        let data: Arc<[u8]> = vec![7].into();
+        let player = app
+            .world_mut()
+            .spawn((
+                BlockStock(BTreeMap::from([(BLOCK, 1)])),
+                HandStock(Some(Carried {
+                    block: BLOCK,
+                    left: 1,
+                    data: data.clone(),
+                })),
+            ))
+            .id();
+        assert_eq!(
+            holds_then_spends(&mut app, player),
+            (true, Spent::Held(data), true)
+        );
+        assert_eq!(
+            holds_then_spends(&mut app, player),
+            (true, Spent::Plain, false)
+        );
+    }
+
+    #[test]
     fn a_free_world_owes_nothing() {
         let mut app = App::new();
         let player = app.world_mut().spawn_empty().id();
-        assert_eq!(holds_then_spends(&mut app, player), (true, false, true));
+        assert_eq!(
+            holds_then_spends(&mut app, player),
+            (true, Spent::Free, true)
+        );
     }
 }

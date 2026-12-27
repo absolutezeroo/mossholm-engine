@@ -54,6 +54,15 @@ struct Kept {
     data: Arc<[u8]>,
 }
 
+/// What a block that is there no more, or is of another type, kept.
+#[derive(Clone, Debug)]
+pub(crate) struct DataGone {
+    pub pos: BlockPos,
+    /// The type it was put on.
+    pub kind: BlockType,
+    pub data: Arc<[u8]>,
+}
+
 /// The data of one chunk's blocks, with the bytes they keep together.
 #[derive(Debug, Default)]
 struct ChunkKept {
@@ -186,22 +195,30 @@ impl BlockData {
     }
 
     /// Takes away what a block of another type had, for each of `records`, changes of the frame in
-    /// the order they were made, not looked at yet.
+    /// the order they were made, not looked at yet; what was taken, in that order.
     pub(crate) fn follow(
         &mut self,
         records: &[EditRecord],
         registry: &BlockRegistry,
         saves: &mut ChunkSaves,
-    ) {
+    ) -> Vec<DataGone> {
+        let mut gone = Vec::new();
         for record in records {
             let (chunk, local) = record.pos.split();
-            let kind =
-                (self.read().get(&chunk)).and_then(|kept| Some(kept.cells.get(&local)?.kind));
-            if kind.is_some() && registry.block_type(record.block) != kind {
+            let kept = (self.read().get(&chunk)).and_then(|kept| kept.cells.get(&local).cloned());
+            if let Some(Kept { kind, data }) = kept
+                && registry.block_type(record.block) != Some(kind)
+            {
                 saves.record_data(chunk, local, None);
                 self.remove(chunk, local);
+                gone.push(DataGone {
+                    pos: record.pos,
+                    kind,
+                    data,
+                });
             }
         }
+        gone
     }
 
     fn remove(&mut self, chunk: ChunkPos, local: LocalPos) {

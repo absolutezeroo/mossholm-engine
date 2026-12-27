@@ -64,7 +64,7 @@ fn options_have_defaults_and_bounds() {
         panic!("a flight");
     };
     assert!(options.still);
-    assert_eq!((options.fly_speed, options.rise_ms), (None, 4_000));
+    assert_eq!((options.fly_speed, options.rise_ms), (None, 8_000));
     assert_eq!(bench_world(&options).1, "bench-machines");
     let Mode::Fly(options) = parse_args(&args(&["game.exe", "--view-distance", "32"])).unwrap()
     else {
@@ -114,13 +114,42 @@ fn a_suite_stays_over_each_scene() {
         panic!("a suite");
     };
     assert!(options.still && options.capture);
-    assert_eq!((options.seconds, options.rise_ms), (30, 4_000));
+    assert_eq!((options.seconds, options.rise_ms), (30, 8_000));
     let longer = parse_args(&args(&["game.exe", "--suite", "--seconds", "45"]));
     assert!(matches!(longer, Ok(Mode::Suite(options)) if options.seconds == 45));
     for own in [&["--world", "water"][..], &["--seed", "1"], &["--fresh"]] {
         let line = [&["game.exe", "--suite"], own].concat();
         assert!(parse_args(&args(&line)).is_err(), "{own:?}");
     }
+}
+
+/// The whole of a scene is seen, and all its items work and are drawn, unless the command line says so.
+#[test]
+fn a_scene_has_the_settings_it_needs() {
+    let of = |line: &[&str]| match parse_args(&args(line)) {
+        Ok(Mode::Fly(options)) => with_its_settings(&options),
+        _ => panic!("a flight"),
+    };
+    let items = of(&["game.exe", "--world", "items", "--still"]);
+    assert_eq!(items.view_distance, Some(12));
+    assert!(items.server.unwrap().contains("lying_told_radius"));
+    assert!(items.client.unwrap().contains("distance"));
+    let own = of(&[
+        "game.exe",
+        "--world",
+        "items",
+        "--still",
+        "--client",
+        "",
+        "--view-distance",
+        "8",
+    ]);
+    assert_eq!(
+        (own.client.as_deref(), own.view_distance),
+        (Some(""), Some(8))
+    );
+    let water = of(&["game.exe", "--world", "water", "--still"]);
+    assert_eq!((water.server, water.client), (None, None));
 }
 
 /// Every limit of the server at its default, but for those a flight is about.

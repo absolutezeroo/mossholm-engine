@@ -567,7 +567,7 @@
     // lies still counts for none. Range: 16 to 16384.
     lying_moved_per_tick: 512,
     // How far from a player it is told of the stacks on the ground, in chunks of 32
-    // blocks. Range: 1 to 8.
+    // blocks. Range: 1 to 16.
     lying_told_radius: 4,
     // Seconds a stack lies on the ground before it goes, while its chunk is loaded.
     // 0: it never goes by itself. Range: 0 to 86400.

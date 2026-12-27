@@ -1,16 +1,17 @@
 // A world made to be measured: machines that never stop, water that keeps falling, blocks of many
-// shapes and lamps that blink, on flat ground around the spawn. Written by
+// shapes and lamps that blink, on flat ground north of the spawn, before the player. Written by
 // `cargo xtask bench-world`, flown over by `cargo xtask fly-bench ... --world machines`.
 // Format: `Scene` in crates/game_server/src/world/scene.rs. To compare two builds, both have to
 // run the same scene: change it only on purpose.
 //
 //          west                 east
 //   north  signals              pistons, trees
-//          ------- the spawn, free on all sides -------
+//          ------- a way, free on all sides -------
 //   south  falling water        dark halls, houses, the cells no two of which merge
 (
     ground: "mossholm_survival:stone",
     size: 4,
+    centre: (0, -6),
     height: 2,
     blocks: {
         // Signals. The clocks beat as long as the block before them gives; a toggle halves the pace.

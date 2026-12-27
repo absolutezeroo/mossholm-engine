@@ -356,3 +356,44 @@ fn a_chunk_that_left_takes_what_it_was_owed_with_it() {
     ticks(&mut app, 2);
     assert_eq!(lying(&app), []);
 }
+
+/// A rule says two goings of a block it turns and has give: the data goes with what gives.
+#[test]
+fn what_a_turned_block_kept_goes_with_what_it_gives() {
+    let mut app = giving();
+    let kind = BLOCKS.block_type(id(COBBLE)).unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.turned(AT, id(COBBLE), Gives::Nothing);
+    frame.turned(AT, id(COBBLE), Gives::Own);
+    frame.lose_data(AT, kind, &[7]);
+    ticks(&mut app, 1);
+    let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+        .flat_map(Inventory::iter)
+        .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
+        .collect();
+    assert_eq!(carried, [Some(vec![7])]);
+}
+
+/// What mods kept on a block goes to the item of the block itself, and to no other thing it gives.
+#[test]
+fn what_a_block_kept_goes_with_its_own_item() {
+    for (name, data) in [(COBBLE, Some(vec![7])), (STONE, None)] {
+        let mut app = giving();
+        let player = join(&mut app, 1, 50 * U, &[(0, PICK, 1)]);
+        let by = Breaker {
+            player,
+            tool: ITEMS.id_of(PICK),
+        };
+        goes(&mut app, AT, name, Way::Broken, Some(by));
+        let kind = BLOCKS.block_type(id(name)).unwrap();
+        let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+        frame.lose_data(AT, kind, &[7]);
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), [here(COBBLE, 1)], "{name}");
+        let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+            .flat_map(Inventory::iter)
+            .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
+            .collect();
+        assert_eq!(carried, [data], "{name}");
+    }
+}

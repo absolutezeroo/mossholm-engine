@@ -5,12 +5,16 @@
 //! What falls together is added up first, by item and by place: a structure of a thousand blocks is a few
 //! stacks. What cannot be made at once (the chunk's stacks are being read, the tick has made enough) is owed,
 //! for a while and up to a bound: a server that stops then has not made it.
+//!
+//! What mods kept on a block (`docs/specs/mod-data.md`) goes to one item of the block itself, when the
+//! block gives one; else it is gone with the block.
 
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
 use std::num::NonZeroU16;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
@@ -47,11 +51,14 @@ struct Pile {
     until: u32,
 }
 
+/// The cube of the blocks, the item, and its data.
+type PileKey = ([i32; 3], ItemTypeId, Option<Arc<[u8]>>);
+
 /// What is to be made still.
 #[derive(Default, Debug)]
 pub(crate) struct Owed {
-    /// By the cube their blocks were in.
-    piles: BTreeMap<([i32; 3], ItemTypeId), Pile>,
+    /// By the cube their blocks were in, and what their items carry.
+    piles: BTreeMap<PileKey, Pile>,
     /// The cells whose container went before its stacks came out of it, and the tick each is tried again at.
     spilling: BTreeMap<BlockPos, u32>,
     /// Whether the operator was told of a full chunk, and of items that were lost.
@@ -60,15 +67,22 @@ pub(crate) struct Owed {
 }
 
 impl Owed {
-    fn add(&mut self, cell: BlockPos, item: ItemTypeId, count: u32, until: u32) {
+    fn add(
+        &mut self,
+        cell: BlockPos,
+        (item, data): (ItemTypeId, Option<Arc<[u8]>>),
+        count: u32,
+        until: u32,
+    ) {
         let cube = [cell.x, cell.y, cell.z].map(|axis| axis.div_euclid(PILE_CELLS));
         let full = self.piles.len() >= MAX_OWED;
-        match self.piles.get_mut(&(cube, item)) {
+        let key = (cube, item, data);
+        match self.piles.get_mut(&key) {
             Some(pile) => pile.count = pile.count.saturating_add(count),
             None if full => self.lost("too many are to be made at once"),
             None => {
                 let pile = Pile { cell, count, until };
-                self.piles.insert((cube, item), pile);
+                self.piles.insert(key, pile);
             }
         }
     }
@@ -112,6 +126,7 @@ pub(crate) fn give_blocks(
     chances: Local<'_, RandomState>,
 ) {
     let gone = frame.take_gone();
+    let mut kept = frame.take_data_gone();
     // A frame that never reached the journal stops the saves: nothing more joins them.
     if frame.is_unjournaled() {
         return;
@@ -173,8 +188,21 @@ pub(crate) fn give_blocks(
         };
         let mut drawn = Drawn::new();
         rules.draw(&asked, table, &mut draw, &mut drawn);
-        for (item, count) in drawn {
-            owed.add(went.pos, item, count, now.saturating_add(OWED_FOR));
+        let until = now.saturating_add(OWED_FOR);
+        // Taken only by an item of the block itself: a rule that turns a block and then has it
+        // give says two goings, the first of which gives nothing.
+        let kind = blocks.block_type(went.block);
+        if let Some(own) = rules.own_item(&blocks, went.block)
+            && let Some(count) = drawn.get_mut(&own)
+            && *count > 0
+            && let Some(index) =
+                (kept.iter()).position(|kept| kept.pos == went.pos && Some(kept.kind) == kind)
+        {
+            *count -= 1;
+            owed.add(went.pos, (own, Some(kept.remove(index).data)), 1, until);
+        }
+        for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
+            owed.add(went.pos, (item, None), count, until);
         }
     }
 
@@ -203,16 +231,17 @@ pub(crate) fn give_blocks(
     }
 
     let mut room = MADE_PER_TICK;
-    for ((cube, item), mut pile) in std::mem::take(&mut owed.piles) {
+    for ((cube, item, data), mut pile) in std::mem::take(&mut owed.piles) {
         let made = if world.chunk(pile.cell.chunk()).is_none() {
             Made::NoPlace
         } else {
-            system.make((item, &mut pile), &mut room, &mut owed.told_full, &mut draw)
+            let what = (item, data.as_deref());
+            system.make(what, &mut pile, &mut room, &mut owed.told_full, &mut draw)
         };
         match made {
             Made::All => {}
             Made::Waits if now < pile.until => {
-                owed.piles.insert((cube, item), pile);
+                owed.piles.insert((cube, item, data), pile);
             }
             Made::Waits => owed.lost("they could not be made in time"),
             Made::NoPlace => owed.lost("there is no place for them"),
@@ -264,7 +293,8 @@ impl ItemSystem<'_, '_> {
     /// Makes the stacks of `pile`, which is of `item`, as many as there is `room` for in the tick.
     fn make(
         &mut self,
-        (item, pile): (ItemTypeId, &mut Pile),
+        (item, data): (ItemTypeId, Option<&[u8]>),
+        pile: &mut Pile,
         room: &mut usize,
         told_full: &mut bool,
         draw: &mut impl FnMut(u32) -> u32,
@@ -321,6 +351,16 @@ impl ItemSystem<'_, '_> {
                 return Made::Waits;
             }
             apply(floor.inventory(chunk), &op);
+            if let Some(data) = data {
+                let carry = ItemOp::SetData {
+                    from: stack,
+                    data: Some(data.into()),
+                };
+                // Only halted saves refuse, and nothing more is saved then.
+                if saves.record_item_op(carry.clone()) {
+                    apply(floor.inventory(chunk), &carry);
+                }
+            }
             let body = LyingBody::tossed(pile.cell, draw(u32::MAX));
             floor.comes((chunk, at.slot), (body, lifetime, None), items, saves);
             pile.count -= count;
