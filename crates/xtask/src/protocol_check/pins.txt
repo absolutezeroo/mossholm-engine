@@ -14,7 +14,7 @@ protocol 62 567489bb8461e1b8 crates/game_protocol/tests/command_golden.rs
 protocol 62 38634a45d793a47c crates/game_protocol/tests/appearance_golden.rs
 protocol 62 b3c803418e90b330 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
 protocol 62 bc66a4783ed39581 crates/game_net/tests/snapshots/wire_format__golden_registration_order.snap
-protocol 62 49182ffd38669e3b crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
+protocol 62 e36a78737d0ada55 crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
 chunk 1+62 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap
 chunk 1+62 b7077eec7cf96ccc crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_paletted.snap
 chunk 1+62 66f4119f18867724 crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_uniform.snap
