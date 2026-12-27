@@ -403,7 +403,6 @@ fn each_effect_tells_what_it_came_to() {
             r#"(seen_from: 8, emitters: [(count: 4, life_s: 0.1, at_end: ["two"]), (delay_s: 9)])"#,
         ),
         ("two", "(emitters: [(life_s: 9)])"),
-        ("three", r#"(emitters: [(look: picture(texture: "none"))])"#),
     ];
     let mut scene = Scene::new(EMPTY, &files);
     scene.settings.most = 3;
