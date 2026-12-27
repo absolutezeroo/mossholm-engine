@@ -1194,3 +1194,6 @@ fn version(texts: &Texts) -> String {
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;
