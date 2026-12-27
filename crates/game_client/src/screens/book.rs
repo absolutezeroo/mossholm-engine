@@ -5,6 +5,10 @@
 //! What the player has the ingredients of comes first, as things stood when the list was made: it is made
 //! again when the tab or the words change, never while things are being made, or a recipe would move
 //! from under the pointer. What is lacking is veiled at once.
+//!
+//! Under the pointer a recipe says why it is not to be had: what the player lacks, a tool that is worn out,
+//! or another recipe that the grid makes of the same things. Words typed find the recipes of the other
+//! places too, last, each with where it is made.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +23,7 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, TextCursorStyle};
 use bevy::ui_widgets::TextInput;
 use game_content::items::ItemRegistry;
-use game_content::recipes::{Recipe, RecipeTable};
+use game_content::recipes::{Grid, Laid, Recipe, RecipeTable};
 use game_content::screens::SlotGroup;
 use game_protocol::SlotAction;
 use game_sim::{Items, Recipes};
@@ -80,7 +84,7 @@ pub(super) struct Book {
     screen: Option<Entity>,
     /// How many columns and rows of recipes are shown.
     shown: (usize, usize),
-    /// Every recipe the grid makes, in the order of their names.
+    /// Every recipe, in the order of their names.
     entries: Vec<Entry>,
     /// All of them, then each group; empty when no recipe is in one.
     tabs: Vec<Tab>,
@@ -104,6 +108,8 @@ struct Entry {
     /// What the player reads of that item, in lower case.
     name: String,
     group: Option<String>,
+    /// The name of the place that makes it, when the grid does not.
+    elsewhere: Option<String>,
 }
 
 #[derive(Debug)]
@@ -114,8 +120,14 @@ struct Tab {
     item: Option<ItemTypeId>,
 }
 
-/// How many of each item the player holds, those in the grid too.
-struct Held(HashMap<ItemTypeId, u32>);
+/// What the player holds, in the grid too.
+#[derive(Default)]
+struct Held {
+    /// How many of each item.
+    counts: HashMap<ItemTypeId, u32>,
+    /// Of those, the tools with no use left.
+    worn: HashMap<ItemTypeId, u32>,
+}
 
 /// One thing laid for a recipe.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -123,18 +135,35 @@ struct Pick {
     place: usize,
     item: ItemTypeId,
     count: u16,
-    /// Whether the player has it.
-    held: bool,
+    lacks: Option<Lack>,
+}
+
+/// Why the player cannot lay a thing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Lack {
+    /// There are not enough of it.
+    Some,
+    /// It is a tool with no use left.
+    Worn,
+}
+
+fn in_list(list: &HashMap<ItemTypeId, u32>, item: &ItemTypeId) -> u32 {
+    list.get(item).copied().unwrap_or(0)
 }
 
 impl Held {
-    fn of(mirror: Option<&InventoryMirror>) -> Self {
-        let mut held = HashMap::default();
+    fn of(mirror: Option<&InventoryMirror>, items: &ItemRegistry) -> Self {
+        let mut held = Self::default();
         for (_, stack) in mirror.into_iter().flat_map(InventoryMirror::iter) {
-            let count: &mut u32 = held.entry(stack.kind).or_default();
-            *count = count.saturating_add(u32::from(stack.count.get()));
+            let uses = items.get(stack.kind).and_then(|item| item.durability);
+            let worn = uses.is_some_and(|uses| stack.wear >= uses);
+            let lists = [Some(&mut held.counts), worn.then_some(&mut held.worn)];
+            for list in lists.into_iter().flatten() {
+                let count: &mut u32 = list.entry(stack.kind).or_default();
+                *count = count.saturating_add(u32::from(stack.count.get()));
+            }
         }
-        Self(held)
+        held
     }
 
     /// What goes in each place of a grid of `count` places in `columns` for `recipe`: of the items a place
@@ -150,8 +179,13 @@ impl Held {
         let mut used: HashMap<ItemTypeId, u32> = HashMap::default();
         let picks = wanted.into_iter().filter_map(|(place, wanted)| {
             let left = |item: &ItemTypeId| {
-                let held = self.0.get(item).copied().unwrap_or(0);
-                held.saturating_sub(used.get(item).copied().unwrap_or(0))
+                let held = in_list(&self.counts, item).saturating_sub(in_list(&used, item));
+                // One that is worn out serves only where the thing itself is taken.
+                if wanted.wears > 0 {
+                    held.saturating_sub(in_list(&self.worn, item))
+                } else {
+                    held
+                }
             };
             let enough = |item: &&ItemTypeId| left(item) >= u32::from(wanted.count);
             let most = wanted
@@ -159,22 +193,51 @@ impl Held {
                 .iter()
                 .filter(enough)
                 .max_by_key(|&item| left(item));
-            let held = most.is_some();
-            let item = *most.or(wanted.items.first())?;
+            let worn = (wanted.items.iter())
+                .find(|item| wanted.wears > 0 && in_list(&self.worn, item) > 0);
+            let lacks = match (most, worn) {
+                (Some(_), _) => None,
+                (None, Some(_)) => Some(Lack::Worn),
+                (None, None) => Some(Lack::Some),
+            };
+            let item = *most.or(worn).or(wanted.items.first())?;
             *used.entry(item).or_default() += u32::from(wanted.count);
             Some(Pick {
                 place,
                 item,
                 count: wanted.count,
-                held,
+                lacks,
             })
         });
         picks.collect()
     }
 
     fn pays(&self, recipe: &Recipe, grid: (usize, usize)) -> bool {
-        self.picks(recipe, grid).iter().all(|pick| pick.held)
+        let picks = self.picks(recipe, grid);
+        !picks.is_empty() && picks.iter().all(|pick| pick.lacks.is_none())
     }
+}
+
+/// The recipe that `grid` makes of `picks` in the place of `recipe`, if it is another: one grid may fit two.
+fn made_instead(
+    recipe: u16,
+    picks: &[Pick],
+    grid: &SlotGroup,
+    recipes: &RecipeTable,
+    items: &ItemRegistry,
+) -> Option<u16> {
+    let (columns, count) = size(grid);
+    let mut places = vec![None; count];
+    for pick in picks {
+        *places.get_mut(pick.place)? = Some(Laid {
+            item: pick.item,
+            count: pick.count,
+            uses: items.get(pick.item)?.durability,
+        });
+    }
+    let places = &places;
+    let (made, _) = recipes.made_in(&recipes.kinds_of(grid), Grid { columns, places })?;
+    (made != recipe).then_some(made)
 }
 
 /// The columns and the places of the grid `grid`.
@@ -183,7 +246,7 @@ fn size(grid: &SlotGroup) -> (usize, usize) {
 }
 
 impl Book {
-    /// The recipes that `grid` makes, from the first; the tab and what is typed stay.
+    /// The recipes, from the first, and whether `grid` makes each; the tab and what is typed stay.
     fn fill(
         &mut self,
         grid: &SlotGroup,
@@ -196,13 +259,14 @@ impl Book {
         self.entries.clear();
         for (number, recipe) in (0..=u16::MAX).zip(recipes.recipes()) {
             let here = recipe.at.iter().any(|kind| kinds.contains(kind));
-            let Some(&(item, _)) = recipe.gives.first() else {
+            let here = here && recipe.has_room_in(grid);
+            let Some((item, given)) =
+                (recipe.gives.first()).and_then(|&(item, _)| Some((item, items.get(item)?)))
+            else {
                 continue;
             };
-            let (true, Some(given)) = (here && recipe.has_room_in(grid), items.get(item)) else {
-                continue;
-            };
-            if let Some(group) = recipe.group.as_deref() {
+            let elsewhere = (!here).then(|| place_name(texts, recipe, recipes, items));
+            if let Some(group) = recipe.group.as_deref().filter(|_| here) {
                 groups.entry(group).or_insert_with(|| Tab {
                     group: Some(group.to_owned()),
                     name: group_name(texts, &recipe.name, group),
@@ -214,6 +278,7 @@ impl Book {
                 item,
                 name: item_name(texts, &given.name).to_lowercase(),
                 group: recipe.group.clone(),
+                elsewhere,
             });
         }
         self.tabs.clear();
@@ -234,24 +299,28 @@ impl Book {
         self.stale = true;
     }
 
-    /// Lists the recipes of the tab whose name has every word typed, what the player can pay for first.
+    /// Lists the recipes of the tab whose name has every word typed, what the player can pay for first; those
+    /// made elsewhere last, and only when something is typed.
     fn list(&mut self, recipes: &RecipeTable, held: &Held, grid: (usize, usize)) {
         let group = self.tabs.get(self.tab).and_then(|tab| tab.group.as_ref());
         let typed = self.typed.to_lowercase();
         let entries = self.entries.iter().enumerate().filter(|(_, entry)| {
-            (group.is_none() || entry.group.as_ref() == group)
+            (entry.elsewhere.is_none() || !typed.trim().is_empty())
+                && (group.is_none() || entry.group.as_ref() == group)
                 && typed
                     .split_whitespace()
                     .all(|word| entry.name.contains(word))
         });
-        let mut listed: Vec<(bool, usize)> = entries
+        let mut listed: Vec<(bool, bool, usize)> = entries
             .map(|(place, entry)| {
                 let recipe = recipes.get(entry.recipe);
-                (!recipe.is_some_and(|recipe| held.pays(recipe, grid)), place)
+                let elsewhere = entry.elsewhere.is_some();
+                let pays = || recipe.is_some_and(|recipe| held.pays(recipe, grid));
+                (elsewhere, elsewhere || !pays(), place)
             })
             .collect();
         listed.sort_unstable();
-        self.listed = listed.into_iter().map(|(_, place)| place).collect();
+        self.listed = listed.into_iter().map(|(.., place)| place).collect();
         self.first = 0;
         self.turned = 0.0;
         self.stale = false;
@@ -295,6 +364,28 @@ fn group_name(texts: &Texts, recipe: &str, group: &str) -> String {
     texts
         .find(&format!("{pack}.recipe_group.{group}"))
         .unwrap_or_else(|| in_words(group))
+}
+
+/// What the player reads of the place that makes `recipe`: the text `pack.recipe_kind.path` of its first kind,
+/// else the name of the thing that stands for it, else the words of its path.
+fn place_name(
+    texts: &Texts,
+    recipe: &Recipe,
+    recipes: &RecipeTable,
+    items: &ItemRegistry,
+) -> String {
+    let kind = recipe
+        .at
+        .first()
+        .and_then(|&kind| recipes.kinds().get(usize::from(kind)));
+    let Some(kind) = kind else {
+        return String::new();
+    };
+    let (pack, path) = kind.name.split_once(':').unwrap_or(("", &kind.name));
+    let icon = kind.icon.and_then(|icon| items.get(icon));
+    (texts.find(&format!("{pack}.recipe_kind.{path}")))
+        .or_else(|| Some(item_name(texts, &icon?.name)))
+        .unwrap_or_else(|| in_words(path))
 }
 
 /// The field of a look's `RecipeSearch`, over the whole of its element. Its letters are `size` high, one look
@@ -398,7 +489,11 @@ pub(super) fn follow(
         }
     }
     if book.stale {
-        book.list(&recipes.0, &Held::of(mirror.as_deref()), size(grid));
+        book.list(
+            &recipes.0,
+            &Held::of(mirror.as_deref(), &items.0),
+            size(grid),
+        );
     }
     let lines = scroll
         .zip(pixels_per_line)
@@ -477,7 +572,7 @@ pub(super) fn draw(
     else {
         return;
     };
-    let held = Held::of(mirror.as_deref());
+    let held = Held::of(mirror.as_deref(), &items.0);
     for (entity, cell, SlotStyle(style), children) in &cells {
         wipe(children, &drawn, &mut commands);
         let Some(entry) = book.at(&cell) else {
@@ -494,7 +589,7 @@ pub(super) fn draw(
             icon: icons.0.get(&entry.item).and_then(Option::as_ref),
             left: None,
         };
-        let lacking = !held.pays(recipe, size(grid));
+        let lacking = entry.elsewhere.is_some() || !held.pays(recipe, size(grid));
         commands.entity(entity).with_children(|cell| {
             draw_stack(cell, &shown, style, screen.scale, &theme);
             if lacking {
@@ -612,7 +707,7 @@ pub(super) fn ghosts(
     let Some(grid) = screen.screen.definition.grid() else {
         return;
     };
-    for pick in Held::of(Some(&mirror)).picks(recipe, size(grid)) {
+    for pick in Held::of(Some(&mirror), &items.0).picks(recipe, size(grid)) {
         let mut at = slots.iter().filter(|(_, slot, _)| {
             slot.group == grid.name && usize::from(slot.index) == pick.place
         });
@@ -665,9 +760,11 @@ pub(super) fn click(
         book.tab = tab;
         book.stale = true;
     }
-    let Some(recipe) = cell.and_then(|cell| Some(book.at(cell)?.recipe)) else {
+    let entry = cell.and_then(|cell| book.at(cell));
+    let Some(recipe) = entry.filter(|entry| entry.elsewhere.is_none()) else {
         return;
     };
+    let recipe = recipe.recipe;
     // The screen's own modifier, as for its slots.
     let all = keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     let there = now.0.filter(|made| made.recipe == recipe);
@@ -677,6 +774,22 @@ pub(super) fn click(
         there.map_or(1, |made| made.times.saturating_add(1))
     };
     requests.write(ScreenRequest::Slot(SlotAction::FillGrid { recipe, times }));
+}
+
+/// What `picks` are in all, one line for each item, and what the player lacks of it.
+fn lines(picks: &[Pick]) -> Vec<(ItemTypeId, u32, Option<Lack>)> {
+    let mut lines: Vec<(ItemTypeId, u32, Option<Lack>)> = Vec::new();
+    for pick in picks {
+        let count = u32::from(pick.count);
+        match lines.iter_mut().find(|(item, ..)| *item == pick.item) {
+            Some((_, so_far, lacks)) => {
+                *so_far += count;
+                *lacks = lacks.or(pick.lacks);
+            }
+            None => lines.push((pick.item, count, pick.lacks)),
+        }
+    }
+    lines
 }
 
 /// What the name shown under the pointer reads of the book.
@@ -695,7 +808,7 @@ impl BookNames<'_, '_> {
         self.cells.contains(node) || self.tabs.contains(node)
     }
 
-    /// The name of what is in the place `node`; under a recipe's, what it takes.
+    /// The name of what is in the place `node`; under a recipe's, what it takes and why it is not to be had.
     pub(super) fn name_of(
         &self,
         node: Entity,
@@ -707,20 +820,31 @@ impl BookNames<'_, '_> {
             return Some(self.book.tab_at(tab)?.1.name.clone());
         }
         let entry = self.book.at(self.cells.get(node).ok()?)?;
-        let recipe = self.recipes.as_ref()?.0.get(entry.recipe)?;
+        let recipes = &self.recipes.as_ref()?.0;
+        let recipe = recipes.get(entry.recipe)?;
         let grid = self.screens.single().ok()?.screen.definition.grid()?;
         let mut told = item_name(texts, &items.get(entry.item)?.name);
-        let mut takes: Vec<(ItemTypeId, u32)> = Vec::new();
-        for pick in Held::of(mirror).picks(recipe, size(grid)) {
-            let count = u32::from(pick.count);
-            match takes.iter_mut().find(|(item, _)| *item == pick.item) {
-                Some((_, so_far)) => *so_far += count,
-                None => takes.push((pick.item, count)),
-            }
+        if let Some(place) = &entry.elsewhere {
+            told.push('\n');
+            told.push_str(&texts.say("mossholm.recipes.elsewhere", &[place]));
+            return Some(told);
         }
-        for (item, count) in takes.into_iter().take(MAX_LINES) {
+        let picks = Held::of(mirror, items).picks(recipe, size(grid));
+        for (item, count, lacks) in lines(&picks).into_iter().take(MAX_LINES) {
             let name = item_name(texts, &items.get(item)?.name);
-            told.push_str(&format!("\n{count} {name}"));
+            let line = match lacks {
+                None => format!("{count} {name}"),
+                Some(Lack::Some) => texts.say("mossholm.recipes.lacking", &[&count, &name]),
+                Some(Lack::Worn) => texts.say("mossholm.recipes.worn_out", &[&name]),
+            };
+            told.push('\n');
+            told.push_str(&line);
+        }
+        if let Some(made) = made_instead(entry.recipe, &picks, grid, recipes, items) {
+            let &(item, _) = recipes.get(made)?.gives.first()?;
+            let name = item_name(texts, &items.get(item)?.name);
+            told.push('\n');
+            told.push_str(&texts.say("mossholm.recipes.instead", &[&name]));
         }
         Some(told)
     }

@@ -2,6 +2,7 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use game_content::pack::parse_manifest;
+use game_content::recipes::Ingredient;
 use game_content::screens::{Screen, ScreenPack, load_screens};
 use game_content::test_support::{shipped, shipped_recipes};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, WireStack};
@@ -138,12 +139,98 @@ fn what_the_player_can_pay_for_comes_first() {
 fn only_what_the_grid_makes_is_listed() {
     let open = Open::new(InventoryMirror::default());
     let recipes = shipped_recipes();
-    let mut listed = open.book().entries.iter();
-    assert!(!open.book().entries.is_empty());
-    assert!(listed.all(|entry| {
+    let entries = open.book().entries.iter();
+    let listed: Vec<_> = (entries.enumerate())
+        .filter(|(_, entry)| entry.elsewhere.is_none())
+        .collect();
+    assert!(!listed.is_empty());
+    assert_eq!(open.book().listed.len(), listed.len());
+    assert!(listed.iter().all(|(_, entry)| {
         let recipe = recipes.get(entry.recipe).unwrap();
         recipe.places_in(2, 4).is_some()
     }));
+}
+
+/// What is typed finds what other places make too, after the rest, with the name of the place.
+#[test]
+fn what_other_places_make_is_found_by_its_name() {
+    let mut open = Open::new(InventoryMirror::default());
+    assert!(!open.seen().contains(&"wooden_pickaxe".to_owned()));
+    open.type_in("wooden pickaxe");
+    assert_eq!(open.seen(), ["wooden_pickaxe"]);
+    let place = |open: &Open| open.book().at(&RecipeNode(0)).unwrap().elsewhere.clone();
+    assert_eq!(place(&open), Some("Workbench".to_owned()));
+    open.type_in("charcoal");
+    assert_eq!(open.seen(), ["charcoal"]);
+    assert_eq!(place(&open), Some("Furnace".to_owned()));
+    open.type_in(" ");
+    let mut listed = open.book().listed.iter();
+    assert!(listed.all(|&place| open.book().entries[place].elsewhere.is_none()));
+}
+
+/// Two recipes that one grid fits: the one that is not made says which is.
+#[test]
+fn a_recipe_says_what_is_made_in_its_place() {
+    let (recipes, items) = (shipped_recipes(), shipped().items);
+    let screen = screen();
+    let grid = screen.screen.definition.grid().unwrap();
+    let mut all = recipes.recipes().to_vec();
+    let bench = "mossholm_survival:workbench";
+    let mut again = all
+        .iter()
+        .find(|recipe| recipe.name == bench)
+        .unwrap()
+        .clone();
+    again.name.push_str("_again");
+    all.push(again.clone());
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    let recipes = RecipeTable::new(recipes.kinds().to_vec(), all, &items).unwrap();
+    let number = |name: &str| {
+        let place = recipes
+            .recipes()
+            .iter()
+            .position(|recipe| recipe.name == name);
+        u16::try_from(place.unwrap()).unwrap()
+    };
+    let picks = Held::default().picks(&again, size(grid));
+    let instead = |of| made_instead(of, &picks, grid, &recipes, &items);
+    assert_eq!(instead(number(&again.name)), Some(number(bench)));
+    assert_eq!(instead(number(bench)), None);
+}
+
+/// A tool with no use left is told as such, and serves nothing that wears it.
+#[test]
+fn a_worn_out_tool_is_no_tool() {
+    let items = shipped().items;
+    let tool = kind("wooden_pickaxe");
+    let uses = items.get(tool).unwrap().durability.unwrap();
+    let mut recipe = shipped_recipes().recipes()[0].clone();
+    recipe.shape = None;
+    recipe.ingredients = vec![Ingredient {
+        items: vec![tool],
+        count: 1,
+        wears: 1,
+        leaves: None,
+        keeps_data: false,
+    }];
+    let lacks = |stack: Option<u16>| {
+        let mirror = stack.map(|wear| {
+            let held = holding(0, &[("wooden_pickaxe", 1)]);
+            let mut stack = *held.get(0).unwrap();
+            stack.wear = wear;
+            InventoryMirror::with(1, [(0, stack)])
+        });
+        Held::of(mirror.as_ref(), &items).picks(&recipe, (2, 4))[0].lacks
+    };
+    assert_eq!(lacks(Some(uses - 1)), None);
+    assert_eq!(lacks(Some(uses)), Some(Lack::Worn));
+    assert_eq!(lacks(None), Some(Lack::Some));
+    // Taken itself, it serves however worn it is.
+    recipe.ingredients[0].wears = 0;
+    let mut stack = *holding(0, &[("wooden_pickaxe", 1)]).get(0).unwrap();
+    stack.wear = uses;
+    let mirror = InventoryMirror::with(1, [(0, stack)]);
+    assert!(Held::of(Some(&mirror), &items).pays(&recipe, (2, 4)));
 }
 
 #[test]
@@ -217,16 +304,17 @@ fn each_place_has_items_of_its_own() {
             .unwrap()
     };
     let grid = (2, 4);
-    let held = |stacks: &[(&str, u16)]| Held::of(Some(&holding(0, stacks)));
+    let items = shipped().items;
+    let held = |stacks: &[(&str, u16)]| Held::of(Some(&holding(0, stacks)), &items);
     let bench = named("workbench");
     assert!(held(&[("birch_planks", 4)]).pays(bench, grid));
     assert!(held(&[("birch_planks", 2), ("oak_planks", 2)]).pays(bench, grid));
     let three = held(&[("birch_planks", 3)]);
     assert!(!three.pays(bench, grid));
     let picks = three.picks(bench, grid);
-    assert_eq!(picks.iter().filter(|pick| pick.held).count(), 3);
+    assert_eq!(picks.iter().filter(|pick| pick.lacks.is_none()).count(), 3);
     assert_eq!(picks.len(), 4);
     // What lies in the grid is the player's too.
     let laid = holding(FIRST_GRID_SLOT, &[("birch_planks", 4)]);
-    assert!(Held::of(Some(&laid)).pays(bench, grid));
+    assert!(Held::of(Some(&laid), &items).pays(bench, grid));
 }
