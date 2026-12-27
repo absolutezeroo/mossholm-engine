@@ -366,9 +366,11 @@ fn what_a_script_loses_is_counted_and_asking_of_one_leaves_the_others() {
         r#"blocks.on_broken(function() error("no") end)"#,
     );
     let waiting = Limits::default().waiting;
+    host.set_clock(100, 30);
     for _ in 0..waiting + 2 {
         host.push(broken(7));
     }
+    host.set_clock(160, 30);
     host.count_refused([("ns:asker".to_owned(), "items.take".to_owned())]);
     host.count_refused([("ns:none".to_owned(), "items.take".to_owned())]);
     let asker = host.take_stats(Some("ns:asker"));
@@ -381,6 +383,8 @@ fn what_a_script_loses_is_counted_and_asking_of_one_leaves_the_others() {
         (waiting_now, 2, waiting)
     );
     assert_eq!(asker.refused, [("items.take".to_owned(), 1)]);
+    // Sixty ticks since they were queued, at thirty a second.
+    assert_eq!(asker.oldest_ms, 2000);
     run(&mut host);
     let after = host.take_stats(None);
     // Its own count began again, the other's did not.

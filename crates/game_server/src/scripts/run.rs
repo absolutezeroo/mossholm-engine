@@ -314,6 +314,7 @@ pub(super) fn run_scripts(
     // The names scripts read blocks by: copied once, the world's blocks never change.
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
+    host.set_clock(clock.ticks(), game_sim::TICK_HZ);
     for happened in heard.0.drain(..) {
         let event = match happened {
             Happened::Did(deed) => event(registry, deed),

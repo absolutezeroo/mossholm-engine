@@ -367,7 +367,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
         })
     }
 
-    /// Queues the timers due at tick `now`, as far as there is room: the rest stays due.
+    /// The world's tick, and how many a second, for how long events wait: given before events
+    /// are queued, or the wait of those would count from an old tick.
+    pub fn set_clock(&mut self, now: u64, rate: u32) {
+        (self.now, self.rate) = (now, rate.max(1));
+    }
+
     /// Counts commands of scripts that were refused: the script's name, then the command's.
     pub fn count_refused(&mut self, refused: impl IntoIterator<Item = (String, String)>) {
         for (script, command) in refused {
@@ -379,6 +384,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
     }
 
+    /// Queues the timers due at tick `now`, as far as there is room: the rest stays due.
     fn queue_due(&mut self, now: u64) {
         for hearing in &mut self.scripts {
             if hearing.script.stopped || !hearing.script.hears.contains(&Hook::TimersFired) {
@@ -457,11 +463,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
         }
         self.pushed = old.pushed;
+        (self.now, self.rate) = (old.now, old.rate);
     }
 
-    /// What each loaded script cost since this was last asked, in load order.
-    /// The stats of every script, or of `only` that one: those given are counted from nothing
-    /// again.
+    /// The stats of every script, in load order, or of `only` that one: those given are counted
+    /// from nothing again.
     pub fn take_stats(&mut self, only: Option<&str>) -> Vec<ScriptStats> {
         let (now, rate) = (self.now, u64::from(self.rate.max(1)));
         (self.scripts.iter_mut())
@@ -819,7 +825,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         world: W,
         mut make: impl FnMut(W, Vec<Asked>) -> (W, Vec<(String, Event)>),
     ) -> (Option<W>, Tick) {
-        (self.now, self.rate) = (world.ticks(), world.tick_rate().max(1));
+        self.set_clock(world.ticks(), world.tick_rate());
         for (to, event, after) in std::mem::take(&mut self.outbox) {
             self.tell_after(&to, event, after);
         }

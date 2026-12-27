@@ -436,7 +436,7 @@ has a line for each. Counts are since the script was last asked about.
 | events, steps | what its handlers ran and spent |
 | waiting, oldest | events still waiting now, and how long the first of them has |
 | dropped | events lost because too many waited |
-| refused | commands of its own that were not made, by command; its handlers of refusals told of them or not |
+| refused | refusals of its own commands, by command, those its handlers of refusals are not told of among them; an exchange counts the one command that refused it, and what a failed decision or exchange drops with it is not counted |
 | stopped | why it is stopped: its failure, too many steps and too long a call among them |
 
 | Case | What happens |
