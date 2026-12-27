@@ -314,40 +314,74 @@ impl ItemSystem<'_, '_> {
         Some((session.player, moves::slot_changes(held, &theirs, slots)))
     }
 
-    /// A tool of type `kind` did a piece of work (ADR 0023): one use more of the stack in
-    /// `selected` if it is one, else of the first that is, destroyed at its last. Nothing for a
-    /// player without one, as where blocks are free: there the tool is what its client says.
+    /// A tool of type `kind` broke a block (ADR 0023): what that costs, taken from the stack in
+    /// `selected` if it is one with a use left, else from the first that is. Nothing for a player
+    /// without one, as where blocks are free: there the tool is what its client says.
     pub(super) fn wear(&mut self, player: Entity, kind: ItemTypeId, selected: u16) {
-        if !self.saves.accepts_edits() {
+        let Some(items) = &self.items else {
             return;
+        };
+        let Some(kind) = items.get(kind) else {
+            return;
+        };
+        let Some(by) = kind
+            .durability
+            .as_ref()
+            .map(|durability| durability.costs.mine)
+        else {
+            return;
+        };
+        let Ok((_, inventory)) = self.players.get(player) else {
+            return;
+        };
+        let serves = |held: &HeldStack| held.name == kind.name && !kind.is_worn_out(held.wear);
+        let found = inventory
+            .get(selected)
+            .filter(|held| serves(held))
+            .map(|held| (selected, held.item))
+            .or_else(|| {
+                let mut stacks = inventory.iter();
+                stacks.find_map(|(slot, held)| serves(held).then_some((slot, held.item)))
+            });
+        if let Some((slot, item)) = found {
+            self.take_uses(player, (slot, item), by);
         }
+    }
+
+    /// `by` uses more of the stack `item` in `slot` of `player`, one item that wears: the last bring it
+    /// to its end. Nothing for another stack, one worn out, or none to take.
+    pub(crate) fn take_uses(&mut self, player: Entity, (slot, item): (u16, ItemId), by: u16) {
+        let Some(by) = NonZeroU16::new(by).filter(|_| self.saves.accepts_edits()) else {
+            return;
+        };
+        let Some(items) = &self.items else {
+            return;
+        };
         let Ok((session, mut inventory)) = self.players.get_mut(player) else {
             return;
         };
-        let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
+        let Some(held) = (inventory.get(slot))
+            .filter(|held| held.item == item && held.quantity == NonZeroU16::MIN)
+        else {
             return;
         };
-        let Some(uses) = kind.durability else {
-            return;
-        };
-        let is_one = |held: &HeldStack| held.name == kind.name && held.quantity == NonZeroU16::MIN;
-        let found = inventory
-            .get(selected)
-            .filter(|held| is_one(held))
-            .map(|held| (selected, held))
-            .or_else(|| inventory.iter().find(|(_, held)| is_one(held)));
-        let Some((slot, held)) = found else {
+        let durability = (items.id_of(&held.name))
+            .and_then(|kind| items.get(kind))
+            .and_then(|kind| kind.durability.as_ref());
+        let Some(durability) = durability else {
             return;
         };
         let from = SavedStack {
-            item: held.item,
+            item,
             at: ItemSlot {
                 owner: ItemOwner::Player(session.player),
                 slot,
             },
             quantity: held.quantity,
         };
-        let op = actions::used(from, (held.wear, uses), NonZeroU16::MIN);
+        let Some(op) = actions::used(from, (held.wear, durability), by) else {
+            return;
+        };
         // One that holds stacks is destroyed by nothing: it stays at its last use.
         if matches!(op, ItemOp::Destroy { .. }) && held.holds_stacks() {
             return;
@@ -853,18 +887,18 @@ impl ItemSystem<'_, '_> {
             at: ItemSlot { owner, slot },
             quantity: held.quantity,
         };
-        let uses = named(&held.name).and_then(|kind| kind.durability);
-        if uses.is_some() && held.quantity != NonZeroU16::MIN {
+        let durability = named(&held.name).and_then(|kind| kind.durability.as_ref());
+        if durability.is_some() && held.quantity != NonZeroU16::MIN {
             // Stacked before its type had uses: wear is of one.
             return Err("they are several");
         }
-        let one = match uses {
-            Some(uses) => actions::used(from, (held.wear, uses), NonZeroU16::MIN),
-            None => ItemOp::Destroy {
+        // One past its last use, its type having had more, goes as at its last.
+        let one = durability
+            .and_then(|durability| actions::used(from, (held.wear, durability), NonZeroU16::MIN))
+            .unwrap_or(ItemOp::Destroy {
                 from,
                 count: NonZeroU16::MIN,
-            },
-        };
+            });
         let goes = matches!(one, ItemOp::Destroy { .. });
         // Worked out on a copy: refused, nothing changed.
         let mut next = inventory.clone();
@@ -1205,8 +1239,11 @@ pub(crate) fn count_stocks(
     };
     for (inventory, selected, mut stock, mut hand, mut tools) in &mut players {
         tools.0 = (inventory.iter())
-            .filter_map(|(_, held)| items.id_of(&held.name))
-            .filter(|&kind| items.get(kind).is_some_and(|kind| kind.tool.is_some()))
+            .filter_map(|(_, held)| {
+                let id = items.id_of(&held.name)?;
+                let kind = items.get(id)?;
+                (kind.tool.is_some() && !kind.is_worn_out(held.wear)).then_some(id)
+            })
             .collect();
         stock.0.clear();
         for (_, held) in inventory.iter().filter(|(_, held)| held.is_plain()) {

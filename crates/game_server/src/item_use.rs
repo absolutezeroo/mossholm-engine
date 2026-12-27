@@ -5,10 +5,14 @@
 //! edits before it are applied, as an emote is. It is refused when its player is dead or may not
 //! interact (ADR 0041), when it does not hold the item where items are paid for, and when the block
 //! it names is out of reach or in an area that keeps it out.
+//!
+//! A use may cost some of the item's own (`durability`, `costs: (use: 3)`): they are taken once the
+//! scripts heard of it, in the same tick, from the very stack that was used. One worn out is refused.
 
 use bevy::log::debug;
 use bevy::prelude::*;
 use game_net::{PaysForBlocks, PlayerAction};
+use game_protocol::ItemId;
 use game_sim::{Bodies, BodyState, Items, SimPos, TICK_HZ, Tick};
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
@@ -17,7 +21,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::edit::{edit_rights, is_ahead, reaches};
 use crate::gauges::Dead;
-use crate::inventory::{Inventory, SelectedSlot};
+use crate::inventory::{Inventory, ItemSystem, SelectedSlot};
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::session::{Placing, SessionPlayer};
@@ -32,8 +36,18 @@ pub(crate) struct UsingItem {
     pending: Option<(Tick, ItemTypeId, Option<BlockPos>)>,
     /// The tick the last one was answered.
     answered: Option<Tick>,
+    /// What the last one answered costs, until it is taken.
+    owed: Option<Owed>,
     /// The requests refused so far.
     refused: u32,
+}
+
+/// Uses to take from one stack.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Owed {
+    slot: u16,
+    item: ItemId,
+    uses: u16,
 }
 
 impl UsingItem {
@@ -67,7 +81,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, UsingItem>()
         .add_systems(
             FixedPostUpdate,
-            answer_uses
+            (answer_uses, take_owed)
+                .chain()
                 .in_set(Uses)
                 .after(Consumes)
                 .before(LyingTurn)
@@ -122,12 +137,20 @@ fn answer_uses(
             let item = (kinds.as_deref())
                 .and_then(|kinds| kinds.get(kind))
                 .ok_or("no such item")?;
-            if pays {
+            let owed = if pays {
                 let slot = slot.map_or(0, |slot| slot.0);
-                (inventory.and_then(|inventory| inventory.get(slot)))
+                let held = (inventory.and_then(|inventory| inventory.get(slot)))
                     .filter(|held| held.name == item.name)
                     .ok_or("its player holds none")?;
-            }
+                let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
+                if uses > 0 && item.is_worn_out(held.wear) {
+                    return Err("it is worn out");
+                }
+                let item = held.item;
+                (uses > 0).then_some(Owed { slot, item, uses })
+            } else {
+                None
+            };
             if let Some(at) = at {
                 if !reaches(pos.0, &bodies.of(body), at) {
                     return Err("the block is out of reach");
@@ -138,10 +161,11 @@ fn answer_uses(
                     return Err("the block is in an area that keeps it out");
                 }
             }
-            Ok(item.name.clone())
+            Ok((item.name.clone(), owed))
         })();
         match used {
-            Ok(item) => {
+            Ok((item, owed)) => {
+                using.owed = owed;
                 // The others see the hand move (ADR 0074).
                 action.used = action.used.wrapping_add(1);
                 commands.trigger(ItemUsed { player, item, at });
@@ -150,6 +174,20 @@ fn answer_uses(
                 using.refused = using.refused.saturating_add(1);
                 debug!(?player, reason, "an item not used");
             }
+        }
+    }
+}
+
+/// Takes what the uses just answered cost: after the scripts heard of them, so that a script reads the
+/// stack as it was used.
+fn take_owed(mut players: Query<'_, '_, (Entity, &mut UsingItem)>, mut items: ItemSystem<'_, '_>) {
+    for (player, mut using) in &mut players {
+        // Read first: a mutable access marks it changed.
+        if using.owed.is_none() {
+            continue;
+        }
+        if let Some(Owed { slot, item, uses }) = using.owed.take() {
+            items.take_uses(player, (slot, item), uses);
         }
     }
 }

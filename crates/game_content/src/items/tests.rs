@@ -9,6 +9,7 @@ use crate::{
 
 mod consumed;
 mod lying;
+mod wear;
 
 const MOD_DIR: &str = "content/mymod";
 const MOD_MANIFEST: &str = r#"(id: "mymod", version: "1.0.0", api_version: 1,
@@ -95,7 +96,7 @@ fn an_item_file_adds_an_item_or_changes_a_block_item() {
     let get = |name: &str| {
         let id = loaded.items.id_of(name).unwrap();
         let item = loaded.items.get(id).unwrap();
-        (item.max_stack, item.durability, item.places.as_deref())
+        (item.max_stack, item.uses(), item.places.as_deref())
     };
     assert_eq!(get("mymod:pick"), (1, Some(60), None));
     assert_eq!(get("mymod:seed"), (16, None, Some("mymod:wall")));
@@ -218,7 +219,7 @@ fn the_shipped_tools_wear_and_blocks_stack() {
     for tool in ["axe", "hammer", "hoe", "pickaxe", "shovel", "sword"] {
         let item = get(&format!("mossholm_survival:wooden_{tool}"));
         assert_eq!(
-            (item.max_stack, item.durability, &item.places),
+            (item.max_stack, item.uses(), &item.places),
             (1, Some(60), &None)
         );
         // Four of them mine faster, each its own class of blocks.

@@ -200,7 +200,7 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     for (_, item) in items.iter() {
         string(&item.name, out);
         varint(usize::from(item.max_stack), out);
-        match item.durability {
+        match item.uses() {
             None => out.push(0),
             Some(uses) => {
                 out.push(1);
@@ -751,7 +751,8 @@ mod tests {
                         .map(|tool| (tool.class.clone(), tool.tier, tool.speed));
                     let consumed = (consumed.as_ref())
                         .map(|consumed| (consumed.takes_ms, consumed.while_under.clone()));
-                    let first = (name.clone(), *max_stack, *durability, places.clone());
+                    let uses = durability.as_ref().map(|durability| durability.max);
+                    let first = (name.clone(), *max_stack, uses, places.clone());
                     (first, tool, consumed)
                 },
             )

@@ -133,7 +133,7 @@ mod tests {
 
         let bar = vec![HotbarSlot {
             block: Some(lamp),
-            item: None,
+            ..HotbarSlot::default()
         }];
         app.insert_resource(Blocks(registry))
             .insert_resource(Hotbar {

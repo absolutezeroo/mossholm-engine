@@ -3,6 +3,7 @@
 //! the page of the place picked.
 
 use bevy::prelude::*;
+use game_content::items::ItemType;
 use game_content::screens::BLOCK_BAR_PLACES;
 use game_sim::{Blocks, Items};
 
@@ -130,7 +131,7 @@ fn fill(
                 .and_then(|item| icons.0.get(&item))
                 .and_then(Option::as_ref),
             left: left(
-                item.and_then(|item| item.durability),
+                item.and_then(ItemType::uses),
                 stack.map_or(0, |stack| stack.wear),
             ),
         };

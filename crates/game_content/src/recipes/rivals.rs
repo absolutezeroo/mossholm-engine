@@ -143,7 +143,7 @@ fn serves_both(one: &Ingredient, other: &Ingredient, items: &ItemRegistry) -> Op
         Some(Laid {
             item,
             count,
-            uses: kind.durability,
+            uses: kind.uses(),
         })
     })
 }

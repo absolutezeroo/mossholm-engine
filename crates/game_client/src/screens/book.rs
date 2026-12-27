@@ -155,8 +155,7 @@ impl Held {
     fn of(mirror: Option<&InventoryMirror>, items: &ItemRegistry) -> Self {
         let mut held = Self::default();
         for (_, stack) in mirror.into_iter().flat_map(InventoryMirror::iter) {
-            let uses = items.get(stack.kind).and_then(|item| item.durability);
-            let worn = uses.is_some_and(|uses| stack.wear >= uses);
+            let worn = (items.get(stack.kind)).is_some_and(|item| item.is_worn_out(stack.wear));
             let lists = [Some(&mut held.counts), worn.then_some(&mut held.worn)];
             for list in lists.into_iter().flatten() {
                 let count: &mut u32 = list.entry(stack.kind).or_default();
@@ -232,7 +231,7 @@ fn made_instead(
         *places.get_mut(pick.place)? = Some(Laid {
             item: pick.item,
             count: pick.count,
-            uses: items.get(pick.item)?.durability,
+            uses: items.get(pick.item)?.uses(),
         });
     }
     let places = &places;

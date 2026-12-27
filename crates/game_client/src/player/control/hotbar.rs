@@ -23,6 +23,8 @@ pub struct HotbarSlot {
     pub block: Option<BlockId>,
     /// What the hand holds.
     pub item: Option<ItemTypeId>,
+    /// It has no use left: it mines as a hand does.
+    pub worn_out: bool,
 }
 
 /// The block bar, [`SelectedBlock`] the place picked in it.
@@ -38,9 +40,10 @@ impl Hotbar {
         self.slots.get(slot).copied().unwrap_or_default()
     }
 
-    /// The tool in `slot`, if it holds one.
+    /// The tool in `slot`, if it holds one with a use left.
     pub fn tool(&self, slot: usize, items: Option<&Items>) -> Option<ItemTypeId> {
-        let item = self.get(slot).item?;
+        let held = self.get(slot);
+        let item = held.item.filter(|_| !held.worn_out)?;
         items?.get(item)?.tool.as_ref()?;
         Some(item)
     }
@@ -59,6 +62,7 @@ fn free(blocks: &BlockRegistry, items: Option<&Items>) -> Vec<HotbarSlot> {
     let placed = placeable_blocks(blocks).map(|block| HotbarSlot {
         block: Some(block),
         item: of_block(block),
+        worn_out: false,
     });
     // One that places a block is already there.
     let others = items.into_iter().flat_map(|items| {
@@ -69,6 +73,7 @@ fn free(blocks: &BlockRegistry, items: Option<&Items>) -> Vec<HotbarSlot> {
             .map(|(id, _)| HotbarSlot {
                 block: None,
                 item: Some(id),
+                worn_out: false,
             })
     });
     placed.chain(others).collect()
@@ -82,15 +87,21 @@ fn carried(
 ) -> Vec<HotbarSlot> {
     (0..action::SLOTS.len())
         .map(|slot| {
-            let item = u16::try_from(slot)
-                .ok()
-                .and_then(|slot| mirror?.get(slot))
-                .map(|stack| stack.kind);
+            let stack = u16::try_from(slot).ok().and_then(|slot| mirror?.get(slot));
+            let item = stack.map(|stack| stack.kind);
+            let worn_out = stack.is_some_and(|stack| {
+                let kind = items.and_then(|items| items.get(stack.kind));
+                kind.is_some_and(|kind| kind.is_worn_out(stack.wear))
+            });
             let block = item.and_then(|item| {
                 let places = items?.get(item)?.places.as_deref()?;
                 blocks.default_state(blocks.type_of(places)?)
             });
-            HotbarSlot { block, item }
+            HotbarSlot {
+                block,
+                item,
+                worn_out,
+            }
         })
         .collect()
 }
@@ -157,14 +168,24 @@ mod tests {
         let items = Items(shipped.items.clone());
         let kind = items.id_of("mossholm_survival:amethyst_block").unwrap();
         let pick = items.id_of("mossholm_survival:wooden_pickaxe").unwrap();
-        let stack = |id, kind| WireStack {
+        let worn = |id, kind, wear| WireStack {
             item: ItemId::new(id).unwrap(),
             kind,
             count: NonZeroU16::MIN,
-            wear: 0,
+            wear,
             mark: 0,
         };
-        let mirror = InventoryMirror::with(1, [(0, stack(1, kind)), (2, stack(2, pick))]);
+        let stack = |id, kind| worn(id, kind, 0);
+        let uses = items.get(pick).unwrap().uses().unwrap();
+        let mirror = InventoryMirror::with(
+            1,
+            [
+                (0, stack(1, kind)),
+                (2, stack(2, pick)),
+                (3, worn(3, pick, uses - 1)),
+                (4, worn(4, pick, uses)),
+            ],
+        );
         let bar = carried(&shipped.registry, Some(&items), Some(&mirror));
         assert_eq!(bar.len(), 9);
         assert!(bar[0].block.is_some() && bar[0].item == Some(kind));
@@ -173,7 +194,8 @@ mod tests {
             bar[2],
             HotbarSlot {
                 block: None,
-                item: Some(pick)
+                item: Some(pick),
+                worn_out: false,
             }
         );
         let hotbar = Hotbar {
@@ -182,5 +204,9 @@ mod tests {
         };
         assert_eq!(hotbar.tool(2, Some(&items)), Some(pick));
         assert_eq!(hotbar.tool(0, Some(&items)), None);
+        // Its last use serves; past it, it is still held and mines as a hand does.
+        assert_eq!(hotbar.tool(3, Some(&items)), Some(pick));
+        assert_eq!(hotbar.tool(4, Some(&items)), None);
+        assert_eq!(hotbar.get(4).item, Some(pick));
     }
 }

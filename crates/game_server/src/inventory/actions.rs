@@ -8,7 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
-use game_content::items::ItemRegistry;
+use game_content::items::{AtEnd, Durability, ItemRegistry};
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
@@ -332,7 +332,10 @@ impl<'a> Judge<'a> {
             }
             ItemOp::Create { stack, name } => goes(Some(&name.as_str()), None, stack.at),
             ItemOp::Add { into, .. } => goes(names.get(&into.item), None, into.at),
-            ItemOp::Destroy { .. } | ItemOp::Wear { .. } | ItemOp::SetData { .. } => true,
+            ItemOp::Destroy { .. }
+            | ItemOp::Wear { .. }
+            | ItemOp::SetData { .. }
+            | ItemOp::Turn { .. } => true,
         })
     }
 
@@ -812,7 +815,8 @@ pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
         | ItemOp::Destroy { .. }
         | ItemOp::Add { .. }
         | ItemOp::Wear { .. }
-        | ItemOp::SetData { .. } => {}
+        | ItemOp::SetData { .. }
+        | ItemOp::Turn { .. } => {}
     }
 }
 
@@ -883,20 +887,44 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 held.data = data.as_deref().map(StackData::new);
             }
         }
+        ItemOp::Turn { from, ref name, .. } => {
+            if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
+                held.name.clone_from(name);
+                held.wear = 0;
+            }
+        }
     }
 }
 
-/// What `by` uses more do to `from`, one item that takes `uses` and had taken `wear`: its last destroys
-/// it.
-pub(super) fn used(from: Stack, (wear, uses): (u16, u16), by: NonZeroU16) -> ItemOp {
-    if wear.saturating_add(by.get()) < uses {
+/// What `by` uses more do to `from`, one item that wears as `durability` says and had taken `wear`:
+/// with fewer left than that, they are its last, and it comes to its end. `None` for one worn out.
+pub(super) fn used(
+    from: Stack,
+    (wear, durability): (u16, &Durability),
+    by: NonZeroU16,
+) -> Option<ItemOp> {
+    let left = NonZeroU16::new(durability.max.saturating_sub(wear))?;
+    Some(if by < left {
         ItemOp::Wear { from, wear, by }
     } else {
-        ItemOp::Destroy {
-            from,
-            count: from.quantity,
+        match &durability.at_end {
+            AtEnd::Gone => ItemOp::Destroy {
+                from,
+                count: from.quantity,
+            },
+            // Worn out is a wear that reached the most: nothing else is kept of it.
+            AtEnd::Broken => ItemOp::Wear {
+                from,
+                wear,
+                by: left,
+            },
+            AtEnd::Becomes(name) => ItemOp::Turn {
+                from,
+                wear,
+                name: name.clone(),
+            },
         }
-    }
+    })
 }
 
 /// Takes `count` from the stack in `slot`, gone when that is all of it.

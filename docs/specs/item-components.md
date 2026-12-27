@@ -1,7 +1,8 @@
 # What an item can do: the components of items
 
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
-improvements of the sections that exist. Nothing of it is written yet. It follows ADR 0023 (one file per item,
+improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`),
+2026-12-27, not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -157,8 +158,9 @@ come with each step, so that it can be tried.
 ADR 0023 says it, the owner's choice of 2026-12-08: at zero a tool is **broken and repairable, never destroyed**.
 The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 
-- `at_end`: `broken` (the default); `gone`, for what is made to be used up (the default of an item that is
-  `consumed`); or `becomes("ns:item")`, another item.
+- `at_end`: `broken`; `gone`, for what is made to be used up; or `becomes("ns:item")`, another item. **As written, the
+  default is `gone`**, what the code does today: the item guide asks that the short form keep its behaviour. The owner
+  chooses.
 - `broken` is enough for an item to be kept and mended. `becomes` is for one that turns into something else: other
   uses, another place in recipes, a look and a name of its own.
 - `becomes` is one operation, `ItemOp::Turn`: the same stack, with its id, what mods keep on it and its improvements,
@@ -640,7 +642,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 
 | | Hashed and sent | The server's alone |
 |---|---|---|
-| `durability` | `max`, `at_end` | `costs`; `mends` until recipes are sent (L3) |
+| `durability` | `max` | `costs`, `at_end`; `mends` until recipes are sent (L3) |
 | `tool`, `places` | all | |
 | `lies` | `motion` | the rest |
 | `holds` | `screen`, `supplies`, and how many of each kind to its player | the rest |

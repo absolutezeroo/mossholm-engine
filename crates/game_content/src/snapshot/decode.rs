@@ -571,7 +571,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         items.push(ItemType {
             name: reader.text()?,
             max_stack: reader.take()?,
-            durability: reader.take()?,
+            durability: reader.take::<Option<u16>>()?.map(Durability::of),
             places: match reader.take::<u8>()? {
                 0 => None,
                 1 => Some(reader.text()?),

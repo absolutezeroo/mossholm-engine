@@ -274,7 +274,7 @@ fn laid(
         Ok(Some(Laid {
             item,
             count: held.quantity.get(),
-            uses: kind.durability.map(|uses| uses.saturating_sub(held.wear)),
+            uses: kind.uses().map(|uses| uses.saturating_sub(held.wear)),
         }))
     });
     places.collect()
@@ -486,7 +486,9 @@ impl Making {
             self.does(ItemOp::SetData { from: stack, data });
         }
         // It has a use left, however worn the other was.
-        let worn = (kind.durability).map_or(0, |uses| kept.wear.min(uses.saturating_sub(1)));
+        let worn = kind
+            .uses()
+            .map_or(0, |uses| kept.wear.min(uses.saturating_sub(1)));
         if let Some(by) = NonZeroU16::new(worn) {
             let (from, wear) = (stack, 0);
             self.does(ItemOp::Wear { from, wear, by });
@@ -520,8 +522,9 @@ impl Making {
                 // Stacked before its type had uses: they are not one tool, and wear is of one.
                 Some(_) if from.quantity != NonZeroU16::MIN => return Err(Rejected::Invalid),
                 Some(by) => {
-                    let uses = named(items, &stack.name).and_then(|(_, kind)| kind.durability);
-                    used(from, (stack.wear, uses.ok_or(Rejected::Invalid)?), by)
+                    let (_, kind) = named(items, &stack.name).ok_or(Rejected::Invalid)?;
+                    let durability = kind.durability.as_ref().ok_or(Rejected::Invalid)?;
+                    used(from, (stack.wear, durability), by).ok_or(Rejected::Stale)?
                 }
                 None => ItemOp::Destroy {
                     from,

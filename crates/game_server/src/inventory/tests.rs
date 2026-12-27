@@ -6,7 +6,9 @@ use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
 use bevy::prelude::*;
+use game_content::blocks::{PackSource, load_packs};
 use game_content::items::ItemRegistry;
+use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, PlayerSession, StoredStack};
 use game_protocol::{ItemId, PlayerId};
@@ -14,7 +16,7 @@ use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
 use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
-use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
+use crate::edit::{BlockStock, FrameEdits, PaidBuilding, ToolStock};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -217,9 +219,7 @@ fn worn(app: &App, player: Entity) -> Vec<(u16, u16)> {
 #[test]
 fn a_tool_loses_a_use_at_a_time_and_goes_at_its_last() {
     let (mut app, player) = app(3);
-    let uses = ITEMS
-        .id_of(AXE)
-        .and_then(|kind| ITEMS.get(kind)?.durability);
+    let uses = ITEMS.id_of(AXE).and_then(|kind| ITEMS.get(kind)?.uses());
     let uses = uses.expect("a tool that wears");
     assert_eq!(give(&mut app, player, AXE, 2), Ok(2));
     // The stack in the selected slot, else the first of the type.
@@ -242,6 +242,105 @@ fn a_tool_loses_a_use_at_a_time_and_goes_at_its_last() {
     assert_eq!(give(&mut app, player, BLOCK, 1), Ok(1));
     wear(&mut app, player, BLOCK, 0);
     assert_eq!(recorded(&app).len(), before + 1, "the give alone");
+}
+
+/// The engine pack and a pack `m` of these item files.
+fn with_items(item_files: &[(&str, &str)]) -> Items {
+    let engine = PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &ENGINE_BLOCK_FILES,
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+    };
+    let pack = PackSource {
+        dir: "content/m",
+        manifest: r#"(id: "m", version: "0.1.0", api_version: 1)"#,
+        block_files: &[],
+        item_files,
+        ..engine
+    };
+    Items(load_packs(&[engine, pack]).unwrap().items)
+}
+
+#[test]
+fn a_tool_kept_at_its_end_works_and_wears_no_more() {
+    let (mut app, player) = app(2);
+    let pick = r#"(durability: (max: 5, costs: (mine: 2), at_end: broken),
+        tool: (class: "m:pick", speed: 200))"#;
+    app.insert_resource(with_items(&[("pick.ron", pick)]))
+        .insert_resource(Blocks(game_content::test_support::shipped().registry))
+        .add_systems(Update, super::count_stocks);
+    let kind = app.world().resource::<Items>().id_of("m:pick").unwrap();
+    assert_eq!(give(&mut app, player, "m:pick", 1), Ok(1));
+    let serves = |app: &mut App| {
+        app.update();
+        app.world()
+            .get::<ToolStock>(player)
+            .unwrap()
+            .0
+            .contains(&kind)
+    };
+    for expected in [2, 4] {
+        wear(&mut app, player, "m:pick", 0);
+        assert_eq!(worn(&app, player), [(0, expected)]);
+        assert!(serves(&mut app));
+    }
+    // It costs two and has one left: its last, and no more than there are.
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(worn(&app, player), [(0, 5)]);
+    assert!(!serves(&mut app), "it mines as a hand");
+    let before = recorded(&app).len();
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(recorded(&app).len(), before, "nothing is left to take");
+    // Another one serves in its place, though the worn out one is in the hand.
+    assert_eq!(give(&mut app, player, "m:pick", 1), Ok(1));
+    assert!(serves(&mut app));
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(worn(&app, player), [(0, 5), (1, 2)]);
+}
+
+#[test]
+fn a_tool_becomes_another_item_with_its_id_and_its_data() {
+    let (mut app, player) = app(2);
+    let saw = r#"(durability: (max: 2, at_end: becomes("m:shard")),
+        tool: (class: "m:saw", speed: 200))"#;
+    let shard = ("shard.ron", "(stack: (max: 1))");
+    app.insert_resource(with_items(&[("saw.ron", saw), shard]));
+    let item = ItemId::new(1).unwrap();
+    *app.world_mut().get_mut::<Inventory>(player).unwrap() =
+        Inventory::from_stored(vec![StoredStack {
+            item,
+            name: "m:saw".to_owned(),
+            quantity: std::num::NonZeroU16::MIN,
+            slot: 1,
+            wear: 1,
+            data: Some(vec![7].into()),
+            inside: Vec::new(),
+        }]);
+    wear(&mut app, player, "m:saw", 1);
+    let inventory = app.world().get::<Inventory>(player).unwrap();
+    let held = inventory.get(1).unwrap();
+    assert_eq!(
+        (held.item, held.name.as_str(), held.wear),
+        (item, "m:shard", 0)
+    );
+    assert_eq!(held.data.as_ref().unwrap().bytes(), [7]);
+    assert!(matches!(recorded(&app)[..], [ItemOp::Turn { wear: 1, .. }]));
+}
+
+#[test]
+fn a_tool_whose_work_costs_nothing_does_not_wear() {
+    let (mut app, player) = app(1);
+    let pick = r#"(durability: (max: 5, costs: (mine: 0)), tool: (class: "m:pick", speed: 200))"#;
+    app.insert_resource(with_items(&[("pick.ron", pick)]));
+    assert_eq!(give(&mut app, player, "m:pick", 1), Ok(1));
+    wear(&mut app, player, "m:pick", 0);
+    assert_eq!(worn(&app, player), [(0, 0)]);
 }
 
 #[test]

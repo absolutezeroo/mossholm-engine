@@ -6,8 +6,9 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    ConsumedItems, ConsumedRules, DEFAULT_STACK, FuelItems, FuelRules, Holds, ItemError, ItemJoins,
-    ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, check,
+    AtEnd, ConsumedItems, ConsumedRules, DEFAULT_STACK, Durability, FuelItems, FuelRules, Holds,
+    ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_USE_COST,
+    UseCosts, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -36,7 +37,7 @@ struct ItemFile {
     stack: Option<Most>,
     /// How much it may be used before it is worn out; left out, it never wears.
     #[serde(default)]
-    durability: Option<Most>,
+    durability: Option<Durability>,
     /// The block it places, by full name.
     #[serde(default)]
     places: Option<String>,
@@ -131,6 +132,8 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
+    // Where the items that wear were read.
+    let mut wearing: Vec<(String, String)> = Vec::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
     for pack in packs {
         for (path, src) in pack.item_files {
@@ -194,6 +197,9 @@ pub(crate) fn load_items<S: AsRef<str>>(
             }
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
+                    if item.durability.is_some() {
+                        wearing.push((file, name.clone()));
+                    }
                     items.insert(name, item);
                 }
                 Err(error) => {
@@ -214,6 +220,15 @@ pub(crate) fn load_items<S: AsRef<str>>(
             errors.push(ContentError::Item { at, error });
         }
     }
+    for (at, name) in wearing {
+        for problem in wear_problems(&name, &items, &unread) {
+            let name = name.clone();
+            errors.push(ContentError::Item {
+                at: at.clone(),
+                error: ItemError::BadWear { name, problem },
+            });
+        }
+    }
     (
         items.into_values().collect(),
         ConsumedItems(consumed),
@@ -221,6 +236,56 @@ pub(crate) fn load_items<S: AsRef<str>>(
         FuelItems(fuels),
         joins,
     )
+}
+
+/// What is wrong with how the item `name` wears, which only the other items tell for its end. One of
+/// `unread`, whose own file is wrong, is told already.
+fn wear_problems(
+    name: &str,
+    items: &BTreeMap<String, ItemType>,
+    unread: &BTreeSet<String>,
+) -> Vec<String> {
+    let Some(item) = items.get(name) else {
+        return Vec::new();
+    };
+    let Some(Durability { costs, at_end, .. }) = &item.durability else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    let UseCosts { mine, told } = *costs;
+    for (cost, of) in [(mine, "mine"), (told, "use")] {
+        if cost > MAX_USE_COST {
+            problems.push(format!("`{of}` costs {cost}, at most {MAX_USE_COST}"));
+        }
+    }
+    if item.tool.is_none() && mine != UseCosts::default().mine {
+        problems.push("`mine` is the cost of a `tool`, which it is not".to_owned());
+    }
+    if item.consumed.is_some() && *at_end != AtEnd::Gone {
+        problems.push("one that is `consumed` is `gone` at its end: see its `leaves`".to_owned());
+    }
+    if let AtEnd::Becomes(other) = at_end {
+        match items.get(other) {
+            _ if other == name => problems.push("it becomes itself".to_owned()),
+            None if unread.contains(other) => {}
+            None => problems.push(format!("becomes `{other}`, which is no item")),
+            Some(other) => {
+                if other.max_stack != 1 {
+                    let (other, stack) = (&other.name, other.max_stack);
+                    problems.push(format!("becomes `{other}`, which stacks to {stack}, not 1"));
+                }
+                let room = |item: &ItemType| {
+                    item.holds
+                        .map_or((0, 0), |holds| (holds.slots, holds.per_slot))
+                };
+                let (had, has) = (room(item), room(other));
+                if has.0 < had.0 || has.1 < had.1 {
+                    problems.push(format!("becomes `{}`, which `holds` less", other.name));
+                }
+            }
+        }
+    }
+    problems
 }
 
 fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
@@ -242,9 +307,8 @@ fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
 /// The item `name` as its file says it, over the block item of that name when there is one:
 /// such a file still places its block unless it names another.
 fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemType {
-    let durability = file.durability.map(|most| most.max);
     // One that wears, or holds stacks, is one of a kind.
-    let stack = if durability.is_some() || file.holds.is_some() {
+    let stack = if file.durability.is_some() || file.holds.is_some() {
         1
     } else {
         DEFAULT_STACK
@@ -252,7 +316,7 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
     ItemType {
         name,
         max_stack: file.stack.map_or(stack, |most| most.max),
-        durability,
+        durability: file.durability,
         places: file
             .places
             .or_else(|| block_item.and_then(|item| item.places.clone())),

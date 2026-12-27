@@ -134,7 +134,7 @@ fn max_stack(name: &str) -> u16 {
 }
 
 fn uses(name: &str) -> u16 {
-    ITEMS.get(id(name)).unwrap().durability.unwrap()
+    ITEMS.get(id(name)).unwrap().uses().unwrap()
 }
 
 /// Plans `action` with a grid of two by two open, then applies it.

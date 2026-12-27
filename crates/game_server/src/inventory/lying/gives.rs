@@ -17,6 +17,7 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::items::ItemType;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
 use game_protocol::LyingEnd;
 use game_sim::{Blocks, LyingBody, TICK_HZ, Tick, VoxelWorld, mining_outcome};
@@ -256,14 +257,22 @@ impl ItemSystem<'_, '_> {
         let (_, inventory) = self.players.get(by.player).ok()?;
         let items = self.items.as_deref()?;
         let holds = |kind: ItemTypeId| {
-            let kind = items.get(kind);
-            kind.is_some_and(|kind| inventory.iter().any(|(_, held)| held.name == kind.name))
+            let serves = |kind: &ItemType| {
+                (inventory.iter())
+                    .any(|(_, held)| held.name == kind.name && !kind.is_worn_out(held.wear))
+            };
+            items.get(kind).is_some_and(serves)
         };
         if let Some(kind) = by.tool {
             return Some(kind).filter(|&kind| holds(kind));
         }
-        let kind = items.id_of(&inventory.get(selected)?.name)?;
-        let tool = items.get(kind)?.tool.as_ref();
+        let held = inventory.get(selected)?;
+        let kind = items.id_of(&held.name)?;
+        // One worn out is a hand.
+        let item = items
+            .get(kind)
+            .filter(|item| !item.is_worn_out(held.wear))?;
+        let tool = item.tool.as_ref();
         (mining_outcome(mining, tool).ticks == 0).then_some(kind)
     }
 

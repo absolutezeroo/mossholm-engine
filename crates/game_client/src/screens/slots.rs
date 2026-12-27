@@ -5,6 +5,7 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use game_content::items::ItemType;
 use game_content::screens::{Direction, SlotHolder, SlotLook};
 use game_protocol::{Container, FIRST_GRID_SLOT, SlotRef};
 use game_sim::Items;
@@ -176,7 +177,7 @@ pub(super) fn fill_slots(
             name: item.map_or("?", |item| item.name.as_str()),
             count: stack.count.get(),
             icon: icons.0.get(&stack.kind).and_then(Option::as_ref),
-            left: left(item.and_then(|item| item.durability), stack.wear),
+            left: left(item.and_then(ItemType::uses), stack.wear),
         };
         commands.entity(entity).with_children(|slot| {
             draw_stack(slot, &shown, style, screen.scale, &theme);

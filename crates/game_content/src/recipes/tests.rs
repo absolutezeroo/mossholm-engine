@@ -123,7 +123,7 @@ fn hand(rest: &str) -> String {
 fn grid(rows: &[&str], items: &ItemRegistry) -> (usize, Vec<Option<Laid>>) {
     let laid = |letter: char| {
         let item = items.id_of(&format!("m:{letter}"))?;
-        let uses = items.get(item)?.durability;
+        let uses = items.get(item)?.uses();
         Some(Laid {
             item,
             count: 1,
@@ -457,7 +457,7 @@ fn the_shipped_recipes_load_and_are_made() {
         let laid = |ingredient: &Ingredient| Laid {
             item: ingredient.items[0],
             count: ingredient.count,
-            uses: loaded.items.get(ingredient.items[0]).unwrap().durability,
+            uses: loaded.items.get(ingredient.items[0]).unwrap().uses(),
         };
         let (columns, places): (usize, Vec<Option<Laid>>) = match &recipe.shape {
             Some(shape) => {

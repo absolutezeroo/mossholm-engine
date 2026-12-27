@@ -46,7 +46,7 @@ pub(crate) enum Spent {
     Held(Arc<[u8]>),
 }
 
-/// On a player: the tools its inventory held at the end of the last frame.
+/// On a player: the tools with a use left that its inventory held at the end of the last frame.
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
 

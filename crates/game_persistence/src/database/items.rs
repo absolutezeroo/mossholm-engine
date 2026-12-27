@@ -156,6 +156,15 @@ async fn apply(
             set_data(tx, from, data.as_deref()).await?;
             record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
         }
+        ItemOp::Turn {
+            from,
+            wear,
+            ref name,
+        } => {
+            turn(tx, from, wear, name).await?;
+            // With its type, which is no longer the one its first row says.
+            record(tx, event(from.item, 0, from.quantity.get(), from.at, true)).await
+        }
     }
 }
 
@@ -168,7 +177,7 @@ struct Event {
     /// What the stack holds after.
     quantity: u16,
     at: ItemSlot,
-    /// The row that makes the stack also says its type.
+    /// The row that makes the stack, or turns it into another type, also says its type.
     makes: bool,
 }
 
@@ -348,6 +357,30 @@ async fn wear_out(
     .bind(i64::from(from.quantity.get()))
     .bind(i64::from(wear))
     .bind(i64::from(by.get()))
+    .execute(&mut **tx)
+    .await?;
+    one(&done, from.item)
+}
+
+/// `from`, found with `wear` uses, is of the type `name` from now on, unworn.
+async fn turn(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    wear: u16,
+    name: &str,
+) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = from.at.owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET type_name = ?7, wear = 0 WHERE item_id = ?1 AND owner_kind = ?2 \
+         AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 AND wear = ?6",
+    )
+    .bind(id(from.item)?)
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(from.at.slot))
+    .bind(i64::from(from.quantity.get()))
+    .bind(i64::from(wear))
+    .bind(name)
     .execute(&mut **tx)
     .await?;
     one(&done, from.item)

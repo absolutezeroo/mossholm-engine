@@ -10,7 +10,7 @@ use game_voxel::registry::is_valid_name;
 use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, Stack};
 
 /// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are,
-/// only `Wear` how worn one is.
+/// only `Wear` and `Turn` how worn one is.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ItemOp {
     /// A stack that did not exist: granted by a command, or made by a block or a recipe.
@@ -36,8 +36,8 @@ pub enum ItemOp {
     Swap { a: Stack, b: Stack },
     /// `count` new items join `into`, a stack of their type: no free slot is needed.
     Add { into: Stack, count: NonZeroU16 },
-    /// The tool `from`, one item that had taken `wear` uses, takes `by` more. Its last use is a
-    /// `Destroy`, not this.
+    /// The tool `from`, one item that had taken `wear` uses, takes `by` more. The last use of one that
+    /// is not kept is a `Destroy` or a `Turn`, not this.
     Wear {
         from: Stack,
         wear: u16,
@@ -47,6 +47,13 @@ pub enum ItemOp {
     SetData {
         from: Stack,
         data: Option<Box<[u8]>>,
+    },
+    /// `from`, one item that had taken `wear` uses, becomes one of the type `name`, unworn: the same
+    /// stack, with its data and the stacks inside it.
+    Turn {
+        from: Stack,
+        wear: u16,
+        name: String,
     },
 }
 
@@ -60,7 +67,9 @@ impl ItemOp {
             Self::Merge { from, into, .. } => [from.at.owner, into.at.owner],
             Self::Swap { a, b } => [a.at.owner, b.at.owner],
             Self::Add { into, .. } => [into.at.owner; 2],
-            Self::Wear { from, .. } | Self::SetData { from, .. } => [from.at.owner; 2],
+            Self::Wear { from, .. } | Self::SetData { from, .. } | Self::Turn { from, .. } => {
+                [from.at.owner; 2]
+            }
         }
     }
 
@@ -76,6 +85,7 @@ impl ItemOp {
             Self::Add { .. } => 6,
             Self::Wear { .. } => 7,
             Self::SetData { .. } => 8,
+            Self::Turn { .. } => 9,
         }
     }
 
@@ -121,6 +131,10 @@ impl ItemOp {
             Self::SetData { data, .. } => (data.as_ref())
                 .is_some_and(|data| data.is_empty() || data.len() > MAX_STACK_DATA_LEN)
                 .then_some("data of no byte, or past what a stack carries"),
+            Self::Turn { from, name, .. } => {
+                (from.quantity.get() != 1 || name.len() > MAX_ITEM_NAME_LEN || !is_valid_name(name))
+                    .then_some("a stack turned that is not one item, or into no item type name")
+            }
         }
     }
 }

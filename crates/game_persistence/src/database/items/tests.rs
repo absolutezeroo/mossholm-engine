@@ -356,6 +356,58 @@ fn a_tool_wears_from_the_wear_it_has() {
     });
 }
 
+/// The same stack: its data stays, its wear does not, and the ledger says what it became.
+#[test]
+fn a_worn_item_turns_into_another_with_what_it_carries() {
+    let temp = TempDir::new("items-turn");
+    block_on(async {
+        let db = world(&temp).await;
+        let from = stack(1, 0, 1);
+        let turn = |wear, name: &str| ItemOp::Turn {
+            from,
+            wear,
+            name: name.to_owned(),
+        };
+        let ops = vec![
+            create(1, ROD, 0, 1),
+            ItemOp::SetData {
+                from,
+                data: Some(Box::from([7])),
+            },
+            ItemOp::Wear {
+                from,
+                wear: 0,
+                by: count(4),
+            },
+            turn(4, STONE),
+        ];
+        commit(&db, of(ops)).await;
+        assert_eq!(stacks(&db).await, [held(1, STONE, 1, 0)]);
+        assert_eq!(wear_of(&db, 1).await, 0);
+        let data: Option<Vec<u8>> = sqlx::query_scalar("SELECT data FROM item WHERE item_id = 1")
+            .fetch_one(db.writer())
+            .await
+            .unwrap();
+        assert_eq!(data, Some(vec![7]));
+        let types: Vec<String> = sqlx::query_scalar(
+            "SELECT type_name FROM item_events WHERE type_name IS NOT NULL ORDER BY event_id",
+        )
+        .fetch_all(db.writer())
+        .await
+        .unwrap();
+        assert_eq!(types, [ROD, STONE]);
+        assert_eq!(unbalanced(&db).await, Vec::<i64>::new());
+        // A wear the database does not have: the whole tick fails.
+        let stale = try_commit(&db, of(vec![turn(4, ROD)])).await;
+        assert!(
+            matches!(stale, Err(DbError::ItemDiverged { .. })),
+            "{stale:?}"
+        );
+        assert_eq!(stacks(&db).await, [held(1, STONE, 1, 0)]);
+        db.close().await.unwrap();
+    });
+}
+
 async fn wear_of(db: &Database, item: i64) -> i64 {
     sqlx::query_scalar("SELECT wear FROM item WHERE item_id = ?1")
         .bind(item)
@@ -410,6 +462,16 @@ fn a_meaningless_operation_is_an_invalid_batch() {
             from: stack(1, 0, 1),
             wear: u16::MAX - 1,
             by: count(2),
+        },
+        ItemOp::Turn {
+            from: stack(1, 0, 2),
+            wear: 0,
+            name: STONE.to_owned(),
+        },
+        ItemOp::Turn {
+            from: stack(1, 0, 1),
+            wear: 0,
+            name: "nameless".to_owned(),
         },
     ];
     for (case, op) in cases.into_iter().enumerate() {

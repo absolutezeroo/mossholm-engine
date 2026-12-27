@@ -413,8 +413,13 @@ mod tests {
     fn only_an_item_that_places_nothing_is_said_to_be_used() {
         let item = Some(ItemTypeId(3));
         let block = Some(BlockId(1));
-        assert_eq!(used_item(HotbarSlot { block: None, item }, None), item);
-        assert_eq!(used_item(HotbarSlot { block, item }, None), None);
+        let holding = |block| HotbarSlot {
+            block,
+            item,
+            worn_out: false,
+        };
+        assert_eq!(used_item(holding(None), None), item);
+        assert_eq!(used_item(holding(block), None), None);
         assert_eq!(used_item(HotbarSlot::default(), None), None);
     }
 }

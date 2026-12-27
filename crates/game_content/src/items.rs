@@ -13,6 +13,7 @@ mod lying;
 mod tags;
 #[cfg(test)]
 mod tests;
+mod wear;
 
 use game_voxel::{
     AIR_NAME, BlockRegistry, ItemTypeId,
@@ -28,6 +29,7 @@ pub use fuel::{FuelItems, FuelRules};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
+pub use wear::{AtEnd, Durability, MAX_USE_COST, UseCosts};
 
 /// The most item types one registry holds: every [`ItemTypeId`].
 pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;
@@ -45,8 +47,9 @@ pub struct ItemType {
     pub name: String,
     /// The most one stack holds: 1 to [`MAX_STACK`], 1 for an item that wears.
     pub max_stack: u16,
-    /// How many uses it takes before it breaks; `None` for an item that does not wear.
-    pub durability: Option<u16>,
+    /// How it wears; `None` for an item that does not. Read back from a snapshot, it has its uses
+    /// alone: what they cost and their end are the server's.
+    pub durability: Option<Durability>,
     /// The block it places, by name: placing picks the state (ADR 0035).
     pub places: Option<String>,
     /// What it gives to mining (ADR 0023); `None`: it mines as a hand does.
@@ -56,6 +59,18 @@ pub struct ItemType {
     /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
     /// client is never told what is inside, so neither the snapshot nor the hash carries it.
     pub holds: Option<Holds>,
+}
+
+impl ItemType {
+    /// How many uses it takes; `None` for an item that does not wear.
+    pub fn uses(&self) -> Option<u16> {
+        self.durability.as_ref().map(|durability| durability.max)
+    }
+
+    /// Whether one that has taken `wear` uses has none left: it mines as a hand does.
+    pub fn is_worn_out(&self, wear: u16) -> bool {
+        self.uses().is_some_and(|uses| wear >= uses)
+    }
 }
 
 /// The stacks an item holds, as a container does (`docs/specs/mod-data.md`).
@@ -97,6 +112,8 @@ pub enum ItemError {
         "item `{0}`: `holds` takes 1 to {MAX_HOLD_SLOTS} `slots` and a `per_slot` of 1 or more"
     )]
     BadHolds(String),
+    #[error("item `{name}`: `durability`: {problem}")]
+    BadWear { name: String, problem: String },
     #[error("item `{0}`: an item that `holds` stacks stacks to 1")]
     HoldsAndStacks(String),
     #[error("item `{name}`: places `{block}`, which is no block")]
@@ -134,7 +151,7 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
             stack: item.max_stack,
         });
     }
-    match item.durability {
+    match item.uses() {
         Some(0) => return Err(ItemError::NoDurability(name())),
         Some(_) if item.max_stack != 1 => return Err(ItemError::WearsAndStacks(name())),
         _ => {}

@@ -8,6 +8,8 @@ use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
 use super::*;
+use crate::inventory::{InventoryLimits, ItemIds};
+use crate::world::ChunkSaves;
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
 
@@ -40,7 +42,13 @@ impl Game {
             dir: "content/m",
             manifest: MANIFEST,
             block_files: &[],
-            item_files: &[("rod.ron", "()"), ("stick.ron", "()")],
+            item_files: &[
+                (
+                    "rod.ron",
+                    "(durability: (max: 5, costs: (use: 3), at_end: broken))",
+                ),
+                ("stick.ron", "()"),
+            ],
             ..engine
         };
         let items = Items(load_packs(&[engine, pack]).unwrap().items);
@@ -55,8 +63,11 @@ impl Game {
             .insert_resource(server)
             .init_resource::<Bodies>()
             .init_resource::<Told>()
+            .init_resource::<ItemIds>()
+            .init_resource::<InventoryLimits>()
+            .init_resource::<ChunkSaves>()
             .insert_resource(Tick(0))
-            .add_systems(FixedPostUpdate, answer_uses)
+            .add_systems(FixedPostUpdate, (answer_uses, take_owed).chain())
             .add_observer(|used: On<'_, '_, ItemUsed>, mut told: ResMut<'_, Told>| {
                 told.0.push((used.item.clone(), used.at));
             });
@@ -118,6 +129,11 @@ impl Game {
         &self.app.world().resource::<Told>().0
     }
 
+    fn wear(&self) -> u16 {
+        let inventory = self.app.world().get::<Inventory>(self.player).unwrap();
+        inventory.get(0).unwrap().wear
+    }
+
     fn refused(&self) -> u32 {
         let world = self.app.world();
         world.get::<UsingItem>(self.player).unwrap().refused
@@ -132,6 +148,29 @@ fn a_use_is_told_at_the_next_tick_and_the_others_see_the_hand_move() {
     assert_eq!(game.told(), [("m:rod".to_owned(), at)]);
     let action = game.app.world().get::<PlayerAction>(game.player).unwrap();
     assert_eq!(action.used, 1);
+}
+
+/// A use that costs more than what is left is done, and is the last: then it is refused.
+#[test]
+fn a_use_costs_what_the_item_says_and_one_worn_out_is_refused() {
+    let mut game = Game::new();
+    game.use_it(game.held, None, BETWEEN_USES + 1);
+    assert_eq!((game.told().len(), game.wear()), (1, 3));
+    game.use_it(game.held, None, BETWEEN_USES + 1);
+    assert_eq!((game.told().len(), game.wear()), (2, 5));
+    assert_eq!(game.refused(), 0);
+    game.use_it(game.held, None, BETWEEN_USES + 1);
+    assert_eq!((game.told().len(), game.wear()), (2, 5));
+    assert_eq!(game.refused(), 1);
+}
+
+/// Refused, a use costs nothing.
+#[test]
+fn a_use_refused_takes_nothing() {
+    let mut game = Game::new();
+    let far = Some(BlockPos::new(i32::MAX, i32::MIN, 0));
+    game.use_it(game.held, far, BETWEEN_USES + 1);
+    assert_eq!((game.refused(), game.wear()), (1, 0));
 }
 
 #[test]

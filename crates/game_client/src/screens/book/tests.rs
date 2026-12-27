@@ -204,7 +204,7 @@ fn a_recipe_says_what_is_made_in_its_place() {
 fn a_worn_out_tool_is_no_tool() {
     let items = shipped().items;
     let tool = kind("wooden_pickaxe");
-    let uses = items.get(tool).unwrap().durability.unwrap();
+    let uses = items.get(tool).unwrap().uses().unwrap();
     let mut recipe = shipped_recipes().recipes()[0].clone();
     recipe.shape = None;
     recipe.ingredients = vec![Ingredient {

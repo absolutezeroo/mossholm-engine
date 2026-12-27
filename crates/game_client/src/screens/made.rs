@@ -6,7 +6,7 @@ use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_content::items::ItemRegistry;
+use game_content::items::{ItemRegistry, ItemType};
 use game_content::recipes::{Grid, Laid, RecipeTable};
 use game_content::screens::SlotGroup;
 use game_protocol::{Container, FIRST_GRID_SLOT, RecipeStop, SlotAction, SlotRef, WireStack};
@@ -90,7 +90,7 @@ fn made(
     let places: Vec<Option<Laid>> = (0..usize::from(grid.count))
         .map(|place| {
             let stack = laid(mirror, place)?;
-            let uses = items.get(stack.kind).and_then(|item| item.durability);
+            let uses = items.get(stack.kind).and_then(ItemType::uses);
             Some(Laid {
                 item: stack.kind,
                 count: stack.count.get(),
@@ -175,7 +175,7 @@ pub(super) fn draw(
             name: item.map_or("?", |item| item.name.as_str()),
             count: made.count,
             icon: icons.0.get(&made.item).and_then(Option::as_ref),
-            left: left(item.and_then(|item| item.durability), made.wear),
+            left: left(item.and_then(ItemType::uses), made.wear),
         };
         commands.entity(entity).with_children(|node| {
             draw_stack(node, &shown, style, screen.scale, &theme);

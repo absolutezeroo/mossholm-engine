@@ -492,7 +492,7 @@ pub(crate) mod tests {
                 .filter_map(|block| {
                     let slot = HotbarSlot {
                         block: Some(block),
-                        item: None,
+                        ..HotbarSlot::default()
                     };
                     Some((slot, blocks.name(block)?.to_owned()))
                 })
