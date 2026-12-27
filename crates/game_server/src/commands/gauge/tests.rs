@@ -178,3 +178,33 @@ fn a_value_is_written_as_a_person_reads_it() {
         assert_eq!(shown(value), expected);
     }
 }
+
+/// `/vitals`, beside the gauges it tells of; the words themselves are tested with `gauges::explain`.
+#[test]
+fn vitals_tell_what_a_gauge_does() {
+    let (mut app, link, _) = owner_app(true);
+    app.init_resource::<crate::gauges::BodyRules>()
+        .insert_resource(game_sim::Tick(0));
+    let said = |text| {
+        let mut args = [""; 8];
+        args[0] = text;
+        done("mossholm.vitals.said", &args)
+    };
+    assert_eq!(
+        command(&mut app, link, "vitals life"),
+        said("life 20 of 20")
+    );
+    assert_eq!(
+        command(&mut app, link, "vitals a:heat"),
+        said("heat 0.5 of 10")
+    );
+    let CommandOutcome::Done(all) = command(&mut app, link, "vitals") else {
+        panic!("it is refused");
+    };
+    let all: String = all.args.iter().map(|arg| arg.as_str()).collect();
+    assert_eq!(
+        all,
+        "heat 0.5 of 10; life 20 of 20; heat 1 of 1; doing: nothing they ask about"
+    );
+    assert!(unknown(&command(&mut app, link, "vitals nothing")));
+}

@@ -432,7 +432,9 @@ the player does; a player being placed waits, and one next to a chunk not loaded
 `tell` sends `WorldToClient::Gauges` to that player's link alone, when it enters and when a value was
 set or a rate changed. `GaugeSaves` (`src/session/saves.rs`) records the values with the player's
 other rows, when they are not what the database was last given; time away does not count, and a
-gauge whose pack is gone keeps its row. `/gauge` is a cheat. Tests: `src/gauges/tests.rs`,
+gauge whose pack is gone keeps its row. `/gauge` is a cheat. `/vitals [gauge]` (`mossholm.trace`,
+`gauges/explain.rs`) says how fast each goes and by what, what a harm was asked and left (`Harmed::last`): it
+reads `Gauges::pulls`, of which the rate itself is the sum, so the two never say otherwise. Tests: `src/gauges/tests.rs`,
 `src/commands/gauge/tests.rs`, `tests/connection/gauges.rs`.
 
 ### What is consumed

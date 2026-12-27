@@ -566,3 +566,49 @@ fn the_shipped_statuses_name_what_is_there() {
         }
     }
 }
+
+/// `/vitals`: what moves a gauge by its name, what is left of a harm, and what struck last.
+#[test]
+fn what_gauges_do_is_told_in_words() {
+    let mut game = Game::new();
+    assert!(game.give("tough") && game.give("fire"));
+    game.ticks(u64::from(S));
+    game.harm("burn", 4_000);
+    let told = |game: &Game, dead| {
+        let world = game.app.world();
+        let explains = Explains {
+            names: world.resource::<GaugeNames>(),
+            rules: world.resource::<GaugeRules>(),
+            bodies: world.resource::<BodyRules>(),
+            gauges: world.get::<PlayerGauges>(game.player).unwrap(),
+            statuses: world.get::<Statuses>(game.player),
+            dead,
+            at: game.now(),
+        };
+        (explains.all(), explains.one(0))
+    };
+    let (all, life) = told(&game, false);
+    assert!(all[0].starts_with("life 17."), "{}", all[0]);
+    assert!(all[0].ends_with(" of 20 -0.5/s"), "{}", all[0]);
+    let expected = [
+        "power 20 of 20",
+        "doing: still",
+        "it has tough for 8.0 s, fire for 3.0 s",
+        "it resists 50% of burn, 50% of lava",
+        "last struck by burn (block) 0.0 s ago: 4 asked, 50% resisted, 2 taken",
+    ];
+    assert_eq!(all[1..], expected);
+    assert_eq!(
+        life[1..],
+        ["fire: -0.5/s as burn, the rest of -1/s resisted"]
+    );
+    // One that took nothing is told too.
+    game.give("proof");
+    game.harm("lava", 3_000);
+    let (all, _) = told(&game, true);
+    assert_eq!(
+        all.last().unwrap(),
+        "last struck by lava (block) 0.0 s ago: 3 asked, 100% resisted, 0 taken"
+    );
+    assert!(all.contains(&"dead: all of them stand still".to_owned()));
+}

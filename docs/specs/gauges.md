@@ -50,6 +50,13 @@ that has it (`Statuses`), and its look is found by name in the client's packs, a
   the particles and sounds of `starts`, `lasts` and `ends`.
 - Later: an animation's layer; moving a gauge's upper bound; reach, mining, breaking and placing, which the edits read.
 
+## Seeing why
+
+`/vitals` (right `mossholm.trace`) tells who asks, of its own player: each gauge with how much it goes up or down in a
+second, what the player does that a `when` may ask about, its statuses and the time left, what it resists, and what last
+struck it: what was asked, how much was resisted or why it was spared, and what was taken. `/vitals life` tells each thing that moves that
+gauge: its own changes by their place in the file, those that wait for their `when`, and each status by name.
+
 ## With the scripts
 
 The files run the rules; a script hears of them and asks. None is needed for a gauge to work.

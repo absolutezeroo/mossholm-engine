@@ -843,6 +843,7 @@
         "mossholm.heard.step": "Footsteps",
         "mossholm.heard.struck": "A block is struck",
         "mossholm.heard.swims": "Swimming",
+        "mossholm.vitals.said": "{0}{1}{2}{3}{4}{5}{6}{7}",
         "mossholm.why.said": "{0}{1}{2}{3}{4}{5}{6}{7}",
         "mossholm.why.nothing": "You aim at no block within reach.",
         "mossholm.why.no_player": "Say where: you have no player here.",

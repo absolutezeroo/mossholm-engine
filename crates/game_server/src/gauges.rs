@@ -31,6 +31,7 @@ use crate::world::WorldClock;
 
 mod consumed;
 pub(crate) mod death;
+mod explain;
 mod harm;
 mod news;
 mod status;
@@ -39,6 +40,7 @@ mod tests;
 
 pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
+pub(crate) use explain::{Explains, shown};
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
 use news::Ends;

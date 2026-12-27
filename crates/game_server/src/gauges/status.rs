@@ -29,7 +29,7 @@ pub(crate) struct StatusKind {
     lasts: Option<u32>,
     again: Again,
     /// What it moves as time passes, counted once.
-    moves: Vec<Move>,
+    pub(super) moves: Vec<Move>,
     /// What it adds to a gauge as it is given, in thousandths, and the kind of harm that is.
     once: Vec<(usize, i32, Option<u16>)>,
     /// What it changes of the body, counted once.
@@ -124,7 +124,7 @@ impl StatusKinds {
         found.next().is_none().then_some(kind)
     }
 
-    fn of(&self, held: &Status) -> Option<&StatusKind> {
+    pub(super) fn of(&self, held: &Status) -> Option<&StatusKind> {
         self.get(self.number(held.name.as_str())?)
     }
 }
@@ -177,9 +177,9 @@ fn change(body: StatusBody, cannot: &[Cannot]) -> BodyChange {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Moment {
     /// The world's clock, which gauges go by.
-    clock: u64,
+    pub(super) clock: u64,
     /// The first tick the player moves in after it.
-    next: Tick,
+    pub(super) next: Tick,
 }
 
 impl Moment {

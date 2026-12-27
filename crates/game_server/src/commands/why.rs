@@ -131,7 +131,7 @@ fn look(input: MoveInput) -> [f32; 3] {
 
 /// `text` cut to what a reply carries: every argument there is, each as long as one may be, the last
 /// ones empty. What does not fit is lost, and `...` in the last one says so.
-fn pieces(text: &str) -> Vec<String> {
+pub(super) fn pieces(text: &str) -> Vec<String> {
     let mut pieces = vec![String::new()];
     for one in text.chars() {
         match pieces.last_mut() {

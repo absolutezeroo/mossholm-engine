@@ -340,6 +340,40 @@ pub struct Move {
     pub harm: Option<Box<str>>,
 }
 
+/// One thing that moves a gauge as time passes, or would: for who asks why it goes as it does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pull<'a> {
+    pub by: PulledBy,
+    /// What it would do in a second, in thousandths.
+    pub each_s: i32,
+    /// The kind of harm it is, `pack:name`.
+    pub harm: Option<&'a str>,
+    /// What is left of it: some may be resisted.
+    pub comes: i32,
+    /// Why nothing is.
+    pub stopped: Option<Stopped>,
+}
+
+/// Where what moves a gauge comes from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PulledBy {
+    /// Its own `changes`, by its place there.
+    Change(usize),
+    /// [`Sway::moves`], by its place there.
+    Move(usize),
+}
+
+/// Why what would move a gauge does not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stopped {
+    /// Its `when` does not hold.
+    When,
+    /// Its player is where nothing harms.
+    Safe,
+    /// Its player builds freely, and the gauge spares those who do.
+    BuildsFreely,
+}
+
 impl GaugesHeld {
     /// Each gauge's value as time passes, by number.
     #[must_use]
@@ -505,6 +539,17 @@ impl Gauges {
         changed
     }
 
+    /// What moves the gauge `number` of the player who holds `held` at `now`, and what would.
+    #[must_use]
+    pub fn pulls<'a>(&'a self, held: &'a GaugesHeld, number: usize, now: u64) -> Vec<Pull<'a>> {
+        let Some(gauge) = self.0.get(number) else {
+            return Vec::new();
+        };
+        let values = self.values(held, now);
+        let pulls = gauge.pulls(held.doing, &values, number, &held.sway);
+        pulls.collect()
+    }
+
     /// The statuses the gauges give, each with whether the player who holds `held` has it since the last
     /// time its gauges were worked out; none before the first.
     pub fn given<'a>(&'a self, held: &GaugesHeld) -> impl Iterator<Item = (&'a str, bool)> {
@@ -640,23 +685,58 @@ impl Gauge {
         doing.has(Doing::BUILDS_FREELY) && !self.drains_free_builders
     }
 
+    /// What moves it, itself being the gauge `number`, or would, and what comes of each.
+    fn pulls<'a>(
+        &'a self,
+        doing: Doing,
+        values: &[i64],
+        number: usize,
+        sway: &'a Sway,
+    ) -> impl Iterator<Item = Pull<'a>> {
+        let own = (0..).zip(&self.changes).map(move |(at, change)| {
+            let holds = change.holds(doing, values);
+            let by = PulledBy::Change(at);
+            (by, change.each_s, change.harm.as_deref(), holds)
+        });
+        let moves = (0..).zip(&sway.moves);
+        let moves = (moves.filter(move |(_, moved)| moved.gauge == number)).map(|(at, moved)| {
+            (
+                PulledBy::Move(at),
+                moved.each_s,
+                moved.harm.as_deref(),
+                true,
+            )
+        });
+        let (spared, safe) = (self.spares(doing), doing.has(Doing::SAFE));
+        own.chain(moves).map(move |(by, each_s, harm, holds)| {
+            let takes = each_s <= 0;
+            let stopped = if !holds {
+                Some(Stopped::When)
+            } else if takes && safe && harm.is_some() {
+                Some(Stopped::Safe)
+            } else if takes && spared {
+                Some(Stopped::BuildsFreely)
+            } else {
+                None
+            };
+            Pull {
+                by,
+                each_s,
+                harm,
+                comes: if stopped.is_some() {
+                    0
+                } else {
+                    sway.left(each_s, harm)
+                },
+                stopped,
+            }
+        })
+    }
+
     /// How much it goes up in a second, in thousandths, itself being the gauge `number`.
     fn rate(&self, doing: Doing, values: &[i64], number: usize, sway: &Sway) -> i32 {
-        let spared = self.spares(doing);
-        let own = (self.changes.iter())
-            .filter(|change| change.holds(doing, values))
-            .map(|change| (change.each_s, change.harm.as_deref()));
-        let moves = (sway.moves.iter())
-            .filter(|moved| moved.gauge == number)
-            .map(|moved| (moved.each_s, moved.harm.as_deref()));
-        let safe = doing.has(Doing::SAFE);
-        let rate: i64 = own
-            .chain(moves)
-            .filter(|(each_s, harm)| *each_s > 0 || !(safe && harm.is_some()))
-            .map(|(each_s, harm)| sway.left(each_s, harm))
-            .filter(|each_s| *each_s > 0 || !spared)
-            .map(i64::from)
-            .sum();
+        let pulls = self.pulls(doing, values, number, sway);
+        let rate: i64 = pulls.map(|pull| i64::from(pull.comes)).sum();
         i32::try_from(rate.clamp(-FASTEST, FASTEST)).unwrap_or_default()
     }
 }

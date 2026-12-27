@@ -355,3 +355,50 @@ fn a_gauge_s_own_harm_is_resisted_too() {
     assert!(gauges.step(&mut held, Doing::default(), 0));
     assert_eq!(gauges.value(&held, 0, seconds(1)), Some(9_000));
 }
+
+/// Who asks why a gauge goes as it does is told each thing that moves it, or would, and their sum is how
+/// fast it goes.
+#[test]
+fn what_moves_a_gauge_is_told_one_by_one() {
+    let gauges = gauges(&[("breath.ron", BREATH)]);
+    let mut held = gauges.held(0, |_| None);
+    let moves = vec![Move {
+        gauge: 0,
+        each_s: -2_000,
+        harm: Some("m:poison".into()),
+    }];
+    let resists = vec![("m:poison".into(), 25)];
+    held.set_sway(Sway { moves, resists }, 0);
+    let told = |held: &mut GaugesHeld, doing, now| {
+        gauges.step(held, doing, now);
+        let pulls = gauges.pulls(held, 0, now);
+        let comes: i32 = pulls.iter().map(|pull| pull.comes).sum();
+        assert_eq!(comes, held.flows()[0].rate());
+        let each = pulls.iter();
+        each.map(|pull| (pull.by, pull.comes, pull.stopped))
+            .collect::<Vec<_>>()
+    };
+    let (breathes, status) = (PulledBy::Change(1), PulledBy::Move(0));
+    let waits = (PulledBy::Change(0), 0, Some(Stopped::When));
+    assert_eq!(
+        told(&mut held, Doing::default(), 0),
+        [waits, (breathes, 4_000, None), (status, -1_500, None)]
+    );
+    assert_eq!(
+        told(&mut held, Doing::SAFE, 1),
+        [
+            waits,
+            (breathes, 4_000, None),
+            (status, 0, Some(Stopped::Safe))
+        ]
+    );
+    assert_eq!(
+        told(&mut held, Doing::BUILDS_FREELY, 2),
+        [
+            waits,
+            (breathes, 4_000, None),
+            (status, 0, Some(Stopped::BuildsFreely))
+        ]
+    );
+    assert!(gauges.pulls(&held, 9, 2).is_empty());
+}
