@@ -26,7 +26,7 @@ use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{Consumed, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES};
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, Recipe, RecipeKind,
-    RecipeTable, Shape,
+    RecipeShape, RecipeTable,
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
@@ -691,7 +691,7 @@ fn decode_recipes(
                     places.push(reader.take()?);
                 }
                 let mirrored = reader.take()?;
-                Some(Shape {
+                Some(RecipeShape {
                     columns,
                     places,
                     mirrored,

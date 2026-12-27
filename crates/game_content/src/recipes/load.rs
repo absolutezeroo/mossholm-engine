@@ -7,8 +7,8 @@ use serde::de::DeserializeOwned;
 
 use super::{
     ALWAYS, GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS,
-    MAX_RECIPE_FILE_BYTES, Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape,
-    problem,
+    MAX_RECIPE_FILE_BYTES, Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeShape,
+    RecipeTable, problem,
 };
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
@@ -354,7 +354,7 @@ impl Names<'_> {
 }
 
 /// The shape a file draws, its empty sides cut.
-fn shape(file: &RecipeFile) -> Result<Option<Shape>, String> {
+fn shape(file: &RecipeFile) -> Result<Option<RecipeShape>, String> {
     let side = usize::from(MAX_GRID_SIDE);
     if file.keys.len() > MAX_INGREDIENTS {
         return Err(format!("`keys` has more than {MAX_INGREDIENTS} letters"));
@@ -410,7 +410,7 @@ fn shape(file: &RecipeFile) -> Result<Option<Shape>, String> {
     let width = right - left + 1;
     let kept = rows.iter().take(bottom + 1).skip(top);
     let places = kept.flat_map(|row| row.iter().copied().skip(left).take(width));
-    Ok(Some(Shape {
+    Ok(Some(RecipeShape {
         columns: u8::try_from(width).unwrap_or(MAX_GRID_SIDE),
         places: places.collect(),
         mirrored: file.mirrored,

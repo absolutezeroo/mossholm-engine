@@ -165,7 +165,7 @@ pub struct Recipe {
     /// What it takes: each once in a shape, whatever its places are.
     pub ingredients: Vec<Ingredient>,
     /// How they are laid; `None` for any order.
-    pub shape: Option<Shape>,
+    pub shape: Option<RecipeShape>,
     /// The first is what the grid shows.
     pub gives: Vec<(ItemTypeId, u16)>,
     pub group: Option<String>,
@@ -201,7 +201,7 @@ pub struct Ingredient {
 
 /// How the ingredients of a recipe are laid, with no empty column nor row on its sides.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct Shape {
+pub struct RecipeShape {
     pub columns: u8,
     /// Row by row: 0 for an empty place, else one more than the ingredient's place in its list.
     pub places: Vec<u8>,
@@ -209,7 +209,7 @@ pub struct Shape {
     pub mirrored: bool,
 }
 
-impl Shape {
+impl RecipeShape {
     #[must_use]
     pub fn rows(&self) -> usize {
         self.places
