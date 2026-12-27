@@ -307,10 +307,10 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `ci`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
-  - uses: `(crate root)`, `bench_world`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
+  - uses: `(crate root)`, `bench_world`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::others`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
   - used by: `(crate root)`, `fly_bench::game`, `fly_bench::options`, `fly_bench::ready`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
-  - uses: `(crate root)`, `json`
+  - uses: `(crate root)`, `fly_bench::others`, `json`
   - used by: `fly_bench`
 - **`fly_bench::game`** `crates/xtask/src/fly_bench/game.rs`: The game process of a bench: started with its output in a log, watched, and killed when dropped.
   - uses: `(crate root)`, `fly_bench`, `fly_bench::ready`
@@ -318,6 +318,8 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`fly_bench::options`** `crates/xtask/src/fly_bench/options.rs`: The command line of `fly-bench` read into its options: each flag, its range and its default.
   - uses: `(crate root)`, `bench_world`, `fly_bench`
   - used by: `fly_bench`
+- **`fly_bench::others`** `crates/xtask/src/fly_bench/others.rs`: What the machine's other programs take of the processor during a flight: a compiler started half way made the frames of a build look twice as uneven as those of the build before it.
+  - used by: `fly_bench`, `fly_bench::analysis`
 - **`fly_bench::profile`** `crates/xtask/src/fly_bench/profile.rs`: `fly-bench --profile`: the game's per-system times over the flight (`game/profile`, which needs a build with `bevy/trace`), printed and kept; `--compare-profile a.json b.json` puts two of them side by side, the largest change first (Unity Profile Analyzer's table).
   - uses: `json`
   - used by: `fly_bench`

@@ -2,6 +2,7 @@
 //! remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks
 //! streamed, and the rendering diagnostics, printed as a table with one column per run.
 
+use super::others::LOUD;
 use crate::Result;
 use crate::json::Json;
 
@@ -60,6 +61,8 @@ pub struct Sample {
     /// The flying speed level the player asks for, and where they look, in degrees.
     pub fly_speed: Option<f64>,
     pub heading: Option<f64>,
+    /// Cores the machine's other programs kept busy then ([`super::others`]).
+    pub others: Option<f64>,
     pub chunks_loaded: Option<f64>,
     pub chunks_meshed: Option<f64>,
     /// The reported diagnostics present in the line.
@@ -111,6 +114,7 @@ pub fn parse_line(line: &str) -> Result<Sample> {
         position,
         fly_speed: number(&["status", "player", "fly_speed_requested"]),
         heading: number(&["status", "facing", "yaw_deg"]),
+        others: number(&["others", "cores"]),
         chunks_loaded: chunks("loaded"),
         chunks_meshed: chunks("meshed"),
         diagnostics,
@@ -207,6 +211,15 @@ pub struct DiagnosticStats {
     pub max: f64,
 }
 
+/// What the machine's other programs took, in cores.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Others {
+    pub mean: f64,
+    pub max: f64,
+    /// For how many seconds they weighed on the frames.
+    pub loud_seconds: f64,
+}
+
 /// A run, summarized.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
@@ -223,6 +236,7 @@ pub struct Summary {
     /// Least and most over the run: one value each, unless a hand was on the mouse.
     pub fly_speed: Option<(f64, f64)>,
     pub heading: Option<(f64, f64)>,
+    pub others: Option<Others>,
     /// First and last values.
     pub chunks_loaded: Option<(f64, f64)>,
     pub chunks_meshed: Option<(f64, f64)>,
@@ -258,6 +272,18 @@ fn longest_stop(samples: &[Sample]) -> Option<f64> {
         }
     }
     Some(longest / 1000.0)
+}
+
+fn others(samples: &[Sample], seconds: f64) -> Option<Others> {
+    let cores: Vec<f64> = samples.iter().filter_map(|s| s.others).collect();
+    let max = cores.iter().copied().reduce(f64::max)?;
+    let count = cores.len() as f64;
+    let loud = cores.iter().filter(|&&cores| cores > LOUD).count() as f64;
+    Some(Others {
+        mean: cores.iter().sum::<f64>() / count,
+        max,
+        loud_seconds: seconds * loud / count,
+    })
 }
 
 pub fn summarize(samples: &[Sample]) -> Result<Summary> {
@@ -299,15 +325,17 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
             ))
         })
         .collect();
+    let seconds = (last.t_ms - first.t_ms) / 1000.0;
     Ok(Summary {
         samples: samples.len(),
-        seconds: (last.t_ms - first.t_ms) / 1000.0,
+        seconds,
         frames: FrameStats::of(&times),
         distance: positions.map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()),
         longest_stop: longest_stop(samples),
         climb: positions.map(|(a, b)| b[1] - a[1]),
         fly_speed: least_most(samples, |s| s.fly_speed),
         heading: least_most(samples, |s| s.heading),
+        others: others(samples, seconds),
         chunks_loaded: first_last(samples, |s| s.chunks_loaded),
         chunks_meshed: first_last(samples, |s| s.chunks_meshed),
         diagnostics,
@@ -401,6 +429,18 @@ pub fn report(runs: &[(String, Summary)]) -> String {
     };
     row("fly speed level", &|s| range(s.fly_speed));
     row("heading (degrees)", &|s| range(s.heading));
+    row("other programs (cores) mean / max", &|s| {
+        s.others.map_or_else(
+            || "-".to_owned(),
+            |others| format!("{:.2} / {:.2}", others.mean, others.max),
+        )
+    });
+    row(&format!("others over {LOUD} cores"), &|s| {
+        s.others.map_or_else(
+            || "-".to_owned(),
+            |others| format!("{:.1} s", others.loud_seconds),
+        )
+    });
     let span = |pair: Option<(f64, f64)>| {
         pair.map_or_else(|| "-".to_owned(), |(a, b)| format!("{a:.0} -> {b:.0}"))
     };
@@ -522,6 +562,37 @@ mod tests {
         assert_eq!(summary.fly_speed, Some((-1.0, 2.0)));
         let table = report(&[("run".to_owned(), summary)]);
         assert!(table.contains("-1 to 2"), "{table}");
+    }
+
+    #[test]
+    fn what_other_programs_took_is_told_with_the_flight() {
+        let line = |t_ms: u32, cores: f64| {
+            parse_line(&format!(
+                r#"{{"t_ms":{t_ms},"frame_times_ms":[8.0],"others":{{"cores":{cores}}}}}"#
+            ))
+            .unwrap()
+        };
+        let flight = [
+            line(0, 0.5),
+            line(1_000, 0.5),
+            line(2_000, 6.0),
+            line(4_000, 2.0),
+        ];
+        let summary = summarize(&flight).unwrap();
+        // One line of four, over 4 s; exactly the limit is not over it.
+        let expected = Others {
+            mean: 2.25,
+            max: 6.0,
+            loud_seconds: 1.0,
+        };
+        assert_eq!(summary.others, Some(expected));
+        let table = report(&[("run".to_owned(), summary)]);
+        assert!(table.contains("2.25 / 6.00"), "{table}");
+        // A flight recorded before, or a machine that does not tell.
+        assert_eq!(
+            summarize(&parse_lines(FIXTURE).unwrap()).unwrap().others,
+            None
+        );
     }
 
     #[test]
