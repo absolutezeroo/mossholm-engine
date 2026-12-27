@@ -6,7 +6,7 @@ use game_voxel::{Cell, Face, ItemTypeId, mining::Tool};
 
 use super::{Fixture, NOW, brk, editor, fixture_with};
 use crate::edit::limiter::MINING_TOLERANCE_TICKS;
-use crate::edit::mining::START_KEPT_TICKS;
+use crate::edit::mining::{LATE_TICKS, START_KEPT_TICKS};
 use crate::edit::*;
 use crate::world::ChunkResidency;
 
@@ -41,7 +41,7 @@ impl Fixture {
     fn start(&self, limiter: &mut EditLimiter, x: i32, tool: Option<Tool>) {
         let block = BlockPos::new(x, 0, 0);
         let held = tool.map(|tool| (ItemTypeId(0), tool));
-        limiter.start_mining(&self.world, editor(self.feet), block, held, NOW);
+        limiter.start_mining(&self.world, editor(self.feet), block, (held, true), NOW);
     }
 
     /// Breaks `(x, 0, 0)`, `after` ticks past [`NOW`].
@@ -136,7 +136,7 @@ fn a_start_is_within_the_bodys_own_reach() {
         let mut editor = editor(f.feet).unwrap();
         editor.body.reach = reach;
         let mut limiter = limiter();
-        limiter.start_mining(&f.world, Some(editor), block, None, NOW);
+        limiter.start_mining(&f.world, Some(editor), block, (None, true), NOW);
         limiter.mining.is_some()
     };
     let eyes = editor(f.feet).unwrap().eyes();
@@ -154,10 +154,10 @@ fn a_player_who_may_not_build_starts_nothing() {
     let mut asking = editor(f.feet).unwrap();
     let block = BlockPos::new(3, 0, 0);
     let mut limiter = limiter();
-    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    limiter.start_mining(&f.world, Some(asking), block, (None, true), NOW);
     assert_ne!(limiter.act(&f.registry), game_net::Act::Nothing);
     asking.may_build = false;
-    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    limiter.start_mining(&f.world, Some(asking), block, (None, true), NOW);
     assert_eq!(limiter.act(&f.registry), game_net::Act::Nothing);
 }
 
@@ -258,7 +258,7 @@ fn a_hit_on_a_connected_arm_is_mined_like_the_rest() {
     let mut limiter = limiter();
     let refused = Some(EditRejection::NotMined(pos));
     assert_eq!(f.edit_after(&mut limiter, edit, 0), refused);
-    limiter.start_mining(&f.world, editor(f.feet), pos, None, NOW);
+    limiter.start_mining(&f.world, editor(f.feet), pos, (None, true), NOW);
     assert_eq!(f.edit_after(&mut limiter, edit, 90), None);
 }
 
@@ -291,7 +291,7 @@ fn a_part_of_a_mixed_cell_takes_its_own_time() {
     };
     // By hand: the planks' half takes 90 ticks, the stone's 210.
     let mut limiter = limiter();
-    limiter.start_mining(&f.world, editor(f.feet), pos, None, NOW);
+    limiter.start_mining(&f.world, editor(f.feet), pos, (None, true), NOW);
     let refused = Some(EditRejection::NotMined(pos));
     assert_eq!(f.edit_after(&mut limiter, edit, 60), refused);
     assert_eq!(f.edit_after(&mut limiter, edit, 90), None);
@@ -310,37 +310,108 @@ fn a_start_long_over_times_nothing() {
     assert_eq!(f.break_after(&mut limiter, 3, late), None);
 }
 
-/// What a status changes of the hands counts from the start or at the end, the better of the two: the client
-/// may have learnt of it, or of its end, a little later.
+fn hands(mine: i16) -> HandsChange {
+    HandsChange { mine, reach: 0 }
+}
+
+/// Whether the stone at 3 may be broken with `tool`, `in_hand` from its start or not, once the hands were so
+/// for so many ticks, one after the other, each looked at as the server does.
+fn mined(tool: Option<Tool>, in_hand: &[bool], then: &[(i16, u32)]) -> bool {
+    let f = slow_stone();
+    let mut limiter = limiter();
+    let block = BlockPos::new(3, 0, 0);
+    let mut by = editor(f.feet).unwrap();
+    let mut each = then
+        .iter()
+        .flat_map(|&(mine, ticks)| std::iter::repeat_n(hands(mine), ticks as usize));
+    by.hands = hands(then[0].0);
+    let held = tool.map(|tool| (ItemTypeId(0), tool));
+    limiter.start_mining(&f.world, Some(by), block, (held, in_hand[0]), NOW);
+    let mut now = NOW;
+    let mut last = by.hands;
+    for tick in 1.. {
+        let Some(hands) = each.next() else {
+            break;
+        };
+        now = Tick(NOW.0 + tick);
+        let there = in_hand.get(tick as usize).or(in_hand.last()).unwrap();
+        limiter.go_on_mining(hands, *there, now);
+        last = hands;
+    }
+    let cell = f.world.cell(block).unwrap();
+    limiter.has_mined(&f.registry, block, (cell, cell.first), last, now)
+}
+
+/// The fewest ticks of `mine` after `then` in which the stone goes by hand.
+fn takes(then: &[(i16, u32)], mine: i16) -> u32 {
+    let long_enough = |ticks: &u32| {
+        let all: Vec<_> = then.iter().copied().chain([(mine, *ticks)]).collect();
+        mined(None, &[true], &all)
+    };
+    (0..1_000).find(long_enough).unwrap()
+}
+
+/// What a status changes of the hands counts for as long as it lasts.
 #[test]
 fn the_hands_change_how_long_a_block_takes() {
-    let hands = |mine| HandsChange { mine, reach: 0 };
-    let (fast, plain) = (hands(100), hands(0));
     let needed = TICKS * 3;
-    for (at_first, at_last, takes) in [
-        (plain, plain, needed),
-        (fast, fast, needed / 2),
-        (fast, plain, needed / 2),
-        (plain, fast, needed / 2),
-        (hands(-50), hands(-50), needed * 2),
-    ] {
-        let f = slow_stone();
-        let mut limiter = limiter();
-        let block = BlockPos::new(3, 0, 0);
-        let by = Editor {
-            hands: at_first,
-            ..editor(f.feet).unwrap()
-        };
-        limiter.start_mining(&f.world, Some(by), block, None, NOW);
-        let cell = f.world.cell(block).unwrap();
-        let mined = |after: u32| {
-            let now = Tick(NOW.0 + after);
-            limiter.has_mined(&f.registry, block, (cell, cell.first), at_last, now)
-        };
-        let early = takes - MINING_TOLERANCE_TICKS - 1;
-        assert!(
-            !mined(early) && mined(early + 1),
-            "{at_first:?} {at_last:?}"
-        );
+    for (mine, all) in [(0, needed), (100, needed / 2), (-50, needed * 2)] {
+        assert_eq!(takes(&[], mine), all - MINING_TOLERANCE_TICKS, "{mine}");
     }
+    // Faster from half way on: the second half takes half as long.
+    let rest = needed / 4 + u32::from(!needed.is_multiple_of(4));
+    assert_eq!(
+        takes(&[(0, needed / 2)], 100),
+        rest - MINING_TOLERANCE_TICKS
+    );
+    // Slower: but for what the client may not know yet.
+    let first = 10;
+    let left = needed - (first + LATE_TICKS) * 2;
+    assert_eq!(
+        takes(&[(100, first)], 0),
+        LATE_TICKS + left - MINING_TOLERANCE_TICKS
+    );
+}
+
+/// Failed before: the whole block was judged by the hands of its last tick.
+#[test]
+fn hands_made_fast_for_the_last_tick_save_a_tick() {
+    assert!(!mined(None, &[true], &[(0, TICKS), (400, 1)]));
+}
+
+/// Failed before: a break on time was refused once a status had made its block take far less.
+#[test]
+fn a_long_block_that_became_a_short_one_still_goes() {
+    // The client learns of it two seconds late.
+    let slowed = TICKS * 3 * 10;
+    assert!(mined(None, &[true], &[(-90, slowed / 2), (400, 60)]));
+    assert!(!mined(None, &[true], &[(400, START_KEPT_TICKS + 100)]));
+}
+
+/// The tool a client names works while it is in the player's hand, never beside what another item gives.
+#[test]
+fn a_tool_that_is_not_in_hand_mines_nothing_for_long() {
+    let with_it = TICKS / 2;
+    let pick = || Some(pickaxe());
+    assert!(mined(pick(), &[true], &[(0, with_it)]));
+    // On its way to the hand as the block is started.
+    assert!(mined(pick(), &[false, true], &[(0, with_it)]));
+    // Never there: the hands that something else makes fast are not those that hold it.
+    let by_hand = |ticks| mined(None, &[true], &[(400, ticks)]);
+    assert!(by_hand(TICKS));
+    let long = slow_stone();
+    let block = BlockPos::new(3, 0, 0);
+    let cell = long.world.cell(block).unwrap();
+    let slow_tool = Tool {
+        speed: 100,
+        ..pickaxe()
+    };
+    let mut limiter = limiter();
+    let mut by = editor(long.feet).unwrap();
+    by.hands = hands(400);
+    let held = Some((ItemTypeId(0), slow_tool));
+    limiter.start_mining(&long.world, Some(by), block, (held, false), NOW);
+    let now = Tick(NOW.0 + TICKS * 4);
+    limiter.go_on_mining(by.hands, false, now);
+    assert!(!limiter.has_mined(&long.registry, block, (cell, cell.first), by.hands, now));
 }

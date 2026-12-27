@@ -501,8 +501,10 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 - What is in hand gives no status that moves a gauge's `max`: scrolling the bar past it would cost life at each
   turn. What is worn may (C4b), its status given before the player's gauges are brought within their bounds.
 - Nor one that acts at `once`: put away and taken out again, it would do it again. The same for what is worn.
-- A block's time counts the hands at the start and at the end, the better of the two: the client learns of a change
-  of its hand a little after the server.
+- A block's time counts the hands tick by tick, on both sides, and a tool only while it is in hand: judged at the
+  start or at the end alone, an item taken out for the last instant would serve for the whole block, and a tool named
+  from the bag would work beside what another item gives. The client learns of a change a little after the server: half a
+  second of the best speed is left to it, once for each block.
 
 ## C5: bags, quivers, belts
 

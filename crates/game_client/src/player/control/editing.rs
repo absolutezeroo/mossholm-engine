@@ -243,10 +243,8 @@ pub(crate) fn edit_from_mouse(
         mining.gone(item);
         return Some(edit);
     }
-    let needed = mode
-        .hands(*tick)
-        .mining(mining_outcome(blocks.mining(block), tool).ticks);
-    if needed == 0 {
+    let ticks = mining_outcome(blocks.mining(block), tool).ticks;
+    if ticks == 0 {
         // A block that takes no time goes at the press, one for each.
         stop_mining(&mut mining, *tick, &mut senders);
         if !actions.just_pressed(action::BREAK) {
@@ -261,7 +259,8 @@ pub(crate) fn edit_from_mouse(
         part: block,
         item,
     };
-    match mining.hold(target, needed, *tick, cooldown.0.is_ready(*tick)) {
+    let pace = (ticks, mode.hands(*tick).speed());
+    match mining.hold(target, pace, *tick, cooldown.0.is_ready(*tick)) {
         Step::Start => {
             // Before the break, on the same ordered channel: the server times from it.
             if let Ok(mut sender) = senders.single_mut() {

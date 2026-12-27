@@ -135,9 +135,15 @@ impl HandsChange {
     /// does.
     #[must_use]
     pub fn mining(self, ticks: u32) -> u32 {
-        let speed = (100 + i32::from(self.mine)).min(MOST).max(LEAST_MINING);
-        let took = (u64::from(ticks) * 100).div_ceil(u64::from(speed.unsigned_abs()));
+        let took = (u64::from(ticks) * 100).div_ceil(u64::from(self.speed()));
         u32::try_from(took).unwrap_or(u32::MAX)
+    }
+
+    /// How fast these hands mine, in percent of ordinary ones: never none.
+    #[must_use]
+    pub fn speed(self) -> u32 {
+        let speed = (100 + i32::from(self.mine)).clamp(LEAST_MINING, MOST);
+        speed.unsigned_abs()
     }
 
     /// `body` with these hands: it reaches a block at least, or as far as it did when that is less, and

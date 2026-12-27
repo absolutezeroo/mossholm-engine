@@ -1,12 +1,14 @@
 //! What a player is mining (ADR 0023): where the server saw it start, and the judgement of the
 //! break that follows.
 //!
-//! What the player's statuses change of its hands (ADR 0086) counts at both ends, the better of the two: one
-//! that ends or begins on the way is not known to the client at the same tick.
+//! What the player's statuses change of its hands (ADR 0086) counts for as long as it lasts, tick by tick
+//! ([`Work`]): an item taken in hand for the last instant saves an instant. So does the tool that the client says
+//! it holds: it works for as long as it is in the player's hand, and no other's gifts work with it. The client
+//! learns of a change a little after the server, which it is let off once for each block.
 //!
 //! The time is the server's: from the tick it applies the client's `ClientIntent::Mine` to the
 //! tick it applies the break, the two in the order they were sent ([`HeldEdits`]). The client
-//! claims no duration, only what it holds, until the hand is read from the inventory.
+//! claims no duration, only what it holds, which its hand is asked for.
 //!
 //! The tool held at the start of a break that takes time is what wears by it
 //! ([`EditLimiter::tool_at_work`], `inventory::wear_tools`).
@@ -27,6 +29,10 @@ use super::{EditLimiter, Editor};
 /// only a late message takes longer; past this, what was started has likely gone and come back.
 pub(super) const START_KEPT_TICKS: u32 = 5 * TICK_HZ;
 
+/// Ticks in which one block goes on being mined at the best speed it was, once that is over: what a client may
+/// take to know.
+pub(super) const LATE_TICKS: u32 = TICK_HZ / 2;
+
 /// The block a link is mining.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct MiningStart {
@@ -38,6 +44,66 @@ pub(super) struct MiningStart {
     /// What its statuses changed of its hands then.
     hands: HandsChange,
     at: Tick,
+    work: Work,
+}
+
+/// What was done of the block being mined.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Work {
+    /// Ticks, each times the speed it was mined at, in percent.
+    done: u64,
+    /// Up to which tick.
+    until: Tick,
+    /// The speed it is mined at, 0 with a tool that is not in hand.
+    speed: u32,
+    /// The best it was.
+    best: u32,
+    /// Ticks it may still be mined at that one ([`LATE_TICKS`]).
+    late: u32,
+}
+
+impl Work {
+    /// Nothing done yet at `now`. What is not in hand yet may be on its way, and is then worked with by
+    /// ordinary hands.
+    fn new(hands: HandsChange, in_hand: bool, now: Tick) -> Self {
+        let speed = hands.speed();
+        Self {
+            done: 0,
+            until: now,
+            speed: if in_hand { speed } else { 0 },
+            best: if in_hand { speed } else { speed.min(100) },
+            late: LATE_TICKS,
+        }
+    }
+
+    /// It went on up to `now`, at `speed`.
+    fn go_on(&mut self, speed: u32, now: Tick) {
+        let passed = now.0.wrapping_sub(self.until.0);
+        let late = if speed < self.best {
+            passed.min(self.late)
+        } else {
+            0
+        };
+        let of = |ticks: u32, speed: u32| u64::from(ticks) * u64::from(speed);
+        let more = of(late, self.best).saturating_add(of(passed - late, speed));
+        self.done = self.done.saturating_add(more);
+        self.late -= late;
+        self.best = self.best.max(speed);
+        (self.until, self.speed) = (now, speed);
+    }
+
+    /// Whether it was long enough on what takes `ticks` to ordinary hands, but for `tolerance`, and is not long
+    /// over.
+    fn is_enough(&self, ticks: u32, tolerance: u32) -> bool {
+        let needed = u64::from(ticks) * 100;
+        let kept = u64::from(START_KEPT_TICKS) * u64::from(self.best);
+        let done = if self.done.saturating_sub(needed) > kept {
+            0
+        } else {
+            self.done
+        };
+        done.saturating_add(u64::from(tolerance) * u64::from(self.speed)) >= needed
+    }
 }
 
 impl MiningStart {
@@ -47,20 +113,21 @@ impl MiningStart {
 }
 
 impl EditLimiter {
-    /// `editor` starts mining `pos` at `now` with `held`, in place of what it mined before; a
-    /// block out of its reach or not loaded, or one it may not break, is mined by nobody.
+    /// `editor` starts mining `pos` at `now` with `held`, which may not be `in_hand` yet, in place of what it
+    /// mined before; a block out of its reach or not loaded, or one it may not break, is mined by nobody.
     pub(super) fn start_mining(
         &mut self,
         world: &VoxelWorld,
         editor: Option<Editor>,
         pos: BlockPos,
-        held: Option<(ItemTypeId, Tool)>,
+        (held, in_hand): (Option<(ItemTypeId, Tool)>, bool),
         now: Tick,
     ) {
         // As the break it times (`check`): with the right to, from its own body's eyes, within its reach.
         let reached = editor.is_some_and(|editor| {
             editor.may_build && within_reach(editor.eyes(), pos, editor.body.reach + REACH_SLACK)
         });
+        let hands = editor.map_or_else(HandsChange::default, |editor| editor.hands);
         self.mining = reached
             .then(|| world.cell(pos))
             .flatten()
@@ -68,9 +135,24 @@ impl EditLimiter {
                 pos,
                 cell,
                 held,
-                hands: editor.map_or_else(HandsChange::default, |editor| editor.hands),
+                hands,
                 at: now,
+                work: Work::new(hands, in_hand, now),
             });
+    }
+
+    /// The tool that what is being mined is mined with, `None` within for none; `None` when nothing is.
+    pub(super) fn mines_with(&self) -> Option<Option<ItemTypeId>> {
+        let start = self.mining.as_ref()?;
+        Some(start.held.as_ref().map(|&(kind, _)| kind))
+    }
+
+    /// What is being mined went on up to `now`, by such `hands`, that tool being `in_hand` or not.
+    pub(super) fn go_on_mining(&mut self, hands: HandsChange, in_hand: bool, now: Tick) {
+        if let Some(start) = &mut self.mining {
+            let speed = if in_hand { hands.speed() } else { 0 };
+            start.work.go_on(speed, now);
+        }
     }
 
     /// It mines no more: what it breaks next is mined from its own start.
@@ -108,8 +190,8 @@ impl EditLimiter {
     }
 
     /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at `now` by one whose
-    /// `hands` are so: when the time it takes, less the tolerance, has passed since the same cell holding the
-    /// same blocks was started (none, without a start).
+    /// `hands` are so: once the same cell holding the same blocks was mined for the time it takes, less the
+    /// tolerance (not at all, without a start).
     pub(super) fn has_mined(
         &self,
         registry: &BlockRegistry,
@@ -128,12 +210,10 @@ impl EditLimiter {
         // With no start, nothing was spent on it and nothing is known to be held: a block the
         // tolerance covers whole still goes.
         let needed = mining_outcome(Some(rules), start.and_then(MiningStart::tool)).ticks;
-        let at_first = start.map_or(hands, |start| start.hands);
-        let needed = hands.mining(needed).min(at_first.mining(needed));
-        let spent = start
-            .map(|start| now.0.wrapping_sub(start.at.0))
-            .filter(|&spent| spent <= needed.saturating_add(START_KEPT_TICKS))
-            .unwrap_or(0);
-        spent.saturating_add(self.mining_tolerance) >= needed
+        let mut work = start.map_or_else(|| Work::new(hands, true, now), |start| start.work);
+        // What this very tick adds, when it was not told of it yet.
+        let speed = if work.speed == 0 { 0 } else { hands.speed() };
+        work.go_on(speed, now);
+        work.is_enough(needed, self.mining_tolerance)
     }
 }

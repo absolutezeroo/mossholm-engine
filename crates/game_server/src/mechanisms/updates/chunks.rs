@@ -79,6 +79,7 @@ impl BlockUpdates {
             touch: _,
             statuses: _,
             consumed: _,
+            held: _,
             lying: _,
         } = rules;
         let Self {

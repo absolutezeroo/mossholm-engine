@@ -14,8 +14,8 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
 use game_sim::{
-    Applied, Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, Recipes, SimPos, Statuses,
-    Tick, VoxelWorld, body_in, breaks_at_once, exchanged, hands_of,
+    Applied, Blocks, Bodies, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes, SimPos,
+    Statuses, Tick, VoxelWorld, body_in, breaks_at_once, exchanged, hands_of,
 };
 use game_voxel::{Aabb, BlockId, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -239,6 +239,14 @@ pub(crate) fn apply_edit_requests(
     let mut bodies: Option<(Vec<Aabb>, usize)> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut asking = None;
+        // Tick by tick: what is in its hand, and what that changes, counts while it is so.
+        if let Some(tool) = limiter.mines_with() {
+            let by = *asking.get_or_insert_with(|| editors.of(link, identity, rights, *tick));
+            let (player, editor) = by.unzip();
+            let hands = editor.map_or_else(HandsChange::default, |editor| editor.hands);
+            let in_hand = tool.is_none_or(|tool| purse.in_hand(player, tool));
+            limiter.go_on_mining(hands, in_hand, *tick);
+        }
         while let Some(HeldEdit {
             tick: asked_at,
             request,
@@ -268,7 +276,9 @@ pub(crate) fn apply_edit_requests(
                         .filter(|&item| purse.has_tool(player, item))
                         .zip(items.as_deref())
                         .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
-                    limiter.start_mining(&world, editor, block, held, *tick);
+                    let in_hand =
+                        (held.as_ref()).is_none_or(|&(tool, _)| purse.in_hand(player, tool));
+                    limiter.start_mining(&world, editor, block, (held, in_hand), *tick);
                     // What a container holds is read while it is mined.
                     if editor.is_some()
                         && let Some(cell) = world.cell(block)

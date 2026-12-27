@@ -172,6 +172,11 @@ impl Purse<'_, '_> {
         Some(self.in_use.get(player).ok()?.0?.kind)
     }
 
+    /// Whether `kind`, which its client says it mines with, is in the hand of `player`.
+    pub(super) fn in_hand(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
+        self.asks_none.is_some() || player.and_then(|player| self.held(player)) == Some(kind)
+    }
+
     /// Whether `player` holds one `block` to place.
     pub(super) fn holds(&self, player: Option<Entity>, block: BlockId) -> bool {
         self.asks_none.is_some()

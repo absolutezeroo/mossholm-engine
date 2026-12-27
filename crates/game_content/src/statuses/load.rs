@@ -202,6 +202,16 @@ fn given_by_items(
         let given = rules.gives.iter().map(|given| &*given.status);
         given.map(move |status| (format!("item `{item}`"), status))
     });
+    // Ended by a fluid, it would end and begin again at every tick.
+    for (block, rule) in &loaded.rules.fluids {
+        for status in &rule.contact.ends {
+            if let Some(item) = by_items.get(status.as_str()) {
+                let message =
+                    format!("it ends `{status}`, which item `{item}` gives as long as it is held");
+                found.push(problem(&format!("block `{block}`"), message));
+            }
+        }
+    }
     let followed = written.values().filter_map(|one| {
         let then = one.rules.then.as_deref()?;
         Some((one.file.clone(), then))

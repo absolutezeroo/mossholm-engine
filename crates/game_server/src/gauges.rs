@@ -42,7 +42,9 @@ mod tests;
 pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use explain::{Explains, shown};
-pub(crate) use given::{GivenKinds, ItemsGive};
+#[cfg(test)]
+pub(crate) use given::GivenKinds;
+pub(crate) use given::ItemsGive;
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
 use news::Ends;
@@ -378,6 +380,19 @@ fn step(
             if !gauges.emptied(&rules, now) {
                 let doing = gauges.held.doing();
                 gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            }
+            // What it holds is known wherever it is.
+            if let Some((statuses, gives)) = statuses.as_mut().zip(gives)
+                && !gauges.was_dead
+            {
+                let mut lasting = Lasting {
+                    bodies: &content,
+                    rules: &rules,
+                    gauges,
+                    statuses,
+                    at,
+                };
+                lasting.follow_items(gives);
             }
             continue;
         };

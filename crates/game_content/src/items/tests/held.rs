@@ -7,14 +7,18 @@ use crate::statuses::{StatusSource, load_statuses};
 
 /// What is wrong with the statuses `files` beside these items.
 fn beside(items: &[(&str, &str)], files: &[(&str, &str)]) -> String {
-    let loaded = with_items(items).unwrap();
+    of(&with_items(items).unwrap(), files)
+}
+
+/// What is wrong with the statuses `files` beside this content.
+fn of(loaded: &crate::blocks::LoadedPacks, files: &[(&str, &str)]) -> String {
     let manifest = crate::pack::parse_manifest(MOD_MANIFEST).unwrap();
     let source = StatusSource {
         dir: MOD_DIR,
         manifest: &manifest,
         files,
     };
-    match load_statuses(&[source], &loaded, &PackHarms::default()) {
+    match load_statuses(&[source], loaded, &PackHarms::default()) {
         Ok(_) => String::new(),
         Err(LoadError::Invalid(errors)) => {
             let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
@@ -74,4 +78,18 @@ fn a_status_given_while_held_is_no_other_things_to_give() {
     let first = r#"(lasts_s: 1, then: "mymod:calm")"#;
     let found = beside(&[CHARM], &[("calm.ron", "()"), ("first.ron", first)]);
     assert!(found.contains("statuses/first.ron"), "{found}");
+}
+
+/// Failed before: the fluid ended it and the hand gave it back, at every tick.
+#[test]
+fn a_fluid_does_not_end_what_is_given_while_held() {
+    let mut loaded = with_items(&[CHARM]).unwrap();
+    let fluids = crate::test_support::shipped().rules.fluids;
+    let (name, mut rule) = fluids.into_iter().next().unwrap();
+    rule.contact.gives = None;
+    rule.contact.ends = vec!["mymod:calm".to_owned()];
+    loaded.rules.fluids = [(name.clone(), rule)].into();
+    let found = of(&loaded, &[("calm.ron", "()")]);
+    let said = format!("block `{name}`: it ends `mymod:calm`, which item `mymod:charm` gives");
+    assert!(found.contains(&said), "{found}");
 }
