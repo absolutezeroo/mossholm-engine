@@ -22,6 +22,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::recipes::MAX_INGREDIENTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
@@ -48,8 +49,9 @@ pub(crate) use system::{
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
-/// Range of `inventory_slots`: never more than a player's load reads back.
-pub const INVENTORY_SLOTS_RANGE: RangeInclusive<u32> = 1..=MAX_PLAYER_STACKS as u32;
+/// Range of `inventory_slots`: never more than a player's load reads back, with the largest grid full.
+pub const INVENTORY_SLOTS_RANGE: RangeInclusive<u32> =
+    1..=(MAX_PLAYER_STACKS - MAX_INGREDIENTS) as u32;
 
 /// Default of `stack_data_bytes` in `server.ron`.
 pub const DEFAULT_STACK_DATA_BYTES: u32 = 16 * 1024;
@@ -248,6 +250,15 @@ pub(crate) fn plugin(app: &mut App) {
             requests::apply_ui_requests
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::send_edit_results)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // Once what the tick opened, closed and asked is done, whoever did it.
+            requests::give_grids_back
+                .in_set(ServerSet::Commands)
+                // Where the dead that come back stand, and after every command.
+                .after(crate::session::follow_rights)
                 .run_if(crate::shutdown::running),
         )
         .add_systems(

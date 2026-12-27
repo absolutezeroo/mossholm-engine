@@ -473,6 +473,7 @@ fn a_players_stacks_come_with_it_in_slot_order() {
                     quantity: NonZeroU16::MIN,
                 },
                 wear: 0,
+                by: NonZeroU16::MIN,
             },
         ],
         ..Default::default()

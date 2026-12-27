@@ -203,6 +203,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
         &net.screens,
         &net.skies,
         &game_content::gauges::GaugeTable::default(),
+        &Default::default(),
     );
     let air_only = BlockRegistry::new(vec![game_voxel::registry::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
@@ -217,6 +218,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
         &Default::default(),
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
@@ -261,6 +263,7 @@ fn a_body_that_cannot_be_disconnects_the_client() {
         &Default::default(),
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
@@ -302,6 +305,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
         &Default::default(),
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     RegistrySnapshot {
@@ -319,6 +323,7 @@ fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToCli
         &Default::default(),
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     (

@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:lever` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "S",
+        "C",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:stick"),
+        "C": (item: "mossholm_survival:cobblestone"),
+    },
+    gives: [(item: "mossholm_survival:lever")],
+    group: "signals",
+)

@@ -12,6 +12,7 @@ use game_content::screens::{
     Screen, SlotLook,
 };
 
+use super::made::MadeNode;
 use super::state::{ScreenOp, ScreenState};
 use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
@@ -64,7 +65,7 @@ pub(super) struct ButtonPictures {
     disabled: Handle<Image>,
 }
 
-/// One slot of a group; its content comes with the items (roadmap I3).
+/// One slot of a group.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub struct SlotNode {
     pub group: String,
@@ -150,15 +151,12 @@ impl Skin<'_> {
         picture(self.image(texture), slice, self.scale)
     }
 
-    /// A slot's node and look, at `node`'s place.
-    fn slot(&self, node: Node, group: &str, index: u16, style: SlotLook) -> impl Bundle {
+    /// A slot's node and look, at `node`'s place: what it is, `is` says.
+    fn slot<B: Bundle>(&self, node: Node, is: B, style: SlotLook) -> impl Bundle + use<B> {
         let (node, background, border) = slot_node(self.theme, self.scale, node, &style);
         (
             node,
-            SlotNode {
-                group: group.to_owned(),
-                index,
-            },
+            is,
             SlotStyle(style),
             Hovered::default(),
             background,
@@ -198,7 +196,20 @@ impl Skin<'_> {
             ElementKind::Slot { group, index, slot } => {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
-                let mut entity = parent.spawn((self.slot(node, group, *index, style), view));
+                let is = SlotNode {
+                    group: group.clone(),
+                    index: *index,
+                };
+                let mut entity = parent.spawn((self.slot(node, is, style), view));
+                if let Some(texture) = picture {
+                    entity.insert(self.picture(&texture, None));
+                }
+                entity
+            }
+            ElementKind::Made { slot } => {
+                let style = self.slot_look(slot.as_ref());
+                let picture = style.image.clone();
+                let mut entity = parent.spawn((self.slot(node, MadeNode, style), view));
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -276,6 +287,7 @@ impl Skin<'_> {
             ElementKind::Panel
             | ElementKind::Image { .. }
             | ElementKind::Slot { .. }
+            | ElementKind::Made { .. }
             | ElementKind::SlotGrid { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
@@ -342,8 +354,11 @@ impl Skin<'_> {
                 let end = count.map_or(size, |count| first.saturating_add(count));
                 let style = self.slot_look(slot.as_ref());
                 for index in *first..end.min(size) {
-                    let mut entity =
-                        parent.spawn(self.slot(Node::default(), group, index, style.clone()));
+                    let is = SlotNode {
+                        group: group.clone(),
+                        index,
+                    };
+                    let mut entity = parent.spawn(self.slot(Node::default(), is, style.clone()));
                     if let Some(texture) = &style.image {
                         entity.insert(self.picture(texture, None));
                     }
@@ -353,6 +368,7 @@ impl Skin<'_> {
             | ElementKind::Text { .. }
             | ElementKind::Button { .. }
             | ElementKind::Slot { .. }
+            | ElementKind::Made { .. }
             | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }

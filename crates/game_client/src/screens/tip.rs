@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use game_sim::Items;
 
 use super::ScreenRoot;
+use super::made::{MadeNode, MadeNow};
 use super::slots::inventory_slot;
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
@@ -37,12 +38,15 @@ fn in_words(path: &str) -> String {
     })
 }
 
-/// Keeps one name shown: that of the stack in the slot under the pointer.
+/// What the pointer may be over: a slot, or what a grid makes.
+type Named<'a> = (Entity, Option<&'a SlotNode>, &'a SlotStyle, &'a Hovered);
+
+/// Keeps one name shown: that of the stack in the slot under the pointer, or of what the grid makes.
 pub(super) fn name_hovered(
     screens: Query<'_, '_, &ScreenRoot>,
-    slots: Query<'_, '_, (Entity, &SlotNode, &SlotStyle, &Hovered)>,
+    slots: Query<'_, '_, Named<'_>, Or<(With<SlotNode>, With<MadeNode>)>>,
     tips: Query<'_, '_, (Entity, &ChildOf, &SlotTip)>,
-    mirror: Option<Res<'_, InventoryMirror>>,
+    (mirror, made): (Option<Res<'_, InventoryMirror>>, Res<'_, MadeNow>),
     items: Option<Res<'_, Items>>,
     texts: Res<'_, Texts>,
     theme: Res<'_, UiTheme>,
@@ -50,9 +54,13 @@ pub(super) fn name_hovered(
 ) {
     let wanted = screens.single().ok().and_then(|screen| {
         let (entity, node, style, _) = slots.iter().find(|(.., hovered)| hovered.get())?;
-        let mirror = mirror.as_ref()?;
-        let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
-        let item = items.as_ref()?.get(stack.kind)?;
+        let kind = if let Some(node) = node {
+            let mirror = mirror.as_ref()?;
+            mirror.at(inventory_slot(screen, node, mirror)?)?.kind
+        } else {
+            made.0?.item
+        };
+        let item = items.as_ref()?.get(kind)?;
         let name = item_name(&texts, &item.name);
         Some((entity, name, &style.0, screen.scale))
     });

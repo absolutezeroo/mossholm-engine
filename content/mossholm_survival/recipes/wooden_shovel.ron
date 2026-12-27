@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:wooden_shovel` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "P",
+        "S",
+        "S",
+    ],
+    keys: {
+        "P": (item: "#mossholm_survival:planks"),
+        "S": (item: "mossholm_survival:stick"),
+    },
+    gives: [(item: "mossholm_survival:wooden_shovel")],
+    group: "tools",
+)

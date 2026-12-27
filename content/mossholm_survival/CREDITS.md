@@ -52,6 +52,9 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `comparator_on.png`
 - `copper_block.png`
 - `copper_ore.png`
+- `crafting_table_front.png`
+- `crafting_table_side.png`
+- `crafting_table_top.png`
 - `crying_obsidian.png`
 - `dark_oak_leaves.png`
 - `dark_oak_log_top.png`
@@ -132,7 +135,7 @@ From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack
 Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/item/`): `wooden_axe.png`, `wooden_hoe.png`, `wooden_pickaxe.png`,
 `wooden_shovel.png`, `wooden_sword.png`, `apple.png`, `bowl.png`, `bread.png`, `dried_kelp.png`,
-`glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`. `wooden_hammer.png` is
+`glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`. `wooden_hammer.png` is
 ours (`tools/item_pictures/hammer.py`).
 
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us

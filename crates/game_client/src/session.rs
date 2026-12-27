@@ -17,7 +17,7 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use game_content::gauges::GaugeBounds;
 use game_protocol::GaugesNow;
-use game_sim::{Blocks, Flow, Items, Skies, Tick, VoxelWorld};
+use game_sim::{Blocks, Flow, Items, Recipes, Skies, Tick, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
 use crate::app_state::AppState;
@@ -202,6 +202,7 @@ fn remove_registry(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<Blocks>();
     commands.remove_resource::<Items>();
     commands.remove_resource::<Skies>();
+    commands.remove_resource::<Recipes>();
 }
 
 /// Disconnects every client entity still linked and leaves the session.

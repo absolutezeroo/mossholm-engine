@@ -253,7 +253,8 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
             &loaded.bodies,
             &loaded.screens,
             &loaded.skies,
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         ),
         crate::content_hash(
             &other.registry,
@@ -261,7 +262,8 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
             &other.bodies,
             &other.screens,
             &other.skies,
-            &crate::gauges::GaugeTable::default()
+            &crate::gauges::GaugeTable::default(),
+            &Default::default()
         )
     );
     let built = crate::snapshot::build_snapshot(
@@ -271,6 +273,7 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
         &loaded.screens,
         &loaded.skies,
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =

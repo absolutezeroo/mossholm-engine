@@ -557,6 +557,8 @@ pub fn check_menu(
                 name: name.to_owned(),
                 count,
                 from: SlotHolder::Player,
+                columns: 0,
+                makes: Vec::new(),
             })
             .collect(),
         ..ScreenDef::default()

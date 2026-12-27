@@ -39,6 +39,10 @@ pub struct ScreenSession {
     container: Option<BlockPos>,
     /// The cell whose container is to be opened once read.
     opening: Option<BlockPos>,
+    /// The cell of the block that the open screen came with and shows nothing of: a place to work at.
+    block: Option<BlockPos>,
+    /// Whether what lay in the grid of the screen before may still be there ([`Self::settle`]).
+    just_opened: bool,
 }
 
 /// What a player did on the screen it has open, for whoever listens.
@@ -57,7 +61,8 @@ impl ScreenSession {
         // Back to 1 after 65,535 openings: a request that old cannot still travel.
         self.last = self.last.checked_add(1).unwrap_or(1);
         self.open = Some((self.last, screen));
-        (self.container, self.opening) = (None, None);
+        (self.container, self.opening, self.block) = (None, None, None);
+        self.just_opened = true;
         // What was still to be said of the screen before is moot: this one replaces it.
         self.untold.clear();
         self.untold.push(UiToClient::OpenScreen {
@@ -72,6 +77,28 @@ impl ScreenSession {
         let session = self.open(screen);
         self.container = Some(cell);
         session
+    }
+
+    /// Opens `screen` at the block of `cell`, of which it shows nothing, as [`Self::open`].
+    pub(crate) fn open_at(&mut self, screen: u16, cell: BlockPos) -> u16 {
+        let session = self.open(screen);
+        self.block = Some(cell);
+        session
+    }
+
+    /// The cell of the block that the open screen came with, when it shows nothing of it.
+    pub(crate) fn block(&self) -> Option<BlockPos> {
+        self.open.and(self.block)
+    }
+
+    /// Whether the open screen's grid may still hold what lay in the one before.
+    pub(crate) fn just_opened(&self) -> bool {
+        self.open.is_some() && self.just_opened
+    }
+
+    /// The grid of the open screen holds only what is laid there from now on.
+    pub(crate) fn settle(&mut self) {
+        self.just_opened = false;
     }
 
     /// The open session and the cell whose container it shows.
@@ -101,7 +128,7 @@ impl ScreenSession {
         let open = self.screen(session).is_some();
         if open {
             self.open = None;
-            (self.container, self.opening) = (None, None);
+            (self.container, self.opening, self.block) = (None, None, None);
             self.untold.clear();
         }
         open
@@ -112,7 +139,7 @@ impl ScreenSession {
         let Some((session, _)) = self.open.take() else {
             return false;
         };
-        (self.container, self.opening) = (None, None);
+        (self.container, self.opening, self.block) = (None, None, None);
         // After its opening, when that is still to be told: the client may be showing the
         // screen it replaced, which only this closes.
         self.untold.push(UiToClient::CloseScreen { session });

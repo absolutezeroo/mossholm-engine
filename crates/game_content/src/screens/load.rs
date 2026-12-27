@@ -9,11 +9,12 @@ use game_voxel::registry::is_valid_name;
 use super::hud::{HUD, HudCondition, gauge_name};
 use super::menu::{ListSpec, MenuSpec};
 use super::{
-    Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
-    MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
-    ScreenPack, Screens, SlotLook, ValueKind,
+    Click, Element, ElementKind, Errors, Length, MAX_GRID_KINDS, MAX_SCREEN_DEPTH,
+    MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES,
+    MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef,
+    ScreenLook, ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, ValueKind,
 };
+use crate::recipes::MAX_GRID_SIDE;
 use crate::{
     ContentError, LoadError, file_stem,
     lang::is_text_key,
@@ -178,6 +179,30 @@ fn check_name(file: &str, name: &str, seen: &mut BTreeSet<String>, errors: &mut 
     }
 }
 
+/// Why what `group` says of a grid cannot be.
+fn grid_problem(group: &SlotGroup) -> Option<String> {
+    let (columns, side) = (u16::from(group.columns), u16::from(MAX_GRID_SIDE));
+    if group.from != SlotHolder::Grid {
+        return (columns != 0 || !group.makes.is_empty())
+            .then(|| "`columns` and `makes` are of a group `from: Grid`".to_owned());
+    }
+    let whole = (1..=side).contains(&columns)
+        && group.count.checked_rem(columns) == Some(0)
+        && group.count <= columns * side;
+    if !whole {
+        return Some(format!(
+            "a grid has 1 to {side} `columns`, and a `count` that fills 1 to {side} rows of them"
+        ));
+    }
+    let kinds: BTreeSet<&str> = group.makes.iter().map(String::as_str).collect();
+    let named = (1..=MAX_GRID_KINDS).contains(&group.makes.len())
+        && kinds.len() == group.makes.len()
+        && kinds.into_iter().all(is_valid_name);
+    (!named).then(|| {
+        format!("`makes` has 1 to {MAX_GRID_KINDS} kinds of place, `pack:name`, each once")
+    })
+}
+
 /// The rules a definition is held to, from a file or from a snapshot.
 pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
     for (list, len) in [
@@ -190,6 +215,14 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
             errors.push(error_at(file, message));
         }
     }
+    let grids = definition.slots.iter();
+    let grids = grids.filter(|group| group.from == SlotHolder::Grid).count();
+    if grids > 1 {
+        errors.push(error_at(
+            file,
+            format!("{grids} groups `from: Grid`, at most 1"),
+        ));
+    }
     let mut groups = BTreeSet::new();
     let mut total = 0_u32;
     for group in &definition.slots {
@@ -198,6 +231,9 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
         if group.count == 0 {
             let message = format!("`{}`: 1 to {MAX_SCREEN_SLOTS} slots", group.name);
             errors.push(error_at(file, message));
+        }
+        if let Some(problem) = grid_problem(group) {
+            errors.push(error_at(file, format!("`{}`: {problem}", group.name)));
         }
     }
     if total > u32::from(MAX_SCREEN_SLOTS) {
@@ -569,6 +605,14 @@ impl<'a> LookCheck<'a> {
                 }
                 self.slots(group, *first, *count);
             }
+            ElementKind::Made { slot } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                if self.definition.grid().is_none() {
+                    self.error("a Made shows what a group `from: Grid` makes".to_owned());
+                }
+            }
         }
     }
 
@@ -609,6 +653,7 @@ impl<'a> LookCheck<'a> {
             element.kind,
             ElementKind::Button { .. }
                 | ElementKind::Slot { .. }
+                | ElementKind::Made { .. }
                 | ElementKind::Scroll
                 | ElementKind::Switch { .. }
                 | ElementKind::Cycler { .. }

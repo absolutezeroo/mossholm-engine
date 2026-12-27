@@ -63,7 +63,7 @@ pub use physics::touch::{Fall, landed_on, touched};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};
-pub use world::{Blocks, GaugeNames, Items, Skies, VoxelWorld};
+pub use world::{Blocks, GaugeNames, Items, Recipes, Skies, VoxelWorld};
 
 use std::time::Duration;
 

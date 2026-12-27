@@ -204,6 +204,13 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// What the screen's grid makes of what lies in it, drawn as a slot (ADR 0092), empty while it makes
+    /// nothing. A click makes it once, dragging it to a slot puts it there, and a click with Shift held
+    /// makes as many as can be. In a screen with a group `from: Grid` only.
+    Made {
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
     /// The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
     Tabs { of: String },
     /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,

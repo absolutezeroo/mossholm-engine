@@ -35,6 +35,7 @@ use game_content::{
     bodies::PackBodies,
     gauges::PackGauges,
     items::ItemRegistry,
+    recipes::RecipeTable,
     skies::PackSkies,
     snapshot::{SnapshotError, build_snapshot},
 };
@@ -43,7 +44,7 @@ use game_protocol::{
     BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
     RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
 };
-use game_sim::{Blocks, Bodies, GaugeNames, Gauges, Items, Skies, Tick};
+use game_sim::{Blocks, Bodies, GaugeNames, Gauges, Items, Recipes, Skies, Tick};
 use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -119,9 +120,8 @@ fn told(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
 }
 
 /// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`], the
-/// skies ([`Skies`]), the gauges ([`GaugeNames`], [`GaugeRules`]) and their
-/// [`ContentSnapshot`],
-/// together, so what the server plays with and what its clients receive can never differ. `packs`:
+/// skies ([`Skies`]), the gauges ([`GaugeNames`], [`GaugeRules`]), the recipes ([`Recipes`]) and
+/// their [`ContentSnapshot`], together, so what the server plays with and what its clients receive can never differ. `packs`:
 /// the ids of the packs all this comes from. Both
 /// binaries and every test server call it. Fails when the snapshot does not build or does not
 /// check (content past the snapshot's caps), a body cannot be, or the packs cannot be told: the
@@ -134,6 +134,7 @@ pub fn insert_world_registry(
     screens: PackScreens,
     skies: PackSkies,
     gauges: &PackGauges,
+    recipes: RecipeTable,
     packs: &[String],
 ) -> Result<(), WorldContentError> {
     let packs = told(packs)?;
@@ -145,6 +146,7 @@ pub fn insert_world_registry(
         &screens.defs,
         &skies,
         &gauges.table(),
+        &recipes,
     )?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
@@ -171,6 +173,7 @@ pub fn insert_world_registry(
     .insert_resource(Skies(skies))
     .insert_resource(GaugeNames(gauges.table()))
     .insert_resource(GaugeRules(Gauges::new(gauges)))
+    .insert_resource(Recipes(recipes))
     .insert_resource(bodies);
     Ok(())
 }
@@ -700,6 +703,7 @@ mod tests {
             Default::default(),
             Default::default(),
             &PackGauges::default(),
+            Default::default(),
             &[],
         );
         assert!(

@@ -1,4 +1,4 @@
-// How `screens/inventory.ron` looks: the storage above, the hotbar below. Lengths are in the
+// How `screens/inventory.ron` looks: the grid above, the storage, the hotbar below. Lengths are in the
 // look's pixels: the client scales them by a whole number.
 //
 // A slot's look is set by `slot: (...)`, here for every slot or on one `SlotGrid` or `Slot`, every
@@ -30,6 +30,17 @@
                 slice: 8,
                 layout: (direction: Column, gap: 6, padding: 12),
                 children: [
+                    (kind: Text(text: "mossholm_survival.screen.crafting.title", color: "493333")),
+                    // What is laid, and what it makes: a click takes it once, with Shift as many times as can be.
+                    (
+                        kind: Panel,
+                        layout: (direction: Row, gap: 10, center: true),
+                        children: [
+                            (kind: SlotGrid(group: "grid", columns: 2)),
+                            (kind: Image(texture: "arrow"), layout: (width: Px(24), height: Px(16))),
+                            (kind: Made()),
+                        ],
+                    ),
                     (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "493333")),
                     (kind: SlotGrid(group: "storage", columns: 9)),
                     (kind: SlotGrid(group: "hotbar", columns: 9)),

@@ -339,3 +339,59 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
         assert!(errors.contains(expected), "{expected}: {errors}");
     }
 }
+
+/// A grid says its columns and what it makes, fills whole rows, and is alone; what is made is shown where
+/// there is one.
+#[test]
+fn a_grid_is_whole_and_says_what_it_makes() {
+    let grid =
+        |rest: &str| format!(r#"slots: [(name: "input", count: 4), (name: "laid", {rest})]"#);
+    let with = |rest: &str| {
+        let mut pack = good();
+        let (_, definition) = pack.definitions.first_mut().expect("one definition");
+        *definition = definition.replace(r#"slots: [(name: "input", count: 4)]"#, &grid(rest));
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, "(kind: Made()),");
+        pack
+    };
+    let screens = load(&[with(
+        r#"count: 6, from: Grid, columns: 3, makes: ["ns:hand"]"#,
+    )])
+    .expect("loads");
+    let laid = screens["ns:press"].definition.grid().expect("a grid");
+    assert_eq!((laid.count, laid.columns), (6, 3));
+    for (rest, expected) in [
+        (
+            r#"count: 5, from: Grid, columns: 3, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        (r#"count: 6, from: Grid, makes: ["ns:hand"]"#, "rows"),
+        (
+            r#"count: 20, from: Grid, columns: 2, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        (
+            r#"count: 10, from: Grid, columns: 10, makes: ["ns:hand"]"#,
+            "rows",
+        ),
+        ("count: 6, from: Grid, columns: 3", "kinds of place"),
+        (
+            r#"count: 6, from: Grid, columns: 3, makes: ["hand"]"#,
+            "kinds of place",
+        ),
+        (
+            r#"count: 6, from: Grid, columns: 3, makes: ["ns:hand", "ns:hand"]"#,
+            "each once",
+        ),
+        (r#"count: 6, columns: 3"#, "from: Grid"),
+        (r#"count: 6"#, "a Made shows"),
+        (
+            r#"count: 1, from: Grid, columns: 1, makes: ["ns:hand"]), (name: "other", count: 1,
+                from: Grid, columns: 1, makes: ["ns:hand"]"#,
+            "at most 1",
+        ),
+    ] {
+        let error = load(&[with(rest)]).expect_err("refused").to_string();
+        assert!(error.contains(expected), "{rest}: {error}");
+    }
+}

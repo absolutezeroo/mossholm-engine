@@ -1,11 +1,12 @@
 //! What the slots of the open screen hold: the player's inventory, or the container the screen
 //! shows, as the server told them (`net::inventory`). A group says whose slots it shows; those of
-//! each holder follow one another from its first, in the definition's order.
+//! each holder follow one another from its first, in the definition's order. A grid's are the player's
+//! too, past those of its inventory.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::screens::{Direction, SlotHolder, SlotLook};
-use game_protocol::{Container, SlotRef};
+use game_protocol::{Container, FIRST_GRID_SLOT, SlotRef};
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
@@ -24,6 +25,23 @@ const LABEL_CHARS: u16 = 7;
 /// items' looks (`crate::character`).
 #[derive(Resource, Default, Debug)]
 pub(crate) struct ItemIcons(pub HashMap<ItemTypeId, Option<Handle<Image>>>);
+
+/// The items that what is on the screen shows and nobody holds: their pictures are drawn too.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct WantedIcons(Vec<ItemTypeId>);
+
+impl WantedIcons {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ItemTypeId> {
+        self.0.iter().copied()
+    }
+
+    /// One more, kept until the session ends: its picture is.
+    pub(super) fn add(&mut self, item: ItemTypeId) {
+        if !self.0.contains(&item) {
+            self.0.push(item);
+        }
+    }
+}
 
 /// What a slot shows of its stack, a child of the slot.
 #[derive(Component)]
@@ -202,15 +220,17 @@ pub(super) fn inventory_slot(
         .take_while(|group| group.name != slot.group)
         .filter(|group| group.from == holder)
         .fold(0_u16, |sum, group| sum.saturating_add(group.count));
-    let container = match holder {
-        SlotHolder::Player => Container::Player,
-        SlotHolder::Block => Container::Screen {
-            session: mirror.session()?,
-        },
+    let (container, start) = match holder {
+        SlotHolder::Player => (Container::Player, 0),
+        SlotHolder::Grid => (Container::Player, FIRST_GRID_SLOT),
+        SlotHolder::Block => {
+            let session = mirror.session()?;
+            (Container::Screen { session }, 0)
+        }
     };
     Some(SlotRef {
         container,
-        slot: first.checked_add(slot.index)?,
+        slot: first.checked_add(slot.index)?.checked_add(start)?,
     })
 }
 

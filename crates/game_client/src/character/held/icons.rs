@@ -11,7 +11,7 @@ use game_voxel::ItemTypeId;
 use super::{ItemLooks, shape};
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
-use crate::screens::ItemIcons;
+use crate::screens::{ItemIcons, WantedIcons};
 use crate::shading::{ShadingLook, ShadingSettings};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
@@ -33,6 +33,7 @@ pub(super) fn draw_icons(
     mirror: Option<Res<'_, InventoryMirror>>,
     // Where blocks are free, the bar holds what the inventory does not.
     (hotbar, selected): (Option<Res<'_, Hotbar>>, Option<Res<'_, SelectedBlock>>),
+    wanted: Res<'_, WantedIcons>,
     mut icons: ResMut<'_, ItemIcons>,
     mut images: ResMut<'_, Assets<Image>>,
 ) {
@@ -77,7 +78,7 @@ pub(super) fn draw_icons(
     let (before, seen) = slots.split_at((picked / page * page).min(slots.len()));
     let barred = seen.iter().chain(before).filter_map(|slot| slot.item);
     let mut left = IN_A_FRAME;
-    for kind in carried.chain(barred) {
+    for kind in carried.chain(wanted.iter()).chain(barred) {
         if icons.0.contains_key(&kind) {
             continue;
         }

@@ -72,6 +72,9 @@ pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/s
 /// `content/mossholm_survival/loot/` and `item_tags/` (ADR 0092).
 pub static GAME_LOOT_FILES: Files = LazyLock::new(|| read("mossholm_survival/loot"));
 pub static GAME_ITEM_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/item_tags"));
+/// `content/mossholm_survival/recipes/` and `recipe_kinds/` (ADR 0092).
+pub static GAME_RECIPE_FILES: Files = LazyLock::new(|| read("mossholm_survival/recipes"));
+pub static GAME_RECIPE_KIND_FILES: Files = LazyLock::new(|| read("mossholm_survival/recipe_kinds"));
 /// `content/mossholm_survival/assets/statuses/` and `assets/harms/`: their looks (ADR 0086).
 pub static GAME_STATUS_LOOK_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/assets/statuses"));
@@ -178,6 +181,31 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
         },
     ])
     .expect("the shipped packs load")
+}
+
+/// The recipes of the shipped packs, on the items of [`shipped`].
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): the shipped recipes always load, which \
+              `game_content`'s own tests check"
+)]
+pub fn shipped_recipes() -> crate::recipes::RecipeTable {
+    let loaded = shipped();
+    let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
+    let tags = crate::items::ItemTagSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_ITEM_TAG_FILES,
+    };
+    let tags = crate::items::load_item_tags(&[tags], &loaded).expect("the shipped tags load");
+    let source = crate::recipes::RecipeSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        recipes: &GAME_RECIPE_FILES,
+        kinds: &GAME_RECIPE_KIND_FILES,
+    };
+    crate::recipes::load_recipes(&[source], &loaded, &tags).expect("the shipped recipes load")
 }
 
 /// What the skies of the shipped packs look like, by name.

@@ -12,6 +12,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Block tags](#block-tags)
 - [Items](#items): Item tags
 - [Loot](#loot)
+- [Recipes](#recipes)
 - [Block appearances](#block-appearances)
 - [Block families](#block-families)
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
@@ -179,6 +180,21 @@ more than 1,024 items at once. `unknown_biomes` asks for the biomes once the lan
 sent: a client is not to know what is under a block. The report checks them (`loot`). Tests:
 `src/loot/tests.rs`.
 
+## Recipes
+
+ADR 0092, `src/recipes.rs`. `load_recipes` reads each pack's `recipes/` and `recipe_kinds/` into a `RecipeTable`, in
+name order, every tag resolved into its items: a client needs no tags, and a recipe is its number. `replaces` takes
+the place of recipes of the packs it depends on, whatever the order of the folders. `RecipeTable::new` checks again
+what a server sent (`problem`, the one list of a recipe's rules).
+
+`fits` is the one rule of what lies in a grid, for the client's display and the server's making: a shape anywhere in
+the grid, mirrored unless it says no; or each thing in a place of its own, in any order (places given out again when an
+item two ingredients accept took the only one of a third). `made_in` picks one of several: a shape first, then the one
+that accepts the fewest items, then the first by name. `grids` says which kinds a screen's grid is and which recipes
+no grid makes.
+
+Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, and that the shipped recipes are all made).
+
 ## Bodies
 
 **Bodies** (`src/bodies.rs`, `src/bodies/`, ADR 0055, bodies step 8): `load_packs` also returns `LoadedPacks::bodies`, a `PackBodies`: every `bodies/<stem>.ron` as the body `pack:stem`, in name order, and the place of the one players have (`player_body` of the game pack's `pack.ron`, a stem of its own `bodies/`; the engine's without). An author writes blocks, blocks per second and shares as decimals, durations in whole milliseconds; `Body` holds integers (`units.rs` converts a format for people, and leaves postcard's as they are, so one serde derive serves the file and the snapshot). A field left out is the engine's exact value, never a rounded one: `()` is the engine's body. `based_on: "pack:name"` takes what that body says, field by field (`Body::over`), inside a posture too; it names a body of the same pack or of a dependency, and bodies based on each other are told once. `load_bodies` collects every error at its file; `Body::out_of_range` holds the ranges (`docs/specs/bodies.md`), told in the author's units.
@@ -219,7 +235,7 @@ sent: a client is not to know what is under a block. The report checks them (`lo
 
 ### Content hash
 
-**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071; 27 adds to each item how long it takes to be consumed and while what, ADR 0086), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
+**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071; 27 adds to each item how long it takes to be consumed and while what, ADR 0086; 28 ends it with the kinds of places and the recipes, and gives each group of slots its columns and what it makes, ADR 0092), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
 
 ### Registry snapshot
 
@@ -436,7 +452,8 @@ asked: a client says once which are not. The shipped pack's are held to it by
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
 0071. A screen's id is `pack:stem`. Caps: the `MAX_SCREEN_*` constants, the file size checked
-before parsing. A look may take textures of its own pack and of the packs it depends on. A
+before parsing. A definition may have one grid (`from: Grid`, with `columns` and what it `makes`, ADR 0092), and
+only its look may show a `Made`. A look may take textures of its own pack and of the packs it depends on. A
 definition without a look loads; a look without a definition is an error, except when the
 definition is there but is too large or does not parse (one error, not two). A `Text` may set its height (`size`, in look pixels) and its colour
 (`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);

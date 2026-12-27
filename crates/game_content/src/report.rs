@@ -36,9 +36,10 @@ use game_voxel::{BlockId, BlockRegistry, registry::BlockType};
 use serde::{Deserialize, Serialize};
 
 use crate::content_hash::{
-    encode_bodies, encode_gauges, encode_items, encode_screens, encode_skies,
+    encode_bodies, encode_gauges, encode_items, encode_recipes, encode_screens, encode_skies,
 };
 use crate::gauges::GaugeTable;
+use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
 use crate::skies::PackSkies;
 use crate::{
@@ -64,8 +65,8 @@ use types::{keep_longest, type_report};
 /// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
 /// each body says; 21: each type's components as written, and a shape digest of shapes alone;
 /// 22: the screen definitions, ADR 0071; 23: the skies' rules, ADR 0080;
-/// 24: the gauges, ADR 0086).
-pub const REPORT_FORMAT: u32 = 24;
+/// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092).
+pub const REPORT_FORMAT: u32 = 25;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -122,6 +123,9 @@ pub struct ContentReport {
     /// How many gauges (ADR 0086), and the bytes of their names and bounds after the skies.
     pub gauges: usize,
     pub gauge_table_bytes: usize,
+    /// How many recipes (ADR 0092), and the bytes of them and of the kinds of places, at the end.
+    pub recipes: usize,
+    pub recipe_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -377,6 +381,8 @@ impl ContentReport {
         let sky_table_bytes = varint_len(0) + 1;
         // No gauge: the list's length alone (`add_gauges`).
         let gauge_table_bytes = varint_len(0);
+        // No recipe nor kind of place: the two lists' lengths alone ([`Self::add_recipes`]).
+        let recipe_table_bytes = 2 * varint_len(0);
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
@@ -386,6 +392,7 @@ impl ContentReport {
             + screen_table_bytes
             + sky_table_bytes
             + gauge_table_bytes
+            + recipe_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -408,6 +415,8 @@ impl ContentReport {
             sky_table_bytes,
             gauges: 0,
             gauge_table_bytes,
+            recipes: 0,
+            recipe_table_bytes,
             item_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
@@ -470,6 +479,15 @@ impl ContentReport {
                 values: rules.said(),
             })
             .collect();
+    }
+
+    /// Counts the recipes that end the preimage, read apart from the packs' other files (they name tags).
+    pub fn add_recipes(&mut self, recipes: &RecipeTable) {
+        let mut encoded = Vec::new();
+        encode_recipes(recipes, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.recipe_table_bytes + encoded.len();
+        self.recipe_table_bytes = encoded.len();
+        self.recipes = recipes.recipes().len();
     }
 
     /// Counts the gauges that follow them.

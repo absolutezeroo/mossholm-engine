@@ -40,6 +40,7 @@ use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
 use crate::gauges::{GaugeTable, GaugeTableError};
 use crate::items::{ItemError, ItemRegistry};
+use crate::recipes::{RecipeTable, RecipeTableError};
 use crate::screens::ScreenDefs;
 use crate::skies::{PackSkies, PackSkiesError};
 
@@ -342,11 +343,12 @@ pub struct VerifiedContent {
     screens: ScreenDefs,
     skies: PackSkies,
     gauges: GaugeTable,
+    recipes: RecipeTable,
     hash: ContentHash,
 }
 
 /// What a snapshot holds, taken apart: the block registry, the item registry, the bodies, the
-/// screen definitions, the skies and the gauges.
+/// screen definitions, the skies, the gauges and the recipes.
 pub type Definitions = (
     BlockRegistry,
     ItemRegistry,
@@ -354,6 +356,7 @@ pub type Definitions = (
     ScreenDefs,
     PackSkies,
     GaugeTable,
+    RecipeTable,
 );
 
 impl VerifiedContent {
@@ -381,6 +384,10 @@ impl VerifiedContent {
         &self.gauges
     }
 
+    pub fn recipes(&self) -> &RecipeTable {
+        &self.recipes
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
@@ -398,6 +405,7 @@ impl VerifiedContent {
             self.screens,
             self.skies,
             self.gauges,
+            self.recipes,
         )
     }
 }
@@ -468,6 +476,8 @@ pub enum SnapshotError {
     InvalidSkies(#[from] PackSkiesError),
     #[error("the snapshot's gauges cannot be: {0}")]
     InvalidGauges(#[from] GaugeTableError),
+    #[error("the snapshot's recipes cannot be: {0}")]
+    InvalidRecipes(#[from] RecipeTableError),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -477,8 +487,8 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies` and `gauges`, compressed, then
-/// checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
+/// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges` and `recipes`,
+/// compressed, then checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
 pub fn build_snapshot(
     registry: &BlockRegistry,
     items: &ItemRegistry,
@@ -486,8 +496,9 @@ pub fn build_snapshot(
     screens: &ScreenDefs,
     skies: &PackSkies,
     gauges: &GaugeTable,
+    recipes: &RecipeTable,
 ) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry, items, bodies, screens, skies, gauges);
+    let preimage = encode_preimage(registry, items, bodies, screens, skies, gauges, recipes);
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -526,7 +537,7 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let (registry, items, bodies, screens, skies, gauges) = decode_preimage(&preimage)?;
+    let (registry, items, bodies, screens, skies, gauges, recipes) = decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
@@ -538,6 +549,7 @@ pub fn verify_snapshot(
         screens,
         skies,
         gauges,
+        recipes,
         hash: actual,
     })
 }
@@ -554,7 +566,7 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
-    let (registry, items, bodies, screens, skies, gauges) = decode_preimage(preimage)?;
+    let (registry, items, bodies, screens, skies, gauges, recipes) = decode_preimage(preimage)?;
     Ok(VerifiedContent {
         registry,
         items,
@@ -562,6 +574,7 @@ pub fn verify_cached(
         screens,
         skies,
         gauges,
+        recipes,
         hash: actual,
     })
 }

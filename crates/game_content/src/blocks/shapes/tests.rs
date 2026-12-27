@@ -414,6 +414,7 @@ fn a_fence_is_selected_inside_its_cell_and_its_snapshot_verifies() {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
 }

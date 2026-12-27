@@ -44,12 +44,13 @@ use game_voxel::{
 use crate::bodies::PackBodies;
 use crate::gauges::GaugeTable;
 use crate::items::ItemRegistry;
+use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
 use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 27;
+pub const CONTENT_HASH_VERSION: u8 = 28;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -61,8 +62,8 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items`, `bodies`, `screens`, `skies` and `gauges`, in id
-/// order.
+/// The hash of the definitions of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges` and
+/// `recipes`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -75,9 +76,10 @@ pub fn content_hash(
     screens: &ScreenDefs,
     skies: &PackSkies,
     gauges: &GaugeTable,
+    recipes: &RecipeTable,
 ) -> ContentHash {
     hash_preimage(&encode_preimage(
-        registry, items, bodies, screens, skies, gauges,
+        registry, items, bodies, screens, skies, gauges, recipes,
     ))
 }
 
@@ -90,6 +92,7 @@ pub fn encode_preimage(
     screens: &ScreenDefs,
     skies: &PackSkies,
     gauges: &GaugeTable,
+    recipes: &RecipeTable,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
@@ -98,7 +101,25 @@ pub fn encode_preimage(
     encode_screens(screens, &mut out);
     encode_skies(skies, &mut out);
     encode_gauges(gauges, &mut out);
+    encode_recipes(recipes, &mut out);
     out
+}
+
+/// ADR 0092 (version 28): the kinds of places in name order, then the recipes in name order, each as
+/// postcard lays [`RecipeKind`] and [`Recipe`] out.
+///
+/// [`RecipeKind`]: crate::recipes::RecipeKind
+/// [`Recipe`]: crate::recipes::Recipe
+pub(crate) fn encode_recipes(recipes: &RecipeTable, out: &mut Vec<u8>) {
+    // Names, numbers and lists: nothing postcard may refuse.
+    varint(recipes.kinds().len(), out);
+    for kind in recipes.kinds() {
+        out.extend(postcard::to_stdvec(kind).unwrap_or_default());
+    }
+    varint(recipes.recipes().len(), out);
+    for recipe in recipes.recipes() {
+        out.extend(postcard::to_stdvec(recipe).unwrap_or_default());
+    }
 }
 
 /// ADR 0086 (version 25): the gauges in name order, each its name then its bounds as postcard lays

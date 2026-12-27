@@ -128,6 +128,8 @@ pub struct ServerRules {
     /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
     /// holds (ADR 0088).
     pub containers: BTreeMap<String, String>,
+    /// Each type's `opens` component: the screen, `pack:name`, that its use opens.
+    pub opens: BTreeMap<String, String>,
 }
 
 impl LoadedPacks {
@@ -385,6 +387,24 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             Some((block.name.clone(), screen.to_owned()))
         })
         .collect();
+    let mut opens = BTreeMap::new();
+    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
+        let Some(screen) = super::components::type_opens(block) else {
+            continue;
+        };
+        let problem = match screens.get(screen) {
+            None => Some(format!("`opens`: no loaded pack has the screen `{screen}`")),
+            Some(shown) if shown.slots_of(SlotHolder::Block) > 0 => Some(format!(
+                "`opens`: `{screen}` has a `from: Block` slot group, for a block with `container`"
+            )),
+            Some(_) => None,
+        };
+        errors.extend(problem.map(|message| ContentError::Screen {
+            at: block.file.clone(),
+            message,
+        }));
+        opens.insert(block.name.clone(), screen.to_owned());
+    }
     if screens.len() > MAX_SCREENS {
         errors.push(ContentError::Screen {
             at: "the screens".to_owned(),
@@ -549,6 +569,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             lying,
             scripted,
             containers,
+            opens,
         },
         drops,
         item_joins,

@@ -47,6 +47,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =
@@ -117,6 +118,7 @@ fn a_press_changes_one_property() {
             &Default::default(),
             &Default::default(),
             &crate::gauges::GaugeTable::default(),
+            &Default::default(),
         )
         .unwrap();
         let client =
@@ -213,6 +215,7 @@ fn a_press_that_goes_back_answers_at_rest_only() {
             &Default::default(),
             &Default::default(),
             &crate::gauges::GaugeTable::default(),
+            &Default::default(),
         )
     };
     assert_eq!(hash(500), hash(5000));
@@ -312,6 +315,7 @@ fn a_use_is_a_press_that_changes_nothing() {
         &Default::default(),
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =

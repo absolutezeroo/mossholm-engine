@@ -196,6 +196,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     slabs, a door one. Fell a big tree: its logs lie as a few stacks, without a stutter. Leaves now and then give an apple.
     Fill a chest and break it: all it held is on the ground, with the chest. Water over plants gives them. In a world
     with cheats, blocks give nothing, but a chest still spills. Say if too much is left lying about.
+11y. **Making things** (ADR 0092), neither built nor tested yet. In a world where blocks are paid for, with an empty
+    inventory: fell a tree, open the inventory, lay a log in the small grid: planks show at the arrow's end. Click them,
+    then with Shift, then drag them to a slot. Sticks (two planks, one above the other), a workbench (four planks), put
+    down and used: a grid of nine. A wooden pickaxe there, then a chest. Leave things in a grid and close, walk away,
+    break the workbench, quit and come back, die: all is in the inventory, or at your feet when it is full. Are the
+    grids well placed in the two screens, the numbers of what is made right to you?
 
 ## The player (10 minutes)
 

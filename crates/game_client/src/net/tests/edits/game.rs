@@ -211,6 +211,7 @@ impl Game {
             Default::default(),
             Default::default(),
             &Default::default(),
+            Default::default(),
             &[],
         )
         .expect("the shipped registry's snapshot builds");

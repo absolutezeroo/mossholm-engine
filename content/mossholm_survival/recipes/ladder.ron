@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:ladder` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "S S",
+        "SSS",
+        "S S",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:stick"),
+    },
+    gives: [(item: "mossholm_survival:ladder", count: 3)],
+    group: "things",
+)

@@ -1,0 +1,12 @@
+// The recipe `mossholm_survival:spruce_planks_slab` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "PPP",
+    ],
+    keys: {
+        "P": (item: "mossholm_survival:spruce_planks"),
+    },
+    gives: [(item: "mossholm_survival:spruce_planks_slab", count: 6)],
+    group: "building",
+)

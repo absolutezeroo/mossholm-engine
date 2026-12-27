@@ -251,13 +251,13 @@ pub(crate) fn apply_edit_requests(
             if let (Some(applied), Some(editor)) = (&applied, editor) {
                 frame.did(Deed::of(edit, editor.player, applied));
             }
-            // A container placed is read; one used is for who opens it.
+            // A container placed is read; a block used that opens a screen is for who opens it.
             if let Some(applied) = &applied {
                 match edit {
                     Edit::Place { block, .. } => holds.want(block, applied.pos),
                     Edit::Interact { .. } => {
                         let block = ctx.world.cell(applied.pos).map(|cell| cell.first);
-                        if block.is_some_and(|block| holds.blocks.contains(&block))
+                        if block.is_some_and(|block| holds.opens(block))
                             && let Some(player) = player
                         {
                             holds.used.push((player, applied.pos));

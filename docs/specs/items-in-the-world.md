@@ -3,11 +3,12 @@
 Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
 told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
 tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
-the scripts, and the drops of the survival pack, which are L5. Roadmap I5, and what is left of B5's furnaces.
+the scripts, and the drops of the survival pack, which are L5. L3 is written but for the recipe book, neither
+built nor tested yet. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
 Before it, a broken block gave nothing, `/give` was the only source of items, `SlotAction::Drop` and
-`SlotAction::Craft` were refused by name (`Craft` still is), and nobody read the `harvest` that
+`SlotAction::Craft` were refused by name, and nobody read the `harvest` that
 `game_sim::mining_outcome` computes.
 
 ## The steps
@@ -215,17 +216,21 @@ or without one, in any order: `takes: [(item: "ns:a"), (item: "#ns:b", count: 2)
   is made in the inventory, a 3 by 3 one asks for the workbench, with nothing to write.
 - `at` names a **kind** (`recipe_kinds/<name>.ron`: its name and icon), never a block. A screen says which
   kinds its grid makes; several blocks may, of any mod.
-- An ingredient with `wears: 1` is used, not taken. `leaves` of an item (the bowl, the bottle, the empty
-  bucket) comes back; a recipe may say otherwise.
-- `changes: ["mymod:recipe"]` in the pack's own file takes away or replaces a recipe of a pack it depends on.
-- Checked at load: unknown items, empty tags, a letter of `pattern` with no key, a shape larger than every grid
-  of its kinds (warning), a kind nobody makes (warning), two recipes that one same grid would satisfy (warning).
+- An ingredient with `wears: 1` is used, not taken. One with `leaves: "ns:bottle"` leaves that in its place.
+  `keeps_data: true` hands what mods keep on its stack, and its wear, to the first thing given.
+- `replaces: ["mymod:recipe"]` in the pack's own file takes the place of a recipe of its pack or of one it
+  depends on. A file with nothing else takes it away.
+- Checked at load: unknown items, empty tags, a letter of `pattern` with no key, a grid whose kind no pack has. A
+  recipe that no grid makes, for want of its kind or of room, is a warning at the server's start and in
+  `cargo xtask content-report`: a mod may bring the place.
 
-**The grid's slots are real slots of the player**, after those of the inventory, saved with them. A group of the
-screen says `from: Grid, columns: 3, rows: 3`; dragging, splitting and spreading over it are the slot actions that
+**The grid's slots are real slots of the player**, far after those of the inventory (`FIRST_GRID_SLOT`), saved
+with them. A group of the screen says `from: Grid, count: 9, columns: 3, makes: ["ns:kind"]`, and the look shows
+what is made with the element `Made()`; one grid a screen. A block opens such a screen with `opens(screen:
+"ns:name")`, which needs `interact(action: use)` and no `container`. Dragging, splitting and spreading over it are the slot actions that
 exist. The result is no stack: the client works it out from the recipes it holds and shows it, and taking it
 sends `Craft { recipe, times, to }`. The server matches its own grid again and does the whole in one transaction.
-A group `from: Block` may be a grid too: what is laid there then stays in the block, for all to see.
+Later: a group `from: Block` that is a grid too, so that what is laid there stays in the block, for all to see.
 
 | Case | What happens |
 |---|---|
@@ -234,16 +239,16 @@ A group `from: Block` may be a grid too: what is laid there then stays in the bl
 | Not at the right place | refused: the block of the open screen is what counts, still there and in reach |
 | Click on the result | made once; dragged to a slot, it goes there |
 | Click with the modifier | as many times as the grid and the room allow, in one transaction |
-| No room for the result | refused, nothing is taken |
+| No room for the result, or for what an ingredient leaves | made fewer times; not even once, refused, and nothing is taken |
 | Screen closed, walked away, block broken | what is in the grid goes back to the inventory, what does not fit is thrown at the feet |
 | Left the game or crash with a full grid | the stacks are saved where they are, and go back the same way at the next join |
 | Death | the grid follows the inventory: kept, or dropped with it |
 | Two players at one workbench | each has their own grid |
-| An ingredient that leaves something | in its place in the grid if that is empty now, else in the inventory, else thrown |
+| An ingredient that leaves something | in its place in the grid if that is empty now, else in the inventory |
 | A tool that `wears` and is at its last use | it serves, then breaks |
-| A stack with data | taken, since the player laid it there; `keeps_data: "S"` hands the data of that ingredient to the result |
-| A full holder | refused, unless the recipe hands on what it holds in the same way |
-| Several recipes fit | the one with a shape first, then the one that names items rather than tags, then by name |
+| A stack with data | taken, since the player laid it there; `keeps_data` on an ingredient hands its data and its wear to the result, one at a time |
+| A full holder | refused: nothing destroys a stack that holds stacks |
+| Several recipes fit | the one with a shape first, then the one that accepts the fewest items, then by name |
 | Quick move from the inventory | never into the grid, as today between hotbar and storage |
 | Sort, quick stack | never touch the grid |
 | Double click, delay | each request is judged on what the grid holds then |
@@ -251,7 +256,7 @@ A group `from: Block` may be a grid too: what is laid there then stays in the bl
 
 **The recipe book** comes last in this step: a panel beside the grid, opened by a button, with a search and
 the groups as tabs. A click lays the ingredients in the grid (`FillGrid { recipe, times }`): moves only, the
-smallest stacks first, never one with data. A widget of the `.ron` screens, which a pack may leave out.
+smallest stacks first, never one with data; what lay there goes back first. A widget of the `.ron` screens, which a pack may leave out.
 
 ## L4: blocks that work
 

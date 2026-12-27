@@ -173,6 +173,7 @@ impl Net {
             &self.screens,
             &self.skies,
             &game_content::gauges::GaugeTable::default(),
+            &Default::default(),
         )
         .unwrap();
         let content_hash = WireContentHash(built.hash.0);

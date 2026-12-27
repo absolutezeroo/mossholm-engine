@@ -74,7 +74,10 @@ fn slot_action() -> impl Strategy<Value = SlotAction> {
         container().prop_map(|container| SlotAction::Sort { container }),
         Just(SlotAction::QuickStack),
         any::<u8>().prop_map(|slot| SlotAction::SelectHotbar { slot }),
-        (any::<u16>(), any::<u8>()).prop_map(|(recipe, times)| SlotAction::Craft { recipe, times }),
+        (any::<u16>(), any::<u16>(), proptest::option::of(slot_ref()))
+            .prop_map(|(recipe, times, to)| SlotAction::Craft { recipe, times, to }),
+        (any::<u16>(), any::<u16>())
+            .prop_map(|(recipe, times)| SlotAction::FillGrid { recipe, times }),
     ]
 }
 
@@ -301,6 +304,22 @@ fn golden_wire_format() {
             SlotAction::Craft {
                 recipe: 300,
                 times: 2,
+                to: None,
+            },
+        ),
+        (
+            "craft recipe 1 into slot 9",
+            SlotAction::Craft {
+                recipe: 1,
+                times: 1,
+                to: Some(player(9)),
+            },
+        ),
+        (
+            "lay recipe 300 in the grid, 64 times",
+            SlotAction::FillGrid {
+                recipe: 300,
+                times: 64,
             },
         ),
     ];

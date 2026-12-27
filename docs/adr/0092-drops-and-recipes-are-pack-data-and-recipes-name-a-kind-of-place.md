@@ -44,9 +44,14 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
   tool the player really holds.
 - **Item tags** (`item_tags/<name>.ron`) are the tags of blocks for items; the item that places a block has
   those of the block.
-- **Recipes** (L3, L4) name in `at` the kinds of place they are made in, `pack:name`. A block or a screen says which
+- **Recipes** (`recipes/<name>.ron`; L3, L4) name in `at` the kinds of place they are made in, `pack:name`. A block or a screen says which
   kinds it is, so a mod adds a machine for recipes that exist, or recipes for a machine that exists. A recipe has a
   shape on a grid, or takes its items in any order; one for a block that works also says its time.
+- **The client knows the recipes** (they are hashed and in the registry snapshot, tags resolved into items): it
+  shows what its grid makes, and names the recipe by its number. The server matches its own grid again.
+- **A grid is slots of the player**, not of the place: `SlotAction::Craft` and `FillGrid` are item operations in
+  the tick's one transaction like any other, and what is left in a grid goes back when its screen does. A block opens
+  such a screen with the component `opens`, which holds nothing.
 - Where building is free, no block gives anything. A container's stacks come out all the same (ADR 0088, amended).
 
 > Summary: in the context of what blocks give and what items make, facing packs that must extend one another and an
@@ -59,12 +64,14 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
 - Negative: no function on what is given (its wear, its data) and no weights between entries, but by `last` and
   `chance`.
 - Negative: a stop of the server while a pile waits for its chunk's stacks to be read loses that pile.
-- What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed.
+- What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed; the
+  recipes are (protocol 51, content hash 28).
 
 ### Confirmation
 
 Tests of each way a block goes, of each condition, of a claimed tool, of a chunk not read or full, and that a
-container's stacks come out the very same. Called into question if packs keep writing scripts for what a list
+container's stacks come out the very same. Of recipes: every one the packs ship is made by a grid they ship, and by
+no other recipe before it; each refusal of a craft takes nothing. Called into question if packs keep writing scripts for what a list
 nearly says.
 
 ## Pros and cons of the options

@@ -29,6 +29,7 @@ use game_content::{
     gauges::{GaugeTable, PackGauges},
     items::ItemRegistry,
     pack::OnDeath,
+    recipes::RecipeTable,
     screens::ScreenDefs,
     skies::PackSkies,
     worldgen::WorldgenSettings,
@@ -111,6 +112,8 @@ pub struct LoadedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// What the content's blocks give when they go (ADR 0092): [`crate::insert_loot`].
     pub loot: game_content::loot::PackLoot,
+    /// The content's recipes (ADR 0092), as `items`.
+    pub recipes: RecipeTable,
     /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
     pub scripts: Vec<game_content::scripts::PackScript>,
     /// What the scripts' packs keep in this world, for [`crate::insert_scripts`].
@@ -302,6 +305,7 @@ pub fn open_world_database(
         bodies,
         emotes,
         loot,
+        recipes,
         scripts,
         screens,
         skies,
@@ -347,6 +351,7 @@ pub fn open_world_database(
         &screens.defs,
         &skies,
         &gauges.table(),
+        &recipes,
     );
     let hash_text = content_hash.to_string();
     let content_change = match client
@@ -358,7 +363,7 @@ pub fn open_world_database(
         Some(previous) => ContentChange::Changed { previous },
     };
     // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
-    // screens, the skies or the gauges.
+    // screens, the skies, the gauges or the recipes.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
@@ -366,6 +371,7 @@ pub fn open_world_database(
         &ScreenDefs::default(),
         &PackSkies::default(),
         &GaugeTable::default(),
+        &RecipeTable::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -478,6 +484,7 @@ pub fn open_world_database(
             bodies,
             emotes,
             loot,
+            recipes,
             scripts,
             mod_data,
             screens,

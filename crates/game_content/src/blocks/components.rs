@@ -731,6 +731,11 @@ pub enum Component {
     /// and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
     /// its cell. Per type (root list only).
     Container { screen: String },
+    /// Using the block opens the screen `screen` (`pack:name`), which shows nothing of the block: a place
+    /// to work at, with a slot group `from: Grid` (ADR 0092), or a panel of buttons for a script. It
+    /// closes when the block goes or the player walks away. For a block that holds stacks, `container`.
+    /// Needs `interact(action: use)`. Per type (root list only).
+    Opens { screen: String },
 }
 
 /// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
@@ -855,6 +860,15 @@ pub(in crate::blocks) fn type_container(block: &BlockEntry) -> Option<&str> {
         })
 }
 
+/// The screen that using the type opens without showing anything of it, the one of its root list.
+pub(in crate::blocks) fn type_opens(block: &BlockEntry) -> Option<&str> {
+    let mut placed = block.components.iter();
+    placed.find_map(|placed| match &placed.component {
+        Component::Opens { screen } => Some(screen.as_str()),
+        _ => None,
+    })
+}
+
 /// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by
 /// [`scope`]'s exhaustive `match`: a new variant does not compile until its scope is chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -907,6 +921,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Cushions { .. }
         | Component::DestroysItems { .. }
         | Component::Container { .. }
+        | Component::Opens { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -966,6 +981,7 @@ impl Component {
             Self::DestroysItems { .. } => "destroys_items",
             Self::Script { .. } => "script",
             Self::Container { .. } => "container",
+            Self::Opens { .. } => "opens",
         }
     }
 
@@ -1009,7 +1025,8 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
-            | Self::Container { .. } => true,
+            | Self::Container { .. }
+            | Self::Opens { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }
