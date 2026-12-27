@@ -32,8 +32,8 @@ use crate::chunk::{
 };
 use crate::database::{block_id_from_db, reader_options};
 use crate::{
-    ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit, SkyRow,
-    StoredTimed, SurfaceEntry,
+    ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit,
+    MAX_CELL_DATA_LEN, SkyRow, StoredCellData, StoredTimed, SurfaceEntry,
 };
 
 mod container;
@@ -95,6 +95,8 @@ pub struct StoredChunk {
     pub edits: Vec<JournalEdit>,
     /// What its cells keep of the processes time takes them through (ADR 0053).
     pub timed: StoredTimed,
+    /// What mods keep on its blocks.
+    pub data: StoredCellData,
 }
 
 /// The answer to one load. `Ok(None)`: the chunk was never saved (generate it).
@@ -563,6 +565,7 @@ async fn load_with(
     .fetch_all(&mut *tx)
     .await?;
     let timed = load_timed(&mut tx, chunk).await?;
+    let kept = load_data(&mut tx, chunk).await?;
     tx.commit().await?;
 
     let Some((
@@ -626,6 +629,7 @@ async fn load_with(
         fluids,
         edits,
         timed,
+        data: kept,
     };
     stored.check(chunk)?;
     Ok(Some(stored))
@@ -670,6 +674,32 @@ async fn load_timed(
         }
     }
     Ok(timed)
+}
+
+/// What mods keep on the blocks of `chunk`, in the caller's transaction. A row this build cannot
+/// read is left out and counted: the block itself is in the chunk.
+async fn load_data(
+    connection: &mut SqliteConnection,
+    chunk: ChunkKey,
+) -> Result<StoredCellData, DbError> {
+    let rows: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT local, CASE WHEN length(data) <= ?3 THEN data END FROM cell_data \
+         WHERE chunk = ?1 ORDER BY local LIMIT ?2",
+    )
+    .bind(chunk.get())
+    .bind(TIMED_ROWS_LIMIT_SQL)
+    .bind(i64::try_from(MAX_CELL_DATA_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut kept = StoredCellData::default();
+    for (local, data) in rows {
+        let local = (u16::try_from(local).ok()).and_then(LocalPos::from_index);
+        match local.zip(data) {
+            Some(cell) => kept.cells.push(cell),
+            None => kept.unreadable = kept.unreadable.saturating_add(1),
+        }
+    }
+    Ok(kept)
 }
 
 impl StoredChunk {

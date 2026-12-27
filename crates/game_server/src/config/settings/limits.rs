@@ -37,6 +37,7 @@ use crate::streaming::{
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_STREAMING_RADIUS, MAX_WINDOW,
     StreamingLimits,
 };
+use crate::world::BlockDataLimits;
 use crate::world::{AUTO_GENERATION_THREADS, WorldLimits, integrated_generation_threads};
 
 /// The single player's streaming window, byte budget per tick and burst (see
@@ -401,6 +402,14 @@ impl ServerConfig {
             data_bytes: self.stack_data_bytes.value as usize,
             inner_stacks: self.inner_stacks.value as usize,
             ..InventoryLimits::of(self.inventory_slots.value)
+        }
+    }
+
+    /// How much data blocks may keep for mods (validated by `load`).
+    pub fn block_data_limits(&self) -> BlockDataLimits {
+        BlockDataLimits {
+            block_bytes: self.block_data_bytes.value as usize,
+            chunk_bytes: self.chunk_data_bytes.value as usize,
         }
     }
 

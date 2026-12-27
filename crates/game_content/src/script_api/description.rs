@@ -124,12 +124,30 @@ pub const API: &[Module] = &[
                 takes: &[field("block", Kind::Block, "The block.")],
                 gives: Type::Optional(Kind::Value),
             },
+            Read {
+                name: "data",
+                doc: "What this mod keeps on the block of a cell, nothing for none or where the \
+                      world is not loaded. A table is a copy. After `set_data` in the same \
+                      handler, what was set.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Value),
+            },
         ],
         commands: &[
             Command {
                 name: "set",
                 doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
                 takes: &[AT, field("block", Kind::Block, "What to put there.")],
+            },
+            Command {
+                name: "set_data",
+                doc: "Keeps a value of this mod on the block of a cell, one that says \
+                      `keeps_data`: it goes with the block, and a change of the cell to another \
+                      block takes it away. Refused past the server's sizes. In a handler that \
+                      writes data, `set` of this cell before it is made first, then what it asks \
+                      of items and data together or none of it: see `server.on_refused`. A \
+                      handler that decides an action writes no data.",
+                takes: &[AT, DATA_SET],
             },
             Command {
                 name: "refuse",

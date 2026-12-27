@@ -131,6 +131,7 @@ impl Database {
         chunks::write_surface(tx, &batch.surface).await?;
         chunks::write_timed(tx, &batch.timed).await?;
         chunks::write_released(tx, &batch.released).await?;
+        chunks::write_data(tx, &batch.data).await?;
         failpoints::point(failpoints::TICK_CHUNKS_WRITTEN);
         // In the transaction of the blocks they came from (INV-24), their owners already there.
         items::write(tx, &batch.items, now_ms).await?;

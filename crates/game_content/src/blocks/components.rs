@@ -736,6 +736,11 @@ pub enum Component {
     /// closes when the block goes or the player walks away. For a block that holds stacks, `container`.
     /// Needs `interact(action: use)`. Per type (root list only).
     Opens { screen: String },
+    /// Mods may keep data on the block (`docs/specs/mod-data.md`): it belongs to the block type
+    /// in the cell, kept through a change of state and gone with any change of type. Needs
+    /// `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
+    /// cell. Per type (root list only).
+    KeepsData,
 }
 
 /// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
@@ -869,6 +874,11 @@ pub(in crate::blocks) fn type_opens(block: &BlockEntry) -> Option<&str> {
     })
 }
 
+/// Whether the type declares `keeps_data`, in its root list.
+pub(in crate::blocks) fn type_keeps_data(block: &BlockEntry) -> bool {
+    (block.components.iter()).any(|placed| matches!(placed.component, Component::KeepsData))
+}
+
 /// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by
 /// [`scope`]'s exhaustive `match`: a new variant does not compile until its scope is chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -922,6 +932,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::DestroysItems { .. }
         | Component::Container { .. }
         | Component::Opens { .. }
+        | Component::KeepsData
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -982,6 +993,7 @@ impl Component {
             Self::Script { .. } => "script",
             Self::Container { .. } => "container",
             Self::Opens { .. } => "opens",
+            Self::KeepsData => "keeps_data",
         }
     }
 
@@ -1026,7 +1038,8 @@ impl Component {
             | Self::Spreads { .. }
             | Self::Signal { .. }
             | Self::Container { .. }
-            | Self::Opens { .. } => true,
+            | Self::Opens { .. }
+            | Self::KeepsData => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }

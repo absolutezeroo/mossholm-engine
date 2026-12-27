@@ -36,6 +36,7 @@ use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
+use crate::world::BlockData;
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
 };
@@ -86,6 +87,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.mechanism_limits())
         .insert_resource(config.join_limits())
         .insert_resource(config.inventory_limits())
+        .insert_resource(config.block_data_limits())
         .insert_resource(config.slot_action_limits())
         .insert_resource(config.lying_limits())
         .insert_resource(config.slow_tick_settings())
@@ -913,6 +915,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(rules.scripted.clone());
     world.insert_resource(rules.containers.clone());
     world.insert_resource(rules.opens.clone());
+    world.insert_resource(rules.keeping.clone());
+    world.init_resource::<BlockData>();
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)

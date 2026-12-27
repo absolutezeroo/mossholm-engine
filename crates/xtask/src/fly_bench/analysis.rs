@@ -21,6 +21,8 @@ enum Shown {
     Last,
     /// A total that only grows: how much it grew.
     Growth,
+    /// The same, for each second.
+    Rate,
 }
 
 /// Diagnostics reported when present.
@@ -45,7 +47,25 @@ const DIAGNOSTICS: &[(&str, Shown)] = &[
     // indices (the terrain's video memory, `perf/budgets.json` `terrain-mesh-memory-vd32`).
     ("mesh_allocator_slabs_size", Shown::Last),
     ("mesh_allocator_slabs", Shown::Last),
+    // The integrated server (`game_client::server_metrics`): its slowest tick between two frames, those
+    // over its `slow_tick_ms`, then what the world does by itself.
+    ("server/tick/ms", Shown::Mean),
+    ("server/tick/slow", Shown::Growth),
+    ("server/work/fluid_steps", Shown::Rate),
+    ("server/work/fluid_waiting", Shown::Mean),
+    ("server/work/signals_written", Shown::Rate),
+    ("server/work/signals_waiting", Shown::Mean),
+    ("server/work/responses_made", Shown::Rate),
+    ("server/work/responses_waiting", Shown::Mean),
+    ("server/work/scheduled_made", Shown::Rate),
+    ("server/work/scheduled_waiting", Shown::Mean),
+    ("server/work/pushes_moved", Shown::Rate),
+    ("server/work/pushes_waiting", Shown::Mean),
+    ("server/work/lying", Shown::Mean),
+    ("server/work/lying_moving", Shown::Mean),
 ];
+/// What the world does by itself: said only of a flight where some of it happened.
+const WORK: &str = "server/work/";
 /// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
 const GPU_SUFFIX: &str = "/elapsed_gpu";
 
@@ -453,7 +473,11 @@ pub fn report(runs: &[(String, Summary)]) -> String {
         .collect();
     keys.sort_unstable();
     keys.dedup();
-    for key in keys {
+    let happened = |key: &str| {
+        let of = |s: &Summary| s.diagnostics.iter().any(|(k, d)| k == key && d.max > 0.0);
+        !key.starts_with(WORK) || runs.iter().any(|(_, s)| of(s))
+    };
+    for key in keys.into_iter().filter(|key| happened(key)) {
         let shown = DIAGNOSTICS
             .iter()
             .find(|(name, _)| *name == key)
@@ -462,6 +486,7 @@ pub fn report(runs: &[(String, Summary)]) -> String {
             Shown::Mean => format!("{key} mean / max"),
             Shown::Last => format!("{key} last / max"),
             Shown::Growth => format!("{key} in all"),
+            Shown::Rate => format!("{key} per second"),
         };
         row(&label, &|s| {
             s.diagnostics.iter().find(|(k, _)| k == key).map_or_else(
@@ -470,6 +495,9 @@ pub fn report(runs: &[(String, Summary)]) -> String {
                     Shown::Mean => format!("{:.2} / {:.2}", d.mean, d.max),
                     Shown::Last => format!("{:.2} / {:.2}", d.last, d.max),
                     Shown::Growth => format!("{:.0}", d.last - d.first),
+                    Shown::Rate => {
+                        format!("{:.0}", (d.last - d.first) / s.seconds.max(f64::EPSILON))
+                    }
                 },
             )
         });
@@ -688,6 +716,46 @@ mod tests {
             .lines()
             .find(|l| l.contains("client/mesh/shown in all"));
         assert!(row.unwrap().ends_with(" 1250"), "{table}");
+    }
+
+    /// What a scene does each second and what waits there; a flight over land has none of it.
+    #[test]
+    fn the_worlds_own_work_is_told_where_there_is_some() {
+        let line = |t_ms: u32, steps: u32, waiting: u32| {
+            format!(
+                r#"{{"t_ms":{t_ms},"frame_times_ms":[5.0],"diagnostics":{{"server/tick/ms":4.0,"server/work/fluid_steps":{steps},"server/work/fluid_waiting":{waiting},"server/work/pushes_moved":0}}}}"#
+            )
+        };
+        let summary =
+            |lines: [String; 2]| summarize(&parse_lines(&lines.join("\n")).unwrap()).unwrap();
+        let water = summary([line(1_000, 500, 10), line(3_000, 16_500, 30)]);
+        let land = summary([line(1_000, 0, 0), line(3_000, 0, 0)]);
+        let table = report(&[
+            ("water".to_owned(), water),
+            ("land".to_owned(), land.clone()),
+        ]);
+        let row = |name: &str| {
+            let line = table.lines().find(|line| line.starts_with(name));
+            line.map(|line| {
+                line[name.len()..]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+        };
+        assert_eq!(
+            row("server/work/fluid_steps per second").as_deref(),
+            Some("8000 0"),
+            "{table}"
+        );
+        assert_eq!(
+            row("server/work/fluid_waiting mean / max").as_deref(),
+            Some("20.00 / 30.00 0.00 / 0.00")
+        );
+        assert!(!table.contains("pushes_moved"), "{table}");
+        let table = report(&[("land".to_owned(), land)]);
+        assert!(!table.contains("server/work/"), "{table}");
+        assert!(table.contains("server/tick/ms mean / max"), "{table}");
     }
 
     #[test]

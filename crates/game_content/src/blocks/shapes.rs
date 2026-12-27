@@ -316,7 +316,8 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::DestroysItems { .. }
         | Component::Script { .. }
         | Component::Container { .. }
-        | Component::Opens { .. } => None,
+        | Component::Opens { .. }
+        | Component::KeepsData => None,
         Component::Connected {
             post,
             arm,

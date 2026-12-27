@@ -45,6 +45,8 @@ pub trait ScriptWorld: 'static {
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>>;
     /// The same of the container of a cell.
     fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>>;
+    /// What the pack `pack` keeps on the block of a cell, as the guest wrote it.
+    fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>>;
     /// What a player has of the gauge `pack:name`, in the units its file writes; `None` for one
     /// who left or a gauge of no pack.
     fn gauge(&self, player: u32, gauge: &str) -> Option<f64>;
@@ -169,6 +171,7 @@ fn bounded(command: &Command) -> bool {
         | Command::ContainersTakeInside(_) => true,
         Command::ItemsSetData(set) => value(&set.value),
         Command::ContainersSetData(set) => value(&set.value),
+        Command::BlocksSetData(set) => value(&set.value),
         Command::ContainersTake(take) => name(&take.item),
         Command::ContainersDeposit(moved) => name(&moved.item),
         Command::ContainersWithdraw(moved) => name(&moved.item),
@@ -216,12 +219,15 @@ impl<W> State<W> {
     }
 }
 
-/// Whether `command` writes what mods keep on stacks: the server makes such a call's commands about
-/// items at once or not at all, and none is made of an action being decided.
+/// Whether `command` writes what mods keep on stacks or blocks: the server makes such a call's
+/// commands about items and data at once or not at all, and none is made of an action being
+/// decided.
 #[must_use]
 pub fn writes_data(command: &Command) -> bool {
     match command {
-        Command::ItemsSetData(_) | Command::ContainersSetData(_) => true,
+        Command::ItemsSetData(_) | Command::ContainersSetData(_) | Command::BlocksSetData(_) => {
+            true
+        }
         Command::ItemsGive(give) => give.data.is_some(),
         Command::ContainersGive(give) => give.data.is_some(),
         _ => false,
@@ -269,6 +275,11 @@ impl<W: ScriptWorld> blocks::Host for State<W> {
 
     fn get(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.block((at.x, at.y, at.z)))
+    }
+
+    fn data(&mut self, at: Pos) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.block_data(pack, (at.x, at.y, at.z)))
     }
 }
 

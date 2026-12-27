@@ -7,7 +7,9 @@ use game_persistence::{
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
-use game_voxel::ChunkPos;
+use game_voxel::{ChunkPos, LocalPos};
+#[cfg(test)]
+use std::collections::BTreeMap;
 
 use super::ChunkSaves;
 use crate::mechanisms::EditRecord;
@@ -85,6 +87,20 @@ impl ChunkSaves {
         self.lying.insert(item, (pos, place));
     }
 
+    /// The block of `local` in the chunk `pos` keeps `data` at the end of the tick: it rides the
+    /// tick's batch and keeps the chunk unconfirmed. A chunk never saved gets its checkpoint in
+    /// that batch: a load reads no data of a chunk it generates. Nothing while halted.
+    pub(crate) fn record_data(&mut self, pos: ChunkPos, local: LocalPos, data: Option<Vec<u8>>) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        if !self.on_disk.contains(&pos) {
+            self.due.insert(pos);
+        }
+        self.data.insert((pos, local), data);
+    }
+
     /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
     /// loaded again before that is confirmed.
     pub(crate) fn record_lying_left(&mut self, pos: ChunkPos, item: ItemId, place: LyingPlace) {
@@ -154,6 +170,12 @@ impl ChunkSaves {
     }
 
     /// The item operations not sent yet (tests).
+    /// What blocks keep, set or gone, not sent yet.
+    #[cfg(test)]
+    pub(crate) fn pending_data(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>> {
+        &self.data
+    }
+
     #[cfg(test)]
     pub(crate) fn pending_item_ops(&self) -> Vec<ItemOp> {
         self.players.pending_items()

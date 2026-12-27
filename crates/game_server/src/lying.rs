@@ -229,6 +229,12 @@ impl Lying {
         self.stacks.get(&id)
     }
 
+    /// How many lie in the loaded chunks, and how many of them move: more than
+    /// [`LyingLimits::moved_per_tick`] take turns.
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (self.stacks.len(), self.moving.len())
+    }
+
     /// Whether it rests.
     pub(crate) fn is_still(&self, id: LyingId) -> bool {
         !self.moving.contains_key(&id) && !self.is_parked(id)

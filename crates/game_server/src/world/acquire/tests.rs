@@ -31,6 +31,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
         fluids: None,
         timed: StoredTimed::default(),
         edits,
+        data: Default::default(),
     }
 }
 
@@ -187,6 +188,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         fluids: None,
         timed: StoredTimed::default(),
         edits: vec![mixed_edit(4, b, stone, oak)],
+        data: Default::default(),
     };
     let (cells, message) = restore(pos, stored.clone(), &saved).unwrap();
     let parts = cells.parts.expect("a second layer");
@@ -646,6 +648,7 @@ fn a_chunk_comes_where_time_took_it() {
         journal_rows,
         owes: ChunkOwes { timed, .. },
         sky,
+        data: _,
     } = back
     else {
         panic!("not loaded");

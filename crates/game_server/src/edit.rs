@@ -54,7 +54,7 @@ use bevy::prelude::*;
 use game_content::blocks::BodyDeed;
 use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
 use game_sim::{Applied, Tick};
-use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -80,6 +80,7 @@ pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 
 use crate::mechanisms::EditRecord;
+use crate::world::{BlockData, ChunkSaves};
 #[cfg(test)]
 use crate::world::{ChunkMessages, changed_chunk_payload};
 #[cfg(test)]
@@ -155,6 +156,8 @@ pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` and the
     /// `BlockChanged` messages, built when sent ([`block_changed`](outcome::block_changed)).
     records: Vec<EditRecord>,
+    /// How many of `records` the data of the blocks has been told of.
+    data_followed: usize,
     /// The chunks the frame changed: their cached bytes are old from now on
     /// ([`FrameEdits::mark_stale`]); a change only bumps its chunk's revision.
     touched: BTreeSet<ChunkPos>,
@@ -361,6 +364,19 @@ impl FrameEdits {
     pub(crate) fn begin_settling(&mut self) {
         self.settling = true;
         self.journaled = false;
+    }
+
+    /// Takes from `data` what the blocks changed since the last call kept, when their type
+    /// changed: before data is written, and before the frame is journaled.
+    pub(crate) fn follow_block_data(
+        &mut self,
+        data: &mut BlockData,
+        registry: &BlockRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        let new = self.records.get(self.data_followed..).unwrap_or_default();
+        data.follow(new, registry, saves);
+        self.data_followed = self.records.len();
     }
 
     /// Whether the frame changed the world, or may have, and never reached the journal: the

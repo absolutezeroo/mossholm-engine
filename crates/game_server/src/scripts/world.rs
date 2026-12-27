@@ -12,8 +12,9 @@ use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{BlockPos, BlockRegistry};
 
 use crate::gauges::PlayerGauges;
-use crate::inventory::{self, Containers, Inventory};
+use crate::inventory::{self, Containers, Inventory, StackData};
 use crate::mechanisms::BlockScripts;
+use crate::world::BlockData;
 
 use super::containers::BlockSlots;
 use super::sky::SkyView;
@@ -97,6 +98,8 @@ pub(super) struct Looked {
     pub container_slots: BlockSlots,
     /// The item types, which say how many of one a slot holds.
     pub items: Arc<Items>,
+    /// What the blocks of the loaded chunks keep.
+    pub data: BlockData,
 }
 
 impl Looked {
@@ -218,6 +221,15 @@ impl ScriptWorld for Looked {
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
         let inventory = self.players.get(&player)?.inventory.as_ref()?;
         data_of(inventory, u16::MAX, pack, slot)
+    }
+
+    fn block_data(&self, pack: &str, (x, y, z): (i32, i32, i32)) -> Option<Vec<u8>> {
+        let pos = BlockPos::new(x, y, z);
+        let data = pos
+            .is_in_world()
+            .then(|| self.data.get(&self.world, &self.blocks, pos))
+            .flatten()?;
+        StackData::new(data).compartment(pack).map(<[u8]>::to_vec)
     }
 
     fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>> {

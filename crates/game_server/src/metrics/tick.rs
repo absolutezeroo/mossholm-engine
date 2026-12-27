@@ -25,6 +25,7 @@ use game_net::RejectedInputs;
 
 use crate::edit::EditLimiter;
 use crate::far::{ServerSurface, TileStream};
+use crate::lying::Lying;
 use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
@@ -203,6 +204,7 @@ pub(super) struct WorldCounts<'w> {
     generation: Option<Res<'w, ChunkGeneration>>,
     updates: Option<Res<'w, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
+    lying: Option<Res<'w, Lying>>,
     surface: Option<Res<'w, ServerSurface>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
@@ -227,6 +229,9 @@ impl WorldCounts<'_> {
         if let Some(collapses) = &self.collapses {
             counters.collapses_made = collapses.made;
             counters.collapses_cells = collapses.cells;
+        }
+        if let Some(lying) = &self.lying {
+            (counters.lying, counters.lying_moving) = lying.counts();
         }
         if let Some(surface) = &self.surface {
             counters.far_tiles_built = surface.built;

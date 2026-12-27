@@ -186,6 +186,10 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn block_data(&self, _: &str, _: (i32, i32, i32)) -> Option<Vec<u8>> {
+        None
+    }
+
     fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
         None
     }
@@ -275,6 +279,7 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsSetData(_) => "items.set_data",
         Command::ContainersTakeSlot(_) => "containers.take_slot",
         Command::ContainersSetData(_) => "containers.set_data",
+        Command::BlocksSetData(_) => "blocks.set_data",
         Command::ItemsPutInside(_) => "items.put_inside",
         Command::ItemsTakeInside(_) => "items.take_inside",
         Command::ContainersPutInside(_) => "containers.put_inside",

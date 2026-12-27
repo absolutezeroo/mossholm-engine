@@ -13,6 +13,7 @@ use game_worldgen::WorldGenerator;
 
 use super::acquire::SavedBlocks;
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
+use super::block_data::{BlockData, LoadedData};
 use super::generation::{GenerationError, save_arrival, world_blockers};
 use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
@@ -64,6 +65,23 @@ pub struct ServerWorld {
     /// What each spawn chunk tells the sky (ADR 0042), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
+    /// What the blocks of the spawn chunks read back keep for mods, taken in with them.
+    pub data: Vec<(ChunkPos, LoadedData)>,
+}
+
+/// Takes in what the blocks of the spawn chunks keep for mods, in an app that was given the
+/// world's blocks.
+fn insert_block_data(app: &mut App, voxels: &VoxelWorld, stored: Vec<(ChunkPos, LoadedData)>) {
+    let world = app.world_mut();
+    let Some(blocks) = world.get_resource::<Blocks>().cloned() else {
+        return;
+    };
+    let mut data = world.remove_resource::<BlockData>().unwrap_or_default();
+    let mut saves = world.get_resource_or_init::<ChunkSaves>();
+    for (pos, stored) in stored {
+        data.arrived(pos, stored, voxels, &blocks, &mut saves);
+    }
+    world.insert_resource(data);
 }
 
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
@@ -246,6 +264,7 @@ impl ServerWorld {
         let mut voxels = VoxelWorld::default();
         let mut messages = BTreeMap::new();
         let mut on_disk = Vec::new();
+        let mut data = Vec::new();
         let mut owes = Vec::new();
         let mut sky = Vec::new();
         let mut unreadable = Vec::new();
@@ -263,10 +282,12 @@ impl ServerWorld {
                         chunk,
                         message,
                         journal_rows,
+                        data: stored,
                         owes,
                         sky,
                     } => {
                         on_disk.push((pos, journal_rows));
+                        data.push((pos, stored));
                         (chunk, message, owes, sky)
                     }
                     Acquired::Failed(error) => {
@@ -297,6 +318,7 @@ impl ServerWorld {
             on_disk,
             owes,
             sky,
+            data,
         })
     }
 
@@ -325,6 +347,7 @@ impl ServerWorld {
         for &pos in &self.spawn_area {
             saves.mark_explored(pos);
         }
+        insert_block_data(app, &self.voxels, self.data);
         // Those with stacks lying in them have them read in the first ticks.
         if let Some(mut lying) = app.world_mut().get_resource_mut::<crate::lying::Lying>() {
             for &(pos, _) in &self.owes {

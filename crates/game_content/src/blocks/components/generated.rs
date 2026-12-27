@@ -99,7 +99,8 @@ impl Component {
             | Self::DestroysItems { .. }
             | Self::Script { .. }
             | Self::Container { .. }
-            | Self::Opens { .. } => None,
+            | Self::Opens { .. }
+            | Self::KeepsData => None,
         }
     }
 

@@ -77,9 +77,32 @@ pub const BYTES_SENT: DiagnosticPath = DiagnosticPath::const_new("server/chunks/
 /// Edits accepted and refused (running totals).
 pub const EDITS_ACCEPTED: DiagnosticPath = DiagnosticPath::const_new("server/edits/accepted");
 pub const EDITS_REJECTED: DiagnosticPath = DiagnosticPath::const_new("server/edits/rejected");
+/// Cells of fluids that had their turn since the server started (a running total).
+pub const FLUID_STEPS: DiagnosticPath = DiagnosticPath::const_new("server/work/fluid_steps");
+/// Cells of fluids that wait for theirs: more and more, when the server's limit holds them back.
+pub const FLUID_WAITING: DiagnosticPath = DiagnosticPath::const_new("server/work/fluid_waiting");
+/// Carriers of signals whose strength changed (a running total), and those that wait.
+pub const SIGNALS_WRITTEN: DiagnosticPath =
+    DiagnosticPath::const_new("server/work/signals_written");
+pub const SIGNALS_WAITING: DiagnosticPath =
+    DiagnosticPath::const_new("server/work/signals_waiting");
+/// Rules blocks ran (a running total), and events that wait to be judged.
+pub const RESPONSES_MADE: DiagnosticPath = DiagnosticPath::const_new("server/work/responses_made");
+pub const RESPONSES_WAITING: DiagnosticPath =
+    DiagnosticPath::const_new("server/work/responses_waiting");
+/// Changes blocks were owed after a time (a running total), and those pending.
+pub const SCHEDULED_MADE: DiagnosticPath = DiagnosticPath::const_new("server/work/scheduled_made");
+pub const SCHEDULED_WAITING: DiagnosticPath =
+    DiagnosticPath::const_new("server/work/scheduled_waiting");
+/// Blocks moved by others that push (a running total), and those that wait to push.
+pub const PUSHES_MOVED: DiagnosticPath = DiagnosticPath::const_new("server/work/pushes_moved");
+pub const PUSHES_WAITING: DiagnosticPath = DiagnosticPath::const_new("server/work/pushes_waiting");
+/// Stacks of items that lie in the loaded chunks, and those of them that move.
+pub const LYING: DiagnosticPath = DiagnosticPath::const_new("server/work/lying");
+pub const LYING_MOVING: DiagnosticPath = DiagnosticPath::const_new("server/work/lying_moving");
 
 /// Every `server/...` diagnostic with its suffix.
-pub const PATHS: [(DiagnosticPath, &str); 28] = [
+pub const PATHS: [(DiagnosticPath, &str); 40] = [
     (TICK_MS, " ms"),
     (TICK_PERIOD_MS, " ms"),
     (TICK_RECEIVE_MS, " ms"),
@@ -108,6 +131,18 @@ pub const PATHS: [(DiagnosticPath, &str); 28] = [
     (BYTES_SENT, " B"),
     (EDITS_ACCEPTED, ""),
     (EDITS_REJECTED, ""),
+    (FLUID_STEPS, ""),
+    (FLUID_WAITING, ""),
+    (SIGNALS_WRITTEN, ""),
+    (SIGNALS_WAITING, ""),
+    (RESPONSES_MADE, ""),
+    (RESPONSES_WAITING, ""),
+    (SCHEDULED_MADE, ""),
+    (SCHEDULED_WAITING, ""),
+    (PUSHES_MOVED, ""),
+    (PUSHES_WAITING, ""),
+    (LYING, ""),
+    (LYING_MOVING, ""),
 ];
 
 /// One server tick's wall time, by phase (`game_server::TickTimes`, plus its fixed steps).
@@ -125,6 +160,24 @@ pub struct ServerTickTimes {
     /// lightyear's replication and send (`PostUpdate`, `Last`).
     pub send: Duration,
     pub fixed_steps: u32,
+}
+
+/// What the world does by itself (`game_server::ServerMetrics`): the totals since the server
+/// started, and what waits or lies there now. The paths `server/work/...` say what each is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServerWork {
+    pub fluid_steps: u64,
+    pub fluid_waiting: usize,
+    pub signals_written: u64,
+    pub signals_waiting: usize,
+    pub responses_made: u64,
+    pub responses_waiting: usize,
+    pub scheduled_made: u64,
+    pub scheduled_waiting: usize,
+    pub pushes_moved: u64,
+    pub pushes_waiting: usize,
+    pub lying: usize,
+    pub lying_moving: usize,
 }
 
 /// What the integrated server reports, as the client shows it.
@@ -154,6 +207,7 @@ pub struct ServerMetricsSample {
     pub bytes_sent: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    pub work: ServerWork,
     /// The biome under the host's player, by name (`None`: no player yet). Only the
     /// integrated server reports it: a remote server's biomes are not on the wire yet.
     pub biome: Option<String>,
@@ -280,7 +334,7 @@ fn read_server_metrics(
     };
     latest.0 = Some(sample.clone());
     let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
-    let tick = sample.slowest;
+    let (tick, work) = (sample.slowest, sample.work);
     for (path, value) in [
         (TICK_MS, ms(tick.total)),
         (TICK_PERIOD_MS, ms(tick.period)),
@@ -310,6 +364,18 @@ fn read_server_metrics(
         (BYTES_SENT, sample.bytes_sent as f64),
         (EDITS_ACCEPTED, sample.edits_accepted as f64),
         (EDITS_REJECTED, sample.edits_rejected as f64),
+        (FLUID_STEPS, work.fluid_steps as f64),
+        (FLUID_WAITING, work.fluid_waiting as f64),
+        (SIGNALS_WRITTEN, work.signals_written as f64),
+        (SIGNALS_WAITING, work.signals_waiting as f64),
+        (RESPONSES_MADE, work.responses_made as f64),
+        (RESPONSES_WAITING, work.responses_waiting as f64),
+        (SCHEDULED_MADE, work.scheduled_made as f64),
+        (SCHEDULED_WAITING, work.scheduled_waiting as f64),
+        (PUSHES_MOVED, work.pushes_moved as f64),
+        (PUSHES_WAITING, work.pushes_waiting as f64),
+        (LYING, work.lying as f64),
+        (LYING_MOVING, work.lying_moving as f64),
     ] {
         diagnostics.add_measurement(&path, || value);
     }
@@ -438,7 +504,14 @@ mod tests {
         app.update();
         assert_eq!(app.world().resource::<LatestServerMetrics>().0, None);
 
-        publisher.publish(sample(7, 12));
+        publisher.publish(ServerMetricsSample {
+            work: ServerWork {
+                fluid_steps: 900,
+                lying_moving: 40,
+                ..ServerWork::default()
+            },
+            ..sample(7, 12)
+        });
         app.update();
         app.update();
         let store = app.world().resource::<DiagnosticsStore>();
@@ -449,6 +522,9 @@ mod tests {
             store.get(&CHUNKS_LOADED).and_then(Diagnostic::value),
             Some(7.0)
         );
+        let value = |path: &DiagnosticPath| store.get(path).and_then(Diagnostic::value);
+        assert_eq!(value(&FLUID_STEPS), Some(900.0));
+        assert_eq!(value(&LYING_MOVING), Some(40.0));
         assert_eq!(
             app.world()
                 .resource::<LatestServerMetrics>()

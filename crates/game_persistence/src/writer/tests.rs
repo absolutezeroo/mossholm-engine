@@ -1,8 +1,13 @@
 //! The writer thread and its queues: a round trip, a full queue that refuses without waiting,
 //! start-up calls, shutdown that serves what is queued and flushes, failures nobody read.
 
+use game_voxel::LocalPos;
+
 use super::*;
-use crate::test_support::{TempDir, block_on, next_reply, open_world, row};
+use crate::test_support::{
+    TempDir, block_on, key, next_reply, open_world, row, uniform_checkpoint,
+};
+use crate::{CellWrite, TickBatch};
 
 fn open(temp: &TempDir) -> WorldDb {
     open_world(temp, DbSettings::default())
@@ -179,4 +184,42 @@ fn a_damaged_file_stops_the_open_with_its_path() {
         error.to_string().contains("world.sqlite"),
         "the error names the file: {error}"
     );
+}
+
+/// What a block keeps is written in the tick's batch, over what it had, read with its chunk and
+/// deleted alone.
+#[test]
+fn the_data_of_a_cell_round_trips_with_its_chunk() {
+    let temp = TempDir::new("cell-data");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open(&temp);
+    let at = LocalPos::from_index(2).unwrap();
+    let write = |revision, data: Option<Vec<u8>>| {
+        Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(key(1), revision, 1)],
+            data: vec![CellWrite {
+                chunk: key(1),
+                local: at,
+                data,
+            }],
+            ..TickBatch::default()
+        })
+    };
+    for (revision, data) in [(1, Some(vec![1])), (2, Some(vec![2, 3])), (3, None)] {
+        client.try_send(write(revision, data.clone())).unwrap();
+        let reply = next_reply(&mut client);
+        assert!(
+            matches!(reply.result, Ok(Outcome::TickCommitted(_))),
+            "{reply:?}"
+        );
+        let chunk = loads.load_blocking(key(1)).unwrap().unwrap();
+        let expected: Vec<_> = data.into_iter().map(|data| (at, data)).collect();
+        assert_eq!(chunk.data.cells, expected);
+        assert_eq!(chunk.data.unreadable, 0);
+    }
+    writer.shutdown().unwrap();
 }
