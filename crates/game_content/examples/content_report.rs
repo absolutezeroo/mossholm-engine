@@ -651,8 +651,8 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let creatures = game_content::creatures::load_creatures(&sources, loaded)
-        .map_err(|e| e.to_string())?;
+    let creatures =
+        game_content::creatures::load_creatures(&sources, loaded).map_err(|e| e.to_string())?;
     let sources = (packs.iter().zip(&looks))
         .map(|(pack, files)| {
             Ok(CreatureLookPack {
