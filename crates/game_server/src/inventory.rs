@@ -211,6 +211,7 @@ pub(crate) fn plugin(app: &mut App) {
         // the chunk sends, which write the link's stream it reads.
         sync::send_inventories
             .in_set(ServerSet::Send)
+            .before(crate::lying::tell_lying)
             .before(crate::streaming::stream_chunks)
             .run_if(crate::shutdown::running),
     );

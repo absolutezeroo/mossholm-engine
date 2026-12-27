@@ -533,6 +533,18 @@
     // Server ticks (30 per second) per inventory action given back.
     // Range: 1 to 3000.
     slot_action_refill_ticks: 3,
+    // Stacks of items that may lie on the ground in one chunk: past it, none can be
+    // thrown there. Range: 16 to 4096.
+    lying_per_chunk: 256,
+    // Stacks on the ground moved per tick, in all: past it they move in turn. One that
+    // lies still counts for none. Range: 16 to 16384.
+    lying_moved_per_tick: 512,
+    // How far from a player it is told of the stacks on the ground, in chunks of 32
+    // blocks. Range: 1 to 8.
+    lying_told_radius: 4,
+    // Seconds a stack lies on the ground before it goes, while its chunk is loaded.
+    // 0: it never goes by itself. Range: 0 to 86400.
+    lying_lifetime_s: 300,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

@@ -76,6 +76,11 @@ use crate::lan::{
     MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE, MAX_PENDING_UDP_LINKS_RANGE,
     PENDING_LINK_PACKETS_PER_SECOND_RANGE,
 };
+use crate::lying::{
+    DEFAULT_LYING_LIFETIME_S, DEFAULT_LYING_MOVED_PER_TICK, DEFAULT_LYING_PER_CHUNK,
+    DEFAULT_LYING_TOLD_RADIUS, LYING_LIFETIME_S_RANGE, LYING_MOVED_PER_TICK_RANGE,
+    LYING_PER_CHUNK_RANGE, LYING_TOLD_RADIUS_RANGE,
+};
 use crate::metrics::{
     DEFAULT_METRICS_INTERVAL_MS, DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS,
     METRICS_INTERVAL_MS_RANGE, SLOW_TICK_LOG_INTERVAL_MS_RANGE, SLOW_TICK_MS_RANGE,
@@ -1410,6 +1415,39 @@ server_settings! {
                  Range: {} to {}.",
                 SLOT_ACTION_REFILL_TICKS_RANGE.start(),
                 SLOT_ACTION_REFILL_TICKS_RANGE.end()
+            );
+        /// Stacks lying in one chunk at most (`lying.rs`, ADR 0091).
+        lying_per_chunk: u32 = DEFAULT_LYING_PER_CHUNK, range(LYING_PER_CHUNK_RANGE),
+            format!(
+                "Stacks of items that may lie on the ground in one chunk: past it, none can be\n\
+                 thrown there. Range: {} to {}.",
+                LYING_PER_CHUNK_RANGE.start(),
+                LYING_PER_CHUNK_RANGE.end()
+            );
+        /// Of those of the whole world, how many are moved per tick.
+        lying_moved_per_tick: u32 = DEFAULT_LYING_MOVED_PER_TICK,
+            range(LYING_MOVED_PER_TICK_RANGE),
+            format!(
+                "Stacks on the ground moved per tick, in all: past it they move in turn. One that\n\
+                 lies still counts for none. Range: {} to {}.",
+                LYING_MOVED_PER_TICK_RANGE.start(),
+                LYING_MOVED_PER_TICK_RANGE.end()
+            );
+        /// How far from its player a client is told of them.
+        lying_told_radius: u32 = DEFAULT_LYING_TOLD_RADIUS, range(LYING_TOLD_RADIUS_RANGE),
+            format!(
+                "How far from a player it is told of the stacks on the ground, in chunks of 32\n\
+                 blocks. Range: {} to {}.",
+                LYING_TOLD_RADIUS_RANGE.start(),
+                LYING_TOLD_RADIUS_RANGE.end()
+            );
+        /// How long one lies before it goes, in seconds.
+        lying_lifetime_s: u32 = DEFAULT_LYING_LIFETIME_S, range(LYING_LIFETIME_S_RANGE),
+            format!(
+                "Seconds a stack lies on the ground before it goes, while its chunk is loaded.\n\
+                 0: it never goes by itself. Range: {} to {}.",
+                LYING_LIFETIME_S_RANGE.start(),
+                LYING_LIFETIME_S_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

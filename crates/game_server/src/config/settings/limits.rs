@@ -21,6 +21,7 @@ use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
 use crate::inventory::{InventoryLimits, SlotActionLimits};
 use crate::lan::{LanLimits, TokenLimits};
+use crate::lying::LyingLimits;
 use crate::mechanisms::{
     FallLimits, FlowBudget, MechanismLimits, ResponseLimits, ScheduleLimits, SignalLimits,
     SpreadLimits, TimedLimits,
@@ -405,6 +406,16 @@ impl ServerConfig {
             burst: self.slot_action_burst.value,
             refill_ticks: self.slot_action_refill_ticks.value,
         }
+    }
+
+    /// The limits of the stacks that lie in the world (validated by `load`).
+    pub fn lying_limits(&self) -> LyingLimits {
+        LyingLimits::of(
+            self.lying_per_chunk.value,
+            self.lying_moved_per_tick.value,
+            self.lying_told_radius.value,
+            self.lying_lifetime_s.value,
+        )
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

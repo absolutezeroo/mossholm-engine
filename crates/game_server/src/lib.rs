@@ -37,6 +37,7 @@ mod inventory;
 mod item_use;
 mod lan;
 pub mod log_writer;
+mod lying;
 mod mechanisms;
 mod metrics;
 mod player_interest;
@@ -194,7 +195,12 @@ impl Plugin for ServerPlugin {
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,
-                (skies::plugin, effects::plugin, scripts::plugin),
+                (
+                    skies::plugin,
+                    effects::plugin,
+                    scripts::plugin,
+                    lying::plugin,
+                ),
                 streaming::plugin,
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
