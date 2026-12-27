@@ -3,16 +3,18 @@
 //! is left out, and a deed that needs it with it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use game_content::creatures::{
-    self as files, Between, Creature, CreatureSenses, CreatureTest, Feeling, Pace,
+    self as files, Between, Creature, CreatureSenses, CreatureTest, CreatureWays, Feeling, Pace,
 };
 use game_content::gauges::GaugeBounds;
 use game_protocol::ActName;
 use game_sim::HOUR;
-use game_voxel::{BlockRegistry, registry::BlockType};
+use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, registry::BlockType};
 
 use super::KindId;
+use super::way::Ground;
 
 /// What one that sleeps plays.
 const SLEEPS: &str = "sleep";
@@ -174,16 +176,20 @@ pub(super) struct Rules {
     pub feels: Vec<Feels>,
     pub does: Vec<Deed>,
     pub matters: Matters,
+    /// Shared with the searches of its ways.
+    pub ground: Arc<Ground>,
     /// Whether what it does may be cut short by something else than its senses: it asks itself now and then.
     pub asks: bool,
 }
 
 impl Rules {
-    /// Those of `creature`, among the `kinds` of the world and its `blocks`.
+    /// Those of `creature`, among the `kinds` of the world and its `blocks`, of which `hurts` says those that harm
+    /// who touches them.
     pub fn new(
         creature: &Creature,
         kinds: &BTreeMap<&str, KindId>,
         blocks: Option<&BlockRegistry>,
+        hurts: &BTreeSet<BlockId>,
     ) -> Self {
         let measures: Vec<(Box<str>, GaugeBounds)> = (creature.gauges.iter())
             .map(|(name, rules)| (name.into(), rules.bounds()))
@@ -208,6 +214,7 @@ impl Rules {
             gauges: game_sim::Gauges::new(&creature.gauges),
             senses: creature.senses,
             matters: matters(&feels, &does),
+            ground: Arc::new(maker.ground(&creature.ways, hurts)),
             measures,
             feels,
             does,
@@ -243,6 +250,18 @@ impl Maker<'_> {
     fn blocks(&self, names: &[String]) -> BTreeSet<BlockType> {
         let named = |name: &String| self.blocks?.type_of(name);
         names.iter().filter_map(named).collect()
+    }
+
+    fn ground(&self, ways: &CreatureWays, hurts: &BTreeSet<BlockId>) -> Ground {
+        Ground {
+            hurts: hurts.clone(),
+            never: self.blocks(&ways.never),
+            avoids: self.blocks(&ways.avoids),
+            likes: self.blocks(&ways.likes),
+            fluids: ways.fluids,
+            // `as` saturates.
+            drops: (ways.drops).map(|blocks| (blocks * SUB_BLOCK_UNITS as f32) as i32),
+        }
     }
 
     fn feels(&self, feeling: &Feeling) -> Option<Feels> {

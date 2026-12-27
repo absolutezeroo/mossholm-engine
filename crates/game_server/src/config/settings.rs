@@ -41,8 +41,10 @@ use crate::commands::{
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::creatures::{
+    CREATURE_WAY_PLACES_RANGE, CREATURE_WAY_THREADS_RANGE, CREATURE_WAYS_PER_TICK_RANGE,
     CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE, CREATURES_MOVED_PER_TICK_RANGE,
-    CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST,
+    CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURE_WAY_PLACES, DEFAULT_CREATURE_WAY_THREADS,
+    DEFAULT_CREATURE_WAYS_PER_TICK, DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST,
     DEFAULT_CREATURES_MOVED_PER_TICK, DEFAULT_CREATURES_TOLD_RADIUS,
 };
 use crate::edit::{
@@ -1565,6 +1567,32 @@ server_settings! {
                  Range: {} to {}.",
                 CREATURES_ALIVE_RADIUS_RANGE.start(),
                 CREATURES_ALIVE_RADIUS_RANGE.end()
+            );
+        /// How many searches of a way begin per tick.
+        creature_ways_per_tick: u32 = DEFAULT_CREATURE_WAYS_PER_TICK,
+            range(CREATURE_WAYS_PER_TICK_RANGE),
+            format!(
+                "Ways round an obstacle that begin to be looked for per tick, for the creatures\n\
+                 that ask for one: past it they wait their turn. Range: {} to {}.",
+                CREATURE_WAYS_PER_TICK_RANGE.start(),
+                CREATURE_WAYS_PER_TICK_RANGE.end()
+            );
+        /// How many places one search looks at.
+        creature_way_places: u32 = DEFAULT_CREATURE_WAY_PLACES,
+            range(CREATURE_WAY_PLACES_RANGE),
+            format!(
+                "Places a creature may stand on that one search looks at, at most. Past it, it\n\
+                 goes as near as it found, and looks again from there. Range: {} to {}.",
+                CREATURE_WAY_PLACES_RANGE.start(),
+                CREATURE_WAY_PLACES_RANGE.end()
+            );
+        /// The threads that look for ways.
+        creature_way_threads: u32 = DEFAULT_CREATURE_WAY_THREADS,
+            range(CREATURE_WAY_THREADS_RANGE),
+            format!(
+                "Threads that look for the creatures' ways, beside the tick. Range: {} to {}.",
+                CREATURE_WAY_THREADS_RANGE.start(),
+                CREATURE_WAY_THREADS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

@@ -1,11 +1,12 @@
 //! What a creature sees of the way before it: open, to be jumped, or shut. It looks no farther than a few of
-//! its steps, with its own box: no path is worked out.
+//! its steps, with its own box. What goes round a wall is a search ([`super::paths`]), of the same steps.
 
 use std::collections::BTreeSet;
 
-use game_content::creatures::Pace;
+use game_content::creatures::{FluidWays, Pace};
 use game_sim::{
-    BodyMotion, Collide, Modes, PlayerState, VoxelWorld, cos_q16, fluid_contact, move_aabb, sin_q16,
+    BodyMotion, Collide, Modes, PlayerState, VoxelWorld, cos_q16, fluid_contact, move_aabb,
+    sin_q16, touched,
 };
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
@@ -14,8 +15,10 @@ use super::mind::{LOOKS_EVERY, pace_of};
 
 /// How far under its feet the floor a body stands on is looked for, in units: under a thin cover too.
 const UNDER_FEET: i32 = SUB_BLOCK_UNITS / 8;
-/// How many jumps deep a drop may be that it goes down.
+/// How many jumps deep a drop may be that it goes down, unless its file says how deep.
 const JUMPS_DOWN: i32 = 2;
+/// How far apart the depths are at which it is looked whether it floats, in units.
+const FLOATS_BY: i32 = SUB_BLOCK_UNITS / 4;
 
 /// How much of it is in a fluid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -29,11 +32,52 @@ pub(super) enum Wet {
 /// The way before it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Way {
-    Open,
+    /// Where its feet come to be.
+    Open(SubBlockPos),
     /// Over something it does not step onto.
-    Jump,
-    /// Something stands there, a fluid it is not in, a drop, or what is not loaded.
+    Jump(SubBlockPos),
+    /// Into a fluid where it swims: only on a way to somewhere.
+    Into(SubBlockPos),
+    /// Something stands there, or it is not loaded.
+    Wall,
+    /// Nothing does, and it does not go there: a drop, a fluid, what hurts.
     Shut,
+}
+
+/// Why a place is not reached.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Stop {
+    Wall,
+    Ground,
+}
+
+/// Where a body comes to be.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Reached {
+    pub feet: SubBlockPos,
+    pub wet: Wet,
+    pub jumps: bool,
+}
+
+/// What a creature makes of a place it may stand on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Liking {
+    Likes,
+    Goes,
+    Avoids,
+}
+
+/// What a kind of creature makes of the ground (`ways` of its file).
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct Ground {
+    /// The blocks and the fluids that hurt who is on or in them: it goes over none.
+    pub hurts: BTreeSet<BlockId>,
+    pub never: BTreeSet<BlockType>,
+    pub avoids: BTreeSet<BlockType>,
+    pub likes: BTreeSet<BlockType>,
+    pub fluids: FluidWays,
+    /// How deep it goes down at once, in units.
+    pub drops: Option<i32>,
 }
 
 /// The world as a mind reads it, and the body it has.
@@ -43,6 +87,7 @@ pub(super) struct Around<'a> {
     pub blocks: &'a BlockRegistry,
     /// As it is held.
     pub body: &'a BodyMotion,
+    pub ground: &'a Ground,
 }
 
 impl Around<'_> {
@@ -110,33 +155,95 @@ impl Around<'_> {
         })
     }
 
-    /// The way towards `yaw` of a body in `state` that goes at `pace`. One that swims finds every way open:
-    /// it comes out where it can.
-    pub fn way(&self, state: &PlayerState, yaw: u16, pace: Pace, wet: Wet) -> Way {
+    /// The way towards `yaw` of a body in `state` that goes at `pace`, to a place `far` units away. One that swims
+    /// finds every way open: it comes out where it can.
+    pub fn way(&self, state: &PlayerState, yaw: u16, (pace, far): (Pace, i32), wet: Wet) -> Way {
         if wet == Wet::Swims {
-            return Way::Open;
+            return Way::Open(state.pos);
         }
         // Until it looks again, and as long after; and never less than half a block before its box.
         let ticks = i32::try_from(2 * LOOKS_EVERY).unwrap_or(i32::MAX);
-        let far = (pace_of(self.body, pace).saturating_mul(ticks))
-            .clamp(SUB_BLOCK_UNITS / 2, 4 * SUB_BLOCK_UNITS);
-        let to = ahead(yaw, far.saturating_add(self.body.half_width));
-        let stepped = [0, self.body.walk.step_height];
-        let (end, way) =
-            if let Some(end) = stepped.iter().find_map(|&up| self.over(state.pos, up, to)) {
-                (end, Way::Open)
-            } else if self.body.can.has(Modes::JUMP)
-                && let Some(end) = self.over(state.pos, self.jump_height(), to)
-            {
-                (end, Way::Jump)
-            } else {
-                return Way::Shut;
-            };
-        if self.stands_after(end, wet) {
-            way
-        } else {
-            Way::Shut
+        let sees = (pace_of(self.body, pace).saturating_mul(ticks))
+            .clamp(SUB_BLOCK_UNITS / 2, 4 * SUB_BLOCK_UNITS)
+            .saturating_add(self.body.half_width);
+        // What is behind the place it goes to is no matter.
+        let sees = sees.min(far);
+        let (x, z) = ahead(yaw, sees);
+        // A block at a time: what is narrow is not looked over.
+        let parts = sees / SUB_BLOCK_UNITS + 1;
+        let (mut feet, mut wet, mut jumps, mut into) = (state.pos, wet, false, false);
+        for part in 1..=parts {
+            let by = (
+                state.pos.x.saturating_add(x * part / parts) - feet.x,
+                state.pos.z.saturating_add(z * part / parts) - feet.z,
+            );
+            match self.reaches(feet, wet, by) {
+                Ok(reached) => {
+                    (feet, wet) = (reached.feet, reached.wet);
+                    jumps |= reached.jumps;
+                    into |= wet == Wet::Swims;
+                }
+                Err(Stop::Wall) => return Way::Wall,
+                Err(Stop::Ground) => return Way::Shut,
+            }
         }
+        if into {
+            Way::Into(feet)
+        } else if jumps {
+            Way::Jump(feet)
+        } else {
+            Way::Open(feet)
+        }
+    }
+
+    /// Where a body that stands at `feet`, `wet` there, comes to be once it went by `to`: on the same ground, a
+    /// step or a jump higher, or as deep as it goes down.
+    pub fn reaches(&self, feet: SubBlockPos, wet: Wet, to: (i32, i32)) -> Result<Reached, Stop> {
+        let jump = (self.body.can.has(Modes::JUMP)).then(|| (self.jump_height(), true));
+        let rises = [(0, false), (self.body.walk.step_height, false)];
+        let over = (rises.into_iter().chain(jump))
+            .find_map(|(up, jumps)| Some((self.over(feet, up, to)?, up, jumps)));
+        let (over, up, jumps) = over.ok_or(Stop::Wall)?;
+        let (there, wet) = self.settles(over, up, wet).ok_or(Stop::Ground)?;
+        if self.hurts(there) || self.is_shut_in(feet, there, up) {
+            return Err(Stop::Ground);
+        }
+        let feet = there;
+        Ok(Reached { feet, wet, jumps })
+    }
+
+    /// Whether what it never goes over is on the way from `from` to `to`, which it went by `up` higher.
+    fn is_shut_in(&self, from: SubBlockPos, to: SubBlockPos, up: i32) -> bool {
+        let never = &self.ground.never;
+        // On it already, it comes down as it can.
+        if never.is_empty() || self.stands_on(from, never) {
+            return false;
+        }
+        if self.stands_on(to, never) {
+            return true;
+        }
+        if up == 0 {
+            return false;
+        }
+        // It went over something: over that?
+        let (one, other) = (
+            self.body.aabb(from),
+            self.body.aabb(SubBlockPos { y: from.y, ..to }),
+        );
+        let low = SubBlockPos::new(
+            one.min.x.min(other.min.x),
+            from.y,
+            one.min.z.min(other.min.z),
+        );
+        let high = SubBlockPos::new(
+            one.max.x.max(other.max.x),
+            from.y,
+            one.max.z.max(other.max.z),
+        );
+        let (low, high) = (low.block(), high.block());
+        (low.x..=high.x).any(|x| {
+            (low.z..=high.z).any(|z| (self.is_of(BlockPos::new(x, low.y, z), never)).is_some())
+        })
     }
 
     /// Where its feet are once it went `up`, then by `to` with nothing in its way.
@@ -157,19 +264,74 @@ impl Around<'_> {
         (!stopped).then(|| plus(feet, by))
     }
 
-    /// Whether it finds a floor under `feet`, no deeper than it goes down, and no fluid it is not in.
-    fn stands_after(&self, feet: SubBlockPos, wet: Wet) -> bool {
-        let deep = JUMPS_DOWN * self.jump_height() + SUB_BLOCK_UNITS;
+    /// Where a body `up` above the ground it left comes down from `over`: on a floor, or as deep in a fluid as it
+    /// swims. `None` when that is deeper than it goes down, or in a fluid that it does not go into, `wet` being how
+    /// it was before.
+    fn settles(&self, over: SubBlockPos, up: i32, wet: Wet) -> Option<(SubBlockPos, Wet)> {
+        let drops = (self.ground.drops).unwrap_or_else(|| JUMPS_DOWN * self.jump_height());
+        let deep = up + drops + SUB_BLOCK_UNITS / 8;
         let down = SubBlockPos::new(0, -deep, 0);
-        let aabb = self.body.aabb(feet);
+        let aabb = self.body.aabb(over);
         let went = move_aabb(self.world, self.blocks, aabb, down, Collide::Blocks);
-        if went.frozen || !went.hit_y {
+        if went.frozen {
+            return None;
+        }
+        let into = |to: Wet| match to {
+            Wet::Dry => true,
+            // Out of it where it can.
+            _ if wet != Wet::Dry => true,
+            Wet::Wades => self.ground.fluids != FluidWays::Never,
+            Wet::Swims => self.ground.fluids == FluidWays::Swims,
+        };
+        let feet = plus(over, went.moved);
+        if went.hit_y {
+            let there = self.wet(feet)?;
+            if there != Wet::Swims {
+                return into(there).then_some((feet, there));
+            }
+        }
+        if !into(Wet::Swims) {
+            return None;
+        }
+        // From the top: it floats.
+        (0..=deep / FLOATS_BY).find_map(|step| {
+            let at = SubBlockPos {
+                y: over.y.saturating_sub(step * FLOATS_BY).max(feet.y),
+                ..over
+            };
+            (self.wet(at)? == Wet::Swims).then_some((at, Wet::Swims))
+        })
+    }
+
+    /// Whether a body whose feet are at `feet` touches a block, or is in a fluid, that hurts.
+    fn hurts(&self, feet: SubBlockPos) -> bool {
+        let hurts = &self.ground.hurts;
+        if hurts.is_empty() {
             return false;
         }
-        match self.wet(plus(feet, went.moved)) {
-            None => false,
-            Some(Wet::Dry) => true,
-            Some(Wet::Wades | Wet::Swims) => wet != Wet::Dry,
+        let aabb = self.body.aabb(feet);
+        let mut hurt = false;
+        touched(self.world, self.blocks, aabb, |block| {
+            hurt |= hurts.contains(&block);
+        });
+        let fluid = fluid_contact(self.world, self.blocks, aabb).flatten();
+        hurt || fluid.is_some_and(|contact| hurts.contains(&contact.fluid))
+    }
+
+    /// Whether it avoids the ground at `to`, and not that of `from`: on it, it goes on as it can.
+    pub fn avoids(&self, from: SubBlockPos, to: SubBlockPos) -> bool {
+        self.likes(to) == Liking::Avoids && self.likes(from) != Liking::Avoids
+    }
+
+    /// What it makes of the ground at `feet`.
+    pub fn likes(&self, feet: SubBlockPos) -> Liking {
+        let ground = self.ground;
+        if !ground.avoids.is_empty() && self.stands_on(feet, &ground.avoids) {
+            Liking::Avoids
+        } else if !ground.likes.is_empty() && self.stands_on(feet, &ground.likes) {
+            Liking::Likes
+        } else {
+            Liking::Goes
         }
     }
 

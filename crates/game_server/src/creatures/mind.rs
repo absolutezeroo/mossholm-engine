@@ -8,6 +8,7 @@
 //! A deed goes to its end. Only one of a higher rank cuts it, or its own `while`: two deeds of one rank whose
 //! worths cross never take turns.
 
+mod route;
 mod steps;
 
 use std::fmt::Write as _;
@@ -20,6 +21,8 @@ use game_worldgen::splitmix64;
 use super::rules::{Deed, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
 use super::way::{Around, Wet};
+pub(super) use route::Asked;
+use route::Route;
 pub(super) use steps::pace_of;
 use steps::{Act, Goes};
 
@@ -34,6 +37,8 @@ const ASKS_EVERY: u64 = TICK_HZ as u64;
 /// The rest after a deed that did not come to its end, or had nothing to do, at least: it is not tried at
 /// every tick.
 const FAILED_REST: u64 = 2 * TICK_HZ as u64;
+/// The same when there was no way to where it wanted to go: every place around it was looked at.
+const NO_WAY_REST: u64 = 10 * TICK_HZ as u64;
 /// How many deeds are tried at one thought, when the first cannot be begun.
 const TRIED: usize = 3;
 /// A deed worth less than this is not begun.
@@ -97,6 +102,11 @@ pub(super) struct Mind {
     rests: Vec<u64>,
     draws: Draws,
     inner: Inner,
+    route: Route,
+    /// The number of the last way it asked for.
+    asked: u32,
+    /// In how many ticks one that goes somewhere looks where it is going.
+    soon: u64,
 }
 
 /// What is seen of what one does, besides how its body moves.
@@ -111,6 +121,8 @@ pub(super) struct Shown {
 pub(super) struct Thought {
     pub input: MoveInput,
     pub shown: Shown,
+    /// A way to be looked for.
+    pub asks: Option<Asked>,
     /// When it is to think again, unless something wakes it before.
     pub next: u64,
 }
@@ -194,6 +206,9 @@ impl Mind {
             rests: Vec::new(),
             draws: Draws::new(seed),
             inner: Inner::new(needs),
+            route: Route::default(),
+            asked: 0,
+            soon: LOOKS_EVERY,
         }
     }
 
@@ -256,7 +271,9 @@ impl Mind {
         }
         if self.doing.is_none() {
             input.buttons = 0;
-            self.begin_one(ask, None, &mut input);
+            if !self.begin_one(ask, None, &mut input) {
+                self.route = Route::default();
+            }
         }
         if ask.wet == Wet::Swims {
             input.buttons |= MoveInput::JUMP;
@@ -264,6 +281,7 @@ impl Mind {
         Thought {
             input,
             shown: self.shown(rules),
+            asks: self.asks(),
             next: self.next(rules, now, moves).max(now + 1),
         }
     }
@@ -282,10 +300,13 @@ impl Mind {
                 buttons: 0,
                 ..*input
             };
+            // What it is at goes on if this one cannot be begun, by the way it goes.
+            let route = std::mem::take(&mut self.route);
             if self.begin(index, deed, ask, &mut begun) == Goes::On {
                 *input = begun;
                 return true;
             }
+            self.route = route;
             // Also one that had nothing to do: another has its turn before it is tried again.
             self.rest(ask.rules, index, Goes::Failed, ask.now);
         }
@@ -299,7 +320,7 @@ impl Mind {
                 Act::Stands | Act::LooksAt { .. } => doing.until,
                 Act::Looks { next } => next.min(doing.until),
                 Act::Goes { .. } | Act::Flees { .. } | Act::Approaches { .. } => {
-                    doing.until.min(now + LOOKS_EVERY)
+                    doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY))
                 }
             },
             None => now + IDLE,
@@ -344,6 +365,7 @@ impl Mind {
             world,
             blocks,
             body,
+            ..
         } = ask.around;
         let found = doing(
             world,
@@ -380,12 +402,16 @@ impl Mind {
 
     /// The deed `deed` is over: when it may be begun again.
     fn rest(&mut self, rules: &Rules, deed: usize, how: Goes, now: u64) {
-        let again = (rules.does.get(deed).and_then(|deed| deed.again_s))
+        let rested = rules.does.get(deed);
+        let again = (rested.and_then(|deed| deed.again_s))
             .map_or(0, |again| ticks(again.at(self.draws.share())));
-        let rest = if how == Goes::Failed {
-            again.max(FAILED_REST)
-        } else {
-            again
+        // One that flees is not left to stand.
+        let flees = |step: &Step| matches!(step, Step::Flee { .. });
+        let may_wait = rested.is_some_and(|deed| !deed.steps.iter().any(flees));
+        let rest = match how {
+            Goes::Failed if may_wait && self.route.is_nowhere() => again.max(NO_WAY_REST),
+            Goes::Failed => again.max(FAILED_REST),
+            _ => again,
         };
         if let Some(until) = self.rests.get_mut(deed) {
             *until = now + rest;
@@ -469,7 +495,8 @@ impl Mind {
                 let since = seconds(ask.now.saturating_sub(doing.since));
                 let left = seconds(doing.until.saturating_sub(ask.now));
                 let step = step.name();
-                format!("does {deed} for {since}: {step}, {left} left at most")
+                let way = (self.route.told()).map_or_else(String::new, |way| format!(", {way}"));
+                format!("does {deed} for {since}: {step}{way}, {left} left at most")
             }
             _ => "does nothing".to_owned(),
         }];

@@ -125,13 +125,16 @@ creature tries an impossible way at every thought.
 
 1. **Straight ahead** when the ground allows it: most short walks need no search.
 2. **A search (A\*) over the places where that body can stand**: its width and height, the step it climbs, its jump, the
-   fall it accepts, water, doors it opens. Blocks that harm are closed, `avoids` and `likes` (tags) cost more or less.
-   At most 48 blocks and 4,000 places looked at; beyond, it goes towards and searches again on the way.
-3. **One search for many**: those of one body that go to the same place share it.
+   fall it accepts, fluids. Blocks that harm are closed, and those of `never` (a fence, however low); `avoids` and
+   `likes` (names or tags) cost more or less. At most 48 blocks and 4,000 places looked at; beyond, it goes towards
+   and searches again on the way.
 
 A search is made on the server's own threads from a snapshot of the chunks, which costs a count of references, never in
-the tick. While it waits the creature turns and starts walking. The way is checked as it is walked: a block that
+the tick. While it waits the creature stands. The way is checked as it is walked: a block that
 changed on it, a second without progress, and it is searched again, three times, then the deed fails.
+
+One search shared by those of one body that go to the same place was planned, and set aside: out of the tick and
+sixteen a tick at most, there is nothing to spare yet. To be looked at again if a measure says so.
 
 Seen and set aside: `bevy_northstar` (0.8, for Bevy 0.20) keeps a whole grid to be built again after edits and says
 nothing of steps, falls nor body sizes; `big-brain` makes entities of each scorer, and its own page names two older
@@ -188,7 +191,7 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 | `creatures_most` | 2,000 |
 | `creatures_alive_radius`, `creatures_told_radius` (columns) | 5, 4 |
 | `creatures_moved_per_tick`, which bounds the thoughts too | 1,000 |
-| `creature_ways_per_tick`, `creature_way_places` | 16, 4,000 |
+| `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads` | 16, 4,000, 1 |
 
 `world.ron` gains `dangers: true`: false, nothing strikes a player (a world to build in).
 
@@ -261,6 +264,21 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - A deed that cannot be done rests two seconds at least, and another is tried at once, three in a thought at most.
 - Left for later: noises lessened by walls, the dark, calls (V5); its gauges are not saved (V4).
 
+### What V3 is
+
+- `ways` in a creature's file: `never`, `avoids`, `likes` (blocks and tags), `fluids: never | wades | swims`, `drops` in
+  blocks. All of it is optional: without it, it goes into no fluid and goes down two of its jumps.
+- `go_to`, `approach` and `flee` go round what stops them; `wander` turns away, as before: a walk without an aim is not worth
+  a search. One that flees runs straight, and looks for a way out when it is shut in or gains no ground.
+- What harms is closed to all, whatever the file says: hot blocks, harmful fluids.
+- The game's: a tag `fences` (wooden fences and low walls), which holds cow, pig, sheep, hen, rabbit, crab, boar and wolf; deer leap
+  them, birds come down from anywhere; those of the woods swim where they must.
+- No way at all: the deed rests ten seconds, for all that can be reached was looked at. `/why` says when one waits for a way or
+  goes round.
+- Settings of the server: `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads`.
+- Left out: opening doors, climbing ladders. No animal of the game does either; a door is an edit, which comes with those
+  that change blocks (V6 on).
+
 ## Cases, each a test before the code
 
 | Case | What happens |
@@ -269,7 +287,11 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 | A block is put in it, or a piston pushes one | Taken out as a stack is; no room, it is harmed as the pack says, or stays |
 | It falls out of the world, drowns, burns | As a player: gauges and harms, nothing of its own |
 | It is stuck for a minute | The deed fails; a wander of last resort; never moved by magic in sight |
-| The way needs a door, a slab, a ladder, a farm's fence | What its body can do and its file opens; a fence is higher than its jump |
+| The way needs a door, a slab, a ladder, a farm's fence | What its body can do; a shut door is a wall; a fence holds those whose file says `never` |
+| No way, a way changed as it is walked, no answer from the server | It rests ten seconds; looked for again, three times in all; it gives up after five seconds |
+| The only way is hot, wet, or off a height | Never, by `fluids`, by `drops`; into a fluid only to get somewhere |
+| A corner, a hedge, a hunter at the only way out | It runs past them; with no way out at all, it runs on as it can |
+| A hundred ask at once | So many a tick, the oldest first; the others stand |
 | It dies as the server stops | Its row goes and what it gives is written in one commit: never both, never neither |
 | It is struck twice in one tick, by two | Dies once; both are told |
 | It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved |

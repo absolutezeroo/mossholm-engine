@@ -302,4 +302,11 @@ fn the_settings_of_the_creatures_reach_their_limits() {
     assert_eq!((limits.most, limits.moved_per_tick), (20, 30));
     assert_eq!((limits.told_radius, limits.alive_radius), (2, 7));
     assert_eq!(of(6, 3).alive_radius, 7);
+    let ways = config(
+        Some("(creature_ways_per_tick: 3, creature_way_places: 500, creature_way_threads: 2)"),
+        &[],
+    );
+    let limits = ways.creature_limits();
+    assert_eq!((limits.ways_per_tick, limits.way_places), (3, 500));
+    assert_eq!(limits.way_threads, 2);
 }

@@ -6,6 +6,8 @@
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.4)]),
     },
+    // A fence holds it.
+    ways: (never: ["#fences"]),
     senses: (sees: (range: 18, angle: 340), hears: 2, smells: 4),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 150, at_once: 40),

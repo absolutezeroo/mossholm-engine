@@ -7,10 +7,10 @@ use serde::de::DeserializeOwned;
 
 use super::{
     Creature, CreatureFile, CreatureSenses, CreatureSource, CreatureTagFile, CreatureTest,
-    DEED_S_RANGE, Deed, Feeling, MAX_ACT_NAME_BYTES, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
-    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
-    MAX_FEELINGS, MAX_STEPS, MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_RANGE, Step,
-    WITHIN_RANGE, Who, Worth,
+    CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling, MAX_ACT_NAME_BYTES,
+    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
+    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_STEPS, MAX_WORTHS,
+    PackCreatures, SEEKS_RANGE, SENSES_RANGE, Step, WITHIN_RANGE, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -230,6 +230,8 @@ impl Checks<'_> {
                 own.tests
             ));
         }
+        let mut ways = file.ways;
+        self.ways(&mut ways, known);
         let body = self.name("body", &file.body)?;
         if !known.bodies.contains(body.as_str()) {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
@@ -241,7 +243,34 @@ impl Checks<'_> {
             senses: file.senses,
             feels,
             does,
+            ways,
         })
+    }
+
+    fn ways(&mut self, ways: &mut CreatureWays, known: &Known<'_>) {
+        let CreatureWays {
+            never,
+            avoids,
+            likes,
+            fluids: _,
+            drops,
+        } = ways;
+        let lists = [
+            ("ways.never", never),
+            ("ways.avoids", &mut *avoids),
+            ("ways.likes", &mut *likes),
+        ];
+        for (at, names) in lists {
+            if !names.is_empty() {
+                self.blocks_of(at, names, known);
+            }
+        }
+        if let Some(both) = avoids.iter().find(|name| likes.contains(name)) {
+            self.refuse(format!("`ways`: it both avoids and likes `{both}`"));
+        }
+        if let Some(drops) = drops {
+            self.within("ways.drops", *drops, DROPS_RANGE);
+        }
     }
 
     /// The gauges of a creature by their whole names, those their tests name whole too.

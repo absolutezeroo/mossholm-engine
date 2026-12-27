@@ -6,6 +6,8 @@
         "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
     },
+    // It leaps fences, and swims where it must.
+    ways: (fluids: swims, drops: 3),
     senses: (sees: (range: 24, angle: 310), hears: 1.8, smells: 14),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 120, at_once: 30),

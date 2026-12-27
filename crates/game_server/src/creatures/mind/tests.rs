@@ -6,6 +6,7 @@ use game_sim::{BodyMotion, HOUR, VoxelWorld, step_player};
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
 
+use super::super::paths::{self, Goal, search};
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 
@@ -51,6 +52,20 @@ struct Game<'a> {
     /// Those around it.
     near: Vec<Met>,
     shown: Shown,
+    /// The way it asked for, and the tick it is told of it.
+    asks: Option<(Asked, u64)>,
+    /// How many it asked for.
+    searches: usize,
+    answers: Answers,
+}
+
+/// What becomes of the ways that are asked for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Answers {
+    Found,
+    /// Straight there, whatever stands before it.
+    Straight,
+    Never,
 }
 
 impl<'a> Game<'a> {
@@ -71,6 +86,9 @@ impl<'a> Game<'a> {
             hour: MORNING,
             near: Vec::new(),
             shown: Shown::default(),
+            asks: None,
+            searches: 0,
+            answers: Answers::Found,
         }
     }
 
@@ -88,10 +106,12 @@ impl<'a> Game<'a> {
 
     /// What it is asked with now.
     fn asked<T>(&mut self, then: impl FnOnce(&mut Mind, &Ask<'_>) -> T) -> T {
+        let body = *self.body();
         let around = Around {
             world: &self.world,
             blocks: &self.shipped.blocks,
-            body: self.body(),
+            body: &body,
+            ground: &self.rules().ground,
         };
         let ask = Ask {
             rules: self.rules(),
@@ -113,10 +133,31 @@ impl<'a> Game<'a> {
         let near = looks.then_some((near, 8));
         let thought = self.asked(|mind, ask| mind.think(ask, input, true, near));
         (self.input, self.next, self.shown) = (thought.input, thought.next, thought.shown);
+        if let Some(asked) = thought.asks {
+            self.asks = Some((asked, self.now + 3));
+            self.searches += 1;
+        }
+    }
+
+    /// It is told of the way it asked for.
+    fn answer(&mut self) {
+        let Some((asked, _)) = self.asks.take_if(|(_, at)| *at <= self.now) else {
+            return;
+        };
+        let found = match (self.answers, asked.goal) {
+            (Answers::Found, _) => {
+                self.asked(|_, ask| search(&ask.around, asked.from, asked.goal, 4000))
+            }
+            (Answers::Straight, Goal::Near { at, .. }) => paths::Found::Whole(vec![at]),
+            _ => return,
+        };
+        self.mind.found(asked.number, found);
+        self.next = self.now;
     }
 
     fn tick(&mut self) {
         self.now += 1;
+        self.answer();
         if self.next <= self.now {
             self.think();
         }
@@ -152,7 +193,8 @@ impl<'a> Game<'a> {
             since: self.now,
             until: self.now + 10_000,
             act: Act::Goes {
-                to: (x * U + U / 2, z * U + U / 2),
+                to: feet(x, 0, z),
+                seeks: false,
                 pace: Pace::Walk,
             },
         });
@@ -539,6 +581,120 @@ fn it_goes_onto_the_blocks_it_wants_or_rests() {
     game.think();
     assert_eq!(game.does(), "");
     assert!(game.mind.rests[0] >= game.now + FAILED_REST);
+}
+
+/// A field with a wall three high before the origin, `half` cells to either side, and the blocks of [`SEEKS`]
+/// behind it.
+fn walled(shipped: &Shipped, half: i32) -> VoxelWorld {
+    let mut world = field();
+    let dirt = shipped.blocks.id_of("mossholm_survival:dirt").unwrap();
+    for (x, z) in (5..9).flat_map(|x| (-3..3).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, -1, z), dirt);
+    }
+    for (y, z) in (0..3).flat_map(|y| (-half..=half).map(move |z| (y, z))) {
+        world.set_block(BlockPos::new(3, y, z), shipped.stone());
+    }
+    world
+}
+
+const SEEKS: &str = r#"(name: "seek", do: go_to(blocks: ["mossholm_survival:dirt"], within: 10), then: [act(name: "graze", s: 100)])"#;
+
+#[test]
+fn it_goes_round_a_wall() {
+    let shipped = one(SEEKS);
+    let mut game = Game::new(&shipped, walled(&shipped, 8), feet(0, 0, 0));
+    for _ in 0..60 * TICK_HZ {
+        game.tick();
+    }
+    assert!(game.shown.act.is_some(), "{:?}", game.state.pos);
+    assert!(game.state.pos.x > 5 * U, "{:?}", game.state.pos);
+    assert!(game.searches >= 1);
+}
+
+/// Shut in, it looks for a way once, and not again for a good while.
+#[test]
+fn it_gives_up_what_it_has_no_way_to() {
+    let shipped = one(SEEKS);
+    let mut world = walled(&shipped, 3);
+    for y in 0..3 {
+        for along in -3..=3 {
+            for (x, z) in [(-3, along), (along, -3), (along, 3)] {
+                world.set_block(BlockPos::new(x, y, z), shipped.stone());
+            }
+        }
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    for _ in 0..5 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!((game.does(), game.searches), ("", 1));
+    assert!(game.mind.rests[0] > game.now + 4 * u64::from(TICK_HZ));
+}
+
+/// What it was told of is not what is there: it looks again, three times in all.
+#[test]
+fn a_way_that_is_shut_is_looked_for_again() {
+    let shipped = one(SEEKS);
+    let mut game = Game::new(&shipped, walled(&shipped, 8), feet(0, 0, 0));
+    game.answers = Answers::Straight;
+    for _ in 0..30 * TICK_HZ {
+        game.tick();
+        if game.searches > 0 && game.does().is_empty() {
+            break;
+        }
+    }
+    assert_eq!((game.does(), game.searches), ("", 3));
+    assert!(game.state.pos.x < 3 * U);
+}
+
+/// A server that has too much to do answers late, or not at all.
+#[test]
+fn it_does_not_wait_for_ever() {
+    let shipped = one(SEEKS);
+    let mut game = Game::new(&shipped, walled(&shipped, 8), feet(0, 0, 0));
+    game.answers = Answers::Never;
+    while game.searches == 0 {
+        game.tick();
+        assert!(game.now < 10 * u64::from(TICK_HZ), "it asks for nothing");
+    }
+    for _ in 0..4 * TICK_HZ {
+        game.tick();
+        assert_eq!(game.input.buttons, 0, "it stands");
+    }
+    assert_eq!(game.does(), "seek");
+    for _ in 0..2 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!(game.does(), "");
+}
+
+/// Shut in on three sides, with who it flees at the fourth: it runs past them.
+#[test]
+fn one_that_is_boxed_in_finds_the_way_out() {
+    let shipped = with(
+        "senses: (sees: (range: 40)),",
+        r#"(name: "flee", do: flee(from: player, to: 14))"#,
+    );
+    let mut world = field();
+    for y in 0..3 {
+        for x in -3..=9 {
+            for z in [-4, 4] {
+                world.set_block(BlockPos::new(x, y, z), shipped.stone());
+            }
+        }
+        for z in -4..=4 {
+            world.set_block(BlockPos::new(-3, y, z), shipped.stone());
+        }
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    let met = player(feet(3, 0, 0));
+    game.near = vec![met];
+    let mut far = 0.0_f32;
+    for _ in 0..60 * TICK_HZ {
+        game.tick();
+        far = far.max(apart(game.state.pos, met.feet));
+    }
+    assert!(far >= 13.0, "{far}");
 }
 
 /// It comes near who it is drawn to, and looks at them.

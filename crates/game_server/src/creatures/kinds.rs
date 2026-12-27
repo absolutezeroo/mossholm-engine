@@ -1,15 +1,16 @@
 //! What creatures there may be: those of the packs, each with the body it moves with and what it decides by.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::log::warn;
 use bevy::prelude::Resource;
 use game_content::creatures::{Creature, PackCreatures};
 use game_protocol::CreatureName;
 use game_sim::{Bodies, BodyId, BodyState, Posture};
-use game_voxel::BlockRegistry;
+use game_voxel::{BlockId, BlockRegistry};
 
 use super::rules::Rules;
+use crate::mechanisms::{FlowRules, TouchRules};
 
 /// One of [`Kinds`], for as long as they are the same.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -37,12 +38,13 @@ impl Kind {
 pub(crate) struct Kinds(Vec<Kind>);
 
 impl Kinds {
-    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks`: the content was checked, so
-    /// all of them.
+    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks`, those of `hurts` harming who
+    /// is on them ([`what_hurts`]): the content was checked, so all of them.
     pub(crate) fn new(
         creatures: &PackCreatures,
         bodies: Option<&Bodies>,
         blocks: Option<&BlockRegistry>,
+        hurts: &BTreeSet<BlockId>,
     ) -> Self {
         let kept: Vec<(CreatureName, BodyId, &Creature)> = (creatures.iter())
             .filter_map(|(name, creature)| {
@@ -61,7 +63,7 @@ impl Kinds {
         let kinds = kept.iter().map(|(name, body, creature)| Kind {
             name: name.clone(),
             body: *body,
-            rules: Rules::new(creature, &ids, blocks),
+            rules: Rules::new(creature, &ids, blocks, hurts),
         });
         Self(kinds.collect())
     }
@@ -80,6 +82,17 @@ impl Kinds {
     pub(crate) fn get(&self, id: KindId) -> Option<&Kind> {
         self.0.get(id.0)
     }
+}
+
+/// The `blocks` and the fluids that harm a body, by the rules of a world.
+pub(crate) fn what_hurts(
+    blocks: &BlockRegistry,
+    (flow, touch): (&FlowRules, &TouchRules),
+) -> BTreeSet<BlockId> {
+    let burns = |id| (flow.contact(id)).is_some_and(|contact| contact.damage > 0);
+    (blocks.ids())
+        .filter(|&id| touch.hurt(id).is_some() || burns(id))
+        .collect()
 }
 
 #[cfg(test)]

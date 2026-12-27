@@ -1,13 +1,15 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
 use game_content::creatures::{CreatureSource, PackCreatures, load_creatures};
+use game_content::harms::{HarmSource, load_harms};
 use game_content::test_support::{
-    GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_PACK_ID,
+    GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
 };
 use game_sim::HOUR;
 use game_voxel::{BlockId, ChunkStorage};
 
 use super::*;
+use crate::mechanisms::{FlowRules, TouchRules};
 
 const U: i32 = SUB_BLOCK_UNITS;
 
@@ -37,8 +39,18 @@ pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
     };
     let creatures = load_creatures(&[source], &loaded).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let (rules, blocks) = (&loaded.rules, &loaded.registry);
+    let touch = TouchRules::new(&rules.touch, &harms, blocks);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    let hurts = what_hurts(blocks, (&flow, &touch));
     Shipped {
-        kinds: Kinds::new(&creatures, Some(&bodies), Some(&loaded.registry)),
+        kinds: Kinds::new(&creatures, Some(&bodies), Some(blocks), &hurts),
         blocks: loaded.registry,
         bodies,
         creatures,

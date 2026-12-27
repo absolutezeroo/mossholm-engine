@@ -51,6 +51,8 @@ pub const WITHIN_RANGE: RangeInclusive<f32> = 1.0..=64.0;
 pub const SEEKS_RANGE: RangeInclusive<f32> = 1.0..=32.0;
 /// How far a creature may sense another, in blocks.
 pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
+/// How deep a creature may go down at once, in blocks.
+pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
@@ -122,6 +124,47 @@ pub struct CreatureFile {
     /// What it does by itself, 64 deeds at most. It stands still without any.
     #[serde(default)]
     pub does: Vec<Deed>,
+    /// What it makes of the ground on its way.
+    #[serde(default)]
+    pub ways: CreatureWays,
+}
+
+/// What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
+/// opens anything.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureWays {
+    /// The blocks it neither goes over nor jumps, however low: what keeps it in a pen. Names, `pack:name`, or
+    /// tags, `"#pack:name"`, 64 at most.
+    #[serde(default)]
+    pub never: Vec<String>,
+    /// The blocks it goes over only when there is no other way but a much longer one: names, `pack:name`, or
+    /// tags, `"#pack:name"`, 64 at most.
+    #[serde(default)]
+    pub avoids: Vec<String>,
+    /// The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most.
+    #[serde(default)]
+    pub likes: Vec<String>,
+    /// The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads
+    /// it there.
+    #[serde(default)]
+    pub fluids: FluidWays,
+    /// How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps.
+    #[serde(default)]
+    pub drops: Option<f32>,
+}
+
+/// How far into a fluid a creature goes by itself. One that is in a fluid already goes through it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FluidWays {
+    /// Into none.
+    #[default]
+    Never,
+    /// As long as it stands on the bottom.
+    Wades,
+    /// Over any.
+    Swims,
 }
 
 /// How a creature knows that another, or a player, is there. One way is enough. It knows of the 8 nearest
@@ -333,7 +376,8 @@ pub enum Step {
         #[serde(default = "run")]
         pace: Pace,
     },
-    /// Goes to one it knows, wherever it goes. It cannot when it knows of none.
+    /// Goes to one it knows, wherever it goes, round what stands in its way. It cannot when it knows of none,
+    /// or when there is no way.
     Approach {
         who: Who,
         /// How near is enough, in blocks: 1 to 48.
@@ -342,8 +386,8 @@ pub enum Step {
         #[serde(default)]
         pace: Pace,
     },
-    /// Goes onto one of these blocks, the nearest it finds; done at once if it stands on one. It cannot when
-    /// there is none.
+    /// Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
+    /// stands on one. It cannot when there is none, or no way to it.
     GoTo {
         /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
         blocks: Vec<String>,
@@ -406,6 +450,7 @@ pub struct Creature {
     pub senses: Option<CreatureSenses>,
     pub feels: Vec<Feeling>,
     pub does: Vec<Deed>,
+    pub ways: CreatureWays,
 }
 
 /// The creatures of a set of packs, by name (`pack:name`).

@@ -32,7 +32,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
-use crate::creatures::Kinds;
+use crate::creatures::{Kinds, what_hurts};
 use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
@@ -960,11 +960,16 @@ pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
 }
 
 /// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after
-/// [`insert_world_registry`](crate::insert_world_registry), whose bodies they move with.
+/// [`insert_world_registry`](crate::insert_world_registry), whose bodies they move with, and after
+/// [`insert_content_rules`]: they go round the blocks that harm.
 pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     let bodies = app.world().get_resource::<game_sim::Bodies>();
     let blocks = app.world().get_resource::<game_sim::Blocks>();
-    let kinds = Kinds::new(creatures, bodies, blocks.map(|blocks| &blocks.0));
+    let rules = app.world().get_resource::<crate::gauges::BodyRules>();
+    let hurts = (blocks.zip(rules)).map_or_else(BTreeSet::new, |(blocks, rules)| {
+        what_hurts(&blocks.0, (&rules.flow, &rules.touch))
+    });
+    let kinds = Kinds::new(creatures, bodies, blocks.map(|blocks| &blocks.0), &hurts);
     app.insert_resource(kinds);
 }
 

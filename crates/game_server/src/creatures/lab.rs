@@ -12,7 +12,10 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
 
 use super::rules::{Rules, Step, Test};
-use super::{Creature, Creatures, KindId, Kinds, Land, floor_near};
+use super::{
+    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, KindId, Kinds, Land, floor_near, what_hurts,
+};
+use crate::mechanisms::{FlowRules, TouchRules};
 use crate::skies::WorldDay;
 use crate::world::PackWorldgen;
 
@@ -104,7 +107,11 @@ pub fn run_creature_lab(
 ) -> Result<CreatureLabReport, CreatureLabError> {
     let bodies = Bodies::of_packs(&content.bodies)
         .map_err(|error| CreatureLabError::Bodies(error.to_string()))?;
-    let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks));
+    let rules = &content.rules;
+    let touch = TouchRules::new(&rules.touch, &rules.harms, blocks);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    let hurts = what_hurts(blocks, (&flow, &touch));
+    let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks), &hurts);
     let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
     live(&kinds, (blocks, &bodies), day.anchor(), lab)
 }
@@ -191,6 +198,7 @@ fn live(
     let ticks = ((f64::from(lab.days) * f64::from(day_ticks)).ceil() as u64).max(1);
     for tick in 0..ticks {
         creatures.tick(kinds, land, day.hour(tick), usize::MAX);
+        creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // Nobody is told.
         creatures.changed.clear();
         creatures.acted.clear();

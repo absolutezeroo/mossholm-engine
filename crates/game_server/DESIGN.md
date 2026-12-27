@@ -535,8 +535,23 @@ file speaks of. A mind (`creatures/mind.rs`) picks among the deeds of its kind: 
 then a draw by weight, seeded by the creature. A deed goes to its end, through its steps (`creatures/mind/steps.rs`): only one
 of a higher rank cuts it, once begun, or its own `while`; one that cannot be done rests, and another is tried in the same thought, three
 at most. A mind writes a `MoveInput` and what is seen of it (`Shown`: an act, whom it looks at), and says when it is to
-think again. One that goes somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or
-shut).
+think again. One that goes somewhere looks where it is going every 4 ticks at most (`creatures/way.rs`: `Around::way` says
+open, jump, into a fluid, wall or shut, a block at a time as far as it goes until it looks again).
+
+**Ways.** `Around::reaches` is one step of a body: where it comes to be once it went so far, on the same ground, a step or a
+jump higher or as deep as it goes down, by the box and the collisions it moves with. A fluid it does not go into, a
+block or a fluid that harms (`what_hurts`, of the world's rules) and what its file says it `never` goes over are closed.
+`creatures/paths.rs` searches (A*) over the middles of the cells with that same step, so what is found is what can be
+walked: diagonals only between two flat cells, 48 blocks and `creature_way_places` places at most. It says `Whole`, `Part`
+(it was stopped by a limit and came nearer) or `Nowhere` (all that can be reached was looked at).
+
+A mind (`creatures/mind/route.rs`) goes straight on while it may; stopped, or no nearer after a second, it asks
+(`Asked`, by a number) and stands. `Creatures` keeps what is asked by tick, and `creatures/ways.rs` starts
+`creature_ways_per_tick` of them a tick, the oldest first, each a task on a pool of its own (`creature_way_threads`, `Kind::Ways` of
+`game_work`) with a snapshot: the shared chunks of the box the search may read. The answer wakes the mind, which walks from
+place to place with the same look ahead; shut or stuck, it asks again, three times in all. A target that moved asks for
+another way while the first is walked. One that flees asks when it is shut in or gains no ground. Without a server (the lab,
+the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways/tests.rs`, `mind/tests.rs`.
 
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
@@ -746,7 +761,7 @@ The tick (30 Hz, ADR 0002) never blocks:
 
 ### Where a tick's time goes
 
-For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation` and `far tile building`. `game_worldgen` reads no clock: its callers measure around it.
+For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation`, `far tile building` and `creature ways` (`creatures.search_way`: one search). `game_worldgen` reads no clock: its callers measure around it.
 
 ### Scale
 

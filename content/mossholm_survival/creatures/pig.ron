@@ -5,6 +5,8 @@
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
     },
+    // A fence holds it, a ford does not.
+    ways: (never: ["#fences"], fluids: wades),
     senses: (sees: (range: 12, angle: 280), hears: 1, smells: 12),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 70, at_once: 10),

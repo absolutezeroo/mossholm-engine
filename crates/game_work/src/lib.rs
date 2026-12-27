@@ -39,18 +39,26 @@ pub enum Kind {
     FarMeshes,
     /// Tiles of the far view, built from the land.
     FarTiles,
+    /// The ways creatures look for round what stands before them.
+    Ways,
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [Self::Meshes, Self::Chunks, Self::FarMeshes, Self::FarTiles];
+    const ALL: [Self; 5] = [
+        Self::Meshes,
+        Self::Chunks,
+        Self::FarMeshes,
+        Self::FarTiles,
+        Self::Ways,
+    ];
 
     /// What a nanosecond of this kind's work counts for: the less, the larger its share. The
     /// chunks around the player get four times (meshes) and three times (the chunks themselves) what
-    /// each part of the far view gets.
+    /// each part of the far view gets. A creature stands while its way is looked for: as the chunks.
     fn price(self) -> u64 {
         match self {
             Self::Meshes => 3,
-            Self::Chunks => 4,
+            Self::Chunks | Self::Ways => 4,
             Self::FarMeshes | Self::FarTiles => 12,
         }
     }

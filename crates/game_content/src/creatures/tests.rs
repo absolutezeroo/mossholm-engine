@@ -161,6 +161,19 @@ fn what_a_file_names_comes_out_whole() {
     assert_eq!(eats.step(3), None);
 }
 
+#[test]
+fn what_it_makes_of_the_ground_is_read() {
+    let file = with(r##"ways: (never: ["hay"], avoids: ["#pasture"], fluids: wades, drops: 6)"##);
+    let creatures = load(&[("a.ron", file.as_str()), ("b.ron", &with(""))]).unwrap();
+    let ways = &creatures.get("mymod:a").unwrap().ways;
+    assert_eq!(ways.avoids, ["mymod:clover", "mymod:hay"]);
+    assert_eq!(ways.never, ["mymod:hay"]);
+    assert_eq!((ways.fluids, ways.drops), (FluidWays::Wades, Some(6.0)));
+    let plain = &creatures.get("mymod:b").unwrap().ways;
+    assert_eq!(*plain, CreatureWays::default());
+    assert_eq!(plain.fluids, FluidWays::Never);
+}
+
 /// The file with `fields` beside its body.
 fn with(fields: &str) -> String {
     format!(r#"(body: "walker", {fields})"#)
@@ -356,6 +369,18 @@ fn each_rule_of_a_file_is_told() {
             "`senses.sees.angle` is 0",
         ),
         ("a.ron", with("senses: (hears: 4)"), "`senses.hears` is 4"),
+        (
+            "a.ron",
+            with(r#"ways: (avoids: ["straw"])"#),
+            "no pack has the block `mymod:straw`",
+        ),
+        (
+            "a.ron",
+            with(r##"ways: (avoids: ["hay"], likes: ["#pasture"])"##),
+            "both avoids and likes `mymod:hay`",
+        ),
+        ("a.ron", with("ways: (drops: 33)"), "`ways.drops` is 33"),
+        ("a.ron", with("ways: (fluids: dives)"), "dives"),
         ("a.ron", many.clone(), "65 entries"),
         ("a.ron", many, "two are named `a`"),
         ("a.ron", long, "at most 65536"),

@@ -270,6 +270,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Look at: how fast one lies down and gets up, its legs when it does, whether the head turns too far or too fast
     (`acts`, `fade_ms` and `head` of `assets/creatures/`), and whether they are too shy or not enough (`feels` of `creatures/`).
     Aim at one and `/why`: is it clear? `cargo xtask creature-lab cow` says how a cow spends three days.
+11zk. **Animals that find their way** (step V3), neither built nor tested yet. A pen of fences one block high, on grass, with
+    `/creature cow 3` in it: none jumps out, even when you run at them. Open a gap: they find it when they flee. A doe in the
+    same pen leaps it. Put a hungry cow on bare stone behind a long wall, grass on the other side: it stops at the wall, waits
+    less than a second, then goes round. Block its way as it walks: it stops and looks for another. A ring of magma: none crosses.
+    A wolf and a river: it swims across to follow, and never goes in for a mere walk. Aim at one and `/why`: "goes round by".
+    Look at: do they cut corners cleanly, or rub against them? Is the halt before they turn too long?
 
 ## The player (10 minutes)
 

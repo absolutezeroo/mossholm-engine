@@ -9,17 +9,20 @@
 //! thinks nor moves, one at rest is not stepped, and a mind is asked only when it said it would think again.
 //! What a creature does is worked out from its number, the ticks and what is around it, in the order of the
 //! numbers. One that senses others looks for them in the chunks around it, among the kinds its file speaks of
-//! alone: a herd costs nothing to its own.
+//! alone: a herd costs nothing to its own. One that something stops asks for a way round it, which is looked for on
+//! other threads ([`ways`]).
 //!
 //! They are not saved yet: one goes with its chunk.
 
 mod kinds;
 pub(crate) mod lab;
 mod mind;
+mod paths;
 mod rules;
 mod senses;
 mod tell;
 mod way;
+mod ways;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -28,8 +31,8 @@ use bevy::prelude::*;
 use game_net::PaysForBlocks;
 use game_protocol::{CreatureId, MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyState, DAY_HOURS, MoveState, PlayerState, SimPos, SimSet, SimVel, TICK_HZ,
-    VoxelWorld, overlaps_solid, step_player,
+    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, MoveState, PlayerState, SimPos, SimSet,
+    SimVel, TICK_HZ, VoxelWorld, overlaps_solid, step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -40,8 +43,9 @@ use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
-pub(crate) use kinds::{Kind, KindId, Kinds};
-use mind::{Ask, Mind, Shown, Thought};
+pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
+use mind::{Ask, Asked, Mind, Shown, Thought};
+use paths::{Found, search};
 use senses::{Met, Other, WORK_HEARD, apart, loudness, reach};
 use way::{Around, Wet};
 
@@ -57,6 +61,16 @@ pub(crate) const CREATURES_TOLD_RADIUS_RANGE: RangeInclusive<u32> = 1..=16;
 /// Default and range of `creatures_alive_radius`.
 pub(crate) const DEFAULT_CREATURES_ALIVE_RADIUS: u32 = 5;
 pub(crate) const CREATURES_ALIVE_RADIUS_RANGE: RangeInclusive<u32> = 1..=32;
+
+/// Default and range of `creature_ways_per_tick`.
+pub(crate) const DEFAULT_CREATURE_WAYS_PER_TICK: u32 = 16;
+pub(crate) const CREATURE_WAYS_PER_TICK_RANGE: RangeInclusive<u32> = 1..=256;
+/// Default and range of `creature_way_places`.
+pub(crate) const DEFAULT_CREATURE_WAY_PLACES: u32 = 4000;
+pub(crate) const CREATURE_WAY_PLACES_RANGE: RangeInclusive<u32> = 100..=20_000;
+/// Default and range of `creature_way_threads`.
+pub(crate) const DEFAULT_CREATURE_WAY_THREADS: u32 = 1;
+pub(crate) const CREATURE_WAY_THREADS_RANGE: RangeInclusive<u32> = 1..=8;
 
 /// Every how many ticks it is worked out which are near a player.
 const NEAR_EVERY: u64 = 15;
@@ -93,6 +107,12 @@ pub struct CreatureLimits {
     /// How far from a player one lives, in columns of chunks: past the told radius, whatever is asked, so that
     /// no client sees one stop.
     pub alive_radius: i32,
+    /// How many searches of a way begin in one tick at most: the others wait.
+    pub ways_per_tick: usize,
+    /// How many places a search looks at, at most.
+    pub way_places: usize,
+    /// The threads that search.
+    pub way_threads: usize,
 }
 
 impl Default for CreatureLimits {
@@ -104,18 +124,31 @@ impl Default for CreatureLimits {
                 DEFAULT_CREATURES_TOLD_RADIUS,
                 DEFAULT_CREATURES_ALIVE_RADIUS,
             ),
+            (
+                DEFAULT_CREATURE_WAYS_PER_TICK,
+                DEFAULT_CREATURE_WAY_PLACES,
+                DEFAULT_CREATURE_WAY_THREADS,
+            ),
         )
     }
 }
 
 impl CreatureLimits {
-    pub(crate) fn of(most: u32, moved_per_tick: u32, (told, alive): (u32, u32)) -> Self {
+    pub(crate) fn of(
+        most: u32,
+        moved_per_tick: u32,
+        (told, alive): (u32, u32),
+        (ways, places, threads): (u32, u32, u32),
+    ) -> Self {
         let chunks = |radius: u32| i32::try_from(radius).unwrap_or(i32::MAX);
         Self {
             most: most as usize,
             moved_per_tick: moved_per_tick as usize,
             told_radius: chunks(told),
             alive_radius: chunks(alive.max(told.saturating_add(1))),
+            ways_per_tick: ways as usize,
+            way_places: places as usize,
+            way_threads: threads as usize,
         }
     }
 }
@@ -164,6 +197,8 @@ pub struct Creatures {
     moving: BTreeMap<CreatureId, bool>,
     /// When each that lives thinks next.
     thinks: BTreeSet<(u64, CreatureId)>,
+    /// The ways they ask for, not looked for yet, by the tick they were asked at.
+    asks: BTreeMap<(u64, CreatureId), Asked>,
     /// Ticks of this run.
     now: u64,
     /// The number the next one gets.
@@ -436,19 +471,69 @@ impl Creatures {
             }
         }
         self.players = players;
+        let at = self.now + 1;
         for id in alarmed {
-            let Some(creature) = self.all.get_mut(&id) else {
-                continue;
-            };
-            let at = self.now + 1;
-            if let Some(thinks) = creature.thinks
-                && creature.mind.alarm(at)
-                && thinks > at
-            {
-                self.thinks.remove(&(thinks, id));
-                self.thinks.insert((at, id));
-                creature.thinks = Some(at);
+            let hears = self
+                .all
+                .get_mut(&id)
+                .is_some_and(|creature| creature.thinks.is_some() && creature.mind.alarm(at));
+            if hears {
+                self.thinks_soon(id);
             }
+        }
+    }
+
+    /// `id` thinks at the next tick, if it lives.
+    fn thinks_soon(&mut self, id: CreatureId) {
+        let at = self.now + 1;
+        if let Some(creature) = self.all.get_mut(&id)
+            && let Some(thinks) = creature.thinks
+            && thinks > at
+        {
+            self.thinks.remove(&(thinks, id));
+            self.thinks.insert((at, id));
+            creature.thinks = Some(at);
+        }
+    }
+
+    /// The way asked for the longest ago that is still waited for, with the body that asks it.
+    fn next_asked<'a>(
+        &mut self,
+        kinds: &'a Kinds,
+        bodies: &Bodies,
+    ) -> Option<(CreatureId, BodyMotion, &'a Kind, Asked)> {
+        while let Some(((_, id), asked)) = self.asks.pop_first() {
+            if let Some(creature) = self.all.get(&id)
+                && creature.mind.waits_for(asked.number)
+                && let Some(kind) = kinds.get(creature.kind)
+            {
+                let body = kind.body_in(creature.state.posture);
+                return Some((id, bodies.of(Some(&body)), kind, asked));
+            }
+        }
+        None
+    }
+
+    /// What became of the way that `id` asked for by `number`.
+    fn found(&mut self, id: CreatureId, number: u32, found: Found) {
+        if let Some(creature) = self.all.get_mut(&id) {
+            creature.mind.found(number, found);
+            self.thinks_soon(id);
+        }
+    }
+
+    /// Looks for every way asked for, here and now, `most` places each: without a server, there is no tick to
+    /// be late.
+    fn look_now(&mut self, kinds: &Kinds, land: Land<'_>, most: usize) {
+        while let Some((id, body, kind, asked)) = self.next_asked(kinds, land.bodies) {
+            let around = Around {
+                world: land.world,
+                blocks: land.blocks,
+                body: &body,
+                ground: &kind.rules.ground,
+            };
+            let found = search(&around, asked.from, asked.goal, most);
+            self.found(id, asked.number, found);
         }
     }
 
@@ -510,6 +595,7 @@ impl Creatures {
             world: land.world,
             blocks: land.blocks,
             body: &body,
+            ground: &kind.rules.ground,
         };
         let ask = Ask {
             rules: &kind.rules,
@@ -599,6 +685,7 @@ impl Creatures {
             world: land.world,
             blocks: land.blocks,
             body: &body,
+            ground: &kind.rules.ground,
         };
         let Some(wet) = around.wet(creature.state.pos) else {
             // Beside what is not loaded: it is stopped there too.
@@ -615,7 +702,15 @@ impl Creatures {
             hour,
             wet,
         };
-        let Thought { input, shown, next } = creature.mind.think(&ask, creature.input, moves, near);
+        let Thought {
+            input,
+            shown,
+            asks,
+            next,
+        } = creature.mind.think(&ask, creature.input, moves, near);
+        if let Some(asked) = asks {
+            self.asks.insert((now, id), asked);
+        }
         creature.thinks = Some(next);
         self.thinks.insert((next, id));
         if shown != creature.shown {
@@ -755,12 +850,14 @@ const FLOOR_WITHIN: i32 = 12;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CreatureLimits>()
         .init_resource::<Kinds>()
+        .init_resource::<ways::Ways>()
         .init_resource::<Creatures>();
     app.register_required_components::<ChunkStream, tell::KnownCreatures>();
     app.add_systems(
         FixedUpdate,
         // From where the players are once they moved.
-        step_creatures
+        (step_creatures, ways::look_for_ways)
+            .chain()
             .after(SimSet::Movement)
             .run_if(resource_exists::<Blocks>)
             .run_if(crate::shutdown::running),
