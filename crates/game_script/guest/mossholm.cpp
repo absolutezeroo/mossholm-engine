@@ -927,6 +927,111 @@ template <typename Value> void carry(Value& out, const std::string& kept) {
     out.len = kept.size();
 }
 
+// A text of a tooltip: a string, or a number written out.
+mod_string_t label_text(lua_State* L, int index, size_t most) {
+    int kind = lua_type(L, index);
+    if (kind != LUA_TSTRING && kind != LUA_TNUMBER)
+        luaL_error(L, "a tooltip's line and its values are strings or numbers");
+    size_t size = 0;
+    // A number becomes its text where it is, so never call this on a table's key.
+    const char* value = lua_tolstring(L, index, &size);
+    if (size > most)
+        luaL_error(L, "a tooltip's text of more than %d bytes", static_cast<int>(most));
+    if (!is_text(value, size))
+        luaL_error(L, "a tooltip's text is text");
+    mod_string_t out;
+    mod_string_dup_n(&out, value, size);
+    return out;
+}
+
+constexpr int MAX_LABEL_LINES = 4;
+constexpr int MAX_LABEL_ARGS = 4;
+constexpr size_t MAX_LABEL_LINE = 64;
+constexpr size_t MAX_LABEL_ARG = 32;
+
+// The `lines` and `bar` at `index` and after it, into a command. Each line is a text, or a table
+// of a text and what stands in it. A Lua error leaves what was copied so far: a few hundred
+// bytes of the script's own memory. An empty list stays null: nothing frees a list of none.
+template <typename Lines, typename Bar> void label(lua_State* L, int index, Lines& lines, Bar& bar) {
+    if (!lua_isnoneornil(L, index)) {
+        luaL_checktype(L, index, LUA_TTABLE);
+        int count = lua_objlen(L, index);
+        if (count > MAX_LABEL_LINES)
+            luaL_error(L, "%d lines at most", MAX_LABEL_LINES);
+        if (count > 0) {
+            size_t size = static_cast<size_t>(count) * sizeof(*lines.ptr);
+            lines.ptr = static_cast<mossholm_script_api_types_label_line_t*>(need(size));
+            std::memset(lines.ptr, 0, size);
+        }
+        lines.len = static_cast<size_t>(count);
+        for (int i = 0; i < count; i++) {
+            auto& line = lines.ptr[i];
+            lua_rawgeti(L, index, i + 1);
+            int entry = lua_gettop(L);
+            if (lua_type(L, entry) != LUA_TTABLE) {
+                line.text = label_text(L, entry, MAX_LABEL_LINE);
+                lua_pop(L, 1);
+                continue;
+            }
+            int values = lua_objlen(L, entry) - 1;
+            if (values < 0 || values > MAX_LABEL_ARGS)
+                luaL_error(L, "a line is a text and %d values at most", MAX_LABEL_ARGS);
+            lua_rawgeti(L, entry, 1);
+            line.text = label_text(L, -1, MAX_LABEL_LINE);
+            lua_pop(L, 1);
+            if (values > 0)
+                line.args.ptr = static_cast<mod_string_t*>(
+                    need(static_cast<size_t>(values) * sizeof(mod_string_t)));
+            line.args.len = static_cast<size_t>(values);
+            for (int j = 0; j < values; j++) {
+                lua_rawgeti(L, entry, j + 2);
+                line.args.ptr[j] = label_text(L, -1, MAX_LABEL_ARG);
+                lua_pop(L, 1);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    if (!lua_isnoneornil(L, index + 1)) {
+        if (lua_type(L, index + 1) != LUA_TNUMBER)
+            luaL_error(L, "a bar is a number from 0 to 1");
+        bar.is_some = true;
+        bar.val = lua_tonumber(L, index + 1);
+    }
+}
+
+int blocks_set_label(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_SET_LABEL);
+    // `set_label(at)` is a mistake more often than a wish to take away.
+    if (lua_gettop(L) < 2)
+        luaL_error(L, "lines to show, or nil to take them away");
+    out.val.blocks_set_label.at = position(L, 1);
+    label(L, 2, out.val.blocks_set_label.lines, out.val.blocks_set_label.bar);
+    asked.push_back(out);
+    return 0;
+}
+
+int items_set_label(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_SET_LABEL);
+    if (lua_gettop(L) < 3)
+        luaL_error(L, "lines to show, or nil to take them away");
+    out.val.items_set_label.player = player(L, 1);
+    out.val.items_set_label.slot = slot_number(L, 2);
+    label(L, 3, out.val.items_set_label.lines, out.val.items_set_label.bar);
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_set_label(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_SET_LABEL);
+    if (lua_gettop(L) < 3)
+        luaL_error(L, "lines to show, or nil to take them away");
+    out.val.containers_set_label.at = position(L, 1);
+    out.val.containers_set_label.slot = slot_number(L, 2);
+    label(L, 3, out.val.containers_set_label.lines, out.val.containers_set_label.bar);
+    asked.push_back(out);
+    return 0;
+}
+
 int blocks_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_SET);
     out.val.blocks_set.at = position(L, 1);
@@ -980,6 +1085,8 @@ int items_give(lua_State* L) {
     out.val.items_give.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
     bool keeps = !lua_isnoneornil(L, 4);
     std::string kept = keeps ? pack(L, 4) : std::string();
+    // Before the name and the data are copied for the command, which a bad label would leave.
+    label(L, 5, out.val.items_give.lines, out.val.items_give.bar);
     out.val.items_give.item = name(L, 2);
     out.val.items_give.data.is_some = keeps;
     if (keeps)
@@ -1264,6 +1371,8 @@ int containers_give(lua_State* L) {
     out.val.containers_give.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
     bool keeps = !lua_isnoneornil(L, 4);
     std::string kept = keeps ? pack(L, 4) : std::string();
+    // Before the name and the data are copied for the command, which a bad label would leave.
+    label(L, 5, out.val.containers_give.lines, out.val.containers_give.bar);
     out.val.containers_give.item = name(L, 2);
     out.val.containers_give.data.is_some = keeps;
     if (keeps)
@@ -1421,7 +1530,8 @@ const std::vector<Module>& modules() {
           {"refuse", blocks_refuse},
           {"params", blocks_params},
           {"data", blocks_data},
-          {"set_data", blocks_set_data}}},
+          {"set_data", blocks_set_data},
+          {"set_label", blocks_set_label}}},
         {"players",
          {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
           {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT}},
@@ -1444,6 +1554,7 @@ const std::vector<Module>& modules() {
           {"take", items_take},
           {"take_slot", items_take_slot},
           {"set_data", items_set_data},
+          {"set_label", items_set_label},
           {"inside", items_inside},
           {"put_inside", items_put_inside},
           {"take_inside", items_take_inside}}},
@@ -1463,6 +1574,7 @@ const std::vector<Module>& modules() {
           {"take", containers_take},
           {"take_slot", containers_take_slot},
           {"set_data", containers_set_data},
+          {"set_label", containers_set_label},
           {"inside", containers_inside},
           {"put_inside", containers_put_inside},
           {"take_inside", containers_take_inside},

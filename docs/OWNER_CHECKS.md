@@ -219,7 +219,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     floor and a ceiling: its light, its sparks, its sound. Then mine
     iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
     make the tools of each metal. Are their speeds and how long they last right to you?
-11zb. **Ore in the land**, neither built nor tested yet. In a **new** world (one made before has none), play without `/give`:
+11zb. **Tooltips** (ADR 0088), neither built nor tested yet. In the inventory, a chest and a workbench, rest
+    the pointer on an item: its name, inside the window at every edge, gone while a stack is picked up.
+    With a mod that calls `items.set_label(player, 1, {"A line", {"{0} of {1}", 3, 10}}, 0.3)`: the lines
+    and the bar under the name, no blink when the bar changes, and two such stacks do not merge.
+11zc. **Ore in the land**, neither built nor tested yet. In a **new** world (one made before has none), play without `/give`:
     coal in a cliff or a cave, torches, a stone pickaxe, copper and iron, then gold deep down near the lava, or not far
     under a desert. Is there too much or too little of each, are the veins too small or too big, and is what you
     look for too long to find? Somewhere are regions of great lodes of iron or copper. The amounts are in

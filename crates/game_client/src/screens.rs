@@ -115,6 +115,7 @@ pub fn plugin(app: &mut App) {
                 pick::drag,
                 pick::mark_picked,
                 tip::name_hovered,
+                tip::place_tip,
                 view::picture_buttons,
             )
                 .chain()

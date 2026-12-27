@@ -5,13 +5,17 @@
 
 use std::collections::BTreeMap;
 
+use game_protocol::{
+    BoundedList, BoundedText, LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARGS, MAX_LABEL_LINES,
+    printable,
+};
 use game_script::Command;
 use game_sim::{Items, VoxelWorld};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::containers::ScriptContainers;
 use super::run::Present;
-use crate::inventory::{Changes, ItemSystem};
+use crate::inventory::{Changes, ItemSystem, label_name, write_label};
 
 /// What changing items takes.
 pub(super) struct Hands<'a, 'w, 's, 'cw, 'cs, 'pw, 'ps> {
@@ -52,6 +56,8 @@ pub(super) fn is_about_items(command: &Command) -> bool {
             | Command::ItemsTake(_)
             | Command::ItemsTakeSlot(_)
             | Command::ItemsSetData(_)
+            | Command::ItemsSetLabel(_)
+            | Command::ContainersSetLabel(_)
             | Command::ContainersGive(_)
             | Command::ContainersTake(_)
             | Command::ContainersTakeSlot(_)
@@ -84,6 +90,7 @@ pub(super) fn touched_player(command: &Command) -> Option<u32> {
         Command::ItemsTake(take) => Some(take.player),
         Command::ItemsTakeSlot(take) => Some(take.player),
         Command::ItemsSetData(set) => Some(set.player),
+        Command::ItemsSetLabel(set) => Some(set.player),
         Command::ItemsPutInside(put) => Some(put.player),
         Command::ItemsTakeInside(take) => Some(take.player),
         Command::ContainersDeposit(moved) => Some(moved.player),
@@ -128,7 +135,9 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
             Command::ItemsGive(give) => {
                 let kind = self.kind(&give.item)?;
                 let player = (self.present.entity(give.player)).ok_or("the player left")?;
-                let data = self.inventories.carried(pack, give.data.as_deref())?;
+                let label = label_bytes(&give.lines, give.bar)?;
+                let given = give.data.as_deref();
+                let data = self.inventories.carried(pack, given, label.as_deref())?;
                 let given = self
                     .inventories
                     .give(changes, player, kind, give.count, data.as_ref())
@@ -159,7 +168,9 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
             }
             Command::ContainersGive(give) => {
                 let kind = self.kind(&give.item)?;
-                let data = self.inventories.carried(pack, give.data.as_deref())?;
+                let label = label_bytes(&give.lines, give.bar)?;
+                let given = give.data.as_deref();
+                let data = self.inventories.carried(pack, given, label.as_deref())?;
                 let inventories = &mut *self.inventories;
                 (self.containers)
                     .with(cell(give.at), self.world, changes, |into, changes| {
@@ -191,6 +202,27 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 (self.containers)
                     .with(cell(set.at), self.world, changes, |in_, changes| {
                         let kept = (pack, set.value.as_deref());
+                        inventories.set_data_in(changes, in_, slot, kept)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::ItemsSetLabel(set) => {
+                let player = (self.present.entity(set.player)).ok_or("the player left")?;
+                let slot = from_one(set.slot)?;
+                let label = label_bytes(&set.lines, set.bar)?;
+                let kept = (label_name(pack), label.as_deref());
+                (self.inventories)
+                    .set_data(changes, player, slot, (&kept.0, kept.1))
+                    .map_err(str::to_owned)
+            }
+            Command::ContainersSetLabel(set) => {
+                let slot = from_one(set.slot)?;
+                let label = label_bytes(&set.lines, set.bar)?;
+                let name = label_name(pack);
+                let inventories = &*self.inventories;
+                (self.containers)
+                    .with(cell(set.at), self.world, changes, |in_, changes| {
+                        let kept = (name.as_str(), label.as_deref());
                         inventories.set_data_in(changes, in_, slot, kept)
                     })
                     .map_err(str::to_owned)
@@ -257,6 +289,32 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
     }
 }
 
+/// What a script writes on a tooltip, as it is kept: cut to what a tooltip takes; `None` for
+/// nothing to show.
+pub(super) fn label_bytes(
+    lines: &[game_script::LabelLine],
+    bar: Option<f64>,
+) -> Result<Option<Vec<u8>>, String> {
+    fn kept<const MAX: usize>(text: &str) -> BoundedText<MAX> {
+        BoundedText::truncated(&printable(text))
+    }
+    if bar.is_some_and(|bar| !bar.is_finite()) {
+        return Err("a bar is a number from 0 to 1".to_owned());
+    }
+    let lines = (lines.iter().take(MAX_LABEL_LINES)).map(|line| {
+        let args = line.args.iter().take(MAX_LABEL_ARGS);
+        LabelLine {
+            text: kept(&line.text),
+            args: BoundedList::new(args.map(|arg| kept(arg)).collect()).unwrap_or_default(),
+        }
+    });
+    let lines = BoundedList::new(lines.collect()).unwrap_or_default();
+    // From 0 to the whole bar, so it fits.
+    let bar = bar.map(|bar| (bar.clamp(0.0, 1.0) * f64::from(LABEL_BAR_FULL)).round() as u16);
+    let label = Label { lines, bar };
+    Ok((label != Label::default()).then(|| write_label(&label)))
+}
+
 /// A slot as a script counts it, from 1.
 fn from_one(slot: u32) -> Result<u16, String> {
     (slot.checked_sub(1))
@@ -266,4 +324,37 @@ fn from_one(slot: u32) -> Result<u16, String> {
 
 fn cell(at: game_script::Pos) -> BlockPos {
     BlockPos::new(at.x, at.y, at.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, args: &[&str]) -> game_script::LabelLine {
+        game_script::LabelLine {
+            text: text.to_owned(),
+            args: args.iter().map(|&arg| arg.to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn what_a_script_writes_is_cut_to_what_a_tooltip_takes() {
+        assert_eq!(label_bytes(&[], None), Ok(None));
+        assert!(label_bytes(&[], Some(f64::NAN)).is_err());
+        let long = "x".repeat(200);
+        let many = vec![line(&long, &["1", "2", "3", "4", "5"]); 9];
+        let kept = |bar| {
+            let text = BoundedText::truncated(&long);
+            let args = ["1", "2", "3", "4"].map(BoundedText::truncated).to_vec();
+            let args = BoundedList::new(args).unwrap();
+            let lines = vec![LabelLine { text, args }; MAX_LABEL_LINES];
+            let lines = BoundedList::new(lines).unwrap();
+            write_label(&Label { lines, bar })
+        };
+        assert_eq!(
+            label_bytes(&many, Some(7.0)),
+            Ok(Some(kept(Some(LABEL_BAR_FULL))))
+        );
+        assert_eq!(label_bytes(&many, Some(-1.0)), Ok(Some(kept(Some(0)))));
+    }
 }

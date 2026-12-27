@@ -162,6 +162,7 @@ mod tests {
             kind,
             count: NonZeroU16::MIN,
             wear: 0,
+            mark: 0,
         };
         let mirror = InventoryMirror::with(1, [(0, stack(1, kind)), (2, stack(2, pick))]);
         let bar = carried(&shipped.registry, Some(&items), Some(&mirror));

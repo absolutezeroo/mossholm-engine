@@ -19,7 +19,9 @@ use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
-use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes};
+use super::{
+    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, label_name,
+};
 use crate::edit::{BlockStock, Carried, FrameEdits, HandStock, PaidBuilding, ToolStock};
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
@@ -460,8 +462,13 @@ impl ItemSystem<'_, '_> {
         &self,
         pack: &str,
         value: Option<&[u8]>,
+        label: Option<&[u8]>,
     ) -> Result<Option<StackData>, &'static str> {
         let data = value.and_then(|value| StackData::with(None, pack, Some(value)));
+        let data = match label {
+            Some(label) => StackData::with(data.as_ref(), &label_name(pack), Some(label)),
+            None => data,
+        };
         let most = self.limits.data_bytes;
         if data.as_ref().is_some_and(|data| data.bytes().len() > most) {
             return Err("more data than a stack carries");
@@ -989,7 +996,9 @@ fn write_data(
         return Ok(None);
     }
     let length = data.as_ref().map_or(0, |data| data.bytes().len());
-    if value.is_some() && length > most {
+    // What is past the limit already may still shrink.
+    let before = held.map_or(0, |held| held.bytes().len());
+    if value.is_some() && length > most && length > before {
         return Err("more data than a stack carries");
     }
     let op = ItemOp::SetData {

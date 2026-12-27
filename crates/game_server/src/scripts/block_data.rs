@@ -51,13 +51,20 @@ pub(super) fn part(batch: Vec<Asked>) -> (Vec<Asked>, Vec<Asked>) {
     // The cells written on further down the call: a block set there is set first.
     let mut written_later = Vec::new();
     let mut together: Vec<bool> = (batch.iter().rev())
-        .map(|asked| match &asked.command {
-            Command::BlocksSetData(set) => {
-                written_later.push((set.at.x, set.at.y, set.at.z));
-                true
+        .map(|asked| {
+            let written = match &asked.command {
+                Command::BlocksSetData(set) => Some(set.at),
+                Command::BlocksSetLabel(set) => Some(set.at),
+                _ => None,
+            };
+            if let Some(at) = written {
+                written_later.push((at.x, at.y, at.z));
+                return true;
             }
-            Command::BlocksSet(set) => written_later.contains(&(set.at.x, set.at.y, set.at.z)),
-            command => is_about_items(command),
+            match &asked.command {
+                Command::BlocksSet(set) => written_later.contains(&(set.at.x, set.at.y, set.at.z)),
+                command => is_about_items(command),
+            }
         })
         .collect();
     together.reverse();
@@ -146,7 +153,9 @@ impl Planned {
                 return Err("more data than the blocks of one chunk may keep".to_owned());
             }
         }
-        written.add(pack, value.map_or(0, <[u8]>::len), *most)?;
+        // A label is its pack's writes too.
+        let writer = pack.trim_start_matches('~');
+        written.add(writer, value.map_or(0, <[u8]>::len), *most)?;
         self.cells.insert(
             at,
             Write {

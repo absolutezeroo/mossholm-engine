@@ -55,6 +55,7 @@ mod tests {
             kind: ItemTypeId(2),
             count: NonZeroU16::new(9).unwrap(),
             wear: 0,
+            mark: 0,
         };
         let mirror = InventoryMirror::with(6, [(1, stack)]);
         for (whole, thrown) in [(false, 1), (true, 9)] {

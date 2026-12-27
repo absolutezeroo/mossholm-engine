@@ -294,6 +294,14 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_color` | text | allowed | The colour of that name. |
 | `tip_background` | text | allowed | The colour behind that name. |
 | `tip_at` | [Offset](#offset) | allowed | Where that name is, from the slot's top left corner; above the slot without it. |
+| `tip_follows` | true or false | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
+| `tip_delay` | whole number, 0 to 65535 | allowed | How long the pointer stays on a slot before it shows, in milliseconds. |
+| `tip_padding` | whole number, 0 to 65535 | allowed | The room around what it shows. |
+| `tip_line_color` | text | allowed | The colour of the lines a mod writes under the name. |
+| `tip_bar_color` | text | allowed | The colour of a mod's bar, and of what is behind it. |
+| `tip_bar_back` | text | allowed |  |
+| `tip_bar_width` | whole number, 0 to 65535 | allowed | How long and how thick that bar is. |
+| `tip_bar_height` | whole number, 0 to 65535 | allowed |  |
 
 ## Offset
 
