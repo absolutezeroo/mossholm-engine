@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use game_protocol::CreatureState;
 
-use super::super::tests::{Shipped, field, shipped};
+use super::super::tests::{MORNING, Shipped, field, shipped};
 use super::*;
 
 const HOME: ChunkPos = ChunkPos::new(0, 0, 0);
@@ -35,6 +35,9 @@ impl Client {
                 CreatureEvent::Does { id, state, .. } => {
                     assert!(self.states.insert(*id, *state).is_some(), "{event:?}");
                 }
+                CreatureEvent::Acts { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
+                }
                 CreatureEvent::Gone { id } => {
                     assert!(self.states.remove(id).is_some(), "{event:?}");
                 }
@@ -46,6 +49,7 @@ impl Client {
 
 fn heard(creatures: &mut Creatures) {
     creatures.changed.clear();
+    creatures.acted.clear();
     creatures.gone.clear();
 }
 
@@ -111,7 +115,7 @@ fn a_client_knows_those_near_its_player_whatever_way_they_go() {
     let mut client = Client::default();
     let radius = 1;
     for tick in 0..1200 {
-        creatures.tick(&shipped.kinds, land, 1000);
+        creatures.tick(&shipped.kinds, land, MORNING, 1000);
         let at = ChunkPos::new([-2, 0, 1][tick / 100 % 3], 0, 0);
         client.hears((&creatures, &shipped), (at, radius), |_| true, true);
         heard(&mut creatures);
@@ -130,4 +134,44 @@ fn a_client_knows_those_near_its_player_whatever_way_they_go() {
         let known = client.states.keys();
         assert!(known.clone().all(|id| creatures.all.contains_key(id)));
     }
+}
+
+/// What one does is told with it, then each time it changes, and where who it looks at is.
+#[test]
+fn what_one_does_is_told_when_it_changes() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    let mut shows = |creatures: &mut Creatures, shown: Shown| {
+        creatures.all.get_mut(&id).unwrap().shown = shown;
+        creatures.acted.insert(id);
+        let told = client.hears((creatures, &shipped), near, |_| true, true);
+        heard(creatures);
+        told
+    };
+    let act = game_protocol::ActName::new("graze");
+    let told = shows(
+        &mut creatures,
+        Shown {
+            act: act.clone(),
+            looks_at: None,
+        },
+    );
+    let [
+        CreatureEvent::Here { .. },
+        CreatureEvent::Acts { act: told, .. },
+    ] = &told[..]
+    else {
+        panic!("{told:?}");
+    };
+    assert_eq!(*told, act);
+    let told = shows(&mut creatures, Shown::default());
+    let nothing = CreatureEvent::Acts {
+        id,
+        act: None,
+        looks_at: None,
+    };
+    assert_eq!(told, [nothing]);
 }

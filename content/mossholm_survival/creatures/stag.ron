@@ -1,9 +1,29 @@
-// Proud: it stands long and looks far. What each deed is: `docs/pack-reference/creatures.md`.
+// Proud: it stands long, looks far, and runs later than the others. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:stag",
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -7)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+    },
+    senses: (sees: (range: 24, angle: 310), hears: 1.8, smells: 14),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 120, at_once: 30),
+        (of: player, gauge: "fear", within: 9, each_s: 70, at_once: 15),
+    ],
     does: [
-        (name: "browse", do: stand(s: (4, 12)), weight: 3),
-        (name: "watch", do: look_around(s: (4, 10)), weight: 3),
-        (name: "roam", do: wander(within: 14), weight: 2, again_s: (3, 10)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 36)),
+        // First its head goes up, then it runs.
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1.5, 4))),
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 4), do: sleep(s: (60, 180))),
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 14), then: [
+            act(name: "graze", s: (4, 11)),
+            adds(gauge: "hunger", amount: 10),
+        ]),
+        (name: "lie", weight: 4, when: hours(from: 11, to: 15), do: act(name: "lie", s: (40, 120)), again_s: (20, 60)),
+        (name: "listen", weight: 3, do: look_around(s: (2, 6))),
+        (name: "roam", weight: 2, do: wander(within: 14), again_s: (3, 10)),
     ],
 )

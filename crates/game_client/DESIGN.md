@@ -582,8 +582,14 @@ edit's prediction asks their boxes (`Creatures::boxes`), as the server does.
 entered). `character/creatures.rs` draws the nearest within the section `creatures` of `client.ron`: an entity for each,
 turned to the heading of its input, its model under it. A kind's model is loaded once; without a look, or when it does
 not load, a box of its body's size stands for it. The root is marked `light::CreatureInWorld`, and lit by the cell at its
-eyes. `character/animation/creature.rs` poses its model from the body alone: `next_anim` picks the movement as for a
-player, `PartClips` its clip, and none of a player's layers is laid over it.
+eyes. `character/animation/creature.rs` poses its model from the body first: `next_anim` picks the movement as for a
+player, `PartClips` its clip.
+
+Over that, what the server's `Acts` says (ADR 0097). `Acting` plays the act's clip in a loop while the body rests: it comes in
+over what plays in the look's `fade_ms`, one act over the other, so that one that falls asleep does not stand up in
+between; one that sets off is out of it within a quarter of a second, whatever the message says. Then the look's `head`
+turns towards who it looks at, eased, within what the look allows. `Acts` says a player by a place: `Creatures::told`
+takes the nearest there is and follows that entity; none near it, it looks at nothing.
 
 ### Statuses and harms
 

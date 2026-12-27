@@ -151,6 +151,14 @@ pub mod missing_content {
     };
 }
 
+/// Creatures lived in on a flat field, without the game (ADR 0097): `cargo xtask creature-lab`.
+pub mod creature_lab {
+    pub use crate::creatures::lab::{
+        CreatureLab, CreatureLabError, CreatureLabReport, DeedReport, GaugeReport, KindReport,
+        run_creature_lab,
+    };
+}
+
 /// A world whose chunks around the spawn point cannot be read: refused, then repaired with
 /// consent after a verified backup (ADR 0037, amendment of 2026-12-23).
 pub mod spawn_repair {

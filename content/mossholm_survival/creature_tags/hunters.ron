@@ -1,0 +1,3 @@
+// Creature tag `mossholm_survival:hunters` (ADR 0097): those that hunt others. A creature of any pack joins it
+// with `tags: [...]` in its own file, and all that fear hunters fear it.
+(description: "They hunt others: what may be hunted runs from them.")

@@ -1,14 +1,19 @@
 //! What a creature sees of the way before it: open, to be jumped, or shut. It looks no farther than a few of
 //! its steps, with its own box: no path is worked out.
 
+use std::collections::BTreeSet;
+
 use game_content::creatures::Pace;
 use game_sim::{
     BodyMotion, Collide, Modes, PlayerState, VoxelWorld, cos_q16, fluid_contact, move_aabb, sin_q16,
 };
-use game_voxel::{BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::registry::BlockType;
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::mind::{LOOKS_EVERY, pace_of};
 
+/// How far under its feet the floor a body stands on is looked for, in units: under a thin cover too.
+const UNDER_FEET: i32 = SUB_BLOCK_UNITS / 8;
 /// How many jumps deep a drop may be that it goes down.
 const JUMPS_DOWN: i32 = 2;
 
@@ -48,6 +53,60 @@ impl Around<'_> {
             None => Wet::Dry,
             Some(contact) if contact.height <= self.body.swim.wade_depth => Wet::Wades,
             Some(_) => Wet::Swims,
+        })
+    }
+
+    /// Whether a body whose feet are at `feet` stands on, or in, a block of one of `kinds`.
+    pub fn stands_on(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> bool {
+        let under = SubBlockPos {
+            y: feet.y.saturating_sub(UNDER_FEET),
+            ..feet
+        };
+        [feet, under]
+            .into_iter()
+            .any(|at| self.is_of(at.block(), kinds).is_some())
+    }
+
+    /// The block of `kinds` at `at`, if it is one.
+    fn is_of(&self, at: BlockPos, kinds: &BTreeSet<BlockType>) -> Option<BlockId> {
+        let cell = self.world.cell(at)?;
+        [cell.first, cell.second].into_iter().find(|&id| {
+            id != BlockId::AIR
+                && (self.blocks.block_type(id)).is_some_and(|kind| kinds.contains(&kind))
+        })
+    }
+
+    /// Where a body's feet would be on, or in, a block of `kinds` in the column of `near`, `aside` blocks up and
+    /// down at most, the nearest first: the middle of its cell.
+    pub fn floor_of(
+        &self,
+        near: BlockPos,
+        kinds: &BTreeSet<BlockType>,
+        aside: i32,
+    ) -> Option<SubBlockPos> {
+        // The floor itself is under the feet.
+        (0..=2 * aside).find_map(|step| {
+            let by = if step % 2 == 0 {
+                step / 2
+            } else {
+                -(step / 2 + 1)
+            };
+            let at = BlockPos::new(near.x, near.y.checked_add(by)?.checked_sub(1)?, near.z);
+            let block = self.is_of(at, kinds)?;
+            let solid = |id| self.blocks.is(id, BlockFlags::SOLID);
+            let feet = if solid(block) {
+                BlockPos::new(at.x, at.y + 1, at.z)
+            } else {
+                at
+            };
+            // One under another is no floor.
+            let over = self.world.cell(feet)?;
+            if solid(over.first) || solid(over.second) || !feet.is_in_world() {
+                return None;
+            }
+            let corner = SubBlockPos::from_block(feet);
+            let half = SUB_BLOCK_UNITS / 2;
+            Some(SubBlockPos::new(corner.x + half, corner.y, corner.z + half))
         })
     }
 

@@ -1,7 +1,10 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
 use game_content::creatures::{CreatureSource, PackCreatures, load_creatures};
-use game_content::test_support::{GAME_CREATURE_FILES, GAME_DIR, GAME_PACK_ID};
+use game_content::test_support::{
+    GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_PACK_ID,
+};
+use game_sim::HOUR;
 use game_voxel::{BlockId, ChunkStorage};
 
 use super::*;
@@ -23,15 +26,22 @@ pub(crate) fn shipped() -> Shipped {
 /// The game's blocks and bodies, with the creatures of `files`.
 pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
     let loaded = game_content::test_support::shipped();
+    let files: Vec<(&str, &str)> = (files.iter())
+        .map(|(name, text)| (name.as_ref(), text.as_ref()))
+        .collect();
+    let tags: Vec<(&str, &str)> = (GAME_CREATURE_TAG_FILES.iter())
+        .map(|(name, text)| (name.as_ref(), text.as_ref()))
+        .collect();
     let source = CreatureSource {
         dir: GAME_DIR,
         manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
-        files,
+        files: &files,
+        tags: &tags,
     };
-    let creatures = load_creatures(&[source], &loaded.bodies).unwrap();
+    let creatures = load_creatures(&[source], &loaded).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();
     Shipped {
-        kinds: Kinds::new(&creatures, Some(&bodies)),
+        kinds: Kinds::new(&creatures, Some(&bodies), Some(&loaded.registry)),
         blocks: loaded.registry,
         bodies,
         creatures,
@@ -89,15 +99,22 @@ pub(crate) fn field() -> VoxelWorld {
     world
 }
 
+/// Eight in the morning: all of the game's are awake.
+pub(super) const MORNING: u32 = 8 * HOUR;
+
 /// Each list says the same as the creatures themselves.
 fn agrees(creatures: &Creatures) {
-    let there: usize = creatures.chunks.values().map(BTreeSet::len).sum();
-    assert_eq!(there, creatures.all.len());
-    assert!(creatures.chunks.values().all(|ids| !ids.is_empty()));
+    let there = creatures.chunks.values().flat_map(BTreeMap::values);
+    assert_eq!(
+        there.clone().map(BTreeSet::len).sum::<usize>(),
+        creatures.all.len()
+    );
+    assert!(there.clone().all(|ids| !ids.is_empty()));
+    assert!(creatures.chunks.values().all(|kinds| !kinds.is_empty()));
     let mut thinks = BTreeSet::new();
     for (&id, creature) in &creatures.all {
         assert_eq!(creature.chunk, creature.state.pos.block().chunk());
-        assert!(creatures.chunks[&creature.chunk].contains(&id));
+        assert!(creatures.chunks[&creature.chunk][&creature.kind].contains(&id));
         thinks.extend(creature.thinks.map(|at| (at, id)));
     }
     assert_eq!(creatures.thinks, thinks);
@@ -112,6 +129,7 @@ fn agrees(creatures: &Creatures) {
 /// Hears nothing: a tick whose news were told.
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
+    creatures.acted.clear();
     creatures.gone.clear();
 }
 
@@ -131,7 +149,7 @@ fn a_creature_lives_by_itself_and_stays_on_its_ground() {
         .collect();
     let mut went = BTreeSet::new();
     for _ in 0..300 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), 100);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
         agrees(&creatures);
         for (&id, from) in ids.iter().zip(&from) {
             let at = creatures.get(id).unwrap().state.pos;
@@ -158,7 +176,7 @@ fn what_they_do_comes_from_their_numbers_and_the_ticks() {
             shipped.put(&mut creatures, &world, "rabbit", 3 * x, 0);
         }
         for _ in 0..600 {
-            creatures.tick(&shipped.kinds, shipped.land(&world), 100);
+            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
         }
         creatures
     };
@@ -178,7 +196,7 @@ fn one_that_stands_is_not_stepped_until_its_ground_changes() {
     let id = shipped.put(&mut creatures, &world, "statue", 0, 0);
     let ticks = |creatures: &mut Creatures, world: &VoxelWorld| {
         for _ in 0..40 {
-            creatures.tick(&shipped.kinds, shipped.land(world), 100);
+            creatures.tick(&shipped.kinds, shipped.land(world), MORNING, 100);
         }
     };
     ticks(&mut creatures, &world);
@@ -216,7 +234,7 @@ fn many_changes_at_once_wake_their_chunks() {
         shipped.put(&mut creatures, &world, "statue", x, 16);
     }
     for _ in 0..40 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), 100);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
     }
     let cell = BlockPos::new(15, -1, 16);
     creatures.wake_around([cell]);
@@ -250,7 +268,7 @@ fn one_far_from_every_player_waits_for_them() {
     agrees(&creatures);
     let was = creatures.get(id).unwrap().state;
     for _ in 0..900 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), 100);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
     }
     assert_eq!(creatures.get(id).unwrap().state, was);
     assert_eq!(creatures.counts(), (1, 0));
@@ -278,7 +296,7 @@ fn past_the_cap_they_move_in_turn() {
     };
     let from = at(&creatures);
     for _ in 0..90 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), 2);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 2);
     }
     for (from, to) in from.iter().zip(at(&creatures)) {
         assert_ne!(*from, to);
@@ -328,4 +346,161 @@ fn a_place_is_found_on_the_ground_near_the_one_asked_for() {
     assert_eq!(near(4, 0), Some(feet(4, 3, 0)));
     assert_eq!(near(0, 20), None);
     assert_eq!(near(900, 0), None);
+}
+
+/// A player that walks at `feet`.
+fn player(feet: SubBlockPos) -> Met {
+    Met {
+        who: Other::Player(PlayerId::new(1).unwrap()),
+        kind: None,
+        feet,
+        eyes: 6636,
+        loud: 8.0,
+        sneaks: false,
+        is_nothing: false,
+    }
+}
+
+/// A creature that fears players, and one that stands.
+const TIMID: &str = r#"(
+    body: "cow",
+    gauges: {"fear": (max: 100, start: 0, changes: [(each_s: -10)])},
+    senses: (sees: (range: 16), hears: 1),
+    feels: [(of: player, gauge: "fear", within: 10, each_s: 100, at_once: 10)],
+    does: [
+        (name: "run", rank: 10, when: gauge(name: "fear", at_least: 50),
+            while: gauge(name: "fear", at_least: 15), do: flee(from: cause("fear"), to: 20)),
+        (name: "watch", rank: 1, when: knows(who: player, within: 16), do: look_at(who: player, s: 2)),
+        (name: "graze", do: act(name: "graze", s: 60)),
+    ],
+)"#;
+
+/// How far a timid creature at the origin is from a player at `(5, 0)` after `s` seconds, `change` made to the
+/// player first.
+fn away_after(s: u32, change: impl Fn(&mut Met)) -> f32 {
+    let shipped = shipped_and(&[("timid.ron", TIMID)]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "timid", 0, 0);
+    let mut met = player(feet(5, 0, 0));
+    change(&mut met);
+    for _ in 0..s * TICK_HZ {
+        creatures.meet(vec![met], &shipped.kinds);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        agrees(&creatures);
+    }
+    apart(creatures.get(id).unwrap().state.pos, met.feet)
+}
+
+#[test]
+fn it_runs_from_who_it_fears_until_it_is_far() {
+    let away = away_after(20, |_| {});
+    assert!(away >= 14.0, "{away} blocks away");
+}
+
+#[test]
+fn a_player_who_builds_freely_is_watched_and_not_feared() {
+    let away = away_after(20, |met| met.is_nothing = true);
+    assert!((4.0..6.0).contains(&away), "{away} blocks away");
+}
+
+/// What it does shows at once, once for each change, and what it looks at with it.
+#[test]
+fn what_it_does_is_kept_to_be_told_when_it_changes() {
+    let shipped = shipped_and(&[("timid.ron", TIMID)]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "timid", 0, 0);
+    let ticks = |creatures: &mut Creatures, players: &[Met]| {
+        let mut acted = 0;
+        for _ in 0..TICK_HZ {
+            creatures.meet(players.to_vec(), &shipped.kinds);
+            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            acted += creatures.acted.len();
+            told(creatures);
+        }
+        acted
+    };
+    assert_eq!(ticks(&mut creatures, &[]), 1);
+    let act = |creatures: &Creatures| {
+        let shown = &creatures.get(id).unwrap().shown;
+        (
+            shown.act.as_ref().map(|act| act.as_str().to_owned()),
+            shown.looks_at,
+        )
+    };
+    assert_eq!(act(&creatures), (Some("graze".to_owned()), None));
+    let mut met = player(feet(5, 0, 0));
+    met.is_nothing = true;
+    assert_eq!(ticks(&mut creatures, &[met]), 1);
+    assert_eq!(act(&creatures), (None, Some(met.who)));
+}
+
+/// A block broken is heard from farther than a step.
+#[test]
+fn who_is_at_work_is_heard_from_far() {
+    let file = TIMID.replace("sees: (range: 16), ", "");
+    let shipped = shipped_and(&[("timid.ron", &file[..])]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "timid", 0, 0);
+    let mut met = player(feet(20, 0, 0));
+    met.loud = 0.0;
+    let knows = |creatures: &Creatures| {
+        let land = shipped.land(&world);
+        let lines = creatures.why(id, &shipped.kinds, land, MORNING).unwrap();
+        lines.iter().any(|line| line.starts_with("knows a player"))
+    };
+    for _ in 0..90 {
+        creatures.meet(vec![met], &shipped.kinds);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+    }
+    assert!(!knows(&creatures));
+    creatures.hear_work(PlayerId::new(1).unwrap());
+    for _ in 0..8 {
+        creatures.meet(vec![met], &shipped.kinds);
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+    }
+    assert!(knows(&creatures));
+}
+
+/// Both ways: a hunter follows what it hunts, which runs from it.
+#[test]
+fn one_kind_is_moved_by_another() {
+    let hunter = r#"(body: "wolf", senses: (smells: 30),
+        does: [(name: "stalk", do: approach(who: one_of(["hunted"]), stops: 2))])"#;
+    let hunted = r#"(body: "cow",
+        gauges: {"fear": (max: 100, start: 0, changes: [(each_s: -10)])},
+        senses: (smells: 12),
+        feels: [(of: one_of(["hunter"]), gauge: "fear", within: 12, each_s: 200)],
+        does: [(name: "run", when: gauge(name: "fear", at_least: 20), do: flee(from: cause("fear"), to: 16))])"#;
+    let shipped = shipped_and(&[("hunted.ron", hunted), ("hunter.ron", hunter)]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let prey = shipped.put(&mut creatures, &world, "hunted", 0, 0);
+    let hunter = shipped.put(&mut creatures, &world, "hunter", 20, 0);
+    let at = |creatures: &Creatures, id| creatures.get(id).unwrap().state.pos;
+    let from = (at(&creatures, prey), at(&creatures, hunter));
+    for _ in 0..20 * TICK_HZ {
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+    }
+    let to = (at(&creatures, prey), at(&creatures, hunter));
+    assert!(to.1.x < from.1.x - 4 * U, "the hunter did not come: {to:?}");
+    assert!(apart(from.0, to.0) > 3.0, "it did not run: {to:?}");
+}
+
+#[test]
+fn the_nearest_one_aimed_at_is_found() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let near = shipped.put(&mut creatures, &world, "cow", 0, -3);
+    shipped.put(&mut creatures, &world, "cow", 0, -8);
+    let eyes = [0.5, 0.8, 0.5];
+    let aimed =
+        |way, reach| creatures.aimed_at((eyes, way), reach, (&shipped.kinds, &shipped.bodies));
+    let (id, far) = aimed([0.0, 0.0, -1.0], 20.0).unwrap();
+    assert_eq!(id, near);
+    assert!((1.0..3.5).contains(&far), "{far}");
+    assert_eq!(aimed([0.0, 0.0, -1.0], 0.5), None);
+    assert_eq!(aimed([0.0, 0.0, 1.0], 20.0), None);
 }

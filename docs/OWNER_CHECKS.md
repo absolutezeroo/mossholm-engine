@@ -262,6 +262,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     cave and by a torch? Try to put a block where one stands: refused. Dig under one: it falls. Two players: both see
     the same. They do not see you yet, cannot be struck, make no sound, and go when their chunk is unloaded.
     Then the cost: `/creature cow 500` three times in a flat place, F3+P, and say the frame rate.
+11zj. **Animals that live** (ADR 0097, step V2), neither built nor tested yet. In survival (who builds without paying
+    frightens nobody), on grass, `/creature cow 4`, `/creature doe 3`, `/creature hen 4`. They graze or peck with the mouth at
+    the ground, roam, lie down around noon and sleep at night (`/time`). Walk up to a doe: it lifts its head, looks at
+    you, then runs; sneak and you get nearer; break a block and all look up. Hide behind a wall: it calms down after
+    some ten seconds. Then `/creature wolf 1` beside them at dusk: they run from it with nobody near.
+    Look at: how fast one lies down and gets up, its legs when it does, whether the head turns too far or too fast
+    (`acts`, `fade_ms` and `head` of `assets/creatures/`), and whether they are too shy or not enough (`feels` of `creatures/`).
+    Aim at one and `/why`: is it clear? `cargo xtask creature-lab cow` says how a cow spends three days.
 
 ## The player (10 minutes)
 

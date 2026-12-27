@@ -11,14 +11,20 @@ use serde::Deserialize;
 
 use crate::animations::BodySlot;
 use crate::checks::Checks;
-use crate::pack::{PackManifest, pack_set};
+use crate::creatures::MAX_ACT_NAME_BYTES;
+use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::skins::PartClip;
 use crate::{ContentError, LoadError, file_stem, is_pack_path, parse_ron_with};
 
 /// The most bytes one look may have, checked before it is parsed.
 pub const MAX_CREATURE_LOOK_BYTES: usize = 16 * 1024;
+/// The most acts of a creature.
+pub const MAX_CREATURE_ACTS: usize = 32;
 /// The most looks of creatures a set of packs has.
 pub const MAX_CREATURE_LOOKS: usize = 1024;
+
+/// The longest an act takes to come in, in milliseconds.
+const MOST_FADE_MS: u16 = 5000;
 
 /// One pack's `assets/creatures/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
@@ -41,6 +47,8 @@ pub struct CreatureLookPack<'a, S> {
 ///         walk: (clip: "walk", stride: 1.2),
 ///         run: (clip: "gallop", stride: 2.4),
 ///     },
+///     acts: { "graze": (clip: "graze"), "sleep": (clip: "sleep", fade_ms: 600) },
+///     head: (bone: "head", side: 70),
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -57,6 +65,57 @@ pub struct CreatureLookFile {
     /// `swim`, `tread`, `fly`... A movement left out plays the nearest that is there.
     #[serde(default)]
     pub plays: BTreeMap<BodySlot, PartClip>,
+    /// The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's
+    /// name, 32 at most. It plays over and over while the creature rests; one left out shows nothing.
+    #[serde(default)]
+    pub acts: BTreeMap<String, ActClip>,
+    /// What of the model turns to who it looks at: nothing does without it.
+    #[serde(default)]
+    pub head: Option<TurningHead>,
+}
+
+/// The part of a creature that turns to who it looks at.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurningHead {
+    /// The bone of the model that turns, with all that hangs from it.
+    pub bone: String,
+    /// How far it turns to each side, in degrees: 0 to 180.
+    #[serde(default = "head_side")]
+    pub side: f32,
+    /// How far it turns up and down, in degrees: 0 to 90.
+    #[serde(default = "head_up")]
+    pub up: f32,
+    /// How fast it turns, a second: 0.1 to 60, the higher the faster.
+    #[serde(default = "head_rate")]
+    pub rate: f32,
+}
+
+const fn head_side() -> f32 {
+    70.0
+}
+
+const fn head_up() -> f32 {
+    40.0
+}
+
+const fn head_rate() -> f32 {
+    7.0
+}
+
+/// The clip of an act.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActClip {
+    /// Its name in the model.
+    pub clip: String,
+    /// How long it takes to come in and to go, in milliseconds: 0 to 5000.
+    #[serde(default = "act_fade")]
+    pub fade_ms: u16,
+}
+
+const fn act_fade() -> u16 {
+    400
 }
 
 /// The look of a creature, checked.
@@ -66,6 +125,8 @@ pub struct CreatureLook {
     pub pack: String,
     pub model: String,
     pub plays: BTreeMap<BodySlot, PartClip>,
+    pub acts: BTreeMap<String, ActClip>,
+    pub head: Option<TurningHead>,
 }
 
 /// The looks of a set of packs, by the name of the creature they show (`pack:name`).
@@ -114,6 +175,8 @@ pub fn load_creature_looks<S: AsRef<str>>(
                 pack: id.to_owned(),
                 model: written.model,
                 plays: written.plays,
+                acts: written.acts,
+                head: written.head,
             };
             match replaces {
                 None => {
@@ -179,6 +242,31 @@ impl Checks<'_> {
                 self.refuse(format!("`plays.{}`: expected {expected}", slot.name()));
             }
         }
+        self.count("acts", file.acts.len(), 0..=MAX_CREATURE_ACTS);
+        for (name, act) in &file.acts {
+            if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+                self.refuse(format!(
+                    "`acts`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
+                ));
+            }
+            if act.clip.is_empty() {
+                self.refuse(format!("`acts.{name}.clip`: expected the name of a clip"));
+            }
+            if act.fade_ms > MOST_FADE_MS {
+                let ms = act.fade_ms;
+                self.refuse(format!(
+                    "`acts.{name}.fade_ms` is {ms}, expected 0 to {MOST_FADE_MS}"
+                ));
+            }
+        }
+        if let Some(head) = &file.head {
+            if head.bone.is_empty() {
+                self.refuse("`head.bone`: expected the name of a bone".to_owned());
+            }
+            self.within("head.side", head.side, 0.0..=180.0);
+            self.within("head.up", head.up, 0.0..=90.0);
+            self.within("head.rate", head.rate, 0.1..=60.0);
+        }
     }
 }
 
@@ -222,12 +310,16 @@ mod tests {
     fn a_look_is_that_of_the_creature_of_its_name() {
         let text = r#"(model: "models/walker.glb", plays: {
             idle: (clip: "stand"), walk: (clip: "walk", stride: 1.2, fade_ms: 100),
-        })"#;
+        }, acts: { "graze": (clip: "eats"), "nap": (clip: "nap", fade_ms: 900) }, head: (bone: "skull", side: 30))"#;
         let looks = load(&[("walker.ron", text)], &[]).unwrap();
         let look = &looks["a:walker"];
         assert_eq!((&*look.pack, &*look.model), ("a", "models/walker.glb"));
         assert_eq!(look.plays[&BodySlot::Walk].stride, Some(1.2));
         assert_eq!(look.plays.len(), 2);
+        let fades = ["graze", "nap"].map(|act| look.acts[act].fade_ms);
+        assert_eq!(fades, [400, 900]);
+        let head = look.head.as_ref().unwrap();
+        assert_eq!((&*head.bone, head.side, head.up), ("skull", 30.0, 40.0));
     }
 
     #[test]
@@ -260,6 +352,31 @@ mod tests {
                 "a.ron",
                 r#"(model: "m.glb", plays: {fall: (clip: "f", stride: 1)})"#,
                 "`stride`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", acts: {"Nap": (clip: "n")})"#,
+                "`Nap`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", acts: {"nap": (clip: "")})"#,
+                "`acts.nap.clip`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", acts: {"nap": (clip: "n", fade_ms: 5001)})"#,
+                "`acts.nap.fade_ms` is 5001",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", head: (bone: ""))"#,
+                "`head.bone`",
+            ),
+            (
+                "a.ron",
+                r#"(model: "m.glb", head: (bone: "h", side: 181))"#,
+                "head.side",
             ),
             ("a.ron", &long, "bytes"),
             ("A.ron", PLAIN, "A.ron"),

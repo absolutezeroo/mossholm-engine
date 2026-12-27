@@ -340,7 +340,8 @@ pub fn load_content(
         loot_files.push((id.clone(), optional("loot")?));
         let recipes = (optional("recipes")?, optional("recipe_kinds")?);
         recipe_files.push((id.clone(), recipes));
-        creature_files.push((id.clone(), optional("creatures")?));
+        let creatures = (optional("creatures")?, optional("creature_tags")?);
+        creature_files.push((id.clone(), creatures));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -530,10 +531,10 @@ fn load_emotes(
     game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
 }
 
-/// The creatures of `loaded`, from each pack's `creatures/` files, by its id (ADR 0096).
+/// The creatures of `loaded`, from each pack's `creatures/` and `creature_tags/` files, by its id (ADR 0096).
 fn load_creatures(
     content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
+    files: &[(String, (Vec<(String, String)>, Vec<(String, String)>))],
     loaded: &game_content::blocks::LoadedPacks,
 ) -> anyhow::Result<PackCreatures> {
     let packs: Vec<_> = files
@@ -545,13 +546,14 @@ fn load_creatures(
         .collect();
     let sources: Vec<_> = packs
         .iter()
-        .map(|(dir, manifest, files)| CreatureSource {
+        .map(|(dir, manifest, (files, tags))| CreatureSource {
             dir,
             manifest,
             files,
+            tags,
         })
         .collect();
-    game_content::creatures::load_creatures(&sources, &loaded.bodies)
+    game_content::creatures::load_creatures(&sources, loaded)
         .context("loading the packs' creatures")
 }
 
@@ -961,7 +963,8 @@ pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
 /// [`insert_world_registry`](crate::insert_world_registry), whose bodies they move with.
 pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     let bodies = app.world().get_resource::<game_sim::Bodies>();
-    let kinds = Kinds::new(creatures, bodies);
+    let blocks = app.world().get_resource::<game_sim::Blocks>();
+    let kinds = Kinds::new(creatures, bodies, blocks.map(|blocks| &blocks.0));
     app.insert_resource(kinds);
 }
 

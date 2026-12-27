@@ -782,7 +782,7 @@
         "mossholm.sound.unknown": "Not the name of a sound: {0}. Write it whole, pack:name.",
         "mossholm.sound.too_many": "Too many sounds were asked for at once.",
         "mossholm.why.said": "{0}{1}{2}{3}{4}{5}{6}{7}",
-        "mossholm.why.nothing": "You aim at no block within reach.",
+        "mossholm.why.nothing": "You aim at no block and no creature within reach.",
         "mossholm.why.no_player": "Say where: you have no player here.",
         "mossholm.why.place": "A place takes three numbers: x, y and z.",
         "mossholm.why.not_loaded": "That place is not loaded: go near it.",

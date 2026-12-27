@@ -636,20 +636,22 @@ fn optional_files(
 /// look, whose model is there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
+    let tags = optional_files(packs, "creature_tags")?;
     let looks = optional_files(packs, "assets/creatures")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
     };
-    let sources = (packs.iter().zip(&files))
-        .map(|(pack, files)| {
+    let sources = (packs.iter().zip(files.iter().zip(&tags)))
+        .map(|(pack, (files, tags))| {
             Ok(CreatureSource {
                 dir: &pack.dir,
                 manifest: of(pack)?,
                 files,
+                tags,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let creatures = game_content::creatures::load_creatures(&sources, &loaded.bodies)
+    let creatures = game_content::creatures::load_creatures(&sources, loaded)
         .map_err(|e| e.to_string())?;
     let sources = (packs.iter().zip(&looks))
         .map(|(pack, files)| {

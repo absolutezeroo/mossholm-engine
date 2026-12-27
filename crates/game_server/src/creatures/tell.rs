@@ -1,18 +1,20 @@
 //! What each client is told of the creatures near its player (ADR 0096): each once it comes near and into a
 //! chunk the client holds, then its state and its input when its mind changes, now and then while it moves,
-//! until it is far or no more.
+//! and what is seen of what it does, until it is far or no more.
 
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_net::CreatureChannel;
 use game_protocol::{
-    BoundedList, CreatureEvent, CreatureId, CreaturesToClient, MAX_CREATURE_EVENTS,
+    BoundedList, CreatureEvent, CreatureId, CreaturesToClient, Looked, MAX_CREATURE_EVENTS,
 };
 use game_voxel::ChunkPos;
 use lightyear::prelude::MessageSender;
 
-use super::{CreatureLimits, Creatures, Kinds};
+use super::mind::Shown;
+use super::senses::Other;
+use super::{Creature, CreatureLimits, Creatures, Kinds};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Every how many ticks a client is looked at for creatures of the chunks it holds since.
@@ -66,6 +68,11 @@ impl KnownCreatures {
                 (false, false) => {}
             }
         }
+        for &id in &creatures.acted {
+            if let Some(creature) = creatures.get(id).filter(|_| self.known.contains(&id)) {
+                events.push(acts(creatures, id, creature));
+            }
+        }
         self.wait = self.wait.saturating_sub(1);
         if self.wait == 0 || self.centre != centre {
             self.wait = LOOKED_AT_EVERY;
@@ -73,7 +80,7 @@ impl KnownCreatures {
                 .into_iter()
                 .flat_map(|centre| creatures.chunks_from(corners(centre, radius)))
                 .filter(|&(chunk, _)| tellable(chunk))
-                .flat_map(|(_, ids)| ids.iter().copied())
+                .flat_map(|(_, kinds)| kinds.values().flatten().copied())
                 .collect();
             self.known.retain(|&id| {
                 let still = here.contains(&id);
@@ -105,9 +112,28 @@ impl KnownCreatures {
                     state: creature.state.into(),
                     input: creature.input,
                 });
+                if creature.shown != Shown::default() {
+                    events.push(acts(creatures, id, creature));
+                }
             }
         }
         events
+    }
+}
+
+/// What `creature` does now, for a client to draw.
+fn acts(creatures: &Creatures, id: CreatureId, creature: &Creature) -> CreatureEvent {
+    let looks_at = creature.shown.looks_at.and_then(|who| match who {
+        // Where the player is, not who: no message names one.
+        Other::Player(_) => (creatures.players.iter())
+            .find(|met| met.who == who)
+            .map(|met| Looked::Player(met.feet)),
+        Other::Creature(id) => Some(Looked::Creature(id)),
+    });
+    CreatureEvent::Acts {
+        id,
+        act: creature.shown.act.clone(),
+        looks_at,
     }
 }
 
@@ -156,8 +182,9 @@ pub(super) fn tell_creatures(
         }
     }
     // Read first: a write would mark it changed at every tick.
-    if !(creatures.changed.is_empty() && creatures.gone.is_empty()) {
+    if !(creatures.changed.is_empty() && creatures.acted.is_empty() && creatures.gone.is_empty()) {
         creatures.changed.clear();
+        creatures.acted.clear();
         creatures.gone.clear();
     }
 }

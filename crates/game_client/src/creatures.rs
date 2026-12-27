@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
-use game_protocol::{CreatureEvent, CreatureId, CreatureName, CreatureState, MoveInput};
-use game_sim::{Blocks, Bodies, BodyId, BodyState, PlayerState, VoxelWorld, step_player};
+use game_protocol::{
+    ActName, CreatureEvent, CreatureId, CreatureName, CreatureState, Looked, MoveInput,
+};
+use game_sim::{Blocks, Bodies, BodyId, BodyState, PlayerState, SimPos, VoxelWorld, step_player};
 use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::coords::sub_block_to_vec3;
@@ -30,6 +32,9 @@ const FADES: f32 = 14.0;
 const JUMPS: f32 = 4.0;
 /// The fastest a creature may be said to go, in units a tick.
 const FASTEST: i32 = 8 * SUB_BLOCK_UNITS;
+/// How far a player a creature looks at may be from where the server says, in units: what a fast one goes
+/// while the message is on its way.
+const LOOKED_WITHIN: i64 = 12 * SUB_BLOCK_UNITS as i64;
 
 /// How they are drawn: the `creatures` section (INV-22), `Default` being the code default.
 #[derive(Resource, Clone, Debug, PartialEq)]
@@ -59,12 +64,23 @@ pub(crate) struct Creature {
     body: BodyId,
     pub state: PlayerState,
     pub input: MoveInput,
+    /// What it does while its body rests: a name of its look's.
+    pub act: Option<ActName>,
+    pub looks_at: Option<LooksAt>,
     /// Where it was a tick ago.
     before: SubBlockPos,
     /// `false`: at rest, nothing is computed for it.
     moves: bool,
     /// What is left of the last correction, in blocks.
     off: Vec3,
+}
+
+/// Whom a creature looks at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LooksAt {
+    /// Followed from then on: it was the nearest to where the server said.
+    Player(Entity),
+    Creature(CreatureId),
 }
 
 /// Every creature this client was told of.
@@ -82,6 +98,10 @@ impl Creatures {
             .map(|(&id, creature)| (id, creature, creature.drawn(self.turns.part_of(id.0))))
     }
 
+    pub fn get(&self, id: CreatureId) -> Option<&Creature> {
+        self.all.get(&id)
+    }
+
     /// The boxes of their bodies: no block is placed in one.
     pub fn boxes(&self, bodies: &Bodies) -> impl Iterator<Item = Aabb> {
         self.all.values().map(|creature| {
@@ -91,8 +111,11 @@ impl Creatures {
     }
 
     /// What the server says happened. A creature it did not tell of, or one it says is where none may be, is
-    /// left out.
-    fn told(&mut self, event: CreatureEvent) {
+    /// left out. `players`: who is there, and where.
+    fn told<P>(&mut self, event: CreatureEvent, players: impl Fn() -> P)
+    where
+        P: Iterator<Item = (Entity, SubBlockPos)>,
+    {
         match event {
             CreatureEvent::Here {
                 id,
@@ -121,6 +144,8 @@ impl Creatures {
                     body,
                     state,
                     input,
+                    act: None,
+                    looks_at: None,
                     before: state.pos,
                     moves: true,
                     off: Vec3::ZERO,
@@ -135,6 +160,15 @@ impl Creatures {
             }
             CreatureEvent::Gone { id } => {
                 self.all.remove(&id);
+            }
+            CreatureEvent::Acts { id, act, looks_at } => {
+                if let Some(creature) = self.all.get_mut(&id) {
+                    creature.act = act;
+                    creature.looks_at = looks_at.and_then(|looked| match looked {
+                        Looked::Player(feet) => nearest(players(), feet).map(LooksAt::Player),
+                        Looked::Creature(id) => Some(LooksAt::Creature(id)),
+                    });
+                }
             }
         }
     }
@@ -230,6 +264,28 @@ impl Creature {
     }
 }
 
+/// The one of `players` nearest to `place`, within [`LOOKED_WITHIN`].
+fn nearest(
+    players: impl Iterator<Item = (Entity, SubBlockPos)>,
+    place: SubBlockPos,
+) -> Option<Entity> {
+    let axis = |a: i32, b: i32| i64::from(a) - i64::from(b);
+    players
+        .filter_map(|(player, feet)| {
+            let away = [
+                axis(feet.x, place.x),
+                axis(feet.y, place.y),
+                axis(feet.z, place.z),
+            ];
+            // Each axis first: the squares of what is left are small.
+            away.iter()
+                .all(|by| by.abs() <= LOOKED_WITHIN)
+                .then(|| (away.iter().map(|by| by * by).sum::<i64>(), player))
+        })
+        .min()
+        .map(|(_, player)| player)
+}
+
 /// `state` as the simulation has it; `None` where no body may be, or at a speed none has.
 fn state_of(state: CreatureState) -> Option<PlayerState> {
     let SubBlockPos { x, y, z } = state.vel;
@@ -265,6 +321,8 @@ pub(crate) fn follow(
     time: Res<'_, Time>,
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     mut told: ResMut<'_, CreaturesTold>,
+    // Where the server has them: a little ahead of where the others are drawn, which no head shows.
+    players: Query<'_, '_, (Entity, &SimPos)>,
     mut creatures: ResMut<'_, Creatures>,
 ) {
     if told.0.is_empty() && creatures.all.is_empty() {
@@ -277,7 +335,9 @@ pub(crate) fn follow(
     };
     creatures.advance(time.delta_secs(), land);
     for event in std::mem::take(&mut told.0) {
-        creatures.told(event);
+        creatures.told(event, || {
+            players.iter().map(|(player, feet)| (player, feet.0))
+        });
     }
 }
 

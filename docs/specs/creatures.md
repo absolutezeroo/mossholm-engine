@@ -1,6 +1,6 @@
 # Creatures: a living world, plan
 
-Plan, written 2026-12-27; step V1 is written, neither compiled nor tested ("What V1 is", below). The owner asked for it that day: the minds of creatures, so that the
+Plan, written 2026-12-27; steps V1 and V2 are written ("What V1 is", "What V2 is", below), V2 neither compiled nor tested. The owner asked for it that day: the minds of creatures, so that the
 world lives. Two decisions, both Proposed: ADR 0096 (whose a creature is, how it moves, how clients know of it) and
 ADR 0097 (how it decides). The sources are at the end.
 
@@ -26,13 +26,14 @@ What the plan must give a player, each with the part that gives it:
 | File | Says | Who reads it |
 |---|---|---|
 | `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server alone: a client is told the kind's name and its body, which the content snapshot has |
-| `creature_tags/<name>.ron` | groups of kinds, added to by any pack, as `item_tags/` | the server |
+| `creature_tags/<name>.ron` | groups of kinds, which each joins from its own file | the server |
 | `spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
 | `bodies/`, `gauges/`, `harms/`, `statuses/`, `loot/` | what exists for players, used as it is | |
 
-Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry with a gauge of ADR 0086, is poisoned
-by the same status, and gives with the tables of ADR 0092.
+Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry by the rules of a gauge of ADR 0086, is
+poisoned by the same status, and gives with the tables of ADR 0092. Its gauges are written in its own file: what a deer
+fears is nobody else's, and no player has it.
 
 ### A creature
 
@@ -40,59 +41,62 @@ by the same status, and gives with the tables of ADR 0092.
 // creatures/grazer.ron
 (
     body: "ns:grazer",
-    gauges: ["ns:life", "ns:hunger", "ns:fear"],
-    tags: ["ns:prey"],
-    senses: (
-        sees: (range: 20, angle: 280),
-        hears: 1.0,            // 1: a step at 8 blocks, a run at 16, a block broken at 24
-        smells: 6,             // blocks, through walls
-    ),
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
+    },
+    // At 1: a step is heard at 8 blocks, a run at 16, a block broken at 24. Smell goes through walls.
+    senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
     feels: [
-        (of: "#ns:hunters", as: fear, within: 16, adds: 60),
-        (of: "player", as: fear, within: 6, adds: 25, unless: any([trusted, sneaking])),
+        (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 70, at_once: 10),
+        (of: player, gauge: "fear", within: 6, each_s: 25),
     ],
-    group: (size: (3, 7), within: 12, leads: oldest),
     does: [
-        (name: "run", rank: 10, when: above("ns:fear", 50), do: flee(from: feared, to: 24, pace: run), calls: alarm),
-        (name: "watch", rank: 5, when: above("ns:fear", 20), do: look_at(feared), for_s: (2, 5)),
-        (name: "graze", weight: [need("ns:hunger")], when: hours(6, 20),
-            do: [go_to(block("#ns:pasture", within: 12)), act("graze", s: 2.5), turns_block("ns:bare_soil"), adds("ns:hunger", 30)]),
-        (name: "rest", weight: [0.4], when: hours(11, 14), do: lie(s: (20, 60))),
-        (name: "keep_up", rank: 1, when: away_from(leader, 10), do: go_to(leader)),
-        (name: "roam", weight: [0.2], do: wander(within: 10), again_s: (4, 12)),
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 24)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
+        (name: "graze", weight: 8, by: [low("hunger")], when: hours(from: 6, to: 20),
+            do: go_to(blocks: ["#pasture"], within: 12), then: [
+                act(name: "graze", s: (5, 14)),
+                adds(gauge: "hunger", amount: 10),
+            ]),
+        (name: "rest", weight: 3, when: hours(from: 11, to: 14), do: act(name: "lie", s: (20, 60))),
+        (name: "roam", do: wander(within: 10), again_s: (4, 12)),
     ],
-    gives: [(table: "ns:grazer")],
 )
 ```
 
-`based_on` takes another creature's file and changes what is said, as for bodies: a young, a wild and a tame one are
-one file and two short ones.
+Every field that is read today, with its bounds: `docs/pack-reference/creatures.md`. To come, each with its step: `based_on`
+(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), `group`
+(V5), `gives` (V6), its life (V7).
 
 ### Deciding (ADR 0097)
 
 A **deed** is something the creature may do: a name, a **rank**, a **weight**, a test, and one or several **steps**.
 
-1. Deeds whose test does not hold are left out, and those still resting (`again_s`).
+1. Deeds whose `when` does not hold are left out, those whose `while` would end them at once, and those still resting
+   (`again_s`).
 2. The highest rank wins: fleeing goes before eating whatever the hunger. No number to balance across the two.
-3. Within that rank, each weight is a product of values from 0 to 1 (`need(gauge)`, `near(..)`, `rested`, a number),
-   through a curve said by its two ends. Those under half of the best are left out (`plausible`), and the draw is by
-   weight among the rest: it does not do the same thing each time, and never something silly.
-4. **It keeps to what it began**: the deed under way counts one and a half times (`keeps`, 1.5), and `for_s` gives the
-   least time before it may be left for one of its own rank. A higher rank cuts it at once.
+3. Within that rank, one is drawn by weight: `weight`, times each value of `by`, from 0 to 1 (`low(gauge)`, `high(gauge)`,
+   `between(gauge, zero, one)`, `near(who, blocks)`). Under a tenth in all, it is not begun: it does not do the same thing
+   each time, and never something silly.
+4. **It goes to its end**, unless one of a higher rank may begin or its own `while` no longer holds. Two needs whose
+   worths cross never make it waver, with no number to say so.
 
-`legs`, `head` and `voice` are apart: a deed takes the legs unless it says otherwise, so one that walks also looks at
-you and calls. A state such as "tame", "angry" or "carrying" is a **status**, so it has a length, a look, and may
-be read by any test, a script or another mod.
+`voice` will be apart (V5): one that walks may call. A state such as "tame", "angry" or "carrying" is a **status**, so it
+has a length, a look, and may be read by any test, a script or another mod.
 
-**Tests** are those of the gauges (`when` of `gauges/`), and: `sees`, `hears`, `near(who, blocks)`, `away_from`,
-`harmed_within(s)`, `trusted`, `hours`, `weather`, `under_sky`, `lit`, `in_biome`, `on(block)`, `holds`, `alone`,
-`age`, `random`. `all`, `any`, `not` combine them.
+**Tests** read today: `gauge`, `hours`, `knows(who, within)`, `on(blocks)`, `in_fluid`, `all`, `any`, `not`.
+To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `harmed_within(s)`, `trusted`, `weather`, `under_sky`, `lit`, `in_biome`, `holds`, `alone`, `age`, `random`.
 
-**Who**: `feared`, `prey` (what it may eat), `striker` (who harmed it last), `leader`, `parent`, `young`, `mate`,
-`owner`, `player`, a kind, a tag. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
+**Who**, today: `player`, `one_of` (kinds and `#groups`), `cause(gauge)`, the one that moves that gauge the most: who it
+fears. To come: `prey` (what it may eat), `striker` (who harmed it last), `leader`, `parent`, `young`, `mate`,
+`owner`. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
 `shelter` (a roof), `sound` (the last heard), `last_seen(who)`.
 
-**Steps**, a closed list. What it cannot say, a script does.
+**Steps**, a closed list. What it cannot say, a script does. Read today: `wander`, `go_to` (blocks), `flee`, `approach`,
+`stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the look), `adds`.
 
 | Theme | Steps |
 |---|---|
@@ -108,12 +112,13 @@ creature tries an impossible way at every thought.
 
 ### Senses and memory
 
-- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range, dark halves
-  it unless it `sees_in_dark`. A look at most every quarter of a second, at the 16 nearest.
-- **Heard**: a noise is an event with a range, made by what is already known: a step, a run, a landing, a block broken
-  or placed, a door, a call. Nobody listens to silence: no noise, no cost. Walls do not stop it, they halve it.
-- **Remembered**: eight others at most, each with where and when it was last seen, and a feeling from −100 to 100 that
-  fades. Feeding adds, striking takes away much. Trust is saved, the rest is not.
+- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range; dark will too
+  (V5). A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
+- **Heard**: how loud one is comes from what its body does: nothing when it stands or sneaks, a step, a run. A block
+  broken or placed is heard at once, from 24 blocks. Walls do not stop it: to halve it is left for V5.
+- **Only those its file speaks of** are looked at: a herd costs nothing to its own.
+- **Remembered**: eight others at most, each with where and when it was last sensed, for ten seconds: one that ran behind
+  a wall is still fled. A feeling by individual, that feeding and striking move, comes with V6 and V7, and is saved.
 - **Tells its group**: `call` is the only way: the far one that heard nothing goes on grazing.
 
 ### Finding a way
@@ -182,7 +187,7 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 |---|---|
 | `creatures_most` | 2,000 |
 | `creatures_alive_radius`, `creatures_told_radius` (columns) | 5, 4 |
-| `creatures_moved_per_tick`, which bounds the thoughts too until they cost more (V2) | 1,000 |
+| `creatures_moved_per_tick`, which bounds the thoughts too | 1,000 |
 | `creature_ways_per_tick`, `creature_way_places` | 16, 4,000 |
 
 `world.ron` gains `dangers: true`: false, nothing strikes a player (a world to build in).
@@ -239,10 +244,21 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` can hold some
   once they are saved (V4).
 
-**The reasons are shown from V2**: aimed at with F3, a creature says its deed, the ranks and weights of the others and why
-each was left out, its gauges, what it senses and its way, drawn. Without it nobody can write a creature. And
-`cargo xtask creature-lab <kind>` plays a thousand of its days without the game and says how long it did what:
-an animal that starves in a field is found there, not in play.
+### What V2 is
+
+- The file above: gauges of its own, senses, what others do to the gauges, tests, steps one after the other. The twelve
+  animals graze or peck, lie down at noon, sleep at night, look up at who comes and run; hunters follow prey, and
+  catch nothing before V6.
+- What is seen of it goes to clients as `Acts` (protocol 56): the act it plays, a clip of its look's `acts`, laid over its
+  body at rest, and whom it looks at, to whom the look's `head` turns. A player is said by the place, never by name.
+- **The reasons**: `/why` aimed at a creature says its deed and since when, its gauges, whom it knows of, and of each other
+  deed why it is not that one. Without it nobody can write a creature. Not live in F3 yet, nor drawn: `/why` is enough
+  to write one, and the inspector of F3 speaks of blocks.
+- `cargo xtask creature-lab <kind>[=count] ... [--days N]` lives its days without the game, on a flat field, and says how
+  long and how often it did what, how its gauges went and which deeds none ever did: an animal that starves in a field
+  is found there, not in play. A test lives a day of each of the game's.
+- A deed that cannot be done rests two seconds at least, and another is tried at once, three in a thought at most.
+- Left for later: noises lessened by walls, the dark, calls (V5); its gauges are not saved (V4).
 
 ## Cases, each a test before the code
 

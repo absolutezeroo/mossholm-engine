@@ -18,7 +18,7 @@ mod load;
 mod tests;
 
 pub use load::{GaugeSource, load_gauges};
-pub(crate) use load::{may_name, reachable};
+pub(crate) use load::{may_name, problems, reachable};
 
 /// The most gauges a set of packs may have: each player may hold them all.
 pub const MAX_GAUGES: usize = 64;
@@ -252,6 +252,13 @@ impl PackGauges {
                 .map(|(name, rules)| (name.to_owned(), rules.bounds()))
                 .collect(),
         )
+    }
+}
+
+/// The gauges of something else than a player, by name: checked where they are read.
+impl FromIterator<(String, GaugeRules)> for PackGauges {
+    fn from_iter<I: IntoIterator<Item = (String, GaugeRules)>>(gauges: I) -> Self {
+        Self(gauges.into_iter().collect())
     }
 }
 

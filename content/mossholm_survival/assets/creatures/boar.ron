@@ -7,4 +7,11 @@
         walk: (clip: "walk", stride: 0.81),
         run: (clip: "run", stride: 1.29),
     },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
 )

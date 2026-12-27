@@ -83,11 +83,13 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The creatures beside a cell the frame changed are moved again.
+/// The creatures beside a cell the frame changed are moved again, and those around hear who was at work.
 pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
-    creatures
-        .bypass_change_detection()
-        .wake_around(frame.changed_cells());
+    let creatures = creatures.bypass_change_detection();
+    creatures.wake_around(frame.changed_cells());
+    for &player in frame.at_work() {
+        creatures.hear_work(player);
+    }
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's

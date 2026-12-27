@@ -469,11 +469,16 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 
 ## Creatures
 
-`load_creatures` (`src/creatures.rs`, ADR 0096 and 0097) reads each pack's `creatures/<name>.ron`: the body, one of
-`bodies/`, and the deeds, each with a rank, a weight, a rest and steps. The server's rules alone: neither hashed nor in the
-registry snapshot, which has the bodies. `load_creature_looks` (`src/creature_looks.rs`) reads
-`assets/creatures/<name>.ron`, the model and the clip of each movement; `replaces` gives a look to a creature of another
-pack. The client's alone.
+`load_creatures` (`src/creatures.rs` the types, `src/creatures/load.rs` the checks, ADR 0096 and 0097) reads each pack's
+`creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `gauges/` (`Creature::gauges` is
+a `PackGauges`); senses; what others do to its gauges; and the deeds, each with a rank, a weight, tests, a rest and steps.
+`creature_tags/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
+with each `#tag` replaced by its members. The server's rules alone: neither hashed nor in the registry snapshot, which
+has the bodies.
+
+`load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that
+of each act of its deeds, and the bone of the head with how far it turns; `replaces` gives a look to a creature of another
+pack. The client's alone: an act without a clip is no error, it shows nothing.
 
 ## Structures
 

@@ -3,8 +3,12 @@
 //! (`crate::explain`). Asking has the place watched for a few minutes, so the first answer often says
 //! only what the block is now: do the thing again, and ask again.
 //!
+//! A creature nearer than the block aimed at is told of in its place: what it does, what it weighs, what it
+//! needs and whom it knows (`Creatures::why`).
+//!
 //! It changes nothing, but tells of a cell however far: a right of its own, an admin's.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
 use game_sim::{Bodies, BodyState, PlayerInput, SimPos, ray_cell};
@@ -13,10 +17,13 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::creatures::{self, Creatures, Kinds, Land};
 use crate::explain::Explains;
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
 use crate::roles::TRACE;
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::skies::WorldDay;
+use crate::world::WorldClock;
 
 /// The farthest a block may be, on each axis: past any world.
 const FARTHEST: i64 = 1 << 26;
@@ -27,8 +34,9 @@ pub(super) fn register(app: &mut App) {
     app.add_command(
         CommandSpec {
             name: "why".to_owned(),
-            description: "Say why the block you aim at, or the one there, did what it did"
-                .to_owned(),
+            description:
+                "Say why the block or the creature you aim at, or the block there, did what it did"
+                    .to_owned(),
             capability: TRACE.to_owned(),
             args: axes.to_vec(),
         },
@@ -57,6 +65,45 @@ type Asking = (
     Option<&'static PlayerInput>,
 );
 
+/// The creatures and what they live by, where there are any.
+#[derive(SystemParam)]
+struct Living<'w> {
+    creatures: Option<Res<'w, Creatures>>,
+    kinds: Option<Res<'w, Kinds>>,
+    day: Option<Res<'w, WorldDay>>,
+    clock: Option<Res<'w, WorldClock>>,
+}
+
+impl Living<'_> {
+    /// What is said of the creature met first within `reach` blocks by the ray from `eyes` towards `way`.
+    fn why(
+        &self,
+        (eyes, way, reach): ([f32; 3], [f32; 3], f32),
+        explains: &Explains<'_>,
+        bodies: &Bodies,
+    ) -> Option<String> {
+        let (creatures, kinds) = (self.creatures.as_deref()?, self.kinds.as_deref()?);
+        let (id, _) = creatures.aimed_at((eyes, way), reach, (kinds, bodies))?;
+        let creature = creatures.get(id)?;
+        let name = &kinds.get(creature.kind)?.name;
+        let land = Land {
+            world: &explains.world,
+            blocks: &explains.blocks,
+            bodies,
+        };
+        let hour = creatures::hour(self.day.as_deref(), self.clock.as_deref());
+        let lines = creatures.why(id, kinds, land, hour)?;
+        Some(format!("{}: {}", name.as_str(), lines.join("; ")))
+    }
+}
+
+/// The reply that says `text`.
+fn reply(text: &str) -> CommandResult {
+    let pieces = pieces(text);
+    let pieces: Vec<&str> = pieces.iter().map(String::as_str).collect();
+    Ok(ReplyText::new("mossholm.why.said", &pieces))
+}
+
 fn why(
     In(call): In<CommandCall>,
     sessions: Res<'_, Sessions>,
@@ -64,6 +111,7 @@ fn why(
     players: Query<'_, '_, Asking>,
     bodies: Option<Res<'_, Bodies>>,
     explains: Explains<'_>,
+    living: Living<'_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
     let refused = |why: &str| ReplyText::new(&format!("mossholm.why.{why}"), &[]);
@@ -83,10 +131,8 @@ fn why(
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
             let (at, _, _, body, input) = player.ok_or_else(|| refused("no_player"))?;
-            let body = bodies
-                .as_deref()
-                .ok_or_else(|| refused("no_player"))?
-                .of(body);
+            let bodies = bodies.as_deref().ok_or_else(|| refused("no_player"))?;
+            let body = bodies.of(body);
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
             let eyes = [at.0.x, at.0.y.saturating_add(body.eyes), at.0.z].map(units);
@@ -94,6 +140,10 @@ fn why(
             let hit = raycast_cells(eyes, look(input), reach, |pos| {
                 ray_cell(&explains.world, &explains.blocks, pos)
             });
+            let before = hit.map_or(reach, |hit| hit.distance);
+            if let Some(text) = living.why((eyes, look(input), before), &explains, bodies) {
+                return reply(&text);
+            }
             hit.ok_or_else(|| refused("nothing"))?.block
         }
         _ => return Err(refused("place")),
@@ -115,9 +165,7 @@ fn why(
         text.push_str("; ");
         text.push_str(line.trim_start());
     }
-    let pieces = pieces(&text);
-    let pieces: Vec<&str> = pieces.iter().map(String::as_str).collect();
-    Ok(ReplyText::new("mossholm.why.said", &pieces))
+    reply(&text)
 }
 
 /// Which way `input` looks: `yaw` turns from −Z towards −X, `pitch` goes up.

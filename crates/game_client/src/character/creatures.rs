@@ -15,19 +15,21 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use game_protocol::{CreatureId, CreatureName};
-use game_sim::Bodies;
+use game_sim::{Bodies, BodyState, SimPos};
 
 use super::PosesCharacters;
 use super::animation::{
-    CreatureAnimator, CreatureMoves, PartClips, animate_creatures, follow_bodies,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, animate_creatures, facing_yaw,
+    follow_bodies,
 };
 use super::assets::never_loads;
 use super::held::HoldsItems;
 use super::light::{CreatureInWorld, tag_again};
 use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::parts::bones_under;
+use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
-use crate::creatures::{Creature, CreatureSettings, Creatures};
+use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
@@ -43,7 +45,7 @@ const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 enum Kit {
     Loading(Handle<Gltf>),
     /// Its scene, and what it plays, if it moves.
-    Model(Handle<WorldAsset>, Option<Arc<PartClips>>),
+    Model(Handle<WorldAsset>, Option<Arc<CreatureClips>>),
     Box(Handle<Mesh>, Handle<CharacterMaterial>),
 }
 
@@ -175,13 +177,13 @@ impl Workshop<'_> {
     }
 
     /// What the creature `name` plays, of its own `model`.
-    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<PartClips>> {
+    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<CreatureClips>> {
         let look = self.looks.0.get(name)?;
-        if look.plays.is_empty() {
+        if look.plays.is_empty() && look.acts.is_empty() && look.head.is_none() {
             return None;
         }
         let (nodes, animations) = (self.nodes.as_ref()?, self.animations.as_ref()?);
-        let (clips, problems) = PartClips::read(model, nodes, animations, &look.plays);
+        let (clips, problems) = CreatureClips::read(model, nodes, animations, look);
         for problem in problems {
             warn!("the creature `{name}`: {problem}");
         }
@@ -195,6 +197,7 @@ fn draw(
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
     mut shown: ResMut<'_, ShownCreatures>,
     mut workshop: Workshop<'_>,
+    players: Query<'_, '_, (&SimPos, Option<&BodyState>)>,
     mut places: Query<'_, '_, (&mut Transform, &mut CreatureMoves), With<CreatureInWorld>>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -221,14 +224,35 @@ fn draw(
         wanted.truncate(settings.most);
     }
 
+    let eyes_of = |looked: LooksAt, bodies: &Bodies| {
+        let (feet, body) = match looked {
+            LooksAt::Player(player) => {
+                let (feet, body) = players.get(player).ok()?;
+                (feet.0, body.copied())
+            }
+            LooksAt::Creature(id) => {
+                let creature = creatures.get(id)?;
+                (creature.state.pos, Some(creature.held()))
+            }
+        };
+        let up = to_blocks_f32(bodies.of(body.as_ref()).eyes);
+        Some(sub_block_to_vec3(feet) + Vec3::Y * up)
+    };
+
     let turned = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     let mut still: HashMap<CreatureId, Shown> = HashMap::with_capacity(wanted.len());
     let mut made = 0;
     for (_, id, creature, feet) in wanted {
         let heads = f32::from(creature.input.yaw) / 65_536.0 * TAU;
-        let moves = CreatureMoves {
+        let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
+        // How it is drawn, its body turned to `yaw`.
+        let moves = |yaw: f32| CreatureMoves {
             state: creature.state,
             body: creature.held(),
+            act: creature.act.clone(),
+            faces: (creature.looks_at)
+                .and_then(|looked| eyes_of(looked, &workshop.bodies))
+                .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
             if before.kind == creature.kind {
@@ -237,7 +261,7 @@ fn draw(
                 if let Ok((mut place, mut moved)) = places.get_mut(before.root) {
                     place.translation = feet;
                     place.rotation = Quat::from_rotation_y(before.yaw);
-                    *moved = moves;
+                    *moved = moves(before.yaw);
                 }
                 still.insert(id, before);
                 continue;
@@ -247,6 +271,7 @@ fn draw(
         if made == IN_A_FRAME {
             continue;
         }
+        let moves = moves(heads);
         let kit = kits
             .entry(creature.kind.clone())
             .or_insert_with(|| workshop.start(creature, imported));
@@ -259,7 +284,6 @@ fn draw(
             continue;
         }
         made += 1;
-        let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
         let root = commands
             .spawn((
                 Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(heads)),
@@ -279,6 +303,15 @@ fn draw(
     for (_, gone) in std::mem::replace(all, still) {
         commands.entity(gone.root).try_despawn();
     }
+}
+
+/// Where a head looks to see what is `way` from its eyes, on a body turned to `yaw`; `None` right above it.
+fn faces(way: Vec3, yaw: f32) -> Option<Faces> {
+    let flat = Vec2::new(way.x, way.z).length();
+    (flat > 1e-3).then(|| Faces {
+        yaw: (facing_yaw(way.x, way.z) - yaw + PI).rem_euclid(TAU) - PI,
+        pitch: way.y.atan2(flat),
+    })
 }
 
 /// From `yaw` the short way to `to`, `share` of it.
@@ -320,7 +353,7 @@ fn dress(commands: &mut Commands<'_, '_>, root: Entity, kit: &Kit) {
 
 /// The model just spawned under `model` is lit as characters are, and moves as the body of the creature `root`.
 fn assemble(
-    In((model, root, clips)): In<(Entity, Entity, Option<Arc<PartClips>>)>,
+    In((model, root, clips)): In<(Entity, Entity, Option<Arc<CreatureClips>>)>,
     spawned: Spawned<'_, '_>,
     children: Query<'_, '_, &Children>,
     names: Query<'_, '_, &Name>,
@@ -331,7 +364,7 @@ fn assemble(
     let sources = materials.light_model(&mut commands, &spawned, model);
     shown.imported.extend(sources);
     if let Some(clips) = clips {
-        let bones = bones_under(model, &clips, (&children, &names), &mut commands);
+        let bones = bones_under(model, clips.bones(), (&children, &names), &mut commands);
         let animator = CreatureAnimator::new(clips, bones);
         commands.entity(root).try_insert(animator);
     }

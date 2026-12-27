@@ -223,6 +223,8 @@ pub(crate) struct FrameEdits {
     struck: Vec<(PlayerId, BodyDeed)>,
     /// What players did with blocks, for the mods' scripts.
     deeds: Vec<Deed>,
+    /// Those that broke or placed a block, for who hears them: the deeds are taken by the scripts.
+    at_work: Vec<PlayerId>,
     /// The blocks a signal changed, for the mods' scripts they name.
     reached: Vec<Reached>,
     /// The cores whose structure came or went, as [`Reached`].
@@ -355,8 +357,17 @@ impl FrameEdits {
         }
     }
 
-    /// Keeps what a player did, for the mods' scripts.
+    /// The players that broke or placed a block in the frame.
+    pub(crate) fn at_work(&self) -> &[PlayerId] {
+        &self.at_work
+    }
+
+    /// Keeps what a player did, for the mods' scripts and the creatures around.
     pub(crate) fn did(&mut self, deed: Deed) {
+        match deed.did {
+            Did::Broke | Did::Placed => self.at_work.push(deed.player),
+            Did::Used => {}
+        }
         self.deeds.push(deed);
     }
 

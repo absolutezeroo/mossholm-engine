@@ -1,9 +1,26 @@
-// Hops, looks, hops. What each deed is: `docs/pack-reference/creatures.md`.
+// Hops, looks, hops: nobody comes near it. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:songbird",
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -14)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.8)]),
+    },
+    senses: (sees: (range: 16, angle: 330), hears: 1.5),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 150, at_once: 40),
+        (of: player, gauge: "fear", within: 7, each_s: 130, at_once: 30),
+    ],
     does: [
-        (name: "peck", do: stand(s: (0.5, 2)), weight: 2),
-        (name: "look", do: look_around(s: (0.5, 2)), weight: 3),
-        (name: "hop", do: wander(within: 3), weight: 4, again_s: (0.3, 2)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 16)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (0.4, 1))),
+        (name: "sleep", rank: 5, when: hours(from: 20, to: 5), do: sleep(s: (60, 180))),
+        (name: "peck", weight: 6, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 6), then: [
+            act(name: "graze", s: (1, 3)),
+            adds(gauge: "hunger", amount: 5),
+        ]),
+        (name: "look", weight: 3, do: look_around(s: (0.5, 2))),
+        (name: "hop", weight: 4, do: wander(within: 3), again_s: (0.3, 2)),
     ],
 )

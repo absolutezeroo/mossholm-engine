@@ -7,12 +7,17 @@
 //!
 //! The cost follows the players (INV-30): one farther than `creatures_alive_radius` from all of them neither
 //! thinks nor moves, one at rest is not stepped, and a mind is asked only when it said it would think again.
-//! What a creature does is worked out from its number and the ticks alone, in the order of the numbers.
+//! What a creature does is worked out from its number, the ticks and what is around it, in the order of the
+//! numbers. One that senses others looks for them in the chunks around it, among the kinds its file speaks of
+//! alone: a herd costs nothing to its own.
 //!
 //! They are not saved yet: one goes with its chunk.
 
 mod kinds;
+pub(crate) mod lab;
 mod mind;
+mod rules;
+mod senses;
 mod tell;
 mod way;
 
@@ -20,19 +25,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::{CreatureId, MoveInput};
+use game_net::PaysForBlocks;
+use game_protocol::{CreatureId, MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, PlayerState, SimPos, SimSet, TICK_HZ, VoxelWorld, overlaps_solid, step_player,
+    Blocks, Bodies, BodyState, DAY_HOURS, MoveState, PlayerState, SimPos, SimSet, SimVel, TICK_HZ,
+    VoxelWorld, overlaps_solid, step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
+use crate::gauges::Dead;
 use crate::round_robin::round_robin;
 use crate::schedule::ServerSet;
 use crate::session::SessionPlayer;
+use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
+use crate::world::WorldClock;
 pub(crate) use kinds::{Kind, KindId, Kinds};
-use mind::{Mind, Thought};
-use way::Around;
+use mind::{Ask, Mind, Shown, Thought};
+use senses::{Met, Other, WORK_HEARD, apart, loudness, reach};
+use way::{Around, Wet};
 
 /// Default and range of `creatures_most`.
 pub(crate) const DEFAULT_CREATURES_MOST: u32 = 2000;
@@ -56,6 +67,16 @@ const TOLD_AGAIN: u64 = 2 * TICK_HZ as u64;
 const MOST_LOOKED_AROUND: usize = 256;
 /// How far from its feet a changed cell may matter to a body, in blocks: sideways, and up and down.
 const BESIDE: (i32, i32) = (3, 4);
+/// How often one that senses others looks about it: while a player is within so many blocks, every so many ticks.
+const LOOKS: [(f32, u64); 2] = [(24.0, 8), (48.0, 15)];
+/// The same with no player so near.
+const LOOKS_FAR: u64 = 30;
+/// How long a block broken or placed is heard, in ticks: one that just looked about it hears it at its next
+/// look.
+const WORK_LASTS: u64 = TICK_HZ as u64;
+/// How many others one look meets at most, before the nearest of them are kept: past it, those of the chunks
+/// that come later in the order of their places are not met.
+const MOST_MET: usize = 256;
 /// How far from a block being put down a creature may stand and still be in its way, in blocks: more than a
 /// large block and a body are wide.
 const NEAR_A_BLOCK: i32 = 8;
@@ -113,7 +134,12 @@ pub(crate) struct Creature {
     thinks: Option<u64>,
     /// The tick the clients were last to be told of it.
     told: u64,
+    /// What is seen of what it does, besides how it moves.
+    shown: Shown,
 }
+
+/// Those whose feet are in one chunk, by their kind: who looks for a kind meets no other.
+type InChunk = BTreeMap<KindId, BTreeSet<CreatureId>>;
 
 /// Why there is no creature more.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,7 +155,11 @@ pub(crate) enum NotMade {
 pub struct Creatures {
     all: BTreeMap<CreatureId, Creature>,
     /// Those whose feet are in each chunk that has some.
-    chunks: BTreeMap<ChunkPos, BTreeSet<CreatureId>>,
+    chunks: BTreeMap<ChunkPos, InChunk>,
+    /// The players they may sense, as the last tick left them.
+    players: Vec<Met>,
+    /// Those that broke or placed a block, and the tick until which it is heard.
+    noisy: BTreeMap<PlayerId, u64>,
     /// Those whose body is stepped, and whether it moved since it was woken.
     moving: BTreeMap<CreatureId, bool>,
     /// When each that lives thinks next.
@@ -142,6 +172,8 @@ pub struct Creatures {
     stepped: Option<CreatureId>,
     /// What the clients are to be told: the state of these, and that those are no more.
     changed: BTreeSet<CreatureId>,
+    /// Those whose [`Shown`] is another.
+    acted: BTreeSet<CreatureId>,
     gone: Vec<CreatureId>,
 }
 
@@ -194,15 +226,41 @@ impl Creatures {
             chunk,
             state,
             input: MoveInput::default(),
-            mind: Mind::new(u64::from(number.0)),
+            mind: Mind::new(
+                u64::from(number.0),
+                kind.rules.gauges.held(self.now, |_| None),
+            ),
             thinks: None,
             told: self.now,
+            shown: Shown::default(),
         };
         self.all.insert(number, creature);
-        self.chunks.entry(chunk).or_default().insert(number);
+        self.put_in(chunk, id, number);
         self.changed.insert(number);
         self.lives(number);
         Ok(number)
+    }
+
+    /// The feet of `id` are in `chunk`.
+    fn put_in(&mut self, chunk: ChunkPos, kind: KindId, id: CreatureId) {
+        let kinds = self.chunks.entry(chunk).or_default();
+        kinds.entry(kind).or_default().insert(id);
+    }
+
+    /// They are there no more.
+    fn take_out(&mut self, chunk: ChunkPos, kind: KindId, id: CreatureId) {
+        let Some(kinds) = self.chunks.get_mut(&chunk) else {
+            return;
+        };
+        if let Some(ids) = kinds.get_mut(&kind) {
+            ids.remove(&id);
+            if ids.is_empty() {
+                kinds.remove(&kind);
+            }
+        }
+        if kinds.is_empty() {
+            self.chunks.remove(&chunk);
+        }
     }
 
     /// It lives from the next tick on, if it did not.
@@ -229,10 +287,12 @@ impl Creatures {
 
     /// `chunk` leaves the memory, and what lives in it with it.
     pub(crate) fn unload(&mut self, chunk: ChunkPos) {
-        for id in self.chunks.remove(&chunk).unwrap_or_default() {
+        let kinds = self.chunks.remove(&chunk).unwrap_or_default();
+        for id in kinds.into_values().flatten() {
             self.sleeps(id);
             self.all.remove(&id);
             self.changed.remove(&id);
+            self.acted.remove(&id);
             self.gone.push(id);
         }
     }
@@ -244,16 +304,8 @@ impl Creatures {
         kinds: &'a Kinds,
         bodies: &'a Bodies,
     ) -> impl Iterator<Item = Aabb> + 'a {
-        let corner = |by: i32| {
-            BlockPos::new(
-                at.x.saturating_add(by),
-                at.y.saturating_add(by),
-                at.z.saturating_add(by),
-            )
-            .chunk()
-        };
-        self.chunks_from((corner(-NEAR_A_BLOCK), corner(NEAR_A_BLOCK)))
-            .flat_map(|(_, ids)| ids)
+        self.chunks_from(corners(at, NEAR_A_BLOCK))
+            .flat_map(|(_, kinds)| kinds.values().flatten())
             .filter_map(move |id| {
                 let creature = self.all.get(id)?;
                 let state = &creature.state;
@@ -266,11 +318,11 @@ impl Creatures {
     fn chunks_from(
         &self,
         (low, high): (ChunkPos, ChunkPos),
-    ) -> impl Iterator<Item = (ChunkPos, &BTreeSet<CreatureId>)> + '_ {
+    ) -> impl Iterator<Item = (ChunkPos, &InChunk)> + '_ {
         (low.x..=high.x).flat_map(move |x| {
             (low.y..=high.y).flat_map(move |y| {
                 let row = ChunkPos::new(x, y, low.z)..=ChunkPos::new(x, y, high.z);
-                self.chunks.range(row).map(|(&chunk, ids)| (chunk, ids))
+                self.chunks.range(row).map(|(&chunk, kinds)| (chunk, kinds))
             })
         })
     }
@@ -288,9 +340,9 @@ impl Creatures {
             })
         };
         let (mut wake, mut leave) = (Vec::new(), Vec::new());
-        for (&chunk, ids) in &self.chunks {
+        for (&chunk, kinds) in &self.chunks {
             let these = if near(chunk) { &mut wake } else { &mut leave };
-            these.extend(ids.iter().copied());
+            these.extend(kinds.values().flatten().copied());
         }
         for id in wake {
             self.lives(id);
@@ -316,13 +368,13 @@ impl Creatures {
                 )
             };
             let (low, high) = (corner(-1), corner(1));
-            for (chunk, ids) in self.chunks_from((low.chunk(), high.chunk())) {
+            for (chunk, kinds) in self.chunks_from((low.chunk(), high.chunk())) {
                 looked += 1;
                 if looked > MOST_LOOKED_AROUND {
                     whole.insert(chunk);
                     continue;
                 }
-                woken.extend(ids.iter().copied().filter(|id| {
+                woken.extend(kinds.values().flatten().copied().filter(|id| {
                     self.all.get(id).is_some_and(|creature| {
                         let at = creature.state.pos.block();
                         (low.x..=high.x).contains(&at.x)
@@ -333,7 +385,8 @@ impl Creatures {
             }
         }
         for chunk in whole {
-            woken.extend(self.chunks.get(&chunk).into_iter().flatten().copied());
+            let kinds = self.chunks.get(&chunk).into_iter();
+            woken.extend(kinds.flat_map(BTreeMap::values).flatten().copied());
         }
         for id in woken {
             if self.all.get(&id).is_some_and(|it| it.thinks.is_some()) {
@@ -342,9 +395,172 @@ impl Creatures {
         }
     }
 
+    /// `player` broke or placed a block: it is heard from far, at the next tick.
+    pub(crate) fn hear_work(&mut self, player: PlayerId) {
+        if !self.all.is_empty() {
+            self.noisy.insert(player, self.now + WORK_LASTS);
+        }
+    }
+
+    /// The players as they are now. Those that hear one at work look about them at once.
+    fn meet(&mut self, mut players: Vec<Met>, kinds: &Kinds) {
+        let now = self.now;
+        self.noisy.retain(|_, until| *until > now);
+        let mut alarmed = BTreeSet::new();
+        for met in &mut players {
+            let Other::Player(player) = met.who else {
+                continue;
+            };
+            let Some(&until) = self.noisy.get(&player) else {
+                continue;
+            };
+            met.loud = WORK_HEARD;
+            // Since the last tick.
+            if until < now + WORK_LASTS {
+                continue;
+            }
+            // As far as the one that hears best.
+            let blocks = (WORK_HEARD * MOST_HEARS).ceil() as i32;
+            for (_, there) in self.chunks_from(corners(met.feet.block(), blocks)) {
+                for (&kind, ids) in there {
+                    let hears = (kinds.get(kind))
+                        .filter(|kind| kind.rules.matters.players)
+                        .and_then(|kind| kind.rules.senses.as_ref())
+                        .map_or(0.0, |senses| senses.hears);
+                    alarmed.extend(ids.iter().copied().filter(|id| {
+                        self.all.get(id).is_some_and(|creature| {
+                            apart(creature.state.pos, met.feet) < WORK_HEARD * hears
+                        })
+                    }));
+                }
+            }
+        }
+        self.players = players;
+        for id in alarmed {
+            let Some(creature) = self.all.get_mut(&id) else {
+                continue;
+            };
+            let at = self.now + 1;
+            if let Some(thinks) = creature.thinks
+                && creature.mind.alarm(at)
+                && thinks > at
+            {
+                self.thinks.remove(&(thinks, id));
+                self.thinks.insert((at, id));
+                creature.thinks = Some(at);
+            }
+        }
+    }
+
+    /// Those that matter to `creature` of `kind` as far as it may sense, each with how far it is, and in how
+    /// many ticks it looks again.
+    fn near(
+        &self,
+        (id, creature): (CreatureId, &Creature),
+        kind: &Kind,
+        (kinds, bodies): (&Kinds, &Bodies),
+    ) -> (Vec<(f32, Met)>, u64) {
+        let feet = creature.state.pos;
+        let rules = &kind.rules;
+        let far = rules.senses.as_ref().map_or(0.0, reach);
+        let mut near = Vec::new();
+        let mut nearest = f32::INFINITY;
+        for met in &self.players {
+            let away = apart(met.feet, feet);
+            nearest = nearest.min(away);
+            if rules.matters.players && away <= far {
+                near.push((away, *met));
+            }
+        }
+        let every = (LOOKS.iter())
+            .find(|(within, _)| nearest <= *within)
+            .map_or(LOOKS_FAR, |(_, every)| *every);
+        if !rules.matters.kinds.is_empty() {
+            let there = self.chunks_from(corners(feet.block(), far.ceil() as i32));
+            let others = there
+                .flat_map(|(_, there)| {
+                    let matter = rules.matters.kinds.iter();
+                    matter.filter_map(move |kind| there.get(kind))
+                })
+                .flatten()
+                .filter(|other| **other != id)
+                .take(MOST_MET);
+            near.extend(others.filter_map(|other| {
+                let there = self.all.get(other)?;
+                let away = apart(there.state.pos, feet);
+                (away <= far).then_some(())?;
+                Some((away, there.met(*other, kinds.get(there.kind)?, bodies)))
+            }));
+        }
+        (near, every)
+    }
+
+    /// Why the creature `id` does what it does, in lines ([`Mind::why`]).
+    pub(crate) fn why(
+        &self,
+        id: CreatureId,
+        kinds: &Kinds,
+        land: Land<'_>,
+        hour: u32,
+    ) -> Option<Vec<String>> {
+        let creature = self.all.get(&id)?;
+        let kind = kinds.get(creature.kind)?;
+        let body = land.bodies.of(Some(&kind.body_in(creature.state.posture)));
+        let around = Around {
+            world: land.world,
+            blocks: land.blocks,
+            body: &body,
+        };
+        let ask = Ask {
+            rules: &kind.rules,
+            around,
+            state: &creature.state,
+            now: self.now,
+            hour,
+            wet: around.wet(creature.state.pos).unwrap_or(Wet::Dry),
+        };
+        let name = |other: Other| match other {
+            Other::Player(_) => "a player".to_owned(),
+            Other::Creature(id) => (self.all.get(&id))
+                .and_then(|other| kinds.get(other.kind))
+                .map_or_else(
+                    || "one that is gone".to_owned(),
+                    |kind| kind.name.as_str().to_owned(),
+                ),
+        };
+        let mut lines = creature.mind.why(&ask, name);
+        if creature.thinks.is_none() {
+            lines.insert(0, "far from every player: it waits".to_owned());
+        }
+        Some(lines)
+    }
+
+    /// The nearest whose box the ray from `eyes` towards `way` meets within `reach`, both in blocks: which, and
+    /// how far.
+    pub(crate) fn aimed_at(
+        &self,
+        (eyes, way): ([f32; 3], [f32; 3]),
+        reach: f32,
+        (kinds, bodies): (&Kinds, &Bodies),
+    ) -> Option<(CreatureId, f32)> {
+        let [x, y, z] = eyes.map(|axis| axis.floor() as i32);
+        // A body may be wide: past the reach by as much as one is.
+        let blocks = reach.ceil() as i32 + NEAR_A_BLOCK;
+        self.chunks_from(corners(BlockPos::new(x, y, z), blocks))
+            .flat_map(|(_, there)| there.values().flatten())
+            .filter_map(|&id| {
+                let creature = self.all.get(&id)?;
+                let state = &creature.state;
+                let body = kinds.get(creature.kind)?.body_in(state.posture);
+                let far = met_by((eyes, way), bodies.of(Some(&body)).aabb(state.pos))?;
+                (far <= reach).then_some((id, far))
+            })
+            .min_by(|(_, one), (_, other)| one.total_cmp(other))
+    }
+
     /// One tick: the minds whose time has come, the longest waiting first, then the bodies that move, those
     /// after the last one moved first; `most` of each at most.
-    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, most: usize) {
+    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, hour: u32, most: usize) {
         self.now += 1;
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
@@ -353,7 +569,7 @@ impl Creatures {
             .collect();
         for (at, id) in due {
             self.thinks.remove(&(at, id));
-            self.think(id, kinds, land);
+            self.think(id, kinds, land, hour);
         }
         let turn: Vec<_> = round_robin(&self.moving, self.stepped).take(most).collect();
         self.stepped = turn.last().copied();
@@ -362,9 +578,15 @@ impl Creatures {
         }
     }
 
-    fn think(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>) {
+    fn think(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>, hour: u32) {
         let moves = self.moving.contains_key(&id);
         let now = self.now;
+        // Before it is taken to be changed: it looks at the others.
+        let near = self.all.get(&id).and_then(|creature| {
+            let kind = kinds.get(creature.kind)?;
+            (creature.mind.looks(&kind.rules, now))
+                .then(|| self.near((id, creature), kind, (kinds, land.bodies)))
+        });
         let Some(creature) = self.all.get_mut(&id) else {
             return;
         };
@@ -378,10 +600,28 @@ impl Creatures {
             blocks: land.blocks,
             body: &body,
         };
-        let held = (&creature.state, creature.input);
-        let Thought { input, next } = creature.mind.think(&kind.does, &around, held, (now, moves));
+        let Some(wet) = around.wet(creature.state.pos) else {
+            // Beside what is not loaded: it is stopped there too.
+            let next = now + NEAR_EVERY;
+            creature.thinks = Some(next);
+            self.thinks.insert((next, id));
+            return;
+        };
+        let ask = Ask {
+            rules: &kind.rules,
+            around,
+            state: &creature.state,
+            now,
+            hour,
+            wet,
+        };
+        let Thought { input, shown, next } = creature.mind.think(&ask, creature.input, moves, near);
         creature.thinks = Some(next);
         self.thinks.insert((next, id));
+        if shown != creature.shown {
+            creature.shown = shown;
+            self.acted.insert(id);
+        }
         if input != creature.input {
             creature.input = input;
             creature.told = now;
@@ -426,15 +666,63 @@ impl Creatures {
         let (from, to) = (creature.chunk, creature.state.pos.block().chunk());
         if from != to {
             creature.chunk = to;
-            if let Some(ids) = self.chunks.get_mut(&from) {
-                ids.remove(&id);
-                if ids.is_empty() {
-                    self.chunks.remove(&from);
-                }
-            }
-            self.chunks.entry(to).or_default().insert(id);
+            let kind = creature.kind;
+            self.take_out(from, kind, id);
+            self.put_in(to, kind, id);
         }
     }
+}
+
+impl Creature {
+    /// As the others may sense it, `id` being its own.
+    fn met(&self, id: CreatureId, kind: &Kind, bodies: &Bodies) -> Met {
+        let state = &self.state;
+        Met {
+            who: Other::Creature(id),
+            kind: Some(self.kind),
+            feet: state.pos,
+            eyes: bodies.of(Some(&kind.body_in(state.posture))).eyes,
+            loud: loudness(SimVel(state.vel), &state.movement),
+            sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
+            is_nothing: false,
+        }
+    }
+}
+
+/// The most a creature's `hears` may be (`game_content`'s own bound).
+const MOST_HEARS: f32 = 3.0;
+
+/// The corners of the cube of chunks `blocks` around `at`.
+fn corners(at: BlockPos, blocks: i32) -> (ChunkPos, ChunkPos) {
+    let corner = |by: i32| {
+        BlockPos::new(
+            at.x.saturating_add(by),
+            at.y.saturating_add(by),
+            at.z.saturating_add(by),
+        )
+        .chunk()
+    };
+    (corner(-blocks), corner(blocks))
+}
+
+/// How far along the ray from `eyes` towards `way` it enters `aabb`, all in blocks.
+fn met_by((eyes, way): ([f32; 3], [f32; 3]), aabb: Aabb) -> Option<f32> {
+    let blocks =
+        |at: SubBlockPos| [at.x, at.y, at.z].map(|axis| axis as f32 / SUB_BLOCK_UNITS as f32);
+    let (min, max) = (blocks(aabb.min), blocks(aabb.max));
+    let (mut enters, mut leaves) = (0.0_f32, f32::INFINITY);
+    for ((from, way), (min, max)) in eyes.iter().zip(way).zip(min.iter().zip(max)) {
+        if way.abs() < 1e-6 {
+            if !(*min..=max).contains(from) {
+                return None;
+            }
+            continue;
+        }
+        let (one, other) = ((min - from) / way, (max - from) / way);
+        enters = enters.max(one.min(other));
+        leaves = leaves.min(one.max(other));
+    }
+    (enters <= leaves).then_some(enters)
 }
 
 /// The place for a body near `at`: the middle of a cell with a floor under it, the nearest up or down.
@@ -488,10 +776,22 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
+/// A player as a creature may sense it.
+type Sensed = (
+    &'static SimPos,
+    &'static SimVel,
+    &'static MoveState,
+    Option<&'static BodyState>,
+    &'static SessionPlayer,
+    Has<PaysForBlocks>,
+    Has<Dead>,
+);
+
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
-    players: Query<'_, '_, &SimPos, With<SessionPlayer>>,
+    (day, clock): (Option<Res<'_, WorldDay>>, Option<Res<'_, WorldClock>>),
+    players: Query<'_, '_, Sensed>,
     mut creatures: ResMut<'_, Creatures>,
 ) {
     if creatures.all.is_empty() {
@@ -499,7 +799,9 @@ fn step_creatures(
     }
     let creatures = creatures.bypass_change_detection();
     if creatures.now % NEAR_EVERY == 0 {
-        let players: Vec<_> = players.iter().map(|at| at.0.block().chunk()).collect();
+        let players: Vec<_> = (players.iter())
+            .map(|(at, ..)| at.0.block().chunk())
+            .collect();
         creatures.look_who_lives(&players, limits.alive_radius);
     }
     let land = Land {
@@ -507,7 +809,31 @@ fn step_creatures(
         blocks: &blocks,
         bodies: &bodies,
     };
-    creatures.tick(&kinds, land, limits.moved_per_tick);
+    // The dead are not there.
+    let met = players.iter().filter(|(.., dead)| !dead);
+    let met = met.map(|(at, vel, movement, state, session, pays, _)| Met {
+        who: Other::Player(session.player),
+        kind: None,
+        feet: at.0,
+        eyes: bodies.of(state).eyes,
+        loud: loudness(*vel, movement),
+        sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
+        is_nothing: !pays,
+    });
+    creatures.meet(met.collect(), &kinds);
+    creatures.tick(
+        &kinds,
+        land,
+        hour(day.as_deref(), clock.as_deref()),
+        limits.moved_per_tick,
+    );
+}
+
+/// The hour the creatures of a world live at; noon without a day.
+pub(crate) fn hour(day: Option<&WorldDay>, clock: Option<&WorldClock>) -> u32 {
+    day.zip(clock).map_or(DAY_HOURS / 2, |(day, clock)| {
+        day.anchor().hour(clock.ticks())
+    })
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::BoundedList;
 use crate::input::MoveInput;
-use crate::names::CreatureName;
+use crate::names::{ActName, CreatureName};
 
 /// The most events one [`CreaturesToClient::Events`] carries: 10 of at most 118 bytes keep the message under
 /// the protocol's 1,200 bytes.
@@ -48,6 +48,23 @@ pub enum CreatureEvent {
     },
     /// It is no more, or the client is told no more of it.
     Gone { id: CreatureId },
+    /// It does this from here on, in place of what it did: sent when one of the two changes, and after
+    /// `Here` for one that does something. For the client to draw, nothing else.
+    Acts {
+        id: CreatureId,
+        /// What it plays while its body rests, a name of its look's `acts`.
+        act: Option<ActName>,
+        looks_at: Option<Looked>,
+    },
+}
+
+/// Whom a creature looks at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Looked {
+    /// The player whose feet are there now. No message names a player to a client: it follows the one it
+    /// draws nearest to that place.
+    Player(SubBlockPos),
+    Creature(CreatureId),
 }
 
 impl CreatureEvent {
@@ -58,6 +75,7 @@ impl CreatureEvent {
             Self::Here { .. } => 118,
             Self::Does { .. } => 50,
             Self::Gone { .. } => 6,
+            Self::Acts { .. } => 57,
         }
     }
 }

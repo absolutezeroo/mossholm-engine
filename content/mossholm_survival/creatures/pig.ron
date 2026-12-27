@@ -1,10 +1,29 @@
-// Always on its way somewhere near. What each deed is: `docs/pack-reference/creatures.md`.
+// Curious: it comes to see who is there, its snout to the ground the rest of the time. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:pig",
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+    },
+    senses: (sees: (range: 12, angle: 280), hears: 1, smells: 12),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 70, at_once: 10),
+    ],
     does: [
-        (name: "root", do: stand(s: (2, 7)), weight: 2),
-        (name: "look", do: look_around(s: (1, 4)), weight: 1),
-        (name: "roam", do: wander(within: 7), weight: 3, again_s: (1, 5)),
-        (name: "trot", do: wander(within: 10, pace: run), weight: 0.3, again_s: (20, 60)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 20)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
+        (name: "sleep", rank: 5, when: hours(from: 20.5, to: 5.5), do: sleep(s: (60, 180))),
+        (name: "root", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 10), then: [
+            act(name: "graze", s: (3, 9)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "lie", weight: 3, when: hours(from: 12, to: 14), do: act(name: "lie", s: (30, 90)), again_s: (20, 60)),
+        (name: "sniff", weight: 1, when: knows(who: player, within: 10), do: approach(who: player, stops: 3), then: [
+            look_at(who: player, s: (2, 4)),
+        ], again_s: (30, 90)),
+        (name: "look", do: look_around(s: (1, 3))),
+        (name: "roam", weight: 2, do: wander(within: 7), again_s: (2, 7)),
     ],
 )

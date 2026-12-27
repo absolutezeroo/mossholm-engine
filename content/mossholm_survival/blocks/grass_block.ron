@@ -7,7 +7,7 @@
 (
     drops: [(item: "mossholm_survival:dirt")],
     mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
-    color: (115, 199, 84), tags: ["mossholm_survival:soil"], components: [
+    color: (115, 199, 84), tags: ["mossholm_survival:soil", "mossholm_survival:pasture"], components: [
     spreads(
         onto: ["mossholm_survival:dirt"],
         down: 3,
