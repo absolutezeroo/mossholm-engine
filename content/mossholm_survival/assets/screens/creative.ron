@@ -2,21 +2,21 @@
 // down the side. The tabs are the files of `assets/catalogue/`, of every pack. The fields of a look are written in
 // `inventory.ron` beside it.
 (
-    backdrop: "3a2528b3",
+    backdrop: "06131c99",
     slot: (
-        background: "45292a",
-        border: "825f60",
-        picked: "ffd071",
+        background: "0b1c28",
+        border: "395360",
+        picked: "bbf77c",
         item_inset: 1,
-        count_color: "ffd7a8",
-        wear_color: "ffa64d",
-        cooldown_color: "ffffff70",
-        tip_color: "ffd7a8",
-        tip_background: "45292af2",
+        count_color: "f6fbec",
+        wear_color: "a4eb78",
+        cooldown_color: "9cdafa80",
+        tip_color: "f6fbec",
+        tip_background: "0a1922fa",
     ),
     root: (
         kind: Panel,
-        image: "book_cover",
+        image: "mh_shell",
         slice: 12,
         layout: (gap: 4, padding: 8),
         children: [
@@ -27,12 +27,12 @@
                     // Past eight tabs, the wheel goes through them.
                     (kind: CatalogueTabs(columns: 1, rows: 8)),
                     // What is picked up and put here is gone for good; Shift and a click, all that is held.
-                    (kind: Discard(slot: (image: "fire", border: "c4523f"))),
+                    (kind: Discard(slot: (image: "mh_trash", border: "ff9c8b"))),
                 ],
             ),
             (
                 kind: Panel,
-                image: "book_page",
+                image: "mh_page",
                 slice: 8,
                 layout: (direction: Column, gap: 4, padding: 8),
                 children: [
@@ -40,23 +40,23 @@
                         kind: Panel,
                         layout: (direction: Row, gap: 8, center: true),
                         children: [
-                            (kind: Text(text: "mossholm_survival.screen.creative.title", color: "493333")),
+                            (kind: Text(text: "mossholm_survival.screen.creative.title", color: "c2f58f")),
                             (
                                 kind: CatalogueSearch(
                                     size: 7,
                                     hint: "mossholm_survival.screen.creative.search",
-                                    color: "ffd7a8",
-                                    background: "45292a",
+                                    color: "f6fbec",
+                                    background: "0b1c28",
                                 ),
                                 layout: (width: Px(110), height: Px(13)),
                             ),
                         ],
                     ),
-                    (kind: Catalogue(columns: 9, rows: 6, bar: "825f60")),
+                    (kind: Catalogue(columns: 9, rows: 6, bar: "395360")),
                     // Nothing is drawn while no pack has anything to wear.
                     (kind: SlotGrid(group: "worn", columns: 9)),
                     (kind: SlotGrid(group: "storage", columns: 9)),
-                    (kind: SlotGrid(group: "hotbar", columns: 9)),
+                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (background: "16333b", border: "598778"))),
                 ],
             ),
         ],

@@ -15,11 +15,11 @@
                         layout: (width: Px(464), height: Px(18)),
                         children: [
                             (
-                                kind: Image(texture: "hunger_empty"),
+                                kind: Image(texture: "mh_hunger_empty"),
                                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
                             ),
                             (
-                                kind: Image(texture: "hunger", fill: (value: "hunger", toward: Left)),
+                                kind: Image(texture: "mh_hunger", fill: (value: "hunger", toward: Left)),
                                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
                             ),
                         ],

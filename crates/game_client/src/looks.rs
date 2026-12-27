@@ -782,6 +782,14 @@ impl Builder<'_> {
             .frame
             .as_ref()
             .map(|frame| framed(frame, theme, &mut node, 1.0));
+        let cover = !self.over_game
+            && matches!(&element.kind, ElementKind::Image { texture, fill: None }
+                if texture.ends_with("_cover_16x9"));
+        if cover {
+            node.overflow = Overflow::clip();
+            node.justify_content = JustifyContent::Center;
+            node.align_items = AlignItems::Center;
+        }
         let mut entity = parent.spawn(node.clone());
         if let Some(frame) = frame {
             entity.insert(frame);
@@ -902,6 +910,22 @@ impl Builder<'_> {
                         HudFill { gauge, toward },
                         Pickable::IGNORE,
                         children![(full, picture, Pickable::IGNORE)],
+                    ));
+                } else if cover {
+                    // Opt-in full-window scenic layers. Both viewport minima
+                    // resolve on resize, with the excess clipped symmetrically.
+                    entity.insert(Pickable::IGNORE);
+                    entity.with_child((
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            min_width: Val::Vh(1600.0 / 9.0),
+                            min_height: Val::Vw(900.0 / 16.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        picture,
+                        Pickable::IGNORE,
                     ));
                 } else {
                     entity.insert(picture);

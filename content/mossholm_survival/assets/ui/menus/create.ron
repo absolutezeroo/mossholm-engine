@@ -1,0 +1,119 @@
+// Mossholm Sanctuary. Native pack layout, ADR 0079.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 12),
+        children: [
+            (kind: Image(texture: "mh_lake_cover_16x9"), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Panel,
+                layout: (direction: Column, width: Percent(94), max_width: Px(1150), height: Percent(94), gap: 10, padding: 22),
+                image: "mh_shell", slice: 12,
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (center: true, gap: 16),
+                        children: [
+                            (kind: Image(texture: "mh_sprout"), layout: (width: Px(28), height: Px(28))),
+                            (kind: Text(text: "mossholm.solo.new_world", size: 28)),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (width: Percent(100), grow: true, gap: 18),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (direction: Column, gap: 9, padding: 16, width: Px(394), height: Percent(100)),
+                                image: "mh_page", slice: 8,
+                                children: [
+                                    (kind: Image(texture: "mh_valley"), layout: (width: Px(360), height: Px(200))),
+                                    (kind: Text(text: "mossholm.create.name")),
+                                    (kind: TextField(of: "world-name"), layout: (width: Px(360))),
+                                    (kind: Text(size: 15, text: "mossholm.create.seed")),
+                                    (kind: TextField(of: "seed"), layout: (width: Px(360))),
+                                ],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (direction: Column, grow: true, height: Percent(100), gap: 9, padding: 8),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("mode")]),
+                                        layout: (width: Percent(100), height: Px(44)),
+                                        children: [(kind: Image(texture: "mh_sword"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))), (kind: Text(value: "mode"))],
+                                    ),
+                                    (kind: Text(color: "bed2d3", value: "mode-note", size: 15)),
+                                    (
+                                        kind: Button(on_click: [Do("allow-cheats")]),
+                                        layout: (width: Percent(100), height: Px(44)),
+                                        children: [(kind: Image(texture: "mh_spark"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))), (kind: Text(value: "cheats"))],
+                                    ),
+                                    (kind: Text(color: "bed2d3", text: "mossholm.create.cheats_note", size: 15)),
+                                    (
+                                        kind: Button(on_click: [Do("on-death")]),
+                                        layout: (width: Percent(100), height: Px(44)),
+                                        children: [(kind: Image(texture: "mh_skull"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))), (kind: Text(value: "on-death"))],
+                                    ),
+                                    (kind: Text(color: "bed2d3", text: "mossholm.create.on_death_note", size: 15)),
+                                    (
+                                        kind: Panel,
+                                        visible_if: "games",
+                                        layout: (gap: 14, center: true),
+                                        children: [
+                                            (kind: Text(text: "mossholm.create.game")),
+                                            (kind: Cycler(of: "game")),
+                                        ],
+                                    ),
+                                    (
+                                        kind: Scroll,
+                                        layout: (grow: true),
+                                        children: [
+                                            (kind: Text(text: "mossholm.create.packs"), visible_if: "add-ons"),
+                                            (
+                                                kind: List(of: "packs"),
+                                                visible_if: "add-ons",
+                                                layout: (direction: Column, gap: 7),
+                                                children: [
+                                                    (
+                                                        kind: Panel,
+                                                        layout: (gap: 14, center: true, width: Percent(100)),
+                                                        children: [
+                                                            (
+                                                                kind: Panel,
+                                                                layout: (grow: true),
+                                                                children: [(kind: Text(value: "name", size: 20))],
+                                                            ),
+                                                            (kind: Switch(of: "pack")),
+                                                        ],
+                                                    ),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (kind: Text(value: "error", color: "notice_text")),
+                    (
+                        kind: Panel,
+                        layout: (width: Percent(100), center: true, gap: 18),
+                        children: [
+                            (
+                                image: "mh_soft", slice: 4, kind: Button(on_click: [Do("cancel")]),
+                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                            ),
+                            (
+                                image: "mh_action", slice: 4,
+                                kind: Button(on_click: [Do("create")]),
+                                children: [(kind: Text(color: "102321", text: "mossholm.create.create"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

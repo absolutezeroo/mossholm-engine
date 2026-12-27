@@ -1,4 +1,4 @@
-//! The size of the interface: the player's choice (`InterfaceSettings::scale`) given to Bevy's
+//! The window baseline times the player preference, applied through Bevy’s
 //! [`UiScale`], which every node, text and widget follows.
 //!
 //! A size that would leave too little room for the menus gives way until the window is large
@@ -15,10 +15,24 @@ use crate::texts::InterfaceSettings;
 /// window they are made and tested for.
 const LEAST_ROOM: Vec2 = Vec2::new(1280.0, 720.0);
 
-/// The size the interface takes in a window of `window` pixels, when the player asks for `wanted`.
+/// Keep the 720p design at 1x through 900p. Above that, grow with the shorter
+/// normalized axis. Use logical dimensions so OS scaling is applied only once.
+pub(crate) fn baseline(window: Vec2) -> f32 {
+    let fit = (window / LEAST_ROOM).min_element();
+    fit.min(1.0).max(fit * 0.8)
+}
+
 fn scale_in(window: Vec2, wanted: f32) -> f32 {
-    let most = (window / LEAST_ROOM).min_element().max(1.0);
-    if wanted > 0.0 { wanted.min(most) } else { 1.0 }
+    if !window.is_finite() || window.min_element() <= 0.0 {
+        return 1.0;
+    }
+    let factor = if wanted.is_finite() && wanted > 0.0 {
+        wanted
+    } else {
+        1.0
+    };
+    let fit = (window / LEAST_ROOM).min_element();
+    (baseline(window) * factor).min(fit)
 }
 
 fn follow_scale(
@@ -29,6 +43,9 @@ fn follow_scale(
     let (Some(mut scale), Ok(window)) = (scale, windows.single()) else {
         return;
     };
+    if window.size().min_element() <= 0.0 {
+        return;
+    }
     let wanted = scale_in(window.size(), settings.scale);
     if scale.0 != wanted {
         scale.0 = wanted;
@@ -48,18 +65,31 @@ mod tests {
 
     #[test]
     fn the_menus_always_have_room() {
-        let full_hd = Vec2::new(1920.0, 1080.0);
-        assert_eq!(scale_in(full_hd, 1.0), 1.0);
-        assert_eq!(scale_in(full_hd, 0.5), 0.5);
-        assert_eq!(scale_in(full_hd, 1.25), 1.25);
-        assert_eq!(scale_in(full_hd, 3.0), 1.5);
-        assert_eq!(scale_in(Vec2::new(3840.0, 2160.0), 3.0), 3.0);
-        // A small window, or one that is minimized: as if nothing was asked.
-        for small in [Vec2::new(640.0, 360.0), Vec2::ZERO] {
-            assert_eq!(scale_in(small, 2.0), 1.0);
+        for (w, h, expected) in [
+            (640.0, 360.0, 0.5),
+            (1024.0, 768.0, 0.8),
+            (1280.0, 720.0, 1.0),
+            (1366.0, 768.0, 1.0),
+            (1920.0, 1080.0, 1.2),
+            (2560.0, 1440.0, 1.6),
+            (3440.0, 1440.0, 1.6),
+            (5120.0, 1440.0, 1.6),
+            (3840.0, 2160.0, 2.4),
+        ] {
+            let window = Vec2::new(w, h);
+            assert!((scale_in(window, 1.0) - expected).abs() < 0.0001);
+            for wanted in [0.5, 1.0, 1.25, 2.0, 3.0] {
+                let room = window / scale_in(window, wanted);
+                assert!((room + Vec2::splat(0.01)).cmpge(LEAST_ROOM).all());
+            }
         }
-        for wrong in [0.0, -1.0, f32::NAN] {
-            assert_eq!(scale_in(full_hd, wrong), 1.0);
+        let full_hd = Vec2::new(1920.0, 1080.0);
+        assert_eq!(scale_in(full_hd, 0.5), 0.6);
+        assert_eq!(scale_in(full_hd, 1.25), 1.5);
+        assert_eq!(scale_in(full_hd, 3.0), 1.5);
+        assert_eq!(scale_in(Vec2::ZERO, 1.0), 1.0);
+        for wrong in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(scale_in(full_hd, wrong), 1.2);
         }
     }
 
@@ -81,7 +111,7 @@ mod tests {
             app.update();
             app.world().resource::<UiScale>().0
         };
-        assert_eq!(scale(&mut app), 1.0);
+        assert_eq!(scale(&mut app), 1.6);
         app.world_mut().resource_mut::<InterfaceSettings>().scale = 2.0;
         assert_eq!(scale(&mut app), 2.0);
         let resize = |app: &mut App, width, height| {

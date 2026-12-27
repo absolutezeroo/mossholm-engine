@@ -129,7 +129,15 @@ pub(super) fn scale_for(window: Vec2, interface: f32) -> f32 {
 
 /// [`scale_for`] the game's window; `interface` is absent in an app that draws none.
 fn scale_now(window: &Window, interface: Option<Res<'_, UiScale>>) -> f32 {
-    scale_for(window.size(), interface.map_or(1.0, |scale| scale.0))
+    // The integer canvas already adapts to the window. Only apply the
+    // player's relative reduction, then compensate for Bevy's global scale.
+    let actual = interface.map_or(1.0, |scale| scale.0);
+    let base = crate::ui::scale::baseline(window.size());
+    if base <= 0.0 || actual <= 0.0 {
+        return 1.0;
+    }
+    let relative = actual / base;
+    scale_for(window.size(), relative) * relative / actual
 }
 
 /// What a look needs to become nodes.

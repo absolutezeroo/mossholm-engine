@@ -1,0 +1,88 @@
+// Mossholm Sanctuary. Native pack layout, ADR 0079.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 12),
+        children: [
+            (kind: Image(texture: "mh_lake_cover_16x9"), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Panel,
+                layout: (direction: Column, width: Percent(94), max_width: Px(1090), height: Percent(94), gap: 10, padding: 22),
+                image: "mh_shell", slice: 12,
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (center: true, gap: 16),
+                        children: [
+                            (kind: Image(texture: "mh_multi"), layout: (width: Px(24), height: Px(24))),
+                            (kind: Text(text: "mossholm.menu.multiplayer", size: 28)),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (width: Percent(100), gap: 28, grow: true),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (direction: Column, gap: 12, grow: true, height: Percent(100), padding: 12),
+                                image: "mh_page", slice: 8,
+                                children: [
+                                    (kind: Text(text: "mossholm.join.worlds")),
+                                    (
+                                        kind: Scroll,
+                                        layout: (grow: true),
+                                        children: [
+                                            (kind: Text(value: "lan-error", color: "notice_text"), visible_if: "lan-error"),
+                                            (kind: Text(text: "mossholm.join.looking"), visible_if: "looking"),
+                                            (
+                                                kind: List(of: "worlds"),
+                                                visible_if: "worlds",
+                                                layout: (direction: Column, grow: true),
+                                                children: [
+                                                    (
+                                                        kind: Button(on_click: [Do("lan-world")]),
+                                                        layout: (width: Px(440)),
+                                                        children: [(kind: Text(value: "world"))],
+                                                    ),
+                                                    (kind: Text(value: "other", color: "notice_text")),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (direction: Column, gap: 10, width: Px(400), height: Percent(100)),
+                                children: [
+                                    (kind: Image(texture: "mh_night"), layout: (width: Px(396), height: Px(180))),
+                                    (kind: Text(text: "mossholm.join.address")),
+                                    (kind: TextField(of: "server-address"), layout: (width: Px(396))),
+                                    (kind: Text(text: "mossholm.join.code")),
+                                    (kind: TextField(of: "access-code"), layout: (width: Px(396))),
+                                    (kind: Text(value: "error", color: "notice_text"), layout: (max_width: Px(396))),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (width: Percent(100), center: true, gap: 18),
+                        children: [
+                            (
+                                image: "mh_soft", slice: 4, kind: Button(on_click: [Do("back")]),
+                                children: [(kind: Text(text: "mossholm.menu.back"))],
+                            ),
+                            (
+                                image: "mh_action", slice: 4,
+                                kind: Button(on_click: [Do("join")]),
+                                children: [(kind: Text(color: "102321", text: "mossholm.join.join"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

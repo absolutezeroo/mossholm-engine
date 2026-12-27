@@ -16,11 +16,11 @@
                         layout: (width: Px(464), height: Px(18)),
                         children: [
                             (
-                                kind: Image(texture: "life_empty"),
+                                kind: Image(texture: "mh_life_empty"),
                                 layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
                             ),
                             (
-                                kind: Image(texture: "life", fill: (value: "life", toward: Right)),
+                                kind: Image(texture: "mh_life", fill: (value: "life", toward: Right)),
                                 layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
                             ),
                         ],
