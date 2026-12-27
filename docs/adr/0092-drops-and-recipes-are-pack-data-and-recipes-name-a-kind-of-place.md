@@ -106,7 +106,10 @@ nearly says.
 
 ## Open points and references
 
-- `with_data` (a block's data kept by its item) and the hook `items.on_block_gives`, with the scripts.
+- The hook `items.on_block_gives`, with the scripts.
+- Settled since: a block's data follows its item without a word in the list (`with_data` is not needed). One item of
+  the block itself, among what it gives, takes the data; when it gives none, the data goes with the block
+  (`docs/specs/mod-data.md`, "Blocks: every case").
 - ADR 0011 and 0040 (packs, tags), ADR 0024 (items and the journal), ADR 0088, ADR 0091.
 
 ### Amendment (2026-12-27): an entry may give exactly one of several
