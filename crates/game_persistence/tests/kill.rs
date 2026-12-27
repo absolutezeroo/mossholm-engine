@@ -22,7 +22,9 @@
 //! deletes the stored surface (ADR 0046, a sequence of its own) of that chunk's
 //! column, compared through the real surface load and the table's row count; and it sets or deletes
 //! the records (ADR 0053, a sequence of its own) of a few cells of a chunk it edits, and says when
-//! that chunk left the loaded world or that it is back, compared through the real chunk load. Every
+//! that chunk left the loaded world or that it is back, compared through the real chunk load; and creatures
+//! (ADR 0096, a sequence of its own) come with land, go from one chunk into another or are no more, compared
+//! through the real loads of each chunk: one that crossed is in one chunk alone. Every
 //! tick carries
 //! the world's clock (ADR 0052, a sequence of its own: a few game ticks later than the tick
 //! before, or none), compared as a restarted server reads it.
@@ -95,7 +97,7 @@ use game_persistence::failpoints::{
     TICK_BEFORE_COMMIT, TICK_CHUNKS_WRITTEN, TICK_COMMITTED, TICK_EDITS_WRITTEN, TICK_ITEMS_WRITTEN,
 };
 use game_persistence::{
-    DbClient, DbSettings, OpenInfo, Outcome, Request, SendError, WorldDb, failpoints,
+    CreatureWrite, DbClient, DbSettings, OpenInfo, Outcome, Request, SendError, WorldDb, failpoints,
 };
 use game_protocol::PlayerId;
 use game_voxel::BlockId;
@@ -428,6 +430,25 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 "seed {seed}: after {ticks} ticks, the chunks and players are right and what \
                  the mods keep wrong"
             );
+            // Its creatures: each once, in the one chunk it was last in, and the land given.
+            let creatures: Vec<_> = (0..CHUNKS).map(|x| workload.creatures_in(x)).collect();
+            assert_eq!(
+                creatures, found.creatures,
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                 creatures wrong"
+            );
+            assert_eq!(
+                found.creature_rows,
+                workload.creatures.len() as i64,
+                "seed {seed}: creatures in the database"
+            );
+            let index = &found.creature_index;
+            let given: Vec<_> = workload.land.iter().cloned().collect();
+            assert_eq!(
+                (index.last, &index.given),
+                (workload.last_creature, &given),
+                "seed {seed}: the last number given to a creature, and the land"
+            );
             // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
@@ -482,14 +503,14 @@ fn kills_at_each_kill_point_leave_whole_ticks() {
     }
 }
 
-/// Seeds tried for a tick with every kind of row: nine of them in one tick is rare, and the
+/// Seeds tried for a tick with every kind of row: ten of them in one tick is rare, and the
 /// search writes nothing.
-const SEEDS_SEARCHED: u64 = 1_000;
+const SEEDS_SEARCHED: u64 = 2_000;
 
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
 /// joins another, saves one, writes journal rows and checkpoints, and changes a player's
 /// permissions (written last, in the same transaction), sky rows (ADR 0042), a surface row (ADR
-/// 0046) and item operations: a kill inside it must
+/// 0046), item operations and a creature that goes from one chunk into another (ADR 0096): a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {
@@ -507,6 +528,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.surface.is_empty()
                 && !batch.items.is_empty()
                 && !batch.mod_data.is_empty()
+                && batch.creatures.iter().any(goes_over)
             {
                 return (seed, tick);
             }
@@ -516,6 +538,12 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
         "no seed in {from}..{} makes a tick with every kind of row",
         from + SEEDS_SEARCHED
     );
+}
+
+/// Whether it goes from one chunk into another.
+fn goes_over(write: &CreatureWrite) -> bool {
+    let to = write.now.as_ref().map(|(chunk, _)| chunk);
+    to.is_some_and(|to| write.from.iter().any(|from| from != to))
 }
 
 /// 300 more (`cargo nextest run -p game_persistence --run-ignored only kills_at_many`).
