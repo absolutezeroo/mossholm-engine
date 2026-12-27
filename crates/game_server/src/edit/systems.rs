@@ -23,7 +23,7 @@ use super::gone::Breaker;
 use super::stock::{Purse, Spent};
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
-    FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::creatures::{Creatures, Kinds};
