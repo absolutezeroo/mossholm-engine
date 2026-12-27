@@ -191,6 +191,7 @@ targeted `pub use` in `lib.rs`.
 | What is made in a grid, grids given back, blocks that open a screen (ADR 0092) | `src/inventory/actions/crafting.rs`, `src/inventory/requests.rs`, `src/inventory/containers.rs` | Sessions and players, "What is made in a grid" |
 | Blocks that make recipes alone, what slots take, chances (ADR 0092) | `src/inventory/works.rs`, `takes.rs`, `chances.rs`, `src/world/block_work.rs` | Sessions and players, "Blocks that work" |
 | Blocks that move stacks, sides of containers (ADR 0095): whatever changes a container goes through `Containers`, which wakes them | `src/mechanisms/movers.rs`, `src/mechanisms/movers/`, `src/inventory/movers.rs`, `src/inventory/lying/moved.rs` | Edits, "Moving stacks" |
+| Blocks that keep a fluid, pump it, pour it (ADR 0098): what one holds is changed through `BlockFluids::set`, then told to `ReservoirUpdates::changed` | `src/world/block_fluid.rs`, `src/mechanisms/reservoirs.rs`, `src/mechanisms/reservoirs/`, `src/edit/frame/reservoirs.rs` | Edits, "Fluids kept in blocks" |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Areas only some players may edit, places where nothing harms (ADR 0050, 0086) | `src/protected.rs` | Mods' scripts |

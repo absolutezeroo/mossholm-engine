@@ -2,6 +2,8 @@
 source: crates/game_protocol/tests/creature_messages.rs
 expression: dump
 ---
-a creature 300 of kind my_mod:deer and of body 2, walking: 00 01 00 ac 02 0b 6d 79 5f 6d 6f 64 3a 64 65 65 72 02 80 40 ff 7f 80 20 c7 01 00 80 01 00 01 00 03 00 01 00 ac 02 21 00 00 00
+a creature 300 of kind my_mod:deer and of body 2, walking: 00 01 00 ac 02 0b 6d 79 5f 6d 6f 64 3a 64 65 65 72 02 80 40 ff 7f 80 20 c7 01 00 80 01 00 01 00 03 00 01 00 ac 02 21 00 00 00 c8
 it goes on, swimming, then 5 is gone: 00 02 01 ac 02 80 40 ff 7f 80 20 c7 01 00 80 01 02 01 00 03 00 01 00 ac 02 21 00 00 00 02 05
 nothing: 00 00
+300 plays `graze`, 5 looks at the player who is there, then at 300: 00 03 03 ac 02 01 05 67 72 61 7a 65 00 03 05 00 01 00 80 40 ff 7f 80 20 03 05 00 01 01 ac 02
+300 calls `alarm`: 00 01 04 ac 02 05 61 6c 61 72 6d

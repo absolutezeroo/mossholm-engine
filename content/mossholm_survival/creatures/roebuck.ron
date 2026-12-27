@@ -1,10 +1,47 @@
-// Alone and watchful. What each deed is: `docs/pack-reference/creatures.md`.
+// Alone and wary, it leaps away at the first noise. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:roebuck",
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+    },
+    // It leaps fences, and swims where it must.
+    ways: (fluids: swims, drops: 3),
+    senses: (sees: (range: 24, angle: 310), hears: 1.8, smells: 14),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 120, at_once: 30),
+        (of: player, gauge: "fear", within: 13, each_s: 70, at_once: 15),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 24, most: 3),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "alarm": (reaches: 40, about: cause("fear")),
+    },
+    voice: [
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", of: one_of(["doe", "roebuck", "stag"]), gauge: "fear", adds: 55),
+    ],
     does: [
-        (name: "browse", do: stand(s: (3, 9)), weight: 3),
-        (name: "watch", do: look_around(s: (3, 8)), weight: 2),
-        (name: "roam", do: wander(within: 12), weight: 2, again_s: (2, 9)),
-        (name: "bound", do: wander(within: 20, pace: run), weight: 0.2, again_s: (30, 90)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 36)),
+        // First its head goes up, then it runs.
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1.5, 4))),
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 4), do: sleep(s: (60, 180))),
+        // Nobody grazes alone: back to the one that leads when it is far.
+        (name: "rejoin", weight: 3, when: all([knows(who: leader), not(knows(who: leader, within: 12))]),
+            do: approach(who: leader, stops: 5)),
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 14), then: [
+            act(name: "graze", s: (4, 11)),
+            adds(gauge: "hunger", amount: 10),
+        ]),
+        (name: "lie", weight: 4, when: hours(from: 10, to: 16), do: act(name: "lie", s: (40, 120)), again_s: (20, 60)),
+        (name: "listen", weight: 2, do: look_around(s: (2, 6))),
+        (name: "roam", weight: 2, do: wander(within: 14), again_s: (3, 10)),
     ],
 )

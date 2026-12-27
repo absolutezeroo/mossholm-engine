@@ -7,7 +7,7 @@
 //! thousandths of a block per second, shares in thousandths, durations in milliseconds.
 
 mod load;
-mod units;
+pub(crate) mod units;
 
 use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};

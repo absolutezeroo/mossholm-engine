@@ -18,13 +18,13 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, ServerRefusedEvent, Space, Tick, writes_data,
+    Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, Recipes, SimPos, SimVel,
     Statuses, status_ticks,
 };
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SubBlockPos};
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
@@ -33,8 +33,8 @@ use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::sky::Sky;
 use super::tell::Lines;
-use super::world::{Looked, Seen, Vitals, place_in_block};
-use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
+use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
+use super::{Happened, Heard, ScriptSettings, Scripts, hear, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
@@ -119,6 +119,13 @@ impl Present<'_, '_> {
         self.players
             .get(entity)
             .is_ok_and(|(_, _, _, body, ..)| any_in_world(self.bodies.motion(body), feet_of(cell)))
+    }
+
+    /// The middle of the body of the player `entity`, about: where what is given it goes.
+    pub(super) fn waist(&self, entity: Entity) -> Option<SubBlockPos> {
+        let (_, _, at, ..) = self.players.get(entity).ok()?;
+        let SubBlockPos { x, y, z } = at.0;
+        Some(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
     }
 
     pub(super) fn entity(&self, player: u32) -> Option<Entity> {
@@ -294,10 +301,12 @@ pub(super) fn run_scripts(
     mut sky: Sky<'_, '_>,
     mut containers: ScriptContainers<'_, '_>,
     // What scripts read by names, copied once: the world's blocks and gauges never change.
-    (mut registry, mut gauge_names, mut item_types): (
+    (mut registry, mut gauge_names, mut item_types, mut recipe_index, recipes): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
         Local<'_, Option<Arc<Items>>>,
+        Local<'_, Option<Arc<RecipeIndex>>>,
+        Option<Res<'_, Recipes>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
@@ -314,6 +323,14 @@ pub(super) fn run_scripts(
     // The names scripts read blocks by: copied once, the world's blocks never change.
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
+    host.set_clock(clock.ticks(), game_sim::TICK_HZ);
+    let rested = inventories.take_rested();
+    if let Some(scripted) = scripted.as_deref().filter(|_| !rested.is_empty()) {
+        hear::rested(&mut heard, &blocks, &chunks.world, scripted, rested);
+    }
+    if recipe_index.is_none() {
+        *recipe_index = recipes.map(|recipes| Arc::new(RecipeIndex::of(&recipes.0)));
+    }
     for happened in heard.0.drain(..) {
         let event = match happened {
             Happened::Did(deed) => event(registry, deed),
@@ -367,7 +384,11 @@ pub(super) fn run_scripts(
         ),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
         data: writes.shared(),
+        reservoirs: writes.reservoirs(),
+        fluids: writes.lend(),
         networks: networks.as_deref().cloned().unwrap_or_default(),
+        ground: inventories.lend_ground(),
+        recipes: recipe_index.clone().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
@@ -383,6 +404,8 @@ pub(super) fn run_scripts(
         *world.bypass_change_detection() = std::mem::take(&mut looked.world);
         *messages.bypass_change_detection() = std::mem::take(&mut looked.messages);
         containers.give_back(std::mem::take(&mut looked.containers));
+        writes.give_back(std::mem::take(&mut looked.fluids));
+        inventories.give_back_ground(std::mem::take(&mut looked.ground));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -402,15 +425,21 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
-        // A call that writes data: what it asks of items and data, and the blocks it set where
-        // it writes, are made before the rest, or nothing it asked is.
+        // A call that opens a transaction, or writes data: what it asks of items, fluids and data, and
+        // the blocks it sets (those where it writes, without a transaction), are made before the
+        // rest, or nothing it asked is.
         let mut batch = batch;
-        if batch.iter().any(|asked| writes_data(&asked.command)) {
-            let (together, rest) = block_data::part(batch);
+        let opens = |asked: &Asked| matches!(asked.command, Command::TransactionsOpen(_));
+        let transaction = batch.iter().position(opens).map(|at| batch.remove(at));
+        let reopened = batch.iter().any(opens);
+        batch.retain(|asked| !opens(asked));
+        if transaction.is_some() || batch.iter().any(|asked| made_together(&asked.command)) {
+            let (together, rest) = block_data::part(batch, transaction.is_some());
             batch = rest;
             made = (together.iter())
                 .map(|asked| items::cost(&asked.command))
-                .fold(made, usize::saturating_add);
+                .fold(made, usize::saturating_add)
+                .saturating_add(usize::from(transaction.is_some()));
             let saving = inventories.saves().accepts_edits();
             let mut hands = Hands {
                 items: items.as_deref(),
@@ -424,7 +453,20 @@ pub(super) fn run_scripts(
             let mut sets: Vec<(&Asked, SetBlock)> = Vec::new();
             let mut about_items = None;
             let mut failed = None;
+            if let Some(open) = &transaction {
+                let why = if reopened {
+                    Some("a call opens one transaction")
+                } else if made > settings.commands_per_tick {
+                    Some("too many commands in this tick")
+                } else {
+                    None
+                };
+                failed = why.map(|why| (open, why.to_owned()));
+            }
             for asked in &together {
+                if failed.is_some() {
+                    break;
+                }
                 let pack = pack_of(&asked.script);
                 let done = if made > settings.commands_per_tick {
                     Err("too many commands in this tick".to_owned())
@@ -454,6 +496,11 @@ pub(super) fn run_scripts(
                                 )
                             })
                         }
+                        command @ (Command::FluidsPut(_)
+                        | Command::FluidsTake(_)
+                        | Command::FluidsMove(_)) => {
+                            writes.pour(&mut planned, (hands.world, ctx.registry), command, saving)
+                        }
                         command => {
                             about_items = Some(asked);
                             hands.work_out(&mut changes, command, (pack, true), &mut written)
@@ -465,7 +512,21 @@ pub(super) fn run_scripts(
                     break;
                 }
             }
-            if failed.is_none() {
+            if failed.is_none()
+                && let Some(open) = &transaction
+            {
+                // All of them or none: a block once set is not taken back.
+                let places: Vec<_> = (sets.iter())
+                    .map(|(_, set)| (set.pos, (set.was, set.to)))
+                    .collect();
+                frame.quietly(open.of_a_change, open.of_a_network);
+                if let Err((index, why)) = frame.set_blocks(&mut ctx, &boxes, &places)
+                    && let Some(&(asked, _)) = sets.get(index)
+                {
+                    failed = Some((asked, not_set(ctx.registry, why)));
+                }
+                frame.quietly(false, false);
+            } else if failed.is_none() {
                 for (asked, set) in &sets {
                     frame.quietly(asked.of_a_change, asked.of_a_network);
                     let made = set.make(&mut frame, &mut ctx, &boxes);
@@ -490,6 +551,18 @@ pub(super) fn run_scripts(
                     failed = Some((last, why));
                 }
             }
+            if let Some(open) = &transaction
+                && let Command::TransactionsOpen(opened) = &open.command
+            {
+                let why = failed.as_ref().map(|(_, why)| why.clone());
+                let ended = TransactionsEndedEvent {
+                    tag: opened.tag.clone(),
+                    done: why.is_none(),
+                    why,
+                    player: opened.player,
+                };
+                told.push((open.script.clone(), Event::TransactionsEnded(ended)));
+            }
             match failed {
                 None => writes.commit(planned, &mut frame, ctx.registry, inventories.saves()),
                 Some((asked, why)) => {
@@ -510,6 +583,7 @@ pub(super) fn run_scripts(
                     }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
+                    Command::TransactionsOpen(_) => None,
                     // The runtime takes these before they come here.
                     Command::ModsSend(_) => None,
                     Command::BlocksSet(set) => {
@@ -642,7 +716,15 @@ pub(super) fn run_scripts(
                     | Command::ItemsPutInside(_)
                     | Command::ItemsTakeInside(_)
                     | Command::ContainersPutInside(_)
-                    | Command::ContainersTakeInside(_)) => {
+                    | Command::ContainersTakeInside(_)
+                    | Command::ItemsCraft(_)
+                    | Command::ContainersCraft(_)
+                    | Command::GroundDrop(_)
+                    | Command::GroundTake(_)
+                    | Command::GroundStore(_)
+                    | Command::GroundGive(_)
+                    | Command::GroundEjectContainer(_)
+                    | Command::GroundEjectPlayer(_)) => {
                         let mut hands = Hands {
                             items: items.as_deref(),
                             inventories: &mut inventories,
@@ -656,6 +738,21 @@ pub(super) fn run_scripts(
                             .work_out(&mut changes, command, (pack, false), &mut written)
                             .and_then(|()| hands.commit(&mut changes))
                             .err()
+                    }
+                    command @ (Command::FluidsPut(_)
+                    | Command::FluidsTake(_)
+                    | Command::FluidsMove(_)) => {
+                        // What the blocks set before it replaced held is gone.
+                        writes.follow(&mut frame, ctx.registry, inventories.saves());
+                        let saving = inventories.saves().accepts_edits();
+                        let mut planned = Planned::default();
+                        let cells = (&*ctx.world, ctx.registry);
+                        let done = writes.pour(&mut planned, cells, command, saving);
+                        if done.is_ok() {
+                            let saves = inventories.saves();
+                            writes.commit(planned, &mut frame, ctx.registry, saves);
+                        }
+                        done.err()
                     }
                     Command::TimeSet(set) => {
                         sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
@@ -803,8 +900,11 @@ pub(super) fn run_scripts(
         looked.world = std::mem::take(world.bypass_change_detection());
         looked.messages = std::mem::take(messages.bypass_change_detection());
         looked.containers = containers.lend();
+        looked.fluids = writes.lend();
+        looked.ground = inventories.lend_ground();
         (looked, told)
     });
+    host.count_refused(trouble.take_refused());
     let Some(looked) = back else {
         // Only a fault of the engine: what is left in memory is not the world.
         inventories.halt_saves("the script runtime lost the world lent to it");
@@ -813,6 +913,8 @@ pub(super) fn run_scripts(
     *world.bypass_change_detection() = looked.world;
     *messages.bypass_change_detection() = looked.messages;
     containers.give_back(looked.containers);
+    writes.give_back(looked.fluids);
+    inventories.give_back_ground(looked.ground);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -837,12 +939,12 @@ pub(super) fn run_scripts(
 /// `asked` was not made: told to its script and counted for the log.
 fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: &mut Trouble) {
     debug!(script = %asked.script, "command refused: {why}");
+    let heard = refusal(&asked.command, why.clone());
+    trouble.refuse(asked.script.clone(), heard.command.clone(), why);
     // A handler of refusals is told of none of its own, or it could loop for ever.
     if !asked.of_a_refusal {
-        let heard = refusal(&asked.command, why.clone());
         told.push((asked.script.clone(), Event::ServerRefused(heard)));
     }
-    trouble.refuse(asked.script.clone(), why);
 }
 
 /// What the script that asked `command` is told of its refusal.
@@ -860,6 +962,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::BlocksSet(set) => {
             (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
             "blocks.set"
+        }
+        Command::TransactionsOpen(open) => {
+            (told.player, told.name) = (open.player, Some(open.tag.clone()));
+            "transactions.open"
         }
         Command::ModsSend(send) => {
             told.name = Some(send.to.clone());
@@ -925,6 +1031,20 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.at) = (Some(moved.player), Some(moved.at));
             (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
             "containers.withdraw"
+        }
+        Command::FluidsPut(put) => {
+            (told.at, told.count) = (Some(put.at), Some(put.amount));
+            told.name = Some(put.fluid.clone());
+            "fluids.put"
+        }
+        Command::FluidsTake(take) => {
+            (told.at, told.count) = (Some(take.at), Some(take.amount));
+            told.name = Some(take.fluid.clone());
+            "fluids.take"
+        }
+        Command::FluidsMove(moved) => {
+            (told.at, told.count) = (Some(moved.at), Some(moved.amount));
+            "fluids.move"
         }
         Command::TimeSet(_) => "time.set",
         Command::TimeSetRate(_) => "time.set_rate",
@@ -1014,6 +1134,41 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ContainersTakeInside(take) => {
             (told.at, told.count) = (Some(take.at), Some(take.count));
             "containers.take_inside"
+        }
+        Command::ItemsCraft(craft) => {
+            (told.player, told.count) = (Some(craft.player), Some(craft.times));
+            told.name = Some(craft.recipe.clone());
+            "items.craft"
+        }
+        Command::ContainersCraft(craft) => {
+            (told.at, told.count) = (Some(craft.at), Some(craft.times));
+            told.name = Some(craft.recipe.clone());
+            "containers.craft"
+        }
+        Command::GroundDrop(drop) => {
+            (told.at, told.count) = (Some(drop.at), Some(drop.count));
+            told.name = Some(drop.item.clone());
+            "ground.drop"
+        }
+        Command::GroundTake(take) => {
+            told.count = Some(take.count);
+            "ground.take"
+        }
+        Command::GroundStore(store) => {
+            (told.at, told.count) = (Some(store.at), Some(store.count));
+            "ground.store"
+        }
+        Command::GroundGive(give) => {
+            (told.player, told.count) = (Some(give.player), Some(give.count));
+            "ground.give"
+        }
+        Command::GroundEjectContainer(eject) => {
+            (told.at, told.count) = (Some(eject.at), Some(eject.count));
+            "ground.eject_container"
+        }
+        Command::GroundEjectPlayer(eject) => {
+            (told.player, told.count) = (Some(eject.player), Some(eject.count));
+            "ground.eject_player"
         }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
@@ -1188,12 +1343,15 @@ impl SetBlock {
         boxes: &[Aabb],
     ) -> Result<(), String> {
         let set = frame.set_block(ctx, boxes, self.pos, (self.was, self.to));
-        set.map_err(|why| match why {
-            NotSet::Holds(block) => {
-                format!("the cell holds {}", ctx.registry.name(block).unwrap_or("?"))
-            }
-            why => why.to_string(),
-        })
+        set.map_err(|why| not_set(ctx.registry, why))
+    }
+}
+
+/// Why a block was not set, in words.
+fn not_set(registry: &BlockRegistry, why: NotSet) -> String {
+    match why {
+        NotSet::Holds(block) => format!("the cell holds {}", registry.name(block).unwrap_or("?")),
+        why => why.to_string(),
     }
 }
 

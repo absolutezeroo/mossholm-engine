@@ -23,10 +23,13 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 pub(crate) use options::{Handshake, NetOptions, PreGame, answer_pre_game};
 pub(crate) use players::{
-    break_and_save, hold_buttons, hold_input, hold_move, leave, send_break, server_block,
-    server_player, session_player, sessions,
+    break_and_save, hold_buttons, hold_input, hold_move, leave, send_break, send_break_at,
+    server_block, server_player, session_player, sessions,
 };
-pub(crate) use received::{FarReceived, Received, drain_far_messages, drain_world_messages};
+pub(crate) use received::{
+    CreaturesReceived, FarReceived, Received, drain_creatures, drain_far_messages,
+    drain_world_messages,
+};
 
 pub(crate) const SERVER_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);

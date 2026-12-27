@@ -33,6 +33,8 @@ pub struct WorldEntry {
     /// The titles of what it is made of beyond the usual: its game when several are installed,
     /// then the packs added to it (ADR 0072).
     pub packs: Vec<String>,
+    /// The mode its players start in, by its full name (ADR 0099); `None` where it has none.
+    pub mode: Option<String>,
     /// Whether it allows cheats (chosen when it was created, ADR 0031).
     pub allow_cheats: bool,
     /// Whether a cheat was ever used in it.
@@ -133,13 +135,15 @@ pub enum SoloRequest {
     /// the panel), then play it. `token` is the one the list showed.
     PlayWithNewLand { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
-    /// allows cheats or not (for good, ADR 0031), where who dies drops or keeps what they hold (for
+    /// allows cheats or not (for good, ADR 0031), whose players start in `mode`, by its full name (for good too, ADR
+    /// 0099; what the packs propose without), where who dies drops or keeps what they hold (for
     /// good too, ADR 0091; what the game proposes without), of the game pack `game` (the binary's own
     /// without) and with `packs` added to it (ADR 0072), then read the folder again.
     Create {
         name: String,
         seed: Option<u64>,
         allow_cheats: bool,
+        mode: Option<String>,
         on_death: Option<OnDeath>,
         game: Option<String>,
         packs: Vec<String>,
@@ -431,6 +435,7 @@ fn question(state: &SoloScreen, texts: &Texts) -> Option<(&'static str, Vec<Stri
 fn details(world: &WorldEntry, now: SystemTime, texts: &Texts) -> String {
     [
         Some(last_played_text(world.last_played, now, texts)),
+        (world.mode.as_ref()).map(|mode| texts.name("mode", mode)),
         Some(world.packs.join(", ")),
         cheats_text(world, texts),
         status_text(&world.status, texts),

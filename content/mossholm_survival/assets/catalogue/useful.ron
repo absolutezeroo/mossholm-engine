@@ -1,0 +1,13 @@
+// A tab of the catalogue (ADR 0099): the blocks that do something, or that one lives with.
+(
+    icon: "chest",
+    order: 30,
+    items: [
+        "workbench", "furnace", "chest", "*hopper", "dropper",
+        "torch", "amber_lamp", "glow_crystal",
+        "oak_door", "oak_planks_gate", "ladder",
+        "oak_shelf", "oak_signpost", "bookshelf",
+        "conveyor_belt", "fan", "pull_crystal", "slime_block",
+        "shrine_core",
+    ],
+)

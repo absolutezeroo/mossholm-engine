@@ -95,6 +95,7 @@ mod tests {
             consumed: None,
             cooldown: None,
             holds: None,
+            spares_blocks: false,
         });
         assert!(hold.is_some(), "the shipped player holds any item");
         let mut carry = Carry::default();

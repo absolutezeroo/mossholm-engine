@@ -1,0 +1,12 @@
+// Herds in the open. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "cow",
+    with_land: (one_in: 20, group: (3, 6)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:savanna",
+        ],
+        on: ["#pasture"],
+    ),
+)

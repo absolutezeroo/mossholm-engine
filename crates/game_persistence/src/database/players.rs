@@ -9,9 +9,9 @@ use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::player::{
-    CooldownSave, GaugeSave, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, NewPlayer,
-    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown, StoredGauge,
-    StoredStatus,
+    CooldownSave, GaugeSave, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, ModeSave,
+    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown,
+    StoredGauge, StoredStatus,
 };
 use crate::{DbError, TickBatch};
 
@@ -71,7 +71,8 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     }
     check_gauges(batch, &starting)?;
     check_statuses(batch, &starting)?;
-    check_cooldowns(batch, &starting)
+    check_cooldowns(batch, &starting)?;
+    check_modes(batch, &starting)
 }
 
 /// The same promises for the gauges: a player's are saved at most once a tick, in the session it
@@ -149,6 +150,28 @@ fn check_cooldowns(
         if !sound {
             return Err(DbError::InvalidBatch(format!(
                 "the cooldowns of player {} are saved twice, in another session or as they cannot be",
+                save.player.get()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The same for the modes and what is aside.
+fn check_modes(
+    batch: &TickBatch,
+    starting: &BTreeMap<PlayerId, PlayerSession>,
+) -> Result<(), DbError> {
+    let mut saved = BTreeSet::new();
+    for save in &batch.mode_saves {
+        let sound = saved.insert(save.player)
+            && starting
+                .get(&save.player)
+                .is_none_or(|&session| session == save.session)
+            && save.valid();
+        if !sound {
+            return Err(DbError::InvalidBatch(format!(
+                "the mode of player {} is saved twice, in another session or as it cannot be",
                 save.player.get()
             )));
         }
@@ -348,6 +371,39 @@ pub(super) async fn write_cooldowns(
             .bind(i64::from(*lasts))
             .execute(&mut **tx)
             .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The tick's modes: each player's rows, all in place of those it had, only if the database holds its
+/// session.
+pub(super) async fn write_modes(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[ModeSave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = in_session(tx, save.player, save.session).await?;
+        sqlx::query(
+            "INSERT INTO player_mode (player, mode, holds) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (player) DO UPDATE SET mode = excluded.mode, holds = excluded.holds",
+        )
+        .bind(player)
+        .bind(&save.mode)
+        .bind(&save.holds)
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query("DELETE FROM player_inventory WHERE player = ?1")
+            .bind(player)
+            .execute(&mut **tx)
+            .await?;
+        for (number, name) in &save.aside {
+            sqlx::query("INSERT INTO player_inventory (player, number, name) VALUES (?1, ?2, ?3)")
+                .bind(player)
+                .bind(i64::from(number.get()))
+                .bind(name)
+                .execute(&mut **tx)
+                .await?;
         }
     }
     Ok(())

@@ -460,14 +460,14 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
         &refused(&[source("mymod", "mymod/worldgen/glade.ron", &twice)]),
         "placement `mymod:glade_stubs` is given twice in the file",
     );
-    let many: String = (0..129).map(|i| format!("\"mymod:x{i}\", ")).collect();
+    let many: String = (0..193).map(|i| format!("\"mymod:x{i}\", ")).collect();
     has(
         &refused(&[source(
             "mymod",
             "mymod/worldgen/many.ron",
             &format!("(disable: [{many}])"),
         )]),
-        "`disable` holds 129 entries, past 128",
+        "`disable` holds 193 entries, past 192",
     );
 }
 

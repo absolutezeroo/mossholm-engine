@@ -56,7 +56,8 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             &Default::default(),
             &Default::default(),
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
         .len()
     );
@@ -72,6 +73,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             + report.sky_table_bytes
             + report.gauge_table_bytes
             + report.recipe_table_bytes
+            + report.mode_table_bytes
             + blocks,
         report.preimage_bytes
     );
@@ -195,7 +197,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 25
+content report, format 26
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -204,7 +206,8 @@ bodies: 0
 skies: 0
 gauges: 0
 recipes: 0
-preimage: 293 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2, gauge table 1, recipe table 4)
+modes: 0
+preimage: 295 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2, gauge table 1, recipe table 4, mode table 2)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -282,10 +285,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 23: write a new one with --out")
+            .starts_with("report format 1, this build reads format 26: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 23)"),
+        ContentReport::from_ron("(format: 26)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -427,7 +430,8 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
             &packs.screens,
             &packs.skies,
             &packs.gauges.table(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
         .len()
     );
@@ -452,7 +456,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 23\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 25\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -521,6 +525,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 screen_files: &[],
                 sky_files: &[],
                 gauge_files: &[],
+                mode_files: &[],
             },
             crate::blocks::PackSource {
                 dir: "content/game",
@@ -532,6 +537,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 screen_files: &[],
                 sky_files: &[],
                 gauge_files: &[],
+                mode_files: &[],
             },
         ])
         .unwrap();
@@ -629,8 +635,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 288,
-                new: 294,
+                old: 291,
+                new: 297,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -662,8 +668,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 288,
-                new: 307,
+                old: 291,
+                new: 310,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -754,8 +760,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 288,
-                new: 289,
+                old: 291,
+                new: 292,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

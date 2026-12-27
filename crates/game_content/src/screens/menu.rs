@@ -271,13 +271,13 @@ pub const MENUS: [MenuSpec; 18] = [
     },
     MenuSpec {
         name: "create",
-        actions: &["allow-cheats", "on-death", "create", "cancel"],
+        actions: &["mode", "allow-cheats", "on-death", "create", "cancel"],
         // Without a name no world is made, and without the error nobody would know why.
         required: &["create", "cancel", "field:world-name", "value:error"],
         answers: &[("games", "cycler:game"), ("add-ons", "list:packs")],
-        values: &["cheats", "on-death", "error"],
+        values: &["mode", "mode-note", "cheats", "on-death", "error"],
         widgets: &["field:world-name", "field:seed", "cycler:game"],
-        anywhere: &["games", "cheats", "on-death", "error"],
+        anywhere: &["games", "mode", "mode-note", "cheats", "on-death", "error"],
         lists: &[ListSpec {
             name: "packs",
             template: false,

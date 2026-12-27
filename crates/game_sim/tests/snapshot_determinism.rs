@@ -11,7 +11,7 @@ use game_protocol::MoveInput;
 use game_sim::{BodyMotion, PlayerState, VoxelWorld, step_player};
 use game_voxel::{
     BlockId, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
-    registry::BlockDef,
+    registry::{BlockDef, BlockFlags},
 };
 
 /// The chunks the test loads: `CHUNKS`² columns, two chunks high.
@@ -35,10 +35,12 @@ fn server_registry() -> BlockRegistry {
     reordered
 }
 
-/// The server's world: a floor of every block of `registry` in turn, with steps and holes,
+/// The server's world: a floor of every solid block of `registry` in turn, with steps and holes,
 /// so the player climbs, jumps and falls.
 fn server_world(registry: &BlockRegistry) -> VoxelWorld {
-    let blocks: Vec<BlockId> = registry.ids().skip(1).collect();
+    let blocks: Vec<BlockId> = (registry.ids())
+        .filter(|&id| registry.is(id, BlockFlags::SOLID))
+        .collect();
     let mut world = VoxelWorld::default();
     for cx in CHUNKS {
         for cz in CHUNKS {
@@ -121,6 +123,7 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
         &Default::default(),
         &game_content::gauges::GaugeTable::default(),
         &Default::default(),
+        &game_content::modes::ModeTable::default(),
     )
     .unwrap();
     let client_registry =

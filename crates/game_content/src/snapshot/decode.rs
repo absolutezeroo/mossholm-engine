@@ -27,10 +27,11 @@ use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
     Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
 };
+use crate::modes::{MAX_MODES, ModeRules, ModeTable};
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_POURED_FLUIDS, MAX_RECIPE_KINDS, MAX_RECIPES,
     MAX_WASHED_BLOCKS, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, PouredFluid, PoursTable, Recipe,
-    RecipeKind, RecipeTable, RecipeTableError, Shape, Vessel, Work, WorkedTable,
+    RecipeKind, RecipeShape, RecipeTable, RecipeTableError, Vessel, Work, WorkedTable,
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup,
@@ -604,6 +605,11 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
             holds: None,
+            spares_blocks: match reader.take::<u8>()? {
+                0 => false,
+                1 => true,
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
         });
     }
     let body_count = reader.len("bodies", MAX_BODIES)?;
@@ -619,6 +625,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let (kinds, recipes) = decode_recipes(&mut reader)?;
     let worked = decode_worked(&mut reader)?;
     let pours = decode_pours(&mut reader)?;
+    let modes = decode_modes(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -632,12 +639,14 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
     let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));
     let again = encode_preimage(
-        &registry, &items, &bodies, &screens, &skies, &gauges, &recipes,
+        &registry, &items, &bodies, &screens, &skies, &gauges, &recipes, modes,
     );
     if again != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items, bodies, screens, skies, gauges, recipes))
+    Ok((
+        registry, items, bodies, screens, skies, gauges, recipes, modes,
+    ))
 }
 
 /// How an item is consumed; [`ItemRegistry::new`] holds it to the loader's rules.
@@ -662,6 +671,17 @@ fn decode_gauges(reader: &mut Reader<'_>) -> Result<GaugeTable, SnapshotError> {
         gauges.push((reader.text()?, reader.take::<GaugeBounds>()?));
     }
     Ok(GaugeTable::new(gauges)?)
+}
+
+/// The modes and the one a new world proposes, their count checked before anything is allocated, then held to the
+/// loader's rules.
+fn decode_modes(reader: &mut Reader<'_>) -> Result<ModeTable, SnapshotError> {
+    let count = reader.len("modes", MAX_MODES)?;
+    let mut modes = Vec::with_capacity(count);
+    for _ in 0..count {
+        modes.push((reader.text()?, reader.take::<ModeRules>()?));
+    }
+    Ok(ModeTable::new(modes, reader.take()?)?)
 }
 
 /// What things in hand make of blocks, each list's length checked before it is allocated; [`WorkedTable::new`] holds
@@ -781,7 +801,7 @@ fn decode_recipes(
                     places.push(reader.take()?);
                 }
                 let mirrored = reader.take()?;
-                Some(Shape {
+                Some(RecipeShape {
                     columns,
                     places,
                     mirrored,

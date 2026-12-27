@@ -10,7 +10,7 @@ mod load;
 mod lying;
 mod owed;
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
@@ -57,10 +57,18 @@ pub enum ItemOwner {
     Item(ItemId),
     /// Nobody: it lies in that chunk of the world (ADR 0091), where [`LyingPlace`] says.
     Lying(ChunkPos),
+    /// A player, in the set of slots of that number they have aside (ADR 0099, [`crate::StoredAside`]).
+    Aside(PlayerId, NonZeroU8),
 }
 
 /// The `owner_kind` of [`ItemOwner::Lying`].
 pub(crate) const LYING: i64 = 3;
+
+/// The `owner_kind` and `owner_id` of the set of slots `number` that `player` has aside.
+pub(crate) fn aside_columns(player: PlayerId, number: NonZeroU8) -> (i64, i64) {
+    let set = (i64::from(player.get()) << 8) | i64::from(number.get());
+    (4, set)
+}
 
 impl ItemOwner {
     /// Its `owner_kind` and `owner_id` columns.
@@ -72,6 +80,7 @@ impl ItemOwner {
             Self::Item(item) => (2, i64::try_from(item.get()).unwrap_or(0)),
             // Nor a chunk outside the world, which has no key.
             Self::Lying(chunk) => (LYING, ChunkKey::of(chunk).map_or(0, ChunkKey::get)),
+            Self::Aside(player, number) => aside_columns(player, number),
         }
     }
 }

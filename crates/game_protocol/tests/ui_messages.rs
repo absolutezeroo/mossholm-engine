@@ -80,6 +80,12 @@ fn slot_action() -> impl Strategy<Value = SlotAction> {
             .prop_map(|(recipe, times, to)| SlotAction::Craft { recipe, times, to }),
         (any::<u16>(), any::<u16>())
             .prop_map(|(recipe, times)| SlotAction::FillGrid { recipe, times }),
+        (any::<u16>(), count(), proptest::option::of(slot_ref())).prop_map(|(item, count, to)| {
+            let item = ItemTypeId(item);
+            SlotAction::Take { item, count, to }
+        }),
+        (seen(), count()).prop_map(|(from, count)| SlotAction::Discard { from, count }),
+        Just(SlotAction::DiscardAll),
     ]
 }
 
@@ -409,6 +415,30 @@ fn golden_wire_format() {
                 times: 64,
             },
         ),
+        (
+            "take one new item of type 300 into slot 9",
+            SlotAction::Take {
+                item: ItemTypeId(300),
+                count: one,
+                to: Some(player(9)),
+            },
+        ),
+        (
+            "take one new item of type 1",
+            SlotAction::Take {
+                item: ItemTypeId(1),
+                count: one,
+                to: None,
+            },
+        ),
+        (
+            "one of it is gone for good",
+            SlotAction::Discard {
+                from: seen,
+                count: one,
+            },
+        ),
+        ("all is gone for good", SlotAction::DiscardAll),
     ];
     let intents = [
         ("open my inventory", ClientIntent::OpenInventory),

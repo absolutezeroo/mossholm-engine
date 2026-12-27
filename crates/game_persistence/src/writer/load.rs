@@ -27,17 +27,18 @@ use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
 use crate::chunk::{
-    MASK_BYTES, MAX_SURFACE_BYTES, TimedRow, WorkRow, column_from, entries_from_db, mask_from_db,
-    record_from_db, work_from_db,
+    MASK_BYTES, MAX_SURFACE_BYTES, TimedRow, WorkRow, column_from, entries_from_db, fluid_from_db,
+    mask_from_db, record_from_db, work_from_db,
 };
 use crate::database::{block_id_from_db, reader_options};
 use crate::{
     ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit,
-    MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN, SkyRow, StoredCellData, StoredTimed, StoredWork,
-    SurfaceEntry,
+    MAX_CELL_DATA_LEN, MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, SkyRow, StoredCellData, StoredFluids,
+    StoredTimed, StoredWork, SurfaceEntry,
 };
 
 mod container;
+mod creatures;
 mod lying;
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
@@ -49,6 +50,7 @@ mod tests;
 pub use manual::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
 
 pub use container::{ContainerLoadAnswer, PendingContainerLoad};
+pub use creatures::{CreatureLoadAnswer, PendingCreatureLoad};
 pub use lying::{LyingLoadAnswer, PendingLyingLoad};
 pub use player::{
     PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,
@@ -100,6 +102,8 @@ pub struct StoredChunk {
     pub data: StoredCellData,
     /// What its blocks that work alone are at (ADR 0092).
     pub work: StoredWork,
+    /// The fluids its blocks hold (ADR 0098).
+    pub held: StoredFluids,
 }
 
 /// The answer to one load. `Ok(None)`: the chunk was never saved (generate it).
@@ -132,6 +136,10 @@ pub(crate) enum LoadRequest {
     Lying {
         chunk: ChunkKey,
         reply: Sender<LyingLoadAnswer>,
+    },
+    Creatures {
+        chunk: ChunkKey,
+        reply: Sender<CreatureLoadAnswer>,
     },
     Surface {
         rect: SurfaceRect,
@@ -379,6 +387,20 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 }
                 let _ = reply.send(result).await;
             }
+            LoadRequest::Creatures { chunk, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = creatures::load(&mut connection, chunk).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        chunk = ?chunk.pos(),
+                        error = %e,
+                        "world database: load of creatures failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
             LoadRequest::Sky { chunk, reply } => {
                 if reply.is_closed() {
                     continue;
@@ -570,6 +592,7 @@ async fn load_with(
     let timed = load_timed(&mut tx, chunk).await?;
     let kept = load_data(&mut tx, chunk).await?;
     let work = load_work(&mut tx, chunk).await?;
+    let held = load_fluids(&mut tx, chunk).await?;
     tx.commit().await?;
 
     let Some((
@@ -635,6 +658,7 @@ async fn load_with(
         timed,
         data: kept,
         work,
+        held,
     };
     stored.check(chunk)?;
     Ok(Some(stored))
@@ -731,6 +755,31 @@ async fn load_work(
         }
     }
     Ok(kept)
+}
+
+/// The fluids the blocks of `chunk` hold, in the caller's transaction. A row this build cannot read is left
+/// out and counted: the block is there, empty.
+async fn load_fluids(
+    connection: &mut SqliteConnection,
+    chunk: ChunkKey,
+) -> Result<StoredFluids, DbError> {
+    let rows: Vec<(i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT local, CASE WHEN length(CAST(fluid AS BLOB)) <= ?3 THEN fluid END, amount \
+         FROM block_fluid WHERE chunk = ?1 ORDER BY local LIMIT ?2",
+    )
+    .bind(chunk.get())
+    .bind(TIMED_ROWS_LIMIT_SQL)
+    .bind(i64::try_from(MAX_FLUID_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut held = StoredFluids::default();
+    for (local, fluid, amount) in rows {
+        match fluid_from_db(local, fluid, amount) {
+            Some(cell) => held.cells.push(cell),
+            None => held.unreadable = held.unreadable.saturating_add(1),
+        }
+    }
+    Ok(held)
 }
 
 impl StoredChunk {

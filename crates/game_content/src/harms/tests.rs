@@ -3,7 +3,8 @@ use crate::blocks::{PackSource, load_packs};
 use crate::pack::parse_manifest;
 use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 const LIFE: (&str, &str) = ("life.ron", "(max: 20, at_min: die)");
 
 /// Every error of a pack of these gauges, blocks and harms, one a line.
@@ -22,6 +23,7 @@ fn load(
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",

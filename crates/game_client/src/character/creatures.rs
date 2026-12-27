@@ -3,9 +3,15 @@
 //! ([`super::animation::CreatureAnimator`]). One without a look, or whose model does not load, is a box of its
 //! body's size.
 //!
+//! Those of a kind are not all alike: each has one of the coats of its look, and its size, by a number the server
+//! gives it once. What is heard of them, and what they raise as they move, is in [`gives`].
+//!
 //! An entity for each creature drawn, the nearest first ([`CreatureSettings`]), its model under it. A model is
 //! loaded when a creature of its kind is first near, once for them all, and kept until the packs' files or the
 //! world's change.
+
+mod coats;
+pub(super) mod gives;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
@@ -15,19 +21,23 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use game_protocol::{CreatureId, CreatureName};
-use game_sim::Bodies;
+use game_sim::{Bodies, BodyState, SimPos};
 
+use self::coats::{Coated, Paint, Wears, read_skin};
+use self::gives::Gives;
 use super::PosesCharacters;
 use super::animation::{
-    CreatureAnimator, CreatureMoves, PartClips, animate_creatures, follow_bodies,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, animate_creatures, facing_yaw,
+    follow_bodies,
 };
 use super::assets::never_loads;
 use super::held::HoldsItems;
 use super::light::{CreatureInWorld, tag_again};
 use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::parts::bones_under;
+use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
-use crate::creatures::{Creature, CreatureSettings, Creatures};
+use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
@@ -41,9 +51,10 @@ const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 /// What a kind of creature is drawn from.
 #[derive(Clone, Debug)]
 enum Kit {
-    Loading(Handle<Gltf>),
-    /// Its scene, and what it plays, if it moves.
-    Model(Handle<WorldAsset>, Option<Arc<PartClips>>),
+    /// With the pictures of its coats, in their order.
+    Loading(Handle<Gltf>, Vec<Option<Handle<Image>>>),
+    /// Its scene, what it plays, if it moves, and its coats.
+    Model(Handle<WorldAsset>, Option<Arc<CreatureClips>>, Arc<[Paint]>),
     Box(Handle<Mesh>, Handle<CharacterMaterial>),
 }
 
@@ -58,11 +69,13 @@ struct Shown {
 
 /// The creatures drawn, and the kits of their kinds.
 #[derive(Resource, Default, Debug)]
-struct ShownCreatures {
+pub(super) struct ShownCreatures {
     all: HashMap<CreatureId, Shown>,
     kits: HashMap<CreatureName, Kit>,
     /// The materials they came with, once spawned.
     imported: HashSet<AssetId<StandardMaterial>>,
+    /// The same in the coats they are drawn in.
+    coated: Coated,
     /// See [`EMPTIED_FRAMES`].
     emptied: u8,
 }
@@ -97,6 +110,7 @@ fn forget_kits(
         commands.entity(gone.root).try_despawn();
     }
     shown.kits.clear();
+    shown.coated.clear();
     for source in shown.imported.drain() {
         materials.forget(source);
     }
@@ -125,7 +139,12 @@ impl Workshop<'_> {
     ) -> Kit {
         let look = self.looks.0.get(creature.kind.as_str());
         if let (Some(look), Some(server)) = (look, &self.server) {
-            return Kit::Loading(server.load(format!("{}/{}", look.pack, look.model)));
+            let skin = |skin: &String| read_skin(server, format!("{}/{skin}", look.pack));
+            let skins = (look.coats.iter()).map(|coat| coat.skin.as_ref().map(skin));
+            return Kit::Loading(
+                server.load(format!("{}/{}", look.pack, look.model)),
+                skins.collect(),
+            );
         }
         debug!("the creature `{}` has no look", creature.kind.as_str());
         self.boxed(creature, imported)
@@ -149,11 +168,12 @@ impl Workshop<'_> {
         Kit::Box(self.meshes.add(mesh), material)
     }
 
-    /// What became of the kit of `creature`'s kind, of which `gltf` is loading; `None` while it is.
+    /// What became of the kit of `creature`'s kind, of which `gltf` and the `skins` are loading; `None` while they
+    /// are.
     fn loaded(
         &mut self,
         creature: &Creature,
-        gltf: &Handle<Gltf>,
+        (gltf, skins): (&Handle<Gltf>, &[Option<Handle<Image>>]),
         imported: &mut HashSet<AssetId<StandardMaterial>>,
     ) -> Option<Kit> {
         let name = creature.kind.as_str();
@@ -162,26 +182,44 @@ impl Workshop<'_> {
             error!("the creature `{name}` is drawn as a box: {problem}");
             return Some(self.boxed(creature, imported));
         }
-        if !server.is_loaded_with_dependencies(gltf) {
+        let there = |skin: &Handle<Image>| {
+            server.is_loaded_with_dependencies(skin) || never_loads(server, skin).is_some()
+        };
+        if !server.is_loaded_with_dependencies(gltf) || !skins.iter().flatten().all(there) {
             return None;
         }
+        let coats = self
+            .looks
+            .0
+            .get(name)
+            .map(|look| look.coats.as_slice())
+            .unwrap_or_default();
+        let coats = (coats.iter().zip(skins))
+            .map(|(coat, skin)| {
+                let problem = skin.as_ref().and_then(|skin| never_loads(server, skin));
+                if let Some(problem) = &problem {
+                    error!("the creature `{name}` has not the picture of a coat: {problem}");
+                }
+                Paint::new(coat, skin.clone().filter(|_| problem.is_none()))
+            })
+            .collect();
         let model = self.gltfs.as_ref()?.get(gltf)?;
         let scene = (model.default_scene.clone()).or_else(|| model.scenes.first().cloned());
         let Some(scene) = scene else {
             error!("the creature `{name}` is drawn as a box: its model has no scene");
             return Some(self.boxed(creature, imported));
         };
-        Some(Kit::Model(scene, self.clips(name, model)))
+        Some(Kit::Model(scene, self.clips(name, model), coats))
     }
 
     /// What the creature `name` plays, of its own `model`.
-    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<PartClips>> {
+    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<CreatureClips>> {
         let look = self.looks.0.get(name)?;
-        if look.plays.is_empty() {
+        if look.plays.is_empty() && look.acts.is_empty() && look.head.is_none() {
             return None;
         }
         let (nodes, animations) = (self.nodes.as_ref()?, self.animations.as_ref()?);
-        let (clips, problems) = PartClips::read(model, nodes, animations, &look.plays);
+        let (clips, problems) = CreatureClips::read(model, nodes, animations, look);
         for problem in problems {
             warn!("the creature `{name}`: {problem}");
         }
@@ -195,6 +233,7 @@ fn draw(
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
     mut shown: ResMut<'_, ShownCreatures>,
     mut workshop: Workshop<'_>,
+    players: Query<'_, '_, (&SimPos, Option<&BodyState>)>,
     mut places: Query<'_, '_, (&mut Transform, &mut CreatureMoves), With<CreatureInWorld>>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -203,6 +242,7 @@ fn draw(
         kits,
         imported,
         emptied,
+        ..
     } = &mut *shown;
     if *emptied > 0 {
         *emptied -= 1;
@@ -221,14 +261,35 @@ fn draw(
         wanted.truncate(settings.most);
     }
 
+    let eyes_of = |looked: LooksAt, bodies: &Bodies| {
+        let (feet, body) = match looked {
+            LooksAt::Player(player) => {
+                let (feet, body) = players.get(player).ok()?;
+                (feet.0, body.copied())
+            }
+            LooksAt::Creature(id) => {
+                let creature = creatures.get(id)?;
+                (creature.state.pos, Some(creature.held()))
+            }
+        };
+        let up = to_blocks_f32(bodies.of(body.as_ref()).eyes);
+        Some(sub_block_to_vec3(feet) + Vec3::Y * up)
+    };
+
     let turned = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     let mut still: HashMap<CreatureId, Shown> = HashMap::with_capacity(wanted.len());
     let mut made = 0;
     for (_, id, creature, feet) in wanted {
         let heads = f32::from(creature.input.yaw) / 65_536.0 * TAU;
-        let moves = CreatureMoves {
+        let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
+        // How it is drawn, its body turned to `yaw`.
+        let moves = |yaw: f32| CreatureMoves {
             state: creature.state,
             body: creature.held(),
+            act: creature.act.clone(),
+            faces: (creature.looks_at)
+                .and_then(|looked| eyes_of(looked, &workshop.bodies))
+                .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
             if before.kind == creature.kind {
@@ -237,7 +298,7 @@ fn draw(
                 if let Ok((mut place, mut moved)) = places.get_mut(before.root) {
                     place.translation = feet;
                     place.rotation = Quat::from_rotation_y(before.yaw);
-                    *moved = moves;
+                    *moved = moves(before.yaw);
                 }
                 still.insert(id, before);
                 continue;
@@ -247,28 +308,32 @@ fn draw(
         if made == IN_A_FRAME {
             continue;
         }
+        let moves = moves(heads);
         let kit = kits
             .entry(creature.kind.clone())
             .or_insert_with(|| workshop.start(creature, imported));
-        if let Kit::Loading(gltf) = kit
-            && let Some(loaded) = workshop.loaded(creature, gltf, imported)
+        if let Kit::Loading(gltf, skins) = kit
+            && let Some(loaded) = workshop.loaded(creature, (gltf, skins), imported)
         {
             *kit = loaded;
         }
-        if matches!(kit, Kit::Loading(_)) {
+        if matches!(kit, Kit::Loading(..)) {
             continue;
         }
         made += 1;
-        let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
+        let look = workshop.looks.0.get(creature.kind.as_str());
+        let size = look.map_or(1.0, |look| look.size(creature.own));
+        let coat = look.and_then(|look| look.coat(creature.own));
         let root = commands
             .spawn((
                 Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(heads)),
                 Visibility::default(),
                 CreatureInWorld { eyes },
                 moves,
+                Gives::new(creature.kind.clone(), size),
             ))
             .id();
-        dress(&mut commands, root, kit);
+        dress(&mut commands, root, kit, (&creature.kind, coat, size));
         let now = Shown {
             root,
             kind: creature.kind.clone(),
@@ -281,16 +346,30 @@ fn draw(
     }
 }
 
+/// Where a head looks to see what is `way` from its eyes, on a body turned to `yaw`; `None` right above it.
+fn faces(way: Vec3, yaw: f32) -> Option<Faces> {
+    let flat = Vec2::new(way.x, way.z).length();
+    (flat > 1e-3).then(|| Faces {
+        yaw: (facing_yaw(way.x, way.z) - yaw + PI).rem_euclid(TAU) - PI,
+        pitch: way.y.atan2(flat),
+    })
+}
+
 /// From `yaw` the short way to `to`, `share` of it.
 fn turn(yaw: f32, to: f32, share: f32) -> f32 {
     let way = (to - yaw + PI).rem_euclid(TAU) - PI;
     (yaw + way * share).rem_euclid(TAU)
 }
 
-/// Puts under `root` what `kit` draws.
-fn dress(commands: &mut Commands<'_, '_>, root: Entity, kit: &Kit) {
+/// Puts under `root` what `kit` draws of a creature of `kind`, in its coat and at its size.
+fn dress(
+    commands: &mut Commands<'_, '_>,
+    root: Entity,
+    kit: &Kit,
+    (kind, coat, size): (&CreatureName, Option<usize>, f32),
+) {
     match kit {
-        Kit::Loading(_) => {}
+        Kit::Loading(..) => {}
         Kit::Box(mesh, material) => {
             commands.spawn((
                 Transform::default(),
@@ -299,18 +378,26 @@ fn dress(commands: &mut Commands<'_, '_>, root: Entity, kit: &Kit) {
                 ChildOf(root),
             ));
         }
-        Kit::Model(scene, clips) => {
+        Kit::Model(scene, clips, coats) => {
             let clips = clips.clone();
+            let wears = coat.and_then(|at| {
+                let paint = coats.get(at).filter(|paint| paint.changes())?.clone();
+                Some(Wears {
+                    kind: kind.clone(),
+                    at,
+                    paint,
+                })
+            });
             commands
                 .spawn((
-                    Transform::default(),
+                    Transform::from_scale(Vec3::splat(size)),
                     Visibility::default(),
                     WorldAssetRoot(scene.clone()),
                     ChildOf(root),
                 ))
                 .observe(
                     move |ready: On<'_, '_, WorldInstanceReady>, mut commands: Commands<'_, '_>| {
-                        let given = (ready.entity, root, clips.clone());
+                        let given = (ready.entity, root, clips.clone(), wears.clone());
                         commands.run_system_cached_with(assemble, given);
                     },
                 );
@@ -318,9 +405,12 @@ fn dress(commands: &mut Commands<'_, '_>, root: Entity, kit: &Kit) {
     }
 }
 
-/// The model just spawned under `model` is lit as characters are, and moves as the body of the creature `root`.
+type Assembled = (Entity, Entity, Option<Arc<CreatureClips>>, Option<Wears>);
+
+/// The model just spawned under `model` is lit as characters are, in its coat, and moves as the body of the
+/// creature `root`.
 fn assemble(
-    In((model, root, clips)): In<(Entity, Entity, Option<Arc<PartClips>>)>,
+    In((model, root, clips, wears)): In<Assembled>,
     spawned: Spawned<'_, '_>,
     children: Query<'_, '_, &Children>,
     names: Query<'_, '_, &Name>,
@@ -328,10 +418,17 @@ fn assemble(
     mut materials: LitMaterials<'_>,
     mut commands: Commands<'_, '_>,
 ) {
-    let sources = materials.light_model(&mut commands, &spawned, model);
-    shown.imported.extend(sources);
+    let ShownCreatures {
+        imported, coated, ..
+    } = &mut *shown;
+    let sources =
+        materials.light_model_as(&mut commands, &spawned, model, |source, all| match &wears {
+            Some(wears) => coated.paint(wears, source, all),
+            None => source.clone(),
+        });
+    imported.extend(sources);
     if let Some(clips) = clips {
-        let bones = bones_under(model, &clips, (&children, &names), &mut commands);
+        let bones = bones_under(model, clips.bones(), (&children, &names), &mut commands);
         let animator = CreatureAnimator::new(clips, bones);
         commands.entity(root).try_insert(animator);
     }

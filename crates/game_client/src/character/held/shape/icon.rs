@@ -170,7 +170,7 @@ fn pixels(points: &[Vec4]) -> Vec<u8> {
     let means: Vec<Vec4> = (0..SIDE * SIDE)
         .map(|pixel| {
             let (x, y) = (pixel % SIDE * POINTS, pixel / SIDE * POINTS);
-            let rows = points.chunks_exact(ACROSS).skip(y).take(POINTS);
+            let rows = points.as_chunks::<ACROSS>().0.iter().skip(y).take(POINTS);
             let of_pixel = rows.flat_map(|row| row.iter().skip(x).take(POINTS));
             of_pixel.sum::<Vec4>() / (POINTS * POINTS) as f32
         })

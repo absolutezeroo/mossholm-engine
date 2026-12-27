@@ -22,6 +22,7 @@ Contents of `pack.ron`.
 | `id` | text | refused | Also the namespace of everything the pack defines (`id:thing`). |
 | `version` | text, a version: `"1.2.0"` | refused | The pack's own version, as `major.minor.patch`. |
 | `api_version` | whole number, 0 or more | refused | Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`: one of `SUPPORTED_API_VERSIONS`, in a pack without scripts too. |
+| `data_version` | whole number, 0 or more | allowed | The version of the shape of what this pack's scripts keep, raised when it changes: `storage.on_upgrade` then brings a world's data to it. 0 for a pack that says none. |
 | `depends` | list of [Dependency](#dependency) | allowed | The packs it needs, each in a range of versions. |
 | `former_ids` | list of text | allowed | Ids this pack had before (ADR 0033): every block `id:path` of the pack also claims `former:path` as a block alias, so a world's rows written under a former id resolve to it. Never the pack's own id. |
 | `game` | `true` or `false` | allowed | Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose `worldgen.ron` generates it. Never the engine's own name for a game: data says it. |

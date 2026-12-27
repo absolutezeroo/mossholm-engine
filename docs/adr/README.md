@@ -104,3 +104,5 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0095 | [Stacks are moved by the block that wants them, which sleeps while it cannot](0095-stacks-are-moved-by-the-block-that-wants-them-and-sleeps-otherwise.md) | Proposed (2026-12-27) |
 | 0096 | [A creature belongs to its chunk, moves by a player's inputs, and is told by messages](0096-a-creature-belongs-to-its-chunk-moves-by-a-player-s-inputs-and-is-told-by-messages.md) | Proposed (2026-12-27) |
 | 0097 | [A creature picks among the deeds of its file, by rank then by weight](0097-a-creature-picks-among-the-deeds-of-its-file-by-rank-then-by-weight.md) | Proposed (2026-12-27) |
+| 0098 | [A block keeps an amount of one fluid, and the block that wants it moves it](0098-a-block-keeps-an-amount-of-one-fluid-and-the-block-that-wants-it-moves-it.md) | Proposed (2026-12-27) |
+| 0099 | [A mode is a file of rules, and each player is in one](0099-a-mode-is-a-file-of-rules-and-each-player-is-in-one.md) | Proposed (2026-12-27) |

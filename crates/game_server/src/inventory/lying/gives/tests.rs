@@ -31,7 +31,6 @@ fn giving() -> App {
             blocks: [id(CHEST)].into(),
             ..EditHolds::default()
         })
-        .init_resource::<PaidBuilding>()
         .init_resource::<Containers>()
         .init_resource::<FrameEdits>()
         .init_resource::<OwedGives>()
@@ -40,8 +39,13 @@ fn giving() -> App {
     app
 }
 
+/// The state `name` says, or the default one of the block it names.
 fn id(name: &str) -> BlockId {
-    BLOCKS.id_of(name).unwrap()
+    if let Some(state) = BLOCKS.id_of(name) {
+        return state;
+    }
+    let block = BLOCKS.type_of(name).unwrap();
+    BLOCKS.default_state(block).unwrap()
 }
 
 /// The block `name` of `pos` goes in the next tick.
@@ -73,6 +77,7 @@ fn the_right_tool_in_the_hand_gives_and_a_claimed_one_does_not() {
         let by = Breaker {
             player,
             tool: claimed,
+            at_once: false,
         };
         goes(&mut app, AT, STONE, Way::Broken, Some(by));
         ticks(&mut app, 1);
@@ -89,7 +94,11 @@ fn a_block_that_goes_at_once_looks_at_the_hand() {
         let mut app = giving();
         app.insert_resource(rules_giving(AT_ONCE, OTHER, 1, Some(PICK)));
         let player = join(&mut app, 1, 50 * U, &[(0, held, 1)]);
-        let by = Breaker { player, tool: None };
+        let by = Breaker {
+            player,
+            tool: None,
+            at_once: false,
+        };
         goes(&mut app, AT, AT_ONCE, Way::Broken, Some(by));
         ticks(&mut app, 1);
         assert_eq!(lying(&app), found, "holds {held}");
@@ -155,17 +164,54 @@ fn a_great_fall_takes_a_few_ticks_and_loses_nothing() {
     }
 }
 
-/// Where blocks are free, none gives; a container's stacks are somebody's, and come out all the same.
+/// What a player breaks gives nothing in a mode that says so; a container's stacks are somebody's, and come out
+/// all the same, and what goes by itself gives.
 #[test]
-fn where_blocks_are_free_only_containers_leave_something() {
+fn a_mode_may_have_broken_blocks_give_nothing() {
     let mut app = giving();
-    app.world_mut().remove_resource::<PaidBuilding>();
-    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    let player = join(&mut app, 1, 50 * U, &[(0, PICK, 1)]);
+    let no_drops = game_content::modes::ModeRules {
+        drops: false,
+        ..Default::default()
+    };
+    crate::test_support::live_by(&mut app, player, no_drops);
+    let by = |at_once| {
+        Some(Breaker {
+            player,
+            tool: ITEMS.id_of(PICK),
+            at_once,
+        })
+    };
+    goes(&mut app, AT, STONE, Way::Broken, by(false));
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), []);
     let chest = BlockPos::new(20, 0, 5);
     holding(&mut app, chest);
-    goes(&mut app, chest, CHEST, Way::Broken, None);
+    goes(&mut app, chest, CHEST, Way::Broken, by(true));
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(BLOCK, 7), here(OTHER, 2)]);
+    let mut app = giving();
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+}
+
+/// Broken at once by its player's mode, a block that takes time gives by what is in the hand, not by the tool
+/// its client says.
+#[test]
+fn what_a_mode_breaks_at_once_gives_by_the_hand() {
+    for (held, found) in [(PICK, vec![here(COBBLE, 1)]), (BLOCK, vec![])] {
+        let mut app = giving();
+        let player = join(&mut app, 1, 50 * U, &[(0, held, 1)]);
+        let by = Breaker {
+            player,
+            tool: None,
+            at_once: true,
+        };
+        goes(&mut app, AT, STONE, Way::Broken, Some(by));
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), found, "holds {held}");
+    }
 }
 
 /// The container of `cell` was read, and holds two stacks.
@@ -399,12 +445,11 @@ fn what_a_tick_could_not_make_is_written_with_what_it_made() {
     assert_eq!(owed(&app), Some(&[][..]));
 }
 
-/// What a run left owed is made by the next one, once, without drawing: no block is paid for there, and none
-/// gives any more.
+/// What a run left owed is made by the next one, once, without drawing: no block gives any more there.
 #[test]
 fn what_a_stop_left_is_made_once_by_the_next_run() {
     let mut app = giving();
-    app.world_mut().remove_resource::<PaidBuilding>();
+    app.world_mut().remove_resource::<LootRules>();
     let chest = BlockPos::new(20, 0, 5);
     opened_with(&mut app, vec![container(chest), gives(AT, OTHER, 3)]);
     holding(&mut app, chest);
@@ -560,6 +605,7 @@ fn what_a_block_kept_goes_with_its_own_item() {
         let by = Breaker {
             player,
             tool: ITEMS.id_of(PICK),
+            at_once: false,
         };
         goes(&mut app, AT, name, Way::Broken, Some(by));
         let kind = BLOCKS.block_type(id(name)).unwrap();
@@ -609,6 +655,7 @@ fn an_ore_asks_for_its_pickaxe() {
             let by = Breaker {
                 player,
                 tool: ITEMS.id_of(&pick),
+                at_once: false,
             };
             goes(&mut app, AT, &name(ore), Way::Broken, Some(by));
             ticks(&mut app, 1);

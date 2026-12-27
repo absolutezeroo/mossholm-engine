@@ -1,0 +1,309 @@
+//! What is written of creatures and when, and how they come back.
+
+use super::super::tests::{MORNING, Shipped, feet, field, shipped};
+use super::*;
+use crate::creatures::NotMade;
+
+const DAY: u64 = AWAY_AT_MOST;
+
+fn key(number: i64) -> CreatureKey {
+    CreatureKey::new(number).unwrap()
+}
+
+/// What is to be written by now, as its records.
+fn written(
+    creatures: &mut Creatures,
+    shipped: &Shipped,
+) -> Vec<(CreatureKey, ChunkPos, CreatureRecord)> {
+    let writes = creatures.due(creatures.now, &shipped.kinds).into_iter();
+    writes
+        .map(|write| {
+            let (chunk, record) = write.now.unwrap();
+            (write.key, chunk.pos(), record)
+        })
+        .collect()
+}
+
+fn stored(rows: &[(CreatureKey, ChunkPos, CreatureRecord)]) -> StoredCreatures {
+    StoredCreatures {
+        creatures: (rows.iter())
+            .map(|(key, _, record)| (*key, record.clone()))
+            .collect(),
+        left: 0,
+    }
+}
+
+/// A server that opens a world at `clock` where `rows` are.
+fn opened(rows: &[(CreatureKey, ChunkPos, CreatureRecord)], clock: u64) -> Creatures {
+    let index = CreatureIndex {
+        chunks: (rows.iter())
+            .filter_map(|(_, chunk, _)| ChunkKey::of(*chunk))
+            .collect(),
+        last: rows.iter().map(|(key, ..)| key.get()).max().unwrap_or(0),
+        given: Vec::new(),
+    };
+    Creatures::stored_as(index, WorldClock::at(clock))
+}
+
+fn hunger(creatures: &Creatures, shipped: &Shipped, id: CreatureId) -> i32 {
+    let creature = &creatures.all[&id];
+    let rules = &shipped.kinds.get(creature.kind).unwrap().rules;
+    let number = (rules.measures.iter())
+        .position(|(name, _)| name.ends_with(":hunger"))
+        .unwrap();
+    creature.mind.gauge(rules, number, creatures.now)
+}
+
+#[test]
+fn one_comes_back_where_it_was_with_what_time_did_to_it() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 5000);
+    let id = shipped.put(&mut creatures, &world, "cow", 3, 4);
+    creatures.all.get_mut(&id).unwrap().input.yaw = 777;
+    let rows = written(&mut creatures, &shipped);
+    let [(first, chunk, record)] = &rows[..] else {
+        panic!("{rows:?}");
+    };
+    assert_eq!((*first, *chunk), (key(1), ChunkPos::new(0, 0, 0)));
+    assert_eq!((record.at, record.yaw), (feet(3, 0, 4), 777));
+    assert_eq!((record.born, record.saved), (5000, 5000));
+    assert_eq!(record.kind, "mossholm_survival:cow");
+    assert_eq!(record.gauges.len(), 2);
+    let was = hunger(&creatures, &shipped, id);
+
+    // A cow loses a quarter of a point of what fills it each second.
+    for (away, lost) in [(0, 0), (40 * u64::from(TICK_HZ), 10_000)] {
+        let mut again = opened(&rows, 5000 + away);
+        assert!(
+            again.kept.wanted.is_empty(),
+            "not before its chunk is there"
+        );
+        again.arrived(*chunk);
+        assert_eq!(again.kept.wanted.len(), 1);
+        again.come_back(*chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+        assert!(again.kept.wanted.is_empty() && again.kept.stored.is_empty());
+        let (&back, creature) = again.all.first_key_value().unwrap();
+        assert_eq!(
+            (creature.state.pos, creature.input.yaw),
+            (feet(3, 0, 4), 777)
+        );
+        let off = was - lost - hunger(&again, &shipped, back);
+        assert!(off.abs() < 50, "{off} after {away} ticks");
+        // Its row says so already.
+        assert_eq!(written(&mut again, &shipped), []);
+    }
+
+    // Away for a year, it is as after a day.
+    let after = |away| {
+        let mut again = opened(&rows, 5000 + away);
+        again.come_back(*chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+        let (&back, _) = again.all.first_key_value().unwrap();
+        hunger(&again, &shipped, back)
+    };
+    assert_eq!(after(DAY), after(400 * DAY));
+}
+
+/// A number is never given again, even that of one that is no more.
+#[test]
+fn a_new_one_has_a_number_of_its_own() {
+    let (shipped, world) = (shipped(), field());
+    let index = CreatureIndex {
+        last: 41,
+        ..CreatureIndex::default()
+    };
+    let mut creatures = Creatures::stored_as(index, WorldClock::at(0));
+    shipped.put(&mut creatures, &world, "hen", 0, 0);
+    shipped.put(&mut creatures, &world, "hen", 4, 0);
+    let keys: Vec<_> = (written(&mut creatures, &shipped).iter())
+        .map(|(key, ..)| key.get())
+        .collect();
+    assert_eq!(keys, [42, 43]);
+}
+
+#[test]
+fn a_row_is_written_when_it_must_and_no_more() {
+    let shipped = super::super::tests::shipped_and(&[("statue.ron", r#"(body: "cow")"#)]);
+    let world = field();
+    let mut creatures = opened(&[], 0);
+    creatures.kept.every = 100;
+    let id = shipped.put(&mut creatures, &world, "statue", 0, 0);
+    let mut wrote = 0;
+    for _ in 0..1000 {
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        wrote += written(&mut creatures, &shipped).len();
+    }
+    // At first, then every hundred ticks.
+    assert!((10..=11).contains(&wrote), "{wrote}");
+
+    // Left alone, once more; then nothing.
+    creatures.look_who_lives(&[], 5);
+    assert_eq!(written(&mut creatures, &shipped).len(), 1);
+    for _ in 0..1000 {
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+    }
+    assert_eq!(written(&mut creatures, &shipped), []);
+    assert!(creatures.kept.due.is_empty());
+
+    // It leaves with its chunk, which has its row.
+    let chunk = ChunkPos::new(0, 0, 0);
+    assert_eq!(creatures.unload(chunk, &shipped.kinds), []);
+    assert!(creatures.get(id).is_none() && creatures.kept.here.is_empty());
+    assert!(creatures.kept.stored.contains(&chunk));
+}
+
+/// One that goes into another chunk says which its row was in, and leaves the memory written.
+#[test]
+fn a_row_follows_its_creature() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let id = shipped.put(&mut creatures, &world, "rabbit", 0, 0);
+    written(&mut creatures, &shipped);
+    let (from, to) = (ChunkPos::new(0, 0, 0), ChunkPos::new(-1, 0, 0));
+    let creature = creatures.all.get_mut(&id).unwrap();
+    creature.state.pos = feet(-1, 0, 0);
+    creature.chunk = to;
+    let kind = creature.kind;
+    creatures.take_out(from, kind, id);
+    creatures.put_in(to, kind, id);
+    let writes = creatures.unload(to, &shipped.kinds);
+    let [write] = &writes[..] else {
+        panic!("{writes:?}");
+    };
+    assert_eq!(write.from, [ChunkKey::of(from).unwrap()]);
+    let (chunk, record) = write.now.as_ref().unwrap();
+    assert_eq!((chunk.pos(), record.at), (to, feet(-1, 0, 0)));
+}
+
+/// A chunk read before the last save of one that left it does not make it twice.
+#[test]
+fn one_that_is_here_is_not_read_again() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    shipped.put(&mut creatures, &world, "hen", 0, 0);
+    let rows = written(&mut creatures, &shipped);
+    creatures.come_back(
+        rows[0].1,
+        stored(&rows),
+        &shipped.kinds,
+        shipped.land(&world),
+    );
+    assert_eq!(creatures.counts().0, 1);
+}
+
+#[test]
+fn one_whose_place_is_taken_stands_beside_it() {
+    let (shipped, mut world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    shipped.put(&mut creatures, &world, "hen", 5, 5);
+    let rows = written(&mut creatures, &shipped);
+    for y in 0..32 {
+        world.set_block(BlockPos::new(5, y, 5), shipped.stone());
+    }
+    let mut again = opened(&rows, 0);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        &shipped.kinds,
+        shipped.land(&world),
+    );
+    let (_, creature) = again.all.first_key_value().unwrap();
+    let at = creature.state.pos.block();
+    assert_ne!((at.x, at.z), (5, 5));
+    assert!(
+        (at.x - 5).abs() <= 2 && at.y == 0 && (at.z - 5).abs() <= 2,
+        "{at:?}"
+    );
+    // Its row is to say so.
+    assert_eq!(written(&mut again, &shipped).len(), 1);
+}
+
+/// A pack that went may come back: the rows of its creatures are not touched.
+#[test]
+fn one_whose_kind_is_gone_stays_in_its_row() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    shipped.put(&mut creatures, &world, "hen", 5, 5);
+    let mut rows = written(&mut creatures, &shipped);
+    rows[0].2.kind = "gone:dodo".to_owned();
+    let mut again = opened(&rows, 0);
+    let chunk = rows[0].1;
+    again.arrived(chunk);
+    again.come_back(chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+    assert_eq!(again.counts().0, 0);
+    assert_eq!(written(&mut again, &shipped), []);
+    assert!(again.kept.stored.contains(&chunk) && again.kept.wanted.is_empty());
+}
+
+/// Those of the world are more than may be made: they come back all the same.
+#[test]
+fn as_many_as_there_were_come_back() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let hen = shipped.kinds.named("hen").unwrap();
+    let kind = (hen, shipped.kinds.get(hen).unwrap());
+    for x in 0..3 {
+        shipped.put(&mut creatures, &world, "hen", 3 * x, 5);
+    }
+    let rows = written(&mut creatures, &shipped);
+    let mut again = opened(&rows, 0);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        &shipped.kinds,
+        shipped.land(&world),
+    );
+    assert_eq!(again.counts().0, 3);
+    let more = again.make(kind, feet(20, 0, 5), shipped.land(&world), 3);
+    assert_eq!(more, Err(NotMade::TooMany));
+}
+
+/// One that is taken away is gone from the database, whether it had a row yet or not.
+#[test]
+fn one_that_is_no_more_has_no_row() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let cow = shipped.put(&mut creatures, &world, "cow", 0, 0);
+    shipped.put(&mut creatures, &world, "hen", 4, 0);
+    shipped.put(&mut creatures, &world, "hen", 40, 0);
+    written(&mut creatures, &shipped);
+    let hen = shipped.kinds.named("hen");
+    assert_eq!(creatures.remove_around(BlockPos::new(0, 0, 0), 20, hen), 1);
+    assert_eq!(creatures.remove_around(BlockPos::new(0, 0, 0), 20, None), 1);
+    assert!(creatures.get(cow).is_none());
+    assert_eq!((creatures.counts().0, creatures.kept.here.len()), (1, 1));
+    let writes = creatures.due(creatures.now, &shipped.kinds);
+    let gone: Vec<_> = writes.iter().map(|write| (write.key, &write.now)).collect();
+    assert_eq!(gone, [(key(2), &None), (key(1), &None)]);
+    assert!(writes.iter().all(|write| write.from.len() == 1));
+    // Once.
+    assert_eq!(creatures.due(creatures.now, &shipped.kinds), []);
+}
+
+/// One that only passes is never written, and goes once it is alone for long enough.
+#[test]
+fn one_that_passes_is_not_kept() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let hen = shipped.kinds.named("hen").unwrap();
+    let kind = (hen, shipped.kinds.get(hen).unwrap());
+    let comes = Comes {
+        feet: feet(0, 0, 0),
+        yaw: 0,
+        passing: Some(super::super::Passing::new(20.0, 60)),
+    };
+    let land = shipped.land(&world);
+    let id = creatures.make_as(kind, comes, land, 9).unwrap();
+    assert_eq!(written(&mut creatures, &shipped), []);
+    let wait = |creatures: &mut Creatures, player| {
+        creatures.let_go(&[player]);
+        for _ in 0..61 {
+            creatures.tick(&shipped.kinds, land, MORNING, 100);
+        }
+        creatures.let_go(&[player]);
+        creatures.get(id).is_some()
+    };
+    assert!(wait(&mut creatures, feet(9, 0, 0)));
+    assert!(!wait(&mut creatures, feet(60, 0, 0)));
+    assert_eq!(creatures.gone, [id]);
+    assert!(creatures.passing.is_empty() && creatures.chunks.is_empty());
+}

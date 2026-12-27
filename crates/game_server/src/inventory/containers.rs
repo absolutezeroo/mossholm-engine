@@ -12,7 +12,9 @@ use game_content::screens::SlotHolder;
 use game_net::UiChannel;
 use game_persistence::{DbError, PendingContainerLoad};
 use game_protocol::{Container, UiToClient, WireStack};
-use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, VoxelWorld};
+use game_sim::{
+    Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, VoxelWorld, body_in,
+};
 use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -274,10 +276,19 @@ pub(crate) fn follow_content(
 pub(crate) fn serve_containers(
     mut containers: ResMut<'_, Containers>,
     mut holds: ResMut<'_, EditHolds>,
-    mut players: Query<'_, '_, (&mut ScreenSession, &SimPos, Option<&BodyState>)>,
+    mut players: Query<
+        '_,
+        '_,
+        (
+            &mut ScreenSession,
+            &SimPos,
+            Option<&BodyState>,
+            Option<&PlayerMode>,
+        ),
+    >,
     kept: Res<'_, ContainerBlocks>,
     world: Option<Res<'_, VoxelWorld>>,
-    bodies: Option<Res<'_, Bodies>>,
+    (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     loads: Option<Res<'_, WorldLoads>>,
 ) {
     let holds = &mut *holds;
@@ -303,13 +314,13 @@ pub(crate) fn serve_containers(
     }
     containers.prune(&world, holds);
     containers.read(loads.as_deref(), holds);
-    for (mut session, at, body) in &mut players {
+    for (mut session, at, body, mode) in &mut players {
         let (open, opening) = (session.container(), session.opening());
         let at_block = session.block();
         if open.is_none() && opening.is_none() && at_block.is_none() {
             continue;
         }
-        let motion = bodies.of(body);
+        let motion = body_in(modes.rules(mode), bodies.of(body));
         let screen_of = |cell| kept.holding.get(&block_at(cell)?).copied();
         if let Some(cell) = at_block
             && !(reaches(at.0, &motion, cell)

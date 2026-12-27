@@ -5,7 +5,22 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v56 — 2026-12-27
+## v62 — 2026-12-27
+
+- The highest value of a gauge as a player has it (ADR 0086). In `WorldToClient::Gauges`, each gauge ends with `max`, a zigzag `i32` in thousandths: a status may move it from the registry's. The client takes one under the gauge's lowest value for that value. Sent with the values, when it moves too. `CONTENT_HASH_VERSION` does not move.
+- Goldens, for the owner's review: `world_to_client` (the line of `Gauges`: each ends with its highest value); `PROTOCOL_VERSION` 62: the LAN token request's and announcement's version byte becomes `3e` (`tests/lan_golden.rs`).
+
+## v61 — 2026-12-27
+
+- Game modes (ADR 0099). A new component, `PlayerMode`, one raw byte: the number of the mode a player is in, its place among the modes of the registry snapshot. Set by the server alone, replicated to everyone and predicted by its owner. Registered last (component 12). A client that reads a number of no mode plays by the rules of a mode that says nothing.
+- `PaysForBlocks` (component 10) is gone, its mode saying as much: `Statuses` and `PlayerHurt` are now components 10 and 11.
+- `MoveAbilities` ends with `aloft`, one byte: the player flies all the time, whatever its input says.
+- Three variants appended to `SlotAction`, on the same channel and at the same rate as the others, refused to a player whose mode has no catalogue: 11, `Take { item, count, to }`, two varints of 16 bits and an option of a slot, new items of a type, at most a stack; 12, `Discard { from, count }`, as `Drop`, gone for good; 13, `DiscardAll`, no field. Answered by the slots that change.
+- In the registry snapshot, each item ends with one byte, whether it spares blocks where they break at once; and after the fluids, last of all, the modes: a count, 64 at most, then each mode's name and its rules, in name order, then an option of the number of the one a new world proposes. The client refuses names out of order and rules a pack could not say. `CONTENT_HASH_VERSION` 31.
+- The tabs of the catalogue are the client's alone: neither hashed nor sent.
+- Goldens, for the owner's review: `golden_component_bytes` (each `MoveAbilities` ends with one more byte, one line of it added, `PaysForBlocks` gone, two lines of `PlayerMode`); `golden_registration_order` (above); `ui_messages` (four lines added); `the_preimage_layout_is_pinned` (the version byte `1f`, one byte more for the item, two at the end); `PROTOCOL_VERSION` 61: the LAN token request's and announcement's version byte becomes `3d` (`tests/lan_golden.rs`).
+
+## v60 — 2026-12-27
 
 - Mending in a grid (ADR 0092). In the registry snapshot, each thing a recipe takes ends with `mends`, a varint of 16 bits after `keeps_data`: how many of its uses are given back, in a hundred, 0 for none. The client refuses a recipe whose `mends` is over 100, or is for a thing that hands on nothing or never wears. `CONTENT_HASH_VERSION` 30.
 - No message: mending is `SlotAction::Craft` of a recipe.
@@ -15,8 +30,25 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 - New variant 24 of `WorldToClient`, `ItemBroke { item, at }`: the item's number, a varint of 16 bits, and a place, three zigzag varints. Sent on the `World` channel to the clients near a player whose item lost its last use, 16 a tick at most for each client and from fewer chunks away than `Sound` (2), for them to start what their packs say of that item. A client may ignore it.
 - Fluids taken and poured with what is in hand (ADR 0047). Two variants appended to `Edit`: 4, `Scoop { cell, expected }`, three zigzag varints and the fluid's state, a varint of 16 bits; 5, `Pour { against, face, fluid }`, three zigzag varints, one byte and the fluid's state. They name no item: the server uses the one selected.
 - In the registry snapshot, after the blocks worked: a count of fluids, 256 at most, then each fluid's name, the blocks it washes away (a count, 8,192 at most, then names in order) and the items that hold it (a count, then each full item's number and its empty one's). The client refuses what a pack could not say. What is heard is not sent. Still `CONTENT_HASH_VERSION` 30.
-- The highest value of a gauge as a player has it (ADR 0086). In `WorldToClient::Gauges`, each gauge ends with `max`, a zigzag `i32` in thousandths: a status may move it from the registry's. The client takes one under the gauge's lowest value for that value. Sent with the values, when it moves too.
-- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1e`, two more counts at the end); `edit_messages` (two lines added); `PROTOCOL_VERSION` 56: the LAN token request's and announcement's version byte becomes `38` (`tests/lan_golden.rs`); `ui_messages` and `world_to_client` (one line added to each); `world_to_client` (the line of `Gauges`: each ends with its highest value).
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1e`, two more counts at the end); `edit_messages` (two lines added); `PROTOCOL_VERSION` 60: the LAN token request's and announcement's version byte becomes `3c` (`tests/lan_golden.rs`); `ui_messages` and `world_to_client` (one line added to each).
+
+## v59 — 2026-12-27
+
+- What creatures say, and what tells one from another (ADR 0097, amended). `CreatureEvent::Here` ends with `own`, one byte: the same for a creature as long as it lives, the client draws its coat and its size by it. New variant 4 of `CreatureEvent`, last of the enum: `Calls { id, call }`, `call` being a name `[a-z0-9_]+` of 1 to 32 bytes whose form is checked at decode. 39 bytes at most, and 119 for `Here`: 10 events stay under 1,200 bytes. Sent on `CreatureChannel`, once for each call of a creature the client was told of; for it to play, nothing else. No new client message.
+- Groups, calls, what one makes of the light and the weather are the server's alone, and coats, sizes and sounds the client's: neither hashed nor sent. `CONTENT_HASH_VERSION` does not move.
+- 58 is another branch's: this one never was it.
+- Goldens, for the owner's review: `creature_messages` (one byte ends the first line, one line added); `PROTOCOL_VERSION` 59: the LAN token request's and announcement's version byte becomes `3b` (`tests/lan_golden.rs`).
+
+## v57 — 2026-12-27
+
+- What creatures are doing (ADR 0097). New variant 3 of `CreatureEvent`, last of the enum: `Acts { id, act, looks_at }`: `act`, an option of a name `[a-z0-9_]+` of at most 32 bytes whose form is checked at decode; `looks_at`, an option of a new enum, `Looked`: `Player` (0), the place of a player's feet, three zigzag varints, or `Creature` (1), an id. 57 bytes at most. Sent on `CreatureChannel` when one of the two changes, and after `Here` for a creature that does something. For the client to draw alone.
+- What a creature needs, senses and decides by is the server's alone: neither hashed nor sent. `CONTENT_HASH_VERSION` does not move.
+- Goldens, for the owner's review: `creature_messages` (one line added); `PROTOCOL_VERSION` 57: the LAN token request's and announcement's version byte becomes `39` (`tests/lan_golden.rs`).
+
+## v56 — 2026-12-27
+
+- No byte changes, but lying stacks move otherwise: all the fields that reach one act on it, no longer the 8 nearest (ADR 0093, amended). A client of version 55 would draw them on another way than the server's.
+- Goldens, for the owner's review: `PROTOCOL_VERSION` 56: the LAN token request's and announcement's version byte becomes `38` (`tests/lan_golden.rs`).
 
 ## v55 — 2026-12-27
 

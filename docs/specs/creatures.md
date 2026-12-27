@@ -1,6 +1,6 @@
 # Creatures: a living world, plan
 
-Plan, written 2026-12-27; step V1 is written, neither compiled nor tested ("What V1 is", below). The owner asked for it that day: the minds of creatures, so that the
+Plan, written 2026-12-27; steps V1 to V5 are written ("What V1 is" and the next ones, below), V3 to V5 neither compiled nor tested. The owner asked for it that day: the minds of creatures, so that the
 world lives. Two decisions, both Proposed: ADR 0096 (whose a creature is, how it moves, how clients know of it) and
 ADR 0097 (how it decides). The sources are at the end.
 
@@ -26,13 +26,14 @@ What the plan must give a player, each with the part that gives it:
 | File | Says | Who reads it |
 |---|---|---|
 | `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server alone: a client is told the kind's name and its body, which the content snapshot has |
-| `creature_tags/<name>.ron` | groups of kinds, added to by any pack, as `item_tags/` | the server |
+| `creature_tags/<name>.ron` | groups of kinds, which each joins from its own file | the server |
 | `spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
 | `bodies/`, `gauges/`, `harms/`, `statuses/`, `loot/` | what exists for players, used as it is | |
 
-Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry with a gauge of ADR 0086, is poisoned
-by the same status, and gives with the tables of ADR 0092.
+Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry by the rules of a gauge of ADR 0086, is
+poisoned by the same status, and gives with the tables of ADR 0092. Its gauges are written in its own file: what a deer
+fears is nobody else's, and no player has it.
 
 ### A creature
 
@@ -40,59 +41,64 @@ by the same status, and gives with the tables of ADR 0092.
 // creatures/grazer.ron
 (
     body: "ns:grazer",
-    gauges: ["ns:life", "ns:hunger", "ns:fear"],
-    tags: ["ns:prey"],
-    senses: (
-        sees: (range: 20, angle: 280),
-        hears: 1.0,            // 1: a step at 8 blocks, a run at 16, a block broken at 24
-        smells: 6,             // blocks, through walls
-    ),
+    tags: ["prey"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
+    },
+    // At 1: a step is heard at 8 blocks, a run at 16, a block broken at 24. Smell goes through walls.
+    senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
     feels: [
-        (of: "#ns:hunters", as: fear, within: 16, adds: 60),
-        (of: "player", as: fear, within: 6, adds: 25, unless: any([trusted, sneaking])),
+        (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 70, at_once: 10),
+        (of: player, gauge: "fear", within: 6, each_s: 25),
     ],
-    group: (size: (3, 7), within: 12, leads: oldest),
     does: [
-        (name: "run", rank: 10, when: above("ns:fear", 50), do: flee(from: feared, to: 24, pace: run), calls: alarm),
-        (name: "watch", rank: 5, when: above("ns:fear", 20), do: look_at(feared), for_s: (2, 5)),
-        (name: "graze", weight: [need("ns:hunger")], when: hours(6, 20),
-            do: [go_to(block("#ns:pasture", within: 12)), act("graze", s: 2.5), turns_block("ns:bare_soil"), adds("ns:hunger", 30)]),
-        (name: "rest", weight: [0.4], when: hours(11, 14), do: lie(s: (20, 60))),
-        (name: "keep_up", rank: 1, when: away_from(leader, 10), do: go_to(leader)),
-        (name: "roam", weight: [0.2], do: wander(within: 10), again_s: (4, 12)),
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 24)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
+        (name: "graze", weight: 8, by: [low("hunger")], when: hours(from: 6, to: 20),
+            do: go_to(blocks: ["#pasture"], within: 12), then: [
+                act(name: "graze", s: (5, 14)),
+                adds(gauge: "hunger", amount: 10),
+            ]),
+        (name: "rest", weight: 3, when: hours(from: 11, to: 14), do: act(name: "lie", s: (20, 60))),
+        (name: "roam", do: wander(within: 10), again_s: (4, 12)),
     ],
-    gives: [(table: "ns:grazer")],
 )
 ```
 
-`based_on` takes another creature's file and changes what is said, as for bodies: a young, a wild and a tame one are
-one file and two short ones.
+Every field that is read today, with its bounds: `docs/pack-reference/creatures.md`. To come, each with its step: `based_on`
+(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), `gives` (V6),
+its life (V7).
 
 ### Deciding (ADR 0097)
 
 A **deed** is something the creature may do: a name, a **rank**, a **weight**, a test, and one or several **steps**.
 
-1. Deeds whose test does not hold are left out, and those still resting (`again_s`).
+1. Deeds whose `when` does not hold are left out, those whose `while` would end them at once, and those still resting
+   (`again_s`).
 2. The highest rank wins: fleeing goes before eating whatever the hunger. No number to balance across the two.
-3. Within that rank, each weight is a product of values from 0 to 1 (`need(gauge)`, `near(..)`, `rested`, a number),
-   through a curve said by its two ends. Those under half of the best are left out (`plausible`), and the draw is by
-   weight among the rest: it does not do the same thing each time, and never something silly.
-4. **It keeps to what it began**: the deed under way counts one and a half times (`keeps`, 1.5), and `for_s` gives the
-   least time before it may be left for one of its own rank. A higher rank cuts it at once.
+3. Within that rank, one is drawn by weight: `weight`, times each value of `by`, from 0 to 1 (`low(gauge)`, `high(gauge)`,
+   `between(gauge, zero, one)`, `near(who, blocks)`). Under a tenth in all, it is not begun: it does not do the same thing
+   each time, and never something silly.
+4. **It goes to its end**, unless one of a higher rank may begin or its own `while` no longer holds. Two needs whose
+   worths cross never make it waver, with no number to say so.
 
-`legs`, `head` and `voice` are apart: a deed takes the legs unless it says otherwise, so one that walks also looks at
-you and calls. A state such as "tame", "angry" or "carrying" is a **status**, so it has a length, a look, and may
-be read by any test, a script or another mod.
+`voice` is apart from the deeds: one that walks may call. A state such as "tame", "angry" or "carrying" is a **status**, so it
+has a length, a look, and may be read by any test, a script or another mod.
 
-**Tests** are those of the gauges (`when` of `gauges/`), and: `sees`, `hears`, `near(who, blocks)`, `away_from`,
-`harmed_within(s)`, `trusted`, `hours`, `weather`, `under_sky`, `lit`, `in_biome`, `on(block)`, `holds`, `alone`,
-`age`, `random`. `all`, `any`, `not` combine them.
+**Tests** read today: `gauge`, `hours`, `knows(who, within)`, `on(blocks)`, `in_fluid`,
+`group_of`, `lit`, `under_sky`, `weather`, `all`, `any`, `not`.
+To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `harmed_within(s)`, `trusted`, `in_biome`, `holds`, `age`, `random`.
 
-**Who**: `feared`, `prey` (what it may eat), `striker` (who harmed it last), `leader`, `parent`, `young`, `mate`,
-`owner`, `player`, a kind, a tag. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
+**Who**, today: `player`, `one_of` (kinds and `#groups`), `cause(gauge)`, the one that moves that gauge the most: who it
+fears; `leader` and `group`, those it keeps to. To come: `prey` (what it may eat), `striker` (who harmed it last), `parent`,
+`young`, `mate`, `owner`. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
 `shelter` (a roof), `sound` (the last heard), `last_seen(who)`.
 
-**Steps**, a closed list. What it cannot say, a script does.
+**Steps**, a closed list. What it cannot say, a script does. Read today: `wander`, `go_to` (blocks), `flee`, `approach`,
+`follow`, `to_cover`, `call`, `stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the
+look), `adds`.
 
 | Theme | Steps |
 |---|---|
@@ -108,25 +114,29 @@ creature tries an impossible way at every thought.
 
 ### Senses and memory
 
-- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range, dark halves
-  it unless it `sees_in_dark`. A look at most every quarter of a second, at the 16 nearest.
-- **Heard**: a noise is an event with a range, made by what is already known: a step, a run, a landing, a block broken
-  or placed, a door, a call. Nobody listens to silence: no noise, no cost. Walls do not stop it, they halve it.
-- **Remembered**: eight others at most, each with where and when it was last seen, and a feeling from −100 to 100 that
-  fades. Feeding adds, striking takes away much. Trust is saved, the rest is not.
+- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range, and the dark leaves
+  of it what `dark` says. A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
+- **Heard**: how loud one is comes from what its body does: nothing when it stands or sneaks, a step, a run. A block
+  broken or placed is heard at once, from 24 blocks. A wall halves it.
+- **Only those its file speaks of** are looked at: a herd costs nothing to its own.
+- **Remembered**: eight others at most, each with where and when it was last sensed, for ten seconds: one that ran behind
+  a wall is still fled. A feeling by individual, that feeding and striking move, comes with V6 and V7, and is saved.
 - **Tells its group**: `call` is the only way: the far one that heard nothing goes on grazing.
 
 ### Finding a way
 
 1. **Straight ahead** when the ground allows it: most short walks need no search.
 2. **A search (A\*) over the places where that body can stand**: its width and height, the step it climbs, its jump, the
-   fall it accepts, water, doors it opens. Blocks that harm are closed, `avoids` and `likes` (tags) cost more or less.
-   At most 48 blocks and 4,000 places looked at; beyond, it goes towards and searches again on the way.
-3. **One search for many**: those of one body that go to the same place share it.
+   fall it accepts, fluids. Blocks that harm are closed, and those of `never` (a fence, however low); `avoids` and
+   `likes` (names or tags) cost more or less. At most 48 blocks and 4,000 places looked at; beyond, it goes towards
+   and searches again on the way.
 
 A search is made on the server's own threads from a snapshot of the chunks, which costs a count of references, never in
-the tick. While it waits the creature turns and starts walking. The way is checked as it is walked: a block that
+the tick. While it waits the creature stands. The way is checked as it is walked: a block that
 changed on it, a second without progress, and it is searched again, three times, then the deed fails.
+
+One search shared by those of one body that go to the same place was planned, and set aside: out of the tick and
+sixteen a tick at most, there is nothing to spare yet. To be looked at again if a measure says so.
 
 Seen and set aside: `bevy_northstar` (0.8, for Bevy 0.20) keeps a whole grid to be built again after edits and says
 nothing of steps, falls nor body sizes; `big-brain` makes entities of each scorer, and its own page names two older
@@ -182,8 +192,8 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 |---|---|
 | `creatures_most` | 2,000 |
 | `creatures_alive_radius`, `creatures_told_radius` (columns) | 5, 4 |
-| `creatures_moved_per_tick`, which bounds the thoughts too until they cost more (V2) | 1,000 |
-| `creature_ways_per_tick`, `creature_way_places` | 16, 4,000 |
+| `creatures_moved_per_tick`, which bounds the thoughts too | 1,000 |
+| `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads` | 16, 4,000, 1 |
 
 `world.ron` gains `dangers: true`: false, nothing strikes a player (a world to build in).
 
@@ -203,9 +213,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 |---|---|
 | Events | `on_came`, `on_harmed`, `on_died` (by whom, of what), `on_used` (a player used an item on it), `on_deed` (one that says `told: true`), `on_born` |
 | Reads | `near(at, blocks, kind?)`, `kind`, `position`, `gauge`, `has_status`, `trust(creature, player)`, `data` |
-| Commands | `spawn`, `remove`, `do(creature, deed)`, `set_gauge`, `give_status`, `harm`, `set_trust`, `set_data`, `name` |
+| Commands | `spawn`, `remove`, `request_deed(creature, deed)`, `set_gauge`, `give_status`, `harm`, `set_trust`, `set_data`, `name` |
 
-A script never thinks for a creature at every tick: it adds deeds by file, and `do` asks for one, at a rank. A boss, a
+A script never thinks for a creature at every tick: it adds deeds by file, and `request_deed` asks for one, at a rank (`do` is a word of
+Luau's own). That it was asked for, that it began and that it ended are told apart: a flight may cut it. A boss, a
 shopkeeper, a golem that carries from chest to chest or a mount are made of those.
 
 ## Steps
@@ -236,13 +247,79 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   into a fluid it is not already in, never beside a chunk that is not loaded.
 - No block is placed where one stands, by the server's word and in the client's prediction. What a piston pushes, what
   falls and what flows does not ask: left out for its cost, to be settled with what harms them (V6).
-- To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` can hold some
-  once they are saved (V4).
+- To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` could hold some
+  now that they are saved: not written.
 
-**The reasons are shown from V2**: aimed at with F3, a creature says its deed, the ranks and weights of the others and why
-each was left out, its gauges, what it senses and its way, drawn. Without it nobody can write a creature. And
-`cargo xtask creature-lab <kind>` plays a thousand of its days without the game and says how long it did what:
-an animal that starves in a field is found there, not in play.
+### What V2 is
+
+- The file above: gauges of its own, senses, what others do to the gauges, tests, steps one after the other. The twelve
+  animals graze or peck, lie down at noon, sleep at night, look up at who comes and run; hunters follow prey, and
+  catch nothing before V6.
+- What is seen of it goes to clients as `Acts` (protocol 57): the act it plays, a clip of its look's `acts`, laid over its
+  body at rest, and whom it looks at, to whom the look's `head` turns. A player is said by the place, never by name, and
+  only to a client that receives that player.
+- **The reasons**: `/why` aimed at a creature says its deed and since when, its gauges, whom it knows of, and of each other
+  deed why it is not that one. Without it nobody can write a creature. Not live in F3 yet, nor drawn: `/why` is enough
+  to write one, and the inspector of F3 speaks of blocks.
+- `cargo xtask creature-lab <kind>[=count] ... [--days N]` lives its days without the game, on a flat field, and says how
+  long and how often it did what, how its gauges went and which deeds none ever did: an animal that starves in a field
+  is found there, not in play. A test lives a day of each of the game's.
+- A deed that cannot be done rests two seconds at least, and another is tried at once, three in a thought at most.
+
+### What V3 is
+
+- `ways` in a creature's file: `never`, `avoids`, `likes` (blocks and tags), `fluids: never | wades | swims`, `drops` in
+  blocks. All of it is optional: without it, it goes into no fluid and goes down two of its jumps.
+- `go_to`, `approach` and `flee` go round what stops them; `wander` turns away, as before: a walk without an aim is not worth
+  a search. One that flees runs straight, and looks for a way out when it is shut in or gains no ground.
+- What harms is closed to all, whatever the file says: hot blocks, harmful fluids.
+- The game's: a tag `fences` (wooden fences and low walls), which holds cow, pig, sheep, hen, rabbit, crab, boar and wolf; deer leap
+  them, birds come down from anywhere; those of the woods swim where they must.
+- No way at all: the deed rests ten seconds, for all that can be reached was looked at. `/why` says when one waits for a way or
+  goes round.
+- Settings of the server: `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads`.
+- Left out: opening doors, climbing ladders. No animal of the game does either; a door is an edit, which comes with those
+  that change blocks (V6 on).
+
+### What V4 is
+
+- Each has one row in the world's database, in the chunk it stands in, under a number never used again: its kind, place,
+  heading, gauges, when it was born and when that was so. Written when it comes, when it goes into another chunk, when the
+  players leave it, when it goes with its chunk, and every `creature_save_interval_ticks` (five minutes) while it lives: a
+  crash takes back that much of one that stays in its chunk, and never makes two of it.
+- It comes back with its chunk, its gauges as time left them, a day of absence at most: hungry, never starved. What it was
+  doing, whom it knew and what it asked for are forgotten. Its place taken, it stands within two blocks, else it stays
+  asleep in the database, as does one whose pack is gone.
+- `spawns/<name>.ron` says where a kind comes from: `with_land` (a piece of 64 blocks by 64 in so many has a group, once
+  and for all, drawn from the seed: worlds made before get theirs as their land is next seen) and `over_time` (around who plays, out
+  of the sight of all, fewer than `most_near`). `where` asks biomes, blocks, the open sky or not, a height, a light; `hours`
+  holds for `over_time`. `leaves` makes one that is not kept and goes when nobody is near: for the things of the dark.
+- Light is worked out by the server at the places tried alone: lamps and sky, a level less a block, the night at 4 of 15.
+- The game's: each of the twelve animals has its file. Rabbits and birds come back slowly; the others do not, before V7 and V10.
+- `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
+- Left for later: `most_close` (V7), a world's option against danger (V6).
+
+### What V5 is
+
+- **Groups.** `group: (within, most, of)`: the oldest of those around leads, so all of them find the same one and nothing of
+  it is kept nor sent. Past `most`, the next oldest leads another group. `leader` and `group` are read wherever a file says
+  who; `follow(who, least, most, s)` keeps between two distances. Two that stand in one place part: the younger steps aside.
+- **Calls.** `calls` are what it may say, each heard so far and maybe `about` somebody; `voice` says when it says one by
+  itself, whatever it is doing, and the step `call` says one in a deed. `heeds` is what a call of others does to its
+  gauges. A call is a noise as well: who hunts the caller hears it. One that was told of somebody does not tell it again:
+  an alarm goes as far as the call of the one that saw.
+- **Day, night and weather.** The tests `lit`, `under_sky`, `weather` and the step `to_cover`; in the dark one is seen from
+  less far (`sees.dark`), and through a wall one is heard half as far. The same work in one place is heard less and less.
+- **What one hears and sees of it.** In its look: `calls`, sounds and particles with each movement (`gives`) and each act,
+  its `steps` on the sounds of the ground, `coats` (a tint, or another picture on the same model) and `sizes`. The coat and the size
+  go by a number the server tells once, drawn from the number it is saved under: the same after a year.
+- `Here` holds that number and `Calls` is new (protocol 59).
+- **The game's**: cows, sheep, pigs, boars, hens, does and roebucks in herds, wolves in packs, small birds in flocks;
+  deer of the three kinds heed one another's bark; rabbits stamp; one wolf howls in the night and the others answer it once; stags
+  bellow from evening to morning; small birds sing by day when it does not rain; rain sends sheep, pigs, hens, rabbits and birds under
+  something, a storm cows too. Colours of eight kinds are pictures by the same generator, those of deer and boars are tints.
+  The voices are computed by `tools/sounds/creatures.py`, but for the songs, which are recordings the game had.
+- Left for later: a call moves nothing of the body; a size by age (V7); `in_biome` (V10).
 
 ## Cases, each a test before the code
 
@@ -252,10 +329,18 @@ an animal that starves in a field is found there, not in play.
 | A block is put in it, or a piston pushes one | Taken out as a stack is; no room, it is harmed as the pack says, or stays |
 | It falls out of the world, drowns, burns | As a player: gauges and harms, nothing of its own |
 | It is stuck for a minute | The deed fails; a wander of last resort; never moved by magic in sight |
-| The way needs a door, a slab, a ladder, a farm's fence | What its body can do and its file opens; a fence is higher than its jump |
+| The way needs a door, a slab, a ladder, a farm's fence | What its body can do; a shut door is a wall; a fence holds those whose file says `never` |
+| No way, a way changed as it is walked, no answer from the server | It rests ten seconds; looked for again, three times in all; it gives up after five seconds |
+| The only way is hot, wet, or off a height | Never, by `fluids`, by `drops`; into a fluid only to get somewhere |
+| A corner, a hedge, a hunter at the only way out | It runs past them; with no way out at all, it runs on as it can |
+| A hundred ask at once | So many a tick, the oldest first; the others stand |
 | It dies as the server stops | Its row goes and what it gives is written in one commit: never both, never neither |
 | It is struck twice in one tick, by two | Dies once; both are told |
-| It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved |
+| It is saved in a chunk, crosses, and the server crashes | One row: it is where it was last saved (the kill tests of `game_persistence`, whose creatures cross chunks; restarts of the real server: `tests/connection/creatures.rs`) |
+| Its old chunk is loaded before its new row is written | Not before that is confirmed; a number that is here is never read twice |
+| Its rows cannot be read | Tried again each second; one that is damaged stays as it is, and the chunk without it |
+| A piece of land comes while its ground is not loaded, or the server is full | Given later; hunted out or without a fit place, never again |
+| The top of a wood is leaves, a roof or a bridge | With `on`, the ground asked for under them; else what is on top |
 | Its pack was removed | Kept asleep, unseen, back with the pack |
 | Its file changed body and no longer fits | Put at the nearest free place, else kept asleep |
 | A player joins, comes back to life or is in a menu beside a hunter | Not a target for 5 seconds; a safe place is safe |
@@ -263,6 +348,16 @@ an animal that starves in a field is found there, not in play.
 | Hundreds shut in a hole | They keep apart by steering; past `most_close` none is born; the budget holds, thoughts wait |
 | Two hunters, one prey | One eats what lies; the other's step fails |
 | The leader dies | The oldest left leads; alone, it looks for another group of its kind |
+| The leader is farther than `within` | It leads no more: the oldest of those near does, until they meet again |
+| Two groups meet | One, led by the oldest of all, up to `most`; the others make the next one |
+| An alarm goes from one to the next for ever | Only one that sensed by itself says it |
+| A call at every tick | Never two in half a second, whatever the file says; 64 hear one at most, and eight wait to be heeded |
+| One that sleeps | Says nothing; hears half as well |
+| It rains and there is nothing to stand under | The deed fails and rests; it goes on in the rain |
+| Two bodies in one place | The one that came last steps aside, unless its deed takes it elsewhere |
+| A client was not told of the caller, or has not drawn it | Not told of the call; or heard from where it is |
+| The picture of a coat is missing | Its model's own, and the log says so |
+| The days in the lab, which has no sky | No weather, in the open, the light of the hour |
 | `/time` jumps, or an unloaded year | One step of catching up, bounded; nobody starves while nobody looks |
 | A noise in a loop to pull them (a door, a machine) | The same noise from the same place is heard less and less |
 | Single player paused | Everything stands: the world's clock does |
@@ -282,6 +377,10 @@ Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what h
 sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
 
 ## Read on 2026-12-27
+
+- The owner's guide, `docs/refs/Mossholm_Animale.md`: what each step must show before the next. From it, for later: places
+  remembered with a date (refuge, pasture, danger) and three traits that are born with one (V7), the count of a region that
+  always adds up (V10), a way asked of the body's own neighbours in water and in the air (V9).
 
 - Deciding: Kevin Dill, *Dual-Utility Reasoning* (Game AI Pro 2, ch. 3): rank, then weight, dropping what is far below the
   best; Mike Lewis, *Choosing Effective Utility-Based Considerations* (Game AI Pro 3, ch. 13): products of curves from 0 to

@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+use bevy::prelude::Entity;
+use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::{Checkpoint, ChunkBlob, ChunkKey};
 use game_protocol::ChunkPayload;
+use game_sim::{Modes, PlayerMode};
 use game_voxel::{BlockId, BlockRegistry, ChunkPos, ChunkRevision};
 use game_worldgen::WorldGenerator;
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
@@ -115,9 +118,29 @@ pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
     .unwrap()
 }
 
+/// Copies the definitions of the pack `from` into `to`, each file's text through `rewritten`: the
+/// `.ron` files of every folder it has but `assets/`. No folder is named here, because its files name
+/// each other: one left out, and the pack is refused.
+pub(crate) fn copy_definitions(from: &Path, to: &Path, rewritten: impl Fn(String) -> String) {
+    for folder in std::fs::read_dir(from).unwrap() {
+        let folder = folder.unwrap();
+        if !folder.path().is_dir() || folder.file_name() == "assets" {
+            continue;
+        }
+        let copy = to.join(folder.file_name());
+        std::fs::create_dir_all(&copy).unwrap();
+        for file in std::fs::read_dir(folder.path()).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_some_and(|extension| extension == "ron") {
+                let text = std::fs::read_to_string(&file).unwrap();
+                std::fs::write(copy.join(file.file_name().unwrap()), rewritten(text)).unwrap();
+            }
+        }
+    }
+}
+
 /// The repository's content folder copied into `dir`, what a server reads of it (each pack's
-/// `pack.ron`, `worldgen.ron` and the folders it lists), for a test that adds
-/// packs to it. Returns the copy.
+/// `pack.ron`, `worldgen.ron` and definitions), for a test that adds packs to it. Returns the copy.
 pub(crate) fn copied_content(dir: &Path) -> PathBuf {
     let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let content = dir.join("content");
@@ -132,24 +155,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
                 std::fs::copy(from.join(file), to.join(file)).unwrap();
             }
         }
-        for folder in [
-            "blocks",
-            "block_tags",
-            "items",
-            "bodies",
-            "screens",
-            "skies",
-            "worldgen",
-        ] {
-            let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
-                continue;
-            };
-            std::fs::create_dir_all(to.join(folder)).unwrap();
-            for entry in entries {
-                let entry = entry.unwrap();
-                std::fs::copy(entry.path(), to.join(folder).join(entry.file_name())).unwrap();
-            }
-        }
+        copy_definitions(&from, &to, |text| text);
     }
     content
 }
@@ -315,4 +321,11 @@ pub(crate) fn wait_until(timeout: Duration, mut done: impl FnMut() -> bool) {
         assert!(Instant::now() < deadline, "not reached in time");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// Puts `player` in a mode of these `rules`, the only one there is.
+pub(crate) fn live_by(app: &mut bevy::app::App, player: Entity, rules: ModeRules) {
+    let modes = ModeTable::new(vec![("a:mode".to_owned(), rules)], None).unwrap();
+    app.insert_resource(Modes(modes));
+    app.world_mut().entity_mut(player).insert(PlayerMode(0));
 }

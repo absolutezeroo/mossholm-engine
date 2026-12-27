@@ -38,7 +38,7 @@ where
 }
 
 /// Blocks, in 1/4096.
-pub(super) fn blocks<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i32>, D::Error> {
+pub(crate) fn blocks<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i32>, D::Error> {
     scaled(from, f64::from(SUB_BLOCK_UNITS))
 }
 

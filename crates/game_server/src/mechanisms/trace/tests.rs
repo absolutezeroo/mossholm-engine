@@ -18,7 +18,7 @@ const BLOCKS: [(&str, &str); 13] = [
     (
         // Answers a rock beside it, once.
         "eye.ron",
-        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [responds(rules: [
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [interact(action: use), responds(rules: [
             (on: [pressed], do: [change(property: \"on\", action: toggle)]),
             (on: [beside()], when: { \"on\": false }, if: beside(blocks: [\"mossholm:rock\"]),
              do: [change(property: \"on\", action: toggle)])])])",

@@ -6,8 +6,10 @@
 //!
 //! The request names the last tick its client had simulated and is answered at the next one, once the
 //! edits before it are applied, as an emote is. It is refused when its player is dead or may not
-//! interact (ADR 0041), when it does not hold the item where items are paid for, and when the block
+//! interact (ADR 0041), when it does not hold the item, and when the block
 //! it names is out of reach or in an area that keeps it out.
+//!
+//! In a mode whose items are free (ADR 0099) a use costs nothing and starts no cooldown.
 //!
 //! A use may cost some of the item's own (`durability`, `costs: (use: 3)`): they are taken once the
 //! scripts ran, in the same frame ([`PaysUses`]), from the very stack that was used, so that a script reads
@@ -17,9 +19,9 @@
 
 use bevy::log::debug;
 use bevy::prelude::*;
-use game_net::{PaysForBlocks, PlayerAction};
+use game_net::PlayerAction;
 use game_protocol::ItemId;
-use game_sim::{Bodies, BodyState, Items, SimPos, TICK_HZ, Tick};
+use game_sim::{Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, TICK_HZ, Tick, body_in};
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
 
@@ -123,14 +125,14 @@ type User = (
     (&'static SessionPlayer, Option<&'static ControlledBy>),
     (Option<&'static Inventory>, Option<&'static mut OwedUses>),
     Option<&'static SelectedSlot>,
-    Has<PaysForBlocks>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
 fn answer_uses(
     tick: Res<'_, Tick>,
     kinds: Option<Res<'_, Items>>,
-    bodies: Res<'_, Bodies>,
+    (bodies, modes): (Res<'_, Bodies>, PlayModes<'_>),
     (areas, limits): (Option<Res<'_, Areas>>, Option<Res<'_, EditLimits>>),
     mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,
@@ -151,7 +153,7 @@ fn answer_uses(
         (session, link),
         (inventory, mut all_owed),
         slot,
-        pays,
+        mode,
         dead,
     ) in &mut players
     {
@@ -163,26 +165,29 @@ fn answer_uses(
             continue;
         };
         using.answered = Some(now);
+        let rules = modes.rules(mode);
         let used = (|| {
             if dead {
                 return Err("its player is dead");
             }
             let rights = link.and_then(|link| rights.get(link.owner).ok());
-            if !edit_rights(server.as_deref(), rights).1 {
+            if !edit_rights(server.as_deref(), rights, rules).1 {
                 return Err("its player may not interact");
             }
             let item = (kinds.as_deref())
                 .and_then(|kinds| kinds.get(kind))
                 .ok_or("no such item")?;
-            let cooldown = item.cooldown.as_ref();
+            let cooldown = item.cooldown.as_ref().filter(|_| !rules.free_items);
             if cooldown.is_some_and(|it| cooldowns.left(&it.group, now) > early) {
                 return Err("its player still waits to use it again");
             }
-            let owed = if pays {
-                let slot = slot.map_or(0, |slot| slot.0);
-                let held = (inventory.and_then(|inventory| inventory.get(slot)))
-                    .filter(|held| held.name == item.name)
-                    .ok_or("its player holds none")?;
+            let slot = slot.map_or(0, |slot| slot.0);
+            let held = (inventory.and_then(|inventory| inventory.get(slot)))
+                .filter(|held| held.name == item.name)
+                .ok_or("its player holds none")?;
+            let owed = if rules.free_items {
+                None
+            } else {
                 let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
                 let id = held.item;
                 // Those of the blocks it mined too.
@@ -200,11 +205,9 @@ fn answer_uses(
                     kind,
                     uses,
                 })
-            } else {
-                None
             };
             if let Some(at) = at {
-                if !reaches(pos.0, &bodies.of(body), at) {
+                if !reaches(pos.0, &body_in(rules, bodies.of(body)), at) {
                     return Err("the block is out of reach");
                 }
                 let kept = (areas.as_deref())
@@ -223,7 +226,7 @@ fn answer_uses(
                 using.owed.extend(owed);
                 // The others see the hand move (ADR 0074).
                 action.used = action.used.wrapping_add(1);
-                if let Some(cooldown) = &item.cooldown {
+                if let Some(cooldown) = item.cooldown.as_ref().filter(|_| !rules.free_items) {
                     cooldowns.start(kind, cooldown, now);
                     if let Some(saves) = saves.as_deref_mut() {
                         Cooldowns::save(&mut cooldowns, saves, *session, now);

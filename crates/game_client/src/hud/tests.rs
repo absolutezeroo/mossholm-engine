@@ -228,7 +228,8 @@ fn the_shipped_displays_show_the_shipped_gauges() {
     let survival: Vec<_> = (huds.0.iter())
         .filter(|hud| hud.pack == "mossholm_survival")
         .collect();
-    assert_eq!(survival.len(), 2);
+    // Breath, hunger, life.
+    assert_eq!(survival.len(), 3);
     for hud in survival {
         let condition = hud.look.root.visible_if.as_deref();
         assert!(condition.is_none_or(|text| HudShown::of(&table, &hud.pack, text).is_some()));

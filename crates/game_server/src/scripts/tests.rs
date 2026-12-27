@@ -76,6 +76,7 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
     let script = |name: &str, source: &str| PackScript {
         name: format!("ns:{name}"),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(
         &mut app,

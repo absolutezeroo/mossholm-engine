@@ -38,7 +38,7 @@ fn played(rate: u32, clips: &Clips) -> Vec<Vec<BonePose>> {
         }
         let seconds = 1.0 / rate as f32;
         fades.advance(seconds, 4.0 * seconds, &clips.slots);
-        if (frame + 1) * 20 % rate == 0 {
+        if ((frame + 1) * 20).is_multiple_of(rate) {
             poses.push(pose(&fades, clips));
         }
     }

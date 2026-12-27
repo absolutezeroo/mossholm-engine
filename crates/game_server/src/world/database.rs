@@ -28,6 +28,7 @@ use game_content::{
     bodies::PackBodies,
     gauges::{GaugeTable, PackGauges},
     items::ItemRegistry,
+    modes::ModeTable,
     pack::OnDeath,
     recipes::RecipeTable,
     screens::ScreenDefs,
@@ -102,6 +103,8 @@ pub struct LoadedWorld {
     pub lying: crate::lying::Lying,
     /// What the blocks that went are to leave still (ADR 0092): insert it with [`Self::lying`].
     pub owed: crate::inventory::OwedGives,
+    /// The chunks with creatures in them (ADR 0096), and the land that was given its own: likewise.
+    pub creatures_there: crate::creatures::Creatures,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
@@ -118,6 +121,8 @@ pub struct LoadedWorld {
     pub loot: game_content::loot::PackLoot,
     /// The content's recipes (ADR 0092), as `items`.
     pub recipes: RecipeTable,
+    /// The content's modes (ADR 0099), as `items`.
+    pub modes: ModeTable,
     /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
     pub scripts: Vec<game_content::scripts::PackScript>,
     /// What the scripts' packs keep in this world, for [`crate::insert_scripts`].
@@ -192,6 +197,9 @@ pub struct WorldRules {
     pub allow_cheats: bool,
     /// Its `world.ron`'s `on_death`.
     pub on_death: OnDeath,
+    /// The mode its players start in (ADR 0099): the one its `world.ron` names, or for one that names none,
+    /// or one no pack has any more, what [`ModeTable::of_unnamed_world`] says.
+    pub mode: Option<u8>,
     /// Its database records a cheat used.
     pub cheats_used: bool,
     /// The next player id this world gives (every smaller one is one of its players); `None`
@@ -205,6 +213,7 @@ impl LoadedWorld {
         WorldRules {
             allow_cheats: self.meta.allow_cheats,
             on_death: self.meta.on_death,
+            mode: self.meta.mode_among(&self.modes),
             cheats_used: self.report.cheats_used.is_some(),
             next_player: self.player_ids.next(),
         }
@@ -311,6 +320,7 @@ pub fn open_world_database(
         creatures,
         loot,
         recipes,
+        modes,
         scripts,
         screens,
         skies,
@@ -357,6 +367,7 @@ pub fn open_world_database(
         &skies,
         &gauges.table(),
         &recipes,
+        &modes,
     );
     let hash_text = content_hash.to_string();
     let content_change = match client
@@ -368,7 +379,7 @@ pub fn open_world_database(
         Some(previous) => ContentChange::Changed { previous },
     };
     // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
-    // screens, the skies, the gauges or the recipes.
+    // screens, the skies, the gauges, the recipes or the modes.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
@@ -377,6 +388,7 @@ pub fn open_world_database(
         &PackSkies::default(),
         &GaugeTable::default(),
         &RecipeTable::default(),
+        &ModeTable::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -466,6 +478,8 @@ pub fn open_world_database(
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
     let owed = crate::inventory::OwedGives::saved(&mut client, &items).map_err(request)?;
+    let creatures_there =
+        crate::creatures::Creatures::saved(&mut client, clock).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -492,6 +506,7 @@ pub fn open_world_database(
             creatures,
             loot,
             recipes,
+            modes,
             scripts,
             mod_data,
             screens,
@@ -509,6 +524,7 @@ pub fn open_world_database(
             item_ids,
             lying,
             owed,
+            creatures_there,
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

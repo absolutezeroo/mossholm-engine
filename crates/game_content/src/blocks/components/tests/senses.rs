@@ -20,6 +20,7 @@ fn packs(files: &[(&str, &str)]) -> LoadedPacks {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }])
     .unwrap()
 }
@@ -56,11 +57,11 @@ fn what_a_block_counts_is_read_per_state() {
     assert_eq!((rule.each, rule.keeps_ms), (2, 500));
     assert_eq!(rule.takes, None);
     // Four steps, dry and wet: each state shows one, and keeps the rest of itself when it shows another.
-    assert_eq!(rule.level, [0, 0, 1, 1, 2, 2, 3, 3]);
-    assert_eq!(rule.shows[4], [0, 2, 4, 6]);
-    assert_eq!(rule.shows[1], [1, 3, 5, 7]);
-    for (state, shows) in rule.shows.iter().enumerate() {
-        assert_eq!(shows[usize::from(rule.level[state])], state);
+    assert_eq!(rule.steps.level, [0, 0, 1, 1, 2, 2, 3, 3]);
+    assert_eq!(rule.steps.shows[4], [0, 2, 4, 6]);
+    assert_eq!(rule.steps.shows[1], [1, 3, 5, 7]);
+    for (state, shows) in rule.steps.shows.iter().enumerate() {
+        assert_eq!(shows[usize::from(rule.steps.level[state])], state);
     }
 }
 

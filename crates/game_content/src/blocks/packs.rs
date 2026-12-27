@@ -28,6 +28,7 @@ use super::{
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{ItemJoins, ItemPack, ItemRegistry, load_items};
+use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{MAX_SCREENS, ScreenDefs, SlotHolder, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
 use crate::{
@@ -39,8 +40,8 @@ use crate::{
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
 /// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055),
-/// its `screens/` files (ADR 0071), its `skies/` files (ADR 0080) and its `gauges/` files
-/// (ADR 0086), listed the same way; a folder that is not there has none.
+/// its `screens/` files (ADR 0071), its `skies/` files (ADR 0080), its `gauges/` files
+/// (ADR 0086) and its `modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -52,6 +53,7 @@ pub struct PackSource<'a, S> {
     pub screen_files: &'a [(S, S)],
     pub sky_files: &'a [(S, S)],
     pub gauge_files: &'a [(S, S)],
+    pub mode_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -70,6 +72,8 @@ pub struct LoadedPacks {
     pub skies: PackSkies,
     /// Every gauge and its rules (ADR 0086).
     pub gauges: PackGauges,
+    /// Every mode, and the one a new world proposes (ADR 0099).
+    pub modes: ModeTable,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
     /// Each block type's components as its file writes them, by type name, then by component
@@ -149,6 +153,9 @@ pub struct ServerRules {
     /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
     /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
     pub movers: super::components::Movers,
+    /// The blocks that keep a fluid, and those that move it (ADR 0098), the fluids they accept named once
+    /// every pack is read ([`super::load_reservoirs`]).
+    pub reservoirs: super::components::Reservoirs,
     /// The items that burn in them.
     pub fuels: crate::items::FuelItems,
     /// The items that hold a fluid, as their files write them: the recipes' table has them resolved
@@ -276,6 +283,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut body_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut mode_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     let mut screens = BTreeMap::new();
     let mut accepts = BTreeMap::new();
@@ -293,6 +301,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         body_files.push(pack.body_files);
         sky_files.push(pack.sky_files);
         gauge_files.push(pack.gauge_files);
+        mode_files.push(pack.mode_files);
         for (stem, mut screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
             let name = format!("{}:{stem}", manifest.id);
             if name.len() > MAX_BLOCK_NAME_LEN {
@@ -528,6 +537,24 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         }
         Err(other) => return Err(other),
     };
+    let mode_packs: Vec<ModeSource<'_, S>> = loaded
+        .iter()
+        .zip(&dirs)
+        .zip(&mode_files)
+        .map(|(((manifest, _), dir), files)| ModeSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let modes = match load_modes(&mode_packs, &screens) {
+        Ok(modes) => modes,
+        Err(LoadError::Invalid(found)) => {
+            errors.extend(found);
+            ModeTable::default()
+        }
+        Err(other) => return Err(other),
+    };
     let registry = build_registry(errors, &loaded, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
@@ -607,6 +634,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .filter_map(|block| Some((block.name.clone(), super::components::type_worked(block)?)))
         .collect();
+    let reservoirs =
+        super::components::reservoirs_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let networks =
         super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
@@ -633,6 +662,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         screens: ScreenDefs::new(screens),
         skies,
         gauges,
+        modes,
         components,
         rules: ServerRules {
             collapse,
@@ -661,6 +691,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             works,
             worked,
             movers,
+            reservoirs,
             fuels,
             pouring,
             accepts,

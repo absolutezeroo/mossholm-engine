@@ -1,0 +1,122 @@
+//! Creatures in a tick's transaction (ADR 0096), and what the server reads of them as the world opens.
+
+use sqlx::{Sqlite, SqlitePool, Transaction};
+
+use crate::chunk::time_to_db;
+use crate::creature::{CreatureIndex, CreatureRecord, CreatureWrite, LandGiven};
+use crate::{ChunkKey, DbError, StoredGauge, TickBatch};
+
+/// Checked before anything is written, as the rest of the batch.
+pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
+    let refused = |fault: &str| Err(DbError::InvalidBatch(format!("creature: {fault}")));
+    if let Some(fault) = batch.creatures.iter().find_map(CreatureWrite::fault) {
+        return refused(fault);
+    }
+    if batch.land_given.iter().any(|given| !given.is_valid()) {
+        return refused("land given by a file that has no name");
+    }
+    Ok(())
+}
+
+/// The tick's creatures, and the land given those that came with it: both or neither.
+pub(super) async fn write(
+    tx: &mut Transaction<'static, Sqlite>,
+    batch: &TickBatch,
+) -> Result<(), DbError> {
+    for write in &batch.creatures {
+        match &write.now {
+            Some((chunk, record)) => put(tx, write.key.get(), *chunk, record).await?,
+            None => {
+                // Its gauges go with it.
+                sqlx::query("DELETE FROM creature WHERE creature_id = ?1")
+                    .bind(write.key.get())
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    for LandGiven { spawn, piece } in &batch.land_given {
+        sqlx::query(
+            "INSERT INTO creature_land (spawn, piece) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+        )
+        .bind(spawn)
+        .bind(piece.get())
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+async fn put(
+    tx: &mut Transaction<'static, Sqlite>,
+    key: i64,
+    chunk: ChunkKey,
+    record: &CreatureRecord,
+) -> Result<(), DbError> {
+    let CreatureRecord {
+        kind,
+        at,
+        yaw,
+        born,
+        saved,
+        gauges,
+    } = record;
+    sqlx::query(
+        "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+         ON CONFLICT (creature_id) DO UPDATE SET chunk = excluded.chunk, kind = excluded.kind, \
+         x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, \
+         born = excluded.born, saved = excluded.saved",
+    )
+    .bind(key)
+    .bind(chunk.get())
+    .bind(kind)
+    .bind(i64::from(at.x))
+    .bind(i64::from(at.y))
+    .bind(i64::from(at.z))
+    .bind(i64::from(*yaw))
+    .bind(time_to_db(*born))
+    .bind(time_to_db(*saved))
+    .execute(&mut **tx)
+    .await?;
+    for StoredGauge { gauge, value } in gauges {
+        sqlx::query(
+            "INSERT INTO creature_gauge (creature, gauge, value) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (creature, gauge) DO UPDATE SET value = excluded.value",
+        )
+        .bind(key)
+        .bind(gauge)
+        .bind(i64::from(*value))
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Where creatures are, the highest number ever given and the land that was given its own. A key that is no
+/// chunk of the world is left out: nobody ever goes there.
+pub(super) async fn index(writer: &SqlitePool) -> Result<CreatureIndex, DbError> {
+    let chunks: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT chunk FROM creature")
+        .fetch_all(writer)
+        .await?;
+    // The ledger of AUTOINCREMENT remembers those that are gone.
+    let last: i64 = sqlx::query_scalar(
+        "SELECT max(coalesce((SELECT max(creature_id) FROM creature), 0), \
+         coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'creature'), 0))",
+    )
+    .fetch_one(writer)
+    .await?;
+    let given: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT CASE WHEN length(CAST(spawn AS BLOB)) <= 64 THEN spawn END, piece \
+         FROM creature_land ORDER BY spawn, piece",
+    )
+    .fetch_all(writer)
+    .await?;
+    Ok(CreatureIndex {
+        chunks: chunks.into_iter().filter_map(ChunkKey::from_raw).collect(),
+        last: last.max(0),
+        given: (given.into_iter())
+            .map(|(spawn, piece)| LandGiven::from_db(spawn, piece))
+            .collect::<Result<_, _>>()?,
+    })
+}

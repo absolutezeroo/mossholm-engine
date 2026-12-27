@@ -1,21 +1,17 @@
-//! What each place of the block bar holds. Where blocks are free: every block that can be placed,
-//! in registry order, then the tools, what works a block and what is consumed. In a world where
-//! placed blocks are paid for (`game_net::PaysForBlocks`): the first places of the inventory as the
-//! server told it, and the server is told which one is picked, to take from it.
-
-use std::collections::BTreeSet;
+//! What each place of the block bar holds: the first places of the inventory, as the server told it. The
+//! server is told which one is picked, to take from it.
 
 use bevy::prelude::*;
-use game_content::recipes::{InHand, WorkedTable};
-use game_net::{IntentChannel, PaysForBlocks};
+use game_content::recipes::InHand;
+use game_net::IntentChannel;
 use game_protocol::{ClientIntent, SlotAction};
-use game_sim::{Blocks, Items, Recipes};
+use game_sim::{Blocks, Items};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageSender};
 
-use super::LocalPlayer;
-use super::editing::{SelectedBlock, placeable_blocks};
+use super::editing::SelectedBlock;
+use super::mode::OwnMode;
 use crate::input::action;
 use crate::net::inventory::InventoryMirror;
 
@@ -28,7 +24,7 @@ pub struct HotbarSlot {
     pub item: Option<ItemTypeId>,
     /// It has no use left: it mines as a hand does.
     pub worn_out: bool,
-    /// How many there are, where what is held is paid for.
+    /// How many there are.
     pub count: u16,
 }
 
@@ -36,8 +32,8 @@ pub struct HotbarSlot {
 #[derive(Resource, Clone, PartialEq, Eq, Default, Debug)]
 pub struct Hotbar {
     pub slots: Vec<HotbarSlot>,
-    /// It shows the inventory.
-    pub paid: bool,
+    /// Whatever is used of it stays (the mode's `free_items`): as many as wanted, and nothing is waited for.
+    pub free_items: bool,
 }
 
 impl Hotbar {
@@ -50,7 +46,7 @@ impl Hotbar {
         let held = self.get(slot);
         Some(InHand {
             item: held.item.filter(|_| !held.worn_out)?,
-            count: self.paid.then_some(held.count),
+            count: (!self.free_items).then_some(held.count),
         })
     }
 
@@ -63,55 +59,7 @@ impl Hotbar {
     }
 }
 
-/// The block bar of a world where blocks are free, `worked` naming the items that work some and those that take and
-/// pour fluids.
-fn free(
-    blocks: &BlockRegistry,
-    items: Option<&Items>,
-    worked: Option<&WorkedTable>,
-) -> Vec<HotbarSlot> {
-    let work: BTreeSet<ItemTypeId> = (worked.into_iter())
-        .flat_map(|worked| worked.iter().flat_map(|(_, rules)| rules))
-        .flat_map(|rule| rule.by.iter().copied())
-        .chain(
-            (worked.into_iter())
-                .flat_map(|worked| worked.pours().iter())
-                .flat_map(|fluid| &fluid.vessels)
-                .flat_map(|vessel| [vessel.full, vessel.empty]),
-        )
-        .collect();
-    let work = &work;
-    let of_block = |block: BlockId| {
-        let key = blocks.state_key(block)?;
-        let name = key.split('[').next()?;
-        items?
-            .iter()
-            .find(|(_, item)| item.places.as_deref() == Some(name))
-            .map(|(id, _)| id)
-    };
-    let placed = placeable_blocks(blocks).map(|block| HotbarSlot {
-        block: Some(block),
-        item: of_block(block),
-        ..HotbarSlot::default()
-    });
-    // One that places a block is already there.
-    let others = items.into_iter().flat_map(|items| {
-        items
-            .iter()
-            .filter(move |(id, item)| {
-                item.tool.is_some() || item.consumed.is_some() || work.contains(id)
-            })
-            .filter(|(_, item)| item.places.is_none())
-            .map(|(id, _)| HotbarSlot {
-                block: None,
-                item: Some(id),
-                ..HotbarSlot::default()
-            })
-    });
-    placed.chain(others).collect()
-}
-
-/// The block bar of a world where blocks are paid for.
+/// The first places of the inventory.
 fn carried(
     blocks: &BlockRegistry,
     items: Option<&Items>,
@@ -143,52 +91,43 @@ fn carried(
 pub(super) fn fill_hotbar(
     blocks: Res<'_, Blocks>,
     items: Option<Res<'_, Items>>,
-    recipes: Option<Res<'_, Recipes>>,
     mirror: Option<Res<'_, InventoryMirror>>,
-    players: Query<'_, '_, Has<PaysForBlocks>, With<LocalPlayer>>,
+    mode: OwnMode<'_, '_>,
     mut hotbar: ResMut<'_, Hotbar>,
 ) {
-    let paid = players.iter().any(|paid| paid);
-    let changed = hotbar.paid != paid
+    let free_items = mode.rules().free_items;
+    let changed = hotbar.free_items != free_items
         || hotbar.slots.is_empty()
         || blocks.is_changed()
         || items.as_ref().is_some_and(DetectChanges::is_changed)
-        || recipes.as_ref().is_some_and(DetectChanges::is_changed)
-        || (paid && mirror.as_ref().is_some_and(DetectChanges::is_changed));
+        || mirror.as_ref().is_some_and(DetectChanges::is_changed);
     if !changed {
         return;
     }
-    let slots = if paid {
-        carried(&blocks, items.as_deref(), mirror.as_deref())
-    } else {
-        {
-            let worked = recipes.as_deref().map(|recipes| recipes.0.worked());
-            free(&blocks, items.as_deref(), worked)
-        }
-    };
-    hotbar.set_if_neq(Hotbar { slots, paid });
+    let slots = carried(&blocks, items.as_deref(), mirror.as_deref());
+    hotbar.set_if_neq(Hotbar { slots, free_items });
 }
 
-/// Tells the server the place picked, so that it takes what is placed from it.
+/// Tells the server the place picked, so that it takes what is placed from it: once for each connection, then
+/// when it changes.
 pub(super) fn tell_selected(
     selected: Res<'_, SelectedBlock>,
-    hotbar: Res<'_, Hotbar>,
-    mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
-    mut told: Local<'_, Option<usize>>,
+    mut senders: Query<
+        '_,
+        '_,
+        (Entity, &mut MessageSender<ClientIntent>),
+        (With<Client>, With<Connected>),
+    >,
+    mut told: Local<'_, Option<(Entity, usize)>>,
 ) {
-    if !hotbar.paid {
-        *told = None;
-        return;
-    }
     let Ok(slot) = u8::try_from(selected.0) else {
         return;
     };
-    if *told == Some(selected.0) {
-        return;
-    }
-    if let Ok(mut sender) = senders.single_mut() {
+    if let Ok((link, mut sender)) = senders.single_mut()
+        && *told != Some((link, selected.0))
+    {
         sender.send::<IntentChannel>(ClientIntent::Slot(SlotAction::SelectHotbar { slot }));
-        *told = Some(selected.0);
+        *told = Some((link, selected.0));
     }
 }
 
@@ -201,7 +140,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_paid_bar_shows_the_first_places_of_the_inventory() {
+    fn the_bar_shows_the_first_places_of_the_inventory() {
         let shipped = game_content::test_support::shipped();
         let items = Items(shipped.items.clone());
         let kind = items.id_of("mossholm_survival:amethyst_block").unwrap();
@@ -239,7 +178,7 @@ mod tests {
         );
         let hotbar = Hotbar {
             slots: bar,
-            paid: true,
+            free_items: false,
         };
         assert_eq!(hotbar.tool(2, Some(&items)), Some(pick));
         assert_eq!(hotbar.tool(0, Some(&items)), None);
@@ -247,47 +186,15 @@ mod tests {
         assert_eq!(hotbar.tool(3, Some(&items)), Some(pick));
         assert_eq!(hotbar.tool(4, Some(&items)), None);
         assert_eq!(hotbar.get(4).item, Some(pick));
-        // The same for what it may work a block with, counted where it is paid for.
+        // The same for what it may work a block with, counted unless items are free.
         let in_use = |item, count| Some(InHand { item, count });
         assert_eq!(hotbar.in_use(0), in_use(kind, Some(1)));
         assert_eq!(hotbar.in_use(3), in_use(pick, Some(1)));
         assert_eq!((hotbar.in_use(1), hotbar.in_use(4)), (None, None));
         let free = Hotbar {
-            paid: false,
+            free_items: true,
             ..hotbar
         };
         assert_eq!(free.in_use(3), in_use(pick, None));
-    }
-
-    /// An item that is no tool and is not consumed is there where blocks are free if it works a block.
-    #[test]
-    fn a_free_bar_shows_what_works_a_block() {
-        use game_content::recipes::{Makes, Work};
-        let shipped = game_content::test_support::shipped();
-        let items = Items(shipped.items);
-        let stick = items.id_of("mossholm_survival:stick").unwrap();
-        let states = shipped.registry.type_defs();
-        let states = states
-            .iter()
-            .find(|def| def.name == "mossholm_survival:coarse_dirt")
-            .unwrap()
-            .state_keys()
-            .len();
-        let work = Work {
-            by: vec![stick],
-            takes: 0,
-            faces: vec![0x3f; states],
-            clear: false,
-            makes: Makes::Block("mossholm_survival:dirt".to_owned()),
-            leaves: None,
-            gives: None,
-        };
-        let blocks = vec![("mossholm_survival:coarse_dirt".to_owned(), vec![work])];
-        let worked = WorkedTable::new(blocks, &shipped.registry, &items).unwrap();
-        let shows = |worked| {
-            let bar = free(&shipped.registry, Some(&items), worked);
-            bar.iter().any(|slot| slot.item == Some(stick))
-        };
-        assert!(shows(Some(&worked)) && !shows(None));
     }
 }

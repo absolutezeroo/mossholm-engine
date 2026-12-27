@@ -112,8 +112,8 @@ pub(super) struct LastHarm {
     pub resisted: u8,
     /// Where nothing harms.
     pub safe: bool,
-    /// Its player builds freely, and lost nothing.
-    pub builds_freely: bool,
+    /// Its player's mode spared it all.
+    pub of_mode: bool,
     /// The world's clock then.
     pub at: u64,
 }
@@ -122,6 +122,8 @@ pub(super) struct LastHarm {
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Harmed {
     fall: Fall,
+    /// It was flying as it lost the right to: the fall that follows does nothing ([`Self::spare_fall`]).
+    spared: bool,
     /// The kinds that harmed it, each with the first tick it may again.
     next: Vec<(u16, u64)>,
     /// The part of each kind of harm its statuses take away, in hundredths.
@@ -148,6 +150,11 @@ impl Harmed {
             last: self.last,
             ..Self::default()
         };
+    }
+
+    /// The fall that begins, of one that flew and may not any more, ends without harm.
+    pub(crate) fn spare_fall(&mut self) {
+        self.spared = true;
     }
 
     pub(super) fn note(&mut self, what: News) {
@@ -181,8 +188,8 @@ impl Harmed {
         took
     }
 
-    /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one who
-    /// builds freely, or is where nothing harms, too.
+    /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one whose
+    /// mode spares it, or who is where nothing harms, too.
     pub fn take(
         &mut self,
         rules: &BodyRules,
@@ -205,7 +212,7 @@ impl Harmed {
             taken: 0,
             resisted: 0,
             safe: !whoever && held.doing().has(Doing::SAFE),
-            builds_freely: false,
+            of_mode: false,
             at: now,
         };
         // What a cushion took all of struck nobody.
@@ -230,7 +237,7 @@ impl Harmed {
             }
         });
         last.resisted = resisted;
-        last.builds_freely = !whoever && !took && held.doing().has(Doing::BUILDS_FREELY);
+        last.of_mode = !whoever && !took && held.doing().has(Doing::UNHARMED);
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
             self.killer = Some(kind);
@@ -290,7 +297,11 @@ impl Harmed {
             || climbs_at(at.world, at.registry, feet)
                 .flatten()
                 .is_some_and(|_| at.body.can.has(game_sim::Modes::CLIMB));
-        let Some(fell) = self.fall.step(at.places, at.movement.on_ground, ends) else {
+        let fell = self.fall.step(at.places, at.movement.on_ground, ends);
+        // Until the ground, or what ends a fall as well.
+        let spared = self.spared;
+        self.spared &= !(ends || at.movement.on_ground);
+        let Some(fell) = fell.filter(|_| !spared) else {
             return Vec::new();
         };
         let blocks = fell / SUB_BLOCK_UNITS;

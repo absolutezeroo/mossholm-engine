@@ -22,6 +22,7 @@ fn a_core_names_its_structure_and_its_property() {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }])
     .unwrap();
     let rule = MatchRule {

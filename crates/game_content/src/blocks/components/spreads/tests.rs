@@ -106,7 +106,8 @@ fn a_cover_changes_nothing_of_the_registry() {
             &plain.screens,
             &plain.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         ),
         crate::content_hash(
             &covers.registry,
@@ -115,7 +116,8 @@ fn a_cover_changes_nothing_of_the_registry() {
             &covers.screens,
             &covers.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
     );
 }

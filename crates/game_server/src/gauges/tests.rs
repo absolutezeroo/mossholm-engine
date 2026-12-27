@@ -60,12 +60,7 @@ fn spawn(app: &mut App, stored: &[StoredGauge]) -> Entity {
         0,
     );
     let feet = SubBlockPos::new(0, 0, 0);
-    let player = world.spawn((
-        player_bundle(feet),
-        gauges,
-        Statuses::default(),
-        PaysForBlocks,
-    ));
+    let player = world.spawn((player_bundle(feet), gauges, Statuses::default()));
     player.id()
 }
 
@@ -146,7 +141,7 @@ fn what_did_not_change_is_neither_told_nor_saved_again() {
             .resource_scope(|world, rules: Mut<'_, GaugeRules>| {
                 world.resource_scope(|world, names: Mut<'_, GaugeNames>| {
                     let mut gauges = world.get_mut::<PlayerGauges>(player).unwrap();
-                    gauges.to_save(&rules, &names, clock)
+                    gauges.gauges_to_save(&rules, &names, clock)
                 })
             })
     };

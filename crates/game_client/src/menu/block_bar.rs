@@ -118,10 +118,9 @@ fn fill(
         let Some(name) = name else {
             continue;
         };
-        // A paid bar is the first places of the inventory: how many, and the wear, are theirs.
+        // The bar is the first places of the inventory: how many, and the wear, are theirs.
         let stack = u16::try_from(at)
             .ok()
-            .filter(|_| hotbar.paid)
             .and_then(|at| mirror.as_ref()?.get(at));
         let shown = Shown {
             name,

@@ -13,12 +13,12 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::blocks::BodyDeed;
-use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
+use game_net::{PlayerHurt, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
-    MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
+    MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -119,7 +119,7 @@ impl PlayerGauges {
         rules.set(&mut self.held, number, value, now)
     }
 
-    /// Takes `amount` thousandths by the harm `kind`, from one who builds freely too: it is asked for.
+    /// Takes `amount` thousandths by the harm `kind`, from one whose mode spares it too: it is asked for.
     /// Whether it took any.
     pub fn harm(
         &mut self,
@@ -137,6 +137,11 @@ impl PlayerGauges {
         let took = (self.harmed).take(bodies, rules, &mut self.held, hit, now, true);
         self.told &= !took;
         took
+    }
+
+    /// The fall that begins ends without harm: its player flew, and may not any more.
+    pub(crate) fn spare_fall(&mut self) {
+        self.harmed.spare_fall();
     }
 
     /// Whether a gauge that kills is empty at `now`: its player is dead, or about to be.
@@ -174,7 +179,7 @@ impl PlayerGauges {
 
     /// What is to be saved at `now`, unless the database was given the same; it is then taken for
     /// given.
-    pub fn to_save(
+    pub fn gauges_to_save(
         &mut self,
         rules: &Gauges,
         names: &GaugeNames,
@@ -198,12 +203,12 @@ impl PlayerGauges {
         Some(rows)
     }
 
-    /// [`Self::to_save`] was refused: nothing was given.
+    /// [`Self::gauges_to_save`] was refused: nothing was given.
     pub fn not_saved(&mut self) {
         self.saved.clear();
     }
 
-    /// The same as [`Self::to_save`] of its statuses `held`, all but those its gauges give: saved, one
+    /// The same as [`Self::gauges_to_save`] of its statuses `held`, all but those its gauges give: saved, one
     /// would stay for good once its gauge gives it no more.
     pub fn statuses_to_save(
         &mut self,
@@ -301,14 +306,14 @@ fn step(
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    safe_places: SafePlaces<'_>,
+    (safe_places, modes): (SafePlaces<'_>, PlayModes<'_>),
     mut players: Query<
         '_,
         '_,
         (
             Entity,
             (&SimPos, &PrevSimPos, &MoveState, Option<&BodyState>),
-            Has<PaysForBlocks>,
+            Option<&PlayerMode>,
             &mut PlayerGauges,
             Option<&mut Statuses>,
             Option<&mut MoveAbilities>,
@@ -326,7 +331,7 @@ fn step(
     }
     let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
-    for (entity, body, pays, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
+    for (entity, body, mode, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
         let (feet, before, movement, state) = body;
         let own = bodies.of(state);
         // As it moved in the tick that is over: what a status forbids it did not do.
@@ -359,13 +364,19 @@ fn step(
             lasting.step(contact);
         }
         let Some((doing, fluid)) = found else {
-            // Next to a cell that is not loaded it goes on as it did, but for what is over.
-            let doing = gauges.held.doing();
-            gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            // Next to a cell that is not loaded it goes on as it did, but for what is over. Emptied of what
+            // keeps it alive, it waits: its rates would bring it back before its death is seen.
+            if !gauges.emptied(&rules, now) {
+                let doing = gauges.held.doing();
+                gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            }
             continue;
         };
         let safe = safe_places.hold(feet.0);
-        let doing = (doing.with(Doing::BUILDS_FREELY, !pays)).with(Doing::SAFE, safe);
+        let of_mode = modes.rules(mode);
+        let doing = (doing.with(Doing::UNHARMED, !of_mode.harmed))
+            .with(Doing::UNDRAINED, !of_mode.drained)
+            .with(Doing::SAFE, safe);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;

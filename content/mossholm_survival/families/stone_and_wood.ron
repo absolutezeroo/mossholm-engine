@@ -273,7 +273,7 @@
                 "connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6), (7, 12, 0, 9, 15, 6)])",
             ],
             // Its material class as a block tag (ADR 0040): what the group names, joined.
-            tags: ["{group}"],
+            tags: ["{group}", "mossholm_survival:fences"],
         ),
         (
             name: "wall",
@@ -289,7 +289,7 @@
                 "connected(post: [(4, 0, 4, 12, 16, 12)], arm: [(5, 0, 0, 11, 14, 8)], straight_post: false)",
             ],
             // Its material class as a block tag (ADR 0040): what the group names, joined.
-            tags: ["{group}"],
+            tags: ["{group}", "mossholm_survival:fences"],
         ),
     ],
     members: [

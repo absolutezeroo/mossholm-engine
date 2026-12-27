@@ -1,5 +1,5 @@
-//! Throwing what is in hand (ADR 0091): one item at a press, the whole stack while sneaking. Only where the
-//! block bar is the inventory: elsewhere the hand holds nothing of the player's.
+//! Throwing what is in hand (ADR 0091): one item at a press, the whole stack while sneaking. Not in a mode that
+//! throws nothing (ADR 0099).
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
@@ -9,7 +9,7 @@ use lightyear::prelude::{Connected, MessageSender};
 use std::num::NonZeroU16;
 
 use super::editing::SelectedBlock;
-use super::hotbar::Hotbar;
+use super::mode::OwnMode;
 use crate::input::{Actions, action};
 use crate::net::inventory::InventoryMirror;
 
@@ -26,11 +26,11 @@ fn throw(mirror: &InventoryMirror, slot: u16, whole: bool) -> Option<SlotAction>
 pub(super) fn throw_in_hand(
     actions: Actions<'_, '_>,
     selected: Res<'_, SelectedBlock>,
-    hotbar: Res<'_, Hotbar>,
+    mode: OwnMode<'_, '_>,
     mirror: Option<Res<'_, InventoryMirror>>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
 ) {
-    if !hotbar.paid || !actions.just_pressed(action::THROW) {
+    if !actions.just_pressed(action::THROW) || !mode.rules().throws {
         return;
     }
     let thrown = u16::try_from(selected.0)

@@ -808,6 +808,7 @@ mod tests {
                     max_fly_speed: FLY_SPEED_MAX,
                     noclip: false,
                     inert: false,
+                    aloft: false,
                 },
             ))
             .id();
@@ -856,6 +857,7 @@ mod tests {
             max_fly_speed: 1,
             noclip: false,
             inert: false,
+            aloft: false,
         });
         assert_eq!(lines(&mut app, 10.0), (4.0, 1));
 

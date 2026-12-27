@@ -5,7 +5,8 @@ use game_protocol::ItemId;
 
 use super::*;
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 const ITEMS: [(&str, &str); 4] = [
     ("disk.ron", "(holds: (slots: 2, per_slot: 100))"),
     ("dust.ron", "(stack: (max: 8))"),
@@ -25,6 +26,7 @@ fn items() -> Items {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",

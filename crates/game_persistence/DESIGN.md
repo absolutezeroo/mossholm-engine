@@ -97,6 +97,15 @@ for the cells time changes, a row is written when the course of the work changes
 cannot be read being left out and counted. A rewrite of a chunk deletes its rows. Its `down` drops the table: every block
 begins again. Tests `src/chunk/work.rs`, `src/database/tests.rs`, `src/writer/tests.rs`.
 
+### The fluids blocks hold
+
+**The fluids blocks hold** (`src/chunk/fluid.rs`, migration `20261228120000_block_fluid`, ADR 0098): `block_fluid`, one
+row for each block that holds some of a fluid: the fluid by the name of its block, and how much in thousandths of a
+source (`FluidRecord`); no row for an empty one. Written through `TickBatch::fluids` with the blocks of the same tick,
+so that a source a block drew and what it holds of it are on disk together or not at all; read with its chunk
+(`StoredFluids`), a row that cannot be read being left out and counted. A rewrite of a chunk deletes its rows. Its
+`down` drops the table: every block is empty. Tests `src/writer/tests.rs`, `src/database/upgrade_tests.rs`.
+
 ## Players and permissions
 
 ### Players
@@ -147,6 +156,17 @@ how many ticks it has left is a row of `lying`, written by `TickBatch::lying` af
 stack that still lies in the chunk the write names. The writer deletes it when the stack is picked up; one destroyed
 takes its row with it (`ON DELETE CASCADE`). `lying_chunks_blocking` names the chunks that have some, once at the
 opening; `try_load_lying` reads one chunk's, and a stack whose row is missing is answered without a place, never lost.
+
+**Creatures** (ADR 0096; `src/creature.rs`, `src/database/creatures.rs`, `src/writer/load/creatures.rs`, migration
+`20261228150000_creatures`). One row of `creature` each, in the chunk it stands in (`creature_by_chunk`), with its kind by
+name, its place, when it came to be and when it was written (the world's clock); what it had of its gauges then is in
+`creature_gauge`, which goes with it. The server gives the numbers itself, from `creatures_blocking().last` on, which
+`AUTOINCREMENT` keeps past those that are gone. `TickBatch::creatures` is written after the items, so that what one gives as it
+goes and its end are one transaction; `from` names the chunks its row was in until then, for the server alone: a chunk
+is never read while a write of it waits. `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
+this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
+file of `spawns/`, in the transaction of the creatures themselves. Tests: `writer/load/tests.rs`, and the kill test's workload,
+where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.
 
 ### Probe and backups
 

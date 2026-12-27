@@ -68,6 +68,8 @@ pub(crate) enum Cause {
     Time,
     /// It counts what is around it, and shows how many.
     Counted,
+    /// What it holds of a fluid is another, and it shows how much.
+    Filled,
     /// The structure around it came, or is there no more.
     Matched,
     /// It is not where it wants to be, and pushes or pulls.
@@ -170,6 +172,7 @@ impl Note {
             | Cause::Pressed
             | Cause::Time
             | Cause::Counted
+            | Cause::Filled
             | Cause::Matched
             | Cause::Other => Vec::new(),
             _ => vec![at],

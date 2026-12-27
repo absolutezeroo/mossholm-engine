@@ -1,0 +1,8 @@
+// A deer that saw something.
+(
+    files: ["bark_1", "bark_2", "bark_3"],
+    volume: (0.6, 0.8),
+    pitch: (0.94, 1.08),
+    heard_from: 60,
+    category: creatures,
+)

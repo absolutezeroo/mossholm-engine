@@ -1,0 +1,11 @@
+// Appearance of `examples:strongbox`: its keyhole at the front.
+(
+    textures: faces(
+        front: "riveted_lock",
+        back: "riveted_plate",
+        left: "riveted_plate",
+        right: "riveted_plate",
+        up: "riveted_plate",
+        down: "riveted_plate",
+    ),
+)

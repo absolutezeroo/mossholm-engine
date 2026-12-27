@@ -78,6 +78,9 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Works { .. }
             | Component::Gathers { .. }
             | Component::Throws { .. }
+            | Component::Reservoir { .. }
+            | Component::Draws { .. }
+            | Component::Drains { .. }
             | Component::Worked { .. } => {}
         }
     }

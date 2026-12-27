@@ -35,11 +35,12 @@ impl ContentReport {
         let _ = writeln!(out, "skies: {}", self.skies.len());
         let _ = writeln!(out, "gauges: {}", self.gauges);
         let _ = writeln!(out, "recipes: {}", self.recipes);
+        let _ = writeln!(out, "modes: {}", self.modes);
         let _ = writeln!(
             out,
             "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
              item table {}, body table {}, screen table {}, sky table {}, \
-             gauge table {}, recipe table {})",
+             gauge table {}, recipe table {}, mode table {})",
             self.preimage_bytes,
             self.shared_bytes,
             self.shape_table_bytes,
@@ -49,7 +50,8 @@ impl ContentReport {
             self.screen_table_bytes,
             self.sky_table_bytes,
             self.gauge_table_bytes,
-            self.recipe_table_bytes
+            self.recipe_table_bytes,
+            self.mode_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(

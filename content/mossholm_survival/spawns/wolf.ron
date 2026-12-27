@@ -1,0 +1,14 @@
+// Packs of the cold and of the dark woods, few and far between. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "wolf",
+    with_land: (one_in: 80, group: (2, 4)),
+    where: (
+        biomes: [
+            "core:dark_forest",
+            "core:mountains",
+            "core:taiga",
+            "core:snowy_taiga",
+        ],
+        on: ["#pasture"],
+    ),
+)

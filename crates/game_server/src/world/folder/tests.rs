@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use game_content::config::{ConfigOrigin, Sourced};
+use game_content::modes::{ModeRules, ModeTable};
 use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 
@@ -24,6 +25,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         packs: WorldPacks::default(),
         on_death: OnDeath::Drop,
+        modes: modes(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
@@ -44,6 +46,19 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         gauges: Default::default(),
         fragments: Vec::new(),
     }
+}
+
+/// `a:free`, whose blocks are free, and `a:plain`, which a new world has.
+fn modes() -> ModeTable {
+    let free = ModeRules {
+        free_blocks: true,
+        ..ModeRules::default()
+    };
+    let named = vec![
+        ("a:free".to_owned(), free),
+        ("a:plain".to_owned(), ModeRules::default()),
+    ];
+    ModeTable::new(named, Some(1)).unwrap()
 }
 
 fn default_seed(value: u64) -> Sourced<u64> {
@@ -80,6 +95,7 @@ fn open_with_cheats(
         seed,
         allow_cheats,
         on_death: &Sourced::new(None, ConfigOrigin::Default),
+        mode: &Sourced::new(None, ConfigOrigin::Default),
         pack,
         registry,
         now_utc: NOW.to_owned(),
@@ -389,6 +405,7 @@ fn an_invalid_name_creates_nothing() {
         seed: &default_seed(1),
         allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         on_death: &Sourced::new(None, ConfigOrigin::Default),
+        mode: &Sourced::new(None, ConfigOrigin::Default),
         pack: &pack,
         registry: &registry,
         now_utc: NOW.to_owned(),
@@ -524,6 +541,7 @@ fn what_becomes_of_the_stacks_of_the_dead_is_chosen_once() {
             seed: &default_seed(1),
             allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
             on_death,
+            mode: &Sourced::new(None, ConfigOrigin::Default),
             pack: &pack,
             registry: &registry,
             now_utc: NOW.to_owned(),
@@ -554,6 +572,71 @@ fn what_becomes_of_the_stacks_of_the_dead_is_chosen_once() {
     assert!(before.len() < text.lines().count(), "{text}");
     fs::write(&path, before.join("\n")).unwrap();
     assert_eq!(open("one", &unasked).unwrap().meta.on_death, OnDeath::Keep);
+}
+
+/// ADR 0099: as above; and one made before the setting plays as it did, blocks free where cheats were allowed.
+#[test]
+fn the_mode_players_start_in_is_chosen_once() {
+    let temp = TempDir::new("world", "mode");
+    let (registry, _) = shipped_content();
+    let pack = PackWorldgen {
+        modes: modes(),
+        ..shipped_content().1
+    };
+    let open = |name, cheats, mode: Option<&str>, origin| {
+        open_or_create(&WorldRequest {
+            worlds_dir: &temp.0,
+            name,
+            display_name: None,
+            existing_only: false,
+            seed: &default_seed(1),
+            allow_cheats: &Sourced::new(cheats, ConfigOrigin::Default),
+            on_death: &Sourced::new(None, ConfigOrigin::Default),
+            mode: &Sourced::new(mode.map(str::to_owned), origin),
+            pack: &pack,
+            registry: &registry,
+            now_utc: NOW.to_owned(),
+        })
+    };
+    let unset = ConfigOrigin::Default;
+    let file = ConfigOrigin::file("server.ron");
+    let first = open("one", true, None, unset.clone()).unwrap().meta;
+    assert_eq!(first.mode.as_deref(), Some("a:plain"));
+    assert_eq!(first.mode_among(&modes()), Some(1));
+    // Its name alone is enough.
+    let free = open("two", false, Some("free"), file.clone()).unwrap().meta;
+    assert_eq!(free.mode.as_deref(), Some("a:free"));
+    assert!(open("two", false, Some("a:free"), file.clone()).is_ok());
+    assert_eq!(
+        mismatches(open("two", false, Some("plain"), file.clone())),
+        [Mismatch::Mode {
+            world: Some("a:free".to_owned()),
+            requested: "plain".to_owned(),
+            origin: file.clone(),
+        }]
+    );
+    let unknown = open("three", false, Some("b:free"), file);
+    assert!(matches!(unknown, Err(WorldFolderError::NoSuchMode { .. })));
+    assert!(!temp.0.join("three").exists());
+
+    for (name, cheats, expected) in [("four", true, 0), ("five", false, 1)] {
+        drop(open(name, cheats, None, unset.clone()).unwrap());
+        let path = temp.0.join(name).join(WORLD_FILE);
+        let text = fs::read_to_string(&path).unwrap();
+        let before: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("mode:"))
+            .collect();
+        assert!(before.len() < text.lines().count(), "{text}");
+        fs::write(&path, before.join("\n")).unwrap();
+        let meta = open(name, cheats, None, unset.clone()).unwrap().meta;
+        assert_eq!(meta.mode, None);
+        assert_eq!(meta.mode_among(&modes()), Some(expected));
+    }
+    // Its pack is gone.
+    let gone = first.in_mode(Some("b:other".to_owned()));
+    assert_eq!(gone.mode_among(&modes()), Some(0));
+    assert_eq!(gone.mode_among(&ModeTable::default()), None);
 }
 
 /// ADR 0039: a world made before the engine/game split (`world.ron` format 1 or 2,

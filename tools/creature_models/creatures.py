@@ -1,12 +1,13 @@
 """Builds the animals of the game pack: `content/mossholm_survival/models/creatures/<name>.glb`, each with its boxes
-painted on one texture, legs of one piece that bend, and its clips. For review only (git-ignored): a sheet of all of
-them and of their clips in `target/creature_models/`.
+painted on one texture, legs of one piece that bend, and its clips; and beside it `<name>_<coat>.png`, that texture in
+the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
+their coats in `target/creature_models/`.
 
 What each is made of is in `beasts.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only]
 """
-import math, os, sys
+import io, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -18,7 +19,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from beasts import PLAIN, all_beasts  # noqa: E402
+from beasts import COATS, PLAIN, all_beasts  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
@@ -232,6 +233,93 @@ def clips(beast):
     return out, strides
 
 
+def reach_down(beast, joint, face, lowered=0.0, slides=0.0):
+    """How the lowest of the head comes near the ground when the body is `lowered`: the turn of the neck, the turn
+    of the head on it, both in degrees, and how far the neck slides down, `slides` of it before it turns. The head
+    itself never turns past `face` below where it looks at rest."""
+    names = {b for b, *_ in beast.bones}
+    nod = "neck" if "neck" in names else "head"
+    held = [b for b in beast.boxes if b.bone == "head" and not b.name.startswith(("ear", "horn", "beam", "tine", "branch", "crown", "tusk"))]
+    points = [turned((x, y, z), b, joint[b.bone]) for b in held for x in b.b[0:2] for y in b.b[2:4] for z in b.b[4:6]]
+    root, top = joint[nod], joint["head"]
+
+    def tip(y, z, deg):
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        return y * c - z * s, y * s + z * c
+
+    def lowest(neck, down):
+        head = max(neck, face)
+        foot = tip(top[1] - root[1], top[2] - root[2], neck)[0]
+        return root[1] + foot + min(tip(p[1] - top[1], p[2] - top[2], head)[0] for p in points) - down - lowered
+    slide = 0.0
+    while slide < slides and lowest(0.0, slide) > 0.3:
+        slide += 0.1
+    neck, most = 0.0, -150.0 if nod == "neck" else face
+    while neck > most and lowest(neck, slide) > 0.3:
+        neck -= 1.0
+    # A neck too short for its legs: the shoulders give a little.
+    while slide < 4 and lowest(neck, slide) > 0.3:
+        slide += 0.1
+    return nod, neck, max(neck, face) - neck, slide
+
+
+def acts(beast, joint):
+    """What it does where it stands: `graze`, its mouth at the ground; `lie`, its legs under it; `sleep`."""
+    names = {b for b, *_ in beast.bones}
+    still = lambda turn, length=4.0: [(0, turn), (length, turn)]
+    if beast.gait.get("crab"):
+        eats, low = {}, {"body": {"position": wave(4.0, lambda a: (0, -1.6 + 0.08 * math.sin(a), 0))}}
+        for side, sign in (("r", 1), ("l", -1)):
+            # One claw after the other goes to the mouth.
+            eats[f"arm_{side}"] = {"rotation": wave(1.6, lambda a, s=sign: (-10 + 14 * max(0.0, math.sin(a + (s < 0) * math.pi)),
+                                                                            s * (12 + 30 * max(0.0, math.sin(a + (s < 0) * math.pi))), 0))}
+            low[f"arm_{side}"] = {"rotation": still((6, sign * 26, 0))}
+            for k in range(3):
+                low[f"step{k}_{side}"] = {"rotation": still((0, 0, sign * 20))}
+        return [("graze", 1.6, True, eats), ("lie", 4.0, True, low), ("sleep", 4.0, True, low)]
+
+    nod, down, up, slide = reach_down(beast, joint, -78)
+    bird = beast.gait.get("biped")
+    if bird:
+        # Down and up again, then a look: it begins and ends upright, or the loop would jolt.
+        dip = lambda a: 0.5 - 0.5 * math.cos(2 * a) if a < math.pi else 0.0
+        eats = {nod: {"rotation": wave(1.4, lambda a: (down * dip(a), 0, 0), 24), "position": wave(1.4, lambda a: (0, -slide * dip(a), 0), 24)},
+                "body": {"rotation": wave(1.4, lambda a: (-14 * dip(a), 0, 0), 24)}}
+        # The legs stay upright under a body that tips.
+        for name, *_ in beast.legs:
+            for side in "rl":
+                eats[f"{name}_{side}"] = {"rotation": wave(1.4, lambda a: (14 * dip(a), 0, 0), 24)}
+        graze = ("graze", 1.4, True, eats)
+    else:
+        # It chews, and moves along its tuft.
+        eats = {nod: {"rotation": wave(3.0, lambda a: (down + 2.0 * math.sin(3 * a), 7 * math.sin(a), 0), 36), "position": still((0, -slide, 0), 3.0)}}
+        if nod == "neck":
+            eats["head"] = {"rotation": wave(3.0, lambda a: (up + 3 * math.sin(3 * a), 0, 0), 36)}
+        if "tail" in names:
+            eats["tail"] = {"rotation": wave(3.0, lambda a: (0, 14 * math.sin(2 * a), 0))}
+        graze = ("graze", 3.0, True, eats)
+
+    # Down until its belly is on the ground, its legs folded under it.
+    low = min(b.b[2] for b in beast.boxes if b.bone == "body") - 0.1
+    legs = {}
+    for name, top, _, back in beast.legs:
+        for side, sign in (("r", 1), ("l", -1)):
+            legs[f"{name}_{side}"] = {"rotation": still((86, 0, 0 if bird else sign * 12))}
+            legs[f"{name}_low_{side}"] = {"rotation": still((-164, 0, 0))}
+            legs[f"{name}_bend_{side}"] = {"rotation": still((-82, 0, 0))}
+    breath = lambda deep: {"position": wave(4.0, lambda a: (0, -low + deep * math.sin(a), 0))}
+    lies = {"body": breath(0.10), **legs}
+    if nod in names:
+        lies[nod] = {"rotation": [(0, (0, 0, 0)), (1.2, (0, 0, 0)), (1.7, (4, 14, 0)), (2.8, (4, 14, 0)), (3.3, (0, 0, 0)), (4.0, (0, 0, 0))]}
+    _, down, up, slide = reach_down(beast, joint, -14, low, 2.5)
+    sleeps = {"body": breath(0.18), **legs}
+    # Its head on the ground, turned to its flank.
+    sleeps[nod] = {"rotation": still((down, 0 if bird else 16 if nod == "neck" else 8, 0)), "position": still((0, -slide, 0))}
+    if nod == "neck":
+        sleeps["head"] = {"rotation": still((up, 10, 0))}
+    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps)]
+
+
 def cube(b, joint):
     """A box as it stands: its middle, its three directions and half its size along each."""
     x0, x1, y0, y1, z0, z1 = b.b
@@ -294,8 +382,14 @@ def build(beast):
     names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
     made, strides = clips(beast)
-    skin = paint(beast, boxes, place, size, joint)
-    return glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}), strides
+    made += acts(beast, joint)
+    skins = {"": paint(beast, boxes, place, size, joint)}
+    own = beast.ramps
+    for coat, ramps in COATS.get(beast.name, {}).items():
+        beast.ramps = {**own, **ramps}
+        skins[coat] = paint(beast, boxes, place, size, joint)
+    beast.ramps = own
+    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}) for coat, skin in skins.items()}, skins, strides
 
 
 def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
@@ -312,31 +406,44 @@ def made(job):
     name, where = job
     beast = next(b for b in all_beasts() if b.name == name)
     try:
-        glb, strides = build(beast)
+        glbs, skins, strides = build(beast)
     except AssertionError as problem:
-        return str(problem), None, None
-    path = os.path.join(where, f"{name}.glb")
+        return str(problem), None, None, None
+    path, glb = os.path.join(where, f"{name}.glb"), glbs[""]
     blocky.write_if_changed(path, glb)
+    worn = [path]
+    for coat, skin in skins.items():
+        if coat:
+            bytes_ = io.BytesIO()
+            skin.save(bytes_, "PNG", optimize=True)
+            blocky.write_if_changed(os.path.join(where, f"{name}_{coat}.png"), bytes_.getvalue())
+            # Only to be drawn on the sheet: the game lays the picture on the one model.
+            worn.append(os.path.join(SHEETS, f"{name}_{coat}.glb"))
+            blocky.write_if_changed(worn[-1], glbs[coat])
     tall = max(b.b[3] for b in beast.boxes)
     long = max(b.b[5] for b in beast.boxes) - min(b.b[4] for b in beast.boxes)
     dist = max(tall, long) * 3.4 + 12
     line = R.row([shot(path, None, 0, yaw, (250, 230), dist, f"{name} {tall / 16:.1f} b" if yaw == 38 else "") for yaw in (38, 90, 0)])
     length = {c: play.Model(path).clips[c][0] for c in ("walk", "run")}
     moves = R.row([shot(path, c, length[c] * k / 4, 90, (170, 150), dist, f"{name} {c}" if k == 0 else "")
-                   for c in ("walk", "run") for k in range(4)])
-    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves
+                   for c in ("walk", "run") for k in range(4)]
+                  # At 0.35 s, the beak of a bird that pecks is at the ground.
+                  + [shot(path, c, 0.35, yaw, (170, 150), dist, f"{name} {c}" if yaw == 90 else "") for c in ("graze", "lie", "sleep") for yaw in (90, 35)])
+    coats = R.row([shot(one, None, 0, 38, (250, 200), dist, os.path.basename(one)[:-4]) for one in worn])
+    return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves, coats
 
 
 def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     with ProcessPoolExecutor(6) as pool:
-        told, lines, moves = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
+        told, lines, moves, coats = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
     print("\n".join(told))
     assert all(lines), "an animal is not as it must be"
     half = (len(lines) + 1) // 2
     R.row([R.column(lines[:half]), R.column(lines[half:])]).save(os.path.join(SHEETS, "creatures.png"))
     R.column(moves).save(os.path.join(SHEETS, "moves.png"))
+    R.column(coats).save(os.path.join(SHEETS, "coats.png"))
     print(os.path.join(SHEETS, "creatures.png"))
 
 

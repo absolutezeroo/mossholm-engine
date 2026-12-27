@@ -336,7 +336,8 @@ fn tiles_are_meshed_replaced_in_place_and_unloaded() {
         !slices(app, a).is_empty()
     });
     let shown = slices(&app, a);
-    let (slice, entity) = shown[0];
+    // The highest, that of its ground: the lowest holds only its border, the same whatever the ground.
+    let (slice, entity) = shown[shown.len() - 1];
     let transform = *app
         .world()
         .get::<Transform>(entity)

@@ -5,16 +5,19 @@ use std::path::Path;
 
 use game_content::items::{Durability, ItemRegistry};
 use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
-use game_net::{IntentChannel, PaysForBlocks};
+use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
-use game_server::{Inventory, PackScreens, PackScript, ScriptSettings, insert_scripts};
+use game_server::{
+    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings,
+    insert_scripts,
+};
 use game_sim::{Items, Tick};
 use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::MessageSender;
 
 use crate::commands::send_command;
-use crate::support::{Net, NetOptions, Received, TempDir, send_break, server_block};
+use crate::support::{Net, NetOptions, Received, TempDir, send_break, send_break_at, server_block};
 
 /// A connected player, a server running `source`, and two blocks beside the player: nothing
 /// stands in them once broken.
@@ -24,6 +27,7 @@ fn with_script(source: &str) -> (Net, [BlockPos; 2]) {
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
@@ -209,7 +213,8 @@ fn a_script_moves_a_player() {
     });
 }
 
-/// Two breaks arriving together: the second handler counts what the first one's command gave.
+/// Two breaks arriving together, late, made one pause apart: the second handler counts what the first
+/// one's command gave.
 #[test]
 fn a_handler_sees_what_was_given_before_it_ran() {
     let shipped = game_content::test_support::shipped();
@@ -223,8 +228,12 @@ fn a_handler_sees_what_was_given_before_it_ran() {
         end)"#
     );
     let (mut net, [first, second]) = with_script(&source);
-    send_break(&mut net, 0, first);
-    send_break(&mut net, 1, second);
+    // Both past for the server, which then does both in the tick they come in.
+    let now = net.server.world().resource::<game_sim::Tick>().0;
+    let last = now.wrapping_sub(1);
+    let pause = game_sim::EDIT_COOLDOWN_TICKS;
+    send_break_at(&mut net, 0, first, last.wrapping_sub(pause));
+    send_break_at(&mut net, 1, second, last);
     net.step_until(|net| {
         [first, second]
             .iter()
@@ -264,12 +273,6 @@ fn a_script_reads_what_was_used_at_its_last_use() {
     });
     shipped.items = ItemRegistry::new(types.collect(), &shipped.registry).unwrap();
     net.server.insert_resource(Items(shipped.items));
-    let (player, _) = net.server_players()[0];
-    net.server
-        .world_mut()
-        .entity_mut(player)
-        .insert(PaysForBlocks);
-
     let before = server_block(&net, cell).expect("loaded");
     send_break(&mut net, 0, cell);
     net.step_until(|net| holds(net, TOOL) == 1);
@@ -338,6 +341,167 @@ fn a_call_that_writes_data_is_made_whole_or_not_at_all() {
     send_break(&mut net, 2, second);
     net.step_until(|net| holds(net, &item) != 5);
     assert_eq!(holds(&mut net, &item), 6);
+}
+
+/// An exchange that cannot give its whole reward takes nothing, and is answered either way.
+#[test]
+fn a_transaction_is_made_whole_or_not_at_all_and_answered() {
+    let shipped = game_content::test_support::shipped();
+    let (_, plain) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let (_, bulky) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack == 1)
+        .expect("the game has an item that does not stack");
+    let (item, tool) = (plain.name.clone(), bulky.name.clone());
+    let source = format!(
+        r#"local times = 0
+        blocks.on_broken(function(event)
+            local p = event.player
+            times += 1
+            if times == 1 then
+                items.give(p, "{item}", 2)
+            else
+                transactions.open("buy", p)
+                items.take(p, "{item}", 1)
+                items.give(p, "{tool}", 1000)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "buy" and not e.done then
+                transactions.open("again", e.player)
+                items.take(e.player, "{item}", 1)
+            elseif e.tag == "again" and e.done then
+                items.give(e.player, "{item}", 5)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 2);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    // Two, none of them paid to the exchange that failed, one paid to the next, five given.
+    net.step_until(|net| holds(net, &item) == 6);
+    assert_eq!(holds(&mut net, &tool), 0);
+}
+
+/// Blocks are set all or none, each cell once, and nothing is paid for one that is refused.
+#[test]
+fn a_transaction_sets_all_its_blocks_or_none() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local seen = {{}}
+        blocks.on_broken(function(event)
+            table.insert(seen, event)
+            local p = event.player
+            if #seen == 1 then
+                items.give(p, "{item}", 2)
+                -- The second set cannot be made: the first is not either.
+                transactions.open("far", p)
+                blocks.set(event.at, event.block)
+                blocks.set({{ x = event.at.x, y = 1000000, z = event.at.z }}, event.block)
+                items.take(p, "{item}", 1)
+            else
+                transactions.open("twice", p)
+                blocks.set(event.at, event.block)
+                blocks.set(event.at, event.block)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "far" and not e.done then
+                items.give(e.player, "{item}", 1)
+            elseif e.tag == "twice" and not e.done then
+                transactions.open("both", e.player)
+                for _, broken in seen do
+                    blocks.set(broken.at, broken.block)
+                end
+            elseif e.tag == "both" and e.done then
+                items.give(e.player, "{item}", 4)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let before = [first, second].map(|cell| server_block(&net, cell));
+    send_break(&mut net, 0, first);
+    // The first call failed whole, its plain gift of two with it: then one was given.
+    net.step_until(|net| holds(net, &item) == 1);
+    assert_eq!(server_block(&net, first), Some(BlockId::AIR));
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| holds(net, &item) == 5);
+    assert_eq!([first, second].map(|cell| server_block(&net, cell)), before);
+}
+
+/// A block set and filled in one exchange, read back, then emptied: its look follows, and an exchange that
+/// asks for more than it takes gives nothing.
+#[test]
+fn a_script_fills_a_block_and_empties_it() {
+    let mut shipped = game_content::test_support::shipped();
+    shipped.rules.reservoirs = game_content::blocks::load_reservoirs(&shipped).unwrap();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local water, tank = "mossholm_survival:water", nil
+        blocks.on_broken(function(event)
+            local p = event.player
+            if tank == nil then
+                tank = event.at
+                transactions.open("fill", p)
+                blocks.set(tank, "mossholm_survival:water_tank[level=0]")
+                fluids.put(tank, water, 8000)
+                items.give(p, "{item}", 1)
+            else
+                assert(fluids.held(tank) == water and fluids.capacity(tank) == 8000)
+                assert(fluids.amount(tank) == 8000 and fluids.space(tank, water) == 0)
+                assert(fluids.amount(event.at) == nil)
+                transactions.open("more", p)
+                items.give(p, "{item}", 1)
+                fluids.put(tank, water, 1)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "more" and not e.done then
+                fluids.take(tank, water, 8000)
+                items.give(e.player, "{item}", 2)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let rules = ReservoirRules::new(&shipped.rules.reservoirs, &shipped.registry);
+    game_server::insert_content_rules(
+        &mut net.server,
+        std::sync::Arc::new(ContentRules {
+            reservoirs: rules.into(),
+            ..ContentRules::default()
+        }),
+    );
+    let state = |level: u8| {
+        let name = format!("mossholm_survival:water_tank[level={level}]");
+        Some(shipped.registry.id_of(&name).expect("a state"))
+    };
+    send_break(&mut net, 0, first);
+    net.step_until(|net| server_block(net, first) == state(15));
+    assert_eq!(holds(&mut net, &item), 1);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| server_block(net, first) == state(0));
+    assert_eq!(holds(&mut net, &item), 3, "nothing of the one refused");
 }
 
 /// What a tick may write of data is counted on every stack it is written on: a gift of several
@@ -473,6 +637,7 @@ fn commands_past_the_ticks_share_are_refused() {
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
@@ -499,19 +664,20 @@ fn run_on_disk(path: &Path, source: &str, east: i32) -> (Vec<ModEntry>, BlockId)
     let script = PackScript {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
+        data_version: 0,
     };
     insert_scripts(&mut net.server, &[script], &kept);
     let (_, feet) = net.server_players()[0];
     let under = feet.0.block();
     let cell = BlockPos::new(under.x + east, under.y - 1, under.z);
     net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
-    let before = server_block(&net, cell).expect("loaded");
+    let before = server_block(&net, cell).unwrap();
     send_break(&mut net, 0, cell);
     net.step_until(|net| told(net, cell).contains(&BlockId::AIR));
     for _ in 0..3 {
         net.step();
     }
-    let held = server_block(&net, cell).expect("loaded");
+    let held = server_block(&net, cell).unwrap();
     assert!(held == BlockId::AIR || held == before);
     drop(net);
     writer.shutdown().unwrap();
@@ -593,4 +759,97 @@ fn a_script_refuses_a_break_before_it_is_made() {
     assert_eq!(told(&net, first), Vec::<BlockId>::new());
     send_break(&mut net, 1, second);
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
+}
+
+/// The first break gives what a recipe takes, has it made, and drops two of what it took away from
+/// the player. The second finds them lying and gives them back.
+#[test]
+fn a_script_crafts_and_moves_what_lies_on_the_ground() {
+    let shipped = game_content::test_support::shipped();
+    let recipes = game_content::test_support::shipped_recipes();
+    let name = |item| shipped.items.get(item).expect("an item").name.clone();
+    // One that only takes and gives, what it gives first being none of what it takes.
+    let recipe = (recipes.recipes().iter())
+        .find(|recipe| {
+            let taken = &recipe.ingredients;
+            recipe.chances.is_empty()
+                && taken.iter().all(|wanted| {
+                    wanted.wears == 0 && wanted.leaves.is_none() && !wanted.keeps_data
+                })
+                && !(taken.iter()).any(|wanted| wanted.items.contains(&recipe.gives[0].0))
+        })
+        .expect("the game has such a recipe");
+    let gives: String = (recipe.ingredients.iter())
+        .map(|wanted| {
+            let (item, count) = (name(wanted.items[0]), wanted.count);
+            format!("items.give(event.player, \"{item}\", {count})\n")
+        })
+        .collect();
+    let taken = name(recipe.ingredients[0].items[0]);
+    let (made, count) = (name(recipe.gives[0].0), u32::from(recipe.gives[0].1));
+    let recipe = recipe.name.clone();
+    let source = format!(
+        r#"blocks.on_broken(function(event)
+            local at = event.at
+            local low = {{ x = at.x - 7, y = at.y - 6, z = at.z }}
+            local high = {{ x = at.x + 7, y = at.y + 9, z = at.z + 12 }}
+            if storage.get("made") then
+                local found = ground.stacks(low, high)[1]
+                if found then
+                    ground.give(found.id, event.player, found.count)
+                end
+            else
+                storage.set("made", true)
+                {gives}
+                items.craft(event.player, "{recipe}", 1)
+                ground.drop({{ x = at.x, y = at.y + 3, z = at.z + 6 }}, "{taken}", 2)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &made) == count);
+    assert_eq!(holds(&mut net, &taken), 0, "what it takes was taken");
+    // Past the pause between two breaks, and time to fall.
+    for _ in 0..60 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| holds(net, &taken) == 2);
+}
+
+/// A craft without what it takes, more than a command makes lie, a stack that is not there and an
+/// empty slot: each is refused, and nothing is made to lie.
+#[test]
+fn what_cannot_be_crafted_or_moved_is_refused_and_nothing_lies() {
+    let shipped = game_content::test_support::shipped();
+    let recipes = game_content::test_support::shipped_recipes();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let (item, too_many) = (kind.name.clone(), u32::from(kind.max_stack) * 16 + 1);
+    let recipe = recipes.recipes().first().expect("the game has recipes");
+    let recipe = recipe.name.clone();
+    let source = format!(
+        r#"local where
+        local refused = 0
+        blocks.on_broken(function(event)
+            where = event
+            local at = event.at
+            items.craft(event.player, "{recipe}", 1)
+            ground.drop({{ x = at.x, y = at.y + 3, z = at.z + 6 }}, "{item}", {too_many})
+            ground.take(4294967295, 1)
+            ground.eject_player(event.player, 1, 1, at)
+        end)
+        server.on_refused(function(event)
+            refused = refused + 1
+            local at = where.at
+            local low = {{ x = at.x - 7, y = at.y - 6, z = at.z }}
+            local high = {{ x = at.x + 7, y = at.y + 9, z = at.z + 12 }}
+            if refused == 4 and #ground.stacks(low, high) == 0 then
+                items.give(where.player, "{item}", 1)
+            end
+        end)"#
+    );
+    let (mut net, [first, _]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 1);
 }

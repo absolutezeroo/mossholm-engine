@@ -70,6 +70,71 @@ impl ScriptWorld for Flat {
         player == 7 && status == "ns:status"
     }
 
+    fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
+        (at.1 == 2).then(|| "ns:fluid".to_owned())
+    }
+
+    fn fluid_amount(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(1_500)
+    }
+
+    fn fluid_capacity(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 2).then_some(4_000)
+    }
+
+    fn fluid_space(&self, at: (i32, i32, i32), fluid: &str) -> Option<u32> {
+        (at.1 == 2 && fluid == "ns:fluid").then_some(2_500)
+    }
+
+    fn recipe(&self, name: &str) -> Option<crate::Recipe> {
+        (name == "ns:made").then(|| crate::Recipe {
+            name: name.to_owned(),
+            at: vec!["ns:place".to_owned()],
+            takes: vec![crate::Ingredient {
+                items: vec!["ns:item".to_owned(), "ns:other".to_owned()],
+                count: 2,
+                wears: 0,
+                leaves: Some("ns:left".to_owned()),
+                keeps_data: false,
+            }],
+            gives: vec![crate::Given {
+                item: "ns:thing".to_owned(),
+                count: 4,
+                chance: 1000,
+            }],
+            group: None,
+        })
+    }
+
+    fn recipes_giving(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        (item == "ns:thing" && after.is_none())
+            .then(|| "ns:made".to_owned())
+            .into_iter()
+            .collect()
+    }
+
+    fn ground_stacks(
+        &self,
+        from: (i32, i32, i32),
+        _: (i32, i32, i32),
+        after: Option<u32>,
+    ) -> Vec<crate::GroundStack> {
+        (after.is_none())
+            .then(|| crate::GroundStack {
+                id: 7,
+                at: Pos {
+                    x: from.0,
+                    y: from.1,
+                    z: from.2,
+                },
+                item: "ns:item".to_owned(),
+                count: 3,
+                wear: 0,
+            })
+            .into_iter()
+            .collect()
+    }
+
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.has_status(player, status).then_some(1.5)
     }
@@ -337,11 +402,11 @@ fn new_scripts_take_over_what_is_kept_and_what_waits() {
     assert_eq!(old.waiting(), 0);
     let tick = run(&mut new);
     assert_eq!(tick.lines, [("ns:test".to_owned(), "2".to_owned())]);
-    let stats = new.take_stats();
+    let stats = new.take_stats(None);
     assert_eq!(stats.len(), 1);
-    assert_eq!((stats[0].events, stats[0].stopped), (1, false));
+    assert_eq!((stats[0].events, &stats[0].stopped), (1, &None));
     assert!(stats[0].steps > 0);
-    assert_eq!(new.take_stats()[0].events, 0);
+    assert_eq!(new.take_stats(None)[0].events, 0);
 }
 
 #[test]
@@ -357,6 +422,46 @@ fn what_is_published_is_still_read_after_new_scripts_take_over() {
     let tick = run(&mut new);
     assert_eq!(tick.failures, []);
     assert_eq!(printed(&tick), ["3"]);
+}
+
+#[test]
+fn what_a_script_loses_is_counted_and_asking_of_one_leaves_the_others() {
+    let mut host = two(
+        r#"blocks.on_broken(function() mods.send("ns:nobody", "x") end)"#,
+        r#"blocks.on_broken(function() error("no") end)"#,
+    );
+    let waiting = Limits::default().waiting;
+    host.set_clock(100, 30);
+    for _ in 0..waiting + 2 {
+        host.push(broken(7));
+    }
+    host.set_clock(160, 30);
+    host.count_refused([("ns:asker".to_owned(), "items.take".to_owned())]);
+    host.count_refused([("ns:none".to_owned(), "items.take".to_owned())]);
+    let asker = host.take_stats(Some("ns:asker"));
+    let [asker] = asker.as_slice() else {
+        panic!("{asker:?}");
+    };
+    let waiting_now = waiting as u64 + 2;
+    assert_eq!(
+        (asker.received, asker.dropped, asker.waiting),
+        (waiting_now, 2, waiting)
+    );
+    assert_eq!(asker.refused, [("items.take".to_owned(), 1)]);
+    // Sixty ticks since they were queued, at thirty a second.
+    assert_eq!(asker.oldest_ms, 2000);
+    run(&mut host);
+    let after = host.take_stats(None);
+    // Its own count began again, the other's did not.
+    assert_eq!(after[0].dropped, 0);
+    assert!(
+        after[0].refused.iter().any(|(name, _)| name == "mods.send"),
+        "{:?}",
+        after[0].refused
+    );
+    assert_eq!(after[1].dropped, 2);
+    assert!(after[1].stopped.is_some());
+    assert!(host.take_stats(Some("ns:none")).is_empty());
 }
 
 #[test]
@@ -1013,6 +1118,145 @@ fn a_script_refuses_and_says_why_and_the_next_is_not_asked() {
 }
 
 #[test]
+fn a_transaction_is_asked_as_a_command_and_its_end_is_told_under_its_tag() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e) transactions.open("buy", e.player) end)
+           transactions.on_ended(function(e) print(e.tag, e.done, e.why, e.player) end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    let [asked] = &tick.commands[..] else {
+        panic!("{:?}", tick.commands);
+    };
+    let Command::TransactionsOpen(open) = &asked.command else {
+        panic!("{:?}", asked.command);
+    };
+    assert_eq!((open.tag.as_str(), open.player), ("buy", Some(7)));
+    host.tell(
+        "ns:test",
+        Event::TransactionsEnded(TransactionsEndedEvent {
+            tag: "buy".to_owned(),
+            done: false,
+            why: Some("no room".to_owned()),
+            player: Some(7),
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["buy\tfalse\tno room\t7"]);
+}
+
+/// What the server answers a call that opened a transaction with.
+fn answering(done: bool) -> impl FnMut(Flat, Vec<Asked>) -> (Flat, Vec<(String, Event)>) {
+    move |world, asked| {
+        let told = (asked.iter())
+            .filter_map(|asked| match &asked.command {
+                Command::TransactionsOpen(open) => Some((
+                    asked.script.clone(),
+                    Event::TransactionsEnded(TransactionsEndedEvent {
+                        tag: open.tag.clone(),
+                        done,
+                        why: None,
+                        player: None,
+                    }),
+                )),
+                _ => None,
+            })
+            .collect();
+        (world, told)
+    }
+}
+
+#[test]
+fn what_a_call_writes_follows_its_transaction() {
+    let asker = r#"
+        blocks.on_broken(function()
+            transactions.open("buy")
+            storage.set("sold", 1)
+            timers.start("later", 60)
+            mods.send("other:machine", "sold")
+        end)
+        transactions.on_ended(function()
+            print(storage.get("sold"), timers.left("later") ~= nil)
+        end)"#;
+    let machine = r#"mods.on_message(function() print("heard") end)"#;
+    let cases = [
+        (false, vec!["nil\tfalse"]),
+        (true, vec!["1\ttrue", "heard"]),
+    ];
+    for (done, expected) in cases {
+        let mut host = two(asker, machine);
+        host.push(broken(7));
+        let (_, asked) = host.run_each(Flat, answering(done));
+        assert_eq!(asked.failures, []);
+        // Answered in a later tick.
+        assert!(printed(&asked).is_empty(), "{:?}", asked.lines);
+        assert_eq!(asked.changes.is_empty(), !done);
+        let (_, next) = host.run_each(Flat, answering(done));
+        let mut lines = printed(&next);
+        lines.sort_unstable();
+        assert_eq!(lines, expected);
+    }
+}
+
+#[test]
+fn a_handler_that_opens_another_as_one_ends_runs_once_a_tick() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function() transactions.open("again") end)
+           transactions.on_ended(function() print("ended") transactions.open("again") end)"#,
+    );
+    host.push(broken(7));
+    let (_, first) = host.run_each(Flat, answering(false));
+    assert!(printed(&first).is_empty(), "{:?}", first.lines);
+    for _ in 0..3 {
+        let (_, tick) = host.run_each(Flat, answering(false));
+        assert_eq!(printed(&tick), ["ended"]);
+    }
+}
+
+#[test]
+fn a_timer_heard_by_a_transaction_that_fails_does_not_fire_again() {
+    let mut host = host(Limits::default());
+    host.restore_timer("ns:test\u{1f}once", &10_u64.to_le_bytes());
+    host.load(
+        "ns:test",
+        r#"timers.on_fired(function() print("fired") transactions.open("buy") end)"#,
+    )
+    .expect("loads");
+    let (_, first) = host.run_each(Flat, answering(false));
+    assert_eq!(printed(&first), ["fired"]);
+    let [change] = first.changes.as_slice() else {
+        panic!("{:?}", first.changes);
+    };
+    assert_eq!(change.value, None);
+    assert!(!host.has_due(u64::MAX));
+}
+
+#[test]
+fn a_transaction_with_no_tag_or_too_long_a_one_is_not_asked() {
+    assert_eq!(
+        failure_of("transactions.open('')"),
+        "a command past its bounds"
+    );
+    // The guest refuses a long one before the host sees it.
+    let why = failure_of("transactions.open(string.rep('x', 257))");
+    assert!(why.contains("a name of more than 256 bytes"), "{why}");
+}
+
+#[test]
+fn a_decision_that_opens_a_transaction_asks_nothing() {
+    let mut host = loaded(
+        r#"blocks.on_breaking(function(event)
+            transactions.open("buy")
+            items.take_slot(event.player, 1, 1)
+        end)"#,
+    );
+    let (_, refused) = host.decide(Flat, &breaking(7));
+    assert_eq!(refused, None);
+    assert!(run(&mut host).commands.is_empty());
+}
+
+#[test]
 fn a_decision_that_writes_data_asks_nothing_but_its_refusal() {
     let mut host = loaded(
         r#"blocks.on_breaking(function(event)
@@ -1238,6 +1482,159 @@ fn a_count_of_a_container_past_its_bounds_stops_the_script() {
     assert!(why.contains("a count"), "{why}");
     let why = failure_of(r#"containers.load({ x = 0.5, y = 0, z = 0 })"#);
     assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_script_reads_and_changes_the_fluid_a_block_keeps() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local at, away = { x = 1, y = 2, z = 3 }, { x = 9, y = 9, z = 9 }
+            print(fluids.held(at), fluids.amount(at), fluids.capacity(at), fluids.space(at, "ns:fluid"))
+            print(fluids.held(away), fluids.amount(away), fluids.capacity(away), fluids.space(at, "ns:none"))
+            fluids.put(at, "ns:fluid", 4294967295)
+            fluids.take(at, "ns:other", 1)
+            fluids.move(at, away, 250)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        ["ns:fluid\t1500\t4000\t2500", "nil\tnil\tnil\tnil"]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(
+        matches!(asked[0], Command::FluidsPut(put) if put.fluid == "ns:fluid" && put.amount == u32::MAX)
+    );
+    assert!(
+        matches!(asked[1], Command::FluidsTake(take) if take.fluid == "ns:other" && take.at.z == 3)
+    );
+    assert!(matches!(asked[2], Command::FluidsMove(of) if (of.at.y, of.to.y) == (2, 9)));
+}
+
+#[test]
+fn a_script_reads_recipes_and_asks_them_made() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local recipe = recipes.get("ns:made")
+            local taken, given = recipe.takes[1], recipe.gives[1]
+            print(recipe.name, recipe.at[1], recipe.group)
+            print(#taken.items, taken.count, taken.wears, taken.leaves, taken.keeps_data)
+            print(given.item, given.count, given.chance)
+            print(recipes.get("ns:none"), recipes.giving("ns:thing")[1], #recipes.taking("ns:thing"),
+                #recipes.at("ns:place", "ns:made"))
+            items.craft(e.player, "ns:made", 1024)
+            containers.craft({ x = 1, y = 2, z = 3 }, "ns:made", 1)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "ns:made\tns:place\tnil",
+            "2\t2\t0\tns:left\tfalse",
+            "ns:thing\t4\t1000",
+            "nil\tns:made\t0\t0",
+        ]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::ItemsCraft(of) if of.player == 7 && of.times == 1024));
+    assert!(matches!(asked[1], Command::ContainersCraft(of) if of.recipe == "ns:made"));
+}
+
+#[test]
+fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local at, to = { x = 1, y = 2, z = 3 }, { x = 4, y = 5, z = 6 }
+            local found = ground.stacks(at, to)[1]
+            print(found.id, found.at.y, found.item, found.count, found.wear)
+            print(#ground.stacks(at, to, found.id), ground.stack(found.id), ground.data(found.id))
+            ground.drop(at, "ns:item", 2)
+            ground.take(found.id, 1)
+            ground.store(found.id, to, 1)
+            ground.give(found.id, e.player, 1)
+            ground.eject_container(at, 2, 1, to)
+            ground.eject_player(e.player, 3, 1, to)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0", "0\tnil\tnil"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::GroundDrop(of) if of.count == 2 && of.data.is_none()));
+    assert!(matches!(asked[1], Command::GroundTake(of) if (of.id, of.count) == (7, 1)));
+    assert!(matches!(asked[2], Command::GroundStore(of) if of.at.x == 4));
+    assert!(matches!(asked[3], Command::GroundGive(of) if of.player == 7));
+    assert!(matches!(asked[4], Command::GroundEjectContainer(of) if (of.slot, of.to.z) == (2, 6)));
+    assert!(matches!(asked[5], Command::GroundEjectPlayer(of) if (of.slot, of.to.y) == (3, 5)));
+}
+
+#[test]
+fn what_is_past_the_bounds_of_a_craft_or_of_the_ground_stops_the_script() {
+    let cell = "{ x = 0, y = 0, z = 0 }";
+    for times in ["0", "1025", "0.5", "0/0", "'1'"] {
+        let why = failure_of(&format!("items.craft(event.player, 'ns:made', {times})"));
+        assert!(why.contains("a number of times"), "{times}: {why}");
+    }
+    for count in ["0", "65536", "-1", "1.5"] {
+        for asked in [
+            format!("ground.drop({cell}, 'ns:item', {count})"),
+            format!("ground.take(1, {count})"),
+        ] {
+            let why = failure_of(&asked);
+            assert!(why.contains("a count"), "{asked}: {why}");
+        }
+    }
+    for id in ["-1", "4294967296", "0.5"] {
+        let why = failure_of(&format!("ground.take({id}, 1)"));
+        assert!(why.contains("a stack's id"), "{id}: {why}");
+    }
+    let why = failure_of("containers.craft({ x = 0, y = 0, z = 0 }, string.rep('x', 257), 1)");
+    assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_block_hears_of_a_stack_that_came_to_rest_on_it() {
+    let mut host = loaded(
+        r#"blocks.on_item_rested(function(e)
+            print(e.at.x, e.block, e.id, e.item, e.count)
+        end)"#,
+    );
+    host.tell(
+        "ns:test",
+        Event::BlocksItemRested(crate::BlocksItemRestedEvent {
+            at: Pos { x: 4, y: 0, z: 0 },
+            block: "ns:block".to_owned(),
+            id: u32::MAX,
+            item: "ns:item".to_owned(),
+            count: 3,
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["4\tns:block\t4294967295\tns:item\t3"]);
+}
+
+#[test]
+fn an_amount_of_a_fluid_past_its_bounds_stops_the_script() {
+    let cell = "{ x = 0, y = 0, z = 0 }";
+    for amount in ["0", "-1", "0.5", "4294967296", "0/0", "'1'"] {
+        for asked in [
+            format!("fluids.put({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.take({cell}, 'ns:fluid', {amount})"),
+            format!("fluids.move({cell}, {cell}, {amount})"),
+        ] {
+            let why = failure_of(&asked);
+            assert!(why.contains("an amount"), "{asked}: {why}");
+        }
+    }
+    let why = failure_of(&format!("fluids.put({cell}, string.rep('x', 257), 1)"));
+    assert!(!why.is_empty());
 }
 
 #[test]
@@ -1780,12 +2177,24 @@ fn data_that_cannot_be_kept_stops_the_script() {
         "items.set_data(event.player, 1, function() end)",
         "items.set_data(event.player, 1, { [true] = 1 })",
         "items.set_data(event.player, 1, string.rep('x', 20000))",
-        "items.set_data(event.player, 0, 1)",
         "local t = {} t[1] = t items.set_data(event.player, 1, t)",
         "items.give(event.player, 'ns:item', 1, function() end)",
     ] {
         failure_of(source);
     }
+}
+
+/// A slot there is not, 0 as one past the last, is the server's to refuse: the script goes on, and hears
+/// of it (`server.on_refused`).
+#[test]
+fn a_slot_that_is_not_there_is_asked_as_any_other() {
+    let mut host =
+        loaded("blocks.on_broken(function(event) items.set_data(event.player, 0, 1) end)");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert!(matches!(asked[..], [Command::ItemsSetData(set)] if set.slot == 0));
 }
 
 #[test]
@@ -2012,4 +2421,186 @@ fn a_script_asks_of_networks_within_bounds() {
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     assert_eq!(printed(&tick), ["ns:power\t3"]);
+}
+
+/// The scripts `ns:a` and `ns:b` of a pack at data version `version`, over what was saved of
+/// it, and why any was stopped.
+fn versioned(
+    limits: Limits,
+    saved: Option<u32>,
+    version: u32,
+    a: &str,
+    b: &str,
+) -> (ScriptHost<Flat>, Vec<Failure>) {
+    let mut host = host(limits);
+    if let Some(saved) = saved {
+        host.restore("ns", "\u{1f}data", saved.to_le_bytes().to_vec());
+    }
+    for (name, source) in [("ns:a", a), ("ns:b", b)] {
+        host.expect_data(name, version);
+        host.load(name, source).expect("the script loads");
+    }
+    let stopped = host.check_data();
+    (host, stopped)
+}
+
+/// The data version a tick asks to save.
+fn saved_version(tick: &Tick) -> Option<u32> {
+    let change = (tick.changes.iter()).find(|change| change.key == "\u{1f}data")?;
+    let bytes = change.value.as_deref()?;
+    Some(u32::from_le_bytes(bytes.try_into().expect("four bytes")))
+}
+
+const HEARS_BROKEN: &str = r#"blocks.on_broken(function() print("heard") end)"#;
+
+#[test]
+fn an_upgrade_runs_before_anything_else_of_its_pack_and_is_saved_with_the_version() {
+    let upgrade = r#"
+        storage.on_upgrade(function(event)
+            for index = 1, 600 do storage.set("k/" .. index, index) end
+            print(event.was .. ">" .. event.version)
+        end)
+    "#;
+    // `a` loads first and hears the broken block: it still runs after the upgrade.
+    let (mut host, stopped) = versioned(Limits::default(), None, 2, HEARS_BROKEN, upgrade);
+    assert_eq!(stopped, []);
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    // 600 writes: past the questions of an ordinary event.
+    assert_eq!(printed(&tick), ["0>2", "heard"]);
+    assert_eq!(saved_version(&tick), Some(2));
+}
+
+#[test]
+fn data_of_the_pack_s_version_is_left_alone_and_newer_data_stops_it() {
+    let upgrade = r#"storage.on_upgrade(function() print("upgraded") end)"#;
+    let (mut host, stopped) = versioned(Limits::default(), Some(2), 2, upgrade, HEARS_BROKEN);
+    assert_eq!(stopped, []);
+    host.push(broken(7));
+    assert_eq!(printed(&run(&mut host)), ["heard"]);
+
+    let (mut host, stopped) = versioned(Limits::default(), Some(3), 2, upgrade, HEARS_BROKEN);
+    assert_eq!(stopped.len(), 2, "{stopped:?}");
+    assert!(stopped[0].why.contains("newer"), "{stopped:?}");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!((printed(&tick).len(), tick.changes.len()), (0, 0));
+}
+
+#[test]
+fn a_failed_upgrade_writes_nothing_and_stops_the_pack() {
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            storage.set("half", 1)
+            error("no")
+        end)
+    "#;
+    let (mut host, _) = versioned(Limits::default(), Some(1), 2, upgrade, HEARS_BROKEN);
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert_eq!((printed(&tick).len(), saved_version(&tick)), (0, None));
+    assert_eq!(tick.changes, []);
+}
+
+#[test]
+fn an_upgrade_that_never_ends_is_stopped() {
+    let limits = Limits {
+        load_steps: 50_000_000,
+        ..Limits::default()
+    };
+    let forever = "storage.on_upgrade(function() while true do end end)";
+    let (mut host, _) = versioned(limits, None, 1, forever, HEARS_BROKEN);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert_eq!(saved_version(&tick), None);
+}
+
+#[test]
+fn a_pack_whose_upgrade_may_be_missing_or_doubled_is_stopped() {
+    let upgrade = "storage.on_upgrade(function() end)";
+    let (_, stopped) = versioned(Limits::default(), None, 1, upgrade, upgrade);
+    assert_eq!(stopped.len(), 2, "{stopped:?}");
+
+    // One script did not load: it may be the one that makes the upgrade.
+    let mut host = host(Limits::default());
+    host.expect_data("ns:a", 1);
+    host.load("ns:a", HEARS_BROKEN).expect("loads");
+    host.expect_data("ns:b", 1);
+    assert!(host.load("ns:b", "nonsense(").is_err());
+    assert_eq!(host.check_data().len(), 1);
+}
+
+#[test]
+fn keys_are_listed_in_order_and_those_of_the_engine_neither_read_nor_written() {
+    let source = r#"
+        blocks.on_broken(function()
+            for index = 1, 300 do storage.set(string.format("a/%03d", index), index) end
+            storage.set("b", 1)
+            local first = storage.keys("a/")
+            local rest = storage.keys("a/", first[#first])
+            print(#first .. " " .. first[1] .. " " .. #rest .. " " .. rest[#rest])
+            print(tostring(storage.set("\31data", 9)) .. " " .. tostring(storage.get("\31data")))
+            print(#storage.keys("\31") .. " " .. #storage.keys("", "b"))
+        end)
+    "#;
+    let limits = Limits {
+        reads: 1000,
+        ..Limits::default()
+    };
+    let mut host = host(limits);
+    host.restore("ns", "\u{1f}data", 4u32.to_le_bytes().to_vec());
+    host.load("ns:test", source).expect("loads");
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["256 a/001 44 a/300", "false nil", "0 0"]);
+    assert!(failure_of(r#"storage.keys(string.rep("a", 300))"#).contains("256 bytes"));
+}
+
+#[test]
+fn an_upgrade_cannot_write_without_end() {
+    // Each turn would leave the host the large value to hold until the call ends.
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            local large = string.rep("x", 16000)
+            while true do
+                assert(storage.set("a", large), "full")
+                assert(storage.set("a", "small"), "full")
+            end
+        end)
+    "#;
+    let (mut host, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 2, "{:?}", tick.failures);
+    assert!(tick.failures[0].why.contains("full"), "{:?}", tick.failures);
+    assert_eq!(tick.changes, []);
+}
+
+#[test]
+fn an_upgrade_that_opens_a_transaction_stays_only_if_it_is_made() {
+    let upgrade = r#"
+        storage.on_upgrade(function()
+            storage.set("k", 1)
+            transactions.open("upgrade")
+        end)
+    "#;
+    for done in [true, false] {
+        let (mut host, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+        let (_, tick) = host.run_each(Flat, answering(done));
+        assert_eq!(saved_version(&tick), done.then_some(1), "{tick:?}");
+        assert_eq!(tick.failures.len(), if done { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn an_upgrade_still_waiting_at_a_reload_runs_once() {
+    let upgrade = r#"storage.on_upgrade(function() print("upgraded") end)"#;
+    let (mut old, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    let (mut new, _) = versioned(Limits::default(), None, 1, upgrade, HEARS_BROKEN);
+    assert_eq!(new.take_over(&mut old), []);
+    let tick = run(&mut new);
+    assert_eq!(printed(&tick), ["upgraded"]);
+    assert_eq!(saved_version(&tick), Some(1));
 }

@@ -99,7 +99,7 @@ impl ItemOp {
         let outside = |owner| match owner {
             ItemOwner::Block(cell) => !cell.is_in_world(),
             ItemOwner::Lying(chunk) => !chunk.is_in_world(),
-            ItemOwner::Player(_) | ItemOwner::Item(_) => false,
+            ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => false,
         };
         if self.owners().into_iter().any(outside) {
             return Some("a stack held by a cell or a chunk outside the world");

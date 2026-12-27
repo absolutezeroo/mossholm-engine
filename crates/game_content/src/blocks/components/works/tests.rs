@@ -38,6 +38,7 @@ fn load(works: &str) -> Result<LoadedPacks, String> {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",

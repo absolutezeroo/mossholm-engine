@@ -62,6 +62,19 @@ const LABEL_WRITE: &str = "Shows lines and a bar on the tooltip of the stack in 
                            this mod shows there, kept with its data and replaced whole; `nil` \
                            lines and no bar take it away. Stacks whose tooltips differ do not \
                            stack.";
+const RECIPE: Field = field("recipe", Kind::Text, "The recipe, `pack:name`.");
+const TIMES: Field = field("times", Kind::Count, "How many times, from 1 to 1024.");
+/// How a craft asked by a script goes.
+const CRAFT: &str = "Takes what the recipe takes anywhere in it and puts there what it gives: all of \
+     it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The \
+     kind of place the recipe is made at is not asked for.";
+const AFTER_NAME: Field = Field {
+    name: "after",
+    of: Type::Optional(Kind::Text),
+    doc: "Those after this one alone: the last of those given before.",
+};
+const ID: Field = field("id", Kind::Count, "The stack that lies there.");
+const HOW_MANY: Field = field("count", Kind::Count, "How many, 1 or more.");
 const HOLDER: Field = field("slot", Kind::Count, "The slot of what holds them, from 1.");
 const FROM_SLOT: Field = field("from_slot", Kind::Count, "The slot to move from, from 1.");
 const INNER_SLOT: Field = field("inner_slot", Kind::Count, "The slot inside, from 1.");
@@ -75,10 +88,12 @@ const TAKE_INSIDE: &str = "Moves items from a slot inside the stack in a slot ou
      slots, in stacks of their usual size: all of the count, or none.";
 const DATA_WRITE: &str = "Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks \
      merge only when what they carry is the same. In a handler that writes data, every command \
-     about items is made at once or none is, and then nothing else it asked: see \
+     about items and fluids is made at once or none is, and then nothing else it asked: see \
      `server.on_refused`. `storage` and `timers` are not part of it: what was written there is \
      undone by the handler of the refusal. A handler that decides an action writes no data: if it \
      asks to, nothing it asked is made, its refusal apart.";
+const FLUID: Field = field("fluid", Kind::Block, "The fluid.");
+const FLUID_AMOUNT: Field = field("amount", Kind::Count, "Thousandths of a source, 1 or more.");
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
 const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
@@ -168,6 +183,19 @@ pub const API: &[Module] = &[
                     field("was", Kind::Block, "What was there."),
                     field("block", Kind::Block, "What is there now."),
                     REVISION,
+                ],
+            },
+            Event {
+                name: "item_rested",
+                doc: "A stack came to rest in the cell of a block that names this script, or on \
+                      top of it. That script alone hears it. One whose block is taken from under \
+                      it and rests again is heard again.",
+                fields: &[
+                    field("at", Kind::Pos, "Where the script's block is."),
+                    field("block", Kind::Block, "The script's block."),
+                    field("id", Kind::Count, "The stack that lies there."),
+                    field("item", Kind::Item, "What it is."),
+                    field("count", Kind::Count, "How many."),
                 ],
             },
             Event {
@@ -303,7 +331,7 @@ pub const API: &[Module] = &[
                       `keeps_data`: it goes with the block, and a change of the cell to another \
                       block takes it away. Refused past the server's sizes. In a handler that \
                       writes data, `set` of this cell before it is made first, then what it asks \
-                      of items and data together or none of it: see `server.on_refused`. A \
+                      of items, fluids and data together or none of it: see `server.on_refused`. A \
                       handler that decides an action writes no data.",
                 takes: &[AT, DATA_SET],
             },
@@ -511,6 +539,11 @@ pub const API: &[Module] = &[
                 takes: &[PLAYER, SLOT, DATA_SET],
             },
             Command {
+                name: "craft",
+                doc: CRAFT,
+                takes: &[PLAYER, RECIPE, TIMES],
+            },
+            Command {
                 name: "set_label",
                 doc: LABEL_WRITE,
                 takes: &[PLAYER, SLOT, LINES, BAR],
@@ -687,6 +720,11 @@ pub const API: &[Module] = &[
                 takes: &[AT, SLOT, DATA_SET],
             },
             Command {
+                name: "craft",
+                doc: CRAFT,
+                takes: &[AT, RECIPE, TIMES],
+            },
+            Command {
                 name: "set_label",
                 doc: LABEL_WRITE,
                 takes: &[AT, SLOT, LINES, BAR],
@@ -746,12 +784,215 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "fluids",
+        doc: "The fluids that blocks with a `reservoir` component keep, in thousandths of a \
+              source: 1000 is what a source that lies in the world comes to. A block keeps one \
+              fluid at a time, named by its block without a state, `ns:block`. What a script asks \
+              passes by no side of the block. Nothing answers while an edit is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "held",
+                doc: "Which fluid the block of a cell keeps; nothing for an empty one, or one that keeps \
+                      none.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Block),
+            },
+            Read {
+                name: "amount",
+                doc: "How much it keeps, 0 for an empty one; nothing where no block keeps a fluid.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "capacity",
+                doc: "The most it keeps, nothing as `amount`.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "space",
+                doc: "How much more of a fluid it takes: 0 for one it does not accept, or while it keeps \
+                      another; nothing as `amount`, or for no fluid.",
+                takes: &[AT, FLUID],
+                gives: Type::Optional(Kind::Count),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "put",
+                doc: "Puts some of a fluid in a block: all of the amount, or none.",
+                takes: &[AT, FLUID, FLUID_AMOUNT],
+            },
+            Command {
+                name: "take",
+                doc: "Takes some of a fluid out of a block: all of the amount, or none.",
+                takes: &[AT, FLUID, FLUID_AMOUNT],
+            },
+            Command {
+                name: "move",
+                doc: "Moves some of what a block keeps into another, wherever the two are: all of the \
+                      amount, or none.",
+                takes: &[
+                    field("at", Kind::Pos, "The cell of the one it leaves."),
+                    field("to", Kind::Pos, "The cell of the one it goes to."),
+                    FLUID_AMOUNT,
+                ],
+            },
+        ],
+    },
+    Module {
+        name: "recipes",
+        doc: "What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers \
+              while an action is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "A recipe, nothing for a name that is none.",
+                takes: &[RECIPE],
+                gives: Type::Optional(Kind::Recipe),
+            },
+            Read {
+                name: "giving",
+                doc: "The recipes that give an item, 64 at most, in name order.",
+                takes: &[field("item", Kind::Item, "What is given."), AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "taking",
+                doc: "The recipes that take an item, 64 at most, in name order.",
+                takes: &[field("item", Kind::Item, "What is taken."), AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "at",
+                doc: "The recipes made at a kind of place, 64 at most, in name order.",
+                takes: &[
+                    field("kind", Kind::Text, "The kind, `pack:name`."),
+                    AFTER_NAME,
+                ],
+                gives: Type::List(Kind::Text),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "ground",
+        doc: "The stacks that lie in the world. Each has an `id`, good while it lies there and \
+              never to be kept: once the server restarts it may name another. Nothing answers \
+              while an edit is decided.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "stack",
+                doc: "The stack an id names, nothing once it is gone.",
+                takes: &[ID],
+                gives: Type::Optional(Kind::GroundStack),
+            },
+            Read {
+                name: "stacks",
+                doc: "The stacks whose middle is in the cells from one corner to the other, 16 \
+                      cells a side at most: 64 at most, by id.",
+                takes: &[
+                    field("from_corner", Kind::Pos, "One corner of the box."),
+                    field("to_corner", Kind::Pos, "The other one."),
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Count),
+                        doc: "Those after this id alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::GroundStack),
+            },
+            Read {
+                name: "data",
+                doc: "What this mod keeps on a stack that lies there, nothing for none. A table \
+                      is a copy.",
+                takes: &[ID],
+                gives: Type::Optional(Kind::Value),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "drop",
+                doc: "Makes items that lie in a cell: all of the count, or none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to make."),
+                    HOW_MANY,
+                    DATA_GIVEN,
+                    LINES,
+                    BAR,
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Destroys items of a stack that lies there: all of the count, or none. A \
+                      stack with stacks inside is left alone.",
+                takes: &[ID, HOW_MANY],
+            },
+            Command {
+                name: "store",
+                doc: "Puts items of a stack that lies there into a container, with what is on \
+                      them: all of the count, or none.",
+                takes: &[ID, AT, HOW_MANY],
+            },
+            Command {
+                name: "give",
+                doc: "Puts items of a stack that lies there into a player's inventory, with what \
+                      is on them: all of the count, or none.",
+                takes: &[ID, PLAYER, HOW_MANY],
+            },
+            Command {
+                name: "eject_container",
+                doc: "Puts items of a container's slot on the ground, with what is on them: all \
+                      of the count, or none.",
+                takes: &[
+                    AT,
+                    SLOT,
+                    HOW_MANY,
+                    field("to", Kind::Pos, "The cell they lie in."),
+                ],
+            },
+            Command {
+                name: "eject_player",
+                doc: "Puts items of a slot of a player's inventory on the ground, with what is on \
+                      them: all of the count, or none.",
+                takes: &[
+                    PLAYER,
+                    SLOT,
+                    HOW_MANY,
+                    field("to", Kind::Pos, "The cell they lie in."),
+                ],
+            },
+        ],
+    },
+    Module {
         name: "storage",
         doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
               seen by no other. Its changes are made at once, and kept only if every handler of \
-              the event ends well.",
+              the event ends well. A pack whose `pack.ron` raises `data_version` hears \
+              `on_upgrade` before anything else; one older than its world's data runs no script.",
         experimental: false,
-        events: &[],
+        events: &[Event {
+            name: "upgrade",
+            doc: "The data was kept by an older `data_version` of the pack: brought to this one \
+                  by one handler, in one script, whose writes and the new version are saved \
+                  together or not at all. It has far more steps, questions and written bytes than \
+                  an ordinary event.",
+            fields: &[
+                field(
+                    "was",
+                    Kind::Count,
+                    "The version of the data, 0 for none said, a new world's too.",
+                ),
+                field("version", Kind::Count, "The pack's `data_version`."),
+            ],
+        }],
         reads: &[
             Read {
                 name: "get",
@@ -772,6 +1013,23 @@ pub const API: &[Module] = &[
                     },
                 ],
                 gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "keys",
+                doc: "The keys that begin with a text, in byte order, 256 at a time.",
+                takes: &[
+                    field(
+                        "prefix",
+                        Kind::Text,
+                        "What they begin with, 256 bytes at most.",
+                    ),
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Key),
+                        doc: "Those after this one alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::Key),
             },
         ],
         commands: &[],
@@ -1312,7 +1570,7 @@ pub const API: &[Module] = &[
                 Field {
                     name: "name",
                     of: Type::Optional(Kind::Text),
-                    doc: "The block, item, effect, sound, emote, gauge, status or harm it named, if one.",
+                    doc: "The block, item, fluid, effect, sound, emote, gauge, status or harm it named, if one.",
                 },
                 Field {
                     name: "count",
@@ -1391,6 +1649,51 @@ pub const API: &[Module] = &[
             },
         ],
         commands: &[],
+    },
+    Module {
+        name: "transactions",
+        doc: "An exchange that is one operation: what a call asks of items, containers, fluids, \
+              blocks and their data is made at once or not at all.",
+        experimental: false,
+        events: &[Event {
+            name: "ended",
+            doc: "A transaction a call of this script opened was made, or was not.",
+            fields: &[
+                field("tag", Kind::Text, "The tag it was opened with."),
+                field("done", Kind::Flag, "Whether all of it was made."),
+                Field {
+                    name: "why",
+                    of: Type::Optional(Kind::Text),
+                    doc: "Why nothing was made, in words.",
+                },
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it was opened for, if one was named.",
+                },
+            ],
+        }],
+        reads: &[],
+        commands: &[Command {
+            name: "open",
+            doc: "Makes what this call asks at once or not at all, wherever in the call it is \
+                  asked: items, containers, fluids, blocks and their data, a gift whole and the blocks set \
+                  all of them, each cell once. What the handler writes in `storage`, its timers \
+                  and `mods.send` follow it. What else it asks is made only if it is. Once in a \
+                  call, and never while an action is decided.",
+            takes: &[
+                field(
+                    "tag",
+                    Kind::Text,
+                    "What `transactions.on_ended` names it, 256 bytes at most.",
+                ),
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "A player to be told of it with the end.",
+                },
+            ],
+        }],
     },
     Module {
         name: "mods",

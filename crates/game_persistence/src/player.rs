@@ -9,6 +9,7 @@
 mod batch;
 mod cooldown;
 mod gauge;
+mod mode;
 mod status;
 
 use std::num::NonZeroU32;
@@ -24,12 +25,14 @@ pub use cooldown::{
 };
 pub(crate) use gauge::MAX_STORED_GAUGES;
 pub use gauge::{GaugeSave, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_SAVED_GAUGES, StoredGauge};
+pub(crate) use mode::ModeRow;
+pub use mode::{MAX_ASIDE_SETS, MAX_MODE_NAME_LEN, ModeSave, StoredAside, StoredMode};
 pub use status::{
     MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, StatusSave, StoredStatus,
 };
 
-/// Whether `name` may be a gauge's, a status's or a cooldown's: `pack:name`, of at most `longest` bytes.
-fn valid_name(name: &str, longest: usize) -> bool {
+/// Whether `name` may be a gauge's, a status's, a cooldown's or a mode's: `pack:name`, of at most `longest` bytes.
+pub(crate) fn valid_name(name: &str, longest: usize) -> bool {
     (3..=longest).contains(&name.len())
         && name
             .bytes()

@@ -26,6 +26,7 @@ use game_protocol::ItemId;
 use game_voxel::registry::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
+use crate::creature::CreatureIndex;
 use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
 use crate::request::Envelope;
@@ -35,10 +36,10 @@ use crate::{
 };
 pub(crate) use load::load_chunk;
 pub use load::{
-    ChunkLoads, ContainerLoadAnswer, LoadAnswer, LyingLoadAnswer, MAX_JOURNAL_ROWS,
-    MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingLyingLoad, PendingPlayerLoad,
-    PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer,
-    SurfaceAnswer, TryLoadError,
+    ChunkLoads, ContainerLoadAnswer, CreatureLoadAnswer, LoadAnswer, LyingLoadAnswer,
+    MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingCreatureLoad,
+    PendingLyingLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer,
+    StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError,
 };
 use load::{LoadQueues, LoadRequest};
 #[cfg(any(test, feature = "test-support"))]
@@ -273,6 +274,15 @@ impl DbClient {
         match self.call_blocking(Request::Owed)? {
             Outcome::Owed(chunks) => Ok(chunks),
             other => Err(unexpected("Owed", &other)),
+        }
+    }
+
+    /// Where the creatures are, the highest number given to one and the land that was given its own
+    /// (start-up).
+    pub fn creatures_blocking(&mut self) -> Result<CreatureIndex, DbError> {
+        match self.call_blocking(Request::Creatures)? {
+            Outcome::Creatures(index) => Ok(index),
+            other => Err(unexpected("Creatures", &other)),
         }
     }
 

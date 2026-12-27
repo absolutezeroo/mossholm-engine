@@ -18,21 +18,23 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksMatchedEvent,
-    BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSetCommand,
-    BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command,
-    CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
-    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent,
-    ItemsUsedEvent, LabelLine, ModsMessageEvent, ModsSendCommand, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
+    BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
+    BlocksSetCommand, BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent,
+    BlocksUsingEvent, Command, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
+    ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent,
+    FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand, GaugesReachedEvent, Given, GroundStack,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, Ingredient, InnerStack,
+    ItemsConsumedEvent, ItemsUsedEvent, LabelLine, ModsMessageEvent, ModsSendCommand,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, Recipe,
+    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
+    TransactionsOpenCommand, WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};
 pub use limits::Limits;
-pub use script::{ScriptWorld, writes_data};
+pub use script::{ScriptWorld, made_together};
 pub use storage::{Change, Space};
 
 #[cfg(test)]

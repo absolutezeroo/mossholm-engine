@@ -1,0 +1,12 @@
+// A tab of the catalogue (ADR 0099): what makes signals, carries them and obeys them.
+(
+    icon: "signal_repeater",
+    order: 40,
+    items: [
+        "copper_wire",
+        "lever", "stone_button", "stone_pressure_plate", "*_sensor", "*_gauge", "item_scale",
+        "signal_torch", "signal_block", "signal_repeater", "signal_comparator", "signal_observer", "signal_crossing",
+        "signal_*",
+        "piston", "sticky_piston", "dropper", "*hopper", "oak_door", "oak_planks_gate",
+    ],
+)

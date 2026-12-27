@@ -20,8 +20,8 @@ use lightyear::prelude::{
 };
 
 use super::{
-    FarReceived, Net, NetOptions, PREGEN_RADIUS, PreGame, Received, SERVER_ADDR, answer_pre_game,
-    drain_far_messages, drain_world_messages, registry, worldgen,
+    CreaturesReceived, FarReceived, Net, NetOptions, PREGEN_RADIUS, PreGame, Received, SERVER_ADDR,
+    answer_pre_game, drain_creatures, drain_far_messages, drain_world_messages, registry, worldgen,
 };
 
 impl Net {
@@ -97,6 +97,8 @@ impl Net {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         server.insert_resource(join);
+        // What is tested here is not the inventory: the tests that are about it take this away.
+        server.init_resource::<game_server::AsksNoInventory>();
         // Breaks come at once, mined or not: what is tested here is not the time (the edit
         // tests and the client's `net::tests::edits::mining` do).
         server.insert_resource(EditLimits {
@@ -122,6 +124,7 @@ impl Net {
             shipped.skies,
             &shipped.gauges,
             game_content::test_support::shipped_recipes(),
+            shipped.modes,
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();
@@ -146,6 +149,12 @@ impl Net {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
                 let item_ids = game_server::ItemIds::reserve(&mut client).unwrap();
                 server.insert_resource(game_server::Lying::saved(&mut client).unwrap());
+                // Those that are kept, before the spawn area says which chunks came. None comes by
+                // itself: a test makes its own.
+                let creatures = game_content::test_support::shipped_creatures();
+                game_server::insert_creatures(&mut server, &creatures);
+                let there = game_server::Creatures::saved(&mut client, clock).unwrap();
+                server.insert_resource(there);
                 let saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
@@ -224,13 +233,19 @@ impl Net {
                 handshake,
                 received: Vec::new(),
             })
+            .init_resource::<CreaturesReceived>()
             .insert_resource(FarReceived {
                 auto_ack: true,
                 ..default()
             })
             .add_systems(
                 Update,
-                (drain_world_messages, answer_pre_game, drain_far_messages),
+                (
+                    drain_world_messages,
+                    answer_pre_game,
+                    drain_far_messages,
+                    drain_creatures,
+                ),
             );
         client.finish();
         client.cleanup();

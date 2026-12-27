@@ -64,7 +64,9 @@ fn gauge(
     let now = clock.ticks();
     let (key, value) = match call.args.get(1) {
         // What it comes back with is not its own to choose.
-        Some(_) if dead => return Err(ReplyText::new("mossholm.gauge.dead", &[])),
+        Some(&ArgValue::Integer(_)) if dead => {
+            return Err(ReplyText::new("mossholm.gauge.dead", &[]));
+        }
         Some(&ArgValue::Integer(asked)) => {
             // Within `FURTHEST`: a value in thousandths fits.
             let asked = i32::try_from(asked.saturating_mul(1000)).map_err(|_| unknown())?;

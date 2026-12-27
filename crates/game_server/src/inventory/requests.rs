@@ -3,11 +3,14 @@
 
 use std::ops::RangeInclusive;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotHolder;
 use game_protocol::{Container, FIRST_GRID_SLOT, Seen, SlotAction, SlotRef};
-use game_sim::{Bodies, BodyState, LyingBody, PlayerInput, SimPos, Tick, VoxelWorld};
+use game_sim::{
+    Bodies, BodyState, LyingBody, PlayModes, PlayerInput, PlayerMode, SimPos, Tick, VoxelWorld,
+};
 use game_voxel::{BlockPos, SubBlockPos};
 
 use super::actions::{Made, OpenGrid, OpenScreen, Rejected};
@@ -127,6 +130,7 @@ fn open_screen(
         groups: groups.map(|group| (group.from, group.count)).collect(),
         grid,
         takes: Takes::of(works, session.current()),
+        catalogue: false,
     }
 }
 
@@ -153,20 +157,26 @@ type Stands = (
     Option<&'static BodyState>,
     Option<&'static PlayerInput>,
     Has<Placing>,
+    Option<&'static PlayerMode>,
 );
 
 /// How what a player throws leaves it, by the server's own position and view of it (ADR 0091). `None` where
-/// nothing can lie: it is not placed yet, or its chunk is not loaded.
+/// nothing can lie: it is not placed yet, or its chunk is not loaded; and in a mode that throws nothing.
 fn thrown(
     bodies: &Bodies,
     world: &VoxelWorld,
-    (at, body, input, placing): (
+    modes: &PlayModes<'_>,
+    (at, body, input, placing, mode): (
         Option<&SimPos>,
         Option<&BodyState>,
         Option<&PlayerInput>,
         bool,
+        Option<&PlayerMode>,
     ),
 ) -> Option<LyingBody> {
+    if !modes.rules(mode).throws {
+        return None;
+    }
     let (feet, look) = (at?.0, input?.0);
     let eyes = feet.y.saturating_add(bodies.of(body).eyes);
     let thrown = LyingBody::thrown(SubBlockPos::new(feet.x, eyes, feet.z), look.yaw, look.pitch);
@@ -199,7 +209,7 @@ pub(super) fn apply_ui_requests(
     mut world: Option<ResMut<'_, VoxelWorld>>,
     (screens, works): (Res<'_, PackScreens>, Option<Res<'_, BlockWorks>>),
     (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
-    tick: Res<'_, Tick>,
+    (tick, modes): (Res<'_, Tick>, PlayModes<'_>),
 ) {
     for (player, mut requests, mut selected, mut session, told, container_told, dead, stands) in
         &mut players
@@ -219,11 +229,15 @@ pub(super) fn apply_ui_requests(
             }
             // The dead do nothing but close what is open.
             let refused = dead && !matches!(request, UiRequest::CloseScreen { .. });
+            let rules = modes.rules(stands.4);
             let done = match request {
                 _ if refused => false,
                 UiRequest::Slot(ref action) => {
                     let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
-                    let screen = open_screen(&session, &screens, recipes, works.as_deref());
+                    let screen = OpenScreen {
+                        catalogue: rules.catalogue,
+                        ..open_screen(&session, &screens, recipes, works.as_deref())
+                    };
                     let open = session.container().zip(
                         session
                             .current()
@@ -272,7 +286,7 @@ pub(super) fn apply_ui_requests(
                         Err(Rejected::Refused)
                     } else {
                         let thrown = (bodies.as_ref().zip(world.as_ref()))
-                            .and_then(|(bodies, world)| thrown(bodies, world, stands));
+                            .and_then(|(bodies, world)| thrown(bodies, world, &modes, stands));
                         items.act(player, action, &screen, container, thrown)
                     };
                     if let Some(((_, cell), slots)) = open
@@ -307,10 +321,15 @@ pub(super) fn apply_ui_requests(
                         }
                     }
                 }
-                UiRequest::OpenInventory => screens.inventory.is_some_and(|screen| {
-                    session.open(screen);
-                    true
-                }),
+                UiRequest::OpenInventory => {
+                    // Its mode's, or the game's.
+                    let own = (rules.inventory_screen.as_deref())
+                        .and_then(|name| screens.defs.number_of(name));
+                    own.or(screens.inventory).is_some_and(|screen| {
+                        session.open(screen);
+                        true
+                    })
+                }
                 // One the open screen lists is told to whoever listens, any other counted.
                 UiRequest::ScreenAction {
                     session: number,
@@ -368,6 +387,7 @@ pub(super) fn give_grids_back(
     mut items: ItemSystem<'_, '_>,
     screens: Res<'_, PackScreens>,
     (bodies, world): (Option<Res<'_, Bodies>>, Option<Res<'_, VoxelWorld>>),
+    modes: PlayModes<'_>,
 ) {
     for (player, mut session, stands) in &mut players {
         if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
@@ -385,20 +405,48 @@ pub(super) fn give_grids_back(
             continue;
         }
         let thrown = (bodies.as_ref().zip(world.as_ref()))
-            .and_then(|(bodies, world)| thrown(bodies, world, stands));
-        for slot in strays {
-            if !items.take_back(player, slot, thrown) {
-                // No room anywhere: the others wait too, rather than each being tried at every tick.
-                break;
-            }
-        }
+            .and_then(|(bodies, world)| thrown(bodies, world, &modes, stands));
+        items.take_all_back(player, strays, thrown);
         if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
             session.settle();
         }
     }
 }
 
+/// Gives back at once all that lies in a player's grid, the one open included.
+#[derive(SystemParam)]
+pub(crate) struct GridsBack<'w, 's> {
+    stands: Query<'w, 's, Stands>,
+    bodies: Option<Res<'w, Bodies>>,
+    world: Option<Res<'w, VoxelWorld>>,
+    modes: PlayModes<'w>,
+}
+
+impl GridsBack<'_, '_> {
+    /// As [`give_grids_back`], for `player` alone.
+    pub(crate) fn give_back(&self, player: Entity, items: &mut ItemSystem<'_, '_>) {
+        let strays = items.laid_past(player, FIRST_GRID_SLOT);
+        if strays.is_empty() {
+            return;
+        }
+        let thrown = (self.bodies.as_ref().zip(self.world.as_ref())).and_then(|(bodies, world)| {
+            thrown(bodies, world, &self.modes, self.stands.get(player).ok()?)
+        });
+        items.take_all_back(player, strays, thrown);
+    }
+}
+
 impl ItemSystem<'_, '_> {
+    /// [`Self::take_back`] of each of `strays`.
+    fn take_all_back(&mut self, player: Entity, strays: Vec<u16>, thrown: Option<LyingBody>) {
+        for slot in strays {
+            if !self.take_back(player, slot, thrown) {
+                // No room anywhere: the others wait too, rather than each being tried at every tick.
+                break;
+            }
+        }
+    }
+
     /// The slots from `first` on where `player` has something.
     fn laid_past(&self, player: Entity, first: u16) -> Vec<u16> {
         let Ok((_, inventory)) = self.players.get(player) else {
@@ -422,6 +470,7 @@ impl ItemSystem<'_, '_> {
                 kinds: Vec::new(),
             }),
             takes: Takes::default(),
+            catalogue: false,
         };
         let seen = |items: &Self| {
             let (_, inventory) = items.players.get(player).ok()?;

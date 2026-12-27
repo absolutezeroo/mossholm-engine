@@ -23,10 +23,12 @@
 //! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
 //! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
 //! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
-//! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, last of all; version 29
+//! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, after them; version 29
 //! (ADR 0093) the field of each state's motion, last of it; version 30 (ADR 0092) what each thing a
 //! recipe takes gives back of its uses, last of it, what each item makes its player wait for, last of the
-//! item, and what things in hand make of the blocks they are used on, after the recipes. Aliases are never hashed nor sent (a registry and its
+//! item, and what things in hand make of the blocks they are used on, after the recipes; version 31 (ADR 0099)
+//! whether what is in hand spares blocks where they break at once, last of each item, and the modes
+//! in name order with the one a new world proposes, last of all. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -46,13 +48,14 @@ use game_voxel::{
 use crate::bodies::PackBodies;
 use crate::gauges::GaugeTable;
 use crate::items::ItemRegistry;
+use crate::modes::ModeTable;
 use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
 use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 30;
+pub const CONTENT_HASH_VERSION: u8 = 31;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -64,8 +67,8 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges` and
-/// `recipes`, in id order.
+/// The hash of the definitions of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges`,
+/// `recipes` and `modes`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -79,9 +82,10 @@ pub fn content_hash(
     skies: &PackSkies,
     gauges: &GaugeTable,
     recipes: &RecipeTable,
+    modes: &ModeTable,
 ) -> ContentHash {
     hash_preimage(&encode_preimage(
-        registry, items, bodies, screens, skies, gauges, recipes,
+        registry, items, bodies, screens, skies, gauges, recipes, modes,
     ))
 }
 
@@ -95,6 +99,7 @@ pub fn encode_preimage(
     skies: &PackSkies,
     gauges: &GaugeTable,
     recipes: &RecipeTable,
+    modes: &ModeTable,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
@@ -104,7 +109,25 @@ pub fn encode_preimage(
     encode_skies(skies, &mut out);
     encode_gauges(gauges, &mut out);
     encode_recipes(recipes, &mut out);
+    encode_modes(modes, &mut out);
     out
+}
+
+/// ADR 0099 (version 31): the modes in name order, each its name then its rules as postcard lays
+/// [`ModeRules`] out, then an option of the number of the one a new world proposes.
+///
+/// [`ModeRules`]: crate::modes::ModeRules
+pub(crate) fn encode_modes(modes: &ModeTable, out: &mut Vec<u8>) {
+    varint(modes.iter().len(), out);
+    for (name, rules) in modes.iter() {
+        string(name, out);
+        // Names, numbers and flags: nothing postcard may refuse.
+        out.extend(postcard::to_stdvec(rules).unwrap_or_default());
+    }
+    match modes.first() {
+        None => out.push(0),
+        Some(number) => out.extend([1, number]),
+    }
 }
 
 /// ADR 0092 (version 28): the kinds of places in name order, then the recipes in name order, each as
@@ -212,7 +235,8 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
 /// of the uses it takes, one of the name of the block it places, one of its tool, one of how it is
-/// consumed (ADR 0086, version 27) and one of its cooldown (version 30).
+/// consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
+/// spares blocks (version 31).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -258,6 +282,7 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
                 string(&cooldown.group, out);
             }
         }
+        out.push(u8::from(item.spares_blocks));
     }
 }
 
@@ -744,6 +769,7 @@ mod tests {
         Option<ToolTuple>,
         Option<ConsumedTuple>,
         Option<(u32, String)>,
+        bool,
     );
 
     #[test]
@@ -778,6 +804,7 @@ mod tests {
                         consumed,
                         cooldown,
                         holds: _,
+                        spares_blocks,
                     },
                 )| {
                     let tool = tool
@@ -789,7 +816,7 @@ mod tests {
                     let first = (name.clone(), *max_stack, uses, places.clone());
                     let cooldown = (cooldown.as_ref())
                         .map(|cooldown| (cooldown.lasts_ms, cooldown.group.clone()));
-                    (first, tool, consumed, cooldown)
+                    (first, tool, consumed, cooldown, *spares_blocks)
                 },
             )
             .collect();
@@ -842,6 +869,7 @@ mod tests {
             &PackSkies::default(),
             &GaugeTable::default(),
             &RecipeTable::default(),
+            &crate::modes::ModeTable::default(),
         );
         assert_eq!(
             content_hash(
@@ -852,6 +880,7 @@ mod tests {
                 &PackSkies::default(),
                 &GaugeTable::default(),
                 &RecipeTable::default(),
+                &crate::modes::ModeTable::default(),
             ),
             hash
         );
@@ -878,6 +907,7 @@ mod tests {
                 &PackSkies::default(),
                 &GaugeTable::default(),
                 &RecipeTable::default(),
+                &crate::modes::ModeTable::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

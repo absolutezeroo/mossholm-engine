@@ -66,6 +66,14 @@ impl Texts {
             .then(|| self.get(key))
     }
 
+    /// What the player reads of the `kind` of thing whose id is `id` (`pack:path`): the text `pack.kind.path`, else
+    /// the words of its path.
+    pub(crate) fn name(&self, kind: &str, id: &str) -> String {
+        let (pack, path) = id.split_once(':').unwrap_or(("", id));
+        self.find(&format!("{pack}.{kind}.{path}"))
+            .unwrap_or_else(|| in_words(path))
+    }
+
     /// The state of a switch.
     pub(crate) fn on_or_off(&self, on: bool) -> String {
         self.get(if on {
@@ -79,6 +87,15 @@ impl Texts {
     pub(crate) fn languages(&self) -> impl Iterator<Item = (&str, &str)> {
         self.languages.names()
     }
+}
+
+/// `two_words` as `Two words`.
+pub(crate) fn in_words(path: &str) -> String {
+    let words = path.replace(['_', '/'], " ");
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 /// Something to tell the player: a text and its arguments, or words that have no key (what the

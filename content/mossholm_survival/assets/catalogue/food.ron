@@ -1,0 +1,6 @@
+// A tab of the catalogue (ADR 0099): what is eaten and drunk.
+(
+    icon: "bread",
+    order: 60,
+    items: ["apple", "golden_apple", "bread", "mushroom_stew", "dried_kelp", "honey_bottle", "potion_of_*"],
+)

@@ -5,7 +5,8 @@ use crate::harms::{HarmSource, PackHarms, load_harms};
 use crate::pack::parse_manifest;
 use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped};
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 
 /// The statuses of a pack with the gauges `m:life` and `m:calm` and these harms, or every error, one a
 /// line.
@@ -30,6 +31,7 @@ fn load_beside(
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",
@@ -201,6 +203,7 @@ fn a_fluid_gives_a_status_of_a_second_at_least() {
     let mut loaded = shipped();
     // Those name other statuses.
     loaded.rules.consumed = Default::default();
+    loaded.rules.responds = Default::default();
     loaded.gauges = Default::default();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let load = |burning: Option<&str>| {

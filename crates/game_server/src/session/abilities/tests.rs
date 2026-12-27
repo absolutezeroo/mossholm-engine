@@ -53,6 +53,7 @@ fn flying(max_fly_speed: i8) -> MoveAbilities {
         max_fly_speed,
         noclip: false,
         inert: false,
+        aloft: false,
     }
 }
 

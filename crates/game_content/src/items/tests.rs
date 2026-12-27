@@ -30,6 +30,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         },
         PackSource {
             dir: MOD_DIR,
@@ -41,6 +42,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         },
     ])
 }
@@ -73,6 +75,7 @@ fn a_placeable_block_makes_the_item_that_places_it() {
             consumed: None,
             cooldown: None,
             holds: None,
+            spares_blocks: false,
         }
     );
 }
@@ -190,6 +193,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
         consumed: None,
         cooldown: None,
         holds: None,
+        spares_blocks: false,
     };
     assert_eq!(
         ItemRegistry::new(vec![item("a:b", None), item("a:a", None)], &blocks),
@@ -258,7 +262,8 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
             &loaded.screens,
             &loaded.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         ),
         crate::content_hash(
             &other.registry,
@@ -267,7 +272,8 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
             &other.screens,
             &other.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
     );
     let built = crate::snapshot::build_snapshot(
@@ -278,6 +284,7 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
         &loaded.skies,
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     let verified =

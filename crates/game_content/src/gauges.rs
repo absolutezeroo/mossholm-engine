@@ -18,7 +18,7 @@ mod load;
 mod tests;
 
 pub use load::{GaugeSource, load_gauges};
-pub(crate) use load::{may_name, reachable};
+pub(crate) use load::{may_name, problems, reachable};
 
 /// The most gauges a set of packs may have: each player may hold them all.
 pub const MAX_GAUGES: usize = 64;
@@ -68,10 +68,10 @@ pub struct GaugeRules {
     /// lacks. The gauge alone decides of them: what else gives one or takes one off is undone at once.
     #[serde(default)]
     pub gives: Vec<GaugeStatus>,
-    /// Whether it goes down for a player who builds without paying for blocks; it does not without
-    /// this.
+    /// Whether it goes down and gives its statuses whatever the mode of its player says; without this, one whose
+    /// mode says `harmed: false` or `drained: false` is spared.
     #[serde(default)]
-    pub drains_free_builders: bool,
+    pub in_every_mode: bool,
     /// What happens at its lowest value; nothing without it.
     #[serde(default)]
     pub at_min: Option<AtMin>,
@@ -104,8 +104,8 @@ pub struct GaugeChange {
 }
 
 /// A status a gauge gives for as long as something is so, `(status: "mymod:weak", when: gauge(name:
-/// "mymod:food", under: 6))`. None is given to a player who builds without paying for blocks, unless the gauge
-/// goes down for them too.
+/// "mymod:food", under: 6))`. None is given to a player whose mode says `drained: false`, unless the gauge
+/// goes `in_every_mode`.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeStatus {
@@ -268,6 +268,13 @@ impl PackGauges {
                 .map(|(name, rules)| (name.to_owned(), rules.bounds()))
                 .collect(),
         )
+    }
+}
+
+/// The gauges of something else than a player, by name: checked where they are read.
+impl FromIterator<(String, GaugeRules)> for PackGauges {
+    fn from_iter<I: IntoIterator<Item = (String, GaugeRules)>>(gauges: I) -> Self {
+        Self(gauges.into_iter().collect())
     }
 }
 

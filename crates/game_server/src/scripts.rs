@@ -46,7 +46,7 @@ use crate::edit::{
 };
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
-use crate::inventory::ContainerUsed;
+use crate::inventory::{ContainerUsed, RestedStacks};
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
@@ -218,6 +218,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         }
     }
     for script in scripts {
+        host.expect_data(&script.name, script.data_version);
         match host.load(&script.name, &script.source) {
             Ok(lines) => {
                 for line in lines.iter().take(settings.log_lines_per_tick) {
@@ -227,6 +228,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             }
             Err(error) => warn!(%error, "script left out"),
         }
+    }
+    for failure in host.check_data() {
+        warn!(script = %failure.script, "script stopped: {}", failure.why);
     }
     let commands = host.commands();
     let host = Arc::new(Mutex::new(host));
@@ -252,6 +256,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .before(apply_edit_requests)
                 .run_if(crate::shutdown::running),
         );
+    // Only where scripts run is it noted which stacks come to rest.
+    app.init_resource::<RestedStacks>();
     app.insert_resource(ModCommands(commands))
         .init_resource::<tell::Lines>()
         .add_systems(

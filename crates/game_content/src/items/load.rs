@@ -63,6 +63,10 @@ struct ItemFile {
     /// The fluid it holds, poured by its use.
     #[serde(default)]
     pours: Option<PoursRules>,
+    /// Whether whoever holds it breaks no block in a mode where they go at once (`breaks_at_once`): a weapon,
+    /// which would tear down what is behind what it strikes.
+    #[serde(default)]
+    spares_blocks: bool,
     /// The groups of items it is in (`pack:name`, a file of `item_tags/`, or of `block_tags/` for a tag
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
@@ -130,6 +134,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 consumed: None,
                 cooldown: None,
                 holds: None,
+                spares_blocks: false,
             };
             (block.name.clone(), item)
         })
@@ -367,5 +372,6 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
             slots: holds.slots,
             per_slot: holds.per_slot,
         }),
+        spares_blocks: file.spares_blocks,
     }
 }

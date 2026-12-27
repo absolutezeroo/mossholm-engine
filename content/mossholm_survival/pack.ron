@@ -15,6 +15,8 @@
     inventory_screen: "inventory",
     // How long a day is, and the weather: `skies/day.ron` (ADR 0080).
     world_sky: "day",
+    // The mode proposed for each new world: `modes/survival.ron` (ADR 0099).
+    first_mode: "survival",
     // Proposed for each new world: who dies leaves what they held on the ground (ADR 0091).
     on_death: Drop,
 )

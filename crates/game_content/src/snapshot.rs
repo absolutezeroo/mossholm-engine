@@ -40,6 +40,7 @@ use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
 use crate::gauges::{GaugeTable, GaugeTableError};
 use crate::items::{ItemError, ItemRegistry};
+use crate::modes::{ModeTable, ModeTableError};
 use crate::recipes::{RecipeTable, RecipeTableError};
 use crate::screens::ScreenDefs;
 use crate::skies::{PackSkies, PackSkiesError};
@@ -353,11 +354,12 @@ pub struct VerifiedContent {
     skies: PackSkies,
     gauges: GaugeTable,
     recipes: RecipeTable,
+    modes: ModeTable,
     hash: ContentHash,
 }
 
 /// What a snapshot holds, taken apart: the block registry, the item registry, the bodies, the
-/// screen definitions, the skies, the gauges and the recipes.
+/// screen definitions, the skies, the gauges, the recipes and the modes.
 pub type Definitions = (
     BlockRegistry,
     ItemRegistry,
@@ -366,6 +368,7 @@ pub type Definitions = (
     PackSkies,
     GaugeTable,
     RecipeTable,
+    ModeTable,
 );
 
 impl VerifiedContent {
@@ -397,6 +400,10 @@ impl VerifiedContent {
         &self.recipes
     }
 
+    pub fn modes(&self) -> &ModeTable {
+        &self.modes
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
@@ -415,6 +422,7 @@ impl VerifiedContent {
             self.skies,
             self.gauges,
             self.recipes,
+            self.modes,
         )
     }
 }
@@ -487,6 +495,8 @@ pub enum SnapshotError {
     InvalidGauges(#[from] GaugeTableError),
     #[error("the snapshot's recipes cannot be: {0}")]
     InvalidRecipes(#[from] RecipeTableError),
+    #[error("the snapshot's modes cannot be: {0}")]
+    InvalidModes(#[from] ModeTableError),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -496,7 +506,7 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges` and `recipes`,
+/// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges`, `recipes` and `modes`,
 /// compressed, then checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
 pub fn build_snapshot(
     registry: &BlockRegistry,
@@ -506,8 +516,11 @@ pub fn build_snapshot(
     skies: &PackSkies,
     gauges: &GaugeTable,
     recipes: &RecipeTable,
+    modes: &ModeTable,
 ) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry, items, bodies, screens, skies, gauges, recipes);
+    let preimage = encode_preimage(
+        registry, items, bodies, screens, skies, gauges, recipes, modes,
+    );
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -546,7 +559,8 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let (registry, items, bodies, screens, skies, gauges, recipes) = decode_preimage(&preimage)?;
+    let (registry, items, bodies, screens, skies, gauges, recipes, modes) =
+        decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
@@ -559,6 +573,7 @@ pub fn verify_snapshot(
         skies,
         gauges,
         recipes,
+        modes,
         hash: actual,
     })
 }
@@ -575,7 +590,8 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
-    let (registry, items, bodies, screens, skies, gauges, recipes) = decode_preimage(preimage)?;
+    let (registry, items, bodies, screens, skies, gauges, recipes, modes) =
+        decode_preimage(preimage)?;
     Ok(VerifiedContent {
         registry,
         items,
@@ -584,6 +600,7 @@ pub fn verify_cached(
         skies,
         gauges,
         recipes,
+        modes,
         hash: actual,
     })
 }

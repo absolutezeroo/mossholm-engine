@@ -10,6 +10,7 @@ mod day;
 mod edit;
 mod gauges;
 mod mining;
+mod modes;
 mod physics;
 mod placement;
 mod timed;
@@ -37,6 +38,7 @@ pub use gauges::{
     Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
 };
 pub use mining::{MiningOutcome, mining_outcome};
+pub use modes::{Modes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
     JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures, SwimMotion,
@@ -71,6 +73,7 @@ pub use world::{Blocks, GaugeNames, Items, MOST_FIELDS, Recipes, Skies, VoxelWor
 use std::time::Duration;
 
 use bevy::app::PluginGroupBuilder;
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 
 /// Simulation rate in ticks per second (ADR 0002). Gameplay constants are expressed per tick:
@@ -131,8 +134,15 @@ impl Plugin for SimCorePlugin {
             // A client has no registry until its pre-game handshake installs the server's
             // (ADR 0012): nothing moves before. A server always has it.
             .configure_sets(FixedUpdate, SimSet::Movement.run_if(resource_exists::<Blocks>))
-            // Before anything of the frame asks what draws a body.
-            .add_systems(First, follow_fields.run_if(resource_exists::<Blocks>))
+            // Before anything of the frame asks what draws a body, and after Bevy's message swap: it
+            // touches no message, but an exclusive system without an order would leave which runs
+            // first to the executor.
+            .add_systems(
+                First,
+                follow_fields
+                    .run_if(resource_exists::<Blocks>)
+                    .after(MessageUpdateSystems),
+            )
             .add_plugins(physics::movement::plugin);
     }
 }

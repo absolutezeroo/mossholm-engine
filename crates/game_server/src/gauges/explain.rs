@@ -46,7 +46,11 @@ fn doing(doing: Doing) -> String {
         (Doing::STILL, "still"),
         (Doing::IN_FLUID, "in_fluid"),
         (Doing::BREATHLESS, "breathless"),
-        (Doing::BUILDS_FREELY, "building freely"),
+        (Doing::UNHARMED, "in a mode nothing harms"),
+        (
+            Doing::UNDRAINED,
+            "in a mode where nothing goes down by itself",
+        ),
         (Doing::SAFE, "in a safe place"),
     ];
     let does = named.iter().filter(|(what, _)| doing.has(*what));
@@ -183,8 +187,8 @@ impl Explains<'_> {
     fn last(&self, last: &LastHarm) -> String {
         let spared = if last.safe {
             ", in a safe place".to_owned()
-        } else if last.builds_freely {
-            ", who builds freely".to_owned()
+        } else if last.of_mode {
+            ", spared by its mode".to_owned()
         } else if last.resisted > 0 {
             format!(", {}% resisted", last.resisted)
         } else {
@@ -220,8 +224,8 @@ fn pulled(pull: &Pull<'_>) -> String {
         ),
         Some(Stopped::When) => format!("{}{harm}, not now", a_second(pull.each_s)),
         Some(Stopped::Safe) => format!("nothing, in a safe place ({})", a_second(pull.each_s)),
-        Some(Stopped::BuildsFreely) => {
-            format!("nothing, who builds freely ({})", a_second(pull.each_s))
+        Some(Stopped::Mode) => {
+            format!("nothing, its mode spares it ({})", a_second(pull.each_s))
         }
     }
 }

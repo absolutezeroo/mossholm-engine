@@ -546,6 +546,44 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // ADR 0098.
+    Rule {
+        subject: "reservoir",
+        needs: &[Need {
+            name: STAYS,
+            why: "what it holds belongs to the cell: a push would leave it behind",
+        }],
+        excludes: &[
+            "half",
+            "half_cell",
+            "falls",
+            "fluid",
+            "multi_cell",
+            "branching",
+            "collapse",
+            "replaceable",
+            "requires_support",
+            "floodable",
+            MOVES,
+            PUSHED,
+            BREAKS,
+        ],
+        excludes_because: "what it holds is of one whole cell, and nothing but a break of it takes it \
+                           away",
+    },
+    // Both need a `reservoir`: told with their values (`reservoirs::problems`), as those that move stacks.
+    Rule {
+        subject: "draws",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "drains",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
     Rule {
         subject: "worked",
         needs: &[],

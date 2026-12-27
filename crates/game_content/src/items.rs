@@ -65,6 +65,8 @@ pub struct ItemType {
     /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
     /// client is never told what is inside, so neither the snapshot nor the hash carries it.
     pub holds: Option<Holds>,
+    /// Whether blocks that would go at once are left alone by whoever holds it (`ModeRules::breaks_at_once`).
+    pub spares_blocks: bool,
 }
 
 impl ItemType {

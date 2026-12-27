@@ -4,6 +4,7 @@
 //! never-reused ids of new stacks (INV-25).
 
 mod actions;
+mod aside;
 mod broken;
 mod chances;
 mod containers;
@@ -36,18 +37,19 @@ use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolSto
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
+pub(crate) use aside::{AsideSets, NotExchanged};
 pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
-pub(crate) use lying::DropsOnDeath;
 pub use lying::OwedGives;
+pub(crate) use lying::{DropsOnDeath, GroundView, Lain, RestedStacks};
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
 pub(crate) use moves::{plain, room};
-pub(crate) use requests::ContainerUsed;
+pub(crate) use requests::{ContainerUsed, GridsBack};
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
     SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
@@ -361,7 +363,7 @@ pub(crate) fn plugin(app: &mut App) {
             .before(sync::send_inventories)
             .run_if(crate::shutdown::running),
     );
-    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying))
+    app.add_systems(PostUpdate, system::count_stocks)
         .add_systems(
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included, after its movement and what

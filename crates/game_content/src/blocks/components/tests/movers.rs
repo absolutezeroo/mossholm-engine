@@ -28,6 +28,7 @@ fn load(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         screen_files: &[("box.ron", SCREEN)],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }]);
     loaded.map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),

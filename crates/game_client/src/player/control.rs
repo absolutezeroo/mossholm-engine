@@ -13,6 +13,8 @@ mod flight;
 mod hand;
 mod hotbar;
 mod mining;
+mod mode;
+mod picking;
 mod throwing;
 
 use bevy::prelude::*;
@@ -45,6 +47,7 @@ pub use hotbar::Hotbar;
 pub use hotbar::HotbarSlot;
 use hotbar::{fill_hotbar, tell_selected};
 pub use mining::Mining;
+pub(crate) use mode::OwnMode;
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -112,7 +115,9 @@ pub fn plugin(app: &mut App) {
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
                 (
+                    mode::begin_again,
                     select_block,
+                    picking::pick_block,
                     tell_selected,
                     edit_from_mouse.pipe(predict_edit),
                     consume_in_hand,

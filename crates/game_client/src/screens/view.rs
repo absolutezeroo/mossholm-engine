@@ -13,8 +13,12 @@ use game_content::screens::{
     Screen, SlotLook,
 };
 
-use super::book::{BookBar, RecipeNode, RecipesNode, TabNode, search_field};
+use super::book::{BookBar, RecipeNode, RecipesNode, SearchField, SearchHint, TabNode};
+use super::catalogue::{
+    CatalogueBar, CatalogueNode, CatalogueTab, DiscardNode, FindField, FindHint, ItemNode, TabsNode,
+};
 use super::made::MadeNode;
+use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
 use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
@@ -183,6 +187,22 @@ impl Skin<'_> {
         }
     }
 
+    /// The bar beside rows of places, `is` saying of which, that says which rows show.
+    fn bar(&self, parent: &mut ChildSpawnerCommands<'_>, is: impl Component, color: Option<&str>) {
+        parent.spawn((
+            is,
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(100.0),
+                width: Val::Px(self.scale),
+                margin: UiRect::left(Val::Px(self.scale)),
+                ..default()
+            },
+            BackgroundColor(colour(color, self.theme.button_border_color)),
+        ));
+    }
+
     /// The look of a slot whose element says `own`.
     fn slot_look(&self, own: Option<&SlotLook>) -> SlotLook {
         let screen = self.screen.look.as_ref().map(|look| &look.slot);
@@ -195,7 +215,9 @@ impl Skin<'_> {
         let mut node = node(&element.layout, self.scale);
         if let ElementKind::SlotGrid { columns, slot, .. }
         | ElementKind::Recipes { columns, slot, .. }
-        | ElementKind::RecipeTabs { columns, slot, .. } = &element.kind
+        | ElementKind::RecipeTabs { columns, slot, .. }
+        | ElementKind::Catalogue { columns, slot, .. }
+        | ElementKind::CatalogueTabs { columns, slot, .. } = &element.kind
         {
             let columns = *columns;
             let style = self.slot_look(slot.as_ref());
@@ -230,6 +252,15 @@ impl Skin<'_> {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
                 let mut entity = parent.spawn((self.slot(node, MadeNode, style), view));
+                if let Some(texture) = picture {
+                    entity.insert(self.picture(&texture, None));
+                }
+                entity
+            }
+            ElementKind::Discard { slot } => {
+                let style = self.slot_look(slot.as_ref());
+                let picture = style.image.clone();
+                let mut entity = parent.spawn((self.slot(node, DiscardNode, style), view));
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -312,6 +343,12 @@ impl Skin<'_> {
                     Hovered::default(),
                 ));
             }
+            ElementKind::Catalogue { .. } => {
+                entity.insert((CatalogueNode, Hovered::default()));
+            }
+            ElementKind::CatalogueTabs { .. } => {
+                entity.insert((TabsNode, Hovered::default()));
+            }
             ElementKind::Panel
             | ElementKind::Image { .. }
             | ElementKind::Slot { .. }
@@ -319,6 +356,8 @@ impl Skin<'_> {
             | ElementKind::SlotGrid { .. }
             | ElementKind::RecipeSearch { .. }
             | ElementKind::RecipeTabs { .. }
+            | ElementKind::CatalogueSearch { .. }
+            | ElementKind::Discard { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
@@ -396,18 +435,25 @@ impl Skin<'_> {
             } => {
                 let places = 0..columns.saturating_mul(*rows);
                 self.slots(parent, slot.as_ref(), places, RecipeNode);
-                parent.spawn((
-                    BookBar,
-                    Pickable::IGNORE,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(100.0),
-                        width: Val::Px(self.scale),
-                        margin: UiRect::left(Val::Px(self.scale)),
-                        ..default()
-                    },
-                    BackgroundColor(colour(bar.as_deref(), self.theme.button_border_color)),
-                ));
+                self.bar(parent, BookBar, bar.as_deref());
+            }
+            ElementKind::Catalogue {
+                columns,
+                rows,
+                slot,
+                bar,
+            } => {
+                let places = 0..columns.saturating_mul(*rows);
+                self.slots(parent, slot.as_ref(), places, ItemNode);
+                self.bar(parent, CatalogueBar, bar.as_deref());
+            }
+            ElementKind::CatalogueTabs {
+                columns,
+                rows,
+                slot,
+            } => {
+                let places = 0..columns.saturating_mul(*rows);
+                self.slots(parent, slot.as_ref(), places, CatalogueTab);
             }
             ElementKind::RecipeTabs {
                 columns,
@@ -422,19 +468,32 @@ impl Skin<'_> {
                 hint,
                 color,
                 background,
+            }
+            | ElementKind::CatalogueSearch {
+                size,
+                hint,
+                color,
+                background,
             } => {
-                let color = text_colour(color.as_deref(), self.theme, self.theme.text);
-                let background =
-                    text_colour(background.as_deref(), self.theme, self.theme.field);
+                let look = FieldLook {
+                    size: f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * self.scale,
+                    pixel: self.scale,
+                    color: text_colour(color.as_deref(), self.theme, self.theme.text),
+                    background: text_colour(background.as_deref(), self.theme, self.theme.field),
+                };
                 let hint = hint.as_ref().map(|key| self.texts.get(key));
-                let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * self.scale;
-                search_field(parent, (size, self.scale), (color, background), hint, self.theme);
+                if matches!(element.kind, ElementKind::RecipeSearch { .. }) {
+                    search_field(parent, &look, hint, self.theme, (SearchField, SearchHint));
+                } else {
+                    search_field(parent, &look, hint, self.theme, (FindField, FindHint));
+                }
             }
             ElementKind::Panel
             | ElementKind::Text { .. }
             | ElementKind::Button { .. }
             | ElementKind::Slot { .. }
             | ElementKind::Made { .. }
+            | ElementKind::Discard { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }

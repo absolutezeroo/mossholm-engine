@@ -40,40 +40,41 @@ fn follow_slot(
 mod tests {
     use game_sim::{Blocks, Items};
 
-    use super::super::editing::placeable_blocks;
     use super::super::hotbar::fill_hotbar;
     use super::*;
+    use crate::net::inventory::InventoryMirror;
 
-    /// Each slot holds the item that places its block, or a tool or what is consumed; past the last,
-    /// nothing.
+    /// What the place picked holds, whether it places a block or not; past the last, nothing.
     #[test]
-    fn a_slot_holds_the_item_of_its_block_or_one_that_places_none() {
+    fn the_hand_holds_what_the_place_picked_does() {
+        use game_protocol::{ItemId, WireStack};
+        use std::num::NonZeroU16;
         let shipped = game_content::test_support::shipped();
+        let named = |name| shipped.items.id_of(name).unwrap();
+        let stack = |id, kind| WireStack {
+            item: ItemId::new(id).unwrap(),
+            kind,
+            count: NonZeroU16::MIN,
+            wear: 0,
+            mark: 0,
+        };
+        let block = named("mossholm_survival:amethyst_block");
+        let pick = named("mossholm_survival:wooden_pickaxe");
         let mut app = App::new();
         app.init_resource::<SelectedBlock>()
             .init_resource::<LocalHand>()
             .init_resource::<Hotbar>()
             .insert_resource(Blocks(shipped.registry.clone()))
             .insert_resource(Items(shipped.items.clone()))
+            .insert_resource(InventoryMirror::with(
+                1,
+                [(0, stack(1, block)), (2, stack(2, pick))],
+            ))
             .add_systems(Update, (fill_hotbar, follow_slot).chain());
-        let blocks = placeable_blocks(&shipped.registry).count();
-        let others = (shipped.items.iter())
-            .filter(|(_, item)| item.tool.is_some() || item.consumed.is_some())
-            .count();
-        for slot in 0..blocks + others {
+        for (slot, item) in [(0, Some(block)), (1, None), (2, Some(pick)), (9, None)] {
             app.insert_resource(SelectedBlock(slot));
             app.update();
-            let held = app.world().resource::<LocalHand>().item.unwrap();
-            let held = shipped.items.get(held).unwrap();
-            let other = held.tool.is_some() || held.consumed.is_some();
-            assert_eq!(other, slot >= blocks, "{held:?}");
-            if let Some(block) = placeable_blocks(&shipped.registry).nth(slot) {
-                let key = shipped.registry.state_key(block).unwrap();
-                assert!(key.starts_with(held.places.as_ref().unwrap()), "{key}");
-            }
+            assert_eq!(app.world().resource::<LocalHand>().item, item, "{slot}");
         }
-        app.insert_resource(SelectedBlock(blocks + others));
-        app.update();
-        assert_eq!(app.world().resource::<LocalHand>().item, None);
     }
 }

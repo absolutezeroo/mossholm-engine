@@ -111,7 +111,7 @@ impl Plugin for CharacterPlugin {
                 sounds::plugin,
                 statuses::plugin,
             ))
-            .add_plugins(creatures::plugin);
+            .add_plugins((creatures::plugin, creatures::gives::plugin));
     }
 }
 

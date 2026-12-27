@@ -62,6 +62,7 @@ Contents of `worldgen.ron`. Shortened example (the shipped file has every field)
 | `courses` | [CourseSettings](#coursesettings) | allowed | Where fluid runs down to the sea; left out, no course. |
 | `features` | [FeatureSettings](#featuresettings) | allowed | Features (ADR 0015 amendment of 2026-12-20); left out, none. |
 | `caves` | [CaveSettings](#cavesettings) | allowed | Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the terrain alone, as before caves existed. |
+| `veins` | list of [VeinSettings](#veinsettings) | allowed | Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none: the rock is the `default_block` alone. |
 
 ## SeaSettings
 
@@ -826,3 +827,82 @@ The heights of the highest cells of fluid: `lowest`, then one every `every` bloc
 | `lowest` | whole number | refused | The lowest height of a surface, inside the world. |
 | `highest` | whole number | refused | No surface is above this height, inside the world. |
 | `every` | whole number | refused | At least 16, and more than `depth + bed`. |
+
+## VeinSettings
+
+One kind of vein. The kinds are laid in the order of the file: a later one takes the place of
+an earlier one only if its `into` names that one's block.
+
+```ron
+(
+    salt: "ns:metal_veins",
+    block: "ns:metal_in_rock",
+    cell: 32,
+    chance: 0.6,
+    heights: level([(at: -240, share: 0.0), (at: -60, share: 1.0), (at: 40, share: 0.0)]),
+    length: (min: 6, max: 14),
+    radius: (min: 1.0, max: 2.5),
+)
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `salt` | text | refused | Name hashed into the world seed, and what another pack replaces or disables this kind by: renaming it moves every vein. Unique among every salt of the file. |
+| `block` | text | refused | What it is made of, by name: a full solid block that needs no support. |
+| `into` | list of text | allowed | The blocks it takes the place of, by name; left out, the `default_block` alone. The block at the top of a column always stays. |
+| `cell` | whole number | refused | Each cube of this many blocks a side tries one vein: 16, 32, 64 or 128. |
+| `chance` | number | refused | The chance, from 0 to 1, that a cube has one where `heights` says 1. |
+| `heights` | [VeinHeights](#veinheights) | refused | How the chance changes with the height or the depth of the vein's middle. |
+| `length` | [Span](#span) | refused | Blocks from one end to the other, drawn for each vein; 0 for a lump. |
+| `radius` | [VeinRadius](#veinradius) | refused | Blocks from its axis to its side, in its middle, drawn for each vein. |
+| `taper` | number | `0.6` | How much thinner its ends are: 0 as thick as the middle, 1 a point. |
+| `rise` | number | `1.0` | The steepest it runs, in blocks up for each block across, 0 to 8: 0 lies flat, 1 climbs at 45° at most. |
+| `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
+| `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. |
+| `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
+| `biomes` | list of text | allowed | Only under these biomes, by name; every one when empty. |
+
+## VeinHeights
+
+Points between which the share goes in a straight line; below the first and above the last, it
+is theirs. `at` goes up from one to the next.
+
+### `level`
+
+Written `level(…)`, with list of [VeinShare](#veinshare).
+
+`at` is a height of the world: `level([(at: -200, share: 0.0), (at: -40, share: 1.0)])`.
+
+### `depth`
+
+Written `depth(…)`, with list of [VeinShare](#veinshare).
+
+`at` counts the blocks under the ground above the vein, whatever its height: the same in a
+mountain and in a plain.
+
+## VeinShare
+
+One point of `VeinHeights`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `at` | whole number | refused | A height, or a depth under the ground, in blocks. |
+| `share` | number | refused | What `chance` is multiplied by there, 0 to 1. |
+
+## VeinRadius
+
+The radius of a vein's middle, in blocks.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `min` | number | refused | 0.5 or more. |
+| `max` | number | refused | `min` or more, 16 at most. |
+
+## VeinRegion
+
+Where a kind of vein is found, seen from above.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `noise` | [NoiseSettings](#noisesettings) | refused | Its `period` is the size of the regions. |
+| `threshold` | number | refused | Veins where the noise is above this, -1 to 1: 0 leaves about half the world without. |

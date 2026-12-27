@@ -1,0 +1,35 @@
+// Appearance of `examples:iron_door`: one leaf for both cells, that swings on its hinge.
+(
+    textures: all("riveted_plate"),
+    body: false,
+    moving: [
+        (
+            name: "leaf",
+            when: { "part": 0 },
+            boxes: [
+                (
+                    from: (0, 0, 0),
+                    to: (16, 16, 3),
+                    textures: faces(
+                        front: "riveted_lock",
+                        back: "riveted_lock",
+                        left: "riveted_plate",
+                        right: "riveted_plate",
+                        up: "riveted_plate",
+                        down: "riveted_plate",
+                    ),
+                    faces: [front, back, left, right, down],
+                ),
+                (
+                    from: (0, 16, 0),
+                    to: (16, 32, 3),
+                    textures: all("riveted_plate"),
+                    faces: [front, back, left, right, up],
+                ),
+            ],
+            pivot: (14.5, 0, 1.5),
+            poses: [(when: { "open": true }, turn: (0, 90, 0))],
+            ease: (ms: 250, curve: ease_in_out),
+        ),
+    ],
+)

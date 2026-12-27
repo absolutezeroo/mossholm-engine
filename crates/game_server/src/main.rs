@@ -188,6 +188,7 @@ fn main() -> anyhow::Result<()> {
         world.skies,
         &world.gauges,
         world.recipes,
+        world.modes,
         &world.packs,
     )
     .context("building the registry snapshot clients receive")?;
@@ -199,6 +200,7 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_content_rules(&mut app, world.content_rules);
     game_server::insert_emotes(&mut app, world.emotes);
     game_server::insert_creatures(&mut app, &world.creatures);
+    game_server::insert_spawns(&mut app, &world.creatures, &world.worldgen, world.meta.seed);
     game_server::insert_loot(&mut app, &world.loot, &world.worldgen);
     game_server::insert_scripts(&mut app, &world.scripts, &world.mod_data);
     game_server::watch_scripts(&mut app, &config.content_dir.value, &world.packs);
@@ -211,7 +213,8 @@ fn main() -> anyhow::Result<()> {
         .insert_resource(world.player_ids)
         .insert_resource(world.item_ids)
         .insert_resource(world.lying)
-        .insert_resource(world.owed);
+        .insert_resource(world.owed)
+        .insert_resource(world.creatures_there);
     spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();

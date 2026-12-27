@@ -1,0 +1,8 @@
+// A hen at its day.
+(
+    files: ["cluck_1", "cluck_2", "cluck_3", "cluck_4"],
+    volume: (0.3, 0.45),
+    pitch: (0.92, 1.1),
+    heard_from: 18,
+    category: creatures,
+)

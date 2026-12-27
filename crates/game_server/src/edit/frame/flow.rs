@@ -122,9 +122,11 @@ impl FrameEdits {
             }
         }
         flow.border_cells = flow.border_cells.saturating_add((granted - cells) as u64);
-        let start = self.records.len();
+        // With what blocks took and made of it just before ([`Self::pour`]).
+        let poured = std::mem::take(&mut self.poured);
+        let start = self.records.len().saturating_sub(poured);
         // Of each record from `start`, whether only its fluid changed.
-        let mut fluid_only = Vec::new();
+        let mut fluid_only = vec![true; poured];
         let mut left = budget.updates;
         for _ in 0..left.min(flow.writes.len()) {
             let Some((pos, fluid)) = flow.writes.pop_front() else {
@@ -183,7 +185,7 @@ impl FrameEdits {
 
     /// Makes one write, as an edit is made; whether it was. A block washed away leaves nothing
     /// around one of the `bodies`.
-    fn apply(
+    pub(super) fn apply(
         &mut self,
         ctx: &mut FlowContext<'_>,
         write: Write,
@@ -341,7 +343,10 @@ impl FrameEdits {
 /// The messages of the flow's `records`, each with its chunk: per chunk, in revision order, runs
 /// of cells whose fluid alone changed (`FluidsChanged`), and each block changed on its own: a
 /// `BlocksChanged` right after a collapse is what fell.
-fn flow_messages(records: &[EditRecord], fluid_only: &[bool]) -> Vec<(ChunkPos, WorldToClient)> {
+pub(super) fn flow_messages(
+    records: &[EditRecord],
+    fluid_only: &[bool],
+) -> Vec<(ChunkPos, WorldToClient)> {
     let mut by_chunk: BTreeMap<ChunkPos, Vec<(&EditRecord, bool)>> = BTreeMap::new();
     for (record, &fluid) in records.iter().zip(fluid_only) {
         by_chunk

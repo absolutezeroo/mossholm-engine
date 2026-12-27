@@ -4,5 +4,7 @@
         max: 250,
         mends: [(with: "mossholm_survival:iron_ingot", percent: 25, at: ["mossholm_survival:crafting"])],
     ),
+    // Where blocks go at once, one swung at a creature leaves the wall behind it.
+    spares_blocks: true,
     tags: ["mossholm_survival:swords"],
 )

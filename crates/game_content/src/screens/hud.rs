@@ -9,6 +9,7 @@ use serde::Deserialize;
 use super::load::{LookCheck, error_at, parse};
 use super::{Element, Errors, MAX_SCREEN_FILE_BYTES, MenuSpec, ScreenDef, ScreenLook, SlotLook};
 use crate::gauges::{GaugeBounds, MAX_GAUGE_VALUE};
+use crate::modes::ModeRule;
 use crate::{LoadError, file_stem, pack::PackManifest};
 
 /// The most files one pack may show.
@@ -24,7 +25,7 @@ pub struct HudLook {
     #[serde(default)]
     pub replaces: Vec<String>,
     /// The outermost element, a `Panel` over the whole window unless its `layout` says otherwise. In
-    /// it, `visible_if` takes `pays` (the player pays for the blocks it places) or a comparison of a
+    /// it, `visible_if` takes the name of a rule of the player's mode that holds or not (`harmed`, ADR 0099) or a comparison of a
     /// gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`.
     pub root: Element,
 }
@@ -123,8 +124,8 @@ pub fn said_of_gauge(value: &str) -> (&str, bool) {
 /// When an element of a display is shown.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum HudCondition {
-    /// The player pays for the blocks it places.
-    Pays,
+    /// This rule of the player's mode holds.
+    Mode(ModeRule),
     /// The gauge of this full name compares so with its mark.
     Gauge(String, Compare, Mark),
 }
@@ -185,7 +186,7 @@ impl HudCondition {
         let mut words = text.split_whitespace();
         let first = words.next()?;
         let Some(compare) = words.next() else {
-            return (first == "pays").then_some(Self::Pays);
+            return ModeRule::named(first).map(Self::Mode);
         };
         let compare = match compare {
             "<" => Compare::Under,
@@ -240,7 +241,7 @@ mod tests {
             r#"(kind: Text(value: "life max"))"#,
             r#"(kind: Text(value: "b:heat"), visible_if: "b:heat > 50%")"#,
             r#"(kind: Progress(value: "life"), layout: (width: Px(90), height: Px(6)))"#,
-            r#"(kind: Image(texture: "bar", fill: (value: "life", toward: Right)), layout: (width: Px(90), height: Px(9)), visible_if: "pays")"#,
+            r#"(kind: Image(texture: "bar", fill: (value: "life", toward: Right)), layout: (width: Px(90), height: Px(9)), visible_if: "harmed")"#,
         ] {
             check(&in_root(child)).unwrap_or_else(|error| panic!("{child}: {error}"));
         }

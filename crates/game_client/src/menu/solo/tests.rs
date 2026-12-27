@@ -16,6 +16,7 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
         last_played: None,
         status,
         packs: Vec::new(),
+        mode: None,
         allow_cheats: false,
         cheats_used: false,
     }
@@ -163,6 +164,16 @@ fn a_world_that_allows_cheats_says_so_in_its_row() {
         1,
         "{rows:?}"
     );
+}
+
+/// Each world says the mode its players start in (ADR 0099), by the words of its name without a text.
+#[test]
+fn a_world_says_its_mode() {
+    let mut app = solo_app();
+    app.world_mut().resource_mut::<WorldList>().worlds[0].mode = Some("ns:very_hard".to_owned());
+    app.update();
+    let rows = texts(&mut app);
+    assert!(rows.iter().any(|row| row.contains("Very hard")), "{rows:?}");
 }
 
 /// A world where a cheat was used says so instead of "allowed".

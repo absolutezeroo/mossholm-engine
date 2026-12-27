@@ -164,7 +164,7 @@ Edits (`src/edit.rs`, ADR 0014; a frame's requests, what they settle and what co
 
 ### What a placement costs
 
-In a world without cheats (`PaidBuilding`, inserted by `insert_world_rules`), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where cheats are allowed, placing is free. Breaking gives nothing back until there is loot.
+Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. What breaking gives back is under "What blocks give".
 
 ### What a block worked costs
 
@@ -261,10 +261,24 @@ Moving stacks (ADR 0095): `MoverRules` (`src/mechanisms/movers.rs`) are the pack
 - **`times`**: starts as the state comes, none for a block that comes with its chunk. Used up by a move and by nothing to give, not by a wait. One that turns, or changes otherwise, keeps its date and what is left; one that begins to have `times`, or has them no more, starts anew.
 - **One move** (`ItemSystem::move_at`): `Turn::beside` says what stands on a side (unknown, nothing, closed, being read, or a container with the slots this side leads to); `Filled::takes` finds where a stack goes (onto one that joins, else the first empty slot, in the first group that takes such a thing at all) and gives the one `ItemOp`, recorded, then applied by `apply_across`. `Turn::came` holds what each slot received this tick, which `may_go` leaves there.
 - **With the world** (`inventory/lying/moved.rs`): `lying_for` and `lift` pick up, `cast` throws (`LyingBody::cast`), both by the ground's own rules (`taken_from`, lifetime, places in a chunk).
-- **Areas**: `Areas::lets_through` refuses a pair of cells that a closed area parts.
+- **Areas**: `Areas::lets_through` refuses a block that reaches into a closed area from outside; one inside reaches out.
 - **Bounds**: `moves_per_tick`, moves and looks that find nothing; 1,024 in reach of a chunk (`movers_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `movers_made`, `movers_idle`, `movers_waiting`.
 
 Tests: `mechanisms/movers/tests.rs`; `inventory/movers/tests.rs` (`nothing_appears_nor_goes`, random columns; `a_thing_goes_down_a_row_one_block_at_a_time`).
+
+### Fluids kept in blocks
+
+`BlockFluids` (`src/world/block_fluid.rs`, ADR 0098) is what the blocks of the loaded chunks hold, each the name of a fluid and an amount in thousandths of a source. It comes with its chunk (`LoadedFluids`, judged before time does its work), leaves with it, belongs to the type of its block, and every change is in the tick's batch (`ChunkSaves::record_fluid`). `ReservoirRules` (`src/mechanisms/reservoirs.rs`) are the packs' `reservoir`, `draws` and `drains` on the world's ids. `ReservoirUpdates` (`reservoirs/updates.rs`) keeps the blocks of the loaded chunks that move a fluid or show what they hold: a date for each way of each that is awake, on the world's clock, and those whose level is to be looked at.
+
+- **In the frame** (`edit/frame/reservoirs.rs`): `pour`, right before `flow`, makes the moves due; `show_fluids`, right after it and before the blocks settle, changes the blocks whose level is another (`Cause::Filled`); `follow_reservoirs`, at the end, follows the rest. Both steps first take away what a block that changed type held (`follow_block_fluids`), or one broken and put back in a tick would keep it.
+- **One move**: with the first side that lets one, from the reservoir there (its `sides`, `Reservoir::room`), else, with `sources`, from or into the world. A source is written as the flow writes (`FrameEdits::apply`: modified chunk, revision, record), and counted only if it was. Its records are the first of the flow's (`FrameEdits::poured`), so clients are told of it by the flow's messages.
+- **What wakes one**: a record of the frame at its cell or beside it, a change of what it or one beside it holds (`changed`), a chunk that comes against it. Whatever changes an amount calls `changed`. A move refused for want of room among the modified chunks is tried again a second later (`Went::Later`).
+- **Where**: every loaded chunk, a client near or not, as the stacks that blocks move.
+- **Levels**, those that wait longest first: 0 when empty, the last when full, and neither in between (`Reservoir::showing`). A player in the way, or no room: tried again after `revert_retry_ticks`.
+- **Areas**: `Areas::lets_through` between two blocks, as for stacks; `Areas::lets_flow` for a source, stricter: an area whose blocks anyone may use still keeps its water.
+- **Bounds**: `fluid_moves_per_tick`, moves and looks that find nothing, and as many levels; 4,096 blocks a chunk (`reservoirs_dropped`, one operator alert). Nothing moves while the saves accept no edit. Counted: `reservoirs_made`, `reservoirs_idle`, `reservoirs_put_off`, `reservoirs_waiting`.
+
+Tests: `mechanisms/reservoirs/tests.rs`, `edit/frame/reservoirs/tests.rs` (`a_row_of_blocks_carries_a_fluid_and_loses_none`), `world/block_fluid/tests.rs`.
 
 ### Signals
 
@@ -350,7 +364,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
-Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares who builds freely, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
+Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares one whose mode is not `harmed`, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
 
 Containers (`scripts/containers.rs`): what `Containers` holds is moved into the runtime with the world and back for each handler's commands. `containers.load` asks as an edit does (`Containers::want`); the script waits in a bounded list until the cell is read. Changes go through `ItemSystem` on copies ("What mods keep on stacks"), then `Containers::note` tells the edits whether the cell is empty. Before a slot action, what it would change in the open container is worked out on copies (`ItemSystem::would_move`) and put to the judge of edits (`Judge::lets_move`). A player's slot action that changes what a container holds triggers `ContainerUsed` (`inventory/requests.rs`), one an item, which the scripts hear.
 
@@ -362,7 +376,7 @@ Screens (`screens.*`) go through the player's `ScreenSession`, as its own reques
 
 `docs/specs/mod-data.md`. A stack's data (`inventory/data.rs`) is one value of bytes, each pack's compartment in the order of the packs' names, so that equal compartments are equal bytes: `HeldStack::stacks_with` (name, wear and data) is what every merge asks, in the slot actions, `inventory/moves.rs` and new items. A whole stack put onto one of its type that carries something else changes places with it: the client sees one kind and asks a move. What is taken by name (`items.take`, `containers.take`, a placement's payment) and what `count` counts are the stacks without data. `stack_data_bytes` (`server.ron`) bounds one stack's; a pack writes at most `script_storage_tick_kib` of data a tick.
 
-Every command about items is worked out on copies (`Changes`, `scripts/items.rs`) and then made (`ItemSystem::commit`, `ScriptContainers::commit`): the operations join the tick's batch in order. In a handler that writes data (`game_script::writes_data`: `set_data`, a `give` with data) all of them are made together, before the rest of what it asked, and a gift that does not all fit is refused; one that cannot be made drops everything the handler asked, and its script hears `server.on_refused` for that one. So two handlers that take from one stack in one tick each see what the other left, and nothing is given from a stack that stayed as it was. `storage` and timers are not part of it: they are written as the handler runs. What a handler that decides an edit asks is all dropped when any of it writes data (`ScriptHost::decide`), its refusal apart: dropping the write alone would give or take what it went with. The data budget counts the bytes journaled, so a gift of several stacks pays for each.
+Every command about items is worked out on copies (`Changes`, `scripts/items.rs`) and then made (`ItemSystem::commit`, `ScriptContainers::commit`): the operations join the tick's batch in order. In a handler that writes data (`game_script::made_together`: `set_data`, a `give` with data, `transactions.open`) all of them are made together, before the rest of what it asked, and a gift that does not all fit is refused; one that cannot be made drops everything the handler asked, and its script hears `server.on_refused` for that one. So two handlers that take from one stack in one tick each see what the other left, and nothing is given from a stack that stayed as it was. `storage` and timers are not part of it: they are written as the handler runs. What a handler that decides an edit asks is all dropped when any of it writes data (`ScriptHost::decide`), its refusal apart: dropping the write alone would give or take what it went with. The data budget counts the bytes journaled, so a gift of several stacks pays for each.
 
 **Stacks inside a stack** (`inventory/inside.rs`). An item whose file says `holds` (slots, `per_slot`) holds real stacks, saved under the holder's id (`owner_kind` 2) and read with their player or container. `put_inside` and `take_inside` move them: all of the count or nothing, one end of each operation in the inventory's own slots, so the player or the chunk waits for the write. A holder that holds something stacks with nothing, goes into no other holder and is destroyed by nothing: taking by name or from its slot, placing, consuming, and wear (a tool stays at its last use). Lying in the world, a holder that holds something never goes by itself and no block destroys it, and a chunk takes no more inner stacks than a load reads: past that it is not thrown, crosses no edge or stays with the dead. The holders of one inventory or container hold `inner_stacks` stacks together at most (`server.ron`), a move between containers that would pass it included. A move in or out copies all the holder holds, so it counts as sixteen of a tick's commands. The client is told nothing of what is inside.
 
@@ -378,9 +392,23 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 
 **Writes** (`scripts/block_data.rs`) are part of the transaction of a call that writes data. They are worked out first, against the block each cell will hold (`blocks.set` earlier in the call), with `block_data_bytes`, `chunk_data_bytes` (`server.ron`, growth only past them) and the pack's `script_storage_tick_kib`; then the blocks set before them are placed, then the items committed, then the data written. A refusal at any of these drops the rest of what the handler asked. A block already set when a later one is refused stays: a set is not undone. A handler that decides an edit reads the data, from the same table (`BlockData` is shared, not copied), and writes none.
 
+**Fluids kept in blocks** (`fluids`, `scripts/block_data/fluids.rs`, ADR 0098): `BlockFluids` is lent to the scripts for the length of the calls, as the containers are, and none answers while an edit is decided. A command is worked out on what the block will hold after what the call asked before it, a block set on the way included (`Planned`), then made with `BlockFluids::set` and told to `ReservoirUpdates::changed`, before the tick's own moves. With data or a transaction it is of the part made together. A block's `sides` and the areas are not asked.
+
+**Transactions** (`transactions.open(tag, player?)`, `scripts/run.rs`): the atomic path of a call that writes data, asked for by name and answered. Every `blocks.set` of the call joins it: `FrameEdits::set_blocks` judges them all before it makes any, since a set is not undone. A second `open` refuses it. The script hears `transactions.on_ended` a tick later, `done` or not with why (the runtime holds it back, or a handler opening another would run again and again within one tick). The rest of the call is made only if the transaction is. What the handler wrote in `storage`, its timers and its messages follow it: the runtime keeps them, or takes them back, on the answer (`ScriptHost::settle`).
+
+**A pack's data version** (`pack.ron`'s `data_version`): the runtime keeps the version the pack's data was brought to under a key of the pack's own that no script can name (byte 31, then `data`; four bytes, the low one first). `ScriptHost::check_data`, at start once all is restored and loaded, and in `take_over` at a reload, queues `storage.on_upgrade` ahead of everything of its pack, or stops the pack: newer data, an unreadable version, a script left out, two handlers. The version is written inside the handler's call, so it stays or is undone with what the handler wrote.
+
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
+**What each script costs and loses** (`/scripts profile [pack:name]`): the runtime counts, per script, the events received, run and dropped, the steps, what waits and since which tick of the world, the commands refused by name (the server says which, `ScriptHost::count_refused`, those of a handler of refusals too) and why it is stopped. A reply holds totals or one script; every script asked about has a line in the log, and only those count from nothing again.
+
 A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
+
+### Recipes and what lies on the ground
+
+A script asks a recipe made of what a player or a container holds (`items.craft`, `containers.craft`): the ingredients are taken wherever they are (`inventory::actions::Anywhere`), the grid's shape and the kind of place not asked for, since the script is the place. All of it or nothing: the whole is worked out first with every chance given, so that a draw never finds no room. The recipes a script reads are indexed once by what they give, take and where they are made (`scripts::world::RecipeIndex`).
+
+Stacks lying in the world are read through a `GroundView`, the resources themselves lent for the length of the calls and given back before commands are made. What scripts ask of them is worked out on copies held by `inventory::system::Changes`, as for the other stacks, and made after the operations are recorded (`inventory::lying::scripted`). An id is good while the stack lies. A stack that comes to rest is noted only where scripts run (`RestedStacks`, 64 at once) and told to the block whose cell it is in, else to the one under: two block lookups, nothing looks at what lies still (INV-30).
 
 ## Sessions and players
 
@@ -504,8 +532,7 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 `tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
 `come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
-(`session/join/steps.rs`). `/harm` alone takes from who builds freely, since every world with cheats
-is one where all do.
+(`session/join/steps.rs`). `/harm` alone takes from one whose mode is not `harmed`: it is asked for by name.
 Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
 `end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,
 bounded, and it is done after the next `step`. And where nothing harms (`Doing::SAFE`), `Harmed::take`
@@ -557,15 +584,78 @@ In `FixedUpdate`, after the players' movement, `Creatures::tick`: every 15 ticks
 then those that move are stepped by `game_sim::step_player`, at most `creatures_moved_per_tick`, in turn (as many think at most). One whose state did not
 change in a tick rests until it thinks, or until a cell near it changes (`edit::wake_creatures`, in the tick of the change).
 
-A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank that is not resting, then a draw by weight,
-seeded by the creature. It writes a `MoveInput` and nothing else, and says when it is to think again. One that goes
-somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or shut).
+`creatures/rules.rs` makes a file ready once: its gauges, blocks and kinds as numbers of this world, and `Matters`, those the
+file speaks of. A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank among those that may begin,
+then a draw by weight, seeded by the creature. A deed goes to its end, through its steps (`creatures/mind/steps.rs`): only one
+of a higher rank cuts it, once begun, or its own `while`; one that cannot be done rests, and another is tried in the same thought, three
+at most. A mind writes a `MoveInput` and what is seen of it (`Shown`: an act, whom it looks at), and says when it is to
+think again. One that goes somewhere looks where it is going every 4 ticks at most (`creatures/way.rs`: `Around::way` says
+open, jump, into a fluid, wall or shut, a block at a time as far as it goes until it looks again).
+
+**Ways.** `Around::reaches` is one step of a body: where it comes to be once it went so far, on the same ground, a step or a
+jump higher or as deep as it goes down, by the box and the collisions it moves with. A fluid it does not go into, a
+block or a fluid that harms (`what_hurts`, of the world's rules) and what its file says it `never` goes over are closed.
+`creatures/paths.rs` searches (A*) over the middles of the cells with that same step, so what is found is what can be
+walked: diagonals only between two flat cells, 48 blocks and `creature_way_places` places at most. It says `Whole`, `Part`
+(it was stopped by a limit and came nearer) or `Nowhere` (all that can be reached was looked at).
+
+A mind (`creatures/mind/route.rs`) goes straight on while it may; stopped, or no nearer after a second, it asks
+(`Asked`, by a number) and stands. `Creatures` keeps what is asked by tick, and `creatures/ways.rs` starts
+`creature_ways_per_tick` of them a tick, the oldest first, each a task on a pool of its own (`creature_way_threads`, `Kind::Ways` of
+`game_work`) with a snapshot: the shared chunks of the box the search may read. The answer wakes the mind, which walks from
+place to place with the same look ahead; shut or stuck, it asks again, three times in all. A target that moved asks for
+another way while the first is walked. One that flees asks when it is shut in or gains no ground. Without a server (the lab,
+the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways/tests.rs`, `mind/tests.rs`.
+
+**Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is.
+`Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
+kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for
+hearing), eight are remembered for ten seconds, and `feels` moves its gauges by the time since the last look. A block
+broken or placed (`FrameEdits::at_work`) wakes at once those that hear it, and is heard for a
+second by those that just looked. A player who builds without paying is known and moves no gauge; the dead are not there.
+
+How far one is seen goes by the light at its place, for those whose file says `dark` (`creatures/over.rs`: the hour, the weather and the
+sky of this tick, and `Lights`, which keeps each cell's light a while); through a wall, what is heard is halved.
+
+**Groups** (`creatures/herd.rs`). Every 45 ticks, and when one of them is gone, a creature with a `group` sorts those of its
+kinds around by age (the number they are saved under) and takes its place: every one of them finds the same leader, with
+nothing kept but the last leader and nearest mate, whose places are followed at each thought. `stands_in` finds an older
+body in its own, and it steps aside.
+
+**Calls** (`creatures/calls.rs`, `mind/says.rs`). A thought may end with a call, by `voice` or by a step; all are made after every thought
+of the tick, so the order of thoughts changes nothing. `hearers` asks the kinds that heed it in the chunks around, 64 at most; they think
+at the next tick, where `Mind::heeds` moves their gauges and teaches them who it is about, marked `told`: a call about somebody is only
+made by one that sensed it. For a second, the caller is as loud as its call to all that look about them. The work of a player goes by
+`Noise`, which counts how often it was in the same place.
+
+**Gauges** are `game_sim::Gauges`, held by each creature (`GaugesHeld`) and worked out from the tick: nothing counts them down.
 
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
-change of its input, once every two seconds while it moves and once it rests, `Gone`. It spends from the link's budget
+change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
+after `Here`, `Calls` in the tick one is made, to those that know the caller, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a
+client that receives that player (`PlayerInterest::sees`). It spends from the link's budget
 (`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
 
-Nothing is saved: one goes with its chunk (`Creatures::unload`), and with the server.
+`/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them
+for days, for `cargo xtask creature-lab` and the test that no animal of the game starves.
+
+**Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
+already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the
+tick, puts each back, and records what is due. A creature's `Row` says the chunk its row is in and by which tick it is to be
+written (`Kept::due`, one queue): made, in another chunk or left by the players, at once; alive, every
+`creature_save_interval_ticks`; one that waits is written already, so it costs nothing. `ChunkSaves::record_creature` merges the writes of one in
+a tick, and keeps every chunk its row was in unconfirmed: none of them is read, nor loaded again, before the commit.
+`Creatures::now` begins at the world's clock and goes on when that stands still; a gauge read back is held at `now` less the time away,
+a day at most. What cannot be brought back (no such kind, no room) stays in its row.
+
+**Where they come from** (`creatures/spawns.rs`, `make_spawns` after the ways). `Spawns` is the packs' `spawns/` for this world. With the
+land: `arrived` notes the column; four pieces a tick at most, `give_piece` draws from the seed, the file and the piece whether some
+are there and where; the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
+loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
+full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
+(`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
+
+`Creatures::remove` is the end of one, its row with it.
 
 ### Stacks lying in the world
 
@@ -679,7 +769,7 @@ server's come from a secret, so it says nothing of a game. Tests: `src/loot/expl
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
    (`Floor::take_all`, which the dead use too), once read. A container there again, or a chunk that left, keeps them
    with the cell.
-2. Where blocks are paid for (`PaidBuilding`), each block gone is drawn. For a broken one the tool is the one that
+2. Each block gone is drawn, but for those broken by a player whose mode has no `drops` (ADR 0099). For a broken one the tool is the one that
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
 3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
@@ -770,7 +860,7 @@ The tick (30 Hz, ADR 0002) never blocks:
 
 ### Where a tick's time goes
 
-For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation` and `far tile building`. `game_worldgen` reads no clock: its callers measure around it.
+For the captures of the game's profiler (ADR 0077), which hold the integrated server of a single player game: each tick and its phases (`metrics/tick.rs`, those of `TickTimes`, and four queue lengths), every system (`shutdown::run`, only when the profiler is on as the server starts: never on a dedicated server), each chunk acquired as the journey `server chunk` (`world/generation/progress.rs`: thread, database, make, collect; in the world, failed or given up), the parts of making one (`world.generate`, `world.encode`, `world.restore`, `world.age`, `world.biomes`, `world.owes`, `world.sky`), and the far tiles (`far.make_exact`, `far.make_estimated`, `far.edits`, `far.encode`). The pools are `world generation`, `far tile building` and `creature ways` (`creatures.search_way`: one search). `game_worldgen` reads no clock: its callers measure around it.
 
 ### Scale
 

@@ -17,6 +17,7 @@ use game_sim::{Items, Recipes};
 use self::facts::Known;
 use super::ScreenRoot;
 use super::book::{BookNames, RecipeNode, TabNode};
+use super::catalogue::{CatalogueNames, CatalogueTab, DiscardNode, ItemNode};
 use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
 use super::slots::{ItemWords, inventory_slot};
@@ -54,28 +55,19 @@ pub(super) struct SlotTip {
 /// What a player reads of the item `id` (`pack:path`): the text `pack.item.path` of the language
 /// files, else the words of its path.
 pub(super) fn item_name(texts: &Texts, id: &str) -> String {
-    let (pack, path) = id.split_once(':').unwrap_or(("", id));
-    texts
-        .find(&format!("{pack}.item.{path}"))
-        .unwrap_or_else(|| in_words(path))
+    texts.name("item", id)
 }
 
-/// `two_words` as `Two words`.
-pub(super) fn in_words(path: &str) -> String {
-    let words = path.replace(['_', '/'], " ");
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
-}
-
-/// What the pointer may be over: a slot, what a grid makes, or a part of the recipe book.
+/// What the pointer may be over: a slot, what a grid makes, or a part of the recipe book or of the catalogue.
 type Named<'a> = (Entity, Option<&'a SlotNode>, &'a SlotStyle, &'a Hovered);
 type HasName = Or<(
     With<SlotNode>,
     With<MadeNode>,
     With<RecipeNode>,
     With<TabNode>,
+    With<ItemNode>,
+    With<CatalogueTab>,
+    With<DiscardNode>,
 )>;
 
 /// A line as this player reads it: the text of the language files it names, else itself, with
@@ -100,7 +92,7 @@ fn shown(texts: &Texts, name: String, label: Option<&Label>) -> Shown {
 }
 
 /// Keeps one tooltip: that of the stack in the slot under the pointer, of what the grid makes, or
-/// of what the recipe book has there. None while a stack is picked up.
+/// of what the recipe book or the catalogue has there. None while a stack is picked up.
 pub(super) fn name_hovered(
     screens: Query<'_, '_, &ScreenRoot>,
     slots: Query<'_, '_, Named<'_>, HasName>,
@@ -108,7 +100,7 @@ pub(super) fn name_hovered(
     (mirror, made): (Option<Res<'_, InventoryMirror>>, Res<'_, MadeNow>),
     (words, recipes): (Res<'_, ItemWords>, Option<Res<'_, Recipes>>),
     mut answer: ResMut<'_, Answer>,
-    book: BookNames<'_, '_>,
+    (book, catalogue): (BookNames<'_, '_>, CatalogueNames<'_, '_>),
     items: Option<Res<'_, Items>>,
     texts: Res<'_, Texts>,
     theme: Res<'_, UiTheme>,
@@ -119,7 +111,9 @@ pub(super) fn name_hovered(
 ) {
     let over = slots.iter().find(|(.., hovered)| hovered.get());
     // What the grid makes, or the recipe in the book.
-    let over_made = |(entity, node, ..): Named<'_>| node.is_none() && !book.is_part(entity);
+    let over_made = |(entity, node, ..): Named<'_>| {
+        node.is_none() && !book.is_part(entity) && !catalogue.is_part(entity)
+    };
     let answered = answer.0.filter(|answer| {
         over.is_some_and(|over| over_made(over) || book.recipe_of(over.0) == Some(answer.recipe))
     });
@@ -135,11 +129,15 @@ pub(super) fn name_hovered(
         let mut content = if book.is_part(entity) {
             let name = book.name_of(entity, items, &texts, mirror.as_deref())?;
             shown(&texts, name, None)
+        } else if let Some(name) = catalogue.name_of(entity, &texts) {
+            shown(&texts, name, None)
         } else {
             let (kind, wear, label) = if let Some(node) = node {
                 let mirror = mirror.as_ref()?;
                 let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
                 (stack.kind, stack.wear, mirror.label(stack.mark))
+            } else if catalogue.is_part(entity) {
+                (catalogue.item_of(entity)?, 0, None)
             } else if let Some((_, (item, _))) = given {
                 // The grid may be empty since, or make another thing.
                 (item, 0, None)
@@ -349,8 +347,9 @@ mod tests {
     use bevy::prelude::*;
     use game_protocol::{BoundedList, BoundedText, LabelLine};
 
-    use super::{in_words, inside, read};
+    use super::{inside, read};
     use crate::texts::Texts;
+    use crate::texts::in_words;
 
     #[test]
     fn a_line_has_its_values_in_place() {

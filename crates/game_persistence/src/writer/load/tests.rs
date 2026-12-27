@@ -18,8 +18,9 @@ use crate::test_support::{
     release_write_lock, uniform_checkpoint,
 };
 use crate::{
-    ChunkKey, ChunkLoads, DbClient, DbError, DbSettings, ItemOp, ItemOwner, ItemSlot, LoadAnswer,
-    LyingPlace, LyingWrite, Outcome, Request, Stack, StoredChunk, TickBatch, WorldDb,
+    ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
+    DbSettings, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace, LyingWrite,
+    Outcome, Request, Stack, StoredChunk, StoredGauge, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -591,6 +592,106 @@ fn a_containers_stacks_are_read_by_its_cell() {
     assert_eq!(load(beside).expect("read"), []);
     let outside = BlockPos::new(0, i32::MAX, 0);
     assert!(matches!(load(outside), Err(DbError::InvalidRead(_))));
+    drop(client);
+    writer.shutdown().unwrap();
+}
+
+/// A creature is one row wherever it goes, with its gauges; one that is gone never gives its number back.
+#[test]
+fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
+    let temp = TempDir::new("creature-load");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let commit = |client: &mut DbClient, batch| {
+        let done = client.call_blocking(Request::CommitTick(batch));
+        assert!(matches!(done, Ok(Outcome::TickCommitted(_))), "{done:?}");
+    };
+    let load = |chunk| {
+        let mut pending = loads.try_load_creatures(chunk).expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer.expect("read").creatures,
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let [here, beside] = [-3, -2].map(|x| ChunkKey::of(ChunkPos::new(x, 1, 2)).unwrap());
+    let key = |key| CreatureKey::new(key).unwrap();
+    let record = |x, saved, gauges: &[(&str, i32)]| CreatureRecord {
+        kind: "ns:walker".to_owned(),
+        at: SubBlockPos::new(x, 5, -6),
+        yaw: 9,
+        born: 1,
+        saved,
+        gauges: (gauges.iter())
+            .map(|&(gauge, value)| StoredGauge {
+                gauge: gauge.to_owned(),
+                value,
+            })
+            .collect(),
+    };
+    let puts = |at, chunk, record| CreatureWrite {
+        key: key(at),
+        from: Vec::new(),
+        now: Some((chunk, record)),
+    };
+    let given = LandGiven {
+        spawn: "ns:walkers".to_owned(),
+        piece: ColumnKey::of_chunk(here),
+    };
+    commit(
+        &mut client,
+        TickBatch {
+            creatures: vec![
+                puts(1, here, record(1, 2, &[("ns:hunger", 10), ("ns:fear", 0)])),
+                puts(2, here, record(2, 2, &[])),
+                puts(3, here, record(3, 2, &[("ns:hunger", 3)])),
+            ],
+            land_given: vec![given.clone()],
+            ..Default::default()
+        },
+    );
+    assert_eq!(load(here).len(), 3);
+    assert_eq!(load(beside), []);
+    // One goes over into the other chunk, one is no more; the land is given once.
+    commit(
+        &mut client,
+        TickBatch {
+            creatures: vec![
+                puts(1, beside, record(8, 5, &[("ns:hunger", 4)])),
+                CreatureWrite {
+                    key: key(3),
+                    from: Vec::new(),
+                    now: None,
+                },
+            ],
+            land_given: vec![given.clone()],
+            ..Default::default()
+        },
+    );
+    assert_eq!(load(here), [(key(2), record(2, 2, &[]))]);
+    // A gauge that was not named keeps what it had.
+    let gone_over = record(8, 5, &[("ns:fear", 0), ("ns:hunger", 4)]);
+    assert_eq!(load(beside), [(key(1), gone_over)]);
+    let mut index = client.creatures_blocking().unwrap();
+    index.chunks.sort_unstable();
+    assert_eq!(index.chunks, [here, beside]);
+    assert_eq!((index.last, index.given), (3, vec![given]));
+    // What no server means halts nothing before it is written.
+    let mut refused = record(1, 2, &[]);
+    refused.kind = "No Name".to_owned();
+    let refused = client.call_blocking(Request::CommitTick(TickBatch {
+        creatures: vec![puts(4, here, refused)],
+        ..Default::default()
+    }));
+    assert!(matches!(refused, Err(DbError::InvalidBatch(_))));
     drop(client);
     writer.shutdown().unwrap();
 }

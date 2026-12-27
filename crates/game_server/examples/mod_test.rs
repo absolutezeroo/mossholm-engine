@@ -4,11 +4,17 @@
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
-//! `Respawned`, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`, each
-//! with whether it is `refused`) and of `Asks`: what the scripts asked since the last one, by
-//! name, in order. The world it plays in is empty: no block is read, a player holds nothing and
-//! has no gauge; a block an event names has one cell, and the step's number is its chunk's; a
-//! status is held from when a script gives it until one takes it.
+//! `Respawned`, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
+//! `Putting`, `Taking`, each with whether it is `refused`), of what a player has in hand (`Holds`,
+//! and `Hands` to another) and of `Asks`: what the scripts asked since the last one, by name, in
+//! order.
+//!
+//! The world it plays in holds what the steps said and no more: a cell no step named is not
+//! loaded, a block has one cell, and the step's number is its chunk's. What the scripts then ask
+//! is not made, but for the blocks they set, what they keep on blocks and on stacks, and a
+//! status, held from when a script gives it until one takes it: what they give, take or move is
+//! where it was. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
+//! A player has no gauge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -18,8 +24,9 @@ use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
+    BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
+    ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, Limits,
     PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
     ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
@@ -28,6 +35,11 @@ use serde::Deserialize;
 
 /// The most ticks one step may take to be heard.
 const MAX_TICKS: usize = 100;
+/// What an emptied cell holds.
+const EMPTY: &str = "mossholm:air";
+
+/// A cell of the world a scenario plays in.
+type Cell = (i32, i32, i32);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,6 +85,41 @@ enum Step {
         at: (i32, i32, i32),
         block: String,
         refused: bool,
+    },
+    /// A player tries to put items in a slot of a block that holds stacks.
+    Putting {
+        player: u32,
+        at: (i32, i32, i32),
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default = "one")]
+        slot: u32,
+        refused: bool,
+    },
+    Taking {
+        player: u32,
+        at: (i32, i32, i32),
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default = "one")]
+        slot: u32,
+        refused: bool,
+    },
+    /// A player now holds this slot, with new items in it: none without `item`.
+    Holds {
+        player: u32,
+        slot: u32,
+        #[serde(default)]
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+    },
+    /// A player gives what it holds to another, who holds it in the same slot.
+    Hands {
+        player: u32,
+        to: u32,
     },
     Typed {
         player: u32,
@@ -126,9 +173,29 @@ enum Step {
     Asks(Vec<String>),
 }
 
+const fn one() -> u32 {
+    1
+}
+
+/// A stack of a player, with what each pack keeps on it.
+#[derive(Default)]
+struct Carried {
+    item: String,
+    count: u32,
+    data: BTreeMap<String, Vec<u8>>,
+}
+
 /// The world a scenario plays in.
 #[derive(Default)]
 struct Played {
+    /// What the cells the steps named hold.
+    blocks: BTreeMap<Cell, String>,
+    /// What each pack keeps on the block of a cell.
+    kept: BTreeMap<(Cell, String), Vec<u8>>,
+    /// The slot each player holds.
+    hands: BTreeMap<u32, u32>,
+    /// What the slots of the players have, by player then slot.
+    stacks: BTreeMap<(u32, u32), Carried>,
     players: BTreeSet<u32>,
     screens: BTreeMap<u32, String>,
     statuses: BTreeSet<(u32, String)>,
@@ -136,13 +203,120 @@ struct Played {
     scripted: BTreeMap<String, ScriptedBlock>,
 }
 
-impl ScriptWorld for Played {
-    fn block(&self, _: (i32, i32, i32)) -> Option<String> {
-        None
+/// The type of the block `name`, without its state.
+fn type_of(name: &str) -> &str {
+    name.split_once('[').map_or(name, |(name, _)| name)
+}
+
+/// The pack of the script `name`.
+fn pack_of(name: &str) -> &str {
+    name.split_once(':').map_or(name, |(pack, _)| pack)
+}
+
+impl Played {
+    /// Puts `block` in a cell; what was kept there stays with a block of the same type alone.
+    fn set(&mut self, at: Cell, block: &str) {
+        let was = self.blocks.insert(at, block.to_owned());
+        if was.is_none_or(|was| type_of(&was) != type_of(block)) {
+            self.kept.retain(|(cell, _), _| *cell != at);
+        }
     }
 
-    fn origin(&self, _: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
-        None
+    /// The stacks of a player who is there.
+    fn stacks_of(&self, player: u32) -> impl Iterator<Item = &Carried> {
+        let here = self.players.contains(&player);
+        let own = self.stacks.range((player, 0)..=(player, u32::MAX));
+        own.map(|(_, stack)| stack).filter(move |_| here)
+    }
+
+    fn carried(&self, player: u32, slot: u32) -> Option<&Carried> {
+        let here = self.players.contains(&player);
+        self.stacks.get(&(player, slot)).filter(|_| here)
+    }
+
+    /// Makes what `command` asks of what this world holds.
+    fn make(&mut self, script: &str, command: &Command) {
+        let pack = pack_of(script).to_owned();
+        match command {
+            Command::ScreensOpen(open) => {
+                self.screens.insert(open.player, open.screen.clone());
+            }
+            Command::ScreensClose(close) => {
+                self.screens.remove(&close.player);
+            }
+            Command::StatusesGive(give) => {
+                self.statuses.insert((give.player, give.status.clone()));
+            }
+            Command::StatusesTake(take) => {
+                self.statuses.remove(&(take.player, take.status.clone()));
+            }
+            Command::BlocksSet(set) => {
+                let at = (set.at.x, set.at.y, set.at.z);
+                let there = self.blocks.get(&at);
+                // Refused by the server when the cell holds something else than said.
+                if set.was.is_none() || set.was.as_ref() == there {
+                    self.set(at, &set.block);
+                }
+            }
+            Command::BlocksSetData(set) => {
+                let key = ((set.at.x, set.at.y, set.at.z), pack);
+                match &set.value {
+                    Some(value) => self.kept.insert(key, value.clone()),
+                    None => self.kept.remove(&key),
+                };
+            }
+            Command::ItemsSetData(set) => {
+                if let Some(stack) = self.stacks.get_mut(&(set.player, set.slot)) {
+                    match &set.value {
+                        Some(value) => stack.data.insert(pack, value.clone()),
+                        None => stack.data.remove(&pack),
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Puts `block` in the cell `at` and tells the scripts that what was there or is there names, as
+/// the server does after the player's own deed.
+fn change(
+    host: &mut ScriptHost<Played>,
+    world: &mut Played,
+    (at, revision): (Cell, u32),
+    was: &str,
+    block: &str,
+) {
+    world.set(at, block);
+    if was == block {
+        return;
+    }
+    let named = [was, block].map(|block| world.scripted.get(type_of(block)));
+    let scripts: BTreeSet<&str> = (named.into_iter().flatten())
+        .map(|scripted| scripted.script.as_str())
+        .collect();
+    let (x, y, z) = at;
+    let at = Pos { x, y, z };
+    for script in scripts {
+        let event = BlocksChangedEvent {
+            at,
+            origin: at,
+            part: 0,
+            was: was.to_owned(),
+            block: block.to_owned(),
+            revision,
+        };
+        host.tell(script, Event::BlocksChanged(event));
+    }
+}
+
+impl ScriptWorld for Played {
+    fn block(&self, at: (i32, i32, i32)) -> Option<String> {
+        self.blocks.get(&at).cloned()
+    }
+
+    fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+        self.blocks.contains_key(&at).then_some(at)
     }
 
     fn revision(&self, _: (i32, i32, i32)) -> Option<u32> {
@@ -169,12 +343,15 @@ impl ScriptWorld for Played {
         self.players.contains(&player).then_some((0, 0, 0))
     }
 
-    fn held(&self, _: u32) -> Option<String> {
-        None
+    fn held(&self, player: u32) -> Option<String> {
+        let stack = self.carried(player, *self.hands.get(&player)?)?;
+        Some(stack.item.clone())
     }
 
-    fn count(&self, _: u32, _: &str) -> u32 {
-        0
+    fn count(&self, player: u32, item: &str) -> u32 {
+        (self.stacks_of(player))
+            .filter(|stack| stack.item == item && stack.data.is_empty())
+            .fold(0, |sum, stack| sum.saturating_add(stack.count))
     }
 
     fn gauge(&self, _: u32, _: &str) -> Option<f64> {
@@ -201,24 +378,30 @@ impl ScriptWorld for Played {
         None
     }
 
-    fn slot(&self, _: u32) -> Option<u32> {
-        None
+    fn slot(&self, player: u32) -> Option<u32> {
+        let here = self.players.contains(&player);
+        self.hands.get(&player).copied().filter(|_| here)
     }
 
-    fn items(&self, _: u32) -> Vec<String> {
-        Vec::new()
+    fn items(&self, player: u32) -> Vec<String> {
+        let named: BTreeSet<&String> = self.stacks_of(player).map(|stack| &stack.item).collect();
+        named.into_iter().cloned().collect()
     }
 
-    fn stack(&self, _: u32, _: u32) -> Option<Stack> {
-        None
+    fn stack(&self, player: u32, slot: u32) -> Option<Stack> {
+        self.carried(player, slot).map(|stack| Stack {
+            item: stack.item.clone(),
+            count: stack.count,
+            wear: 0,
+        })
     }
 
-    fn stack_data(&self, _: &str, _: u32, _: u32) -> Option<Vec<u8>> {
-        None
+    fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
+        self.carried(player, slot)?.data.get(pack).cloned()
     }
 
-    fn block_data(&self, _: &str, _: (i32, i32, i32)) -> Option<Vec<u8>> {
-        None
+    fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>> {
+        self.kept.get(&(at, pack.to_owned())).cloned()
     }
 
     fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
@@ -274,8 +457,7 @@ impl ScriptWorld for Played {
     }
 
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
-        let block = block.split_once('[').map_or(block, |(name, _)| name);
-        let scripted = self.scripted.get(block)?;
+        let scripted = self.scripted.get(type_of(block))?;
         (scripted.script == script).then(|| scripted.params.clone())
     }
 
@@ -297,6 +479,7 @@ fn name(command: &Command) -> &'static str {
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",
         Command::ModsSend(_) => "mods.send",
+        Command::TransactionsOpen(_) => "transactions.open",
         Command::ScreensOpen(_) => "screens.open",
         Command::ScreensClose(_) => "screens.close",
         Command::ScreensSetNumber(_) => "screens.set_number",
@@ -308,6 +491,14 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsGive(_) => "items.give",
         Command::ItemsTake(_) => "items.take",
         Command::ItemsTakeSlot(_) => "items.take_slot",
+        Command::ItemsCraft(_) => "items.craft",
+        Command::ContainersCraft(_) => "containers.craft",
+        Command::GroundDrop(_) => "ground.drop",
+        Command::GroundTake(_) => "ground.take",
+        Command::GroundStore(_) => "ground.store",
+        Command::GroundGive(_) => "ground.give",
+        Command::GroundEjectContainer(_) => "ground.eject_container",
+        Command::GroundEjectPlayer(_) => "ground.eject_player",
         Command::ItemsSetData(_) => "items.set_data",
         Command::ContainersTakeSlot(_) => "containers.take_slot",
         Command::ContainersSetData(_) => "containers.set_data",
@@ -319,6 +510,9 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsTakeInside(_) => "items.take_inside",
         Command::ContainersPutInside(_) => "containers.put_inside",
         Command::ContainersTakeInside(_) => "containers.take_inside",
+        Command::FluidsPut(_) => "fluids.put",
+        Command::FluidsTake(_) => "fluids.take",
+        Command::FluidsMove(_) => "fluids.move",
         Command::ParticlesEmit(_) => "particles.emit",
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
@@ -347,8 +541,12 @@ fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Play
     let mut host = ScriptHost::new(guest, Limits::default(), &allowed)
         .map_err(|error| anyhow!("the runtime does not start: {error}"))?;
     for script in scripts {
+        host.expect_data(&script.name, script.data_version);
         host.load(&script.name, &script.source)
             .map_err(|error| anyhow!("{}: {error}", script.name))?;
+    }
+    if let Some(failure) = host.check_data().first() {
+        bail!("{}: {}", failure.script, failure.why);
     }
     Ok(host)
 }
@@ -388,21 +586,7 @@ fn settle(
             bail!("{}: {}", failure.script, failure.why);
         }
         for one in &tick.commands {
-            match &one.command {
-                Command::ScreensOpen(open) => {
-                    world.screens.insert(open.player, open.screen.clone());
-                }
-                Command::ScreensClose(close) => {
-                    world.screens.remove(&close.player);
-                }
-                Command::StatusesGive(give) => {
-                    world.statuses.insert((give.player, give.status.clone()));
-                }
-                Command::StatusesTake(take) => {
-                    world.statuses.remove(&(take.player, take.status.clone()));
-                }
-                _ => {}
-            }
+            world.make(&one.script, &one.command);
             asked.push(name(&one.command).to_owned());
         }
         if tick.waiting == 0 {
@@ -424,6 +608,8 @@ fn play(
         ..Played::default()
     };
     let mut asked = Vec::new();
+    // A new world's data is upgraded from nothing before anything happens in it.
+    world = settle(&mut host, world, &mut asked)?;
     for (number, step) in (1..).zip(steps) {
         let at = |(x, y, z): (i32, i32, i32)| Pos { x, y, z };
         match step {
@@ -450,9 +636,10 @@ fn play(
                     origin: at,
                     part: 0,
                     was: block.clone(),
-                    block,
+                    block: block.clone(),
                     revision: number,
                 }));
+                change(&mut host, &mut world, (cell, number), &block, EMPTY);
             }
             Step::Placed {
                 player,
@@ -462,15 +649,17 @@ fn play(
             } => {
                 world.players.insert(player);
                 let at = at(cell);
+                let was = was.unwrap_or_else(|| EMPTY.to_owned());
                 host.push(Event::BlocksPlaced(BlocksPlacedEvent {
                     player,
                     at,
                     origin: at,
                     part: 0,
-                    was: was.unwrap_or_else(|| "mossholm:air".to_owned()),
-                    block,
+                    was: was.clone(),
+                    block: block.clone(),
                     revision: number,
                 }));
+                change(&mut host, &mut world, (cell, number), &was, &block);
             }
             Step::Used {
                 player,
@@ -480,15 +669,17 @@ fn play(
             } => {
                 world.players.insert(player);
                 let at = at(cell);
+                let was = was.unwrap_or_else(|| block.clone());
                 host.push(Event::BlocksUsed(BlocksUsedEvent {
                     player,
                     at,
                     origin: at,
                     part: 0,
-                    was: was.unwrap_or_else(|| block.clone()),
-                    block,
+                    was: was.clone(),
+                    block: block.clone(),
                     revision: number,
                 }));
+                change(&mut host, &mut world, (cell, number), &was, &block);
             }
             Step::Breaking {
                 player,
@@ -525,6 +716,69 @@ fn play(
                 let event = Event::BlocksUsing(BlocksUsingEvent { player, at, block });
                 world = decide(&mut host, world, &event, refused)
                     .with_context(|| format!("step {number}"))?;
+            }
+            Step::Putting {
+                player,
+                at: cell,
+                item,
+                count,
+                slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ContainersPutting(ContainersPuttingEvent {
+                    player,
+                    at: at(cell),
+                    item,
+                    count,
+                    slot,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Taking {
+                player,
+                at: cell,
+                item,
+                count,
+                slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ContainersTaking(ContainersTakingEvent {
+                    player,
+                    at: at(cell),
+                    item,
+                    count,
+                    slot,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Holds {
+                player,
+                slot,
+                item,
+                count,
+            } => {
+                world.players.insert(player);
+                world.hands.insert(player, slot);
+                world.stacks.remove(&(player, slot));
+                if !item.is_empty() {
+                    let data = BTreeMap::new();
+                    let stack = Carried { item, count, data };
+                    world.stacks.insert((player, slot), stack);
+                }
+            }
+            Step::Hands { player, to } => {
+                world.players.extend([player, to]);
+                let slot = world.hands.get(&player).copied();
+                let given = slot.and_then(|slot| world.stacks.remove(&(player, slot)));
+                let (Some(slot), Some(given)) = (slot, given) else {
+                    bail!("step {number}: player {player} holds nothing");
+                };
+                world.hands.insert(to, slot);
+                world.stacks.insert((to, slot), given);
             }
             Step::Typed {
                 player,

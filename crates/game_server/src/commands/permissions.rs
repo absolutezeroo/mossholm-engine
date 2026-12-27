@@ -270,7 +270,7 @@ fn word(args: &[ArgValue], index: usize) -> &str {
 }
 
 /// A rule's refusal, as the client renders it.
-fn refusal(refusal: RuleRefusal) -> ReplyText {
+pub(super) fn refusal(refusal: RuleRefusal) -> ReplyText {
     let key = match refusal {
         RuleRefusal::RoleNotBelow => "mossholm.rule.role_not_below",
         RuleRefusal::RoleExceedsActor => "mossholm.rule.role_exceeds_actor",

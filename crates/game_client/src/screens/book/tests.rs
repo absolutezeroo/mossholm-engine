@@ -291,25 +291,25 @@ fn words_and_tabs_choose_what_is_listed() {
 #[test]
 fn the_wheel_goes_through_the_rows() {
     let mut open = Open::new(InventoryMirror::default());
-    let (_, last) = open.book().rows();
+    let (_, last) = open.book().shelf.rows(open.book().listed.len());
     assert!(last > 1);
     let top = open.seen();
     open.wheel(1.0);
-    assert_eq!(open.book().first, 0);
+    assert_eq!(open.book().shelf.first, 0);
     open.wheel(-0.5);
-    assert_eq!(open.book().first, 0);
+    assert_eq!(open.book().shelf.first, 0);
     open.wheel(-0.5);
-    assert_eq!(open.book().first, 1);
+    assert_eq!(open.book().shelf.first, 1);
     assert_eq!(open.seen()[..3], top[3..]);
     for _ in 0..=last {
         open.wheel(-16.0);
     }
-    assert_eq!(open.book().first, last);
+    assert_eq!(open.book().shelf.first, last);
     // Nothing moves with the pointer elsewhere.
     let world = open.app.world_mut();
     world.entity_mut(open.list).insert(Hovered(false));
     open.wheel(1.0);
-    assert_eq!(open.book().first, last);
+    assert_eq!(open.book().shelf.first, last);
 }
 
 /// The book of a screen that is gone is forgotten, what was typed too.

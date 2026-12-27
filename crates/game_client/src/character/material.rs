@@ -129,6 +129,20 @@ impl LitMaterials<'_> {
         spawned: &Spawned<'_, '_>,
         model: Entity,
     ) -> Vec<AssetId<StandardMaterial>> {
+        self.light_model_as(commands, spawned, model, |source, _| source.clone())
+    }
+
+    /// The same, but for each material it came with, the one `painted` gives in its place is lit.
+    pub(super) fn light_model_as(
+        &mut self,
+        commands: &mut Commands<'_, '_>,
+        spawned: &Spawned<'_, '_>,
+        model: Entity,
+        mut painted: impl FnMut(
+            &Handle<StandardMaterial>,
+            &mut Assets<StandardMaterial>,
+        ) -> Handle<StandardMaterial>,
+    ) -> Vec<AssetId<StandardMaterial>> {
         let mut sources = Vec::new();
         for node in spawned.children.iter_descendants(model) {
             commands
@@ -136,8 +150,9 @@ impl LitMaterials<'_> {
                 .try_remove::<NotShapes>()
                 .try_remove::<LoaderPlayer>();
             if let Ok(source) = spawned.imported.get(node) {
-                sources.push(source.0.id());
-                let lit = self.lit_of(&source.0);
+                let source = painted(&source.0, &mut self.sources);
+                sources.push(source.id());
+                let lit = self.lit_of(&source);
                 commands
                     .entity(node)
                     .remove::<MeshMaterial3d<StandardMaterial>>()

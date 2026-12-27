@@ -31,6 +31,7 @@ fn an_item_waits_alone_or_with_its_group() {
             &loaded.skies,
             &crate::gauges::GaugeTable::default(),
             &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
         .unwrap()
     };

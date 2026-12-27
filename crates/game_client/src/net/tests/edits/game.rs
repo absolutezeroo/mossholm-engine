@@ -203,6 +203,8 @@ impl Game {
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
+        // Its registry of items is empty: nobody holds a block to place.
+        server.init_resource::<game_server::AsksNoInventory>();
         // The registry first: the world's sky reads its blockers from it.
         game_server::insert_world_registry(
             &mut server,
@@ -212,6 +214,7 @@ impl Game {
             Default::default(),
             Default::default(),
             &Default::default(),
+            Default::default(),
             Default::default(),
             &[],
         )

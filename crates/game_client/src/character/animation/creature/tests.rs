@@ -22,11 +22,11 @@ fn animator(looks: &CreatureLooks, name: &str) -> CreatureAnimator {
         format!("{}/{}", look.pack, look.model),
     );
     let world = app.world();
-    let (clips, problems) = PartClips::read(
+    let (clips, problems) = CreatureClips::read(
         world.resource::<Assets<Gltf>>().get(&model).unwrap(),
         world.resource::<Assets<GltfNode>>(),
         world.resource::<Assets<AnimationClip>>(),
-        &look.plays,
+        look,
     );
     assert!(problems.is_empty(), "{name}: {problems:?}");
     CreatureAnimator::new(Arc::new(clips.unwrap()), Vec::new())
@@ -47,8 +47,20 @@ fn motion(speed: f32, on_ground: bool) -> Motion {
 }
 
 fn played(animator: &mut CreatureAnimator, motion: Motion, frames: u32) -> Vec<BonePose> {
+    does(animator, motion, (None, None), frames)
+}
+
+/// As [`played`], doing an act and looking somewhere.
+fn does(
+    animator: &mut CreatureAnimator,
+    motion: Motion,
+    (act, faces): (Option<&str>, Option<Faces>),
+    frames: u32,
+) -> Vec<BonePose> {
+    let act = act.map(|act| ActName::new(act).unwrap());
     for _ in 0..frames {
-        animator.advance(FRAME, motion, &AnimationSettings::default());
+        let does = (act.as_ref(), faces);
+        animator.advance(FRAME, motion, does, &AnimationSettings::default());
     }
     animator.pose.bones().to_vec()
 }
@@ -99,4 +111,85 @@ fn one_falls_with_what_it_has() {
         played(&mut animator, motion(walk, true), 1);
         assert_eq!(animator.fades.current(), BodySlot::Walk, "{name}");
     }
+}
+
+/// Every act of a shipped look comes in and goes without a jump, and is over once the creature walks.
+#[test]
+fn the_shipped_creatures_do_what_they_are_told_to() {
+    let looks = looks();
+    let still = motion(0.0, true);
+    for (name, look) in &looks {
+        assert!(!look.acts.is_empty(), "{name}");
+        for act in look.acts.keys() {
+            let mut animator = animator(&looks, name);
+            assert_eq!(animator.clips.head.is_some(), look.head.is_some());
+            let mut last = played(&mut animator, still, 30);
+            let stands = last.clone();
+            let mut farthest: f32 = 0.0;
+            let mut frames = |animator: &mut CreatureAnimator, act: Option<&str>| {
+                for _ in 0..90 {
+                    let now = does(animator, still, (act, None), 1);
+                    let jump = widest(&last, &now);
+                    // A bird pecks fast.
+                    assert!(jump < 25.0, "{name}: {act:?}: {jump}");
+                    farthest = farthest.max(widest(&stands, &now));
+                    last = now;
+                }
+            };
+            frames(&mut animator, Some(act));
+            assert_eq!(animator.acting.0.len(), 1, "{name}: {act}");
+            frames(&mut animator, None);
+            assert!(animator.acting.0.is_empty(), "{name}: {act}");
+            assert!(farthest > 5.0, "{name}: {act}: {farthest}");
+
+            does(&mut animator, still, (Some(act), None), 90);
+            let walk = motion(Gait::of(&BodyMotion::DEFAULT).walk, true);
+            // Said to do it still, as a message on its way may.
+            does(&mut animator, walk, (Some(act), None), 20);
+            assert!(animator.acting.0.is_empty(), "{name}: {act} as it walks");
+        }
+    }
+}
+
+/// From one act to another, it never stands up in between; one its model has no clip for shows nothing.
+#[test]
+fn one_act_comes_in_over_another() {
+    let looks = looks();
+    let mut animator = animator(&looks, "mossholm_survival:cow");
+    let still = motion(0.0, true);
+    does(&mut animator, still, (Some("lie"), None), 90);
+    does(&mut animator, still, (Some("sleep"), None), 10);
+    let shown: Vec<_> = (animator.acting.0.iter())
+        .map(|fading| (fading.name.as_str().to_owned(), fading.shown))
+        .collect();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0], ("lie".to_owned(), 1.0));
+    assert!(shown[1].0 == "sleep" && shown[1].1 < 1.0);
+    // Back and forth without end, no more than a few are kept.
+    for turn in 0..40 {
+        let act = if turn % 2 == 0 { "lie" } else { "graze" };
+        does(&mut animator, still, (Some(act), None), 1);
+        assert!(animator.acting.0.len() <= MOST_FADING);
+    }
+    does(&mut animator, still, (Some("dances"), None), 120);
+    assert!(animator.acting.0.is_empty());
+}
+
+/// The head comes round to who it looks at, no further than its look says, and back.
+#[test]
+fn a_head_turns_as_far_as_it_may() {
+    let looks = looks();
+    let name = "mossholm_survival:wolf";
+    let mut animator = animator(&looks, name);
+    let still = motion(0.0, true);
+    let most = looks[name].head.as_ref().unwrap().side.to_radians();
+    let to = |yaw| Some(Faces { yaw, pitch: 0.0 });
+    does(&mut animator, still, (None, to(3.0)), 1);
+    assert!(animator.faces.yaw > 0.0 && animator.faces.yaw < most / 2.0);
+    does(&mut animator, still, (None, to(3.0)), 120);
+    assert!((animator.faces.yaw - most).abs() < 0.01);
+    does(&mut animator, still, (None, to(-0.5)), 120);
+    assert!((animator.faces.yaw + 0.5).abs() < 0.01);
+    does(&mut animator, still, (None, None), 120);
+    assert!(animator.faces.yaw.abs() < 0.01);
 }

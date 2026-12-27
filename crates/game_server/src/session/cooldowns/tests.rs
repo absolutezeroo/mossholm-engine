@@ -28,6 +28,7 @@ fn items() -> Items {
         consumed: None,
         cooldown: Some(cooldown(group)),
         holds: None,
+        spares_blocks: false,
     };
     let items = vec![
         item("a:bell", "a:bell"),

@@ -129,6 +129,7 @@ mod tests {
             consumed: None,
             cooldown: None,
             holds: None,
+            spares_blocks: false,
         };
         let pick = ItemType {
             name: "a:pick".to_owned(),

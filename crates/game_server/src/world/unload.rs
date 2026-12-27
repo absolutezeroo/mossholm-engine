@@ -285,9 +285,15 @@ pub(crate) fn unload_idle_chunks(
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
     mut lying: Option<ResMut<'_, crate::lying::Lying>>,
-    mut creatures: Option<ResMut<'_, crate::creatures::Creatures>>,
+    (mut creatures, kinds): (
+        Option<ResMut<'_, crate::creatures::Creatures>>,
+        Option<Res<'_, crate::creatures::Kinds>>,
+    ),
     mut data: Option<ResMut<'_, super::BlockData>>,
-    mut work: Option<ResMut<'_, super::BlockWork>>,
+    (mut work, mut fluids): (
+        Option<ResMut<'_, super::BlockWork>>,
+        Option<ResMut<'_, super::BlockFluids>>,
+    ),
 ) {
     let LoadedChunks {
         mut world,
@@ -339,6 +345,9 @@ pub(crate) fn unload_idle_chunks(
             if let Some(work) = work.as_deref_mut() {
                 work.unloaded(pos);
             }
+            if let Some(fluids) = fluids.as_deref_mut() {
+                fluids.unloaded(pos);
+            }
             // What it owed goes: its next load works it out again, with what time does of its cells
             // from now on.
             if let Some(updates) = updates.as_deref_mut()
@@ -353,8 +362,10 @@ pub(crate) fn unload_idle_chunks(
                 let (at, left) = (lies.body.at, lies.left(now));
                 saves.record_lying_left(pos, lies.item, LyingPlace { at, left });
             }
-            if let Some(creatures) = creatures.as_deref_mut() {
-                creatures.unload(pos);
+            if let (Some(creatures), Some(kinds)) = (creatures.as_deref_mut(), &kinds) {
+                for write in creatures.unload(pos, kinds) {
+                    saves.record_creature(write, |chunk| world.chunk(chunk).is_some());
+                }
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

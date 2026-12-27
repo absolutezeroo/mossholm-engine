@@ -14,14 +14,12 @@ use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine};
-use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::text::{EditableText, TextCursorStyle};
-use bevy::ui_widgets::TextInput;
+use bevy::text::EditableText;
 use game_content::items::ItemRegistry;
 use game_content::recipes::{Grid, Laid, Recipe, RecipeTable};
 use game_content::screens::SlotGroup;
@@ -31,19 +29,15 @@ use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
 use super::made::{Answer, MadeNow, laid};
+use super::shelf::{Shelf, TabPlace, draw_tab, follow_field, named, show_hint, wheel};
 use super::slots::{ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, wipe};
-use super::tip::{in_words, item_name};
+use super::tip::item_name;
 use super::view::{SlotNode, SlotStyle, covering};
 use crate::net::inventory::{InventoryMirror, ScreenRequest};
 use crate::texts::Texts;
-use crate::ui::look::colour;
-use crate::ui::text_field::show_text;
+use crate::texts::in_words;
 use crate::ui::theme::UiTheme;
 
-/// The most characters typed in the search.
-const MAX_SEARCH: usize = 64;
-/// The most rows one turn of the wheel goes through.
-const MAX_ROWS_A_TURN: f32 = 16.0;
 /// The most lines of what a recipe takes, under its name.
 const MAX_LINES: usize = 9;
 
@@ -82,8 +76,8 @@ pub(super) struct Ghost;
 #[derive(Resource, Default, Debug)]
 pub(super) struct Book {
     screen: Option<Entity>,
-    /// How many columns and rows of recipes are shown.
-    shown: (usize, usize),
+    /// The rows of recipes.
+    shelf: Shelf,
     /// Every recipe, in the order of their names.
     entries: Vec<Entry>,
     /// All of them, then each group; empty when no recipe is in one.
@@ -95,10 +89,6 @@ pub(super) struct Book {
     listed: Vec<usize>,
     /// To be listed again.
     stale: bool,
-    /// The first row shown.
-    first: usize,
-    /// The part of a row the wheel turned, not shown yet.
-    turned: f32,
 }
 
 #[derive(Debug)]
@@ -323,9 +313,7 @@ impl Book {
         let entries = self.entries.iter().enumerate().filter(|(_, entry)| {
             (entry.elsewhere.is_none() || !typed.trim().is_empty())
                 && (group.is_none() || entry.group.as_ref() == group)
-                && typed
-                    .split_whitespace()
-                    .all(|word| entry.name.contains(word))
+                && named(&entry.name, &typed)
         });
         let mut listed: Vec<(bool, bool, usize)> = entries
             .map(|(place, entry)| {
@@ -337,35 +325,14 @@ impl Book {
             .collect();
         listed.sort_unstable();
         self.listed = listed.into_iter().map(|(.., place)| place).collect();
-        self.first = 0;
-        self.turned = 0.0;
+        self.shelf.restart();
         self.stale = false;
-    }
-
-    /// The rows there are, and the last that may be the first shown.
-    fn rows(&self) -> (usize, usize) {
-        let rows = self.listed.len().div_ceil(self.shown.0.max(1));
-        (rows, rows.saturating_sub(self.shown.1))
-    }
-
-    /// Goes `lines` rows down, up when negative.
-    fn scroll(&mut self, lines: f32) {
-        self.turned = (self.turned + lines).clamp(-MAX_ROWS_A_TURN, MAX_ROWS_A_TURN);
-        let (_, last) = self.rows();
-        while self.turned >= 1.0 {
-            self.turned -= 1.0;
-            self.first = self.first.saturating_add(1).min(last);
-        }
-        while self.turned <= -1.0 {
-            self.turned += 1.0;
-            self.first = self.first.saturating_sub(1);
-        }
     }
 
     /// What is shown in the place `node`.
     fn at(&self, node: &RecipeNode) -> Option<&Entry> {
-        let place = (self.first * self.shown.0).checked_add(usize::from(node.0))?;
-        self.entries.get(*self.listed.get(place)?)
+        self.entries
+            .get(*self.listed.get(self.shelf.place(node.0)?)?)
     }
 
     fn tab_at(&self, node: &TabNode) -> Option<(usize, &Tab)> {
@@ -404,56 +371,6 @@ fn place_name(
         .unwrap_or_else(|| in_words(path))
 }
 
-/// The field of a look's `RecipeSearch`, over the whole of its element. Its letters are `size` high, one look
-/// pixel is `pixel`.
-pub(super) fn search_field(
-    parent: &mut ChildSpawnerCommands<'_>,
-    (size, pixel): (f32, f32),
-    (color, background): (Color, Color),
-    hint: Option<String>,
-    theme: &UiTheme,
-) {
-    let font = TextFont {
-        font_size: FontSize::Px(size),
-        ..default()
-    };
-    parent.spawn((
-        SearchField,
-        TextInput,
-        // Without it a click would not give it the focus (`looks`, the menus' fields).
-        TabIndex(0),
-        EditableText {
-            max_characters: Some(MAX_SEARCH),
-            ..EditableText::new("")
-        },
-        TextCursorStyle::default(),
-        Node {
-            border: UiRect::all(Val::Px(pixel)),
-            padding: UiRect::axes(Val::Px(2.0 * pixel), Val::Px(pixel)),
-            ..covering()
-        },
-        font.clone(),
-        TextColor(color),
-        BackgroundColor(background),
-        BorderColor::all(theme.button_border_color),
-    ));
-    if let Some(hint) = hint {
-        parent.spawn((
-            SearchHint,
-            Pickable::IGNORE,
-            Text::new(hint),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(3.0 * pixel),
-                top: Val::Px(2.0 * pixel),
-                ..default()
-            },
-            font,
-            TextColor(theme.faint_text),
-        ));
-    }
-}
-
 /// Keeps the book in step with the open screen, what is typed and the wheel.
 pub(super) fn follow(
     screens: Query<'_, '_, (Entity, &ScreenRoot)>,
@@ -485,7 +402,7 @@ pub(super) fn follow(
     if new {
         *book = Book {
             screen: Some(root),
-            shown,
+            shelf: Shelf::new(shown.0, shown.1),
             ..default()
         };
     }
@@ -493,15 +410,12 @@ pub(super) fn follow(
         book.fill(grid, &recipes.0, &items.0, &texts);
     }
     if let Ok((entity, field, text)) = fields.single() {
-        if field.is_added() && !book.typed.is_empty() {
-            // The nodes were built again, for another size of the window.
-            show_text(&mut commands, entity, book.typed.clone());
-        } else {
-            let typed = text.value().to_string();
-            if typed != book.typed {
-                book.typed = typed;
-                book.stale = true;
-            }
+        // Read apart: writing to the book, even the same, has it drawn again.
+        let mut typed = book.typed.clone();
+        let field = (entity, field.is_added(), text);
+        if follow_field(&mut commands, field, &mut typed) {
+            book.typed = typed;
+            book.stale = true;
         }
     }
     if book.stale {
@@ -511,21 +425,19 @@ pub(super) fn follow(
             size(grid),
         );
     }
-    let lines = scroll
-        .zip(pixels_per_line)
-        .map_or(0.0, |(scroll, pixels)| scroll.to_lines(&pixels).delta.y);
+    let lines = wheel(scroll, pixels_per_line);
     if over && lines != 0.0 {
-        // The wheel turned towards the player goes down.
-        book.scroll(-lines);
+        let count = book.listed.len();
+        book.shelf.scroll(lines, count);
     }
 }
 
 /// How many columns and rows of recipes the look of `screen` shows.
-fn shown_by(screen: &ScreenRoot) -> Option<(usize, usize)> {
+fn shown_by(screen: &ScreenRoot) -> Option<(u16, u16)> {
     use game_content::screens::{Element, ElementKind};
-    fn find(element: &Element) -> Option<(usize, usize)> {
+    fn find(element: &Element) -> Option<(u16, u16)> {
         if let ElementKind::Recipes { columns, rows, .. } = element.kind {
-            return Some((usize::from(columns), usize::from(rows)));
+            return Some((columns, rows));
         }
         element.children.iter().find_map(find)
     }
@@ -555,27 +467,11 @@ pub(super) fn draw(
     let (Ok(screen), Ok(list)) = (screens.single(), lists.single()) else {
         return;
     };
-    let (rows, last) = book.rows();
     for mut bar in &mut bars {
-        let (top, height) = (part(book.first, rows), part(book.shown.1, rows));
-        let display = if last > 0 {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if (bar.top, bar.height, bar.display) != (top, height, display) {
-            (bar.top, bar.height, bar.display) = (top, height, display);
-        }
+        book.shelf.size_bar(&mut bar, book.listed.len());
     }
     for mut hint in &mut hints {
-        let display = if book.typed.is_empty() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if hint.display != display {
-            hint.display = display;
-        }
+        show_hint(&mut hint, &book.typed);
     }
     let changed = book.is_changed()
         || icons.is_changed()
@@ -614,12 +510,6 @@ pub(super) fn draw(
             }
         });
     }
-}
-
-/// `of` out of `whole`, of the height of what it is in.
-fn part(of: usize, whole: usize) -> Val {
-    let number = |of: usize| f32::from(u16::try_from(of).unwrap_or(u16::MAX));
-    Val::Percent((100.0 * number(of) / number(whole).max(1.0)).min(100.0))
 }
 
 fn veil(color: Color) -> impl Bundle {
@@ -664,26 +554,16 @@ pub(super) fn draw_tabs(
         let Some((place, tab)) = tab else {
             continue;
         };
-        let border = if place == book.tab {
-            colour(style.picked.as_deref(), theme.text)
-        } else {
-            colour(style.border.as_deref(), theme.button_border_color)
-        };
-        commands.entity(entity).insert(BorderColor::all(border));
         if let Some(item) = tab.item {
             wanted.add(item);
         }
-        let icon = tab.item.and_then(|item| icons.0.get(&item));
-        let shown = Shown {
-            name: &tab.name,
-            count: 1,
-            icon: icon.and_then(Option::as_ref),
-            left: None,
-            cooldown: None,
+        let at = TabPlace {
+            node: entity,
+            style,
+            scale: screen.scale,
         };
-        commands.entity(entity).with_children(|node| {
-            draw_stack(node, &shown, style, screen.scale, &theme);
-        });
+        let named = (tab.name.as_str(), tab.item);
+        draw_tab(&mut commands, &at, named, place == book.tab, &icons, &theme);
     }
 }
 

@@ -42,7 +42,7 @@ pub fn plugin(app: &mut App) {
         }
         // The frame that follows does it, as wgpu means it to.
         Err(error) => {
-            warn!(%error, "no thread to give back what the graphics card has finished with")
+            warn!(%error, "no thread to give back what the graphics card has finished with");
         }
     }
 }

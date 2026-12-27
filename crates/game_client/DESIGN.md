@@ -477,7 +477,7 @@ Items that break (`character/held/moments.rs`): the server tells which item lost
 
 - Fly (ADR 0026, `player/control/flight.rs`): a double tap of Space (`FlyControls::double_tap_window`, 300 ms, `fly.double_tap_window_ms` in `client.ron`) toggles `FlyToggle`, only while the local player's replicated `MoveAbilities.fly` is set; the toggle turns off when the ability is missing. When the local player appears, `seed_fly_toggle` (`FixedPreUpdate`, before `write_move_input`) sets the toggle from its replicated `MoveState::flying()` (step S4c-8: a player the server restored flying keeps flying, one on the ground starts with the toggle off; test `the_fly_toggle_starts_from_the_appearing_players_flying_mode`). It is sent as `MoveInput::FLY` at every tick, even while the F4 free camera owns the keys (a mode, not a key). The client never decides it flies: `game_sim` honours the bit only with the server's ability. The F3 overlay shows `FLY` and `game/status` reports `player.flying` and `player.can_fly`, both from `status::PlayerStatus` (`MoveState::flying()` and the replicated `MoveAbilities`). Fly speed (ADR 0026 amendment): `FlySpeed` holds the requested level (memory only, not in `client.ron` yet), sent as `MoveInput::fly_speed` at every tick (also with the free camera); while the local player flies (`control::wheel_sets_fly_speed`) and the camera is attached, `scroll_fly_speed` turns each whole wheel line into one level within the table and the replicated `max_fly_speed`, and `camera::mouse_look` does not zoom: a new wheel user must check the same function. Shown in the F3 overlay (`Fly speed:` line) and `game/status` (`fly_speed_level`, `fly_speed_requested`, `max_fly_speed`, `fly_speed_scale`, `fly_top_speed`). Noclip (ADR 0031, step D5-8b): `NoclipToggle`, sent as `MoveInput::NOCLIP` in `MoveInput::modes` at every tick while on and while the replicated `MoveAbilities::noclip` holds (turned off when it does not); no key yet: `follow_noclip_replies` (`FixedPreUpdate`, between `seed_fly_toggle` and `write_move_input`) turns it by the server's `Done` answer to this client's `/noclip` (`mossholm.noclip.on` also turns the fly toggle on: noclip works only while flying; `mossholm.noclip.off` leaves flight), and `seed_fly_toggle` seeds it from `MoveState::noclipping` when the local player appears. Shown as `NOCLIP` in the overlay's movement line and as `player.noclipping` and `player.can_noclip` in `game/status`. Test `the_answer_to_noclip_turns_the_noclip_toggle`.
 
-**The block bar** (`src/player/control/hotbar.rs`): where blocks are free, every placeable block in registry order then the tools. In a world where they are paid for (the local player carries `game_net::PaysForBlocks`), the first nine places of the inventory as the server told it: a place with no block puts nothing down, and the server is told which place is picked (`SlotAction::SelectHotbar`) to take from it. Edits, the hand, the held light and F3 read the bar. Nothing draws it on screen yet.
+**The block bar** (`src/player/control/hotbar.rs`): the first nine places of the inventory as the server told it, whatever the player's mode (ADR 0099): a place with no block puts nothing down, and the server is told which place is picked (`SlotAction::SelectHotbar`) to take from it. Edits, the hand, the held light and F3 read the bar. Nothing draws it on screen yet.
 
 
 ## Texts
@@ -624,8 +624,23 @@ edit's prediction asks their boxes (`Creatures::boxes`), as the server does.
 entered). `character/creatures.rs` draws the nearest within the section `creatures` of `client.ron`: an entity for each,
 turned to the heading of its input, its model under it. A kind's model is loaded once; without a look, or when it does
 not load, a box of its body's size stands for it. The root is marked `light::CreatureInWorld`, and lit by the cell at its
-eyes. `character/animation/creature.rs` poses its model from the body alone: `next_anim` picks the movement as for a
-player, `PartClips` its clip, and none of a player's layers is laid over it.
+eyes. `character/animation/creature.rs` poses its model from the body first: `next_anim` picks the movement as for a
+player, `PartClips` its clip.
+
+Over that, what the server's `Acts` says (ADR 0097). `Acting` plays the act's clip in a loop while the body rests: it comes in
+over what plays in the look's `fade_ms`, one act over the other, so that one that falls asleep does not stand up in
+between; one that sets off is out of it within a quarter of a second, whatever the message says. Then the look's `head`
+turns towards who it looks at, eased, within what the look allows. `Acts` says a player by a place: `Creatures::told`
+takes the nearest there is and follows that entity; none near it, it looks at nothing.
+
+**Coats and sizes** (`character/creatures/coats.rs`). The kit of a kind waits for the pictures of its coats too; one that never loads is told
+once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the
+kind, the coat and that material (`Coated`, forgotten with the kits). The size scales the model under the root, never the box.
+
+**Heard and raised.** `character/creatures/gives.rs`: along the movement its body is in, and the act while it rests, the look's sounds
+and particles, within 48 blocks; each call of the frame (`creatures::Called`), from its bone or from its eyes when it is not drawn. A small one
+is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),
+with the loudness and the pitch of the look (`PlayerDid::heard`): the blocks' own sounds and particles answer.
 
 ### Statuses and harms
 

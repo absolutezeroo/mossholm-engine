@@ -8,15 +8,17 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, gauges, items, mods, networks, players, screens, statuses,
-    storage, time, timers, types, weather,
+    blocks, commands, containers, fluids, gauges, ground, items, mods, networks, players, recipes,
+    screens, statuses, storage, time, timers, types, weather,
 };
-use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
+use crate::bindings::{
+    Command, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Recipe, Stack,
+};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, PUBLIC, pack_of};
-use crate::storage::{MAX_KEY, MAX_VALUE, Pack};
+use crate::storage::{MAX_KEY, MAX_VALUE, Pack, RESERVED};
 use crate::timers::{MAX_SECONDS, Timers};
 
 /// What a script reads of the world, answered by the server.
@@ -71,6 +73,22 @@ pub trait ScriptWorld: 'static {
     fn container_space(&self, at: (i32, i32, i32), item: &str) -> Option<u32>;
     /// The items it holds, each once.
     fn container_items(&self, at: (i32, i32, i32)) -> Vec<String>;
+    /// Which fluid the block of a cell keeps, `None` for an empty one or one that keeps none.
+    fn fluid_held(&self, _at: (i32, i32, i32)) -> Option<String> {
+        None
+    }
+    /// How much of it, in thousandths of a source; `None` for a cell with no such block.
+    fn fluid_amount(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// The most it keeps, `None` as [`Self::fluid_amount`].
+    fn fluid_capacity(&self, _at: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+    /// How much more of `fluid` it takes, `None` as [`Self::fluid_amount`] or for no fluid.
+    fn fluid_space(&self, _at: (i32, i32, i32), _fluid: &str) -> Option<u32> {
+        None
+    }
     /// The hour of the sky, from 0 to under 24.
     fn hour(&self) -> f64;
     /// The day of the world, from 1.
@@ -109,6 +127,40 @@ pub trait ScriptWorld: 'static {
         _after: Option<(i32, i32, i32)>,
     ) -> Vec<(i32, i32, i32)> {
         Vec::new()
+    }
+    /// The recipe named `pack:name`.
+    fn recipe(&self, _name: &str) -> Option<Recipe> {
+        None
+    }
+    /// The recipes that give `item`, by name: 64 at most, those after `after`.
+    fn recipes_giving(&self, _item: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those that take it.
+    fn recipes_taking(&self, _item: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those made at the kind of place `kind`.
+    fn recipes_at(&self, _kind: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The stack that lies in the world under `id`.
+    fn ground_stack(&self, _id: u32) -> Option<GroundStack> {
+        None
+    }
+    /// Those in the cells from one corner to the other, by id: 64 at most, those after `after`;
+    /// none for a box of more than 16 cells a side.
+    fn ground_stacks(
+        &self,
+        _from: (i32, i32, i32),
+        _to: (i32, i32, i32),
+        _after: Option<u32>,
+    ) -> Vec<GroundStack> {
+        Vec::new()
+    }
+    /// What the pack `pack` keeps on the stack `id` names, as the guest wrote it.
+    fn ground_data(&self, _pack: &str, _id: u32) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -165,6 +217,7 @@ fn bounded(command: &Command) -> bool {
     match command {
         Command::BlocksSet(set) => name(&set.block) && set.was.as_ref().is_none_or(name),
         Command::ModsSend(send) => name(&send.to) && name(&send.topic) && value(&send.value),
+        Command::TransactionsOpen(open) => !open.tag.is_empty() && name(&open.tag),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
@@ -207,6 +260,18 @@ fn bounded(command: &Command) -> bool {
             name(&give.item) && value(&give.data) && label(&give.lines)
         }
         Command::ItemsTakeSlot(_) | Command::ContainersTakeSlot(_) => true,
+        Command::ItemsCraft(craft) => name(&craft.recipe),
+        Command::ContainersCraft(craft) => name(&craft.recipe),
+        Command::GroundDrop(drop) => name(&drop.item) && value(&drop.data) && label(&drop.lines),
+        // Ids, slots and counts are the server's to judge.
+        Command::GroundTake(_)
+        | Command::GroundStore(_)
+        | Command::GroundGive(_)
+        | Command::GroundEjectContainer(_)
+        | Command::GroundEjectPlayer(_) => true,
+        Command::FluidsPut(put) => name(&put.fluid),
+        Command::FluidsTake(take) => name(&take.fluid),
+        Command::FluidsMove(_) => true,
         // Slots and counts are the server's to judge.
         Command::ItemsPutInside(_)
         | Command::ItemsTakeInside(_)
@@ -264,12 +329,17 @@ impl<W> State<W> {
     }
 }
 
-/// Whether `command` writes what mods keep on stacks or blocks: the server makes such a call's
-/// commands about items and data at once or not at all, and none is made of an action being
-/// decided.
+/// Whether `command` opens a transaction.
+pub(crate) fn opens(command: &Command) -> bool {
+    matches!(command, Command::TransactionsOpen(_))
+}
+
+/// Whether `command` makes the server take its call's commands together: it opens a transaction,
+/// or writes what mods keep on stacks or blocks. None is made of an action being decided.
 #[must_use]
-pub fn writes_data(command: &Command) -> bool {
+pub fn made_together(command: &Command) -> bool {
     match command {
+        Command::TransactionsOpen(_) => true,
         Command::ItemsSetData(_) | Command::ContainersSetData(_) | Command::BlocksSetData(_) => {
             true
         }
@@ -282,6 +352,9 @@ pub fn writes_data(command: &Command) -> bool {
         }
         Command::ContainersGive(give) => {
             give.data.is_some() || !give.lines.is_empty() || give.bar.is_some()
+        }
+        Command::GroundDrop(drop) => {
+            drop.data.is_some() || !drop.lines.is_empty() || drop.bar.is_some()
         }
         _ => false,
     }
@@ -463,6 +536,63 @@ impl<W: ScriptWorld> containers::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> fluids::Host for State<W> {
+    fn held(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.fluid_held((at.x, at.y, at.z)))
+    }
+
+    fn amount(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_amount((at.x, at.y, at.z)))
+    }
+
+    fn capacity(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_capacity((at.x, at.y, at.z)))
+    }
+
+    fn space(&mut self, at: Pos, fluid: String) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.fluid_space((at.x, at.y, at.z), &fluid))
+    }
+}
+
+impl<W: ScriptWorld> recipes::Host for State<W> {
+    fn get(&mut self, recipe: String) -> wasmtime::Result<Option<Recipe>> {
+        Ok(self.read()?.recipe(&recipe))
+    }
+
+    fn giving(&mut self, item: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_giving(&item, after.as_deref()))
+    }
+
+    fn taking(&mut self, item: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_taking(&item, after.as_deref()))
+    }
+
+    fn at(&mut self, kind: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.recipes_at(&kind, after.as_deref()))
+    }
+}
+
+impl<W: ScriptWorld> ground::Host for State<W> {
+    fn stack(&mut self, id: u32) -> wasmtime::Result<Option<GroundStack>> {
+        Ok(self.read()?.ground_stack(id))
+    }
+
+    fn stacks(
+        &mut self,
+        from_corner: Pos,
+        to_corner: Pos,
+        after: Option<u32>,
+    ) -> wasmtime::Result<Vec<GroundStack>> {
+        let cell = |at: Pos| (at.x, at.y, at.z);
+        Ok((self.read()?).ground_stacks(cell(from_corner), cell(to_corner), after))
+    }
+
+    fn data(&mut self, id: u32) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.ground_data(pack, id))
+    }
+}
+
 impl<W: ScriptWorld> weather::Host for State<W> {
     fn current(&mut self) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.weather())
@@ -556,7 +686,17 @@ impl<W> storage::Host for State<W> {
     fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
         // A question like the others, asked from a handler alone.
         self.read()?;
-        Ok(self.pack.get(&key).cloned())
+        let kept = (!key.starts_with(RESERVED)).then(|| self.pack.get(&key));
+        Ok(kept.flatten().cloned())
+    }
+
+    fn keys(&mut self, prefix: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        self.read()?;
+        let long = after.as_ref().is_some_and(|after| after.len() > MAX_KEY);
+        if prefix.len() > MAX_KEY || long {
+            return Err(wasmtime::Error::msg("a key past its bounds"));
+        }
+        Ok(self.pack.keys(&prefix, after.as_deref()))
     }
 
     fn set(&mut self, key: String, value: Option<Vec<u8>>) -> wasmtime::Result<bool> {
@@ -565,6 +705,9 @@ impl<W> storage::Host for State<W> {
         let long = value.as_ref().is_some_and(|value| value.len() > MAX_VALUE);
         if key.is_empty() || key.len() > MAX_KEY || long {
             return Err(wasmtime::Error::msg("a key or a value past its bounds"));
+        }
+        if key.starts_with(RESERVED) {
+            return Ok(false);
         }
         Ok(self.pack.set(&self.limits, key, value))
     }
@@ -683,6 +826,8 @@ impl<W: ScriptWorld> Script<W> {
         others: &Arc<Others>,
     ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
+        // Those of this call: an upgrade is held to others.
+        state.limits = *limits;
         state.world = Some(world);
         state.others = Some(Arc::clone(others));
         std::mem::swap(&mut state.pack, pack);
@@ -717,6 +862,8 @@ impl<W: ScriptWorld> Script<W> {
             Err(error) => Err(trapped(&error)),
         };
         match answer {
+            // What a call that opens a transaction wrote follows it: its caller says.
+            Ok(ref commands) if commands.iter().any(opens) => {}
             Ok(_) => {
                 pack.keep();
                 timers.keep();
@@ -751,13 +898,16 @@ impl<W: ScriptWorld> Script<W> {
                 exports.call_blocks_neighbor_changed(store, event)
             }
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
+            Event::BlocksItemRested(event) => exports.call_blocks_item_rested(store, event),
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
+            Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
             Event::ModsMessage(event) => exports.call_mods_message(store, event),
+            Event::TransactionsEnded(event) => exports.call_transactions_ended(store, event),
             Event::NetworksChanged(event) => exports.call_networks_changed(store, event),
             Event::ScreensClosed(event) => exports.call_screens_closed(store, event),
             Event::CommandsTyped(event) => exports.call_commands_typed(store, event),

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use game_client::{AddOnChoice, GameChoice, InstalledGames};
-use game_content::{blocks::PackChoice, pack::PackManifest};
+use game_client::{AddOnChoice, GameChoice, InstalledGames, ModeChoice};
+use game_content::{blocks::PackChoice, modes::ModeRules, pack::PackManifest};
 use game_server::PackWorldgen;
 use game_voxel::BlockRegistry;
 
@@ -52,7 +52,7 @@ impl Contents {
         self.load(&mut loaded, choice)
     }
 
-    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes, creatures, recipes and
+    /// [`Self::of`] for a world about to be played, with its packs' bodies, emotes, creatures, modes, recipes and
     /// what its blocks give as their files are now: an author tries a value without starting the game again
     /// (ADR 0055, ADR 0074, ADR 0092). These alone: nothing the client read at its start depends on them, while it drew the blocks' looks
     /// for the blocks there were then.
@@ -65,11 +65,14 @@ impl Contents {
         // A pack taken away since: its blocks are still known here, so is the rest of it.
         // Recipes name items by their numbers: theirs, or none of them.
         let recipes = fresh.items == kept.1.items;
+        // Modes name screens.
+        let modes = fresh.screens == kept.1.screens;
         let same = fresh.bodies == kept.1.bodies
             && (!recipes || fresh.recipes == kept.1.recipes)
             && fresh.emotes == kept.1.emotes
             && fresh.creatures == kept.1.creatures
-            && fresh.loot == kept.1.loot;
+            && fresh.loot == kept.1.loot
+            && (!modes || fresh.modes == kept.1.modes);
         if !fresh.packs.absent.is_empty() || same {
             return Ok(kept);
         }
@@ -80,6 +83,9 @@ impl Contents {
         worldgen.loot = fresh.loot;
         if recipes {
             worldgen.recipes = fresh.recipes;
+        }
+        if modes {
+            worldgen.modes = fresh.modes;
         }
         let content = Arc::new((registry, worldgen));
         loaded.insert(choice.clone(), Arc::clone(&content));
@@ -97,8 +103,24 @@ impl Contents {
 }
 
 /// The games of `manifests` with the packs each can be given, for the New world form: `first`
-/// (the game the settings ask for), then the others by title.
-pub fn installed_games(manifests: &[PackManifest], first: Option<&str>) -> InstalledGames {
+/// (the game the settings ask for), then the others by title. `modes`: those each pack has
+/// ([`game_server::installed_modes`]).
+pub fn installed_games(
+    manifests: &[PackManifest],
+    modes: &BTreeMap<String, Vec<(String, ModeRules)>>,
+    first: Option<&str>,
+) -> InstalledGames {
+    // Those of a pack, and of what is loaded with it.
+    let modes_with = |pack: &str| -> Vec<ModeChoice> {
+        (game_content::pack::pack_set(manifests, [pack]).iter())
+            .filter_map(|pack| modes.get(pack))
+            .flatten()
+            .map(|(name, rules)| ModeChoice {
+                id: name.clone(),
+                proposes_cheats: rules.proposes_cheats,
+            })
+            .collect()
+    };
     let mut games: Vec<GameChoice> = manifests
         .iter()
         .filter(|manifest| manifest.game)
@@ -106,11 +128,14 @@ pub fn installed_games(manifests: &[PackManifest], first: Option<&str>) -> Insta
             id: game.id.clone(),
             title: game.display_name(),
             on_death: game.on_death.unwrap_or_default(),
+            modes: modes_with(&game.id),
+            first_mode: (game.first_mode.as_ref()).map(|mode| format!("{}:{mode}", game.id)),
             add_ons: game_content::blocks::add_ons_of(manifests, &game.id)
                 .into_iter()
                 .map(|pack| AddOnChoice {
                     id: pack.id.clone(),
                     title: pack.display_name(),
+                    modes: modes_with(&pack.id),
                 })
                 .collect(),
         })
@@ -166,7 +191,7 @@ mod tests {
     #[test]
     fn each_game_is_offered_with_the_packs_that_fit_it() {
         let offered = |first| -> Vec<(String, Vec<String>)> {
-            installed_games(&folder(), first)
+            installed_games(&folder(), &BTreeMap::new(), first)
                 .0
                 .into_iter()
                 .map(|game| {
@@ -179,6 +204,33 @@ mod tests {
         let survival = ("Survival".to_owned(), vec!["Lamps".to_owned()]);
         assert_eq!(offered(None), [creative.clone(), survival.clone()]);
         assert_eq!(offered(Some("survival")), [survival, creative]);
+    }
+
+    /// A mode comes with the game or with the pack that has it, and a file that cannot be read with neither.
+    #[test]
+    fn each_pack_is_offered_with_its_modes() {
+        let of = |pack: &str, files: &[(&str, &str)]| {
+            (pack.to_owned(), game_content::modes::modes_of(pack, files))
+        };
+        let modes = BTreeMap::from([
+            of(
+                "survival",
+                &[("hard.ron", "()"), ("wrong.ron", "(free: true)")],
+            ),
+            of("lamps", &[("lit.ron", "(proposes_cheats: true)")]),
+        ]);
+        let games = installed_games(&folder(), &modes, Some("survival")).0;
+        let choice = |id: &str, proposes_cheats| ModeChoice {
+            id: id.to_owned(),
+            proposes_cheats,
+        };
+        assert_eq!(games[0].modes, [choice("survival:hard", false)]);
+        // With those of the game it is for, which it depends on: the form shows each once.
+        assert_eq!(
+            games[0].add_ons[0].modes,
+            [choice("lamps:lit", true), choice("survival:hard", false)]
+        );
+        assert!(games[1].modes.is_empty());
     }
 
     #[test]

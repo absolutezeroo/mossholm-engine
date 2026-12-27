@@ -164,7 +164,7 @@ pub(super) fn problems(component: &Component) -> Vec<String> {
             }
             twice("from", from, &mut problems);
             problems.extend(cells.iter().flat_map(|&cells| box_problems(cells)));
-            problems.extend(only_problems(only));
+            problems.extend(only_problems("only", only));
             counted(*count, &mut problems);
         }
         Component::Throws {
@@ -178,7 +178,7 @@ pub(super) fn problems(component: &Component) -> Vec<String> {
                 problems.push("`to` names no side: it throws nowhere".to_owned());
             }
             twice("to", to, &mut problems);
-            problems.extend(only_problems(only));
+            problems.extend(only_problems("only", only));
             counted(*count, &mut problems);
             if let Some(times) = times.filter(|times| !(1..=MAX_THROWN_TIMES).contains(times)) {
                 problems.push(format!(

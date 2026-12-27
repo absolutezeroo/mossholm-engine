@@ -9,21 +9,25 @@
 //! (`player/batch.rs`).
 
 use crate::chunk::{
-    CellWrite, Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite, WorkWrite,
+    CellWrite, Checkpoint, FluidWrite, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease,
+    TimedWrite, WorkWrite,
 };
+use crate::creature::{CreatureWrite, LandGiven};
 use crate::item::{ItemOp, LyingWrite, OwedChunk};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
-use crate::player::{CooldownSave, GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
+use crate::player::{
+    CooldownSave, GaugeSave, ModeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave,
+};
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
 /// records of the cells time changes, the item operations in the order the server applied them, where
-/// those that lie in the world are, what blocks are to leave still,
-/// the player saves, their gauges, their statuses, their cooldowns, the permission changes, what the world keeps beside
+/// those that lie in the world are, what blocks are to leave still, the creatures and the land given its own,
+/// the player saves, their gauges, their statuses, their cooldowns, their modes, the permission changes, what the world keeps beside
 /// its clock, then the clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
@@ -48,6 +52,8 @@ pub struct TickBatch {
     /// What the blocks that work alone are at (ADR 0092), set or gone, at most one write per cell, with
     /// the item operations of the same work.
     pub work: Vec<WorkWrite>,
+    /// The fluids blocks hold (ADR 0098), set or gone, at most one write per cell.
+    pub fluids: Vec<FluidWrite>,
     /// What was done to items (ADR 0024), with the blocks of the same tick.
     pub items: Vec<ItemOp>,
     /// Where the stacks that lie in the world came to be (ADR 0091), each stack at most once, written
@@ -55,6 +61,10 @@ pub struct TickBatch {
     pub lying: Vec<LyingWrite>,
     /// The chunks where what blocks are to leave changed (ADR 0092), at most one write per chunk.
     pub owed: Vec<OwedChunk>,
+    /// The creatures that came, moved or are no more (ADR 0096), each at most once.
+    pub creatures: Vec<CreatureWrite>,
+    /// The pieces of land that were given their creatures, in the transaction of those that came with them.
+    pub land_given: Vec<LandGiven>,
     pub player_saves: Vec<PlayerSave>,
     /// What players have of their gauges (ADR 0086), each player at most once.
     pub gauge_saves: Vec<GaugeSave>,
@@ -62,6 +72,8 @@ pub struct TickBatch {
     pub status_saves: Vec<StatusSave>,
     /// What players wait for before they use items again, each player at most once.
     pub cooldown_saves: Vec<CooldownSave>,
+    /// The modes players are in and the sets of slots they have aside (ADR 0099), each player at most once.
+    pub mode_saves: Vec<ModeSave>,
     /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
@@ -91,13 +103,17 @@ impl TickBatch {
             && self.released.is_empty()
             && self.data.is_empty()
             && self.work.is_empty()
+            && self.fluids.is_empty()
             && self.items.is_empty()
             && self.lying.is_empty()
             && self.owed.is_empty()
+            && self.creatures.is_empty()
+            && self.land_given.is_empty()
             && self.player_saves.is_empty()
             && self.gauge_saves.is_empty()
             && self.status_saves.is_empty()
             && self.cooldown_saves.is_empty()
+            && self.mode_saves.is_empty()
             && self.permissions.is_empty()
             && self.meta.is_empty()
             && self.mod_data.is_empty()

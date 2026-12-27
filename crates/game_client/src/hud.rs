@@ -9,7 +9,7 @@ use game_sim::{GaugeNames, Tick};
 
 use crate::ClientPhase;
 use crate::looks::{self, HudFill, HudShown, HudText, Huds, Menus, Parts};
-use crate::player::control::Hotbar;
+use crate::player::control::OwnMode;
 use crate::schedule::ClientSet;
 use crate::session::ToldGauges;
 use crate::texts::Texts;
@@ -71,7 +71,7 @@ pub(crate) fn follow(
     told: Res<'_, ToldGauges>,
     gauges: Res<'_, GaugeNames>,
     tick: Res<'_, Tick>,
-    hotbar: Option<Res<'_, Hotbar>>,
+    mode: OwnMode<'_, '_>,
     mut shown: Query<'_, '_, (&HudShown, &mut Node), Without<HudFill>>,
     mut fills: Query<'_, '_, (&HudFill, &mut Node), Without<HudShown>>,
     mut texts: Query<'_, '_, (&HudText, &mut Text)>,
@@ -84,7 +84,7 @@ pub(crate) fn follow(
     for (condition, mut node) in &mut shown {
         let holds = match *condition {
             HudShown::Told => told.0.is_some(),
-            HudShown::Pays => told.0.is_some() && hotbar.as_ref().is_some_and(|hotbar| hotbar.paid),
+            HudShown::Mode(rule) => told.0.is_some() && rule.holds(mode.rules()),
             HudShown::Gauge(number, compare, mark) => {
                 gauge(number).is_some_and(|(value, bounds)| compare.holds(value, mark.on(bounds)))
             }

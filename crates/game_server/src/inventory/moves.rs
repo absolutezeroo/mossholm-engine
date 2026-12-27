@@ -149,21 +149,11 @@ pub(super) fn plan(
     count: u32,
     mut ids: impl FnMut() -> Option<ItemId>,
 ) -> Result<(Vec<ItemOp>, Inventory, Inventory), &'static str> {
-    const NO_ROOM: &str = "no room for them";
     if held(from.inventory, from.slots, name) < count {
         return Err("fewer are held");
     }
     let (mut out, mut into) = (from.inventory.clone(), to.inventory.clone());
     let mut ops = Vec::new();
-    let mut done = |out: &mut Inventory, into: &mut Inventory, op: ItemOp| {
-        let mut sides = Sides {
-            own: (from.owner, out),
-            other: Some((to.owner, into)),
-            ground: None,
-        };
-        apply_across(&mut sides, &op);
-        ops.push(op);
-    };
     // The last slots first: a player's hand is left to last.
     let sources: Vec<u16> = (from.inventory.iter())
         .filter(|(slot, stack)| *slot < from.slots && stack.name == name)
@@ -171,77 +161,115 @@ pub(super) fn plan(
         .collect();
     let mut left = count;
     for slot in sources.into_iter().rev() {
-        let Some(stack) = out.get(slot).cloned() else {
-            continue;
-        };
         let most = u16::try_from(left).unwrap_or(u16::MAX);
-        let Some(part) = NonZeroU16::new(most.min(stack.quantity.get())) else {
+        if most == 0 {
             break;
-        };
-        let mut source = Stack {
-            item: stack.item,
-            at: ItemSlot {
-                owner: from.owner,
-                slot,
-            },
-            quantity: stack.quantity,
-        };
-        let mut moving = part.get();
-        // Onto the stacks alike, a worn tool never losing its wear into another.
-        let others: Vec<(u16, Stack)> = (into.iter())
-            .filter(|(other, held)| {
-                *other < to.slots && (to.takes)(*other) && held.stacks_with(&stack)
-            })
-            .map(|(other, held)| {
-                let at = ItemSlot {
-                    owner: to.owner,
-                    slot: other,
-                };
-                let (item, quantity) = (held.item, held.quantity);
-                (other, Stack { item, at, quantity })
-            })
-            .collect();
-        for (_, other) in others {
-            let room = max_stack.saturating_sub(other.quantity.get());
-            let Some(count) = NonZeroU16::new(room.min(moving)) else {
-                continue;
-            };
-            let merge = ItemOp::Merge {
-                from: source,
-                into: other,
-                count,
-            };
-            done(&mut out, &mut into, merge);
-            moving -= count.get();
-            let Some(rest) = NonZeroU16::new(source.quantity.get() - count.get()) else {
-                break;
-            };
-            source.quantity = rest;
         }
-        if let Some(moved) = NonZeroU16::new(moving) {
-            let free = (0..to.slots).find(|&free| (to.takes)(free) && into.get(free).is_none());
-            let at = ItemSlot {
-                owner: to.owner,
-                slot: free.ok_or(NO_ROOM)?,
-            };
-            let op = if moved == source.quantity {
-                ItemOp::Move {
-                    from: source,
-                    to: at,
-                }
-            } else {
-                ItemOp::Split {
-                    from: source,
-                    count: moved,
-                    into: ids().ok_or("no id is left for a new stack")?,
-                    to: at,
-                }
-            };
-            done(&mut out, &mut into, op);
-        }
-        left -= u32::from(part.get());
+        let into = Receiver {
+            owner: to.owner,
+            inventory: &mut into,
+            slots: to.slots,
+            takes: to.takes,
+        };
+        let source = (from.owner, &mut out, slot);
+        let moved = pour(&mut ops, source, into, (most, max_stack), &mut ids)?;
+        left -= u32::from(moved);
     }
     Ok((ops, out, into))
+}
+
+/// Where [`pour`] puts what it takes.
+pub(super) struct Receiver<'a> {
+    pub(super) owner: ItemOwner,
+    pub(super) inventory: &'a mut Inventory,
+    pub(super) slots: u16,
+    /// Of its slots, those that take the items moved.
+    pub(super) takes: &'a dyn Fn(u16) -> bool,
+}
+
+/// Up to `most` items of the stack in `slot` of `out`, which is `owner`'s, into `into`: onto the stacks alike
+/// first, then into a free slot. How many went, none from an empty slot; why none could be put, both left as
+/// the operations done so far leave them.
+pub(super) fn pour(
+    ops: &mut Vec<ItemOp>,
+    (owner, out, slot): (ItemOwner, &mut Inventory, u16),
+    to: Receiver<'_>,
+    (most, max_stack): (u16, u16),
+    ids: &mut impl FnMut() -> Option<ItemId>,
+) -> Result<u16, &'static str> {
+    let Some(stack) = out.get(slot).cloned() else {
+        return Ok(0);
+    };
+    let Some(part) = NonZeroU16::new(most.min(stack.quantity.get())) else {
+        return Ok(0);
+    };
+    let mut done = |out: &mut Inventory, into: &mut Inventory, op: ItemOp| {
+        let mut sides = Sides {
+            own: (owner, out),
+            other: Some((to.owner, into)),
+            ground: None,
+        };
+        apply_across(&mut sides, &op);
+        ops.push(op);
+    };
+    let into = to.inventory;
+    let mut source = Stack {
+        item: stack.item,
+        at: ItemSlot { owner, slot },
+        quantity: stack.quantity,
+    };
+    let mut moving = part.get();
+    // Onto the stacks alike, a worn tool never losing its wear into another.
+    let others: Vec<(u16, Stack)> = (into.iter())
+        .filter(|(other, held)| *other < to.slots && (to.takes)(*other) && held.stacks_with(&stack))
+        .map(|(other, held)| {
+            let at = ItemSlot {
+                owner: to.owner,
+                slot: other,
+            };
+            let (item, quantity) = (held.item, held.quantity);
+            (other, Stack { item, at, quantity })
+        })
+        .collect();
+    for (_, other) in others {
+        let room = max_stack.saturating_sub(other.quantity.get());
+        let Some(count) = NonZeroU16::new(room.min(moving)) else {
+            continue;
+        };
+        let merge = ItemOp::Merge {
+            from: source,
+            into: other,
+            count,
+        };
+        done(out, into, merge);
+        moving -= count.get();
+        let Some(rest) = NonZeroU16::new(source.quantity.get() - count.get()) else {
+            break;
+        };
+        source.quantity = rest;
+    }
+    if let Some(moved) = NonZeroU16::new(moving) {
+        let free = (0..to.slots).find(|&free| (to.takes)(free) && into.get(free).is_none());
+        let at = ItemSlot {
+            owner: to.owner,
+            slot: free.ok_or("no room for them")?,
+        };
+        let op = if moved == source.quantity {
+            ItemOp::Move {
+                from: source,
+                to: at,
+            }
+        } else {
+            ItemOp::Split {
+                from: source,
+                count: moved,
+                into: ids().ok_or("no id is left for a new stack")?,
+                to: at,
+            }
+        };
+        done(out, into, op);
+    }
+    Ok(part.get())
 }
 
 #[cfg(test)]

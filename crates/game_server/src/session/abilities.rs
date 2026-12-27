@@ -1,12 +1,13 @@
-//! Movement abilities from rights (ADR 0026 and ADR 0031): a player flies iff its
+//! Movement abilities from rights and modes (ADR 0026, ADR 0031 and ADR 0099): a player flies iff its
 //! link's effective capabilities ([`Rights`]) hold `mossholm.fly` (a cheat: held by nobody, the
-//! owner included, where the world forbids cheats), up to its rights' fly speed quota. Set at
+//! owner included, where the world forbids cheats), up to its rights' fly speed quota, or its mode has it
+//! fly, up to the mode's own; the larger of the two. Set at
 //! spawn (`join.rs`, which also restores a player saved flying only if it may still fly), then
 //! kept in step by [`follow_rights`] whenever the link's rights change (a command, a grant
-//! that ended): a change applies at once, never at the next login. `MoveAbilities` is
+//! that ended) or its mode does: a change applies at once, never at the next login. `MoveAbilities` is
 //! replicated and predicted, so the client follows without code of its own; a player that
-//! loses `mossholm.fly` while flying simply stops flying (`game_sim` honours the fly bit only with
-//! the ability).
+//! loses the ability while flying simply stops flying (`game_sim` honours the fly bit only with
+//! it), and the fall that follows does it no harm: it did not choose to fall.
 //!
 //! Noclip (ADR 0031): `mossholm.noclip` gives `MoveAbilities::noclip`. A player that
 //! loses noclip (or the flight it needs) while noclipping inside blocks is rescued in the
@@ -23,8 +24,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, Bodies, BodyState, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick,
-    VoxelWorld, overlaps_solid,
+    Blocks, Bodies, BodyState, MoveAbilities, MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos,
+    SimVel, Tick, VoxelWorld, abilities_in, overlaps_solid,
 };
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
@@ -33,12 +34,14 @@ use super::SessionPlayer;
 use super::join::JoinLimits;
 use super::placement::{Placing, Settle, place, posture_at, settle};
 use crate::commands::{Rights, ServerRights};
+use crate::gauges::PlayerGauges;
 use crate::roles::{BODY, FLY, NOCLIP};
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 /// The movement abilities `rights` give: flight at the rights' quota with `mossholm.fly`, else
 /// the default abilities (no flight, the base level: the quota of a player who may not fly is
-/// never sent); noclip with `mossholm.noclip` (inert without flight).
+/// never sent); noclip with `mossholm.noclip` (inert without flight). What the player's mode adds is
+/// `game_sim::abilities_in`'s.
 pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
     let noclip = holds(server, rights, NOCLIP);
     if holds(server, rights, FLY) {
@@ -47,6 +50,7 @@ pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
             max_fly_speed: rights.max_fly_speed,
             noclip,
             inert: false,
+            aloft: false,
         }
     } else {
         MoveAbilities {
@@ -167,14 +171,15 @@ type Body<'a> = (
     Option<&'a Placing>,
 );
 
-/// Recomputes the [`MoveAbilities`] of each player whose link's [`Rights`] changed since the
-/// last run (inserted at spawn, replaced by a command or at a grant's end). Nothing to do on a
+/// Recomputes the [`MoveAbilities`] of each player whose link's [`Rights`] or whose [`PlayerMode`] changed since
+/// the last run (inserted at spawn, replaced by a command or at a grant's end). Nothing to do on a
 /// tick without a change; on one with, one pass over the players (bounded by who is online,
 /// never by the world). A value unchanged is not written, so nothing is replicated for it. A
 /// player losing noclip inside blocks is rescued at once, and one losing the right to another body
 /// has the players' again (see the module).
 pub(crate) fn follow_rights(
-    changed: Query<'_, '_, (), Changed<Rights>>,
+    changed: Query<'_, '_, (), Or<(Changed<Rights>, Changed<PlayerMode>)>>,
+    modes: PlayModes<'_>,
     links: Query<'_, '_, Ref<'_, Rights>>,
     server: Option<Res<'_, ServerRights>>,
     rescue: Rescue<'_>,
@@ -187,6 +192,8 @@ pub(crate) fn follow_rights(
             &ControlledBy,
             &mut MoveAbilities,
             Option<Body<'_>>,
+            Option<Ref<'_, PlayerMode>>,
+            Option<&mut PlayerGauges>,
         ),
     >,
     mut commands: Commands<'_, '_>,
@@ -198,17 +205,18 @@ pub(crate) fn follow_rights(
     let Some(server) = server else {
         return;
     };
-    for (entity, session, owner, mut abilities, body) in &mut players {
+    for (entity, session, owner, mut abilities, body, mode, gauges) in &mut players {
         let Ok(rights) = links.get(owner.owner) else {
             continue;
         };
-        if !rights.is_changed() {
+        if !rights.is_changed() && !mode.as_ref().is_some_and(DetectChanges::is_changed) {
             continue;
         }
+        let rules = modes.rules(mode.as_deref());
         // The rights say nothing of a dead player: it stays so.
         let next = MoveAbilities {
             inert: abilities.inert,
-            ..move_abilities(&server, &rights)
+            ..abilities_in(rules, move_abilities(&server, &rights))
         };
         let Some((state, mut pos, mut prev, mut vel, mut held, placing)) = body else {
             abilities.set_if_neq(next);
@@ -226,6 +234,12 @@ pub(crate) fn follow_rights(
         }
         let held = held.as_deref();
         let within = rescue.within(held, next);
+        if state.flying()
+            && !within.fly
+            && let Some(mut gauges) = gauges
+        {
+            gauges.spare_fall();
+        }
         let inside = || rescue.inside(held, pos.0);
         let stuck = if own.is_some() {
             // Its box may have grown into blocks, unless it still goes through them.

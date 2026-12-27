@@ -13,7 +13,8 @@ use super::super::status::rows;
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 const HARMS: [(&str, &str); 3] = [
     ("burn.ron", r#"(takes_from: "m:life", words: "m.burn")"#),
     (
@@ -74,6 +75,7 @@ impl Game {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         };
         let pack = PackSource {
             dir: "content/m",

@@ -17,7 +17,7 @@ use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, SlotAction, SlotRef};
+use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
@@ -33,6 +33,20 @@ pub(crate) struct Picked(Option<Pick>);
 impl Picked {
     pub fn is_some(&self) -> bool {
         self.0.is_some()
+    }
+
+    /// Asks for what is picked on `screen` to go for good, one of it with the `secondary` button; what is left stays
+    /// picked.
+    pub(super) fn discarded(
+        &mut self,
+        mirror: &InventoryMirror,
+        screen: Entity,
+        secondary: bool,
+    ) -> Option<SlotAction> {
+        let pick = self.0.filter(|pick| pick.screen == screen)?;
+        let (gone, left) = given_up(mirror, pick, secondary);
+        self.0 = left;
+        gone.map(|(from, count)| SlotAction::Discard { from, count })
     }
 }
 
@@ -119,20 +133,33 @@ fn clicked(
     (Some(action), left.map(|count| Pick { count, ..pick }))
 }
 
-/// A click around the window: what it throws of what is picked, and what stays picked.
-fn thrown(
+/// What the player lets go of what is picked, all of it or one with the `secondary` button, and what stays picked.
+fn given_up(
     mirror: &InventoryMirror,
     pick: Pick,
     secondary: bool,
-) -> (Option<SlotAction>, Option<Pick>) {
+) -> (Option<(Seen, NonZeroU16)>, Option<Pick>) {
     let Some(from) = (mirror.seen(pick.slot)).filter(|from| from.item == pick.item) else {
         return (None, None);
     };
     let held = pick.count.min(from.count);
     let count = if secondary { NonZeroU16::MIN } else { held };
     let left = NonZeroU16::new(held.get() - count.get());
-    let action = SlotAction::Drop { from, count };
-    (Some(action), left.map(|count| Pick { count, ..pick }))
+    (
+        Some((from, count)),
+        left.map(|count| Pick { count, ..pick }),
+    )
+}
+
+/// A click around the window: what it throws of what is picked, and what stays picked.
+fn thrown(
+    mirror: &InventoryMirror,
+    pick: Pick,
+    secondary: bool,
+) -> (Option<SlotAction>, Option<Pick>) {
+    let (gone, left) = given_up(mirror, pick, secondary);
+    let action = gone.map(|(from, count)| SlotAction::Drop { from, count });
+    (action, left)
 }
 
 /// Whether a drag of `pick` that went over `trail` takes `slot` too.

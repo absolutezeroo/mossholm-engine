@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 41] = [
+const KINDS: [Kind; 45] = [
     kind(
         "pack",
         "pack.ron",
@@ -123,7 +123,19 @@ const KINDS: [Kind; 41] = [
         "creatures",
         "creatures/<name>.ron",
         "CreatureFile",
-        "A creature: the body it moves with and what it does by itself.",
+        "A creature: the body it moves with, what it needs, what it senses and what it does by itself.",
+    ),
+    kind(
+        "creature-tags",
+        "creature_tags/<name>.ron",
+        "CreatureTagFile",
+        "A group of creatures, which each joins from its own file.",
+    ),
+    kind(
+        "spawns",
+        "spawns/<name>.ron",
+        "SpawnFile",
+        "Where a kind of creature comes from: with the land, or over time, and in which places.",
     ),
     kind(
         "screens",
@@ -228,6 +240,12 @@ const KINDS: [Kind; 41] = [
         "What is measured of a player: its bounds and what makes it go up or down.",
     ),
     kind(
+        "modes",
+        "modes/<name>.ron",
+        "ModeRules",
+        "What a player may do and what the world does to them: one mode, such as living on what one finds or building freely.",
+    ),
+    kind(
         "harms",
         "harms/<name>.ron",
         "HarmRules",
@@ -276,6 +294,12 @@ const KINDS: [Kind; 41] = [
         "A screen, on the client's side: its layout.",
     ),
     kind(
+        "catalogue",
+        "assets/catalogue/<name>.ron",
+        "CatalogueTabFile",
+        "A tab of the catalogue, from which the players of some modes take any item.",
+    ),
+    kind(
         "displays",
         "assets/ui/hud/<name>.ron",
         "HudLook",
@@ -290,7 +314,7 @@ const KINDS: [Kind; 41] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 17] = [
+const NOT_IN_PACKS: [(&str, &str); 21] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -314,10 +338,16 @@ const NOT_IN_PACKS: [(&str, &str); 17] = [
         "what the clients are told of a gauge; a pack writes `GaugeRules`",
     ),
     ("GrowthKit", "the settings of `cargo xtask grow`"),
+    ("Ingredient", RECIPE),
+    ("Recipe", RECIPE),
+    ("RecipeKind", RECIPE),
+    ("RecipeShape", RECIPE),
     ("RootKit", "the settings of `cargo xtask grow`"),
     ("Scalar", "one value of a `Condition`, told in its docs"),
     ("SettingValue", "a player's settings, in `client.ron`"),
 ];
+const RECIPE: &str =
+    "a recipe once its names are resolved, for the clients; a pack writes `RecipeFile`";
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.

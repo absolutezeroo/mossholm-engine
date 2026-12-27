@@ -68,6 +68,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
             max_fly_speed: 0,
             noclip: false,
             inert: false,
+            aloft: false,
         }),
         "replicated with the player"
     );

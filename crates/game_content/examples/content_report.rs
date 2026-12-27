@@ -235,6 +235,7 @@ fn run() -> Result<bool, String> {
                 &loaded.skies,
                 &loaded.gauges.table(),
                 recipes.as_ref().unwrap_or(&RecipeTable::default()),
+                &loaded.modes,
             )
             .map(|built| {
                 format!(
@@ -636,21 +637,25 @@ fn optional_files(
 /// look, whose model is there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
+    let tags = optional_files(packs, "creature_tags")?;
+    let spawns = optional_files(packs, "spawns")?;
     let looks = optional_files(packs, "assets/creatures")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
     };
-    let sources = (packs.iter().zip(&files))
-        .map(|(pack, files)| {
+    let sources = (packs.iter().zip(files.iter().zip(&tags)).zip(&spawns))
+        .map(|((pack, (files, tags)), spawns)| {
             Ok(CreatureSource {
                 dir: &pack.dir,
                 manifest: of(pack)?,
                 files,
+                tags,
+                spawns,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let creatures = game_content::creatures::load_creatures(&sources, &loaded.bodies)
-        .map_err(|e| e.to_string())?;
+    let creatures =
+        game_content::creatures::load_creatures(&sources, loaded).map_err(|e| e.to_string())?;
     let sources = (packs.iter().zip(&looks))
         .map(|(pack, files)| {
             Ok(CreatureLookPack {
@@ -674,7 +679,11 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         }
     }
     if wrong.is_empty() {
-        Ok(format!("ok, {} of them", creatures.iter().len()))
+        Ok(format!(
+            "ok, {} of them, {} files say where some come from",
+            creatures.iter().len(),
+            creatures.spawns().len()
+        ))
     } else {
         Err(wrong.join("\n"))
     }

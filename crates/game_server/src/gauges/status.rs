@@ -293,8 +293,8 @@ impl Lasting<'_, '_> {
         }
     }
 
-    /// Harms the player by `kind` for `amount` thousandths, from `source`: one who builds freely or is
-    /// where nothing harms is spared. With the statuses the harm gives.
+    /// Harms the player by `kind` for `amount` thousandths, from `source`: one whose mode spares it or who is
+    /// where nothing harms loses nothing. With the statuses the harm gives.
     pub fn deal(&mut self, kind: u16, amount: i32, source: Source) {
         let hit = Hit {
             kind,
@@ -494,7 +494,7 @@ impl Lasting<'_, '_> {
     }
 
     /// Adds to gauges at once, in thousandths, or takes from them by a kind of harm or by none, what comes
-    /// from `source`; one who builds freely is spared.
+    /// from `source`; one whose mode spares it loses nothing.
     pub(super) fn move_gauges(&mut self, moves: &[(usize, i32, Option<u16>)], source: Source) {
         let (bodies, rules, now) = (self.bodies, self.rules, self.at.clock);
         let PlayerGauges {

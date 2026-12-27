@@ -218,7 +218,7 @@ pub enum WorldToClient {
     Lying {
         events: BoundedList<crate::LyingEvent, { crate::MAX_LYING_EVENTS }>,
     },
-    /// The last use of an item was taken (protocol v56): it broke in the hand of who used it, its player or
+    /// The last use of an item was taken (protocol v60): it broke in the hand of who used it, its player or
     /// another. Sent as [`Self::Particles`], and as little needed: the client starts what its packs say of that
     /// item, which the server does not know. Decoding validates nothing: a client ignores an item its registry
     /// has not, and the place may be any.
@@ -248,7 +248,7 @@ pub struct GaugeNow {
     pub value: i32,
     /// How much it goes up in a second, in thousandths, until it is at one of its bounds.
     pub rate: i32,
-    /// Its highest value for this player now (protocol v56), in thousandths: a status may move it from the
+    /// Its highest value for this player now (protocol v62), in thousandths: a status may move it from the
     /// registry's.
     pub max: i32,
 }

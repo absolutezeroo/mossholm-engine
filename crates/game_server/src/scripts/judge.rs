@@ -20,13 +20,13 @@ use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Containers, Inventory, SelectedSlot, UiRequests};
+use crate::inventory::{Containers, GroundView, Inventory, SelectedSlot, UiRequests};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
-use crate::world::{BlockData, ChunkMessages, WorldClock};
+use crate::world::{BlockData, BlockFluids, ChunkMessages, WorldClock};
 
 /// How long a player is told why it was refused.
 const WHY_SECONDS: u32 = 4;
@@ -166,7 +166,12 @@ fn ask_scripts(
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
         data: view.data.clone(),
+        // Nor these.
+        fluids: BlockFluids::default(),
+        reservoirs: Arc::default(),
         networks: view.networks.clone(),
+        ground: GroundView::default(),
+        recipes: Arc::default(),
     };
     let (back, refused) = host.decide(looked, event);
     match back {

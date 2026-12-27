@@ -7,10 +7,10 @@ use bevy::prelude::*;
 use game_net::{PlayerAction, PlayerAppearance, PlayerGaze, held_input, replicated_player};
 use game_persistence::{
     DbError, IdentityKey, NewPlayer, PlayerJoin, PlayerLoadAnswer, PlayerLookup, PlayerSession,
-    PlayerSnapshot, StoredGrants, StoredPlayer, TryLoadError,
+    PlayerSnapshot, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
-use game_sim::{MoveAbilities, MoveState, player_bundle};
+use game_sim::{MoveAbilities, MoveState, PlayerMode, abilities_in, player_bundle};
 use lightyear::prelude::{PeerId, ReplicationSender};
 
 use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
@@ -20,6 +20,7 @@ use crate::edit::EditLimiter;
 use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering};
 use crate::inventory::Inventory;
 use crate::session::cooldowns::Cooldowns;
+use crate::session::modes::KeptMode;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
 use crate::session::saves::LastSaved;
@@ -88,6 +89,7 @@ impl JoinContext<'_> {
                 gauges: Vec::new(),
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
+                mode: KeptMode::unsaved(self.modes.table(), self.world_mode()),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -248,6 +250,12 @@ impl JoinContext<'_> {
             return Step::Refuse(JoinRefusal::NotRecorded);
         }
         self.sessions.know(identity.clone(), player);
+        let mut inventory = Inventory::default();
+        let whose = SessionPlayer {
+            player,
+            session: PlayerSession::FIRST,
+        };
+        let mode = self.enter_mode(None, &mut inventory, whose);
         Step::Spawn {
             player,
             session: PlayerSession::FIRST,
@@ -255,10 +263,11 @@ impl JoinContext<'_> {
             at_spawn: true,
             saved,
             grants: StoredGrants::default(),
-            inventory: Inventory::default(),
+            inventory,
             gauges: Vec::new(),
             statuses: Vec::new(),
             cooldowns: Vec::new(),
+            mode,
         }
     }
 
@@ -270,6 +279,10 @@ impl JoinContext<'_> {
         let Some(join) = PlayerJoin::new(stored.player, stored.session) else {
             return Step::Refuse(JoinRefusal::LastSession);
         };
+        // Its stacks may be exchanged for those of another set, in the same batch.
+        if !self.saves.accepts_edits() {
+            return Step::Wait;
+        }
         if !self.saves.record_join(join) {
             // Something of it is not confirmed: never here today (an identity waits for its
             // own player's confirmations before loading, and another identity's player is
@@ -290,6 +303,12 @@ impl JoinContext<'_> {
             );
             (self.spawn.0, true)
         };
+        let mut inventory = Inventory::from_stored(stored.items);
+        let whose = SessionPlayer {
+            player: stored.player,
+            session: join.to(),
+        };
+        let mode = self.enter_mode(stored.mode, &mut inventory, whose);
         Step::Spawn {
             player: stored.player,
             session: join.to(),
@@ -297,15 +316,32 @@ impl JoinContext<'_> {
             at_spawn,
             saved: stored.snapshot,
             grants: stored.grants,
-            inventory: Inventory::from_stored(stored.items),
+            inventory,
             gauges: stored.gauges,
             statuses: stored.statuses,
             cooldowns: stored.cooldowns,
+            mode,
         }
     }
 
-    /// Spawns `player`, controlled and predicted by `link`'s client only, with the movement
-    /// abilities its rights give (`mossholm.fly` and its role's fly speed quota), and
+    /// The mode the players of this world start in.
+    fn world_mode(&self) -> Option<u8> {
+        self.world_mode.as_ref().and_then(|mode| mode.0)
+    }
+
+    /// The mode the player `whose` enters in, its row being `stored`, and what it holds there.
+    fn enter_mode(
+        &mut self,
+        stored: Option<StoredMode>,
+        held: &mut Inventory,
+        whose: SessionPlayer,
+    ) -> KeptMode {
+        let modes = (self.modes.table(), self.world_mode());
+        KeptMode::entering(stored, held, modes, whose, &mut self.saves)
+    }
+
+    /// Spawns `player`, controlled and predicted by `link`'s client only, with its mode and the movement
+    /// abilities that its rights (`mossholm.fly` and its role's fly speed quota) and that mode give, and
     /// gives the link its rights, its edit rate limiter and its [`ChunkStream`] (the client
     /// never asks for chunks, INV-18).
     pub(super) fn spawn_player(
@@ -328,6 +364,7 @@ impl JoinContext<'_> {
             gauges,
             statuses,
             cooldowns,
+            mode: kept,
         } = joined;
         // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -339,11 +376,13 @@ impl JoinContext<'_> {
                 crate::commands::now_ms(),
             )
         });
-        let mut abilities = match (&self.rights, &rights) {
+        let mode = kept.now().map(PlayerMode);
+        let given = match (&self.rights, &rights) {
             (Some(server), Some(rights)) => move_abilities(server, rights),
             _ => MoveAbilities::default(),
         };
-        let gauges = match (&self.gauges, &self.gauge_names) {
+        let mut abilities = abilities_in(self.modes.rules(mode.as_ref()), given);
+        let mut gauges = match (&self.gauges, &self.gauge_names) {
             (Some(rules), Some(names)) => {
                 PlayerGauges::entering(rules, names, &gauges, self.clock.ticks())
             }
@@ -357,6 +396,10 @@ impl JoinContext<'_> {
         let kinds = (self.body_rules.as_ref()).map_or(&no_kinds, |bodies| &bodies.statuses);
         let at = Moment::after(*self.tick, *self.clock);
         let (held, strangers) = statuses_entering(kinds, &statuses, dead, at);
+        // Asked of its body too, as below.
+        if saved.flying && !abilities.within(self.bodies.motion(None)).fly {
+            gauges.spare_fall();
+        }
         let gauges = gauges.with_statuses(statuses, strangers, at);
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
@@ -376,9 +419,13 @@ impl JoinContext<'_> {
                 ),
                 (inventory, gauges, held),
                 Cooldowns::entering(cooldowns, *self.tick),
+                kept,
             ))
             .insert(abilities)
             .id();
+        if let Some(mode) = mode {
+            commands.entity(entity).insert(mode);
+        }
         if dead {
             commands.entity(entity).insert(Dead::default());
         }

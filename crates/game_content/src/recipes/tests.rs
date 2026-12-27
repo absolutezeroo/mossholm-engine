@@ -35,6 +35,7 @@ fn content_of(items: &[(&str, &str)]) -> LoadedPacks {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",
@@ -197,13 +198,13 @@ pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
         name: "a:shaped".to_owned(),
         at: vec![0, 1],
         ingredients: vec![
-            one(&[0, 1, 300]),
+            one(&[0, 1, 200]),
             Ingredient {
                 leaves: Some(ItemTypeId(4)),
                 ..one(&[3])
             },
         ],
-        shape: Some(Shape {
+        shape: Some(RecipeShape {
             columns: 2,
             places: vec![1, 1, 0, 2],
             mirrored: true,

@@ -299,16 +299,14 @@ fn the_worlds_rules_set_whether_cheats_count() {
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
         on_death: OnDeath::Keep,
+        mode: None,
         cheats_used: false,
         next_player: None,
     };
     crate::insert_world_rules(&mut app, meta(true));
     assert!(app.world().resource::<ServerRights>().cheats_allowed);
-    assert!(!app.world().contains_resource::<crate::edit::PaidBuilding>());
     crate::insert_world_rules(&mut app, meta(false));
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
-    // Without cheats, a placed block comes out of the inventory.
-    assert!(app.world().contains_resource::<crate::edit::PaidBuilding>());
 }
 
 /// In a world without cheats nobody flies, the owner included and whatever `allow_flight`
@@ -321,6 +319,7 @@ fn a_world_without_cheats_grants_no_flight() {
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
         on_death: OnDeath::Keep,
+        mode: None,
         cheats_used: false,
         next_player: None,
     };
@@ -344,6 +343,7 @@ fn a_world_without_cheats_grants_no_flight() {
             max_fly_speed: FLY_SPEED_MAX,
             noclip: true,
             inert: false,
+            aloft: false,
         }
     );
     assert_eq!(
@@ -353,6 +353,7 @@ fn a_world_without_cheats_grants_no_flight() {
             max_fly_speed: 3,
             noclip: false,
             inert: false,
+            aloft: false,
         }
     );
     crate::insert_world_rules(&mut app, meta(false));
@@ -416,6 +417,7 @@ fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     let rules = |cheats_used| crate::world::WorldRules {
         allow_cheats: true,
         on_death: OnDeath::Keep,
+        mode: None,
         cheats_used,
         next_player: None,
     };
@@ -565,6 +567,7 @@ fn the_configured_admins_are_the_worlds_players_only() {
     let rules = |next: u32| crate::world::WorldRules {
         allow_cheats: false,
         on_death: OnDeath::Keep,
+        mode: None,
         cheats_used: false,
         next_player: PlayerId::new(next),
     };
@@ -648,17 +651,30 @@ fn edit_rights_follow_the_role_and_fail_closed() {
         0,
     );
     let player = server.rights_of(IdentityProvider::DevClient);
+    let plain = game_content::modes::ModeRules::default();
+    // A mode takes each away, and gives neither.
+    let looks = game_content::modes::ModeRules {
+        builds: false,
+        ..plain.clone()
+    };
     assert_eq!(
-        crate::edit::edit_rights(Some(server), Some(&visitor)),
+        crate::edit::edit_rights(Some(server), Some(&player), &looks),
+        (false, true)
+    );
+    assert_eq!(
+        crate::edit::edit_rights(Some(server), Some(&visitor), &plain),
         (false, false)
     );
     assert_eq!(
-        crate::edit::edit_rights(Some(server), Some(&player)),
+        crate::edit::edit_rights(Some(server), Some(&player), &plain),
         (true, true)
     );
-    assert_eq!(crate::edit::edit_rights(Some(server), None), (false, false));
     assert_eq!(
-        crate::edit::edit_rights(None, Some(&player)),
+        crate::edit::edit_rights(Some(server), None, &plain),
+        (false, false)
+    );
+    assert_eq!(
+        crate::edit::edit_rights(None, Some(&player), &plain),
         (false, false)
     );
 }

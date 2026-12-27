@@ -51,6 +51,26 @@ class Beast:
         self.legs.append((name, top, knee, back))
 
 
+# The other colours a kind comes in, by name: the ramps they change. How often each comes is said in the kind's file of
+# `assets/creatures/`.
+COATS = {
+    "cow": {"black": {"coat": "#46403e", "deep": "#2b2627"}, "red": {"coat": "#7e3f2a", "deep": "#592a1e"},
+            "dun": {"coat": "#bd9c70", "deep": "#94744d"}},
+    "sheep": {"black": {"wool": "#5b524d", "warm": "#473f3b"}, "grey": {"wool": "#aea698", "warm": "#928878"}},
+    "pig": {"black": {"skin": "#5d5251", "pale": "#776a67"}, "rust": {"skin": "#b3714d", "pale": "#c98e6a"}},
+    "hen": {"white": {"coat": "#e6ddcb", "wing": "#d0c4ae", "deep": "#ad9f88", "neck": "#f0e8d8", "pale": "#f7f1e5"},
+            "black": {"coat": "#474244", "wing": "#343032", "deep": "#262324", "neck": "#5b5250", "pale": "#6d6260"}},
+    "rabbit": {"grey": {"coat": "#918d88", "deep": "#686460"}, "dark": {"coat": "#66523f", "deep": "#46372b", "belly": "#bda98c"},
+               "sand": {"coat": "#cbb088", "deep": "#a0865f"}},
+    "wolf": {"dark": {"coat": "#5c5754", "deep": "#302d2d", "pale": "#9c9288", "tan": "#6f6054"},
+             "white": {"coat": "#cdc7bb", "deep": "#9b948a", "pale": "#efe8db", "tan": "#cfbfa3"}},
+    "songbird": {"red": {"coat": "#8c7b62", "cap": "#665541", "deep": "#46392c", "belly": "#c9523a"},
+                 "yellow": {"coat": "#8f9352", "cap": "#4c4f35", "deep": "#3a3b2a", "belly": "#e6c654"}},
+    "crab": {"brown": {"shell": "#8a6048", "deep": "#5a3b2d", "claw": "#a67556"},
+             "blue": {"shell": "#4f7f96", "deep": "#305264", "claw": "#6d9fb4"}},
+}
+
+
 # ------------------------------------------------------------------ painting
 # A painter: texel -> (ramp, shade). A texel has its box, face, column and row (from the top left of the face),
 # the face's size `w`, `h`, its place `x`, `y`, `z` in the animal at rest, `front`, the column counted from the front.

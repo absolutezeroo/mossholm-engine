@@ -99,6 +99,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         screen_files: &[("oven.ron", SCREEN), ("plain.ron", PLAIN)],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();
@@ -306,13 +307,13 @@ fn a_thing_goes_by_the_first_group_that_takes_it() {
     assert_eq!(shop.holds(9), [(0, "ore", 5), (2, "coal", 3)]);
     assert_eq!(shop.holds(8), [(0, "gem", 2)]);
 
-    // More coal than the fire takes stays above, rather than beside what is worked on.
-    shop.put(10, 0, "coal", 64);
+    // More coal than the fire takes, a stack of 99, stays above, rather than beside what is worked on.
+    shop.put(10, 0, "coal", 99);
     shop.goes(EVERY * 8);
-    let fire = shop.holds(9)[1].2;
-    assert_eq!(shop.holds(10), [(0, "coal", 67 - fire)]);
+    assert_eq!(shop.holds(9), [(0, "ore", 5), (2, "coal", 99)]);
+    assert_eq!(shop.holds(10), [(0, "coal", 3)]);
     assert_eq!(shop.waiting(), 0, "full: it sleeps");
-    assert_eq!(shop.total(), 5 + 67 + 2);
+    assert_eq!(shop.total(), 5 + 102 + 2);
 }
 
 #[test]
@@ -448,7 +449,7 @@ fn a_tick_makes_so_many_moves_and_the_rest_later() {
 #[test]
 fn nothing_moves_without_an_id_to_split_with() {
     let mut shop = Shop::new(&["chest", "belt"]);
-    shop.app.insert_resource(ItemIds::default());
+    shop.app.insert_resource(ItemIds::of(0..0));
     shop.put(10, 0, "ore", 5);
     shop.goes(EVERY * 4);
     assert_eq!(shop.holds(10), [(0, "ore", 5)]);

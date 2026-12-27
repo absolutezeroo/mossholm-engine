@@ -56,6 +56,7 @@ use game_voxel::ChunkPos;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks};
 use super::block_data::{BlockData, LoadedData};
+use super::block_fluid::{BlockFluids, LoadedFluids};
 use super::block_work::{BlockWork, LoadedWork};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
@@ -110,11 +111,12 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// What takes in what the blocks of a loaded chunk keep: for mods, and of the work they do alone.
+/// What takes in what the blocks of a loaded chunk keep: for mods, of the work they do alone, and of fluids.
 #[derive(SystemParam)]
 pub(crate) struct BlockDataInputs<'w> {
     data: Option<ResMut<'w, BlockData>>,
     work: Option<ResMut<'w, BlockWork>>,
+    fluids: Option<ResMut<'w, BlockFluids>>,
     blocks: Option<Res<'w, Blocks>>,
 }
 
@@ -122,7 +124,7 @@ impl BlockDataInputs<'_> {
     fn arrived(
         &mut self,
         pos: ChunkPos,
-        (stored, worked): (LoadedData, LoadedWork),
+        (stored, worked, held): (LoadedData, LoadedWork, LoadedFluids),
         world: &VoxelWorld,
         saves: &mut ChunkSaves,
     ) {
@@ -134,6 +136,9 @@ impl BlockDataInputs<'_> {
         }
         if let Some(work) = &mut self.work {
             work.arrived(pos, worked, world, blocks, saves);
+        }
+        if let Some(fluids) = &mut self.fluids {
+            fluids.arrived(pos, held, world, blocks, saves);
         }
     }
 }
@@ -345,7 +350,10 @@ pub(crate) fn collect_generated(
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_>,
-    mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    (mut lying, mut creatures): (
+        Option<ResMut<'_, crate::lying::Lying>>,
+        Option<ResMut<'_, crate::creatures::Creatures>>,
+    ),
     mut kept: BlockDataInputs<'_>,
 ) {
     let cap = limits.results_per_tick();
@@ -430,6 +438,9 @@ pub(crate) fn collect_generated(
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
                 }
+                if let Some(creatures) = &mut creatures {
+                    creatures.arrived(pos);
+                }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(
                     pos,
@@ -462,13 +473,17 @@ pub(crate) fn collect_generated(
                 journal_rows,
                 data,
                 work,
+                held,
                 owes,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
-                kept.arrived(pos, (data, work), &world, &mut saves);
+                kept.arrived(pos, (data, work, held), &world, &mut saves);
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
+                }
+                if let Some(creatures) = &mut creatures {
+                    creatures.arrived(pos);
                 }
                 sky.integrate(&world, &mut messages, pos, facts);
                 updates.chunk_arrived(

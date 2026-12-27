@@ -18,7 +18,9 @@ use bevy::prelude::*;
 use game_content::items::ItemType;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
 use game_protocol::LyingEnd;
-use game_sim::{Blocks, LyingBody, TICK_HZ, Tick, VoxelWorld, mining_outcome};
+use game_sim::{
+    Blocks, LyingBody, PlayModes, PlayerMode, TICK_HZ, Tick, VoxelWorld, mining_outcome,
+};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, mining::Mining};
 
 use super::super::actions::apply;
@@ -27,7 +29,7 @@ use super::super::system::ItemSystem;
 use super::super::{Inventory, SelectedSlot};
 use super::owed::{NEVER, OwedGives, Pile};
 use super::{Changing, Floor, ItemSlot, tossing};
-use crate::edit::{Breaker, EditHolds, FrameEdits, Gives, PaidBuilding};
+use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 
@@ -46,8 +48,9 @@ enum Made {
     NoPlace,
 }
 
-/// Once the frame is journaled: the stacks of the containers it took away come out of them, whoever pays for
-/// blocks or not; and, where they are paid for, each block gone gives what the packs say.
+/// Once the frame is journaled: the stacks of the containers it took away come out of them, and each block gone
+/// gives what the packs say, but for those broken by a player whose mode has them give nothing (ADR 0099,
+/// `drops`).
 pub(crate) fn give_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     (tick, world, blocks): (
@@ -55,13 +58,10 @@ pub(crate) fn give_blocks(
         Option<Res<'_, VoxelWorld>>,
         Option<Res<'_, Blocks>>,
     ),
-    (rules, generator, paid): (
-        Option<Res<'_, LootRules>>,
-        Option<Res<'_, ChunkGenerator>>,
-        Option<Res<'_, PaidBuilding>>,
-    ),
+    (rules, generator): (Option<Res<'_, LootRules>>, Option<Res<'_, ChunkGenerator>>),
+    modes: PlayModes<'_>,
     (mut containers, holds): (ResMut<'_, Containers>, Res<'_, EditHolds>),
-    selected: Query<'_, '_, &SelectedSlot>,
+    breakers: Query<'_, '_, (Option<&SelectedSlot>, Option<&PlayerMode>)>,
     mut system: ItemSystem<'_, '_>,
     mut owed: ResMut<'_, OwedGives>,
     chances: Local<'_, RandomState>,
@@ -88,7 +88,6 @@ pub(crate) fn give_blocks(
         u32::try_from(drawn).unwrap_or(0)
     };
 
-    let rules = rules.filter(|_| paid.is_some());
     for went in &gone {
         if holds.blocks.contains(&went.block) {
             owed.spills(went.pos, now);
@@ -105,8 +104,14 @@ pub(crate) fn give_blocks(
         let Some(rules) = &rules else {
             continue;
         };
+        // Whoever left in this very frame broke it as one without a mode.
+        let breaker = went.by.and_then(|by| breakers.get(by.player).ok());
+        let (selected, mode) = breaker.unwrap_or_default();
+        if went.by.is_some() && !modes.rules(mode).drops {
+            continue;
+        }
         let tool = went.by.and_then(|by| {
-            let slot = selected.get(by.player).map_or(0, |selected| selected.0);
+            let slot = selected.map_or(0, |selected| selected.0);
             system.tool_of(by, slot, blocks.mining(went.block))
         });
         // The wrong tool gives nothing: asked of who breaks a block, never of one that falls.
@@ -237,7 +242,7 @@ impl ItemSystem<'_, '_> {
             .get(kind)
             .filter(|item| !item.is_worn_out(held.wear))?;
         let tool = item.tool.as_ref();
-        (mining_outcome(mining, tool).ticks == 0).then_some(kind)
+        (by.at_once || mining_outcome(mining, tool).ticks == 0).then_some(kind)
     }
 
     /// The stacks of `inventory`, the container that was in `cell`, lie there from now on; whether all do.

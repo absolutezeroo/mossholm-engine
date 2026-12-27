@@ -160,6 +160,21 @@ impl Timers {
             .extend(self.before.drain(..).map(|(name, _)| name));
     }
 
+    /// Where what changes from here on begins, for [`Self::undo_to`].
+    pub(crate) fn mark(&self) -> usize {
+        self.before.len()
+    }
+
+    /// Takes back what changed since `mark`, and keeps what changed before it.
+    pub(crate) fn undo_to(&mut self, mark: usize) {
+        while self.before.len() > mark
+            && let Some((name, timer)) = self.before.pop()
+        {
+            self.put(&name, timer);
+        }
+        self.keep();
+    }
+
     /// The event failed: all it changed is as before.
     pub(crate) fn undo(&mut self) {
         while let Some((name, timer)) = self.before.pop() {

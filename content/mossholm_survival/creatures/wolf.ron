@@ -1,10 +1,54 @@
-// Walks its ground all day. What each deed is: `docs/pack-reference/creatures.md`.
+// Out from dusk to morning: it follows what may be hunted, and keeps away from people. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:wolf",
+    tags: ["hunters"],
+    gauges: {
+        "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
+        "hunger": (max: 100, start: 50, changes: [(each_s: -0.12)]),
+        // To howl when another does.
+        "urge": (max: 100, start: 0, changes: [(each_s: -6)]),
+    },
+    // It swims where it must; a fence keeps it out.
+    ways: (never: ["#fences"], fluids: swims),
+    senses: (sees: (range: 28, angle: 220, dark: 1), hears: 2, smells: 32),
+    feels: [
+        (of: player, gauge: "fear", within: 7, each_s: 45, at_once: 10),
+    ],
+    // Its pack: the oldest leads.
+    group: (within: 40, most: 6),
+    // One howls in the night, and the others answer it, once: only a howl gives the urge.
+    calls: {
+        "howl": (reaches: 48),
+        "answer": (reaches: 48),
+        "snarl": (reaches: 16),
+    },
+    voice: [
+        (call: "howl", when: all([hours(from: 19.5, to: 5.5), group_of(2)]), every_s: (240, 900)),
+        (call: "answer", when: all([gauge(name: "urge", at_least: 5), gauge(name: "urge", under: 30)]), every_s: (6, 12)),
+        (call: "snarl", when: gauge(name: "fear", at_least: 20), every_s: (3, 7)),
+    ],
+    heeds: [
+        (call: "howl", gauge: "urge", adds: 40),
+    ],
     does: [
-        (name: "stand", do: stand(s: (2, 6)), weight: 1),
-        (name: "scent", do: look_around(s: (2, 6)), weight: 2),
-        (name: "prowl", do: wander(within: 24), weight: 4, again_s: (1, 5)),
-        (name: "lope", do: wander(within: 30, pace: run), weight: 0.6, again_s: (15, 45)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 20)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (2, 5))),
+        (name: "sleep", rank: 5, when: hours(from: 10, to: 17), do: sleep(s: (60, 240))),
+        // A pack stays together, awake or on its way.
+        (name: "rejoin", weight: 7, when: all([knows(who: leader), not(knows(who: leader, within: 14))]),
+            do: approach(who: leader, stops: 5)),
+        // Low and slow towards what it smells, then after it.
+        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 70, one: 30)], when: knows(who: one_of(["#prey"])),
+            do: approach(who: one_of(["#prey"]), stops: 9), then: [
+            look_at(who: one_of(["#prey"]), s: (1, 3)),
+            approach(who: one_of(["#prey"]), stops: 2, pace: run),
+        ], again_s: (40, 120)),
+        (name: "watch", weight: 2, when: knows(who: player, within: 20), do: look_at(who: player, s: (2, 6)), again_s: (8, 25)),
+        (name: "rest", weight: 1, do: act(name: "lie", s: (10, 40)), again_s: (30, 90)),
+        (name: "scent", weight: 2, do: look_around(s: (2, 6))),
+        (name: "prowl", weight: 4, do: wander(within: 24), again_s: (1, 5)),
+        (name: "lope", weight: 0.6, do: wander(within: 30, pace: run), again_s: (15, 45)),
     ],
 )

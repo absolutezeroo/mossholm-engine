@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use game_persistence::{
-    CooldownSave, GaugeSave, ItemOp, ItemOwner, NewPlayer, PermissionChange, PlayerJoin,
+    CooldownSave, GaugeSave, ItemOp, ItemOwner, ModeSave, NewPlayer, PermissionChange, PlayerJoin,
     PlayerSave, StatusSave, TickBatch,
 };
 use game_protocol::PlayerId;
@@ -35,6 +35,8 @@ pub(super) struct PlayerRows {
     statuses: BTreeMap<PlayerId, StatusSave>,
     /// What players wait for before they use items again, not taken into a batch yet: likewise.
     cooldowns: BTreeMap<PlayerId, CooldownSave>,
+    /// The modes of players and the sets of slots they have aside, not taken into a batch yet: likewise.
+    modes: BTreeMap<PlayerId, ModeSave>,
     /// Permission changes, in the order they were made (each with its audit row; written
     /// after the player rows).
     permissions: Vec<PermissionChange>,
@@ -126,6 +128,13 @@ impl PlayerRows {
         self.cooldowns.insert(save.player, save);
     }
 
+    /// `save` replaces what was recorded of its player's mode and not taken into a batch yet.
+    pub(super) fn mode(&mut self, save: ModeSave) {
+        self.touch(save.player);
+        self.confirmations.recorded(save.player);
+        self.modes.insert(save.player, save);
+    }
+
     /// Rows recorded and not taken into a batch yet.
     pub(super) fn has_pending(&self) -> bool {
         !self.new_players.is_empty()
@@ -134,6 +143,7 @@ impl PlayerRows {
             || !self.gauges.is_empty()
             || !self.statuses.is_empty()
             || !self.cooldowns.is_empty()
+            || !self.modes.is_empty()
             || !self.permissions.is_empty()
             || !self.items.is_empty()
     }
@@ -156,6 +166,12 @@ impl PlayerRows {
         self.cooldowns.values().cloned().collect()
     }
 
+    /// The modes not taken into a batch yet (tests).
+    #[cfg(test)]
+    pub(super) fn pending_modes(&self) -> Vec<ModeSave> {
+        self.modes.values().cloned().collect()
+    }
+
     /// Moves the pending rows into `batch`.
     pub(super) fn take_into(&mut self, batch: &mut TickBatch) {
         batch.new_players.append(&mut self.new_players);
@@ -172,6 +188,9 @@ impl PlayerRows {
         batch
             .cooldown_saves
             .extend(std::mem::take(&mut self.cooldowns).into_values());
+        batch
+            .mode_saves
+            .extend(std::mem::take(&mut self.modes).into_values());
         batch.permissions.append(&mut self.permissions);
         batch.items.append(&mut self.items);
     }
@@ -195,6 +214,7 @@ impl PlayerRows {
             .chain(self.gauges.keys().copied())
             .chain(self.statuses.keys().copied())
             .chain(self.cooldowns.keys().copied())
+            .chain(self.modes.keys().copied())
             .chain(self.permissions.iter().map(PermissionChange::target))
             .chain(self.items.iter().flat_map(holders))
     }
@@ -207,6 +227,7 @@ impl PlayerRows {
         self.gauges.clear();
         self.statuses.clear();
         self.cooldowns.clear();
+        self.modes.clear();
         self.permissions.clear();
         self.items.clear();
     }
@@ -215,7 +236,7 @@ impl PlayerRows {
 /// The players whose stacks `op` changes.
 fn holders(op: &ItemOp) -> impl Iterator<Item = PlayerId> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
-        ItemOwner::Player(player) => Some(player),
+        ItemOwner::Player(player) | ItemOwner::Aside(player, _) => Some(player),
         // A chunk, not a player, waits for the write.
         ItemOwner::Block(_) | ItemOwner::Item(_) | ItemOwner::Lying(_) => None,
     })
@@ -232,6 +253,7 @@ pub(super) fn batch_players(batch: &TickBatch) -> Vec<PlayerId> {
         .chain(batch.gauge_saves.iter().map(|save| save.player))
         .chain(batch.status_saves.iter().map(|save| save.player))
         .chain(batch.cooldown_saves.iter().map(|save| save.player))
+        .chain(batch.mode_saves.iter().map(|save| save.player))
         .chain(batch.permissions.iter().map(PermissionChange::target))
         .chain(batch.items.iter().flat_map(holders))
         .collect();

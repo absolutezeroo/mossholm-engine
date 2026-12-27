@@ -2,7 +2,7 @@
 //! snapshot per load, a load served while a write waits for a lock, a given-up load skipped,
 //! polling without waiting, and a closed database.
 
-use std::num::{NonZeroU16, NonZeroU32};
+use std::num::{NonZeroU8, NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
 use game_protocol::PlayerId;
@@ -18,9 +18,9 @@ use crate::test_support::{
 use crate::writer::load::LoadRequest;
 use crate::{
     CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack,
-    StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredStack, StoredStatus, TickBatch,
-    TryLoadError, WorldDb,
+    ModeSave, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot,
+    Request, Stack, StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredMode, StoredStack,
+    StoredStatus, TickBatch, TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -124,6 +124,7 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         gauges: Vec::new(),
         statuses: Vec::new(),
         cooldowns: Vec::new(),
+        mode: None,
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -198,6 +199,7 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 gauges: Vec::new(),
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
+                mode: None,
             }
         );
         // The next load sees the join.
@@ -577,6 +579,67 @@ fn a_player_is_loaded_with_its_gauges_its_statuses_and_its_cooldowns() {
     let loaded = found(load(&player_loads, dev(7)));
     assert_eq!((loaded.gauges, loaded.statuses), (held, lasting));
     assert_eq!(loaded.cooldowns, waiting);
+    drop((client, player_loads));
+    writer.shutdown().unwrap();
+}
+
+/// The stacks of a set put aside, and those inside them, come with the player, under the set's name and apart
+/// from what it holds.
+#[test]
+fn a_player_comes_back_with_its_mode_and_what_it_has_aside() {
+    let temp = TempDir::new("player-load-mode");
+    let WorldDb {
+        client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let item = |raw| game_protocol::ItemId::new(raw).unwrap();
+    let make = |raw, owner, slot| ItemOp::Create {
+        stack: Stack {
+            item: item(raw),
+            at: ItemSlot { owner, slot },
+            quantity: NonZeroU16::MIN,
+        },
+        name: "a:bag".to_owned(),
+    };
+    let number = NonZeroU8::new(255).unwrap();
+    let batch = TickBatch {
+        items: vec![
+            make(1, ItemOwner::Player(id(1)), 3),
+            make(2, ItemOwner::Aside(id(1), number), 3),
+            make(3, ItemOwner::Item(item(2)), 0),
+        ],
+        mode_saves: vec![ModeSave {
+            player: id(1),
+            session: PlayerSession::FIRST,
+            mode: None,
+            holds: "a:set".to_owned(),
+            aside: vec![(number, String::new())],
+        }],
+        ..creating(1, 7, 10)
+    };
+    client.call_blocking(Request::CommitTick(batch)).unwrap();
+    // The next player's sets begin where this one's end.
+    client
+        .call_blocking(Request::CommitTick(creating(2, 8, 10)))
+        .unwrap();
+    let ids = |stacks: &[StoredStack]| -> Vec<(u64, usize)> {
+        (stacks.iter())
+            .map(|stack| (stack.item.get(), stack.inside.len()))
+            .collect()
+    };
+    let loaded = found(load(&player_loads, IdentityKey::dev_client(7)));
+    assert_eq!(ids(&loaded.items), [(1, 0)]);
+    let mode = loaded.mode.unwrap();
+    assert_eq!((mode.mode, mode.holds.as_str()), (None, "a:set"));
+    let [set] = &mode.aside[..] else {
+        panic!("{:?}", mode.aside);
+    };
+    assert_eq!((set.number, set.name.as_str()), (number, ""));
+    assert_eq!(ids(&set.items), [(2, 1)]);
+    let other = found(load(&player_loads, IdentityKey::dev_client(8)));
+    assert_eq!((other.mode, other.items.len()), (None::<StoredMode>, 0));
     drop((client, player_loads));
     writer.shutdown().unwrap();
 }

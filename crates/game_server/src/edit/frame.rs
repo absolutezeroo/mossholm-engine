@@ -8,6 +8,7 @@ mod matches;
 mod movers;
 mod noted;
 mod pushes;
+mod reservoirs;
 mod responses;
 mod scheduled;
 mod scripted;
@@ -18,6 +19,7 @@ mod timed;
 
 pub(super) use falls::{Bodies, Fallen, Settling};
 pub(crate) use flow::FlowContext;
+pub(crate) use reservoirs::Held;
 pub(super) use responses::Answered;
 pub(crate) use scripted::NotSet;
 pub(crate) use senses::Counts;

@@ -187,6 +187,57 @@ nothing to measure; in a display over the game, as far as a gauge is. In those t
 | `count` | whole number, 0 to 65535 | allowed |
 | `slot` | [SlotLook](#slotlook) | allowed |
 
+### `Made`
+
+What the screen's grid makes of what lies in it, drawn as a slot (ADR 0092), empty while it makes
+nothing. A click makes it once, dragging it to a slot puts it there, and a click with Shift held
+makes as many as can be. In a screen with a group `from: Grid` only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `slot` | [SlotLook](#slotlook) | allowed |
+
+### `Recipes`
+
+The recipes that the screen's grid makes (ADR 0092), each shown as a slot holding what it gives, those
+the player has the ingredients of first. The wheel goes through them. A click lays one in the
+grid out of what the player holds, once more if it lies there already, and as many times as can be
+with Shift held; while the pointer is on one, the empty slots of the grid show how it is laid. One in a
+screen, with a group `from: Grid`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `columns` | whole number, 0 to 65535 | refused | How many there are in a row. |
+| `rows` | whole number, 0 to 65535 | refused | How many rows show at a time. |
+| `slot` | [SlotLook](#slotlook) | allowed |  |
+| `veil` | text | allowed | The colour laid over what the player lacks something for, and over what is not laid yet in the grid, `RRGGBBAA`: see-through, or nothing shows under it. |
+| `bar` | text | allowed | The colour of the bar beside them, which says which rows show when not all of them do. |
+
+### `RecipeSearch`
+
+Where the player types part of a name, for `Recipes` to show those alone. Its `layout` gives its width
+and its height. With a `Recipes` only, once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed | How high its letters are. |
+| `hint` | text | allowed | A key of the language files (ADR 0073), shown while nothing is typed. |
+| `color` | text | allowed | Written as a `Text`'s `color`; `text` without. |
+| `background` | text | allowed | What fills it, written the same way; the theme's fields' without. |
+
+### `RecipeTabs`
+
+The groups of the recipes (`group` in their files), each as a slot holding the first thing it gives, after
+one for all of them; the one shown has the slot's `picked` border. Those that nothing is in are not drawn.
+The name of one is the text `pack.recipe_group.group` of the language files, of the pack of its first
+recipe. With a `Recipes` only, once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `columns` | whole number, 0 to 65535 | refused | How many there are in a row. |
+| `rows` | whole number, 0 to 65535 | `1` | How many rows at most: the groups past the last place are among all the recipes alone. |
+| `slot` | [SlotLook](#slotlook) | allowed |  |
+
 ### `Tabs`
 
 The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
@@ -294,7 +345,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_color` | text | allowed | The colour of that name. |
 | `tip_background` | text | allowed | The colour behind that name. |
 | `tip_at` | [Offset](#offset) | allowed | Where that name is, from the slot's top left corner; above the slot without it. |
-| `tip_follows` | true or false | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
+| `tip_follows` | `true` or `false` | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
 | `tip_delay` | whole number, 0 to 65535 | allowed | How long the pointer stays on a slot before it shows, in milliseconds. |
 | `tip_padding` | whole number, 0 to 65535 | allowed | The room around what it shows. |
 | `tip_line_color` | text | allowed | The colour of the lines a mod writes under the name. |

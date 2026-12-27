@@ -164,7 +164,8 @@ fn the_shipped_looks_name_what_is_there() {
         named
             .1
             .extend(look.lasts.sounds.iter().map(|one| &one.sound));
-        assert!(look.name.is_some() && look.icon.is_some());
+        // One left out of the list shows no picture.
+        assert!(look.name.is_some() && (look.hidden || look.icon.is_some()));
     }
     for effect in named.0 {
         assert!(effects.contains(effect), "{effect}");

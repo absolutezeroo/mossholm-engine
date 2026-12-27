@@ -1,0 +1,17 @@
+// A tab of the catalogue (ADR 0099): what the land is made of and what grows on it.
+(
+    icon: "oak_leaves",
+    order: 20,
+    items: [
+        "grass_block", "podzol", "dirt", "coarse_dirt", "mud", "moss_block",
+        "sand", "red_sandstone", "sandstone", "gravel", "stone",
+        "snow_block", "ice", "packed_ice", "blue_ice",
+        "*_ore",
+        "*_log", "*_leaves",
+        "dripstone_block", "*_spike", "magma_block", "obsidian", "amethyst_block", "crystal_bud", "glow_crystal",
+        "cobweb", "slime_block",
+        "seagrass", "kelp", "*_coral", "*_coral_fan", "*_coral_block",
+    ],
+    // What other blocks are made of: a tree's own wood, the halves and the stem of plants.
+    hides: ["*_branch", "tall_seagrass_*", "kelp_plant"],
+)

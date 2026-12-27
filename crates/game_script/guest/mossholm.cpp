@@ -530,6 +530,24 @@ int storage_get(lua_State* L) {
     return 1;
 }
 
+int storage_keys(lua_State* L) {
+    keeping(L);
+    mod_string_t prefix = borrowed(L, 1);
+    bool pages = !lua_isnoneornil(L, 2);
+    mod_string_t after = {};
+    if (pages)
+        after = key(L, 2);
+    mossholm_script_api_storage_list_storage_key_t found{};
+    mossholm_script_api_storage_keys(&prefix, pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int storage_set(lua_State* L) {
     keeping(L);
     // `set(key)` is a mistake more often than a wish to forget.
@@ -763,6 +781,49 @@ int containers_items(lua_State* L) {
         lua_rawseti(L, -2, static_cast<int>(i) + 1);
     }
     std::free(found.ptr);
+    return 1;
+}
+
+int fluids_held(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mossholm_script_api_fluids_block_name_t found;
+    if (mossholm_script_api_fluids_held(&at, &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// What the two numbers of a block that keeps a fluid share.
+int fluid_number(lua_State* L, bool (*fill)(mossholm_script_api_fluids_pos_t*, uint32_t*)) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    uint32_t found = 0;
+    if (fill(&at, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int fluids_amount(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_amount);
+}
+
+int fluids_capacity(lua_State* L) {
+    return fluid_number(L, mossholm_script_api_fluids_capacity);
+}
+
+int fluids_space(lua_State* L) {
+    reading(L);
+    mossholm_script_api_fluids_pos_t at = position(L, 1);
+    mod_string_t fluid = borrowed(L, 2);
+    uint32_t found = 0;
+    if (mossholm_script_api_fluids_space(&at, &fluid, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
     return 1;
 }
 
@@ -1212,6 +1273,17 @@ int mods_send(lua_State* L) {
     return 0;
 }
 
+int transactions_open(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TRANSACTIONS_OPEN);
+    bool named = !lua_isnoneornil(L, 2);
+    out.val.transactions_open.player.is_some = named;
+    if (named)
+        out.val.transactions_open.player.val = player(L, 2);
+    out.val.transactions_open.tag = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 uint32_t network_number(lua_State* L, int index) {
     return static_cast<uint32_t>(whole(L, index, 0, UINT32_MAX, "a network"));
 }
@@ -1555,6 +1627,37 @@ int containers_withdraw(lua_State* L) {
     return 0;
 }
 
+uint32_t fluid_amount(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 1, UINT32_MAX, "an amount"));
+}
+
+int fluids_put(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_PUT);
+    out.val.fluids_put.at = position(L, 1);
+    out.val.fluids_put.amount = fluid_amount(L, 3);
+    out.val.fluids_put.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_TAKE);
+    out.val.fluids_take.at = position(L, 1);
+    out.val.fluids_take.amount = fluid_amount(L, 3);
+    out.val.fluids_take.fluid = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int fluids_move(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_FLUIDS_MOVE);
+    out.val.fluids_move.at = position(L, 1);
+    out.val.fluids_move.to = position(L, 2);
+    out.val.fluids_move.amount = fluid_amount(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
 int time_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET);
     out.val.time_set.hour = amount(L, 1);
@@ -1590,6 +1693,252 @@ int harms_deal(lua_State* L) {
     out.val.harms_deal.amount = amount(L, 3);
     out.val.harms_deal.player = player(L, 1);
     out.val.harms_deal.harm = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+// ---- Recipes --------------------------------------------------------------------------------
+
+uint32_t times_of(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 1, 1024, "a number of times"));
+}
+
+int items_craft(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_CRAFT);
+    out.val.items_craft.player = player(L, 1);
+    out.val.items_craft.times = times_of(L, 3);
+    out.val.items_craft.recipe = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_craft(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_CRAFT);
+    out.val.containers_craft.at = position(L, 1);
+    out.val.containers_craft.times = times_of(L, 3);
+    out.val.containers_craft.recipe = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+void push_word_field(lua_State* L, mod_string_t* word, const char* field) {
+    push_name(L, word);
+    lua_setfield(L, -2, field);
+}
+
+// A list of names as a frozen array, each given back.
+void push_names(lua_State* L, mod_string_t* names, size_t len) {
+    lua_createtable(L, static_cast<int>(len), 0);
+    for (size_t i = 0; i < len; i++) {
+        push_name(L, &names[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(names);
+    lua_setreadonly(L, -1, true);
+}
+
+int recipes_get(lua_State* L) {
+    reading(L);
+    mod_string_t which = borrowed(L, 1);
+    mossholm_script_api_recipes_recipe_t found{};
+    if (!mossholm_script_api_recipes_get(&which, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 5);
+    push_word_field(L, &found.name, "name");
+    push_names(L, found.at.ptr, found.at.len);
+    lua_setfield(L, -2, "at");
+    lua_createtable(L, static_cast<int>(found.takes.len), 0);
+    for (size_t i = 0; i < found.takes.len; i++) {
+        auto* taken = &found.takes.ptr[i];
+        lua_createtable(L, 0, 5);
+        push_names(L, taken->items.ptr, taken->items.len);
+        lua_setfield(L, -2, "items");
+        lua_pushnumber(L, taken->count);
+        lua_setfield(L, -2, "count");
+        lua_pushnumber(L, taken->wears);
+        lua_setfield(L, -2, "wears");
+        if (taken->leaves.is_some)
+            push_word_field(L, &taken->leaves.val, "leaves");
+        lua_pushboolean(L, taken->keeps_data);
+        lua_setfield(L, -2, "keeps_data");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.takes.ptr);
+    lua_setreadonly(L, -1, true);
+    lua_setfield(L, -2, "takes");
+    lua_createtable(L, static_cast<int>(found.gives.len), 0);
+    for (size_t i = 0; i < found.gives.len; i++) {
+        auto* given = &found.gives.ptr[i];
+        lua_createtable(L, 0, 3);
+        push_word_field(L, &given->item, "item");
+        lua_pushnumber(L, given->count);
+        lua_setfield(L, -2, "count");
+        lua_pushnumber(L, given->chance);
+        lua_setfield(L, -2, "chance");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.gives.ptr);
+    lua_setreadonly(L, -1, true);
+    lua_setfield(L, -2, "gives");
+    if (found.group.is_some)
+        push_word_field(L, &found.group.val, "group");
+    lua_setreadonly(L, -1, true);
+    return 1;
+}
+
+// The three lists of recipes: of what they give, take, or are made at.
+int recipes_list(lua_State* L, void (*fill)(mod_string_t*, mod_string_t*, mod_list_string_t*)) {
+    reading(L);
+    mod_string_t of = borrowed(L, 1);
+    bool pages = !lua_isnoneornil(L, 2);
+    mod_string_t after = pages ? borrowed(L, 2) : mod_string_t{};
+    mod_list_string_t found{};
+    fill(&of, pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int recipes_giving(lua_State* L) {
+    return recipes_list(L, mossholm_script_api_recipes_giving);
+}
+
+int recipes_taking(lua_State* L) {
+    return recipes_list(L, mossholm_script_api_recipes_taking);
+}
+
+int recipes_at(lua_State* L) {
+    return recipes_list(L, mossholm_script_api_recipes_at);
+}
+
+// ---- What lies on the ground ----------------------------------------------------------------
+
+uint32_t stack_id(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 0, UINT32_MAX, "a stack's id"));
+}
+
+uint32_t how_many(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 1, 65535, "a count"));
+}
+
+// `{ id, at, item, count, wear }`, its name given back.
+void push_ground(lua_State* L, mossholm_script_api_types_ground_stack_t* stack) {
+    lua_createtable(L, 0, 5);
+    lua_pushnumber(L, stack->id);
+    lua_setfield(L, -2, "id");
+    push_position(L, stack->at);
+    lua_setfield(L, -2, "at");
+    push_word_field(L, &stack->item, "item");
+    lua_pushnumber(L, stack->count);
+    lua_setfield(L, -2, "count");
+    lua_pushnumber(L, stack->wear);
+    lua_setfield(L, -2, "wear");
+    lua_setreadonly(L, -1, true);
+}
+
+int ground_stack(lua_State* L) {
+    reading(L);
+    mossholm_script_api_ground_ground_stack_t found{};
+    if (mossholm_script_api_ground_stack(stack_id(L, 1), &found))
+        push_ground(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int ground_stacks(lua_State* L) {
+    reading(L);
+    mossholm_script_api_ground_pos_t from = position(L, 1);
+    mossholm_script_api_ground_pos_t to = position(L, 2);
+    bool pages = !lua_isnoneornil(L, 3);
+    uint32_t after = pages ? stack_id(L, 3) : 0;
+    mossholm_script_api_ground_list_ground_stack_t found{};
+    mossholm_script_api_ground_stacks(&from, &to, pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_ground(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int ground_data(lua_State* L) {
+    reading(L);
+    mossholm_script_api_ground_stored_value_t found{};
+    if (!mossholm_script_api_ground_data(stack_id(L, 1), &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_ground_stored_value_free(&found);
+    return push_kept(L, kept);
+}
+
+int ground_drop(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_DROP);
+    out.val.ground_drop.at = position(L, 1);
+    out.val.ground_drop.count = how_many(L, 3);
+    bool keeps = !lua_isnoneornil(L, 4);
+    std::string kept = keeps ? pack(L, 4) : std::string();
+    // Before the name and the data are copied for the command, which a bad label would leave.
+    label(L, 5, out.val.ground_drop.lines, out.val.ground_drop.bar);
+    out.val.ground_drop.item = name(L, 2);
+    out.val.ground_drop.data.is_some = keeps;
+    if (keeps)
+        carry(out.val.ground_drop.data.val, kept);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_TAKE);
+    out.val.ground_take.id = stack_id(L, 1);
+    out.val.ground_take.count = how_many(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_store(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_STORE);
+    out.val.ground_store.id = stack_id(L, 1);
+    out.val.ground_store.at = position(L, 2);
+    out.val.ground_store.count = how_many(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_give(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_GIVE);
+    out.val.ground_give.id = stack_id(L, 1);
+    out.val.ground_give.player = player(L, 2);
+    out.val.ground_give.count = how_many(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_eject_container(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_EJECT_CONTAINER);
+    out.val.ground_eject_container.at = position(L, 1);
+    out.val.ground_eject_container.slot = slot_number(L, 2);
+    out.val.ground_eject_container.count = how_many(L, 3);
+    out.val.ground_eject_container.to = position(L, 4);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_eject_player(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_EJECT_PLAYER);
+    out.val.ground_eject_player.player = player(L, 1);
+    out.val.ground_eject_player.slot = slot_number(L, 2);
+    out.val.ground_eject_player.count = how_many(L, 3);
+    out.val.ground_eject_player.to = position(L, 4);
     asked.push_back(out);
     return 0;
 }
@@ -1647,7 +1996,8 @@ const std::vector<Module>& modules() {
           {"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_CHANGED},
           {"on_neighbor_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_NEIGHBOR_CHANGED},
           {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED},
-          {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED}},
+          {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED},
+          {"on_item_rested", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_ITEM_RESTED}},
          {{"get", blocks_get},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
@@ -1680,6 +2030,7 @@ const std::vector<Module>& modules() {
           {"take", items_take},
           {"take_slot", items_take_slot},
           {"set_data", items_set_data},
+          {"craft", items_craft},
           {"set_label", items_set_label},
           {"inside", items_inside},
           {"put_inside", items_put_inside},
@@ -1700,6 +2051,7 @@ const std::vector<Module>& modules() {
           {"take", containers_take},
           {"take_slot", containers_take_slot},
           {"set_data", containers_set_data},
+          {"craft", containers_craft},
           {"set_label", containers_set_label},
           {"inside", containers_inside},
           {"put_inside", containers_put_inside},
@@ -1707,13 +2059,44 @@ const std::vector<Module>& modules() {
           {"deposit", containers_deposit},
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},
-        {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
+        {"fluids",
+         {},
+         {{"held", fluids_held},
+          {"amount", fluids_amount},
+          {"capacity", fluids_capacity},
+          {"space", fluids_space},
+          {"put", fluids_put},
+          {"take", fluids_take},
+          {"move", fluids_move}}},
+        {"recipes",
+         {},
+         {{"get", recipes_get},
+          {"giving", recipes_giving},
+          {"taking", recipes_taking},
+          {"at", recipes_at}}},
+        {"ground",
+         {},
+         {{"stack", ground_stack},
+          {"stacks", ground_stacks},
+          {"data", ground_data},
+          {"drop", ground_drop},
+          {"take", ground_take},
+          {"store", ground_store},
+          {"give", ground_give},
+          {"eject_container", ground_eject_container},
+          {"eject_player", ground_eject_player}}},
+        {"storage",
+         {{"on_upgrade", MOSSHOLM_SCRIPT_API_TYPES_HOOK_STORAGE_UPGRADE}},
+         {{"get", storage_get}, {"set", storage_set}, {"keys", storage_keys}}},
         {"networks",
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_NETWORKS_CHANGED}},
          {{"at", networks_at}, {"count", networks_count}, {"members", networks_members}}},
         {"mods",
          {{"on_message", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE}},
          {{"has", mods_has}, {"read", mods_read}, {"send", mods_send}}},
+        {"transactions",
+         {{"on_ended", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TRANSACTIONS_ENDED}},
+         {{"open", transactions_open}}},
         {"particles", {}, {{"emit", particles_emit}}},
         {"sounds", {}, {{"play", sounds_play}}},
         {"time",
@@ -2079,6 +2462,32 @@ extern "C" bool exports_mod_mods_message(mod_mods_message_event_t* e, mod_list_c
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE, ret, err);
 }
 
+extern "C" bool exports_mod_transactions_ended(mod_transactions_ended_event_t* e,
+                                               mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 4);
+    word("tag", e->tag);
+    lua_pushboolean(script, e->done);
+    lua_setfield(script, -2, "done");
+    if (e->why.is_some)
+        word("why", e->why.val);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    mossholm_script_api_types_transactions_ended_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TRANSACTIONS_ENDED, ret, err);
+}
+
+extern "C" bool exports_mod_storage_upgrade(mod_storage_upgrade_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 2);
+    lua_pushnumber(script, static_cast<double>(e->was));
+    lua_setfield(script, -2, "was");
+    lua_pushnumber(script, static_cast<double>(e->version));
+    lua_setfield(script, -2, "version");
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_STORAGE_UPGRADE, ret, err);
+}
+
 extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_command_t* ret,
                                          mod_string_t* err) {
     lua_createtable(script, 0, 2);
@@ -2154,6 +2563,19 @@ extern "C" bool exports_mod_blocks_changed(mod_blocks_changed_event_t* e,
     block_told(*e);
     mossholm_script_api_types_blocks_changed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_CHANGED, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_item_rested(mod_blocks_item_rested_event_t* e,
+                                               mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    cell(e->at, e->block);
+    lua_pushnumber(script, e->id);
+    lua_setfield(script, -2, "id");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_blocks_item_rested_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_ITEM_RESTED, ret, err);
 }
 
 extern "C" bool exports_mod_blocks_neighbor_changed(mod_blocks_neighbor_changed_event_t* e,

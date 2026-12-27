@@ -11,6 +11,7 @@ use bevy::log::warn;
 use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
+    catalogue::{Catalogue, CataloguePack},
     creature_looks::{CreatureLookPack, CreatureLooks},
     item_looks::{
         EveryItem, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
@@ -281,6 +282,34 @@ pub fn load_status_looks(
     Ok(looks)
 }
 
+/// The tabs every pack gives the catalogue (ADR 0099), or `packs` alone. A pack without the folder has none.
+pub fn load_catalogue(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<Catalogue> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let files = read_optional_folder(&dir.join("assets/catalogue"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, files)| CataloguePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::catalogue::load_catalogue(&packs).context("loading the tabs of the catalogue")
+}
+
 /// What every pack says its creatures look like (ADR 0096), or `packs` alone. A model that is not there, or is
 /// too large, costs the look alone: the creature is drawn as a box.
 pub fn load_creature_looks(
@@ -435,7 +464,7 @@ pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
 /// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/`, its
-/// `skies/` and its `gauges/`.
+/// `skies/`, its `gauges/` and its `modes/`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -446,6 +475,7 @@ struct PackFiles {
     screens: Vec<(String, String)>,
     skies: Vec<(String, String)>,
     gauges: Vec<(String, String)>,
+    modes: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -464,6 +494,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
                 skies: read_optional_folder(&dir.join("skies"), read_block_files)?,
                 gauges: read_optional_folder(&dir.join("gauges"), read_block_files)?,
+                modes: read_optional_folder(&dir.join("modes"), read_block_files)?,
             })
         })
         .collect()
@@ -482,6 +513,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
             screen_files: &pack.screens,
             sky_files: &pack.skies,
             gauge_files: &pack.gauges,
+            mode_files: &pack.modes,
         })
         .collect()
 }

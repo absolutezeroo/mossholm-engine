@@ -574,9 +574,10 @@ fn an_unknown_floor_field_is_rejected_with_position() {
 fn empty_biome_table_is_rejected() {
     let mut s = core();
     s.biomes.clear();
-    // What names a biome is reported too without them: the placements, the surface rules.
+    // What names a biome is reported too without them: the placements, the surface rules, the veins.
     s.features = FeatureSettings::default();
     s.surface.clear();
+    s.veins.clear();
     assert_eq!(
         validate_worldgen(&s, &registry()),
         [ContentError::EmptyTable("biomes".into())]

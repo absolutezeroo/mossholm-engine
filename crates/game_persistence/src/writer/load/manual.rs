@@ -37,6 +37,7 @@ impl ManualPlayerLoads {
                 | LoadRequest::Sky { .. }
                 | LoadRequest::Container { .. }
                 | LoadRequest::Lying { .. }
+                | LoadRequest::Creatures { .. }
                 | LoadRequest::Surface { .. } => {}
             }
         }

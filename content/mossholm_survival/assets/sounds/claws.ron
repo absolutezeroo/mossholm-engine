@@ -1,0 +1,8 @@
+// The claws of a crab.
+(
+    files: ["claws_1", "claws_2", "claws_3"],
+    volume: (0.25, 0.4),
+    pitch: (0.9, 1.15),
+    heard_from: 12,
+    category: creatures,
+)

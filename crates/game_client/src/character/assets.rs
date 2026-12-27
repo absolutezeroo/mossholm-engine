@@ -49,8 +49,8 @@ impl Loading {
 }
 
 /// Why `model` will never be there with all it names (an image of its own file or of another); `None`
-/// while it may.
-pub(super) fn never_loads(server: &AssetServer, model: &Handle<Gltf>) -> Option<String> {
+/// while it may. A picture by itself is asked the same way.
+pub(super) fn never_loads<A: Asset>(server: &AssetServer, model: &Handle<A>) -> Option<String> {
     if let LoadState::Failed(problem) = server.load_state(model) {
         return Some(problem.to_string());
     }

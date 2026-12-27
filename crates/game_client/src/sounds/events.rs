@@ -189,7 +189,9 @@ pub(super) fn players_do(
             for sound in looks.0.of_state(&blocks.0, block, event) {
                 plays.push(Play {
                     own: one.own,
-                    ..Play::at(sound, one.at).loud(loud)
+                    loud: loud * one.heard.0,
+                    pitch: one.heard.1,
+                    ..Play::at(sound, one.at)
                 });
             }
         }
@@ -211,6 +213,7 @@ mod tests {
             at: Vec3::ZERO,
             half: 0.3,
             speed: Vec3::X * 4.3,
+            heard: (1.0, 1.0),
         }
     }
 

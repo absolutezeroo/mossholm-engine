@@ -101,13 +101,13 @@ pub(super) fn times(at_s: f32, every_s: Option<f32>, (before, now): Moment) -> b
     times(now) > before.map_or(0.0, times)
 }
 
-fn starts(one: &ClipParticles, moment: Moment) -> bool {
+pub(super) fn starts(one: &ClipParticles, moment: Moment) -> bool {
     times(one.at_s, one.every_s, moment)
 }
 
 /// Goes on by `seconds` in what `key` names: how long it had been played, `None` when it begins now, and
 /// how long it has been.
-fn goes_on<K: PartialEq + Copy>(held: &mut Option<(K, f32)>, key: K, seconds: f32) -> Moment {
+pub(super) fn goes_on<K: PartialEq>(held: &mut Option<(K, f32)>, key: K, seconds: f32) -> Moment {
     match held {
         Some((last, time)) if *last == key => {
             let before = *time;

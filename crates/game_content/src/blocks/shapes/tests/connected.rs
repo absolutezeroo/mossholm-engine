@@ -112,6 +112,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     let verified =
@@ -150,6 +151,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         &Default::default(),
         &crate::gauges::GaugeTable::default(),
         &Default::default(),
+        &crate::modes::ModeTable::default(),
     )
     .unwrap();
     crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();

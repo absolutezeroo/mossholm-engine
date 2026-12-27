@@ -1,0 +1,8 @@
+// Counts each player's visits: see `scripts/visits.luau`.
+(
+    color: (90, 130, 200),
+    components: [
+        interact(action: use),
+        script(id: "examples:visits", params: {}),
+    ],
+)

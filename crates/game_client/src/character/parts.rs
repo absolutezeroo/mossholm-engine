@@ -271,15 +271,15 @@ fn move_part(
     names: Query<'_, '_, &Name>,
     mut commands: Commands<'_, '_>,
 ) {
-    let bones = bones_under(part, &clips, (&children, &names), &mut commands);
+    let bones = bones_under(part, clips.bones(), (&children, &names), &mut commands);
     let animator = PartAnimator::new(model, clips, bones);
     commands.entity(part).try_insert(animator);
 }
 
 /// The nodes of the model spawned under `model` that `clips` move, in their order, marked as moved by them.
-pub(super) fn bones_under(
+pub(super) fn bones_under<'a>(
     model: Entity,
-    clips: &PartClips,
+    moved: impl Iterator<Item = &'a str>,
     (children, names): (&Query<'_, '_, &Children>, &Query<'_, '_, &Name>),
     commands: &mut Commands<'_, '_>,
 ) -> Vec<Option<Entity>> {
@@ -290,7 +290,7 @@ pub(super) fn bones_under(
             nodes.entry(name.as_str()).or_insert(node);
         }
     }
-    let bones: Vec<_> = clips.bones().map(|bone| nodes.get(bone).copied()).collect();
+    let bones: Vec<_> = moved.map(|bone| nodes.get(bone).copied()).collect();
     for bone in bones.iter().flatten() {
         commands.entity(*bone).try_insert(PartBone);
     }

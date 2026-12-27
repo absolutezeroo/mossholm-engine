@@ -84,10 +84,13 @@ impl Game {
 
     fn set(&mut self, at: BlockPos, name: &str) {
         let id = self.block(name);
-        self.app
-            .world_mut()
-            .resource_mut::<VoxelWorld>()
-            .set_block(at, id);
+        let fluid = self.app.world().resource::<Blocks>().fluid(id).is_some();
+        let mut world = self.app.world_mut().resource_mut::<VoxelWorld>();
+        if fluid {
+            world.set_fluid(at, id);
+        } else {
+            world.set_block(at, id);
+        }
     }
 
     /// One tick, that brings the player to `feet`.
@@ -212,19 +215,22 @@ fn a_fluid_that_burns_takes_each_half_second_what_it_does_in_one() {
 }
 
 #[test]
-fn who_builds_freely_is_spared() {
+fn who_nothing_harms_is_spared() {
     let mut game = Game::on("magma_block");
-    let mut player = game.app.world_mut().entity_mut(game.player);
-    player.remove::<PaysForBlocks>();
+    let unharmed = game_content::modes::ModeRules {
+        harmed: false,
+        ..Default::default()
+    };
+    crate::test_support::live_by(&mut game.app, game.player, unharmed);
     let before = game.life();
-    // The tick that sees it builds freely, then all of those after.
+    // The tick that sees its mode, then all of those after.
     game.stands(1);
     game.falls(60);
     game.stands(60);
     assert_eq!(game.life(), before);
     assert!(game.dead().is_none());
 
-    // But of what is asked for: `/harm` is for worlds where everyone builds freely.
+    // But of what is asked for: `/harm` is for whoever is named.
     let now = game.clock;
     game.app
         .world_mut()
@@ -237,6 +243,32 @@ fn who_builds_freely_is_spared() {
         });
     game.stands(1);
     assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
+}
+
+/// One who flew and may not any more falls without harm, once: the next fall is one like any other.
+#[test]
+fn a_flight_taken_away_ends_without_harm() {
+    let mut game = Game::on("stone");
+    game.stands(1);
+    let before = game.life();
+    let spare = |game: &mut Game| {
+        let mut gauges = game.app.world_mut().get_mut::<PlayerGauges>(game.player);
+        gauges.as_mut().unwrap().spare_fall();
+    };
+    spare(&mut game);
+    game.falls(10);
+    game.stands(1);
+    assert_eq!(game.life(), before);
+    game.falls(10);
+    game.stands(1);
+    let hurt = game.life();
+    assert!(hurt < before);
+    // On the ground already, nothing is kept for later.
+    spare(&mut game);
+    game.stands(1);
+    game.falls(10);
+    game.stands(1);
+    assert!(game.life() < hurt);
 }
 
 /// Where nothing harms, only a command does; one step out, everything does again.
@@ -375,6 +407,37 @@ fn one_who_asks_is_back_whole_at_the_spawn_point() {
     player.get_mut::<SimPos>().unwrap().0 = HOME;
     game.stands(2);
     assert_eq!(game.life(), 20_000);
+}
+
+/// What it does is not known there, so nobody is found dead: it is once the cells are back, however well fed.
+#[test]
+fn one_emptied_next_to_a_chunk_that_is_not_loaded_dies_once_it_is_back() {
+    let mut game = Game::on("stone");
+    let names = game.app.world().resource::<GaugeNames>();
+    let [life, hunger] = [LIFE, HUNGER].map(|name| names.number(name).unwrap());
+    let set = |game: &mut Game, number, value| {
+        game.app
+            .world_mut()
+            .resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                let mut gauges = world.get_mut::<PlayerGauges>(game.player).unwrap();
+                gauges.set(&rules, number, value, game.clock).unwrap();
+            });
+    };
+    set(&mut game, hunger, 20_000);
+    set(&mut game, life, 10_000);
+    game.stands(2 * TICK_HZ);
+    assert!(game.life() > 10_000, "it heals");
+
+    let here = ChunkPos::new(0, 0, 0);
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    world.remove_chunk(here);
+    set(&mut game, life, 0);
+    game.stands(2 * TICK_HZ);
+    assert_eq!((game.life(), game.dead().is_some()), (0, false));
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    world.insert_chunk(here, ChunkStorage::default());
+    game.stands(1);
+    assert!(game.dead().is_some() && game.inert());
 }
 
 /// Only its empty gauge is saved: it dies again as it enters, without a word on what of.

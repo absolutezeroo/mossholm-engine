@@ -11,7 +11,8 @@ use super::*;
 use crate::inventory::{InventoryLimits, ItemIds};
 use crate::world::ChunkSaves;
 
-const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
+    depends: [(id: "mossholm", version: "*")])"#;
 
 /// What was told: the item and the block.
 #[derive(Resource, Default)]
@@ -37,6 +38,7 @@ impl Game {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         };
         let pack = PackSource {
             dir: "content/m",
@@ -99,7 +101,6 @@ impl Game {
                 PlayerAction::default(),
                 UsingItem::default(),
                 Cooldowns::default(),
-                PaysForBlocks,
             ))
             .id();
         Self {
@@ -304,29 +305,68 @@ fn a_tick_far_ahead_delays_nothing() {
     assert_eq!(game.told().len(), 1);
 }
 
-/// Whoever holds it back or not, whatever of its group is used, and even by one who pays for nothing.
+/// Its player holds one `name`, the first of its slots, and that alone.
+fn hold(game: &mut Game, name: &str) -> ItemTypeId {
+    let stack = StoredStack {
+        item: ItemId::new(9).unwrap(),
+        name: name.to_owned(),
+        quantity: std::num::NonZeroU16::MIN,
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    };
+    let held = Inventory::from_stored(vec![stack]);
+    game.app.world_mut().entity_mut(game.player).insert(held);
+    game.app.world().resource::<Items>().id_of(name).unwrap()
+}
+
+/// In a mode whose items are free, nothing is waited for: neither what was started before, nor another use.
+#[test]
+fn free_items_wait_for_nothing() {
+    let mut game = Game::new();
+    let horn = hold(&mut game, "m:horn");
+    game.use_it(horn, None, BETWEEN_USES);
+    game.use_it(horn, None, BETWEEN_USES);
+    assert_eq!((game.told().len(), game.refused()), (1, 1));
+    let free = game_content::modes::ModeRules {
+        free_items: true,
+        ..Default::default()
+    };
+    let player = game.player;
+    crate::test_support::live_by(&mut game.app, player, free);
+    for _ in 0..2 {
+        game.use_it(horn, None, BETWEEN_USES);
+    }
+    assert_eq!((game.told().len(), game.refused()), (3, 1));
+    // It must hold it all the same.
+    let other = game.other;
+    game.use_it(other, None, BETWEEN_USES);
+    assert_eq!((game.told().len(), game.refused()), (3, 2));
+}
+
+/// Whatever of its group is used, whoever holds it back or not.
 #[test]
 fn an_item_waits_for_the_cooldown_of_its_group() {
     let mut game = Game::new();
-    let player = game.player;
-    (game.app.world_mut().entity_mut(player)).remove::<PaysForBlocks>();
-    let items = game.app.world().resource::<Items>();
-    let (horn, pipe) = (
-        items.id_of("m:horn").unwrap(),
-        items.id_of("m:pipe").unwrap(),
-    );
+    let horn = hold(&mut game, "m:horn");
     game.use_it(horn, None, 1);
     let started = game.app.world().resource::<Tick>().0;
     assert_eq!((game.told().len(), game.refused()), (1, 0));
 
+    let pipe = hold(&mut game, "m:pipe");
     game.use_it(pipe, None, BETWEEN_USES);
     assert_eq!((game.told().len(), game.refused()), (1, 1));
-    game.use_it(game.other, None, BETWEEN_USES);
+    let other = game.app.world().resource::<Items>().get(game.other);
+    let other = other.unwrap().name.clone();
+    let other = hold(&mut game, &other);
+    game.use_it(other, None, BETWEEN_USES);
     assert_eq!((game.told().len(), game.refused()), (2, 1));
 
     // A second, 30 ticks: refused at the last one.
     let now = game.app.world().resource::<Tick>().0;
     game.ticks(started + 29 - now - 1);
+    hold(&mut game, "m:pipe");
     game.use_it(pipe, None, 1);
     assert_eq!((game.told().len(), game.refused()), (2, 2));
     game.use_it(pipe, None, BETWEEN_USES);

@@ -1,20 +1,26 @@
-//! What creatures there may be: those of the packs, each with the body it moves with and its deeds.
+//! What creatures there may be: those of the packs, each with the body it moves with and what it decides by.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::log::warn;
 use bevy::prelude::Resource;
-use game_content::creatures::{Deed, PackCreatures};
+use game_content::creatures::{Creature, PackCreatures};
 use game_protocol::CreatureName;
 use game_sim::{Bodies, BodyId, BodyState, Posture};
+use game_voxel::{BlockId, BlockRegistry};
+
+use super::rules::Rules;
+use crate::mechanisms::{FlowRules, TouchRules};
 
 /// One of [`Kinds`], for as long as they are the same.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) struct KindId(usize);
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Kind {
     pub name: CreatureName,
     pub body: BodyId,
-    pub does: Vec<Deed>,
+    pub(super) rules: Rules,
 }
 
 impl Kind {
@@ -32,19 +38,32 @@ impl Kind {
 pub(crate) struct Kinds(Vec<Kind>);
 
 impl Kinds {
-    /// Those of `creatures` whose body is among `bodies`: the content was checked, so all of them.
-    pub(crate) fn new(creatures: &PackCreatures, bodies: Option<&Bodies>) -> Self {
-        let kinds = creatures.iter().filter_map(|(name, creature)| {
-            let body = bodies.and_then(|bodies| bodies.named(&creature.body));
-            let (Some(kind), Some(body)) = (CreatureName::new(name), body) else {
-                warn!(name, body = %creature.body, "a creature is left out");
-                return None;
-            };
-            Some(Kind {
-                name: kind,
-                body,
-                does: creature.does.clone(),
+    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks`, those of `hurts` harming who
+    /// is on them ([`what_hurts`]): the content was checked, so all of them.
+    pub(crate) fn new(
+        creatures: &PackCreatures,
+        bodies: Option<&Bodies>,
+        blocks: Option<&BlockRegistry>,
+        hurts: &BTreeSet<BlockId>,
+    ) -> Self {
+        let kept: Vec<(CreatureName, BodyId, &Creature)> = (creatures.iter())
+            .filter_map(|(name, creature)| {
+                let body = bodies.and_then(|bodies| bodies.named(&creature.body));
+                let (Some(kind), Some(body)) = (CreatureName::new(name), body) else {
+                    warn!(name, body = %creature.body, "a creature is left out");
+                    return None;
+                };
+                Some((kind, body, creature))
             })
+            .collect();
+        // Their numbers first: each may speak of any other.
+        let ids: BTreeMap<&str, KindId> = (kept.iter().enumerate())
+            .map(|(index, (name, ..))| (name.as_str(), KindId(index)))
+            .collect();
+        let kinds = kept.iter().map(|(name, body, creature)| Kind {
+            name: name.clone(),
+            body: *body,
+            rules: Rules::new(creature, &ids, blocks, hurts),
         });
         Self(kinds.collect())
     }
@@ -65,6 +84,17 @@ impl Kinds {
     }
 }
 
+/// The `blocks` and the fluids that harm a body, by the rules of a world.
+pub(crate) fn what_hurts(
+    blocks: &BlockRegistry,
+    (flow, touch): (&FlowRules, &TouchRules),
+) -> BTreeSet<BlockId> {
+    let burns = |id| (flow.contact(id)).is_some_and(|contact| contact.damage > 0);
+    (blocks.ids())
+        .filter(|&id| touch.hurt(id).is_some() || burns(id))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,7 +104,7 @@ mod tests {
         let kind = |name: &str| Kind {
             name: CreatureName::new(name).unwrap(),
             body: BodyId(1),
-            does: Vec::new(),
+            rules: Rules::default(),
         };
         let kinds = Kinds(vec![kind("a:grazer"), kind("b:grazer"), kind("b:hopper")]);
         assert_eq!(kinds.named("hopper"), Some(KindId(2)));
@@ -90,6 +120,23 @@ mod tests {
             game_content::creatures::MAX_CREATURE_NAME_BYTES,
             game_protocol::MAX_CONTENT_NAME_BYTES
         );
+        assert_eq!(
+            game_content::creatures::MAX_ACT_NAME_BYTES,
+            game_protocol::MAX_ACT_NAME_BYTES
+        );
+    }
+
+    /// The content was checked: no deed, nor anybody, is left out as it is made ready.
+    #[test]
+    fn every_deed_of_the_game_is_ready() {
+        let content = super::super::tests::shipped();
+        for (kind, (name, creature)) in content.kinds.0.iter().zip(content.creatures.iter()) {
+            assert_eq!(kind.name.as_str(), name);
+            assert_eq!(kind.rules.does.len(), creature.does.len(), "{name}");
+            assert_eq!(kind.rules.feels.len(), creature.feels.len(), "{name}");
+            let measures = kind.rules.measures.len();
+            assert_eq!(measures, creature.gauges.iter().len(), "{name}");
+        }
     }
 
     #[test]

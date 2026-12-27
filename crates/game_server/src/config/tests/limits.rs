@@ -102,7 +102,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              spread_changes_per_chunk_per_tick: 36, spread_checks_per_tick: 37, \
              max_spreads_per_chunk: 38, max_waiting_fluid_borders: 39, \
              signal_cells_per_tick: 40, signal_network_max_cells: 41, \
-             structure_cells_per_tick: 42)",
+             structure_cells_per_tick: 42, fluid_moves_per_tick: 43)",
         ),
         &[],
     );
@@ -176,6 +176,10 @@ fn lowered_world_settings_reach_the_world_limits() {
             },
             matches: crate::mechanisms::MatchLimits {
                 cells: 42,
+                retry_ticks: 23,
+            },
+            reservoirs: crate::mechanisms::ReservoirLimits {
+                moves: 43,
                 retry_ticks: 23,
             },
         }
@@ -302,4 +306,14 @@ fn the_settings_of_the_creatures_reach_their_limits() {
     assert_eq!((limits.most, limits.moved_per_tick), (20, 30));
     assert_eq!((limits.told_radius, limits.alive_radius), (2, 7));
     assert_eq!(of(6, 3).alive_radius, 7);
+    let ways = config(
+        Some(
+            "(creature_ways_per_tick: 3, creature_way_places: 500, creature_way_threads: 2, \
+             creature_save_interval_ticks: 90)",
+        ),
+        &[],
+    );
+    let limits = ways.creature_limits();
+    assert_eq!((limits.ways_per_tick, limits.way_places), (3, 500));
+    assert_eq!((limits.way_threads, limits.save_interval), (2, 90));
 }

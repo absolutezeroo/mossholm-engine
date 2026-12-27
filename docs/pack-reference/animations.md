@@ -44,31 +44,8 @@ The clip of a slot of the body.
 | `model` | text | allowed | The `.glb` that holds it, from the pack's folder; without one, the character's own model. Once loaded, from the content folder. |
 | `stride` | number | allowed | How far a cycle goes, in blocks: what its feet were drawn for. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
-| `particles` | list of [ClipParticles](#clipparticles) | allowed | The particles that go with this movement: `[(effect: "mymod:trail", from: "back", every_s: 0.1)]`. |
-| `sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds that go with this movement: `[(sound: "mymod:flap", every_s: 0.5)]`. Its steps come with the ground, not from here. |
-
-## ClipParticles
-
-Particles that go with a movement or an emote.
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `effect` | text | refused | The effect, `pack:name` of `assets/particles/<name>.ron`. |
-| `from` | text | allowed | The bone or attach point it starts from; the feet when left out. |
-| `offset` | `(…)` of number, number, number | allowed | How far from it, in blocks along the bone's own sides: -8 to 8 each. |
-| `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
-| `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
-
-## ClipSounds
-
-A sound that goes with a movement or an emote. The steps are not here: they come with the ground.
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `sound` | text | refused | The sound, `pack:name` of `assets/sounds/<name>.ron`. |
-| `from` | text | allowed | The bone or attach point it comes from; the feet when left out. |
-| `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
-| `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
+| `particles` | list of [ClipParticles](creature-looks.md#clipparticles) | allowed | The particles that go with this movement: `[(effect: "mymod:trail", from: "back", every_s: 0.1)]`. |
+| `sounds` | list of [ClipSounds](creature-looks.md#clipsounds) | allowed | The sounds that go with this movement: `[(sound: "mymod:flap", every_s: 0.5)]`. Its steps come with the ground, not from here. |
 
 ## StrikeClip
 
@@ -129,10 +106,10 @@ long the item takes.
 | `first_person` | text | allowed | As `StrikeClip::first_person`. Without one, its own player sees its arms down. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
 | `with` | [InHand](#inhand) | allowed | What must be in hand for it; anything, without it. |
-| `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`: while it lasts. |
-| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `BodyClip::sounds`: while it lasts. |
-| `end_particles` | list of [ClipParticles](#clipparticles) | allowed | The particles given off once, as one is consumed: without `at_s` nor `every_s`. |
-| `end_sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds made once, as one is consumed: without `at_s` nor `every_s`. |
+| `particles` | list of [ClipParticles](creature-looks.md#clipparticles) | allowed | As `BodyClip::particles`: while it lasts. |
+| `sounds` | list of [ClipSounds](creature-looks.md#clipsounds) | allowed | As `BodyClip::sounds`: while it lasts. |
+| `end_particles` | list of [ClipParticles](creature-looks.md#clipparticles) | allowed | The particles given off once, as one is consumed: without `at_s` nor `every_s`. |
+| `end_sounds` | list of [ClipSounds](creature-looks.md#clipsounds) | allowed | The sounds made once, as one is consumed: without `at_s` nor `every_s`. |
 
 ## EmoteClip
 
@@ -145,8 +122,8 @@ for.
 | `model` | text | allowed | As `BodyClip::model`. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
 | `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |
-| `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`. |
-| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `BodyClip::sounds`. |
+| `particles` | list of [ClipParticles](creature-looks.md#clipparticles) | allowed | As `BodyClip::particles`. |
+| `sounds` | list of [ClipSounds](creature-looks.md#clipsounds) | allowed | As `BodyClip::sounds`. |
 
 ## StatusClip
 
@@ -158,8 +135,8 @@ body does, which goes on walking, falling and holding. Played in a loop, but whi
 | `clip` | text | refused | The clip's name in its model. |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
-| `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`: as long as it has the status, on the same beat as the clip. What comes at no set moment goes in the status's look, `assets/statuses/`. |
-| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `particles`, what it is heard with. |
+| `particles` | list of [ClipParticles](creature-looks.md#clipparticles) | allowed | As `BodyClip::particles`: as long as it has the status, on the same beat as the clip. What comes at no set moment goes in the status's look, `assets/statuses/`. |
+| `sounds` | list of [ClipSounds](creature-looks.md#clipsounds) | allowed | As `particles`, what it is heard with. |
 
 ## Poise
 

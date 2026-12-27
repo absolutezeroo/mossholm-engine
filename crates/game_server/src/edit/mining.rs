@@ -68,7 +68,7 @@ impl EditLimiter {
     }
 
     /// It mines no more: what it breaks next is mined from its own start.
-    pub(super) fn stop_mining(&mut self) {
+    pub(crate) fn stop_mining(&mut self) {
         self.mining = None;
     }
 

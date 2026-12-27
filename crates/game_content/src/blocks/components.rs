@@ -49,6 +49,7 @@ mod named;
 mod network;
 mod parse;
 mod pushes;
+mod reservoirs;
 mod responds;
 mod rules;
 mod senses;
@@ -115,6 +116,11 @@ pub use pushes::{
 pub(super) use pushes::{
     every_component, name_problems as push_name_problems, tags_of as push_tags_of,
 };
+pub(super) use reservoirs::reservoirs_of;
+pub use reservoirs::{
+    FLUID_AMOUNTS, MAX_RESERVOIR_SIDES, PourRule, ReservoirRule, ReservoirSide, ReservoirSideRule,
+    Reservoirs, SOURCE_AMOUNT, load_reservoirs,
+};
 pub use responds::{
     BodyDeed, MAX_BODY_REACH, MAX_EFFECT_NAME_BYTES, MAX_NEAR, MAX_NEAR_CELLS,
     MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS,
@@ -127,7 +133,7 @@ pub(super) use responds::{
 pub(super) use senses::senses_of;
 pub use senses::{
     Counted, MAX_SENSED_AWAY, MAX_SENSED_CELLS, MAX_SENSED_KEEPS_MS, MAX_SENSED_NAMES,
-    MAX_SENSED_SIDE, MAX_SENSED_SPEED, MAX_SENSED_STEPS, SenseRule, Senses, load_sensed,
+    MAX_SENSED_SIDE, MAX_SENSED_SPEED, MAX_SENSED_STEPS, SenseRule, Senses, Steps, load_sensed,
 };
 pub(super) use signal::type_signal;
 pub use signal::{
@@ -632,7 +638,7 @@ pub enum Component {
     /// left where the reach ends) or `none`, which a block that repels cannot have. `max_speed` (0.1 to
     /// 20, 4): past it, it adds nothing. What is drawn weighs nothing, and stays in the middle once
     /// there, or against the block when that one is solid; what is pushed away keeps its weight, so
-    /// that lifting it takes a `strength` past 28. Several add up, the nearest 8, and of one chunk 64
+    /// that lifting it takes a `strength` past 28. All that reach a stack add up; of one chunk, 64
     /// act. Per state: a permutation switches it on and off.
     Field {
         mode: FieldMode,
@@ -913,6 +919,61 @@ pub enum Component {
         #[serde(default)]
         times: Option<u8>,
     },
+    /// The block keeps some of one fluid (ADR 0098), counted in thousandths of a source: 1000 is what a
+    /// source comes to. It belongs to the cell: a change of state keeps it, and what breaks the block or
+    /// puts another one there loses it. `holds`: the most it keeps, up to a million sources. `accepts`:
+    /// which fluids, by the full names of their blocks or tags of them (`#ns:tag`); none named: any. It
+    /// keeps one fluid at a time, and takes another once empty. `shows`: a property, a `bool` (it holds
+    /// some) or an `int(0, n)` with `n` up to 15 (0 is empty, `n` full, and the others share what is
+    /// between), that nothing else writes; which fluid it is, the block does not show. `sides`: what may
+    /// pass by each side, `(from: [up], may: [put])`; without it, both ways by every side. Needs
+    /// `push(reaction: stays)`. Per type (root list only).
+    Reservoir {
+        holds: u32,
+        #[serde(default)]
+        accepts: Vec<String>,
+        #[serde(default)]
+        shows: Option<String>,
+        #[serde(default)]
+        sides: Vec<ReservoirSide>,
+    },
+    /// The block fills its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `from`:
+    /// its sides, in their order, where it takes up to `amount` (250) thousandths of a source from the
+    /// `reservoir` that stands against it, by what the `sides` of that one let it `take`. `sources`
+    /// (false): it also takes a source that lies there, away from the world, once it has room for all of
+    /// it. In a permutation, it does so in these states alone. Needs a `reservoir`.
+    Draws {
+        from: Vec<LocalFace>,
+        #[serde(default)]
+        sources: bool,
+        #[serde(default = "reservoirs::amount")]
+        amount: u32,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+    },
+    /// The block empties its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `to`:
+    /// its sides, in their order, where it gives up to `amount` (250) thousandths of a source to the
+    /// `reservoir` that stands against it, by what the `sides` of that one let it `put`, or goes on to its
+    /// next side when nothing goes in. `sources` (false): it also makes a source there, where the fluid may
+    /// be and is not a source yet, once it holds one. In a permutation, it does so in these states alone.
+    /// Needs a `reservoir`.
+    Drains {
+        to: Vec<LocalFace>,
+        #[serde(default)]
+        sources: bool,
+        #[serde(default = "reservoirs::amount")]
+        amount: u32,
+        #[serde(
+            rename = "every_s",
+            default = "movers::every_ms",
+            deserialize_with = "crate::seconds::seconds"
+        )]
+        every_ms: u32,
+    },
     /// What a player holds changes the block when it uses it: at most 16 `rules`, the first that fits being the one.
     /// Each: `by` (an item, a tag of items, or a class of tools), then `into`, the block it becomes, or `set`,
     /// the properties it changes; if wanted, the `faces` pressed, the states it is in (`when`), `above: clear`,
@@ -1137,6 +1198,9 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Works { .. }
         | Component::Gathers { .. }
         | Component::Throws { .. }
+        | Component::Reservoir { .. }
+        | Component::Draws { .. }
+        | Component::Drains { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -1208,6 +1272,9 @@ impl Component {
             Self::Works { .. } => "works",
             Self::Gathers { .. } => "gathers",
             Self::Throws { .. } => "throws",
+            Self::Reservoir { .. } => "reservoir",
+            Self::Draws { .. } => "draws",
+            Self::Drains { .. } => "drains",
             Self::Worked { .. } => "worked",
         }
     }
@@ -1260,6 +1327,7 @@ impl Component {
             | Self::Opens { .. }
             | Self::KeepsData
             | Self::Works { .. }
+            | Self::Reservoir { .. }
             | Self::Worked { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
@@ -1278,6 +1346,8 @@ impl Component {
             | Self::DestroysItems { .. }
             | Self::Gathers { .. }
             | Self::Throws { .. }
+            | Self::Draws { .. }
+            | Self::Drains { .. }
             | Self::Script { .. } => false,
         }
     }

@@ -196,6 +196,9 @@ pub struct MoveAbilities {
     /// Does nothing by itself (protocol v44, ADR 0086: a dead player): whatever its input says, its
     /// body stands where it is, or falls.
     pub inert: bool,
+    /// Flies all the time, if it may fly at all (protocol v57, ADR 0099): `MoveInput::FLY` is set
+    /// whatever its input says.
+    pub aloft: bool,
 }
 
 impl MoveAbilities {
@@ -206,6 +209,7 @@ impl MoveAbilities {
         Self {
             fly: self.fly && !self.inert && body.can.has(Modes::FLY),
             noclip: self.noclip && !self.inert && body.can.has(Modes::NOCLIP),
+            aloft: self.aloft && self.fly && !self.inert && body.can.has(Modes::FLY),
             ..self
         }
     }
@@ -294,7 +298,7 @@ pub(crate) struct Strokes {
 /// Rules:
 /// - opposite buttons cancel out (FORWARD + BACK = no forward movement); SNEAK wins over SPRINT;
 /// - `MoveInput::FLY` is cleared unless `state.abilities.fly`: without the capability, the bit
-///   changes nothing at all (ADR 0026);
+///   changes nothing at all (ADR 0026); it is set for one that is `aloft` (ADR 0099);
 /// - flying (FLY held and allowed): no gravity, JUMP moves up and SNEAK down (both cancel),
 ///   SPRINT speeds up the horizontal motion only, SNEAK does not slow it; no jump, and the jump
 ///   buffer and coyote time are cleared; landing does not leave flight; every acceleration is
@@ -353,6 +357,7 @@ pub fn step_player(
     let MoveAbilities {
         fly: may_fly,
         noclip: may_noclip,
+        aloft,
         ..
     } = next.abilities.within(body);
     if !may_fly {
@@ -364,6 +369,9 @@ pub fn step_player(
     let mut modes = input.modes & MoveInput::ALL_MODES;
     if next.abilities.inert {
         (buttons, modes) = (0, 0);
+    }
+    if aloft {
+        buttons |= MoveInput::FLY;
     }
     if !may_noclip {
         modes &= !MoveInput::NOCLIP;

@@ -1,0 +1,6 @@
+// A tab of the catalogue (ADR 0099): tools and weapons.
+(
+    icon: "iron_pickaxe",
+    order: 50,
+    items: ["*_sword", "*_pickaxe", "*_axe", "*_shovel", "*_hoe", "wooden_hammer", "*bucket"],
+)

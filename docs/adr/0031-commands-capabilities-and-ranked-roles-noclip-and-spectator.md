@@ -11,6 +11,8 @@ Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a
 
 # ADR-0031: Commands, capabilities and ranked roles, noclip and spectator
 
+> Amended by ADR 0099 (proposed, 2026-12-27): there is no closed `GameMode`. A mode is a pack's file of rules, `PlayerMode` its number on each player; a world that allows cheats no longer makes blocks free, it allows commands. Hiding a spectator from the others is still to be made.
+
 ## Context and problem statement
 
 Step D5 of `docs/ROADMAP.md`: a command system, roles and a true noclip. Today flight is the only granted ability (ADR 0026: `FlightPolicy`, set once at spawn from the link's identity), there is no way for a host or an admin to act on the world or on players, and ADR 0029 (servers up to 1000 players, solo and LAN co-op) needs moderation and an operator bootstrap before dedicated servers open past the LAN (X1). Commands will also be the first way server-side Wasm mods (ADR 0013) expose features. The research (`reports/Command system and roles.md`, notes in `research_notes/Command system and roles/`) compared Minecraft's Brigadier, Luanti, Vintage Story, LuckPerms, Factorio, Valheim and Rust, read this codebase, and found six traps in it.

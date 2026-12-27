@@ -12,8 +12,8 @@ a row when it has several.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `files` | list of text | refused | Its recordings, `name` for `assets/audio/<name>.ogg` of this pack or `pack:name` for one of a pack it depends on: 1 to 32. Ogg Vorbis, at most 1 MiB and 120 seconds, 8 to 48 kHz; one channel for what comes from somewhere, two for what is all around. |
-| `volume` | [Between](particles.md#between) | allowed | How loud, 0 to 4: one number, or two to draw between each time. 1 is the recording as it is. |
-| `pitch` | [Between](particles.md#between) | allowed | How high and fast, 0.25 to 4: 2 is an octave higher. |
+| `volume` | [Between](creatures.md#between) | allowed | How loud, 0 to 4: one number, or two to draw between each time. 1 is the recording as it is. |
+| `pitch` | [Between](creatures.md#between) | allowed | How high and fast, 0.25 to 4: 2 is an octave higher. |
 | `heard_from` | number | `16.0` | From how far it is heard, 1 to 128 blocks. |
 | `category` | [Category](#category) | allowed | What it is part of: how loud the player wants it. |
 | `at_once` | whole number, 0 or more | `4` | How many of it are heard at once, 1 to 16: the next one takes the place of the oldest. |

@@ -4,9 +4,7 @@
 use std::num::NonZeroU16;
 
 use game_content::loot::PackLoot;
-use game_content::pack::OnDeath;
 use game_protocol::{ItemId, LyingEvent, MoveInput, Seen, SlotAction, WorldToClient};
-use game_server::WorldRules;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
@@ -105,7 +103,7 @@ fn what_lies_there_is_there_after_a_restart() {
     });
 }
 
-/// A block broken in a world where blocks are paid for: what it gives lies where it was, comes to who
+/// A block broken in a mode whose blocks give: what it gives lies where it was, comes to who
 /// broke it as it walks up, and is still theirs after a restart, the block being gone.
 #[test]
 fn what_a_broken_block_gives_is_picked_up_and_kept() {
@@ -118,13 +116,7 @@ fn what_a_broken_block_gives_is_picked_up_and_kept() {
         let shipped = game_content::test_support::shipped();
         let land = crate::support::worldgen(&shipped.registry);
         game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
-        let rules = WorldRules {
-            allow_cheats: false,
-            on_death: OnDeath::Keep,
-            cheats_used: false,
-            next_player: None,
-        };
-        game_server::insert_world_rules(&mut net.server, rules);
+        (net.server.world_mut()).remove_resource::<game_server::AsksNoInventory>();
         // Beside the player, at its feet.
         let (_, feet) = net.server_players()[0];
         let feet = feet.0.block();

@@ -14,7 +14,8 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
 use game_sim::{
-    Applied, Blocks, Bodies, BodyState, Items, Recipes, SimPos, Tick, VoxelWorld, exchanged,
+    Applied, Blocks, Bodies, BodyState, Items, PlayModes, PlayerMode, Recipes, SimPos, Tick,
+    VoxelWorld, body_in, breaks_at_once, exchanged,
 };
 use game_voxel::{Aabb, BlockId, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -25,7 +26,7 @@ use super::gone::Breaker;
 use super::stock::{Purse, Spent};
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
-    FlowContext, FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::creatures::{Creatures, Kinds};
@@ -40,8 +41,8 @@ use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
-    BlockData, BlockDataLimits, BlockWork, ChunkSaves, LoadedChunks, ServerSky, StaleChunks,
-    WorldClock, WorldLimits,
+    BlockData, BlockDataLimits, BlockFluids, BlockWork, ChunkSaves, LoadedChunks, ServerSky,
+    StaleChunks, WorldClock, WorldLimits,
 };
 
 /// Parts of [`settle_edits`] for the profiler: the fluids whose turn has come, what the frame's
@@ -85,11 +86,13 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The creatures beside a cell the frame changed are moved again.
+/// The creatures beside a cell the frame changed are moved again, and those around hear who was at work.
 pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
-    creatures
-        .bypass_change_detection()
-        .wake_around(frame.changed_cells());
+    let creatures = creatures.bypass_change_detection();
+    creatures.wake_around(frame.changed_cells());
+    for &player in frame.at_work() {
+        creatures.hear_work(player);
+    }
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -98,13 +101,14 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
     time.overstep() >= time.timestep()
 }
 
-/// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, and
-/// whether it is dead.
+/// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, its mode,
+/// and whether it is dead.
 type Asking = (
     &'static SimPos,
     Option<&'static BodyState>,
     Option<&'static ControlledBy>,
     Option<&'static SessionPlayer>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
@@ -113,6 +117,7 @@ type Asking = (
 pub(crate) struct Editors<'w, 's> {
     players: Query<'w, 's, Asking>,
     bodies: Res<'w, Bodies>,
+    modes: PlayModes<'w>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
     creatures: Option<Res<'w, Creatures>>,
@@ -120,8 +125,8 @@ pub(crate) struct Editors<'w, 's> {
 }
 
 impl Editors<'_, '_> {
-    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights`
-    /// allow it; `None` for a dead one, which edits nothing.
+    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights` and its
+    /// mode allow it; `None` for a dead one, which edits nothing.
     fn of(
         &self,
         link: Entity,
@@ -132,17 +137,19 @@ impl Editors<'_, '_> {
             let (_, _, owner, ..) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, body, _, session, dead) = self.players.get(player).ok()?;
+        let (pos, body, _, session, mode, dead) = self.players.get(player).ok()?;
         if dead {
             return None;
         }
-        let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
+        let rules = self.modes.rules(mode);
+        let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights, rules);
         let editor = Editor {
             feet: pos.0,
-            body: self.bodies.of(body),
+            body: body_in(rules, self.bodies.of(body)),
             player: session?.player,
             may_build,
             may_interact,
+            breaks_at_once: false,
             hand: None,
         };
         Some((player, editor))
@@ -276,6 +283,11 @@ pub(crate) fn apply_edit_requests(
             bodies.truncate(*players);
             bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
+            if breaks && let (Some(player), Some(editor)) = (player, &mut editor) {
+                let held = purse.held(player).zip(items.as_deref());
+                let held = held.and_then(|(kind, items)| items.get(kind));
+                editor.breaks_at_once = breaks_at_once(purse.rules(player), held);
+            }
             // Asked at each press: the one before may have used it up.
             if let (Some(editor), Edit::Interact { .. } | Edit::Scoop { .. } | Edit::Pour { .. }) =
                 (&mut editor, edit)
@@ -366,6 +378,7 @@ pub(crate) fn apply_edit_requests(
                 let by = player.map(|player| Breaker {
                     player,
                     tool: at_work,
+                    at_once: editor.is_some_and(|editor| editor.breaks_at_once),
                 });
                 for change in applied.iter().flat_map(Applied::cells) {
                     let cells = [change.old, change.new];
@@ -374,6 +387,7 @@ pub(crate) fn apply_edit_requests(
                 // The tool that did the work is worn by it, once its blocks are journaled.
                 if applied.is_some()
                     && let Some((player, kind)) = player.zip(at_work)
+                    && !purse.rules(player).free_items
                 {
                     frame.used_tool(player, kind);
                     purse.mined(player, kind, items.as_deref().map(|items| &items.0));
@@ -464,12 +478,14 @@ fn data_fits((data, limits): (&BlockData, &BlockDataLimits), edit: Edit, bytes: 
         })
 }
 
-/// A player in the world: where it is, who it is, the link that plays it, and whether it is dead.
+/// A player in the world: where it is, who it is, the link that plays it, its mode, and whether it is
+/// dead.
 type Standing = (
     &'static SimPos,
     Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static ControlledBy>,
+    Option<&'static PlayerMode>,
     Has<Dead>,
 );
 
@@ -478,6 +494,7 @@ type Standing = (
 pub(crate) struct Standings<'w, 's> {
     players: Query<'w, 's, Standing>,
     bodies: Res<'w, Bodies>,
+    modes: PlayModes<'w>,
     rights: Query<'w, 's, &'static Rights>,
     server: Option<Res<'w, ServerRights>>,
 }
@@ -496,13 +513,13 @@ impl Standings<'_, '_> {
     /// would else open with a plate what they may not open by hand. No link, unknown rights, or dead:
     /// not felt.
     fn felt(&self) -> Vec<(PlayerId, Aabb)> {
-        let may_interact = |link: Option<&ControlledBy>| {
+        let may_interact = |link: Option<&ControlledBy>, mode: Option<&PlayerMode>| {
             let rights = link.and_then(|link| self.rights.get(link.owner).ok());
-            edit_rights(self.server.as_deref(), rights).1
+            edit_rights(self.server.as_deref(), rights, self.modes.rules(mode)).1
         };
         self.players
             .iter()
-            .filter(|(.., link, dead)| !dead && may_interact(*link))
+            .filter(|(.., link, mode, dead)| !dead && may_interact(*link, *mode))
             .map(|(at, body, session, ..)| (session.player, self.bodies.of(body).aabb(at.0)))
             .collect()
     }
@@ -518,17 +535,20 @@ pub(crate) struct Followers<'w> {
     saves: ResMut<'w, ChunkSaves>,
     data: Option<ResMut<'w, BlockData>>,
     work: Option<ResMut<'w, BlockWork>>,
+    fluids: Option<ResMut<'w, BlockFluids>>,
     holds: Option<ResMut<'w, EditHolds>>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
 }
 
-/// What lies in the world, for the blocks that count it, and what each item is.
+/// What lies in the world, for the blocks that count it, and what each item is; and the areas mods protect,
+/// for the blocks that move a fluid by themselves.
 #[derive(SystemParam)]
 pub(crate) struct LiesAround<'w> {
     lying: Option<ResMut<'w, Lying>>,
     items: Option<Res<'w, Items>>,
+    areas: Option<Res<'w, Areas>>,
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
@@ -563,6 +583,7 @@ pub(crate) fn settle_edits(
         mut saves,
         mut data,
         mut work,
+        mut fluids,
         mut holds,
         mut particles,
         mut sounds,
@@ -634,9 +655,34 @@ pub(crate) fn settle_edits(
     for (player, does) in frame.take_struck() {
         struck.add(player, does);
     }
+    // What blocks keep of the fluids moves, then the fluids flow, and the blocks show what they hold.
+    if let Some(fluids) = fluids.as_deref_mut() {
+        let held = &mut Held {
+            fluids,
+            saves: &mut saves,
+        };
+        let areas = around.areas.as_deref();
+        let reservoirs = &mut updates.reservoirs;
+        frame.pour(&mut flow, reservoirs, held, areas, limits.reservoirs, clock);
+    }
     {
         let _scope = FLOW.scope();
         frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    }
+    if let Some(fluids) = fluids.as_deref_mut() {
+        let held = &mut Held {
+            fluids,
+            saves: &mut saves,
+        };
+        let reservoirs = &mut updates.reservoirs;
+        frame.show_fluids(
+            &mut flow,
+            reservoirs,
+            held,
+            limits.reservoirs,
+            clock,
+            &bodies,
+        );
     }
     frame.note_rest(&blocks);
     {
@@ -656,6 +702,7 @@ pub(crate) fn settle_edits(
     frame.follow_senses(&world, &mut updates.senses);
     frame.follow_matches(&world, &mut updates.matches);
     frame.follow_movers(&world, &mut updates.movers);
+    frame.follow_reservoirs(&world, &mut updates.reservoirs);
     {
         let _scope = WAKE.scope();
         frame.wake(&world, &blocks, &mut updates.flow, tick.0);
@@ -709,6 +756,9 @@ pub(crate) fn settle_edits(
     }
     if let Some(work) = work.as_deref_mut() {
         frame.follow_block_work(work, &blocks, &mut saves);
+    }
+    if let Some(fluids) = fluids.as_deref_mut() {
+        frame.follow_block_fluids(fluids, &blocks, &mut saves);
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
 }

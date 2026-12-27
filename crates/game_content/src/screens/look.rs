@@ -261,6 +261,55 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// The items a player may take as many of as they like (ADR 0099), of the tab shown or found by what is typed in
+    /// a `CatalogueSearch`, each as a slot. The wheel goes through them. A click takes one, one with Shift held a full
+    /// stack, dragging one to a slot puts a full stack there, and the keys of the hotbar put one in its slots; with a
+    /// stack picked up, a click makes it go for good. For the players of a mode with `catalogue: true`: the server
+    /// refuses the others. Once in a screen.
+    Catalogue {
+        /// How many there are in a row.
+        columns: u16,
+        /// How many rows show at a time.
+        rows: u16,
+        #[serde(default)]
+        slot: Option<SlotLook>,
+        /// The colour of the bar beside them, which says which rows show when not all of them do.
+        #[serde(default)]
+        bar: Option<String>,
+    },
+    /// Where the player types part of a name, for the `Catalogue` to show the items of every tab that have it. Its
+    /// `layout` gives its width and its height. With a `Catalogue` only, once.
+    CatalogueSearch {
+        /// How high its letters are.
+        #[serde(default)]
+        size: Option<u16>,
+        /// A key of the language files (ADR 0073), shown while nothing is typed.
+        #[serde(default)]
+        hint: Option<String>,
+        /// Written as a `Text`'s `color`; `text` without.
+        #[serde(default)]
+        color: Option<String>,
+        /// What fills it, written the same way; the theme's fields' without.
+        #[serde(default)]
+        background: Option<String>,
+    },
+    /// The tabs of the catalogue (`assets/catalogue/`), each as a slot holding its icon; the one shown has the slot's
+    /// `picked` border. Where there are more than places, the wheel goes through them. With a `Catalogue` only, once.
+    CatalogueTabs {
+        /// How many there are in a row.
+        columns: u16,
+        /// How many rows show at a time.
+        #[serde(default = "one_row")]
+        rows: u16,
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
+    /// A slot where the stack picked up goes for good; a click with Shift held makes all that the player holds go. As
+    /// `Catalogue`, for the players of a mode that has it. Once in a screen.
+    Discard {
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
     /// The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
     Tabs { of: String },
     /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,

@@ -14,6 +14,7 @@ use game_worldgen::WorldGenerator;
 use super::acquire::SavedBlocks;
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
 use super::block_data::{BlockData, LoadedData};
+use super::block_fluid::{BlockFluids, LoadedFluids};
 use super::block_work::{BlockWork, LoadedWork};
 use super::generation::{GenerationError, save_arrival, world_blockers};
 use super::prefill::cylinder;
@@ -66,16 +67,16 @@ pub struct ServerWorld {
     /// What each spawn chunk tells the sky (ADR 0042), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
-    /// What the blocks of the spawn chunks read back keep for mods, and of the work they do alone, taken
-    /// in with them.
-    pub data: Vec<(ChunkPos, LoadedData, LoadedWork)>,
+    /// What the blocks of the spawn chunks read back keep for mods, of the work they do alone, and of
+    /// fluids, taken in with them.
+    pub data: Vec<(ChunkPos, LoadedData, LoadedWork, LoadedFluids)>,
 }
 
 /// Takes in what the blocks of the spawn chunks keep, in an app that was given the world's blocks.
 fn insert_block_data(
     app: &mut App,
     voxels: &VoxelWorld,
-    stored: Vec<(ChunkPos, LoadedData, LoadedWork)>,
+    stored: Vec<(ChunkPos, LoadedData, LoadedWork, LoadedFluids)>,
 ) {
     let world = app.world_mut();
     let Some(blocks) = world.get_resource::<Blocks>().cloned() else {
@@ -83,13 +84,16 @@ fn insert_block_data(
     };
     let mut data = world.remove_resource::<BlockData>().unwrap_or_default();
     let mut work = world.remove_resource::<BlockWork>().unwrap_or_default();
+    let mut fluids = world.remove_resource::<BlockFluids>().unwrap_or_default();
     let mut saves = world.get_resource_or_init::<ChunkSaves>();
-    for (pos, stored, worked) in stored {
+    for (pos, stored, worked, held) in stored {
         data.arrived(pos, stored, voxels, &blocks, &mut saves);
         work.arrived(pos, worked, voxels, &blocks, &mut saves);
+        fluids.arrived(pos, held, voxels, &blocks, &mut saves);
     }
     world.insert_resource(data);
     world.insert_resource(work);
+    world.insert_resource(fluids);
 }
 
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
@@ -292,11 +296,12 @@ impl ServerWorld {
                         journal_rows,
                         data: stored,
                         work: worked,
+                        held,
                         owes,
                         sky,
                     } => {
                         on_disk.push((pos, journal_rows));
-                        data.push((pos, stored, worked));
+                        data.push((pos, stored, worked, held));
                         (chunk, message, owes, sky)
                     }
                     Acquired::Failed(error) => {
@@ -361,6 +366,14 @@ impl ServerWorld {
         if let Some(mut lying) = app.world_mut().get_resource_mut::<crate::lying::Lying>() {
             for &(pos, _) in &self.owes {
                 lying.arrived(pos);
+            }
+        }
+        // And their creatures.
+        if let Some(mut creatures) =
+            (app.world_mut()).get_resource_mut::<crate::creatures::Creatures>()
+        {
+            for &(pos, _) in &self.owes {
+                creatures.arrived(pos);
             }
         }
         // What the spawn chunks owe, every one of them already in: a border between two of them is

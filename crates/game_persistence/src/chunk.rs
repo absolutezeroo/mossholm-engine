@@ -10,6 +10,7 @@
 mod batch;
 mod blob;
 mod data;
+mod fluid;
 mod key;
 mod sky;
 mod surface;
@@ -19,6 +20,8 @@ mod work;
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
 pub use data::{CellWrite, MAX_CELL_DATA_LEN, StoredCellData};
+pub(crate) use fluid::fluid_from_db;
+pub use fluid::{FluidRecord, FluidWrite, MAX_FLUID_NAME_LEN, StoredFluids};
 pub use key::{ChunkKey, ColumnKey};
 pub(crate) use sky::{MASK_BYTES, column_from, mask_from_db, mask_to_db};
 pub use sky::{SkyRow, SkyWrite};

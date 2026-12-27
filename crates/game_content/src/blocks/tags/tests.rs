@@ -64,6 +64,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -76,6 +77,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         });
     }
     load_packs(&sources)
@@ -425,6 +427,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
@@ -436,6 +439,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             screen_files: &crate::test_support::GAME_SCREEN_FILES,
             sky_files: &crate::test_support::GAME_SKY_FILES,
             gauge_files: &crate::test_support::GAME_GAUGE_FILES,
+            mode_files: &crate::test_support::GAME_MODE_FILES,
         },
         PackSource {
             dir: "content/bog",
@@ -447,6 +451,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            mode_files: &[],
         },
     ])
     .unwrap()
@@ -480,7 +485,10 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
         .map(|&(file, src)| {
             let unread = shipped.tags.keys().filter(|id| !read.contains(id));
             let src = unread.fold(src.to_owned(), |src, id| {
-                src.replace(&format!(r#"tags: ["{id}"],"#), "")
+                // Beside others in its list, then alone in it.
+                src.replace(&format!(r#"["{id}", "#), "[")
+                    .replace(&format!(r#", "{id}"]"#), "]")
+                    .replace(&format!(r#"tags: ["{id}"],"#), "")
                     .replace(&format!(r#", tags: ["{id}"])"#), ")")
             });
             (file, src)
@@ -488,7 +496,9 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
         .collect();
     let files: Vec<(&str, &str)> = without.iter().map(|(f, src)| (*f, src.as_str())).collect();
     let bare = crate::test_support::shipped_with(&files).unwrap();
-    assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
+    for (id, tag) in bare.tags.iter().filter(|(id, _)| !read.contains(id)) {
+        assert!(tag.members.is_empty(), "{id} was not taken out");
+    }
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
         crate::snapshot::build_snapshot(
@@ -498,7 +508,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &bare.screens,
             &bare.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
         .unwrap()
         .hash,
@@ -509,7 +520,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &shipped.screens,
             &shipped.skies,
             &crate::gauges::GaugeTable::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::modes::ModeTable::default(),
         )
         .unwrap()
         .hash

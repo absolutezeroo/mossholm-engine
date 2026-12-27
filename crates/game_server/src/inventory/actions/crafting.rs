@@ -382,6 +382,176 @@ impl Bench<'_> {
     }
 }
 
+/// Crafting asked without a grid, by a mod's script: what `recipe` takes is found anywhere among the
+/// first `from` slots, and what it gives goes in the same inventory.
+pub(in crate::inventory) struct Anywhere<'a> {
+    pub(in crate::inventory) items: &'a ItemRegistry,
+    pub(in crate::inventory) owner: ItemOwner,
+    pub(in crate::inventory) from: u16,
+    /// What is made joins the stacks of these slots, and else takes the free ones under `free_below`.
+    pub(in crate::inventory) merge_below: u16,
+    pub(in crate::inventory) free_below: u16,
+    /// Of those slots, the ones that take an item of a name.
+    pub(in crate::inventory) takes: &'a dyn Fn(u16, &str) -> bool,
+}
+
+impl Anywhere<'_> {
+    /// `recipe` made `times` times of what `held` has, all or nothing: the operations, and what it holds
+    /// after them. Of the things given, those that are `drawn`.
+    pub(in crate::inventory) fn make(
+        &self,
+        held: &Inventory,
+        (recipe, times): (&Recipe, u16),
+        drawn: Drawn,
+        new_id: NewId<'_>,
+    ) -> Result<Done, Rejected> {
+        let mut making = Making {
+            owner: self.owner,
+            first: 0,
+            slots: self.free_below,
+            held: held.clone(),
+            ops: Vec::new(),
+        };
+        let mut kept = Kept::default();
+        let mut left = Vec::new();
+        // The ones that accept the fewest items are served first.
+        let mut wanted: Vec<&Ingredient> = recipe.ingredients.iter().collect();
+        wanted.sort_by_key(|wanted| wanted.items.len());
+        for wanted in wanted {
+            // One thing hands on what it keeps to one thing.
+            if wanted.keeps_data && times > 1 {
+                return Err(Rejected::Invalid);
+            }
+            self.take(&mut making, wanted, times, &mut kept)?;
+            if let Some(leaves) = wanted.leaves {
+                left.push((leaves, u32::from(wanted.count) * u32::from(times)));
+            }
+        }
+        for (item, count) in left {
+            self.give(&mut making, item, count, &mut *new_id)?;
+        }
+        for (number, &(item, count)) in recipe.gives.iter().enumerate() {
+            let kept = std::mem::take(&mut kept);
+            let given = drawn.times(number, recipe.chance(number), times);
+            let mut count = u32::from(count) * u32::from(given);
+            if count == 0 {
+                continue;
+            }
+            if !kept.is_nothing() {
+                let kind = self.items.get(item).ok_or(Rejected::Invalid)?;
+                let free = (0..self.free_below).find(|&slot| {
+                    making.held.get(slot).is_none() && (self.takes)(slot, &kind.name)
+                });
+                let at = making.at(free.ok_or(Rejected::NoRoom)?);
+                let first = part(kind.max_stack, count).ok_or(Rejected::Invalid)?;
+                making.create(at, (kind, first), kept, &mut *new_id)?;
+                count -= u32::from(first.get());
+            }
+            self.give(&mut making, item, count, &mut *new_id)?;
+        }
+        Ok((making.ops, making.held))
+    }
+
+    /// Takes what `wanted` takes for so many `times`, out of as many stacks as it needs.
+    fn take(
+        &self,
+        making: &mut Making,
+        wanted: &Ingredient,
+        times: u16,
+        kept: &mut Kept,
+    ) -> Result<(), Rejected> {
+        let each = if wanted.wears > 0 {
+            wanted.wears
+        } else {
+            wanted.count
+        };
+        let mut need = u32::from(each) * u32::from(times);
+        // Stacks with data are spent by no recipe but one that hands it on.
+        let mut found: Vec<(bool, Reverse<u16>, u16)> = (making.held.iter())
+            .filter(|(slot, held)| {
+                *slot < self.from
+                    && !held.holds_stacks()
+                    && (held.data.is_none() || wanted.keeps_data)
+                    && named(self.items, &held.name).is_some_and(|(item, kind)| {
+                        wanted.items.binary_search(&item).is_ok()
+                            && (wanted.mends == 0 || held.wear > 0)
+                            && (wanted.wears == 0
+                                || (kind.uses().is_some_and(|uses| held.wear < uses)
+                                    && held.quantity == NonZeroU16::MIN))
+                    })
+            })
+            // One whose data is kept first, then the most worn, then the last slots.
+            .map(|(slot, held)| {
+                let plain = held.data.is_none() && wanted.keeps_data;
+                (plain, Reverse(held.wear), slot)
+            })
+            .collect();
+        found.sort_by_key(|&(plain, wear, slot)| (plain, wear, Reverse(slot)));
+        for (_, _, slot) in found {
+            if need == 0 {
+                break;
+            }
+            let Some((from, held)) = making.stack(slot) else {
+                continue;
+            };
+            let kind = named(self.items, &held.name).map(|(_, kind)| kind);
+            if wanted.keeps_data && kept.is_nothing() {
+                *kept = Kept {
+                    data: held.data.clone(),
+                    wear: wanted.hands_on(held.wear, kind.and_then(ItemType::uses)),
+                };
+            }
+            let op = if wanted.wears > 0 {
+                let durability = kind.and_then(|kind| kind.durability.as_ref());
+                let durability = durability.ok_or(Rejected::Invalid)?;
+                let spare = u32::from(durability.max.saturating_sub(held.wear));
+                let by = u16::try_from(spare.min(need))
+                    .ok()
+                    .and_then(NonZeroU16::new);
+                let by = by.ok_or(Rejected::Lacking)?;
+                need -= u32::from(by.get());
+                used(from, (held.wear, durability), by).ok_or(Rejected::Stale)?
+            } else {
+                let count = part(from.quantity.get(), need).ok_or(Rejected::Lacking)?;
+                need -= u32::from(count.get());
+                ItemOp::Destroy { from, count }
+            };
+            making.does(op);
+        }
+        if need > 0 {
+            return Err(Rejected::Lacking);
+        }
+        Ok(())
+    }
+
+    /// `count` new items, onto the stacks that take them, then in the free slots: all of them or none.
+    fn give(
+        &self,
+        making: &mut Making,
+        item: ItemTypeId,
+        count: u32,
+        new_id: NewId<'_>,
+    ) -> Result<(), Rejected> {
+        if count == 0 {
+            return Ok(());
+        }
+        let kind = self.items.get(item).ok_or(Rejected::Invalid)?;
+        let takes = |slot| (self.takes)(slot, &kind.name);
+        let room = Room {
+            owner: self.owner,
+            merge_below: self.merge_below,
+            free_below: self.free_below,
+            takes: &takes,
+        };
+        let new = (kind, None);
+        match fill(&mut making.ops, new_id, &mut making.held, room, new, count) {
+            Ok(given) if given == count => Ok(()),
+            Err(Refused::NoIds) => Err(Rejected::NoIds),
+            _ => Err(Rejected::NoRoom),
+        }
+    }
+}
+
 /// The stacks of one kind in the inventory.
 struct Pool {
     item: ItemTypeId,

@@ -54,6 +54,7 @@ fn load_lock(lock: &str) -> Result<(LoadedPacks, WorkedTable), String> {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        mode_files: &[],
     };
     let blocks = [
         ("lock.ron", lock),

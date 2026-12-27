@@ -42,6 +42,7 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::LinkIdentity;
 use super::ids::PlayerIds;
+use super::modes::KeptMode;
 use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;
@@ -344,6 +345,8 @@ struct Joined {
     statuses: Vec<StoredStatus>,
     /// What it waited for before it used items again.
     cooldowns: Vec<StoredCooldown>,
+    /// The mode it is in.
+    mode: KeptMode,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -382,6 +385,8 @@ enum Step {
         statuses: Vec<StoredStatus>,
         /// What it waited for before it used items again (nothing for a new player).
         cooldowns: Vec<StoredCooldown>,
+        /// The mode it is in.
+        mode: KeptMode,
     },
 }
 
@@ -410,6 +415,9 @@ pub(crate) struct JoinContext<'w> {
     /// The packs' statuses, among the rest of what the content does to bodies.
     body_rules: Option<Res<'w, BodyRules>>,
     clock: Res<'w, WorldClock>,
+    modes: PlayModes<'w>,
+    /// The mode of who has none kept.
+    world_mode: Option<Res<'w, WorldMode>>,
 }
 
 /// Advances every join, once per tick: polls its load, starts it once the player's earlier
@@ -455,6 +463,7 @@ pub(crate) fn advance_joins(
                 gauges,
                 statuses,
                 cooldowns,
+                mode,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -469,6 +478,7 @@ pub(crate) fn advance_joins(
                     gauges,
                     statuses,
                     cooldowns,
+                    mode,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

@@ -1,8 +1,9 @@
-// How full the stomach is, above the right end of the block bar (ADR 0086). Not shown to who builds freely.
+// How full the stomach is, above the right end of the block bar (ADR 0086). Not shown in a mode
+// where it does not go down.
 (
     root: (
         kind: Panel,
-        visible_if: "pays",
+        visible_if: "drained",
         children: [
             (
                 kind: Panel,

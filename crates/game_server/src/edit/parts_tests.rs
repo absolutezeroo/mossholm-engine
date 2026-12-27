@@ -148,6 +148,7 @@ impl Server {
             player: PlayerId::new(player).unwrap(),
             may_build: true,
             may_interact: true,
+            breaks_at_once: false,
             hand: None,
         }
     }

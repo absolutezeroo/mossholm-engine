@@ -11,6 +11,7 @@ mod cooldowns;
 mod identity;
 mod ids;
 mod join;
+mod modes;
 mod placement;
 mod pre_game;
 mod presence;
@@ -33,6 +34,10 @@ pub use join::{
     PLAYER_LOAD_TIMEOUT_MS_RANGE, SessionPlayer, Sessions,
 };
 pub(crate) use join::{Joining, LinkControls};
+#[cfg(test)]
+pub(crate) use modes::KeptMode;
+pub use modes::WorldMode;
+pub(crate) use modes::{ModeChanged, ModeChanger, NotChanged};
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
 pub(crate) use placement::{Teleported, any_in_world, place_players, posture_at};
 pub use pre_game::{
@@ -41,11 +46,12 @@ pub use pre_game::{
     WorldContentError, insert_world_registry,
 };
 pub(crate) use presence::time_passes;
-pub(crate) use saves::GaugeSaves;
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
+pub(crate) use saves::{GaugeSaves, save_players_on_stop};
 
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, Cooldowns>();
+    app.register_required_components::<SessionPlayer, modes::KeptMode>();
     app.init_resource::<JoinLimits>()
         .init_resource::<Sessions>()
         .configure_sets(

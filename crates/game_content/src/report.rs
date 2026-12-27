@@ -36,9 +36,11 @@ use game_voxel::{BlockId, BlockRegistry, registry::BlockType};
 use serde::{Deserialize, Serialize};
 
 use crate::content_hash::{
-    encode_bodies, encode_gauges, encode_items, encode_recipes, encode_screens, encode_skies,
+    encode_bodies, encode_gauges, encode_items, encode_modes, encode_recipes, encode_screens,
+    encode_skies,
 };
 use crate::gauges::GaugeTable;
+use crate::modes::ModeTable;
 use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
 use crate::skies::PackSkies;
@@ -65,8 +67,8 @@ use types::{keep_longest, type_report};
 /// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
 /// each body says; 21: each type's components as written, and a shape digest of shapes alone;
 /// 22: the screen definitions, ADR 0071; 23: the skies' rules, ADR 0080;
-/// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092).
-pub const REPORT_FORMAT: u32 = 25;
+/// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092; 26: the modes, ADR 0099).
+pub const REPORT_FORMAT: u32 = 26;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -126,6 +128,9 @@ pub struct ContentReport {
     /// How many recipes (ADR 0092), and the bytes of them and of the kinds of places, at the end.
     pub recipes: usize,
     pub recipe_table_bytes: usize,
+    /// How many modes (ADR 0099), and the bytes of their names and rules, last of all.
+    pub modes: usize,
+    pub mode_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -381,8 +386,10 @@ impl ContentReport {
         let sky_table_bytes = varint_len(0) + 1;
         // No gauge: the list's length alone (`add_gauges`).
         let gauge_table_bytes = varint_len(0);
-        // No recipe, kind of place nor block that is worked: the three lists' lengths alone ([`Self::add_recipes`]).
-        let recipe_table_bytes = 3 * varint_len(0);
+        // No recipe, kind of place, block that is worked nor fluid that is poured: the four lists' lengths alone ([`Self::add_recipes`]).
+        let recipe_table_bytes = 4 * varint_len(0);
+        // No mode either, nor one that worlds propose (`add_modes`).
+        let mode_table_bytes = varint_len(0) + 1;
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
@@ -393,6 +400,7 @@ impl ContentReport {
             + sky_table_bytes
             + gauge_table_bytes
             + recipe_table_bytes
+            + mode_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -417,6 +425,8 @@ impl ContentReport {
             gauge_table_bytes,
             recipes: 0,
             recipe_table_bytes,
+            modes: 0,
+            mode_table_bytes,
             item_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
@@ -481,7 +491,7 @@ impl ContentReport {
             .collect();
     }
 
-    /// Counts the recipes that end the preimage, read apart from the packs' other files (they name tags).
+    /// Counts the recipes that follow the gauges, read apart from the packs' other files (they name tags).
     pub fn add_recipes(&mut self, recipes: &RecipeTable) {
         let mut encoded = Vec::new();
         encode_recipes(recipes, &mut encoded);
@@ -499,6 +509,15 @@ impl ContentReport {
         self.gauges = gauges.iter().len();
     }
 
+    /// Counts the modes, last of all.
+    fn add_modes(&mut self, modes: &ModeTable) {
+        let mut encoded = Vec::new();
+        encode_modes(modes, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.mode_table_bytes + encoded.len();
+        self.mode_table_bytes = encoded.len();
+        self.modes = modes.iter().len();
+    }
+
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
     /// the packs and their versions in load order, each type's file.
     pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
@@ -508,6 +527,7 @@ impl ContentReport {
         report.add_screens(&packs.screens);
         report.add_skies(&packs.skies);
         report.add_gauges(&packs.gauges.table());
+        report.add_modes(&packs.modes);
         report.packs = packs
             .manifests
             .iter()
