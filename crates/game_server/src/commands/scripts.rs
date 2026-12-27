@@ -6,6 +6,7 @@
 use bevy::log::warn;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
+use game_script::ScriptStats;
 use lightyear::prelude::ControlledBy;
 
 use super::{
@@ -29,7 +30,10 @@ pub(super) fn register(app: &mut App) {
             name: "scripts".to_owned(),
             description: "Load the mods' scripts again, or say what they cost".to_owned(),
             capability: SCRIPTS.to_owned(),
-            args: vec![ArgSpec::required("action", ArgKind::Choice(actions))],
+            args: vec![
+                ArgSpec::required("action", ArgKind::Choice(actions)),
+                ArgSpec::optional("script", ArgKind::Rest),
+            ],
         },
         scripts,
     );
@@ -131,11 +135,61 @@ fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult
         modding.reload().map_err(refused)?;
         return Ok(ReplyText::new("mossholm.scripts.reloading", &[]));
     }
-    let cost = modding.profile().map_err(refused)?;
-    let (scripts, events) = (cost.scripts.to_string(), cost.events.to_string());
-    let (steps, stopped) = (cost.steps.to_string(), cost.stopped.to_string());
-    let args = [&*scripts, &*events, &*steps, &*stopped];
+    let only = match call.args.get(1) {
+        Some(ArgValue::Rest(name)) => Some(name.trim()).filter(|name| !name.is_empty()),
+        _ => None,
+    };
+    let cost = modding.profile(only).map_err(refused)?;
+    if let Some(name) = only {
+        return Ok(match cost.one {
+            Some(stats) => said_of_one(&stats),
+            None => ReplyText::new("mossholm.scripts.unknown", &[name]),
+        });
+    }
+    let args = [
+        cost.scripts.to_string(),
+        cost.events.to_string(),
+        cost.steps.to_string(),
+        cost.waiting.to_string(),
+        cost.dropped.to_string(),
+        cost.refused.to_string(),
+        cost.stopped.to_string(),
+    ];
+    let args = args.each_ref().map(String::as_str);
     Ok(ReplyText::new("mossholm.scripts.profile", &args))
+}
+
+/// What one script cost and lost, or why it is stopped.
+fn said_of_one(stats: &ScriptStats) -> ReplyText {
+    let refused: u64 = stats.refused.iter().map(|(_, count)| count).sum();
+    let (events, dropped) = (stats.events.to_string(), stats.dropped.to_string());
+    let refused = refused.to_string();
+    if let Some(why) = &stats.stopped {
+        let args = [&*stats.script, why, &*events, &*dropped, &*refused];
+        return ReplyText::new("mossholm.scripts.one_stopped", &args);
+    }
+    let (steps, waiting) = (stats.steps.to_string(), stats.waiting.to_string());
+    let oldest = format!(
+        "{}.{}",
+        stats.oldest_ms / 1000,
+        stats.oldest_ms % 1000 / 100
+    );
+    // The command refused the most; the log has them all.
+    let most = (stats.refused.first()).map_or_else(
+        || "-".to_owned(),
+        |(command, count)| format!("{command} x{count}"),
+    );
+    let waits = format!("{waiting} ({oldest} s)");
+    let args = [
+        &*stats.script,
+        &*events,
+        &*steps,
+        &*waits,
+        &*dropped,
+        &*refused,
+        &*most,
+    ];
+    ReplyText::new("mossholm.scripts.one", &args)
 }
 
 #[cfg(test)]

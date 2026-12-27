@@ -17,13 +17,22 @@ pub(super) struct Missed {
 #[derive(Default)]
 pub(super) struct Trouble {
     missed: Missed,
+    /// The commands refused since the runtime was last told of them.
+    commands: Vec<(String, String)>,
     said_at: Option<u32>,
 }
 
 impl Trouble {
-    pub fn refuse(&mut self, script: String, why: String) {
+    /// Counts a command of `script` that was not made, for its stats and the log.
+    pub fn refuse(&mut self, script: String, command: String, why: String) {
+        self.commands.push((script.clone(), command));
         self.missed.refused = self.missed.refused.saturating_add(1);
         self.missed.last = Some((script, why));
+    }
+
+    /// The commands refused since last asked, each with its script's name first.
+    pub fn take_refused(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.commands)
     }
 
     pub fn drop_events(&mut self, events: u64) {
@@ -53,11 +62,12 @@ mod tests {
     fn what_goes_wrong_is_said_once_an_interval() {
         let mut trouble = Trouble::default();
         assert_eq!(trouble.due(10, 100), None, "nothing to say");
-        trouble.refuse("ns:a".to_owned(), "first".to_owned());
+        let command = || "blocks.set".to_owned();
+        trouble.refuse("ns:a".to_owned(), command(), "first".to_owned());
         let said = trouble.due(10, 100).expect("the first is said at once");
         assert_eq!(said.refused, 1);
         for _ in 0..1000 {
-            trouble.refuse("ns:a".to_owned(), "again".to_owned());
+            trouble.refuse("ns:a".to_owned(), command(), "again".to_owned());
         }
         trouble.drop_events(3);
         assert_eq!(trouble.due(109, 100), None, "too soon");

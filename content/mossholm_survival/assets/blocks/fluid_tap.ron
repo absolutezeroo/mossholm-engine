@@ -1,0 +1,13 @@
+// Appearance of `mossholm_survival:fluid_tap` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Provisional.
+// Drawn as its shape's boxes: open, it has a handle across.
+(
+    textures: all("copper_block"),
+    sounds: (
+        set: "metal",
+        changed: [
+            (when: { "open": true }, sound: "switch_on"),
+            (when: { "open": false }, sound: "switch_off"),
+        ],
+    ),
+)

@@ -42,7 +42,8 @@ container only says what may pass by each side (`sides`), and nothing passes whe
   waits its whole time. So a row carries at its pace whatever the order.
 - **By state**: a signal stops one by changing its state. `times` makes a state throw so many times as it comes, not again
   when its chunk is loaded.
-- **Areas**: a closed area lets nothing pass its border, in either direction.
+- **Areas**: no block outside a closed area gives to a container inside or takes from it. A block inside gives and takes
+  outside, as whoever built it chose.
 - **Bounds**: `moves_per_tick` for the whole server, the earliest first; 1,024 in reach of a chunk.
 
 > Summary: in the context of blocks that move stacks by themselves, facing worlds that hold thousands of them, we choose

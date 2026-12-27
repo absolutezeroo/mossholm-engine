@@ -20,17 +20,18 @@ use game_voxel::{
 };
 
 use super::outcome::block_changed;
-use super::{Counts, FlowContext, FrameEdits};
+use super::{Counts, FlowContext, FrameEdits, Held};
 use crate::lying::Lying;
 use crate::mechanisms::trace::{MechanismTrace, Notes};
 use crate::mechanisms::{
-    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, MatchLimits, ResponseLimits,
-    ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules,
-    TimedWorld,
+    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, MatchLimits, ReservoirLimits,
+    ResponseLimits, ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits,
+    TimedRows, TimedRules, TimedWorld,
 };
+use crate::protected::Areas;
 use crate::world::{
-    ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
-    chunk_data_at,
+    BlockFluids, ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ChunkSaves, ModifiedCaps,
+    SavedBlocks, ServerSky, chunk_data_at,
 };
 
 /// A fluid.
@@ -69,6 +70,11 @@ pub(crate) struct Game {
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
     pub matches: MatchLimits,
+    /// What the blocks hold of fluids, what they may do of it, and where nothing is touched from outside.
+    pub fluids: BlockFluids,
+    pub reservoirs: ReservoirLimits,
+    pub areas: Areas,
+    pub saves: ChunkSaves,
     /// What lies in the world, and what each item is.
     pub lying: Lying,
     pub items: ItemRegistry,
@@ -197,7 +203,8 @@ impl Game {
     }
 
     /// No chunk loaded, and the blocks of these packs. Time does nothing before [`Self::time`].
-    pub fn with(loaded: game_content::blocks::LoadedPacks) -> Self {
+    pub fn with(mut loaded: game_content::blocks::LoadedPacks) -> Self {
+        loaded.rules.reservoirs = game_content::blocks::load_reservoirs(&loaded).unwrap();
         let rules = ContentRules {
             timed: Arc::default(),
             ..ContentRules::new(&loaded.rules, &loaded.registry, TimedWorld::default())
@@ -232,6 +239,10 @@ impl Game {
             spreads: SpreadLimits::default(),
             signals: SignalLimits::default(),
             matches: MatchLimits::default(),
+            fluids: BlockFluids::default(),
+            reservoirs: ReservoirLimits::default(),
+            areas: Areas::default(),
+            saves: ChunkSaves::default(),
             lying: Lying::default(),
             items: loaded.items,
             trace: MechanismTrace::default(),
@@ -305,6 +316,7 @@ impl Game {
     pub fn unload(&mut self, chunk: ChunkPos) -> ChunkStorage {
         let blocks = self.world.chunk(chunk).unwrap().clone();
         self.world.remove_chunk(chunk);
+        self.fluids.unloaded(chunk);
         if self.updates.chunk_unloaded(chunk) {
             self.stored.entry(chunk).or_default().released = Some(self.clock);
         }
@@ -459,9 +471,29 @@ impl Game {
             &bodies,
         );
         frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
+        let mut held = Held {
+            fluids: &mut self.fluids,
+            saves: &mut self.saves,
+        };
+        frame.pour(
+            &mut ctx,
+            &mut self.updates.reservoirs,
+            &mut held,
+            Some(&self.areas),
+            self.reservoirs,
+            self.clock,
+        );
         if let Some(budget) = self.flow {
             frame.flow(&mut ctx, &mut self.updates.flow, budget, observed, &bodies);
         }
+        frame.show_fluids(
+            &mut ctx,
+            &mut self.updates.reservoirs,
+            &mut held,
+            self.reservoirs,
+            self.clock,
+            &bodies,
+        );
         frame.note_rest(&self.registry);
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.signal(
@@ -475,6 +507,7 @@ impl Game {
         frame.follow_senses(&self.world, &mut self.updates.senses);
         frame.follow_matches(&self.world, &mut self.updates.matches);
         frame.follow_movers(&self.world, &mut self.updates.movers);
+        frame.follow_reservoirs(&self.world, &mut self.updates.reservoirs);
         if self.flow.is_some() {
             frame.wake(
                 &self.world,
@@ -514,6 +547,7 @@ impl Game {
             self.spreads,
             self.now,
         );
+        frame.follow_block_fluids(&mut self.fluids, &self.registry, &mut self.saves);
         let rows = self.updates.timed.take_writes();
         self.store(rows);
         self.now += 1;
@@ -539,6 +573,7 @@ impl Game {
             && self.updates.signals.is_empty()
             && self.updates.senses.is_empty()
             && self.updates.matches.is_empty()
+            && self.updates.reservoirs.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

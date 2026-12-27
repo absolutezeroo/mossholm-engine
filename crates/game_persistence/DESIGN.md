@@ -97,6 +97,15 @@ for the cells time changes, a row is written when the course of the work changes
 cannot be read being left out and counted. A rewrite of a chunk deletes its rows. Its `down` drops the table: every block
 begins again. Tests `src/chunk/work.rs`, `src/database/tests.rs`, `src/writer/tests.rs`.
 
+### The fluids blocks hold
+
+**The fluids blocks hold** (`src/chunk/fluid.rs`, migration `20261228120000_block_fluid`, ADR 0098): `block_fluid`, one
+row for each block that holds some of a fluid: the fluid by the name of its block, and how much in thousandths of a
+source (`FluidRecord`); no row for an empty one. Written through `TickBatch::fluids` with the blocks of the same tick,
+so that a source a block drew and what it holds of it are on disk together or not at all; read with its chunk
+(`StoredFluids`), a row that cannot be read being left out and counted. A rewrite of a chunk deletes its rows. Its
+`down` drops the table: every block is empty. Tests `src/writer/tests.rs`, `src/database/upgrade_tests.rs`.
+
 ## Players and permissions
 
 ### Players

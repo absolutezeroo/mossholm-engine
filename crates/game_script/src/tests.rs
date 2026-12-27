@@ -337,11 +337,11 @@ fn new_scripts_take_over_what_is_kept_and_what_waits() {
     assert_eq!(old.waiting(), 0);
     let tick = run(&mut new);
     assert_eq!(tick.lines, [("ns:test".to_owned(), "2".to_owned())]);
-    let stats = new.take_stats();
+    let stats = new.take_stats(None);
     assert_eq!(stats.len(), 1);
-    assert_eq!((stats[0].events, stats[0].stopped), (1, false));
+    assert_eq!((stats[0].events, &stats[0].stopped), (1, &None));
     assert!(stats[0].steps > 0);
-    assert_eq!(new.take_stats()[0].events, 0);
+    assert_eq!(new.take_stats(None)[0].events, 0);
 }
 
 #[test]
@@ -357,6 +357,46 @@ fn what_is_published_is_still_read_after_new_scripts_take_over() {
     let tick = run(&mut new);
     assert_eq!(tick.failures, []);
     assert_eq!(printed(&tick), ["3"]);
+}
+
+#[test]
+fn what_a_script_loses_is_counted_and_asking_of_one_leaves_the_others() {
+    let mut host = two(
+        r#"blocks.on_broken(function() mods.send("ns:nobody", "x") end)"#,
+        r#"blocks.on_broken(function() error("no") end)"#,
+    );
+    let waiting = Limits::default().waiting;
+    host.set_clock(100, 30);
+    for _ in 0..waiting + 2 {
+        host.push(broken(7));
+    }
+    host.set_clock(160, 30);
+    host.count_refused([("ns:asker".to_owned(), "items.take".to_owned())]);
+    host.count_refused([("ns:none".to_owned(), "items.take".to_owned())]);
+    let asker = host.take_stats(Some("ns:asker"));
+    let [asker] = asker.as_slice() else {
+        panic!("{asker:?}");
+    };
+    let waiting_now = waiting as u64 + 2;
+    assert_eq!(
+        (asker.received, asker.dropped, asker.waiting),
+        (waiting_now, 2, waiting)
+    );
+    assert_eq!(asker.refused, [("items.take".to_owned(), 1)]);
+    // Sixty ticks since they were queued, at thirty a second.
+    assert_eq!(asker.oldest_ms, 2000);
+    run(&mut host);
+    let after = host.take_stats(None);
+    // Its own count began again, the other's did not.
+    assert_eq!(after[0].dropped, 0);
+    assert!(
+        after[0].refused.iter().any(|(name, _)| name == "mods.send"),
+        "{:?}",
+        after[0].refused
+    );
+    assert_eq!(after[1].dropped, 2);
+    assert!(after[1].stopped.is_some());
+    assert!(host.take_stats(Some("ns:none")).is_empty());
 }
 
 #[test]

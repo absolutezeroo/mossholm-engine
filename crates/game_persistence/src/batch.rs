@@ -9,7 +9,8 @@
 //! (`player/batch.rs`).
 
 use crate::chunk::{
-    CellWrite, Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite, WorkWrite,
+    CellWrite, Checkpoint, FluidWrite, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease,
+    TimedWrite, WorkWrite,
 };
 use crate::creature::{CreatureWrite, LandGiven};
 use crate::item::{ItemOp, LyingWrite};
@@ -49,6 +50,8 @@ pub struct TickBatch {
     /// What the blocks that work alone are at (ADR 0092), set or gone, at most one write per cell, with
     /// the item operations of the same work.
     pub work: Vec<WorkWrite>,
+    /// The fluids blocks hold (ADR 0098), set or gone, at most one write per cell.
+    pub fluids: Vec<FluidWrite>,
     /// What was done to items (ADR 0024), with the blocks of the same tick.
     pub items: Vec<ItemOp>,
     /// Where the stacks that lie in the world came to be (ADR 0091), each stack at most once, written
@@ -92,6 +95,7 @@ impl TickBatch {
             && self.released.is_empty()
             && self.data.is_empty()
             && self.work.is_empty()
+            && self.fluids.is_empty()
             && self.items.is_empty()
             && self.lying.is_empty()
             && self.creatures.is_empty()

@@ -84,7 +84,7 @@ pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 
 use crate::mechanisms::EditRecord;
-use crate::world::{BlockData, BlockWork, ChunkSaves, DataGone};
+use crate::world::{BlockData, BlockFluids, BlockWork, ChunkSaves, DataGone};
 #[cfg(test)]
 use crate::world::{ChunkMessages, changed_chunk_payload};
 #[cfg(test)]
@@ -215,6 +215,11 @@ pub(crate) struct FrameEdits {
     matched: usize,
     /// The same for the blocks that move stacks.
     moved: usize,
+    /// The same for those that keep a fluid, and for what they hold.
+    kept: usize,
+    fluids_followed: usize,
+    /// How many of the last records are fluids that blocks took or made, for the flow to tell.
+    poured: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
@@ -507,6 +512,19 @@ impl FrameEdits {
         work.follow(&self.records, registry, saves);
     }
 
+    /// Takes from `fluids` what the blocks changed since the last call held, when their type changed: before
+    /// some is moved, and before the frame is journaled.
+    pub(crate) fn follow_block_fluids(
+        &mut self,
+        fluids: &mut BlockFluids,
+        registry: &BlockRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        let new = self.records.get(self.fluids_followed..).unwrap_or_default();
+        fluids.follow(new, registry, saves);
+        self.fluids_followed = self.records.len();
+    }
+
     /// Whether the frame changed the world, or may have, and never reached the journal: the
     /// system that settles it failed on the way, or did not run.
     pub(crate) fn is_unjournaled(&self) -> bool {
@@ -517,7 +535,7 @@ impl FrameEdits {
 mod frame;
 
 use frame::{Aged, Answered, Fallen, Signalled};
-pub(crate) use frame::{Counts, FlowContext, NotSet};
+pub(crate) use frame::{Counts, FlowContext, Held, NotSet};
 
 #[cfg(test)]
 mod parts_tests;

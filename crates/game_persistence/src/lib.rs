@@ -42,10 +42,10 @@ mod writer;
 
 pub use batch::TickBatch;
 pub use chunk::{
-    CellWrite, Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, ColumnKey, JournalEdit,
-    MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN, SURFACE_COLUMNS, SavedChunk, SkyRow, SkyWrite,
-    StoredCellData, StoredTimed, StoredWork, SurfaceEntry, SurfaceWrite, TimedRecord, TimedRelease,
-    TimedWrite, WorkRecord, WorkWrite,
+    CellWrite, Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, ColumnKey, FluidRecord, FluidWrite,
+    JournalEdit, MAX_CELL_DATA_LEN, MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, SURFACE_COLUMNS,
+    SavedChunk, SkyRow, SkyWrite, StoredCellData, StoredFluids, StoredTimed, StoredWork,
+    SurfaceEntry, SurfaceWrite, TimedRecord, TimedRelease, TimedWrite, WorkRecord, WorkWrite,
 };
 pub use creature::{
     CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, LandGiven, MAX_CHUNK_CREATURES,

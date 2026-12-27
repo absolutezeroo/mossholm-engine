@@ -290,7 +290,10 @@ pub(crate) fn unload_idle_chunks(
         Option<Res<'_, crate::creatures::Kinds>>,
     ),
     mut data: Option<ResMut<'_, super::BlockData>>,
-    mut work: Option<ResMut<'_, super::BlockWork>>,
+    (mut work, mut fluids): (
+        Option<ResMut<'_, super::BlockWork>>,
+        Option<ResMut<'_, super::BlockFluids>>,
+    ),
 ) {
     let LoadedChunks {
         mut world,
@@ -341,6 +344,9 @@ pub(crate) fn unload_idle_chunks(
             }
             if let Some(work) = work.as_deref_mut() {
                 work.unloaded(pos);
+            }
+            if let Some(fluids) = fluids.as_deref_mut() {
+                fluids.unloaded(pos);
             }
             // What it owed goes: its next load works it out again, with what time does of its cells
             // from now on.

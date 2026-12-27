@@ -314,6 +314,7 @@ pub(super) fn run_scripts(
     // The names scripts read blocks by: copied once, the world's blocks never change.
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
+    host.set_clock(clock.ticks(), game_sim::TICK_HZ);
     for happened in heard.0.drain(..) {
         let event = match happened {
             Happened::Did(deed) => event(registry, deed),
@@ -851,6 +852,7 @@ pub(super) fn run_scripts(
         looked.containers = containers.lend();
         (looked, told)
     });
+    host.count_refused(trouble.take_refused());
     let Some(looked) = back else {
         // Only a fault of the engine: what is left in memory is not the world.
         inventories.halt_saves("the script runtime lost the world lent to it");
@@ -883,12 +885,12 @@ pub(super) fn run_scripts(
 /// `asked` was not made: told to its script and counted for the log.
 fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: &mut Trouble) {
     debug!(script = %asked.script, "command refused: {why}");
+    let heard = refusal(&asked.command, why.clone());
+    trouble.refuse(asked.script.clone(), heard.command.clone(), why);
     // A handler of refusals is told of none of its own, or it could loop for ever.
     if !asked.of_a_refusal {
-        let heard = refusal(&asked.command, why.clone());
         told.push((asked.script.clone(), Event::ServerRefused(heard)));
     }
-    trouble.refuse(asked.script.clone(), why);
 }
 
 /// What the script that asked `command` is told of its refusal.

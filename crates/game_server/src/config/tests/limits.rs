@@ -102,7 +102,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              spread_changes_per_chunk_per_tick: 36, spread_checks_per_tick: 37, \
              max_spreads_per_chunk: 38, max_waiting_fluid_borders: 39, \
              signal_cells_per_tick: 40, signal_network_max_cells: 41, \
-             structure_cells_per_tick: 42)",
+             structure_cells_per_tick: 42, fluid_moves_per_tick: 43)",
         ),
         &[],
     );
@@ -176,6 +176,10 @@ fn lowered_world_settings_reach_the_world_limits() {
             },
             matches: crate::mechanisms::MatchLimits {
                 cells: 42,
+                retry_ticks: 23,
+            },
+            reservoirs: crate::mechanisms::ReservoirLimits {
+                moves: 43,
                 retry_ticks: 23,
             },
         }

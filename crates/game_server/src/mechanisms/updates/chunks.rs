@@ -35,6 +35,8 @@ pub struct ChunkOwes {
     pub networks: Vec<LocalPos>,
     /// Its cells that move stacks by themselves (ADR 0095).
     pub movers: Vec<LocalPos>,
+    /// Its cells that move a fluid or show what they hold (ADR 0098).
+    pub reservoirs: Vec<LocalPos>,
     /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
     pub timed: TimedArrival,
 }
@@ -73,6 +75,7 @@ impl BlockUpdates {
             matches,
             networks,
             movers,
+            reservoirs,
             touch: _,
             statuses: _,
             consumed: _,
@@ -99,6 +102,7 @@ impl BlockUpdates {
             matches: matching,
             networks: joined,
             movers: moving,
+            reservoirs: keeping,
         } = self;
         flows.follow(flow);
         flows.distrusts_generated = distrusts_generated;
@@ -113,6 +117,7 @@ impl BlockUpdates {
         matching.follow(matches);
         joined.follow(networks);
         moving.follow(movers);
+        keeping.follow(reservoirs);
     }
 
     /// `chunk` entered the world, owing `owes`. What waited for it, on either side of its borders, is
@@ -142,6 +147,7 @@ impl BlockUpdates {
             cores,
             networks: joining,
             movers: owed_movers,
+            reservoirs: owed_reservoirs,
             timed: aged,
         } = owes;
         let Self {
@@ -166,6 +172,7 @@ impl BlockUpdates {
             matches,
             networks,
             movers,
+            reservoirs,
         } = self;
         catch_up.integrated(
             chunk,
@@ -190,6 +197,7 @@ impl BlockUpdates {
         let cells = joining.iter().map(|&local| chunk.block(local));
         networks.set(cells.map(|at| (at, world.block(at))));
         movers.integrated(chunk, owed_movers, |at| world.block(at));
+        reservoirs.integrated(chunk, owed_reservoirs, |at| world.block(at));
         timed.integrated(chunk, aged);
     }
 
@@ -218,6 +226,7 @@ impl BlockUpdates {
             matches,
             networks,
             movers,
+            reservoirs,
         } = self;
         let aged = timed.holds(chunk);
         catch_up.unloaded(chunk);
@@ -232,6 +241,7 @@ impl BlockUpdates {
         matches.unloaded(chunk);
         networks.unloaded(chunk);
         movers.unloaded(chunk);
+        reservoirs.unloaded(chunk);
         timed.unloaded(chunk);
         aged
     }

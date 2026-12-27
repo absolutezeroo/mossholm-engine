@@ -80,7 +80,12 @@ pub(crate) struct Profile {
     pub scripts: usize,
     pub events: u64,
     pub steps: u64,
+    pub waiting: usize,
+    pub dropped: u64,
+    pub refused: u64,
     pub stopped: usize,
+    /// The script asked about, when one was and it is there.
+    pub one: Option<ScriptStats>,
 }
 
 /// What `/scripts` asks of the scripts.
@@ -127,25 +132,37 @@ impl Modding<'_> {
         Ok(())
     }
 
-    /// The totals since the last call; each script's own goes to the server's log.
-    pub(crate) fn profile(&mut self) -> Result<Profile, Unable> {
+    /// The totals since the last call, or those of the script `only`, which alone is then
+    /// counted from nothing again; each one given goes to the server's log.
+    pub(crate) fn profile(&mut self, only: Option<&str>) -> Result<Profile, Unable> {
         let Some(scripts) = &mut self.scripts else {
             return Err(Unable::NoScripts);
         };
         let mut host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
         let mut total = Profile::default();
-        for ScriptStats {
-            script,
-            events,
-            steps,
-            stopped,
-        } in host.take_stats()
-        {
-            info!(script = %script, events, steps, stopped, "script cost");
+        for stats in host.take_stats(only) {
+            let refused: u64 = stats.refused.iter().map(|(_, count)| count).sum();
+            info!(
+                script = %stats.script,
+                received = stats.received,
+                events = stats.events,
+                steps = stats.steps,
+                waiting = stats.waiting,
+                oldest_ms = stats.oldest_ms,
+                dropped = stats.dropped,
+                refused = ?stats.refused,
+                // Quoted and escaped: a script's text starts no line of the log.
+                stopped = ?stats.stopped,
+                "script cost"
+            );
             total.scripts += 1;
-            total.events = total.events.saturating_add(events);
-            total.steps = total.steps.saturating_add(steps);
-            total.stopped += usize::from(stopped);
+            total.events = total.events.saturating_add(stats.events);
+            total.steps = total.steps.saturating_add(stats.steps);
+            total.waiting = total.waiting.saturating_add(stats.waiting);
+            total.dropped = total.dropped.saturating_add(stats.dropped);
+            total.refused = total.refused.saturating_add(refused);
+            total.stopped += usize::from(stats.stopped.is_some());
+            total.one = only.map(|_| stats);
         }
         Ok(total)
     }

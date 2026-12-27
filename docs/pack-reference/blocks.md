@@ -952,6 +952,56 @@ alone. Needs a `container`.
 | `every_s` | number of seconds | allowed |
 | `times` | whole number, 0 to 255 | allowed |
 
+### `reservoir`
+
+The block keeps some of one fluid (ADR 0098), counted in thousandths of a source: 1000 is what a
+source comes to. It belongs to the cell: a change of state keeps it, and what breaks the block or
+puts another one there loses it. `holds`: the most it keeps, up to a million sources. `accepts`:
+which fluids, by the full names of their blocks or tags of them (`#ns:tag`); none named: any. It
+keeps one fluid at a time, and takes another once empty. `shows`: a property, a `bool` (it holds
+some) or an `int(0, n)` with `n` up to 15 (0 is empty, `n` full, and the others share what is
+between), that nothing else writes; which fluid it is, the block does not show. `sides`: what may
+pass by each side, `(from: [up], may: [put])`; without it, both ways by every side. Needs
+`push(reaction: stays)`. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `holds` | whole number, 0 or more | refused |
+| `accepts` | list of text | allowed |
+| `shows` | text | allowed |
+| `sides` | list of [ReservoirSide](#reservoirside) | allowed |
+
+### `draws`
+
+The block fills its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `from`:
+its sides, in their order, where it takes up to `amount` (250) thousandths of a source from the
+`reservoir` that stands against it, by what the `sides` of that one let it `take`. `sources`
+(false): it also takes a source that lies there, away from the world, once it has room for all of
+it. In a permutation, it does so in these states alone. Needs a `reservoir`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused |
+| `sources` | `true` or `false` | allowed |
+| `amount` | whole number, 0 or more | allowed |
+| `every_s` | number of seconds | allowed |
+
+### `drains`
+
+The block empties its own `reservoir` by itself (ADR 0098), one move `every_s` seconds (0.4). `to`:
+its sides, in their order, where it gives up to `amount` (250) thousandths of a source to the
+`reservoir` that stands against it, by what the `sides` of that one let it `put`, or goes on to its
+next side when nothing goes in. `sources` (false): it also makes a source there, where the fluid may
+be and is not a source yet, once it holds one. In a permutation, it does so in these states alone.
+Needs a `reservoir`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `to` | list of [LocalFace](#localface) | refused |
+| `sources` | `true` or `false` | allowed |
+| `amount` | whole number, 0 or more | allowed |
+| `every_s` | number of seconds | allowed |
+
 ## Family
 
 Which directions an `orientable` block may face, and the property it generates.
@@ -1729,6 +1779,15 @@ What may pass by a side of a container without a player.
 |---|---|
 | `put` | What another block puts there goes in. |
 | `take` | Another block may take what is there. |
+
+## ReservoirSide
+
+Some sides of a reservoir, and what passes by them.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
+| `may` | list of [Passes](#passes) | refused | `put`, `take`, or both. |
 
 ## PermutationFile
 
