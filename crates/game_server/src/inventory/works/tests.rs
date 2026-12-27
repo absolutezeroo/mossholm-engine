@@ -811,7 +811,7 @@ fn a_slot_is_given_only_what_it_takes() {
                     _ => None,
                 })
                 .collect::<Vec<u16>>(),
-            Planned::Select(_) => Vec::new(),
+            Planned::Made(..) | Planned::Select(_) => Vec::new(),
         })
     };
     assert_eq!(quick(0), Ok(vec![IN]));
