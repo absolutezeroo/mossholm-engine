@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use game_protocol::CreatureState;
 
+use super::super::senses::Met;
 use super::super::tests::{MORNING, Shipped, field, shipped};
 use super::*;
 
@@ -26,7 +27,7 @@ impl Client {
     ) -> Vec<CreatureEvent> {
         let told = (creatures, &shipped.kinds);
         let near = (Some(near.0), near.1);
-        let events = self.known.follow(told, near, holds, room);
+        let events = self.known.follow(told, near, (holds, |_| true), room);
         for event in &events {
             match event {
                 CreatureEvent::Here { id, state, .. } => {
@@ -174,4 +175,39 @@ fn what_one_does_is_told_when_it_changes() {
         looks_at: None,
     };
     assert_eq!(told, [nothing]);
+}
+
+/// Where a player is that a creature looks at, only to a client that receives that player.
+#[test]
+fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let [seen, hidden] = [1, 2].map(|id| PlayerId::new(id).unwrap());
+    let feet = creatures.all[&id].state.pos;
+    for (who, x) in [(seen, 1), (hidden, 2)] {
+        creatures.players.push(Met {
+            who: Other::Player(who),
+            kind: None,
+            feet: game_voxel::SubBlockPos { x, ..feet },
+            eyes: 0,
+            loud: 0.0,
+            sneaks: false,
+            is_nothing: false,
+        });
+    }
+    for (player, told) in [(seen, true), (hidden, false)] {
+        let shown = Shown {
+            act: None,
+            looks_at: Some(Other::Player(player)),
+        };
+        creatures.all.get_mut(&id).unwrap().shown = shown;
+        let creature = &creatures.all[&id];
+        let event = acts(&creatures, (id, creature), |player| player == seen);
+        let CreatureEvent::Acts { looks_at, .. } = &event else {
+            panic!("{event:?}");
+        };
+        let place = game_voxel::SubBlockPos { x: 1, ..feet };
+        assert_eq!(*looks_at, told.then_some(Looked::Player(place)));
+    }
 }

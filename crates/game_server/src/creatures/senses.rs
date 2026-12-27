@@ -12,7 +12,7 @@ use game_voxel::{BlockFlags, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos, spatia
 
 use super::KindId;
 use super::mind::Ask;
-use super::rules::{Matters, Whom};
+use super::rules::Whom;
 use super::way::yaw_to;
 
 /// How many others one knows of.
@@ -93,16 +93,6 @@ pub(super) fn apart(one: SubBlockPos, other: SubBlockPos) -> f32 {
 pub(super) fn reach(senses: &CreatureSenses) -> f32 {
     let sees = senses.sees.map_or(0.0, |sight| sight.range);
     sees.max(senses.smells).max(senses.hears * WORK_HEARD)
-}
-
-impl Matters {
-    /// Whether one of this kind, or a player, is anything to it.
-    pub fn holds(&self, kind: Option<KindId>) -> bool {
-        match kind {
-            None => self.players,
-            Some(kind) => self.kinds.contains(&kind),
-        }
-    }
 }
 
 /// How much one at `far` blocks counts for a feeling that reaches `within`: whole in the nearer half.

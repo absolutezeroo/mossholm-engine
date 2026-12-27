@@ -533,7 +533,7 @@ change in a tick rests until it thinks, or until a cell near it changes (`edit::
 `creatures/rules.rs` makes a file ready once: its gauges, blocks and kinds as numbers of this world, and `Matters`, those the
 file speaks of. A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank among those that may begin,
 then a draw by weight, seeded by the creature. A deed goes to its end, through its steps (`creatures/mind/steps.rs`): only one
-of a higher rank cuts it, or its own `while`; one that cannot be done rests, and another is tried in the same thought, three
+of a higher rank cuts it, once begun, or its own `while`; one that cannot be done rests, and another is tried in the same thought, three
 at most. A mind writes a `MoveInput` and what is seen of it (`Shown`: an act, whom it looks at), and says when it is to
 think again. One that goes somewhere looks where it is going every 4 ticks (`creatures/way.rs`: `ahead` says open, jump or
 shut).
@@ -549,7 +549,8 @@ second by those that just looked. A player who builds without paying is known an
 
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
-after `Here`, `Gone`. A player looked at is said by where they are, never by an id. It spends from the link's budget
+after `Here`, `Gone`. A player looked at is said by where they are, never by an id, and only to a
+client that receives that player (`PlayerInterest::sees`). It spends from the link's budget
 (`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
 
 `/why` aimed at one nearer than the block says why it does what it does (`Mind::why`). `creatures/lab.rs` lives a field of them

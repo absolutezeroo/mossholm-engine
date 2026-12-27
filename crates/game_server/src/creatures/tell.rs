@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use game_net::CreatureChannel;
 use game_protocol::{
     BoundedList, CreatureEvent, CreatureId, CreaturesToClient, Looked, MAX_CREATURE_EVENTS,
+    PlayerId,
 };
 use game_voxel::ChunkPos;
 use lightyear::prelude::MessageSender;
@@ -15,6 +16,8 @@ use lightyear::prelude::MessageSender;
 use super::mind::Shown;
 use super::senses::Other;
 use super::{Creature, CreatureLimits, Creatures, Kinds};
+use crate::player_interest::PlayerInterest;
+use crate::session::{LinkControls, Sessions};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Every how many ticks a client is looked at for creatures of the chunks it holds since.
@@ -31,12 +34,13 @@ pub(crate) struct KnownCreatures {
 
 impl KnownCreatures {
     /// The events of this tick for a client whose player is in `centre`, which may be told of the chunks for
-    /// which `holds` is true; `room` is whether more of them may be told now.
+    /// which `holds` is true, and where the players are for which `sees` is; `room` is whether more of them may
+    /// be told now.
     fn follow(
         &mut self,
         (creatures, kinds): (&Creatures, &Kinds),
         (centre, radius): (Option<ChunkPos>, i32),
-        holds: impl Fn(ChunkPos) -> bool,
+        (holds, sees): (impl Fn(ChunkPos) -> bool, impl Fn(PlayerId) -> bool),
         room: bool,
     ) -> Vec<CreatureEvent> {
         let reach = i64::from(radius) * i64::from(radius);
@@ -70,7 +74,7 @@ impl KnownCreatures {
         }
         for &id in &creatures.acted {
             if let Some(creature) = creatures.get(id).filter(|_| self.known.contains(&id)) {
-                events.push(acts(creatures, id, creature));
+                events.push(acts(creatures, (id, creature), &sees));
             }
         }
         self.wait = self.wait.saturating_sub(1);
@@ -113,7 +117,7 @@ impl KnownCreatures {
                     input: creature.input,
                 });
                 if creature.shown != Shown::default() {
-                    events.push(acts(creatures, id, creature));
+                    events.push(acts(creatures, (id, creature), &sees));
                 }
             }
         }
@@ -121,13 +125,18 @@ impl KnownCreatures {
     }
 }
 
-/// What `creature` does now, for a client to draw.
-fn acts(creatures: &Creatures, id: CreatureId, creature: &Creature) -> CreatureEvent {
+/// What `creature` does now, for a client to draw that receives the players for which `sees` is true.
+fn acts(
+    creatures: &Creatures,
+    (id, creature): (CreatureId, &Creature),
+    sees: impl Fn(PlayerId) -> bool,
+) -> CreatureEvent {
     let looks_at = creature.shown.looks_at.and_then(|who| match who {
-        // Where the player is, not who: no message names one.
-        Other::Player(_) => (creatures.players.iter())
+        // Where the player is, not who: no message names one. Nothing of one the client is not to know of.
+        Other::Player(player) if sees(player) => (creatures.players.iter())
             .find(|met| met.who == who)
             .map(|met| Looked::Player(met.feet)),
+        Other::Player(_) => None,
         Other::Creature(id) => Some(Looked::Creature(id)),
     });
     CreatureEvent::Acts {
@@ -152,6 +161,7 @@ fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
 /// Tells every client what happened near its player since the last tick.
 pub(super) fn tell_creatures(
     (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
+    (sessions, interest): (Res<'_, Sessions>, Res<'_, PlayerInterest>),
     mut creatures: ResMut<'_, Creatures>,
     mut links: Query<
         '_,
@@ -160,10 +170,11 @@ pub(super) fn tell_creatures(
             &mut ChunkStream,
             &mut KnownCreatures,
             &mut MessageSender<CreaturesToClient>,
+            Option<&LinkControls>,
         ),
     >,
 ) {
-    for (mut stream, mut known, mut sender) in &mut links {
+    for (mut stream, mut known, mut sender, controls) in &mut links {
         // There are none, and there were none: a world without creatures costs nothing.
         if stream.cut_off() || (creatures.all.is_empty() && known.known.is_empty()) {
             continue;
@@ -171,7 +182,12 @@ pub(super) fn tell_creatures(
         let near = (stream.chunks().centre(), limits.told_radius);
         let room = stream.budget_left() > 0;
         let holds = |chunk| stream.holds(chunk);
-        let events = known.follow((&creatures, &kinds), near, holds, room);
+        let own = controls.and_then(|controls| controls.iter().next());
+        let sees = |player| {
+            (own.zip(sessions.entity_of(player)))
+                .is_some_and(|(own, other)| own == other || interest.sees(own, other))
+        };
+        let events = known.follow((&creatures, &kinds), near, (holds, sees), room);
         for part in events.chunks(MAX_CREATURE_EVENTS) {
             // `chunks` gives no more than the list takes.
             let Some(events) = BoundedList::new(part.to_vec()) else {

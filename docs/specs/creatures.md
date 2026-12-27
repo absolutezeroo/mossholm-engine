@@ -250,7 +250,8 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   animals graze or peck, lie down at noon, sleep at night, look up at who comes and run; hunters follow prey, and
   catch nothing before V6.
 - What is seen of it goes to clients as `Acts` (protocol 56): the act it plays, a clip of its look's `acts`, laid over its
-  body at rest, and whom it looks at, to whom the look's `head` turns. A player is said by the place, never by name.
+  body at rest, and whom it looks at, to whom the look's `head` turns. A player is said by the place, never by name, and
+  only to a client that receives that player.
 - **The reasons**: `/why` aimed at a creature says its deed and since when, its gauges, whom it knows of, and of each other
   deed why it is not that one. Without it nobody can write a creature. Not live in F3 yet, nor drawn: `/why` is enough
   to write one, and the inspector of F3 speaks of blocks.

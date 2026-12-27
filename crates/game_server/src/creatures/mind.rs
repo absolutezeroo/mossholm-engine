@@ -238,22 +238,15 @@ impl Mind {
             self.inner.look(ask, (senses, from), near);
             self.inner.looks = now + every;
         }
-        let mut next_deed = None;
         if let Some(mut doing) = self.doing.take() {
-            let goes = match rules.does.get(doing.deed) {
+            let lasts = |deed: &&Deed| {
+                (deed.lasts.as_ref()).is_none_or(|lasts| ask.holds(lasts, &self.inner))
+            };
+            let goes = match rules.does.get(doing.deed).filter(lasts) {
                 None => Goes::Done,
-                Some(deed) => {
-                    let ends =
-                        (deed.lasts.as_ref()).is_some_and(|lasts| !ask.holds(lasts, &self.inner));
-                    if !ends {
-                        next_deed = self.pick(ask, Some(deed.rank));
-                    }
-                    if ends || next_deed.is_some() {
-                        Goes::Done
-                    } else {
-                        self.go_on(&mut doing, deed, ask, &mut input)
-                    }
-                }
+                // One of a higher rank cuts it once it is begun: one that cannot be costs it nothing.
+                Some(deed) if self.begin_one(ask, Some(deed.rank), &mut input) => Goes::Done,
+                Some(deed) => self.go_on(&mut doing, deed, ask, &mut input),
             };
             if goes == Goes::On {
                 self.doing = Some(doing);
@@ -263,20 +256,7 @@ impl Mind {
         }
         if self.doing.is_none() {
             input.buttons = 0;
-            for _ in 0..TRIED {
-                let picked = next_deed.take().or_else(|| self.pick(ask, None));
-                let Some((index, deed)) =
-                    picked.and_then(|picked| Some((picked, rules.does.get(picked)?)))
-                else {
-                    break;
-                };
-                if self.begin(index, deed, ask, &mut input) == Goes::On {
-                    break;
-                }
-                // Also one that had nothing to do: another has its turn before it is tried again.
-                input.buttons = 0;
-                self.rest(rules, index, Goes::Failed, now);
-            }
+            self.begin_one(ask, None, &mut input);
         }
         if ask.wet == Wet::Swims {
             input.buttons |= MoveInput::JUMP;
@@ -286,6 +266,30 @@ impl Mind {
             shown: self.shown(rules),
             next: self.next(rules, now, moves).max(now + 1),
         }
+    }
+
+    /// Begins one of its deeds, of a rank above `above` if it says one; whether it did. `input` is as it was if
+    /// not.
+    fn begin_one(&mut self, ask: &Ask<'_>, above: Option<i8>, input: &mut MoveInput) -> bool {
+        for _ in 0..TRIED {
+            let picked = self.pick(ask, above);
+            let Some((index, deed)) =
+                picked.and_then(|picked| Some((picked, ask.rules.does.get(picked)?)))
+            else {
+                return false;
+            };
+            let mut begun = MoveInput {
+                buttons: 0,
+                ..*input
+            };
+            if self.begin(index, deed, ask, &mut begun) == Goes::On {
+                *input = begun;
+                return true;
+            }
+            // Also one that had nothing to do: another has its turn before it is tried again.
+            self.rest(ask.rules, index, Goes::Failed, ask.now);
+        }
+        false
     }
 
     /// The tick it is to think again at.

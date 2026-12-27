@@ -565,6 +565,23 @@ fn it_comes_near_and_no_nearer() {
     assert!(off <= 2048, "{off}");
 }
 
+/// One of a higher rank that may begin and cannot, for there is no such place: what it does goes to its end.
+#[test]
+fn a_higher_one_that_cannot_be_begun_cuts_nothing() {
+    let shipped = with(
+        r#"gauges: { "hunger": (max: 100, start: 10) },"#,
+        r#"
+        (name: "seek", rank: 1, do: go_to(blocks: ["mossholm_survival:moss_block"], within: 8)),
+        (name: "eat", do: act(name: "graze", s: 8), then: [adds(gauge: "hunger", amount: 20)], again_s: 3600),
+        "#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    for _ in 0..20 * TICK_HZ {
+        game.tick();
+    }
+    assert_eq!(game.gauge(0), 30_000);
+}
+
 /// Why it does what it does names every deed, gauge and other.
 #[test]
 fn it_says_why() {
