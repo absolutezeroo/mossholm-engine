@@ -73,23 +73,29 @@ pub(super) struct Made {
 #[derive(Resource, Default, Debug)]
 pub(super) struct Taken(bool);
 
-/// The stack that lies in the place `place` of a grid.
-pub(super) fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack> {
+/// The slot of the place `place` of a grid.
+fn slot_of(place: usize) -> Option<SlotRef> {
     let slot = FIRST_GRID_SLOT.checked_add(u16::try_from(place).ok()?)?;
     let container = Container::Player;
-    mirror.at(SlotRef { container, slot })
+    Some(SlotRef { container, slot })
 }
 
-/// What `grid` makes of what `mirror` holds in it.
+/// The stack that lies in the place `place` of a grid.
+pub(super) fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack> {
+    mirror.at(slot_of(place)?)
+}
+
+/// What `grid` makes of what `mirror` holds in it, without what is `picked` up from it.
 fn made(
     grid: &SlotGroup,
-    mirror: &InventoryMirror,
+    (mirror, picked): (&InventoryMirror, &Picked),
     recipes: &RecipeTable,
     items: &ItemRegistry,
 ) -> Option<Made> {
+    let laid = |place| picked.leaves(mirror, slot_of(place)?);
     let places: Vec<Option<Laid>> = (0..usize::from(grid.count))
         .map(|place| {
-            let stack = laid(mirror, place)?;
+            let stack = laid(place)?;
             let uses = items.get(stack.kind).and_then(ItemType::uses);
             Some(Laid {
                 item: stack.kind,
@@ -108,7 +114,7 @@ fn made(
     let &(item, count) = recipe.gives.first()?;
     let kept = fit.taken.iter().find_map(|&(place, wanted)| {
         let wanted = (recipe.ingredients.get(wanted)).filter(|wanted| wanted.keeps_data)?;
-        let stack = laid(mirror, place)?;
+        let stack = laid(place)?;
         let uses = items.get(stack.kind).and_then(ItemType::uses);
         Some(wanted.hands_on(stack.wear, uses))
     });
@@ -126,7 +132,7 @@ fn made(
 /// Works out what the grid makes, when what the player holds or the screen changes.
 pub(super) fn follow(
     screens: Query<'_, '_, Ref<'_, ScreenRoot>>,
-    mirror: Option<Res<'_, InventoryMirror>>,
+    (mirror, picked): (Option<Res<'_, InventoryMirror>>, Res<'_, Picked>),
     recipes: Option<Res<'_, Recipes>>,
     items: Option<Res<'_, Items>>,
     mut now: ResMut<'_, MadeNow>,
@@ -142,10 +148,10 @@ pub(super) fn follow(
         return;
     };
     let opened = screen.as_ref().is_some_and(DetectChanges::is_changed);
-    if !(opened || mirror.is_changed() || recipes.is_changed()) {
+    if !(opened || mirror.is_changed() || picked.is_changed() || recipes.is_changed()) {
         return;
     }
-    let makes = made(grid, &mirror, &recipes.0, &items.0);
+    let makes = made(grid, (&mirror, &picked), &recipes.0, &items.0);
     if let Some(makes) = makes {
         wanted.add(makes.item);
     }

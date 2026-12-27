@@ -80,6 +80,8 @@ pub struct InventoryMirror {
     container: Option<ContainerCopy>,
     /// What mods show on the stacks of a mark ([`WireStack::mark`]).
     labels: BTreeMap<u32, Label>,
+    /// How often the server sent all the stacks of a holder again.
+    times_whole: u32,
 }
 
 /// Labels kept past which those of no stack held are dropped.
@@ -113,6 +115,7 @@ impl InventoryMirror {
             stacks: stacks.into_iter().collect(),
             container: None,
             labels: BTreeMap::new(),
+            times_whole: 0,
         }
     }
 
@@ -169,6 +172,12 @@ impl InventoryMirror {
         }
     }
 
+    /// How often the server sent all the stacks of a holder: so it answers an action it refused, the
+    /// revision staying the same.
+    pub(crate) fn times_whole(&self) -> u32 {
+        self.times_whole
+    }
+
     fn copy(&self, session: u16) -> Option<&ContainerCopy> {
         self.container
             .as_ref()
@@ -210,7 +219,10 @@ impl InventoryMirror {
     }
 
     /// Applies what is of the inventory; what is of a screen is given back.
-    fn apply(&mut self, message: UiToClient) -> Option<ScreenTold> {
+    pub(crate) fn apply(&mut self, message: UiToClient) -> Option<ScreenTold> {
+        if matches!(message, UiToClient::Slots { clear: true, .. }) {
+            self.times_whole = self.times_whole.wrapping_add(1);
+        }
         match message {
             UiToClient::Slots {
                 container: Container::Player,

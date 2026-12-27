@@ -12,6 +12,7 @@ use game_sim::{Items, Tick};
 use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
+use super::pick::Picked;
 use super::view::{SlotNode, SlotStyle};
 use crate::cooldowns::Cooldowns;
 use crate::net::inventory::InventoryMirror;
@@ -185,12 +186,12 @@ pub(super) fn wipe(
 
 /// Draws each slot's stack in it, when the inventory or its pictures change or the slots are
 /// built: the item's picture (else its name), how many when more than one, and what is left of
-/// a worn tool, each as the slot's look says ([`SlotStyle`]).
+/// a worn tool, each as the slot's look says ([`SlotStyle`]). What is in hand is not in its slot.
 pub(super) fn fill_slots(
     screens: Query<'_, '_, &ScreenRoot>,
     slots: Query<'_, '_, (Entity, Ref<'_, SlotNode>, &SlotStyle, Option<&Children>)>,
     drawn: Query<'_, '_, (), With<SlotContent>>,
-    mirror: Option<Res<'_, InventoryMirror>>,
+    (mirror, picked): (Option<Res<'_, InventoryMirror>>, Res<'_, Picked>),
     items: Option<Res<'_, Items>>,
     icons: Res<'_, ItemIcons>,
     theme: Res<'_, UiTheme>,
@@ -199,14 +200,14 @@ pub(super) fn fill_slots(
     let (Some(mirror), Ok(screen)) = (mirror, screens.single()) else {
         return;
     };
-    let changed = mirror.is_changed() || icons.is_changed();
+    let changed = mirror.is_changed() || picked.is_changed() || icons.is_changed();
     if !changed && !slots.iter().any(|(_, slot, ..)| slot.is_added()) {
         return;
     }
     for (entity, slot, SlotStyle(style), children) in &slots {
         wipe(children, &drawn, &mut commands);
-        let Some(stack) = inventory_slot(screen, &slot, &mirror).and_then(|at| mirror.at(at))
-        else {
+        let at = inventory_slot(screen, &slot, &mirror);
+        let Some(stack) = at.and_then(|at| picked.leaves(&mirror, at)) else {
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(stack.kind));

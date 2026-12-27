@@ -165,7 +165,10 @@ fn what_is_picked_is_thrown_around_the_window() {
     let (action, left) = thrown(&mirror, pick, true);
     assert_eq!((of(action), left.unwrap().count), (1, count(8)));
     // In the catalogue it goes for good, as much of it.
-    let mut hand = super::Picked(picked);
+    let mut hand = super::Picked {
+        pick: picked,
+        asked: None,
+    };
     assert!(
         hand.discarded(&mirror, Entity::from_bits(2), true)
             .is_none()

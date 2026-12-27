@@ -58,6 +58,7 @@ fn app(id: &str, mirror: InventoryMirror) -> App {
         .insert_resource(Recipes(shipped_recipes()))
         .insert_resource(mirror)
         .init_resource::<MadeNow>()
+        .init_resource::<Picked>()
         .init_resource::<WantedIcons>()
         .add_systems(Update, follow);
     app.world_mut().spawn(screen(id));
@@ -184,7 +185,6 @@ fn what_is_made_is_dragged_to_a_slot() {
     let two = holding(&[planks, ("", 1), planks]);
     let mut app = app("mossholm_survival:inventory", two);
     app.init_resource::<Taken>()
-        .init_resource::<Picked>()
         .insert_resource(ButtonInput::<MouseButton>::default())
         .add_message::<ScreenRequest>()
         .add_systems(Update, drag.after(follow));

@@ -580,6 +580,10 @@
         // then done again.
         // Range: 4000 to 60000.
         // edit_answer_timeout_ms: 5000,
+        // How long a stack you put down in an inventory waits for the server's answer before it is
+        // shown back in its slot, in ms. Under your connection's delay, stacks may flicker.
+        // Range: 100 to 5000.
+        // slot_answer_timeout_ms: 500,
         // Longest wait, once in the world, for the land around you to be drawn before the
         // loading screen goes, in ms.
         // Range: 500 to 60000.

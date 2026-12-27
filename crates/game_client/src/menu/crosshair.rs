@@ -33,7 +33,9 @@ pub(super) fn plugin(app: &mut App) {
                 .in_set(crate::schedule::ClientSet::Ui)
                 // After what may move the keyboard focus this frame.
                 .after(crate::console::keep_field_focused)
-                .after(super::show_lan_status),
+                .after(super::show_lan_status)
+                // The stack in hand is no part of it.
+                .ambiguous_with(crate::screens::Tooltips),
         );
 }
 

@@ -51,7 +51,7 @@ pub fn plugin(app: &mut App) {
 /// quarter of a second at most: the answers were waiting for it. Never `Time<Virtual>`: lightyear
 /// slows that clock, down to a stop, to keep the client in step with the server, and a wait must not
 /// last longer because of it.
-pub(super) fn waited(time: &Time<Real>) -> Duration {
+pub(crate) fn waited(time: &Time<Real>) -> Duration {
     time.delta().min(Duration::from_millis(250))
 }
 

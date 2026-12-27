@@ -103,6 +103,9 @@ pub struct ConnectionSettings {
     /// How long a predicted edit waits for the server's answer before the client undoes it, in
     /// ms (`net::edits`): the server drops some requests without a word.
     pub edit_answer_timeout_ms: u64,
+    /// How long a stack laid down on a screen waits for the server's answer before it is shown back in
+    /// its slot, in ms (`screens::pick`): the server refuses some moves without a word.
+    pub slot_answer_timeout_ms: u64,
     /// Longest wait, once the player is in the world, for the land around it to be drawn before
     /// the loading screen goes anyway, in ms (`menu::loading`).
     pub land_timeout_ms: u64,
@@ -129,6 +132,7 @@ impl Default for ConnectionSettings {
             invitation_timeout_ms: 5_000,
             lan_world_expiry_ms: 6_000,
             edit_answer_timeout_ms: 5_000,
+            slot_answer_timeout_ms: 500,
             land_timeout_ms: 10_000,
             silence_notice_ms: 2_000,
         }

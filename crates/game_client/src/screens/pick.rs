@@ -1,7 +1,8 @@
 //! The clicks on the slots of the open screen (ADR 0025): one picks a stack up, the next puts it
 //! down, each move asked of the server as one slot action. The client holds only which slot is
 //! picked and how much of it: the server computes every result, and what it does not allow
-//! changes nothing.
+//! changes nothing. What is picked is drawn under the pointer ([`hand`]) and taken from what its slot
+//! shows.
 //!
 //! A primary click picks a whole stack up, a secondary one half of it; then a primary click puts
 //! it on an empty slot or one of its type, or swaps it with another type, and a secondary click
@@ -11,28 +12,112 @@
 //! whole stack picked up and dragged over several slots with the primary button is spread over
 //! them.
 
+pub(super) mod hand;
+
 use std::num::NonZeroU16;
+use std::time::Duration;
 
 use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef};
+use bevy::time::Real;
+use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef, WireStack};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
 use super::view::{SlotNode, SlotStyle};
+use crate::net::connection::ConnectionSettings;
 use crate::net::inventory::{InventoryMirror, ScreenRequest};
+use crate::net::silence::waited;
 use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
 
-/// The stack picked up on the open screen, if any.
+/// The stack picked up on the open screen, if any, and what was asked to leave its slot.
 #[derive(Resource, Default, Debug)]
-pub(crate) struct Picked(Option<Pick>);
+pub(crate) struct Picked {
+    pick: Option<Pick>,
+    asked: Option<Asked>,
+}
+
+/// What was asked to leave its slot and the server has not answered: it is shown neither back in its slot nor
+/// where it goes, which only the server says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Asked {
+    screen: Entity,
+    from: Seen,
+    count: u16,
+    /// [`InventoryMirror::times_whole`] when it was asked.
+    times_whole: u32,
+}
+
+impl Asked {
+    /// Whether the server said anything of the slot's holder since: it did as asked, or sent all again.
+    fn answered(&self, mirror: &InventoryMirror) -> bool {
+        mirror.revision_of(self.from.at.container) != Some(self.from.revision)
+            || mirror.times_whole() != self.times_whole
+    }
+}
 
 impl Picked {
     pub fn is_some(&self) -> bool {
-        self.0.is_some()
+        self.pick.is_some()
+    }
+
+    fn on(&self, screen: Entity) -> Option<Pick> {
+        self.pick.filter(|pick| pick.screen == screen)
+    }
+
+    /// Remembers what `action`, asked now, takes out of a slot.
+    fn ask(&mut self, mirror: &InventoryMirror, screen: Entity, action: &SlotAction) {
+        let (from, count) = match action {
+            SlotAction::Move { from, count, .. }
+            | SlotAction::Drop { from, count }
+            | SlotAction::Discard { from, count } => (*from, count.get()),
+            SlotAction::Swap { from, .. } | SlotAction::Split { from, .. } => {
+                (*from, from.count.get())
+            }
+            _ => return,
+        };
+        // Several, one at a time, before the first answer.
+        let before = (self.asked)
+            .filter(|asked| asked.from == from && !asked.answered(mirror))
+            .map_or(0, |asked| asked.count);
+        self.asked = Some(Asked {
+            screen,
+            from,
+            count: count.saturating_add(before),
+            times_whole: mirror.times_whole(),
+        });
+    }
+
+    /// How much of the stack `item` of `slot` is in hand or on its way.
+    fn taken(&self, slot: SlotRef, item: ItemId) -> u16 {
+        let picked = (self.pick)
+            .filter(|pick| (pick.slot, pick.item) == (slot, item))
+            .map_or(0, |pick| pick.count.get());
+        let asked = (self.asked)
+            .filter(|asked| (asked.from.at, asked.from.item) == (slot, item))
+            .map_or(0, |asked| asked.count);
+        picked.saturating_add(asked)
+    }
+
+    /// What `slot` shows: its stack without what was taken from it.
+    pub(super) fn leaves(&self, mirror: &InventoryMirror, slot: SlotRef) -> Option<WireStack> {
+        let stack = *mirror.at(slot)?;
+        let left = (stack.count.get()).saturating_sub(self.taken(slot, stack.item));
+        let count = NonZeroU16::new(left)?;
+        Some(WireStack { count, ..stack })
+    }
+
+    /// The stack under the pointer, with as much as was taken of it, and the slot it is of.
+    fn in_hand(&self, mirror: &InventoryMirror) -> Option<(SlotRef, WireStack)> {
+        let slot =
+            (self.pick.map(|pick| pick.slot)).or_else(|| self.asked.map(|asked| asked.from.at))?;
+        let stack = *mirror.at(slot)?;
+        let taken = self.taken(slot, stack.item).min(stack.count.get());
+        let count = NonZeroU16::new(taken)?;
+        Some((slot, WireStack { count, ..stack }))
     }
 
     /// Asks for what is picked on `screen` to go for good, one of it with the `secondary` button; what is left stays
@@ -43,10 +128,13 @@ impl Picked {
         screen: Entity,
         secondary: bool,
     ) -> Option<SlotAction> {
-        let pick = self.0.filter(|pick| pick.screen == screen)?;
+        let pick = self.on(screen)?;
         let (gone, left) = given_up(mirror, pick, secondary);
-        self.0 = left;
-        gone.map(|(from, count)| SlotAction::Discard { from, count })
+        self.pick = left;
+        let (from, count) = gone?;
+        let action = SlotAction::Discard { from, count };
+        self.ask(mirror, screen, &action);
+        Some(action)
     }
 }
 
@@ -206,7 +294,7 @@ pub(super) fn drag(
         dragged.0.clear();
         return;
     };
-    let current = picked.0.filter(|pick| pick.screen == screen);
+    let current = picked.on(screen);
     if buttons.pressed(MouseButton::Left) {
         // A drag starts with the press: a button held since before the pick drags nothing.
         let started = buttons.just_pressed(MouseButton::Left) || !dragged.0.is_empty();
@@ -224,7 +312,8 @@ pub(super) fn drag(
     // The click of this release, if any, was read before: it left a drag of two slots alone.
     let trail = std::mem::take(&mut dragged.0);
     if let Some(action) = current.and_then(|pick| split(&mirror, pick, trail)) {
-        picked.0 = None;
+        picked.pick = None;
+        picked.ask(&mirror, screen, &action);
         requests.write(ScreenRequest::Slot(action));
     }
 }
@@ -252,9 +341,12 @@ pub(super) fn click_slot(
             PointerButton::Secondary => true,
             PointerButton::Middle => return,
         };
-        if let Some(pick) = picked.0.filter(|pick| pick.screen == screen) {
+        if let Some(pick) = picked.on(screen) {
             let (action, left) = thrown(&mirror, pick, secondary);
-            picked.0 = left;
+            picked.pick = left;
+            if let Some(action) = &action {
+                picked.ask(&mirror, screen, action);
+            }
             requests.write_batch(action.map(ScreenRequest::Slot));
         }
         return;
@@ -275,7 +367,7 @@ pub(super) fn click_slot(
         PointerButton::Primary => false,
         PointerButton::Secondary => true,
         PointerButton::Middle => {
-            picked.0 = None;
+            picked.pick = None;
             requests.write(ScreenRequest::Slot(SlotAction::Sort {
                 container: slot.container,
             }));
@@ -286,45 +378,77 @@ pub(super) fn click_slot(
     let quick = !secondary
         && keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     if quick {
-        picked.0 = None;
+        picked.pick = None;
         if let Some(from) = mirror.seen(slot) {
             requests.write(ScreenRequest::Slot(SlotAction::QuickMove { from }));
         }
         return;
     }
-    let current = picked.0.filter(|pick| pick.screen == screen);
+    let current = picked.on(screen);
     let (action, next) = clicked(&mirror, current, screen, slot, secondary, count);
-    picked.0 = next;
+    picked.pick = next;
     if let Some(action) = action {
+        picked.ask(&mirror, screen, &action);
         requests.write(ScreenRequest::Slot(action));
     }
 }
 
-/// Lights the border of the picked slot, and lets the pick go with its screen or its stack.
-pub(super) fn mark_picked(
-    screens: Query<'_, '_, (Entity, &ScreenRoot)>,
-    mut slots: Query<'_, '_, (&SlotNode, &SlotStyle, &mut BorderColor)>,
+/// Lets the pick go with its screen or its stack, and what was asked with the server's answer. A refusal
+/// may come without a word: past the setting `slot_answer_timeout_ms`, the stack is shown where the
+/// server last said it is.
+pub(super) fn keep(
+    screens: Query<'_, '_, Entity, With<ScreenRoot>>,
     mirror: Option<Res<'_, InventoryMirror>>,
+    settings: Option<Res<'_, ConnectionSettings>>,
+    time: Option<Res<'_, Time<Real>>>,
     mut picked: ResMut<'_, Picked>,
-    dragged: Res<'_, Dragged>,
-    theme: Res<'_, UiTheme>,
+    mut since: Local<'_, (Option<Asked>, Duration)>,
 ) {
     let screen = screens.single().ok();
-    let kept = picked.0.filter(|pick| {
-        screen.is_some_and(|(entity, _)| entity == pick.screen)
+    let mirror = mirror.as_deref();
+    let pick = picked.pick.filter(|pick| {
+        screen == Some(pick.screen)
             && mirror
-                .as_ref()
                 .and_then(|mirror| mirror.at(pick.slot))
                 .is_some_and(|stack| stack.item == pick.item)
     });
-    if picked.0 != kept {
-        picked.0 = kept;
+    if picked.pick != pick {
+        picked.pick = pick;
     }
-    let Some((_, root)) = screen else {
+    // Counted apart: written each frame, `Picked` would have every slot drawn again.
+    if since.0 == picked.asked {
+        since.1 += time.map_or(Duration::ZERO, |time| waited(&time));
+    } else {
+        *since = (picked.asked, Duration::ZERO);
+    }
+    let longest = settings.map_or_else(
+        || ConnectionSettings::default().slot_answer_timeout_ms,
+        |settings| settings.slot_answer_timeout_ms,
+    );
+    let asked = picked.asked.filter(|asked| {
+        screen == Some(asked.screen)
+            && mirror.is_some_and(|mirror| !asked.answered(mirror))
+            && since.1 < Duration::from_millis(longest)
+    });
+    if picked.asked != asked {
+        picked.asked = asked;
+    }
+}
+
+/// Lights the border of the picked slot, and of those a drag goes over.
+pub(super) fn mark_picked(
+    screens: Query<'_, '_, &ScreenRoot>,
+    mut slots: Query<'_, '_, (&SlotNode, &SlotStyle, &mut BorderColor)>,
+    mirror: Option<Res<'_, InventoryMirror>>,
+    picked: Res<'_, Picked>,
+    dragged: Res<'_, Dragged>,
+    theme: Res<'_, UiTheme>,
+) {
+    let Ok(root) = screens.single() else {
         return;
     };
     for (node, SlotStyle(style), mut border) in &mut slots {
-        let lit = kept.zip(mirror.as_deref()).is_some_and(|(pick, mirror)| {
+        let lit = (picked.pick.zip(mirror.as_deref())).is_some_and(|(pick, mirror)| {
             inventory_slot(root, node, mirror)
                 .is_some_and(|slot| slot == pick.slot || dragged.0.contains(&slot))
         });
