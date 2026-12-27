@@ -226,7 +226,7 @@ impl FrameEdits {
             let Some((before, [_, held])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
                 return false;
             };
-            self.record(ctx.messages, pos, cell, held);
+            self.record(ctx.messages, pos, [before, cell], held);
             if matches!(write, Write::Wash(..)) {
                 self.went(ctx.registry, pos, [before, cell], Way::Washed, None);
             } else {
@@ -247,7 +247,7 @@ impl FrameEdits {
                 }
             }
             self.answered.fluid_alone(self.records.len());
-            self.record(ctx.messages, pos, cell, fluid);
+            self.record(ctx.messages, pos, [cell, cell], fluid);
             fluid_only.push(true);
         }
         // As an edit: the chunk must not unload before the change is saved.

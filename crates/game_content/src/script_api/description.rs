@@ -156,6 +156,34 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "changed",
+                doc: "A cell of a block that names this script (`script(id: ..)`), or one that \
+                      now holds such a block, changed: placed, gone, moved (gone from one cell, \
+                      come to another) or in another state, whatever did it. That script alone \
+                      hears it.",
+                fields: &[
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("was", Kind::Block, "What was there."),
+                    field("block", Kind::Block, "What is there now."),
+                    REVISION,
+                ],
+            },
+            Event {
+                name: "neighbor_changed",
+                doc: "A cell against a face of a block that names this script changed. That \
+                      script alone hears it, once for each of its blocks beside the cell.",
+                fields: &[
+                    field("at", Kind::Pos, "Where the script's block is."),
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "The script's block."),
+                    field("beside", Kind::Pos, "The cell that changed."),
+                    field("there", Kind::Block, "What is there now."),
+                ],
+            },
+            Event {
                 name: "signalled",
                 doc: "A signal changed a block that names this script (`script(id: ..)`): a \
                       block that reads one, as it comes or goes. That script alone hears it. To \

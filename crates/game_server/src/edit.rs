@@ -227,11 +227,25 @@ pub(crate) struct FrameEdits {
     reached: Vec<Reached>,
     /// The cores whose structure came or went, as [`Reached`].
     built: Vec<Built>,
+    /// The cells whose blocks changed, in the order made, for the mods' scripts.
+    changed: Vec<CellChanged>,
+    /// While set, a change is kept from `changed`: one a script asked for as it heard of one.
+    quiet: bool,
     /// What was decided where somebody watches.
     notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
+}
+
+/// A cell whose blocks changed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct CellChanged {
+    pub(crate) pos: BlockPos,
+    pub(crate) was: Cell,
+    pub(crate) now: Cell,
+    /// Its chunk's, once it changed.
+    pub(crate) revision: ChunkRevision,
 }
 
 /// What a player did with a block.
@@ -343,6 +357,16 @@ impl FrameEdits {
     /// The blocks with a script that a signal changed since the last taking.
     pub(crate) fn take_reached(&mut self) -> Vec<Reached> {
         std::mem::take(&mut self.reached)
+    }
+
+    /// The cells whose blocks changed since the last taking.
+    pub(crate) fn take_changed(&mut self) -> Vec<CellChanged> {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// Whether the changes made from now on are kept from the blocks' own events.
+    pub(crate) fn quietly(&mut self, quiet: bool) {
+        self.quiet = quiet;
     }
 
     /// The cores whose structure came or went since the last taking.

@@ -187,7 +187,7 @@ impl Server {
         for &pos in lost {
             self.world.set_block(pos, BlockId::AIR).unwrap();
             let empty = Cell::single(BlockId::AIR);
-            frame.record(&mut self.messages, pos, empty, BlockId::AIR);
+            frame.record(&mut self.messages, pos, [empty, empty], BlockId::AIR);
         }
         frame.settle(
             &mut FlowContext {

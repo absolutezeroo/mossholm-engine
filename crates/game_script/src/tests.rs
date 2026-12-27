@@ -1454,6 +1454,132 @@ fn a_block_is_asked_for_only_where_another_is() {
     }
 }
 
+/// What a handler of a change asks is marked, so that what it changes raises no such event.
+#[test]
+fn what_is_asked_on_hearing_a_change_is_marked() {
+    let mut host = loaded(
+        r#"local function put(at) blocks.set(at, "ns:block") end
+           blocks.on_changed(function(e) print(e.was, e.block) put(e.at) end)
+           blocks.on_neighbor_changed(function(e) print(e.beside.x, e.there) put(e.at) end)
+           blocks.on_broken(function(e) put(e.at) end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
+    host.tell(
+        "ns:test",
+        Event::BlocksChanged(BlocksChangedEvent {
+            at,
+            origin: at,
+            part: 0,
+            was,
+            block,
+            revision: 1,
+        }),
+    );
+    let (beside, block, there) = (at, "ns:block".to_owned(), "ns:other".to_owned());
+    host.tell(
+        "ns:test",
+        Event::BlocksNeighborChanged(BlocksNeighborChangedEvent {
+            at,
+            origin: at,
+            part: 0,
+            block,
+            beside,
+            there,
+        }),
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["ns:old\tns:block", "1\tns:other"]);
+    let marked: Vec<bool> = tick
+        .commands
+        .iter()
+        .map(|asked| asked.of_a_change)
+        .collect();
+    assert_eq!(marked, [true, true, false]);
+}
+
+/// A flood of changes leaves room for what a script cannot miss.
+#[test]
+fn news_of_blocks_takes_half_of_a_queue() {
+    let limits = Limits {
+        waiting: 4,
+        ..Limits::default()
+    };
+    let mut host = host(limits);
+    host.load(
+        "ns:test",
+        r#"blocks.on_changed(function() print("news") end)
+           blocks.on_broken(function() print("broken") end)"#,
+    )
+    .expect("the script loads");
+    for _ in 0..10 {
+        let at = Pos { x: 1, y: 2, z: 3 };
+        let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
+        host.tell(
+            "ns:test",
+            Event::BlocksChanged(BlocksChangedEvent {
+                at,
+                origin: at,
+                part: 0,
+                was,
+                block,
+                revision: 1,
+            }),
+        );
+    }
+    host.push(broken(7));
+    let tick = run(&mut host);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["news", "news", "broken"]);
+}
+
+/// A refusal is heard in the place of what it refuses: a handler of changes that answers its
+/// own refusals raises no more events than the handler of changes would.
+#[test]
+fn what_is_asked_on_hearing_the_refusal_of_a_change_is_marked_too() {
+    let mut host = loaded(
+        r#"blocks.on_changed(function(e) blocks.set(e.at, "ns:none") end)
+           server.on_refused(function(e) blocks.set(e.at, "ns:block") end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
+    host.tell(
+        "ns:test",
+        Event::BlocksChanged(BlocksChangedEvent {
+            at,
+            origin: at,
+            part: 0,
+            was,
+            block,
+            revision: 1,
+        }),
+    );
+    let mut marked = Vec::new();
+    let refuse = |world: Flat, asked: Vec<Asked>| {
+        let told = (asked.iter())
+            .filter(|asked| !asked.of_a_refusal)
+            .map(|asked| {
+                let heard = ServerRefusedEvent {
+                    command: "blocks.set".to_owned(),
+                    why: "no".to_owned(),
+                    player: None,
+                    at: Some(at),
+                    name: None,
+                    count: None,
+                };
+                (asked.script.clone(), Event::ServerRefused(heard))
+            })
+            .collect();
+        marked.extend(asked.iter().map(|asked| asked.of_a_change));
+        (world, told)
+    };
+    host.run_each(Flat, refuse);
+    assert_eq!(marked, [true, true]);
+}
+
 #[test]
 fn a_script_hears_an_item_consumed_and_opens_a_harmless_area() {
     let mut host = loaded(

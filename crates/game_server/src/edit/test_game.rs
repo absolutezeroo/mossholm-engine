@@ -384,14 +384,14 @@ impl Game {
         for &(pos, block) in writes {
             let cell = Cell::single(block);
             let (_, [_, fluid]) = self.world.write_cell(&self.registry, pos, cell).unwrap();
-            frame.record(&mut self.messages, pos, cell, fluid);
+            frame.record(&mut self.messages, pos, [cell, cell], fluid);
         }
         for pos in std::mem::take(&mut self.presses) {
             let old = self.world.block(pos).unwrap();
             let new = self.registry.pressed(old, Face::PosY).unwrap();
             for (at, cell) in change_whole(&self.world, &self.registry, pos, old, new).unwrap() {
                 let (_, [_, fluid]) = self.world.write_cell(&self.registry, at, cell).unwrap();
-                frame.record(&mut self.messages, at, cell, fluid);
+                frame.record(&mut self.messages, at, [cell, cell], fluid);
             }
             frame.answered.pressed(pos);
         }

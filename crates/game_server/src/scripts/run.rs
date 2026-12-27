@@ -464,7 +464,10 @@ pub(super) fn run_scripts(
             }
             if failed.is_none() {
                 for (asked, set) in &sets {
-                    if let Err(why) = set.make(&mut frame, &mut ctx, &boxes) {
+                    frame.quietly(asked.of_a_change);
+                    let made = set.make(&mut frame, &mut ctx, &boxes);
+                    frame.quietly(false);
+                    if let Err(why) = made {
                         failed = Some((*asked, why));
                         break;
                     }
@@ -504,9 +507,13 @@ pub(super) fn run_scripts(
                     }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
-                    Command::BlocksSet(set) => SetBlock::of(ctx.registry, set)
-                        .and_then(|set| set.make(&mut frame, &mut ctx, &boxes))
-                        .err(),
+                    Command::BlocksSet(set) => {
+                        frame.quietly(asked.of_a_change);
+                        let done = SetBlock::of(ctx.registry, set)
+                            .and_then(|set| set.make(&mut frame, &mut ctx, &boxes));
+                        frame.quietly(false);
+                        done.err()
+                    }
                     Command::PlayersTeleport(to) => {
                         let cell = block_pos(to.at);
                         match present.entity(to.player) {

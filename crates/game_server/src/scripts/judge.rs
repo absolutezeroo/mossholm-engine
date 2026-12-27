@@ -185,6 +185,7 @@ fn ask_scripts(
             script: refused.script,
             command: Command::PlayersTell(told),
             of_a_refusal: true,
+            of_a_change: false,
         });
     }
     false

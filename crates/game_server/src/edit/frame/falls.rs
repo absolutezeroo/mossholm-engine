@@ -325,12 +325,12 @@ impl FrameEdits {
         for &(at, cell) in changes {
             // The one rule of a block written where a fluid lies: it pushes it out unless its
             // cell can hold it.
-            let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
+            let Some((was, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
                 continue;
             };
             // As an edit: the chunk must not unload before the change is saved.
             ctx.residency.mark_modified_by_flow(at.chunk());
-            self.record(ctx.messages, at, cell, fluid);
+            self.record(ctx.messages, at, [was, cell], fluid);
         }
         self.fallen.records.push(start..self.records.len());
         Ok(())

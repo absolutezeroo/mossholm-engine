@@ -14,7 +14,7 @@ cables at every tick would not hold with 100 players (ADR 0029).
 | Step | What | Needed by |
 |---|---|---|
 | 1 | Data on item stacks and on blocks (this file) | all three |
-| 2 | A mod is told of all that happens to its blocks: placed, gone, moved, a neighbour changed | all three |
+| 2 | A mod is told of all that happens to its blocks: placed, gone, moved, a neighbour changed (below) | all three |
 | 3 | Networks of connected blocks, and calls from one mod to another | cables, pipes, shafts, add-ons |
 | 4 | Recipes and crafting ([`items-in-the-world.md`](items-in-the-world.md), L3 and L4) | autocrafting, processing machines |
 | 5 | Items in the world: dropped, carried by belts ([`items-in-the-world.md`](items-in-the-world.md), L1 and L2) | altars, belts |
@@ -239,3 +239,53 @@ a world saved before the migration still opens.
 
 Data on entities and players (players have `storage`). Reading another mod's compartment. Data on
 blocks that move. `blocks.on_broken` telling what the broken block kept. Naming items.
+
+## Step 2: what a mod hears of its blocks
+
+A block is a mod's when its type names one of the mod's scripts (`script(id: ..)`). That script
+alone hears:
+
+```lua
+blocks.on_changed(function(e) ... end)          -- e.at, e.was, e.block
+blocks.on_neighbor_changed(function(e) ... end) -- e.at, e.block, e.beside, e.there
+```
+
+`on_changed` is for its own cell: placed, gone, or in another state. `on_neighbor_changed` is for
+a cell against one of its six faces. Both run the tick after the change, once it is settled.
+
+### Every case
+
+| What happens | Heard |
+|---|---|
+| A player places, breaks or uses it | yes, after `on_placed`, `on_broken`, `on_used` |
+| It breaks for want of a support, or collapses | yes |
+| It falls, or a piston moves it | yes: gone from one cell, come to another (it keeps nothing, so nothing ties the two) |
+| A fluid washes it away or forms one | yes |
+| A rule, a timer, growth, a press that reverts, a signal's strength: another state or block | yes |
+| Only the fluid in the cell changes | no |
+| Another script's `blocks.set`, or its own | yes, but for one asked while hearing a change |
+| Two halves in one cell | each half's script hears the cell, `was` and `block` naming its own |
+| It changes while its chunk is away (growth caught up) | no |
+| A generated chunk already holds it | no |
+
+### Loops
+
+What a handler of one of the two events sets raises neither, for anybody: two scripts cannot answer
+each other's changes for ever. It also means a third mod beside that cell is not told of that one
+change. The same holds for what is asked on hearing the refusal of such a command. What the engine then
+does, a block that falls for want of it, is told. A loop through something that takes time, a
+timer or a container read, is not cut: it turns once a tick at most, within each script's
+budget.
+
+### Bounds (INV-30)
+
+The cost is that of the changes made: up to two scripts for the cell and six blocks beside it.
+Nothing is looked at where nothing changed. A script's queue holds 4096 events, news of blocks
+no more than half of it, so that a flood leaves room for the rest; what does not fit is dropped,
+counted and logged. Queued events are lost with a stop. So an event is news, not the
+state: a script reads the cell (`blocks.get`) before acting on what it keeps.
+
+### Left for step 3
+
+Telling a mod of the blocks of a chunk that loads (what a network needs to be built again after a
+start, a reload or a dropped event).
