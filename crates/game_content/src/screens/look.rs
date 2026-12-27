@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use super::responsive::{ResponsiveRule, RoomSize};
+
 /// Contents of a look file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -14,6 +16,11 @@ pub struct ScreenLook {
     /// How every slot of the screen looks, where its element says nothing.
     #[serde(default)]
     pub slot: SlotLook,
+    /// A menu's only: the smallest room it stands in whole, in the interface's pixels
+    /// ([`super::LEAST_ROOM`] to [`super::USUAL_ROOM`], which is that of a menu saying nothing). In a
+    /// smaller window the whole interface is drawn smaller while the menu is there.
+    #[serde(default)]
+    pub least_room: Option<RoomSize>,
 }
 
 /// One element and those inside it.
@@ -557,6 +564,9 @@ pub struct Layout {
     pub end: bool,
     /// What does not fit in it is cut, and it gives back the room its parent has not.
     pub clip: bool,
+    /// What changes with the room its parent leaves inside its padding: every rule that holds applies, in
+    /// this order, the last one kept where two say the same. A menu's only.
+    pub responsive: Vec<ResponsiveRule>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]

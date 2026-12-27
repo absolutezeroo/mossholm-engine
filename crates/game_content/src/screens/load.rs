@@ -8,6 +8,7 @@ use game_voxel::registry::is_valid_name;
 
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
+use super::responsive;
 use super::{
     Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
     MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
@@ -398,6 +399,11 @@ impl<'a> LookCheck<'a> {
         check.color(look.backdrop.as_deref());
         check.slot_look(&look.slot);
         check.element(&look.root, 1);
+        let takes_rules = menu.is_some() && !check.is_hud();
+        if let Some(room) = look.least_room {
+            responsive::check_least(room, takes_rules, &mut |message| check.error(message));
+        }
+        responsive::check(&look.root, takes_rules, &mut |message| check.error(message));
         if menu.is_some() && look.root.kind != ElementKind::Panel {
             check.error("a menu's root is a Panel".to_owned());
         }

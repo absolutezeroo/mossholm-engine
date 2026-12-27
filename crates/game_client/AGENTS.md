@@ -150,7 +150,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   `UiButton { name }`. A menu action is sent once per press (its flag written at once). A screen's
   Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
-  `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
+  `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it);
+  only a decoration is, by a `responsive` rule.
 - What a player reads is a key of `content/mossholm/assets/lang/en.ron`, found through
   `texts::Texts` (or carried as a `Said`), never English in the code (ADR 0073); a new setting,
   choice, section or action has its entries there (`src/texts/tests.rs` names the missing ones).

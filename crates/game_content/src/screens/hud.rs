@@ -78,6 +78,7 @@ pub fn check_hud(
         root,
         backdrop: None,
         slot: SlotLook::default(),
+        least_room: None,
     };
     let mut errors = Errors::new();
     for replaced in &replaces {

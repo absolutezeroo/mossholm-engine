@@ -1,5 +1,6 @@
 // Mossholm Sanctuary. Native pack layout, ADR 0079.
 (
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -7,13 +8,19 @@
             (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
             (
                 kind: Panel,
-                layout: (width: Percent(100), max_width: Px(1800)),
+                layout: (width: Percent(100), max_width: Px(1800), height: Percent(100)),
                 children: [
                     (
                         kind: Panel,
-                        layout: (direction: Column, gap: 12, margin: (left: 72)),
+                        layout: (direction: Column, gap: 12, height: Percent(100), margin: (left: 72), responsive: [
+                            (when: (max_height: 520), gap: 6),
+                        ]),
                         children: [
-                            (kind: Image(texture: "mh_logo"), layout: (width: Px(549), height: Px(117), margin: (bottom: 18))),
+                            // As much above as below: the column stands in the middle.
+                            (kind: Panel, layout: (grow: true)),
+                            (kind: Image(texture: "mh_logo"), layout: (width: Px(549), height: Px(117), margin: (bottom: 18), responsive: [
+                                (when: (max_height: 520), width: Px(366), height: Px(78)),
+                            ])),
                             (
                                 slice: 4,
                                 kind: Button(
@@ -52,6 +59,7 @@
                                 children: [(kind: Image(texture: "mh_quit"), layout: (width: Px(24), height: Px(24), at: (x: 18, y: 15))), (kind: Text(color: "ffc3b5", text: "mossholm.menu.quit"))],
                             ),
                             (kind: Notice(), layout: (max_width: Px(600), margin: (bottom: 14))),
+                            (kind: Panel, layout: (grow: true)),
                         ],
                     ),
                 ],

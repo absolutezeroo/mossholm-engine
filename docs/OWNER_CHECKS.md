@@ -426,6 +426,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
     name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
     small window scroll, with New world and Back staying below; a long line wraps.
+    **Small, low and narrow windows** (`responsive`, `docs/specs/interface-room.md`): the title, the pause,
+    Solo, the creation form, Multiplayer and every page of the options at 640 x 360, 1280 x 360, 800 x 900 and
+    1024 x 768, with the interface at 100 and 150 %: texts easy to read, no button cut. Solo's actions go above its list in
+    a narrow window; dragging the edge across that width moves them once, with no flicker, and what is typed
+    in the creation form stays. A menu opening shows no jump that the eye catches.
     **The buttons' states** (`mh_action_*`, `mh_soft_*`): in every menu, a button lights up under the
     mouse and sinks while held, its size and its words not moving; Play of a world open elsewhere, and
     every action while the game is busy, is grey and still easy to read; Tab's outline shows over each.

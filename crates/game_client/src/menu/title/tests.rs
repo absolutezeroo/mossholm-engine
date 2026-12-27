@@ -145,3 +145,29 @@ fn the_notice_is_shown_and_the_screen_leaves_with_the_title() {
             .any(|text| text == "the world is already open")
     );
 }
+
+/// The shipped title in every window, saying why the last session ended.
+#[test]
+fn every_button_of_the_shipped_title_can_be_used() {
+    use crate::ui::test_support::{
+        WINDOWS, add_layout, add_layout_of_menus, assert_reachable, show_in, wear_shipped,
+    };
+
+    let mut app = menu_app(true, None);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    app.insert_resource(MenuNotice("the server closed the connection".to_owned()));
+    // Built again, with the packs' look.
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "back");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::Main);
+    for size in WINDOWS {
+        for factor in [0.5, 1.0, 1.5] {
+            show_in(&mut app, size, factor);
+            assert_reachable(&mut app, &format!("{size} at {factor}"));
+        }
+    }
+}

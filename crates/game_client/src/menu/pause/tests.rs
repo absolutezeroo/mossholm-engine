@@ -271,3 +271,25 @@ fn no_lan_button_against_a_remote_server() {
 fn button_named(app: &mut App, name: &str) -> Entity {
     button(app, name).unwrap_or_else(|| panic!("no button `{name}`"))
 }
+
+/// The shipped pause in every window, over a world of this computer.
+#[test]
+fn every_button_of_the_shipped_pause_can_be_used() {
+    use crate::ui::test_support::{
+        WINDOWS, add_layout, add_layout_of_menus, assert_reachable, show_in, wear_shipped,
+    };
+
+    let mut app = pause_app(true);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    enter_session(&mut app, ClientPhase::InGame);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Paused));
+    for size in WINDOWS {
+        for factor in [0.5, 1.0, 1.5] {
+            show_in(&mut app, size, factor);
+            assert_reachable(&mut app, &format!("{size} at {factor}"));
+        }
+    }
+}

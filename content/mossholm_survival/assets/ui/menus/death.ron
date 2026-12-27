@@ -6,6 +6,7 @@
 // from the harm's file (`harms/<name>.ron`).
 (
     backdrop: "260e20cb",
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 14),

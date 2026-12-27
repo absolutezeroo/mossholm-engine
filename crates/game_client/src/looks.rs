@@ -33,6 +33,8 @@ use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
+use crate::ui::responsive::Responsive;
+use crate::ui::scale::LeastRoom;
 use crate::ui::scroll::{spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
@@ -409,6 +411,7 @@ pub(super) fn spawn(
     };
     let mut spawned = commands.spawn((
         root,
+        LeastRoom::of(menu.look.least_room),
         BackgroundColor(backdrop),
         TabGroup::default(),
         despawn,
@@ -602,6 +605,8 @@ struct Within<'a> {
     item: Option<&'a Item>,
     /// It is a row of that list: the keyboard on one of its buttons shows it whole.
     row: bool,
+    /// It is inside such a row, which the keyboard goes through as one.
+    in_row: bool,
     /// Its words start at the left, as in a template's row.
     left: bool,
 }
@@ -788,6 +793,9 @@ impl Builder<'_> {
         if let Some(frame) = frame {
             entity.insert(frame);
         }
+        if let Some(responsive) = Responsive::of(&element.layout) {
+            entity.insert(responsive);
+        }
         if let Some(name) = shows {
             entity.insert(MenuValue(name));
         }
@@ -807,7 +815,8 @@ impl Builder<'_> {
             entity.insert(shown);
         }
         // A row of the settings' list, or widgets side by side: Up and Down stop on it once.
-        let side_by_side = element.kind == ElementKind::Panel
+        let side_by_side = !within.in_row
+            && element.kind == ElementKind::Panel
             && element.layout.direction != Some(Flow::Column)
             && element.children.iter().any(takes_focus);
         if within.row || side_by_side {
@@ -927,6 +936,7 @@ impl Builder<'_> {
             button: in_button || matches!(element.kind, ElementKind::Button { .. }),
             item: within.item,
             row: false,
+            in_row: within.row || within.in_row,
             left: within.left,
         };
         entity.with_children(|children| {

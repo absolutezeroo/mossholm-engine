@@ -5,6 +5,7 @@
 //! never moves it, or the widget would slide away under the pointer.
 
 use bevy::camera::visibility::VisibilitySystems;
+use bevy::ecs::system::SystemParam;
 use bevy::input_focus::{FocusGained, InputFocusVisible};
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
@@ -28,6 +29,8 @@ pub fn spawn_scroll(
     };
     let rows = Node {
         row_gap: px(theme.list_gap),
+        // As wide as its parent leaves, whatever its rows hold: their layout may answer to it.
+        min_width: px(0),
         ..default()
     };
     spawn_in(parent, frame, rows, marker, theme)
@@ -107,30 +110,43 @@ fn spawn_in(
     area
 }
 
+/// Where a widget is in a scrolled column.
+#[derive(SystemParam)]
+pub(super) struct ScrolledRows<'w, 's> {
+    parents: Query<'w, 's, &'static ChildOf>,
+    rows: Query<'w, 's, (), With<UiRow>>,
+    areas: Query<'w, 's, (), With<ScrollArea>>,
+}
+
+impl ScrolledRows<'_, '_> {
+    /// What to bring into view for `widget` to be seen: its whole row, or itself where it is in none;
+    /// `None` outside of a scrolled column.
+    pub(super) fn to_show(&self, widget: Entity) -> Option<Entity> {
+        self.parents
+            .iter_ancestors(widget)
+            .find(|parent| self.areas.contains(*parent))?;
+        let row = self
+            .parents
+            .iter_ancestors(widget)
+            .find(|parent| self.rows.contains(*parent));
+        Some(row.unwrap_or(widget))
+    }
+}
+
 fn follow_focus(
     gained: On<'_, '_, FocusGained>,
     visible: Res<'_, InputFocusVisible>,
-    parents: Query<'_, '_, &ChildOf>,
-    rows: Query<'_, '_, (), With<UiRow>>,
-    areas: Query<'_, '_, (), With<ScrollArea>>,
+    rows: ScrolledRows<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
     let focused = gained.event_target();
     // Once, at the widget itself (the event then bubbles up its parents).
-    if focused != gained.original_event_target()
-        || !visible.0
-        || !parents
-            .iter_ancestors(focused)
-            .any(|parent| areas.contains(parent))
-    {
+    if focused != gained.original_event_target() || !visible.0 {
         return;
     }
-    let row = parents
-        .iter_ancestors(focused)
-        .find(|parent| rows.contains(*parent));
-    commands.trigger(ScrollIntoView {
-        entity: row.unwrap_or(focused),
-    });
+    if let Some(entity) = rows.to_show(focused) {
+        commands.trigger(ScrollIntoView { entity });
+    }
 }
 
 /// A bar shows only while its column holds more than it can show.

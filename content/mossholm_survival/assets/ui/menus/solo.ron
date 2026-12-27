@@ -1,5 +1,6 @@
 // Mossholm Sanctuary. Native pack layout, ADR 0079.
 (
+    least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -8,7 +9,10 @@
             (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1160), height: Percent(90), gap: 14, padding: 22),
+                layout: (direction: Column, width: Percent(94), max_width: Px(1160), height: Percent(90), gap: 14, padding: 22, responsive: [
+                    // Low: every pixel to what is in it.
+                    (when: (max_height: 520), height: Percent(100), padding: 12),
+                ]),
                 image: "mh_shell", slice: 12,
                 children: [
                     (
@@ -21,14 +25,22 @@
                     ),
                     (
                         kind: Panel,
-                        layout: (width: Percent(100), grow: true, gap: 14),
+                        // Side by side, or the actions above the list where there is no room for both.
+                        layout: (width: Percent(100), grow: true, gap: 14, responsive: [
+                            (when: (max_width: 900), direction: Column),
+                        ]),
                         children: [
                             (
                                 kind: Panel,
-                                layout: (direction: Column, gap: 14, padding: 14, height: Percent(100)),
+                                layout: (direction: Column, gap: 14, padding: 14, width: Px(298), height: Percent(100), responsive: [
+                                    (when: (max_width: 900), direction: Row, width: Percent(100), height: Px(76)),
+                                ]),
                                 image: "mh_page", slice: 8,
                                 children: [
-                                    (kind: Image(texture: "mh_dawn"), layout: (width: Px(270), height: Px(210))),
+                                    (kind: Image(texture: "mh_dawn"), layout: (width: Px(270), height: Px(210), responsive: [
+                                        // Not enough for it and the two buttons.
+                                        (when: (max_height: 334), hidden: true),
+                                    ])),
                                     (
                                         slice: 4,
                                         kind: Button(
@@ -49,7 +61,7 @@
                             ),
                             (
                                 kind: Panel,
-                                layout: (direction: Column, grow: true, height: Percent(100)),
+                                layout: (direction: Column, width: Percent(100), grow: true, height: Percent(100)),
                                 children: [
                                     (
                                         kind: Scroll,
@@ -173,36 +185,49 @@
                                             (
                                                 kind: List(of: "worlds"),
                                                 visible_if: "list",
-                                                layout: (direction: Column, gap: 7),
+                                                layout: (direction: Column, gap: 7, width: Percent(100)),
                                                 children: [
                                                     (
                                                         kind: Panel,
                                                         frame: (background: "1a323d", border: "334f5c", border_width: 1, radius: 4),
-                                                        layout: (gap: 14, padding: 14, center: true, width: Percent(100)),
-                    
+                                                        layout: (gap: 14, padding: 14, center: true, width: Percent(100), responsive: [
+                                                            (when: (max_width: 620), direction: Column),
+                                                        ]),
                                                         children: [
-                                                            (kind: Image(texture: "mh_cube"), layout: (width: Px(38), height: Px(38))),
                                                             (
                                                                 kind: Panel,
-                                                                layout: (direction: Column, grow: true),
+                                                                layout: (gap: 14, center: true, width: Percent(100), grow: true),
                                                                 children: [
-                                                                    (kind: Text(value: "name", size: 22, color: "d3f4ac")),
-                                                                    (kind: Text(value: "details", size: 16, color: "faint_text")),
+                                                                    (kind: Image(texture: "mh_cube"), layout: (width: Px(38), height: Px(38))),
+                                                                    (
+                                                                        kind: Panel,
+                                                                        layout: (direction: Column, grow: true),
+                                                                        children: [
+                                                                            (kind: Text(value: "name", size: 22, color: "d3f4ac")),
+                                                                            (kind: Text(value: "details", size: 16, color: "faint_text")),
+                                                                        ],
+                                                                    ),
                                                                 ],
                                                             ),
                                                             (
-                                                                slice: 4,
-                                                                kind: Button(
-                                                                    on_click: [Do("play")],
-                                                                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
-                                                                ),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.play", color: "102321"))],
-                                                            ),
-                                                            (
-                                                                kind: Button(on_click: [Do("delete")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Image(texture: "mh_trash"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.delete", color: "ffb5af"))],
+                                                                kind: Panel,
+                                                                layout: (gap: 14),
+                                                                children: [
+                                                                    (
+                                                                        slice: 4,
+                                                                        kind: Button(
+                                                                            on_click: [Do("play")],
+                                                                            textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
+                                                                        ),
+                                                                        layout: (width: Px(132), gap: 8),
+                                                                        children: [(kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.play", color: "102321"))],
+                                                                    ),
+                                                                    (
+                                                                        kind: Button(on_click: [Do("delete")]),
+                                                                        layout: (width: Px(132), gap: 8),
+                                                                        children: [(kind: Image(texture: "mh_trash"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.delete", color: "ffb5af"))],
+                                                                    ),
+                                                                ],
                                                             ),
                                                         ],
                                                     ),
