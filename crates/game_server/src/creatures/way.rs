@@ -17,6 +17,8 @@ use super::mind::{LOOKS_EVERY, pace_of};
 const UNDER_FEET: i32 = SUB_BLOCK_UNITS / 8;
 /// How many jumps deep a drop may be that it goes down, unless its file says how deep.
 const JUMPS_DOWN: i32 = 2;
+/// How far down the floor under it is looked for at a time, in units.
+const DOWN_BY: i32 = 2 * SUB_BLOCK_UNITS;
 /// How far apart the depths are at which it is looked whether it floats, in units.
 const FLOATS_BY: i32 = SUB_BLOCK_UNITS / 4;
 
@@ -278,12 +280,7 @@ impl Around<'_> {
     fn settles(&self, over: SubBlockPos, up: i32, wet: Wet) -> Option<(SubBlockPos, Wet)> {
         let drops = (self.ground.drops).unwrap_or_else(|| JUMPS_DOWN * self.jump_height());
         let deep = up + drops + SUB_BLOCK_UNITS / 8;
-        let down = SubBlockPos::new(0, -deep, 0);
-        let aabb = self.body.aabb(over);
-        let went = move_aabb(self.world, self.blocks, aabb, down, Collide::Blocks);
-        if went.frozen {
-            return None;
-        }
+        let (feet, on_floor) = self.falls(over, deep)?;
         let into = |to: Wet| match to {
             Wet::Dry => true,
             // Out of it where it can.
@@ -291,8 +288,7 @@ impl Around<'_> {
             Wet::Wades => self.ground.fluids != FluidWays::Never,
             Wet::Swims => self.ground.fluids == FluidWays::Swims,
         };
-        let feet = plus(over, went.moved);
-        if went.hit_y {
+        if on_floor {
             let there = self.wet(feet)?;
             if there != Wet::Swims {
                 return into(there).then_some((feet, there));
@@ -309,6 +305,27 @@ impl Around<'_> {
             };
             (self.wet(at)? == Wet::Swims).then_some((at, Wet::Swims))
         })
+    }
+
+    /// Where a body whose feet are at `from` comes to be `deep` lower at most, and whether a floor stopped it.
+    /// `None` when what is on its way is not loaded: what is under the floor is no matter, and is not read.
+    fn falls(&self, from: SubBlockPos, deep: i32) -> Option<(SubBlockPos, bool)> {
+        let (mut feet, mut left) = (from, deep);
+        while left > 0 {
+            let by = left.min(DOWN_BY);
+            let down = SubBlockPos::new(0, -by, 0);
+            let aabb = self.body.aabb(feet);
+            let went = move_aabb(self.world, self.blocks, aabb, down, Collide::Blocks);
+            if went.frozen {
+                return None;
+            }
+            feet = plus(feet, went.moved);
+            if went.hit_y {
+                return Some((feet, true));
+            }
+            left -= by;
+        }
+        Some((feet, false))
     }
 
     /// Whether a body whose feet are at `feet` touches a block, or is in a fluid, that hurts.

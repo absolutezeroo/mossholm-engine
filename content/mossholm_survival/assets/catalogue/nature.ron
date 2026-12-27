@@ -12,6 +12,6 @@
         "cobweb", "slime_block",
         "seagrass", "kelp", "*_coral", "*_coral_fan", "*_coral_block",
     ],
-    // What other blocks are made of: a tree's own wood, the halves and the stem of plants.
-    hides: ["*_branch", "tall_seagrass_*", "kelp_plant"],
+    // What other blocks are made of: the halves and the stem of plants.
+    hides: ["tall_seagrass_*", "kelp_plant"],
 )

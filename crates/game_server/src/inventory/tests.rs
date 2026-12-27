@@ -407,7 +407,8 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
     };
     let pack = PackSource {
         dir: "content/m",
-        manifest: r#"(id: "m", version: "0.1.0", api_version: 1)"#,
+        manifest: r#"(id: "m", version: "0.1.0", api_version: 1,
+            depends: [(id: "mossholm", version: "*")])"#,
         block_files: &[],
         item_files,
         ..engine

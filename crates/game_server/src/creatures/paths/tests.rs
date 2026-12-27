@@ -206,7 +206,9 @@ fn what_it_avoids_is_gone_round_and_what_it_likes_is_gone_to() {
 fn it_swims_only_when_its_file_says() {
     let find = |ways: &str| {
         let shipped = one(ways);
-        let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
+        let water = (shipped.blocks)
+            .id_of("mossholm_survival:water[fluid_falling=false,fluid_level=0]")
+            .unwrap();
         let mut world = field();
         for (x, z) in (3..=5).flat_map(ring) {
             world.set_block(BlockPos::new(x, -3, z), shipped.stone());
@@ -220,6 +222,13 @@ fn it_swims_only_when_its_file_says() {
     assert_eq!(find(""), Found::Nowhere);
     assert_eq!(find("fluids: wades"), Found::Nowhere);
     assert!(matches!(find("fluids: swims"), Found::Whole(_)));
+}
+
+/// It may go down farther than the world is loaded: what is under the floor it stands on is no matter.
+#[test]
+fn one_that_goes_down_from_anywhere_walks_on_what_is_loaded() {
+    let way = whole(across(&one("drops: 32"), &field()));
+    assert_eq!(way.last(), Some(&feet(8, 0, 0)));
 }
 
 /// It goes to the edge of what is loaded, and not a step farther.

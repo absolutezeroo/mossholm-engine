@@ -5,4 +5,5 @@
     pitch: (0.94, 1.06),
     heard_from: 96,
     category: creatures,
+    says: "mossholm_survival.heard.bellows",
 )

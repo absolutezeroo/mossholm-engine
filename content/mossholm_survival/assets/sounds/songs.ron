@@ -16,4 +16,5 @@
     pitch: (0.95, 1.12),
     heard_from: 44,
     category: creatures,
+    says: "mossholm_survival.heard.songs",
 )

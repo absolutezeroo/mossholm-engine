@@ -595,6 +595,10 @@ fn a_player_comes_back_with_its_mode_and_what_it_has_aside() {
         ..
     } = open_world(&temp, DbSettings::default());
     let item = |raw| game_protocol::ItemId::new(raw).unwrap();
+    let first = client
+        .reserve_item_ids_blocking(NonZeroU32::new(4).unwrap())
+        .unwrap();
+    assert_eq!(first, item(1));
     let make = |raw, owner, slot| ItemOp::Create {
         stack: Stack {
             item: item(raw),

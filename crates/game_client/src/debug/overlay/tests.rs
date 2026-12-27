@@ -185,8 +185,9 @@ fn tp_command_and_help_are_formatted() {
     assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
     assert!(help.contains(&"F3+G: chunk borders".to_owned()));
     assert!(help.contains(&"F3+T: where the triangles go".to_owned()));
+    assert!(help.contains(&"F3+O: only the particle effect looked at, or all again".to_owned()));
     assert!(
-        !help.iter().any(|line| line.starts_with("F3+O")),
+        !help.iter().any(|line| line.contains("outline")),
         "no outline chord (ADR 0044)"
     );
     assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));

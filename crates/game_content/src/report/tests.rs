@@ -431,7 +431,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
             &packs.skies,
             &packs.gauges.table(),
             &Default::default(),
-            &crate::modes::ModeTable::default(),
+            &packs.modes,
         )
         .len()
     );
@@ -635,8 +635,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 291,
-                new: 297,
+                old: 295,
+                new: 301,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -668,8 +668,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 291,
-                new: 310,
+                old: 295,
+                new: 314,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -760,8 +760,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 291,
-                new: 292,
+                old: 295,
+                new: 296,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

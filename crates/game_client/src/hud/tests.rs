@@ -163,13 +163,18 @@ fn a_display_goes_by_the_bound_the_player_has_now() {
         let width = fills.single(app.world()).unwrap().1.width;
         (words(app), width)
     };
+    // The order the texts were made in says nothing here: only which are shown.
+    let sorted = |(mut words, width): (Vec<String>, Val)| {
+        words.sort();
+        (words, width)
+    };
     let said = |all: &[&str]| all.iter().map(|&word| word.to_owned()).collect::<Vec<_>>();
     assert_eq!(
-        width(&mut app, life(15_000, 20_000)),
+        sorted(width(&mut app, life(15_000, 20_000))),
         (said(&["20"]), Val::Percent(75.0))
     );
     assert_eq!(
-        width(&mut app, life(15_000, 30_000)),
+        sorted(width(&mut app, life(15_000, 30_000))),
         (said(&["15", "30"]), Val::Percent(50.0))
     );
     let (_, none) = width(&mut app, life(15_000, i32::MIN));

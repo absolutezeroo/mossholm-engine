@@ -213,8 +213,8 @@ mod tests {
         send(&mut app, KeyCode::KeyW, ButtonState::Pressed, true);
         assert!(keys(&app).pressed(KeyCode::KeyW), "walking continues");
 
-        press(&mut app, KeyCode::KeyS);
-        assert!(!keys(&app).pressed(KeyCode::KeyS));
+        press(&mut app, KeyCode::KeyK);
+        assert!(!keys(&app).pressed(KeyCode::KeyK));
         release(&mut app, KeyCode::F3);
         assert_eq!(fired(&mut app), [], "an unbound chord is still not a tap");
     }

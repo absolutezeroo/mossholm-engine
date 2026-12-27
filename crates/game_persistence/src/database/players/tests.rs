@@ -850,9 +850,7 @@ fn cooldowns_that_cannot_be_are_refused_before_anything_is_written() {
         .map(|number| format!("a:c{number}"))
         .collect();
     let many: Vec<_> = many.iter().map(|name| (name.as_str(), 1, 1)).collect();
-    let temp = TempDir::new("players-cooldowns-odd");
     block_on(async {
-        let (db, _) = open(&temp).await;
         for saves in [
             vec![cooldowns(1, 1, &[("a:Horn", 1, 1)])],
             vec![cooldowns(1, 1, &[(&long, 1, 1)])],
@@ -865,6 +863,9 @@ fn cooldowns_that_cannot_be_are_refused_before_anything_is_written() {
             // Not the session the tick gives it.
             vec![cooldowns(1, 2, &[("a:horn", 1, 1)])],
         ] {
+            // A world of its own each time: a refusal halts the journal.
+            let temp = TempDir::new("players-cooldowns-odd");
+            let (db, _) = open(&temp).await;
             let batch = TickBatch {
                 new_players: vec![new_player(1, 1)],
                 cooldown_saves: saves.clone(),
@@ -875,8 +876,9 @@ fn cooldowns_that_cannot_be_are_refused_before_anything_is_written() {
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{saves:?}: {refused:?}"
             );
+            assert_eq!(count(&db, "SELECT count(*) FROM player").await, 0);
+            db.close().await.unwrap();
         }
-        db.close().await.unwrap();
     });
 }
 
@@ -955,9 +957,7 @@ fn a_mode_that_cannot_be_is_refused_before_anything_is_written() {
         .map(|number| format!("a:s{number}"))
         .collect();
     let many: Vec<(u8, &str)> = (1..).zip(names.iter().map(String::as_str)).collect();
-    let temp = TempDir::new("players-modes-odd");
     block_on(async {
-        let (db, _) = open(&temp).await;
         for saves in [
             vec![mode(1, 1, Some(""), "", &[])],
             vec![mode(1, 1, Some("a:Free"), "", &[])],
@@ -973,6 +973,9 @@ fn a_mode_that_cannot_be_is_refused_before_anything_is_written() {
             // Not the session the tick gives it.
             vec![mode(1, 2, None, "", &[])],
         ] {
+            // A world of its own each time: a refusal halts the journal.
+            let temp = TempDir::new("players-modes-odd");
+            let (db, _) = open(&temp).await;
             let batch = TickBatch {
                 new_players: vec![new_player(1, 1)],
                 mode_saves: saves.clone(),
@@ -983,7 +986,8 @@ fn a_mode_that_cannot_be_is_refused_before_anything_is_written() {
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{saves:?}: {refused:?}"
             );
+            assert_eq!(count(&db, "SELECT count(*) FROM player").await, 0);
+            db.close().await.unwrap();
         }
-        db.close().await.unwrap();
     });
 }

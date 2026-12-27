@@ -15,6 +15,7 @@ const FLUID: &str = r#"(color: (1, 1, 1), solid: false, opaque: false, breakable
         spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4),
         motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5,
             current: 1.4),
+        contact: (breathable: true, damage: 0, resets_fall: true),
     )])"#;
 
 /// The jar of oil, whose `pours` is as `pours` says, beside a jar of tar.

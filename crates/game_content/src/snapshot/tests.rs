@@ -500,8 +500,9 @@ fn the_typed_encoding_is_postcards() {
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
         // No item type (ADR 0023), no body nor one players have (ADR 0055), no screen (ADR
         // 0071), no sky nor one worlds have (ADR 0080), no gauge
-        // (ADR 0086), no kind of place nor recipe (ADR 0092).
-        vec![0; 9],
+        // (ADR 0086), no kind of place nor recipe (ADR 0092), no block worked (ADR 0041), no
+        // fluid poured (ADR 0047), no mode nor one that worlds propose (ADR 0099).
+        vec![0; 13],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
@@ -704,12 +705,12 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
     assert_ne!(hash_preimage(&canonical), hash_preimage(&none));
 
     // The kinds, then the recipes: each a count, then what postcard writes of them; then no block worked and no fluid
-    // poured.
+    // poured, no mode nor one that worlds propose.
     let hostile = |recipes: &[u8]| read(&[&none[..none.len() - 6], recipes, &[0; 4]].concat());
     let kind = [3, b'a', b':', b'k', 0];
     let whole = |rest: &[u8]| [&[1][..], &kind, &[1, 3, b'a', b':', b'r'], rest].concat();
     // Made at the kind 0 of one item 0, in any order, giving one item 0, in no group.
-    let good = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0];
+    let good = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0];
     assert!(hostile(&whole(&good)).is_ok());
     let count = [0xff, 0xff, 0x03];
     for (bytes, list) in [
@@ -725,11 +726,11 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
             "items of an ingredient",
         ),
         (
-            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 1][..], &count].concat()),
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1][..], &count].concat()),
             "places of a shape",
         ),
         (
-            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0][..], &count].concat()),
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0][..], &count].concat()),
             "stacks a recipe gives",
         ),
     ] {
@@ -739,7 +740,7 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
         }
     }
     // A kind that is not there; an ingredient of no item; none of it taken; none given.
-    for (at, byte) in [(1, 1), (4, 0xff), (5, 0), (12, 0)] {
+    for (at, byte) in [(1, 1), (4, 0xff), (5, 0), (13, 0)] {
         let mut bytes = good;
         *bytes.get_mut(at).unwrap() = byte;
         assert!(hostile(&whole(&bytes)).is_err(), "{at}");
@@ -896,7 +897,11 @@ fn worked_blocks_go_through_the_snapshot_and_hostile_ones_are_refused() {
             [&of[..], &count].concat(),
             "blocks a poured fluid washes away",
         ),
-        ([&of[..], &[0], &count].concat(), "items that hold a fluid"),
+        (
+            // As many as there are item types may be there.
+            [&of[..], &[0], &[0xff, 0xff, 0x07]].concat(),
+            "items that hold a fluid",
+        ),
     ] {
         match hostile(&bytes) {
             Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),

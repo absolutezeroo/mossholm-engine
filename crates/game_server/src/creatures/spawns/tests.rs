@@ -237,7 +237,8 @@ fn over_time_they_come_out_of_sight() {
 fn they_come_at_their_hours_and_where_it_is_dark_enough() {
     let count = |says: &str, hour: u32| {
         let game = Game::new(&format!(
-            "over_time: (every_s: 1, most_near: 5, away: (16, 40)), {says}"
+            // `near` covers the whole field: two at its ends count for each other.
+            "over_time: (every_s: 1, most_near: 5, near: 128, away: (16, 40)), {says}"
         ));
         let mut creatures = Creatures::default();
         game.time(&mut creatures, (0, hour * HOUR), 60);

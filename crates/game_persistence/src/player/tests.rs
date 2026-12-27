@@ -366,9 +366,12 @@ fn the_players_migration_goes_down_and_up_again() {
         let all = [
             "player",
             "player_capability",
+            "player_cooldown",
             "player_gauge",
             "player_identity",
             "player_identity_by_player",
+            "player_inventory",
+            "player_mode",
             "player_role",
             "player_state",
             "player_status",

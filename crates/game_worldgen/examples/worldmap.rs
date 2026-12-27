@@ -357,7 +357,17 @@ mod tests {
             ..
         } = load_content(content).unwrap();
         assert!(merged(&settings, &fragments, &registry).is_ok());
-        assert_eq!(registry, game_content::test_support::shipped_registry());
+        // The add-on packs' blocks are there beside: the others are the shipped game's, in its order.
+        let shipped = game_content::test_support::shipped_registry();
+        let of_the_game = |(_, name, flags, color): (_, &str, _, _)| {
+            let own = ["mossholm:", "mossholm_survival:"];
+            (own.iter().any(|pack| name.starts_with(pack))).then(|| (name.to_owned(), flags, color))
+        };
+        assert_eq!(
+            registry.iter().filter_map(of_the_game).collect::<Vec<_>>(),
+            shipped.iter().filter_map(of_the_game).collect::<Vec<_>>()
+        );
+        assert!(registry.iter().count() > shipped.iter().count());
         assert!(registry.id_of(&settings.default_block).is_some());
     }
 

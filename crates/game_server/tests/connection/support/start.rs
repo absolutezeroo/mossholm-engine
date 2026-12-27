@@ -152,6 +152,12 @@ impl Net {
                 // Those that are kept, before the spawn area says which chunks came. None comes by
                 // itself: a test makes its own.
                 let creatures = game_content::test_support::shipped_creatures();
+                // Their bodies, and still the engine's for the players: the clients here know no other.
+                let bodies = (shipped.bodies.iter())
+                    .map(|(name, body)| (name.to_owned(), *body))
+                    .collect();
+                let bodies = game_content::bodies::PackBodies::new(bodies, None).unwrap();
+                server.insert_resource(game_sim::Bodies::of_packs(&bodies).unwrap());
                 game_server::insert_creatures(&mut server, &creatures);
                 let there = game_server::Creatures::saved(&mut client, clock).unwrap();
                 server.insert_resource(there);

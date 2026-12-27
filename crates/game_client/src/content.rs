@@ -41,12 +41,20 @@ use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
 
-/// Loads the registry of every pack of the default folder
-/// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
-/// loads them): tests and tools only. A playing client never builds a registry: it receives
+/// Loads the registry of the default folder ([`default_content_dir`]) as a server does for a
+/// world that chose no add-on pack (ADR 0072: the engine pack, the game and what they need; the
+/// folder's other packs are left out): tests and tools only. A playing client never builds a registry: it receives
 /// the server's with the pre-game handshake (ADR 0012).
 pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
-    let files = pack_files(&default_content_dir())?;
+    let mut files = pack_files(&default_content_dir())?;
+    let texts = files.iter().map(|pack| (&*pack.dir, &*pack.manifest));
+    let manifests =
+        game_content::blocks::parse_manifests(texts).context("loading the content packs")?;
+    let chosen = game_content::blocks::choose_packs(&manifests, &Default::default())
+        .context("choosing the content packs")?;
+    // `parse_manifests` gives one manifest per pack, in the order of `files`.
+    let mut wanted = manifests.iter().map(|one| chosen.load.contains(&one.id));
+    files.retain(|_| wanted.next().unwrap_or(false));
     let loaded =
         game_content::blocks::load_packs(&sources(&files)).context("loading the content packs")?;
     Ok(loaded.registry)
