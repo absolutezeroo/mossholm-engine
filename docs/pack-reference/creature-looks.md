@@ -17,6 +17,8 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
         walk: (clip: "walk", stride: 1.2),
         run: (clip: "gallop", stride: 2.4),
     },
+    acts: { "graze": (clip: "graze"), "sleep": (clip: "sleep", fade_ms: 600) },
+    head: (bone: "head", side: 70),
 )
 ```
 
@@ -25,3 +27,25 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `replaces` | text | allowed | The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that of this pack with the file's name. |
 | `model` | text | refused | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. |
 | `plays` | map from [BodySlot](characters.md#bodyslot) to [PartClip](characters.md#partclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
+| `acts` | map from text to [ActClip](#actclip) | allowed | The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's name, 32 at most. It plays over and over while the creature rests; one left out shows nothing. |
+| `head` | [TurningHead](#turninghead) | allowed | What of the model turns to who it looks at: nothing does without it. |
+
+## ActClip
+
+The clip of an act.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | Its name in the model. |
+| `fade_ms` | whole number, 0 to 65535 | `400` | How long it takes to come in and to go, in milliseconds: 0 to 5000. |
+
+## TurningHead
+
+The part of a creature that turns to who it looks at.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `bone` | text | refused | The bone of the model that turns, with all that hangs from it. |
+| `side` | number | `70.0` | How far it turns to each side, in degrees: 0 to 180. |
+| `up` | number | `40.0` | How far it turns up and down, in degrees: 0 to 90. |
+| `rate` | number | `7.0` | How fast it turns, a second: 0.1 to 60, the higher the faster. |

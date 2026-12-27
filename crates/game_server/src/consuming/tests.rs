@@ -208,7 +208,7 @@ impl Game {
             world.resource_scope(|world, names: Mut<'_, GaugeNames>| {
                 let clock = world.resource::<WorldClock>().ticks();
                 let mut gauges = world.get_mut::<PlayerGauges>(self.player).unwrap();
-                gauges.to_save(&rules, &names, clock).is_none()
+                gauges.gauges_to_save(&rules, &names, clock).is_none()
             })
         })
     }
