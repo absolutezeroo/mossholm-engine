@@ -52,10 +52,9 @@ any change (`items.give`): what cannot be made is told by `server.on_refused`, n
   paying for a block from another slot than the one in hand. `count` counts the same stacks, so
   what is counted can be taken. A stack with data is destroyed by naming its slot.
 - **What moves never looks at data**: drag, swap, quick move, sort, `deposit`, `withdraw`.
-- **A broken block's data is lost unless the mod gives it back** in an item: `blocks.on_broken`
-  carries it, from 1d. Before that only a handler that decides the break sees it, and writes
-  nothing. The engine doing it alone comes with loot (roadmap I5): blocks give nothing when
-  broken today.
+- **A block's data follows its item.** The engine does it alone, as part of what a block gives
+  (ADR 0092): no mod has to copy it, and none can double it. A mod that wants a block to keep
+  nothing gives it `drops` without the block itself.
 
 ## A call that writes data is one transaction
 
@@ -113,7 +112,17 @@ it full. Or the data is emptied and the gift then fails for want of room.
   placed is not taken back.
 - Placed from the stack in hand that has data, a `keeps_data` block gets that data; from another
   slot, only plain stacks pay. Placed free, it starts empty. A block that does not keep data is
-  never paid with a stack that has some.
+  never paid with a stack that has some, and a stack that holds stacks is never placed.
+- A placement that would put a block or a chunk past its bound of bytes is refused.
+- A block that goes gives its data to one item of itself among what it gives, however it goes.
+  When it gives no item of itself (another table, the wrong tool, blocks that are free, turned
+  into another by a rule that gives nothing), the data is gone with it.
+- Items of one block with equal data merge, on the ground as in an inventory; with unequal data
+  they stay apart.
+- A block and its data taken away and put back in one tick: each change in the order made, so
+  the data is on one item or on the block, never both.
+- The hand that pays is the one the server holds when it makes the placement: a client that
+  changes slot right after placing may see the new slot's stack pay, with its data.
 
 ## A stack that holds stacks (a disk, a backpack)
 
@@ -205,4 +214,4 @@ a world saved before the migration still opens.
 ## Not in step 1
 
 Data on entities and players (players have `storage`). Reading another mod's compartment. Data on
-blocks that move. A block giving itself back when broken (loot). Naming items.
+blocks that move. `blocks.on_broken` telling what the broken block kept. Naming items.

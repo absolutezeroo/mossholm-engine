@@ -26,7 +26,7 @@ use game_content::recipes::MAX_INGREDIENTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
-use crate::edit::{BlockStock, EditHolds, ToolStock};
+use crate::edit::{BlockStock, EditHolds, HandStock, ToolStock};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -164,6 +164,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     SelectedSlot,
     ScreenSession,
     BlockStock,
+    HandStock,
     ToolStock,
     lying::Footing
 )]

@@ -13,7 +13,7 @@ use game_protocol::{ItemId, PlayerId};
 use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
-use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot};
+use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -101,13 +101,38 @@ fn a_give_tops_the_stacks_up_then_fills_free_slots() {
     );
 }
 
+/// A stack with data pays only for a placement counted from the hand.
+#[test]
+fn a_stack_with_data_pays_only_from_the_hand() {
+    let (mut app, player) = app(9);
+    app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
+        .init_resource::<FrameEdits>();
+    give(&mut app, player, BLOCK, 2).unwrap();
+    let mut inventory = app.world_mut().get_mut::<Inventory>(player).unwrap();
+    inventory.stacks.get_mut(&0).unwrap().data = Some(StackData::new(vec![1]));
+    assert_eq!(stock(&mut app, player), Vec::<u32>::new());
+    place(&mut app, player, BLOCK, 0);
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 2)]);
+    let blocks = app.world().resource::<Blocks>();
+    let block = blocks
+        .default_state(blocks.type_of(BLOCK).unwrap())
+        .unwrap();
+    app.world_mut()
+        .resource_mut::<FrameEdits>()
+        .placed_block(player, block, true);
+    app.world_mut()
+        .run_system_once(super::system::take_placed)
+        .unwrap();
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 1)]);
+}
+
 /// Counts the stock of `player`, then takes the item of one `block` it placed.
 fn place(app: &mut App, player: Entity, name: &str, selected: u16) {
     let blocks = app.world().resource::<Blocks>();
     let block = blocks.default_state(blocks.type_of(name).unwrap()).unwrap();
     app.world_mut()
         .resource_mut::<FrameEdits>()
-        .placed_block(player, block);
+        .placed_block(player, block, false);
     app.world_mut()
         .entity_mut(player)
         .insert(SelectedSlot(selected));

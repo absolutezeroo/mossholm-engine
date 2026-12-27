@@ -57,7 +57,7 @@ pub(crate) use acquire::ChunkOrigin;
 pub use acquire::SavedBlocks;
 pub(crate) use block_data::{
     BLOCK_DATA_BYTES_RANGE, BlockData, CHUNK_DATA_BYTES_RANGE, DEFAULT_BLOCK_DATA_BYTES,
-    DEFAULT_CHUNK_DATA_BYTES,
+    DEFAULT_CHUNK_DATA_BYTES, DataGone,
 };
 pub use block_data::{BlockDataLimits, LoadedData};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
