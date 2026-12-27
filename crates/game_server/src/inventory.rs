@@ -25,7 +25,7 @@ use bevy::prelude::*;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::ItemId;
 
-use crate::edit::{BlockStock, EditHolds};
+use crate::edit::{BlockStock, EditHolds, ToolStock};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -157,7 +157,14 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
-#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock, lying::Footing)]
+#[require(
+    UiRequests,
+    SelectedSlot,
+    ScreenSession,
+    BlockStock,
+    ToolStock,
+    lying::Footing
+)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
     /// Raised at each change the item system makes: what a client's slot action names

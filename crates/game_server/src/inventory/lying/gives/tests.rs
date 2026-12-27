@@ -10,7 +10,6 @@ use super::super::tests::{
     BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, ticks,
 };
 use super::*;
-use crate::edit::Breaker;
 use crate::inventory::lying::{LyingStacks, lie};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
@@ -59,7 +58,8 @@ fn the_right_tool_in_the_hand_gives_and_a_claimed_one_does_not() {
     let pick = ITEMS.id_of(PICK);
     for (held, claimed, found) in [
         (Some(PICK), pick, vec![here(COBBLE, 1)]),
-        (Some(PICK), None, vec![here(COBBLE, 1)]),
+        // Mined as a hand does: the tool that did no work, and wears of none, gives nothing.
+        (Some(PICK), None, vec![]),
         (Some(BLOCK), None, vec![]),
         (Some(BLOCK), pick, vec![]),
         (None, pick, vec![]),
@@ -74,6 +74,22 @@ fn the_right_tool_in_the_hand_gives_and_a_claimed_one_does_not() {
         goes(&mut app, AT, STONE, Way::Broken, Some(by));
         ticks(&mut app, 1);
         assert_eq!(lying(&app), found, "holds {held:?}, claims {claimed:?}");
+    }
+}
+
+/// No tool is at work on a block that goes at once: the one in the hand is what its list asks for.
+#[test]
+fn a_block_that_goes_at_once_looks_at_the_hand() {
+    const AT_ONCE: &str = "mossholm_survival:slime_block";
+    assert!(BLOCKS.mining(id(AT_ONCE)).is_none());
+    for (held, found) in [(PICK, vec![here(OTHER, 1)]), (BLOCK, vec![])] {
+        let mut app = giving();
+        app.insert_resource(rules_giving(AT_ONCE, OTHER, 1, Some(PICK)));
+        let player = join(&mut app, 1, 50 * U, &[(0, held, 1)]);
+        let by = Breaker { player, tool: None };
+        goes(&mut app, AT, AT_ONCE, Way::Broken, Some(by));
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), found, "holds {held}");
     }
 }
 
@@ -128,7 +144,7 @@ fn a_great_fall_takes_a_few_ticks_and_loses_nothing() {
         ..LyingLimits::default()
     });
     // A tool never stacks: each one is a stack.
-    app.insert_resource(rules_giving(BLOCK, PICK, 600));
+    app.insert_resource(rules_giving(BLOCK, PICK, 600, None));
     goes(&mut app, AT, BLOCK, Way::Washed, None);
     for expected in [MADE_PER_TICK, 2 * MADE_PER_TICK, 600, 600] {
         ticks(&mut app, 1);
@@ -300,6 +316,31 @@ fn a_full_chunk_loses_what_would_go_first() {
     let mut kinds: Vec<String> = lying(&app).into_iter().map(|(_, kind, _)| kind).collect();
     kinds.sort();
     assert_eq!(kinds, [OTHER, COBBLE]);
+}
+
+/// Of the two stacks a container leaves, the second lies past the settings' limit: it is never destroyed for
+/// what a block gives, which could not take its place.
+#[test]
+fn what_lies_past_the_limit_makes_no_room() {
+    let mut app = giving();
+    app.insert_resource(LyingLimits {
+        per_chunk: 1,
+        ..LyingLimits::default()
+    });
+    holding(&mut app, AT);
+    goes(&mut app, AT, CHEST, Way::Changed, None);
+    ticks(&mut app, 1);
+    let left = |app: &App| {
+        let lying = app.world().resource::<Lying>();
+        let mut items = lying.in_chunk(HERE).filter_map(|(_, id)| lying.get(id));
+        items.any(|lies| lies.item.get() == 504)
+    };
+    assert!(left(&app));
+    for _ in 0..3 {
+        goes(&mut app, AT, STONE, Way::Unsupported, None);
+        ticks(&mut app, 1);
+    }
+    assert!(left(&app));
 }
 
 /// What went in a chunk that is there no more is forgotten.

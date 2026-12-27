@@ -487,11 +487,13 @@ The block's own item is given as many times as it was placed (`game_sim::placeme
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
    (`Floor::take_all`, which the dead use too), once read. A container there again, or a chunk that left, keeps them
    with the cell.
-2. Where blocks are paid for (`PaidBuilding`), each block gone is drawn. For a broken one the tool is the one said to
-   be at work if the player holds it, else what is in its hand; the wrong tool gives nothing (`harvest`).
+2. Where blocks are paid for (`PaidBuilding`), each block gone is drawn. For a broken one the tool is the one that
+   did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
+   wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
 3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
    (the chunk's stacks being read, no id) is owed for 30 s, 4,096 piles at most, in memory alone. In a full chunk it
-   takes the place of the stack that would go first, said once in the log.
+   takes the place of the stack that would go first, never of one past the settings' limit (what a container or a
+   dead player left); said once in the log.
 
 Tests: `src/edit/gone/tests.rs` (each way), `src/loot/tests.rs`, `src/inventory/lying/gives/tests.rs`,
 `edit/frame/flow/tests/washes.rs`, `tests/connection/lying.rs` (broken, picked up, there after a restart).

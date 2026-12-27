@@ -26,8 +26,7 @@ pub(crate) struct Gone {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Breaker {
     pub player: Entity,
-    /// The tool its client says did the work, when the block takes time: whether the player holds one is
-    /// still to be looked at.
+    /// The tool that did the work, when the block takes time: the player had one as it started.
     pub tool: Option<ItemTypeId>,
 }
 

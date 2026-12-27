@@ -233,6 +233,11 @@ impl FrameEdits {
             updates.falls.put_off(pos, retry);
             return cost;
         }
+        // What stood under it, which it lands on and takes the place of.
+        let crushed: Vec<(BlockPos, [Cell; 2])> = (changes.iter())
+            .filter(|(at, _)| at.y < pos.y)
+            .filter_map(|&(at, cell)| Some((at, [world.cell(at)?, cell])))
+            .collect();
         match self.make_together(ctx, &changes) {
             Ok(()) => {}
             Err(NotMade::NoRoom) => {
@@ -248,6 +253,9 @@ impl FrameEdits {
         for &(at, block) in &plan.broken {
             let cells = [Cell::single(block), Cell::single(BlockId::AIR)];
             self.went(ctx.registry, at, cells, Way::Landed, None);
+        }
+        for (at, cells) in crushed {
+            self.went(ctx.registry, at, cells, Way::Crushed, None);
         }
         let falls_made = &mut updates.falls;
         falls_made.made = falls_made.made.saturating_add(1);

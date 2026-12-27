@@ -200,8 +200,9 @@ pub(crate) fn apply_edit_requests(
                     continue;
                 }
                 HeldRequest::Mine { block, item } => {
-                    // What it says it holds, until there is an inventory to read it from.
+                    // What it says it holds, if it has one.
                     let held = item
+                        .filter(|&item| purse.has_tool(player, item))
                         .zip(items.as_deref())
                         .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
                     limiter.start_mining(&world, editor, block, held, *tick);

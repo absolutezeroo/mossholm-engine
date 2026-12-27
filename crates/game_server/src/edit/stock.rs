@@ -1,14 +1,14 @@
-//! What a placement costs (ADR 0024). In a world where blocks are paid for ([`PaidBuilding`]),
+//! What a placement costs, and the tools a player has (ADR 0024). In a world where blocks are paid for ([`PaidBuilding`]),
 //! each player places only what its [`BlockStock`] counts: the item system keeps the count from
 //! its inventory, and takes the item for each placement the edits noted
 //! ([`FrameEdits::placed_block`](super::FrameEdits::placed_block)). The dependency stays one
 //! way: the edits never read an inventory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_voxel::BlockId;
+use game_voxel::{BlockId, ItemTypeId};
 
 /// Present in a world that does not allow cheats: a placed block comes out of the player's
 /// inventory. Absent, blocks are free.
@@ -20,11 +20,16 @@ pub(crate) struct PaidBuilding;
 #[derive(Component, Default, PartialEq, Eq, Debug)]
 pub(crate) struct BlockStock(pub BTreeMap<BlockId, u32>);
 
-/// What the placements of a frame are paid with.
+/// On a player: the tools its inventory held at the end of the last frame.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct ToolStock(pub BTreeSet<ItemTypeId>);
+
+/// What the edits of a frame are made with: the blocks placed, the tools at work.
 #[derive(SystemParam)]
 pub(crate) struct Purse<'w, 's> {
     paid: Option<Res<'w, PaidBuilding>>,
     stocks: Query<'w, 's, &'static mut BlockStock>,
+    tools: Query<'w, 's, &'static ToolStock>,
 }
 
 impl Purse<'_, '_> {
@@ -34,6 +39,15 @@ impl Purse<'_, '_> {
             || player
                 .and_then(|player| self.stocks.get(player).ok())
                 .is_some_and(|stock| stock.0.get(&block).is_some_and(|&left| left > 0))
+    }
+
+    /// Whether `player` has the tool `kind` its client says it mines with; whatever it says, where blocks are
+    /// free, as they give nothing there.
+    pub(super) fn has_tool(&self, player: Option<Entity>, kind: ItemTypeId) -> bool {
+        self.paid.is_none()
+            || player
+                .and_then(|player| self.tools.get(player).ok())
+                .is_some_and(|tools| tools.0.contains(&kind))
     }
 
     /// Takes the one `block` that `player` placed out of its count. Whether an item is owed for
@@ -88,6 +102,24 @@ mod tests {
             .run_system_once(|purse: Purse<'_, '_>| purse.holds(None, BLOCK))
             .unwrap();
         assert!(!unknown);
+    }
+
+    #[test]
+    fn only_a_tool_that_is_held_works_where_blocks_are_paid_for() {
+        const TOOL: ItemTypeId = ItemTypeId(3);
+        let mut app = App::new();
+        let holds = app.world_mut().spawn(ToolStock([TOOL].into())).id();
+        let has_none = app.world_mut().spawn(ToolStock::default()).id();
+        let has = |app: &mut App, player| {
+            app.world_mut()
+                .run_system_once(move |purse: Purse<'_, '_>| purse.has_tool(player, TOOL))
+                .unwrap()
+        };
+        assert!(has(&mut app, Some(has_none)), "blocks are free");
+        app.init_resource::<PaidBuilding>();
+        assert!(has(&mut app, Some(holds)));
+        assert!(!has(&mut app, Some(has_none)));
+        assert!(!has(&mut app, None));
     }
 
     #[test]

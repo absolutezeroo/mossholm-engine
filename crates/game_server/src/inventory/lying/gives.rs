@@ -16,14 +16,14 @@ use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
 use game_protocol::LyingEnd;
 use game_sim::{Blocks, LyingBody, TICK_HZ, Tick, VoxelWorld, mining_outcome};
-use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
+use game_voxel::{BlockPos, ChunkPos, ItemTypeId, mining::Mining};
 
 use super::super::actions::apply;
 use super::super::containers::Containers;
 use super::super::system::ItemSystem;
 use super::super::{Inventory, SelectedSlot};
 use super::{Changing, Floor, ItemSlot, tossing};
-use crate::edit::{EditHolds, FrameEdits, Gives, PaidBuilding};
+use crate::edit::{Breaker, EditHolds, FrameEdits, Gives, PaidBuilding};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 
@@ -147,7 +147,7 @@ pub(crate) fn give_blocks(
         };
         let tool = went.by.and_then(|by| {
             let slot = selected.get(by.player).map_or(0, |selected| selected.0);
-            system.tool_of(by.player, by.tool, slot)
+            system.tool_of(by, slot, blocks.mining(went.block))
         });
         // The wrong tool gives nothing: asked of who breaks a block, never of one that falls.
         if went.by.is_some() {
@@ -191,12 +191,9 @@ pub(crate) fn give_blocks(
         containers.want(cell);
         let again = match containers.reading(cell) {
             Some(true) => Some(now),
-            Some(false) => match containers.get_mut(cell) {
-                Some(inventory) if !system.spill(cell, inventory) => {
-                    Some(now.saturating_add(SPILLED_AGAIN))
-                }
-                _ => None,
-            },
+            Some(false) => (containers.get_mut(cell))
+                .is_some_and(|inventory| !system.spill(cell, inventory))
+                .then(|| now.saturating_add(SPILLED_AGAIN)),
             // They cannot be read: they stay where they are kept.
             None => None,
         };
@@ -224,22 +221,21 @@ pub(crate) fn give_blocks(
 }
 
 impl ItemSystem<'_, '_> {
-    /// The tool `player` broke a block with: `claimed`, what its client said did the work, if it holds one,
-    /// else what is in its slot `selected`.
-    fn tool_of(
-        &self,
-        player: Entity,
-        claimed: Option<ItemTypeId>,
-        selected: u16,
-    ) -> Option<ItemTypeId> {
-        let (_, inventory) = self.players.get(player).ok()?;
+    /// The tool a block of these `mining` rules was broken with: the one that did the work, if the player still
+    /// has one. A block that goes at once has none at work: it is what the slot `selected` holds.
+    fn tool_of(&self, by: Breaker, selected: u16, mining: Option<&Mining>) -> Option<ItemTypeId> {
+        let (_, inventory) = self.players.get(by.player).ok()?;
         let items = self.items.as_deref()?;
         let holds = |kind: ItemTypeId| {
             let kind = items.get(kind);
             kind.is_some_and(|kind| inventory.iter().any(|(_, held)| held.name == kind.name))
         };
-        (claimed.filter(|&kind| holds(kind)))
-            .or_else(|| items.id_of(&inventory.get(selected)?.name))
+        if let Some(kind) = by.tool {
+            return Some(kind).filter(|&kind| holds(kind));
+        }
+        let kind = items.id_of(&inventory.get(selected)?.name)?;
+        let tool = items.get(kind)?.tool.as_ref();
+        (mining_outcome(mining, tool).ticks == 0).then_some(kind)
     }
 
     /// The stacks of `inventory`, the container that was in `cell`, lie there from now on; whether all do.
@@ -335,12 +331,16 @@ impl ItemSystem<'_, '_> {
 
 impl Floor<'_> {
     /// The place of the stack of `chunk` that would go first, which goes now; `None` when none ever would.
+    /// Never one of those past the settings' limit, which the dead and the containers left: its place could not
+    /// be taken.
     fn make_room(&mut self, chunk: ChunkPos, saves: &mut ChunkSaves) -> Option<ItemSlot> {
         let ends = self.lying.in_chunk(chunk);
+        let most = self.limits.per_chunk;
+        let ends = ends.filter(|&(slot, _)| usize::from(slot) < most);
         let ends = ends.filter_map(|(_, id)| Some((self.lying.get(id)?.until?, id)));
         let (_, first) = ends.min()?;
         self.destroy(first, LyingEnd::Late, saves);
-        let slot = self.lying.free_slot(chunk, self.limits.per_chunk)?;
+        let slot = self.lying.free_slot(chunk, most)?;
         Some(super::place_of(chunk, slot))
     }
 }

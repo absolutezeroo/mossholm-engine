@@ -36,7 +36,8 @@ Chosen: **a list in the block's file, tables shared by name, recipes that name a
   `table("ns:x")` or a list. An entry gives an item, a table or the block's own item, so many, so often, when the
   tool, the state, the way the block went and the biome are as it asks. `loot/<name>.ron` is a table that blocks,
   rules and later creatures share.
-- **Every way a block goes** gives alike: broken, unsupported, washed away, broken by its fall, crushed. One that
+- **Every way a block goes** gives alike: broken, unsupported, washed away, broken by its fall, crushed
+  by a push or by what falls on it; only a placement takes the place of a block without it giving. One that
   time or a rule turns into another gives only if that says so. The edits note what went and how
   (`edit::gone`); the item system draws and makes the stacks, once the frame is journaled, in the same batch.
 - **The server alone** knows the tables. It draws with a seed of its own, new at each start, and looks at the

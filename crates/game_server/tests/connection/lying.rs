@@ -109,7 +109,8 @@ fn what_lies_there_is_there_after_a_restart() {
 /// broke it as it walks up, and is still theirs after a restart, the block being gone.
 #[test]
 fn what_a_broken_block_gives_is_picked_up_and_kept() {
-    const BLOCK: &str = "mossholm_survival:amethyst_block";
+    // It asks for no tool, and gives itself.
+    const BLOCK: &str = "mossholm_survival:oak_planks";
     let temp = TempDir::new("block-gives");
     let path = temp.path().join("world.sqlite");
     let mut broken = None;

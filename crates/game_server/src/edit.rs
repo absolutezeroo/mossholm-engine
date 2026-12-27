@@ -69,14 +69,12 @@ mod requests;
 mod settle;
 mod stock;
 mod systems;
-pub(crate) use stock::{BlockStock, PaidBuilding};
+pub(crate) use stock::{BlockStock, PaidBuilding, ToolStock};
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
-#[cfg(test)]
-pub(crate) use gone::Breaker;
-pub(crate) use gone::{Gives, Gone};
+pub(crate) use gone::{Breaker, Gives, Gone};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
 pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};

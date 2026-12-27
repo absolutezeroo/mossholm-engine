@@ -6,7 +6,7 @@ use super::*;
 use crate::edit::test_game::{Game, START, at};
 use crate::mechanisms::TimedWorld;
 
-const BLOCKS: [(&str, &str); 13] = [
+const BLOCKS: [(&str, &str); 14] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         "door.ron",
@@ -49,6 +49,10 @@ const BLOCKS: [(&str, &str); 13] = [
         "shed.ron",
         "(color: (1, 1, 1), components: [
             timed(stages: [s(1)], on_complete: becomes(block: \"mossholm:mist\", gives: true))])",
+    ),
+    (
+        "tuft.ron",
+        "(solid: false, opaque: false, color: (0, 9, 0), components: [replaceable])",
     ),
     (
         "two.ron",
@@ -106,6 +110,20 @@ fn what_cannot_land_gives_where_it_broke() {
     let mut frame = game.tick(&[(up(9), "air")]);
     let one = (up(4), "heap".to_owned(), Way::Landed, Gives::Own);
     assert_eq!(went(&game, &mut frame), [one.clone(), one]);
+}
+
+/// What a block that falls lands on, and takes the place of, is crushed.
+#[test]
+fn what_a_fall_lands_on_gives() {
+    let mut game = game();
+    let up = |y| at(START.x, y, START.z);
+    for (y, name) in [(3, "rock"), (4, "tuft"), (9, "rock"), (10, "heap")] {
+        game.set(up(y), name);
+    }
+    let mut frame = game.tick(&[(up(9), "air")]);
+    assert_eq!(game.name(up(4)), "heap");
+    let expected = [(up(4), "tuft".to_owned(), Way::Crushed, Gives::Own)];
+    assert_eq!(went(&game, &mut frame), expected);
 }
 
 #[test]

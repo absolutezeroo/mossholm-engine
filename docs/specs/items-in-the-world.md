@@ -168,7 +168,7 @@ with nothing more to write.
 | Its support is gone, a tree falls | yes, without a tool; `requires_tool` is not asked | `unsupported` |
 | A fluid washes it away | yes | `washed` |
 | It falls and cannot land | yes | `landed` |
-| A piston crushes it | yes | `crushed` |
+| A piston crushes it, a block falls on it (a plant under sand) | yes | `crushed` |
 | Time, a rule or a script turns it into another | no, unless it says so: `becomes(.., gives: true)` for time, the action `drops()` or `drops(table: ..)` for a rule | `changed` |
 | Another is placed over it (`replaceable`) | no | |
 | A command, a removed mod, the generator | no | |

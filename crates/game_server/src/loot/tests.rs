@@ -51,13 +51,19 @@ pub(crate) fn shipped_rules() -> LootRules {
     rules(&loaded, &loot)
 }
 
-/// The block `block` gives `count` of `item`, and the others themselves, on the shipped packs.
-pub(crate) fn rules_giving(block: &str, name: &str, count: u16) -> LootRules {
+/// The block `block` gives `count` of `item`, to the tool `tool` alone if it is given, and the others
+/// themselves, on the shipped packs.
+pub(crate) fn rules_giving(block: &str, name: &str, count: u16, tool: Option<&str>) -> LootRules {
+    let when = tool.map(|tool| LootWhen {
+        tool: Some(LootTool::Item(tool.to_owned())),
+        ..LootWhen::default()
+    });
     let entry = LootEntry {
         count: LootCount {
             least: count,
             most: count,
         },
+        when,
         ..item(name)
     };
     let gives = Drops::Entries(vec![entry]);
