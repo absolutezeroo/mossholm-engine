@@ -330,6 +330,47 @@ fn a_full_way_out_leaves_a_ring() {
     );
 }
 
+/// A row still filling before what stops it: the last with room is told, whatever is full on the way.
+#[test]
+fn a_full_block_on_the_way_does_not_end_it() {
+    let mut game = game();
+    let row = |x| (at(x, 8, 8), "pipe[facing=west]");
+    let last = at(12, 8, 8);
+    put(
+        &mut game,
+        &[row(8), row(9), row(10), row(11), (last, "tank")],
+    );
+    hold(&mut game, at(10, 8, 8), FLUID, 1_000);
+    hold(&mut game, last, FLUID, 4_000);
+    assert_eq!(
+        said(game)[1..],
+        [
+            "from here a fluid can reach mossholm:pipe[facing=west] at 11 8 8, which has room for 1000, and goes no further",
+            "stopped at mossholm:tank at 12 8 8: it is full",
+        ]
+    );
+}
+
+#[test]
+fn a_full_block_in_a_ring_is_named() {
+    let mut game = game();
+    let mut ring = ring("pipe");
+    ring[2].1 = "basin".to_owned();
+    let blocks: Vec<(BlockPos, &str)> = (ring.iter())
+        .map(|(pos, block)| (*pos, block.as_str()))
+        .collect();
+    put(&mut game, &blocks);
+    hold(&mut game, at(10, 8, 8), FLUID, 8_000);
+    assert_eq!(
+        said(game)[1..],
+        [
+            REACHES_NOTHING,
+            "it goes round through 8 blocks and finds no way out, 8 8 8 is one",
+            "stopped at mossholm:basin at 10 8 8: it is full",
+        ]
+    );
+}
+
 #[test]
 fn a_fluid_of_no_pack_stays() {
     let mut game = game();

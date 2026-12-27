@@ -206,6 +206,8 @@ pub(crate) fn follow(around: &Around<'_>, start: BlockPos, fluid: Option<&str>) 
     // Those from which the way goes on past what is followed.
     let mut unfollowed = BTreeSet::new();
     let mut start_keeps = false;
+    // Those that keep a fluid, are full, and give some only to what takes it.
+    let mut full = Vec::new();
     while let Some(pos) = waiting.pop_front() {
         reached.push(pos);
         let Some(own) = around.reservoir(pos) else {
@@ -250,7 +252,11 @@ pub(crate) fn follow(around: &Around<'_>, start: BlockPos, fluid: Option<&str>) 
         // One that gives nothing by itself keeps what it gets, even if others take from it.
         let end = match around.room(own, pos) {
             _ if gives_on => continue,
-            0 if goes_on || own.stopped => continue,
+            0 if goes_on => {
+                full.push(pos);
+                continue;
+            }
+            0 if own.stopped => continue,
             0 => End::Full,
             room if goes_on || own.way(Way::Drains).is_none() && !own.stopped => End::Room(room),
             room => End::Last(room),
@@ -271,6 +277,8 @@ pub(crate) fn follow(around: &Around<'_>, start: BlockPos, fluid: Option<&str>) 
         .chain(unfollowed.iter().copied());
     let leaving = spread(&turned(&links), leaves);
     links.retain(|pos, _| !leaving.contains(pos));
+    let full = full.into_iter().filter(|pos| links.contains_key(pos));
+    ends.extend(full.map(|pos| (pos, pos, End::Full)));
     // Before what stops it, the last blocks that have room are filled all the same.
     let rounds = without_ends(links.clone());
     let room = |pos: BlockPos| {
@@ -279,18 +287,18 @@ pub(crate) fn follow(around: &Around<'_>, start: BlockPos, fluid: Option<&str>) 
         }
         around.reservoir(pos).map_or(0, |own| around.room(own, pos))
     };
-    let mut last = Vec::new();
-    for &pos in &reached {
-        let Some(tos) = links.get(&pos) else {
-            continue;
-        };
-        let own = room(pos);
-        if own > 0 && !tos.iter().any(|&to| room(to) > 0) {
-            last.push(pos);
-            ends.push((pos, pos, End::Last(own)));
-        }
-    }
-    let filled = spread(&turned(&links), last.into_iter());
+    let back = turned(&links);
+    let roomy: Vec<(BlockPos, u32)> = (reached.iter())
+        .filter(|&pos| links.contains_key(pos))
+        .map(|&pos| (pos, room(pos)))
+        .filter(|&(_, room)| room > 0)
+        .collect();
+    // It goes on from these, to one that has room.
+    let givers = roomy.iter().filter_map(|(pos, _)| back.get(pos));
+    let before = spread(&back, givers.flatten().copied());
+    let last = roomy.iter().filter(|(pos, _)| !before.contains(pos));
+    ends.extend(last.map(|&(pos, room)| (pos, pos, End::Last(room))));
+    let filled = spread(&back, roomy.iter().map(|&(pos, _)| pos));
     links.retain(|pos, _| !filled.contains(pos));
     let mut told = BTreeSet::new();
     Some(Circuit {
