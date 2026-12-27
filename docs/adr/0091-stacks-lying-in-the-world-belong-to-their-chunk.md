@@ -38,6 +38,8 @@ transaction.
 - **Clients** hold those of the chunks near them: a list when the chunk comes, then what happens to each. A
   message gives a body as it leaves; the client draws the way with the same function, and the server says where
   it came to rest. Each is named by a number of this run, never by its `ItemId`.
+- **Death**: a world says at its creation whether who dies leaves their stacks where they died (`on_death` in `world.ron`,
+  `Drop` or `Keep`; its game pack proposes, a world made before has `Keep`). They stay with a player when they cannot lie.
 - **Loading**: the chunks that hold some are known when the world opens, so any other asks the database nothing.
 
 > Summary: in the context of items on the ground on a large server, facing engines whose cost grows with

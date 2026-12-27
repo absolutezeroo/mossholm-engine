@@ -25,5 +25,7 @@
             ],
         ),
         light(level: 15, color: (255, 170, 90)),
+        // What is thrown into it is gone (ADR 0091), but for items whose `lies` says otherwise.
+        destroys_items(harm: "mossholm_survival:burn"),
     ],
 )

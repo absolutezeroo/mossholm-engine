@@ -417,7 +417,10 @@ impl ServerConfig {
             self.lying_per_chunk.value,
             self.lying_moved_per_tick.value,
             self.lying_told_radius.value,
-            self.lying_lifetime_s.value,
+            (
+                self.lying_lifetime_s.value,
+                self.death_drop_lifetime_s.value,
+            ),
         )
     }
 

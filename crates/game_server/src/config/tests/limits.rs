@@ -259,13 +259,14 @@ fn the_settings_of_lying_stacks_reach_their_limits() {
     let set = config(
         Some(
             "(lying_per_chunk: 20, lying_moved_per_tick: 30, lying_told_radius: 2, \
-             lying_lifetime_s: 10)",
+             lying_lifetime_s: 10, death_drop_lifetime_s: 20)",
         ),
         &[],
     );
     let limits = set.lying_limits();
     assert_eq!((limits.per_chunk, limits.moved_per_tick), (20, 30));
     assert_eq!((limits.told_radius, limits.lifetime), (2, Some(300)));
+    assert_eq!(limits.death_lifetime, Some(600));
     let ever = config(Some("(lying_lifetime_s: 0)"), &[]);
     assert_eq!(ever.lying_limits().lifetime, None);
 }

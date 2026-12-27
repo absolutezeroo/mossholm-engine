@@ -468,6 +468,14 @@ until the inventory changes. `SlotAction::Drop` is planned with the others (`act
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 
+`LyingRules` (`src/lying/rules.rs`) holds what the packs say: a stack stepped in a tick that touches a block, or whose
+bottom is in a fluid, that `destroys_items` is destroyed, unless its item survives that harm. One at rest is woken by the
+change that brings such a block to it, so none is looked for.
+
+Death (`src/inventory/lying/death.rs`): in a world whose `on_death` is `Drop` (`DropsOnDeath`, inserted by
+`insert_world_rules`), each stack of a dead player lies where they died, before anything else of the tick, or still, where
+they last stood (`Footing`) when that place destroys. It is tried at every tick until they come back.
+
 What the database holds: `Lying::saved` names, at the opening, the chunks with stacks. One of them is read once it is in
 memory (`Lying::arrived`), and nothing is put there before (`ready`). A place is written when a stack is thrown,
 crosses, comes to rest or leaves memory with its chunk (`ChunkSaves::record_lying_left`: the chunk is not loaded

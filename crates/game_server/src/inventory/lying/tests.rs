@@ -1,9 +1,12 @@
 //! Throwing and picking up, headless: who gets what, what stays, and that no item appears or goes without its
 //! operation.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
+use game_content::harms::{HarmSource, load_harms};
+use game_content::pack::parse_manifest;
+use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST};
 use game_persistence::{PlayerSession, StoredStack};
 use game_protocol::{Container, ItemId, MoveInput, Seen, SlotAction, SlotRef};
 use game_sim::Items;
@@ -13,6 +16,7 @@ use proptest::prelude::*;
 use super::super::actions::Rejected;
 use super::super::{InventoryLimits, ItemIds};
 use super::*;
+use crate::mechanisms::TouchRules;
 
 const BLOCK: &str = "mossholm_survival:amethyst_block";
 const OTHER: &str = "mossholm_survival:amber_lamp";
@@ -349,6 +353,140 @@ fn a_chunk_that_left_is_read_again_before_anything_lies_there() {
     app.world_mut().resource_mut::<Lying>().arrived(HERE);
     ticks(&mut app, 1);
     throw(&mut app, thrower, (0, 5), still(5 * U)).unwrap();
+}
+
+/// What the shipped packs say of what destroys stacks, and of `item`, which is `lies`.
+fn packs_say(app: &mut App, lies: &str) {
+    let loaded = game_content::test_support::shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let source = HarmSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[source], &loaded).unwrap();
+    let touch = TouchRules::new(&loaded.rules.touch, &harms, &BLOCKS);
+    let items =
+        game_content::items::LyingItems::of([(BLOCK.to_owned(), ron::from_str(lies).unwrap())]);
+    app.insert_resource(LyingRules::new(Arc::new(touch), &items));
+}
+
+/// Lava one cell deep in the middle of the floor, from `x` 10 to 13.
+fn lava(app: &mut App) {
+    let lava = BLOCKS.id_of("mossholm_survival:lava").unwrap();
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    for z in 8..24 {
+        for x in 10..14 {
+            let cell = BlockPos::new(x, -1, z);
+            world.set_block(cell, game_voxel::BlockId::AIR);
+            world.set_fluid(cell, lava);
+        }
+    }
+}
+
+#[test]
+fn what_burns_goes_and_what_survives_it_stays() {
+    for (lies, stays) in [("()", false), (SURVIVES, true)] {
+        let mut app = game();
+        lava(&mut app);
+        packs_say(&mut app, lies);
+        let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
+        throw(&mut app, thrower, (0, 9), still(12 * U)).unwrap();
+        ticks(&mut app, 60);
+        assert_eq!(lying(&app).len(), usize::from(stays), "{lies}");
+        let gone = matches!(recorded(&app).last(), Some(ItemOp::Destroy { .. }));
+        assert_eq!(gone, !stays, "{lies}");
+    }
+}
+
+const SURVIVES: &str = r#"(survives: ["mossholm_survival:burn"])"#;
+
+#[test]
+fn an_item_says_how_long_it_lies() {
+    let mut app = game();
+    packs_say(&mut app, "(lasts: Some(S(2)))");
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9), (1, OTHER, 1)]);
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    throw(&mut app, thrower, (1, 1), still(8 * U)).unwrap();
+    ticks(&mut app, 59);
+    assert_eq!(lying(&app).len(), 2);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [(HERE, OTHER.to_owned(), 1)]);
+}
+
+/// [`game`], where who dies leaves what they held.
+fn deadly() -> App {
+    let mut app = game();
+    lava(&mut app);
+    packs_say(&mut app, "()");
+    app.init_resource::<DropsOnDeath>();
+    app.add_systems(Update, (remember_footing, leave_stacks).chain().before(lie));
+    app
+}
+
+fn put(app: &mut App, player: Entity, x: i32, on_ground: bool) {
+    let mut player = app.world_mut().entity_mut(player);
+    player.insert((
+        SimPos(SubBlockPos::new(
+            x,
+            if on_ground { 0 } else { -U / 2 },
+            16 * U,
+        )),
+        MoveState {
+            on_ground,
+            ..MoveState::default()
+        },
+    ));
+}
+
+#[test]
+fn who_dies_leaves_all_they_held_where_they_died() {
+    let mut app = deadly();
+    let player = join(&mut app, 1, 5 * U, &[(0, BLOCK, 9), (2, OTHER, 2)]);
+    ticks(&mut app, 3);
+    assert_eq!(lying(&app), []);
+    app.world_mut().entity_mut(player).insert(Dead::default());
+    ticks(&mut app, 1);
+    assert_eq!(held(&app, player), []);
+    assert_eq!(
+        lying(&app),
+        [(HERE, BLOCK.to_owned(), 9), (HERE, OTHER.to_owned(), 2)]
+    );
+    let ops = recorded(&app).len();
+    ticks(&mut app, 60);
+    assert_eq!(recorded(&app).len(), ops, "once");
+    let places = app.world().resource::<Lying>();
+    for (_, id) in places.in_chunk(HERE) {
+        let lies = places.get(id).unwrap();
+        assert!(places.is_still(id));
+        assert!((lies.body.at.x - 5 * U).abs() < 2 * U, "{lies:?}");
+        assert_eq!(
+            lies.left(app.world().resource::<WorldClock>().ticks()),
+            Some(1800 * 30 - 60)
+        );
+    }
+}
+
+/// In lava, all is where they last stood; without such a place it stays with them.
+#[test]
+fn who_dies_in_what_destroys_leaves_all_where_they_stood() {
+    let mut app = deadly();
+    let stood = join(&mut app, 1, 5 * U, &[(0, BLOCK, 9)]);
+    let fell = join(&mut app, 2, 12 * U, &[(0, BLOCK, 5)]);
+    put(&mut app, stood, 9 * U, true);
+    put(&mut app, fell, 12 * U, false);
+    ticks(&mut app, 1);
+    put(&mut app, stood, 12 * U, false);
+    ticks(&mut app, 1);
+    for player in [stood, fell] {
+        app.world_mut().entity_mut(player).insert(Dead::default());
+    }
+    ticks(&mut app, 30);
+    assert_eq!(lying(&app), [(HERE, BLOCK.to_owned(), 9)]);
+    let places = app.world().resource::<Lying>();
+    let (_, id) = places.in_chunk(HERE).next().unwrap();
+    assert_eq!(places.get(id).unwrap().body.at.x, 9 * U);
+    assert_eq!(held(&app, fell), [(0, BLOCK.to_owned(), 5)]);
 }
 
 proptest! {

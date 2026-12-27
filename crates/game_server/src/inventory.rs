@@ -32,6 +32,7 @@ pub(crate) use containers::{ContainerBlocks, Containers};
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
 pub use ids::ItemIds;
+pub(crate) use lying::DropsOnDeath;
 pub(crate) use moves::{plain, room};
 pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
@@ -106,7 +107,7 @@ impl HeldStack {
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
-#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock)]
+#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock, lying::Footing)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
     /// Raised at each change the item system makes: what a client's slot action names
@@ -245,7 +246,14 @@ pub(crate) fn plugin(app: &mut App) {
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included, after its movement and what
             // each player did in it.
-            lying::lie
+            (
+                (lying::remember_footing, lying::leave_stacks)
+                    .chain()
+                    .run_if(resource_exists::<lying::DropsOnDeath>)
+                    .run_if(resource_exists::<game_sim::Blocks>),
+                lying::lie,
+            )
+                .chain()
                 .in_set(crate::lying::LyingTurn)
                 .after(crate::gauges::GaugeStep::Told)
                 .run_if(crate::shutdown::running),

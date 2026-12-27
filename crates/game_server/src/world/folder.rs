@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
+use game_content::pack::OnDeath;
 use game_content::{
     blocks::{FormerIds, PackChoice, ServerRules},
     worldgen::WorldgenSettings,
@@ -119,6 +120,8 @@ pub struct PackWorldgen {
     pub pack: String,
     /// The packs loaded with it.
     pub packs: WorldPacks,
+    /// What it proposes for the stacks of who dies in a new world (ADR 0091).
+    pub on_death: OnDeath,
     /// Where it was read, for messages.
     pub path: PathBuf,
     /// The file as read: a new world stores it verbatim.
@@ -344,6 +347,9 @@ pub(crate) struct WorldRequest<'a> {
     /// Whether a new world allows cheats (ADR 0031), with its origin: only a set one must
     /// match an existing world's.
     pub allow_cheats: &'a Sourced<bool>,
+    /// What becomes of the stacks of who dies in a new world (ADR 0091), `None` being what the pack
+    /// proposes; with its origin: only a set one must match an existing world's.
+    pub on_death: &'a Sourced<Option<OnDeath>>,
     pub pack: &'a PackWorldgen,
     pub registry: &'a BlockRegistry,
     /// Creation date written in a new `world.ron`.
@@ -365,6 +371,7 @@ pub fn open_world(
         existing_only: false,
         seed: &config.seed,
         allow_cheats: &config.allow_cheats,
+        on_death: &config.on_death,
         pack,
         registry,
         now_utc: meta::utc_now(),
@@ -385,6 +392,7 @@ pub fn open_existing_world(
         existing_only: true,
         seed: &config.seed,
         allow_cheats: &config.allow_cheats,
+        on_death: &config.on_death,
         pack,
         registry,
         now_utc: meta::utc_now(),
@@ -434,6 +442,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 .check(
                     request.seed,
                     request.allow_cheats,
+                    request.on_death,
                     request.pack,
                     request.registry,
                 )
@@ -487,6 +496,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 request.now_utc.clone(),
             )
             .playing_with(&request.pack.packs.add_ons)
+            .on_death(request.on_death.value.unwrap_or(request.pack.on_death))
             .spreading(&request.pack.rules.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.

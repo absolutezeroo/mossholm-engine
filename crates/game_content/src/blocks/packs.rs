@@ -115,6 +115,8 @@ pub struct ServerRules {
     pub statuses: crate::statuses::PackStatuses,
     /// What the items that are consumed do to who consumes them (ADR 0086).
     pub consumed: crate::items::ConsumedItems,
+    /// What becomes of the items that lie in the world (ADR 0091).
+    pub lying: crate::items::LyingItems,
     /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
     pub scripted: BTreeMap<String, super::components::ScriptedBlock>,
     /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
@@ -347,7 +349,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed) = load_items(&item_packs, &mut errors);
+    let (items, consumed, lying) = load_items(&item_packs, &mut errors);
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -533,6 +535,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             harms: crate::harms::PackHarms::default(),
             statuses: crate::statuses::PackStatuses::default(),
             consumed,
+            lying,
             scripted,
             containers,
         },

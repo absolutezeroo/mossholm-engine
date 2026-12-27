@@ -6,6 +6,8 @@
 //! whose time is over, then gives each player what they walk over. What rests, far from everybody, costs it
 //! nothing (INV-30).
 
+mod death;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
@@ -27,10 +29,12 @@ use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, step};
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
+
+pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.
 const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;
@@ -55,6 +59,7 @@ pub(super) struct Ground<'w> {
     lying: Option<ResMut<'w, Lying>>,
     stacks: Option<ResMut<'w, LyingStacks>>,
     limits: Option<Res<'w, LyingLimits>>,
+    rules: Option<Res<'w, LyingRules>>,
     clock: Option<Res<'w, WorldClock>>,
 }
 
@@ -64,6 +69,7 @@ impl Ground<'_> {
             lying: self.lying.as_deref_mut()?,
             stacks: &mut self.stacks.as_deref_mut()?.0,
             limits: **self.limits.as_ref()?,
+            rules: self.rules.as_deref(),
             now: self.clock.as_ref()?.ticks(),
         })
     }
@@ -74,6 +80,8 @@ pub(super) struct Floor<'a> {
     lying: &'a mut Lying,
     stacks: &'a mut BTreeMap<ChunkPos, Inventory>,
     limits: LyingLimits,
+    /// What the packs say of them.
+    rules: Option<&'a LyingRules>,
     /// Of the `WorldClock`.
     now: u64,
 }
@@ -86,10 +94,15 @@ impl Floor<'_> {
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) -> Option<ItemSlot> {
+        self.slot_among(chunk, self.limits.per_chunk, With { items, saves })
+    }
+
+    /// The same, in a chunk that holds `most`.
+    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: With<'_>) -> Option<ItemSlot> {
+        let With { items, saves } = with;
         if !chunk.is_in_world() || !self.lying.ready(chunk) {
             return None;
         }
-        let most = self.limits.per_chunk;
         let mut slot = self.lying.free_slot(chunk, most);
         if slot.is_none() {
             self.gather(chunk, items, saves);
@@ -112,6 +125,22 @@ impl Floor<'_> {
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) {
+        let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
+            return;
+        };
+        let lifetime = self.lifetime(&held.name, self.limits.lifetime);
+        self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves);
+    }
+
+    /// The stack an operation has just put in `at` moves as `body` says and goes after `lifetime` ticks, if it
+    /// goes; `thrower` waits longer than others to have it back.
+    fn comes(
+        &mut self,
+        (chunk, slot): (ChunkPos, u16),
+        (body, lifetime, thrower): (LyingBody, Option<u64>, Option<PlayerId>),
+        items: &ItemRegistry,
+        saves: &mut ChunkSaves,
+    ) {
         let now = self.now;
         let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
             return;
@@ -122,12 +151,27 @@ impl Floor<'_> {
             body,
             kind: items.id_of(&held.name),
             count: held.quantity,
-            until: self.limits.lifetime.map(|ticks| now.saturating_add(ticks)),
+            until: lifetime.map(|ticks| now.saturating_add(ticks)),
             taken_from: now.saturating_add(TAKEN_AFTER),
-            thrower: Some((thrower, now.saturating_add(TAKEN_BACK_AFTER))),
+            thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
         };
         self.lying.put(lies, true);
         record_place(saves, &lies, now);
+    }
+
+    /// The ticks a stack of `item` lies before it goes, `otherwise` when its pack does not say.
+    fn lifetime(&self, item: &str, otherwise: Option<u64>) -> Option<u64> {
+        match self.rules {
+            Some(rules) => rules.lifetime(item, otherwise),
+            None => otherwise,
+        }
+    }
+
+    /// The same for one a dead player leaves: the longer of the two.
+    fn lifetime_after_death(&self, item: &str) -> Option<u64> {
+        let after_death = self.limits.death_lifetime?;
+        let own = self.lifetime(item, Some(after_death))?;
+        Some(own.max(after_death))
     }
 
     fn held(&self, id: LyingId) -> Option<(&Lies, &HeldStack)> {
@@ -280,21 +324,41 @@ impl Floor<'_> {
     /// Those whose time is over go.
     fn end(&mut self, saves: &mut ChunkSaves) {
         for id in self.lying.ended(self.now, ENDED_PER_TICK) {
-            let Some((lies, held)) = self.held(id) else {
-                continue;
-            };
-            let chunk = lies.at.0;
-            let op = ItemOp::Destroy {
-                from: saved(lies, held),
-                count: held.quantity,
-            };
-            if !saves.record_item_op(op.clone()) {
-                return;
-            }
-            apply(self.inventory(chunk), &op);
-            self.tidy(chunk);
-            self.lying.remove(id, LyingEnd::Late);
+            self.destroy(id, LyingEnd::Late, saves);
         }
+    }
+
+    /// Those of `stepped` that touch what destroys them go.
+    fn burn(&mut self, stepped: &[LyingId], land: (&VoxelWorld, &Blocks), saves: &mut ChunkSaves) {
+        let Some(rules) = self.rules else {
+            return;
+        };
+        for &id in stepped {
+            let destroyed = self.held(id).is_some_and(|(lies, held)| {
+                let place = (lies.body.at, lies.body.aabb());
+                rules.destroys((land.0, land.1), place, Some(&held.name))
+            });
+            if destroyed {
+                self.destroy(id, LyingEnd::Destroyed, saves);
+            }
+        }
+    }
+
+    fn destroy(&mut self, id: LyingId, why: LyingEnd, saves: &mut ChunkSaves) {
+        let Some((lies, held)) = self.held(id) else {
+            return;
+        };
+        let chunk = lies.at.0;
+        let op = ItemOp::Destroy {
+            from: saved(lies, held),
+            count: held.quantity,
+        };
+        if !saves.record_item_op(op.clone()) {
+            return;
+        }
+        apply(self.inventory(chunk), &op);
+        self.tidy(chunk);
+        self.lying.remove(id, why);
     }
 
     /// The stacks `stored` of `chunk`, just read, lie there again.
@@ -306,8 +370,10 @@ impl Floor<'_> {
             let known = place
                 .map(|place| (LyingBody::still(place.at), place.left))
                 .filter(|(body, _)| body.cell().chunk() == chunk);
-            let (body, left) =
-                known.unwrap_or_else(|| (LyingBody::still(middle(chunk)), self.limits.lifetime));
+            let (body, left) = known.unwrap_or_else(|| {
+                let left = self.lifetime(&stack.name, self.limits.lifetime);
+                (LyingBody::still(middle(chunk)), left)
+            });
             let lies = Lies {
                 at: (chunk, stack.slot),
                 item: stack.item,
@@ -589,6 +655,7 @@ pub(crate) fn lie(
                 saves: &mut *saves,
             },
         );
+        floor.burn(&stepped.stepped, (&world, &blocks), saves);
         floor.settle(&stepped.rested, items, saves);
         floor.end(saves);
     }

@@ -184,7 +184,7 @@ targeted `pub use` in `lib.rs`.
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
-| Stacks that lie in the world: where, how they move, who is told (ADR 0091) | `src/lying.rs`, `src/lying/` | Sessions and players, "Stacks lying in the world" |
+| Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Areas only some players may edit, places where nothing harms (ADR 0050, 0086) | `src/protected.rs` | Mods' scripts |

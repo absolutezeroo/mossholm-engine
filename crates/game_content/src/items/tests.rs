@@ -8,6 +8,7 @@ use crate::{
 };
 
 mod consumed;
+mod lying;
 
 const MOD_DIR: &str = "content/mymod";
 const MOD_MANIFEST: &str = r#"(id: "mymod", version: "1.0.0", api_version: 1,

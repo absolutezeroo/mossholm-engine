@@ -130,6 +130,7 @@ pub(super) fn state_shapes(
             | Component::Signal { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
+            | Component::DestroysItems { .. }
             | Component::Script { .. }
             | Component::Container { .. } => {}
         }

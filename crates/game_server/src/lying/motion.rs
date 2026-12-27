@@ -22,6 +22,8 @@ pub(crate) struct Stepped {
     pub crossings: Vec<Crossing>,
     /// Those that moved and came to rest: others like them may be beside them.
     pub rested: Vec<LyingId>,
+    /// All that were stepped: what each touches may have changed.
+    pub stepped: Vec<LyingId>,
 }
 
 /// Moves those that move, `most` at most, those after the last one moved first. Only where `held` says some
@@ -38,7 +40,7 @@ pub(crate) fn step(
     }
     let turn = turn(lying, most);
     lying.stepped = turn.last().copied();
-    for id in turn {
+    for &id in &turn {
         let Some(lies) = lying.stacks.get_mut(&id) else {
             lying.moving.remove(&id);
             continue;
@@ -79,6 +81,7 @@ pub(crate) fn step(
         }
         lying.moves(id, &lies);
     }
+    done.stepped = turn;
     done
 }
 

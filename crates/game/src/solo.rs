@@ -150,6 +150,7 @@ fn run_store(world: &mut World) {
                 name,
                 seed,
                 allow_cheats,
+                on_death,
                 game,
                 packs,
             } => {
@@ -165,6 +166,7 @@ fn run_store(world: &mut World) {
                             name: &name,
                             seed,
                             allow_cheats,
+                            on_death,
                             registry: &content.0,
                             pack: &content.1,
                         })
@@ -382,6 +384,7 @@ mod tests {
             name: "Lost",
             seed: Some(1),
             allow_cheats: false,
+            on_death: None,
             registry,
             pack,
         })
@@ -416,6 +419,7 @@ mod tests {
                 name,
                 seed: Some(1),
                 allow_cheats: false,
+                on_death: None,
                 registry,
                 pack,
             })

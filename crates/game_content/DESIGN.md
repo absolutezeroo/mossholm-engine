@@ -394,6 +394,10 @@ permutation's replaces the root's), compiled into `ServerRules::touch`, the serv
 goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Tests:
 `src/harms/tests.rs`, `components/tests/combinations.rs`.
 
+`destroys_items` (ADR 0091), beside them, names the harm by which a block destroys the stacks that lie against it, a
+fluid included; an item's `lies` (`src/items/lying.rs`, `ServerRules::lying`) names those it survives, and how long it lies.
+The server's alone too. Tests: `src/items/tests/lying.rs`.
+
 ## Statuses
 
 ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,

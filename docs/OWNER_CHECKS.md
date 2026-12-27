@@ -186,6 +186,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the way you look, slide on ice, float and drift in water, ride a belt, fall when its floor is mined. Walk over it after
     two seconds: it flies to you. Two alike thrown on one spot become one. Leave the world and come back: it is still
     there. Say if its size, its turning, the throw's strength or the distance it is taken from are not to your taste.
+    Thrown in lava, it burns with its sound. The form of a new world has a button for the items at death: with DROPPED, die with
+    a full inventory (`/harm`, a fall, then in lava) and take all back; with KEPT, nothing falls.
 
 ## The player (10 minutes)
 

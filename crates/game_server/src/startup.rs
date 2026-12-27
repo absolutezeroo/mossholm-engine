@@ -19,7 +19,7 @@ use game_content::{
     blocks::{FormerIds, PackChoice},
     emotes::{EmoteSource, PackEmotes},
     missing::ConsentToken,
-    pack::PackManifest,
+    pack::{OnDeath, PackManifest},
     scripts::{PackScript, ScriptSource},
     skins::WardrobePack,
 };
@@ -146,10 +146,14 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
 /// come out of the player's inventory ([`PaidBuilding`]).
 ///
 /// Also whether a cheat was ever used here ([`CheatMark`]): a world already
-/// marked is not marked again.
+/// marked is not marked again. And whether who dies leaves what they held on the ground
+/// (`DropsOnDeath`).
 pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
     world.insert_resource(CheatMark::new(rules.cheats_used));
+    if rules.on_death == OnDeath::Drop {
+        world.init_resource::<crate::inventory::DropsOnDeath>();
+    }
     match world.get_resource_mut::<ServerRights>() {
         Some(mut rights) => rights.cheats_allowed = rules.allow_cheats,
         // Never: `ServerPlugin` inserts them; a server without them runs no command.
@@ -423,8 +427,13 @@ pub fn load_content(
         .find(|manifest| manifest.id == game)
         .and_then(|manifest| manifest.inventory_screen.as_ref())
         .and_then(|stem| loaded.screens.number_of(&format!("{game}:{stem}")));
+    let on_death = (loaded.manifests.iter())
+        .find(|manifest| manifest.id == game)
+        .and_then(|manifest| manifest.on_death)
+        .unwrap_or_default();
     let worldgen = PackWorldgen {
         pack: game,
+        on_death,
         packs: WorldPacks {
             add_ons: chosen.add_ons,
             absent: chosen.absent,
@@ -792,6 +801,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
             .with_statuses(&rules.statuses, &names)
             .with_consumed(&rules.consumed, &names);
     world.insert_resource(bodies);
+    let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
+    world.insert_resource(lying);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));

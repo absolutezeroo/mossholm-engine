@@ -74,6 +74,7 @@ fn create_asks_with_the_default_name_and_a_random_seed_then_shows_the_list() {
                 name: "New World".to_owned(),
                 seed: None,
                 allow_cheats: false,
+                on_death: None,
                 game: None,
                 packs: Vec::new(),
             },
@@ -133,6 +134,7 @@ fn enter_sends_the_form(key_code: KeyCode) {
                 name: "Viking Bay".to_owned(),
                 seed: Some(123),
                 allow_cheats: false,
+                on_death: None,
                 game: None,
                 packs: Vec::new(),
             },
@@ -231,6 +233,7 @@ fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {
             name: "New World".to_owned(),
             seed: None,
             allow_cheats: true,
+            on_death: None,
             game: None,
             packs: Vec::new(),
         })
@@ -261,6 +264,7 @@ fn game(id: &str, add_ons: &[&str]) -> GameChoice {
     GameChoice {
         id: id.to_owned(),
         title: format!("The {id}"),
+        on_death: OnDeath::Keep,
         add_ons: add_ons
             .iter()
             .map(|id| AddOnChoice {
@@ -277,6 +281,30 @@ fn asked(app: &App) -> (Option<String>, Vec<String>) {
         Some(SoloRequest::Create { game, packs, .. }) => (game.clone(), packs.clone()),
         other => panic!("no world asked for: {other:?}"),
     }
+}
+
+/// ADR 0091: what the game proposes for the stacks of who dies is shown, and another choice goes with the
+/// new world, whatever the game.
+#[test]
+fn what_becomes_of_the_stacks_of_the_dead_is_the_games_until_chosen() {
+    let survival = GameChoice {
+        on_death: OnDeath::Drop,
+        ..game("survival", &[])
+    };
+    let mut app = form_app_with(InstalledGames(vec![survival]));
+    let shows = |app: &mut App, words: &str| texts(app).iter().any(|text| text == words);
+    assert!(shows(&mut app, "Items at death: DROPPED"));
+    press(&mut app, "on-death");
+    app.update();
+    assert!(shows(&mut app, "Items at death: KEPT"));
+    press(&mut app, "create");
+    assert!(matches!(
+        app.world().resource::<Requests>().0.first(),
+        Some(SoloRequest::Create {
+            on_death: Some(OnDeath::Keep),
+            ..
+        })
+    ));
 }
 
 /// ADR 0072: with one game and nothing to add to it, the form asks nothing more than before.

@@ -130,6 +130,12 @@ fn a_harm_that_is_not_there_is_said_of_what_names_it() {
         (on: [stepped_on], do: [harm(harm: "m:cold", amount: 1)])])])"#;
     let error = load(&[LIFE], &[("trap.ron", rule)], &[]).unwrap_err();
     assert!(error.contains("block `m:trap`"), "{error}");
+    // What destroys the stacks that lie against it names one, and what an item survives is one.
+    let pit = r#"(color: (1, 1, 1), components: [destroys_items(harm: "m:cold")])"#;
+    let error = load(&[LIFE], &[("pit.ron", pit)], &[]).unwrap_err();
+    assert!(error.contains("block `m:pit`"), "{error}");
+    let cold = [("cold.ron", r#"(takes_from: "m:life")"#)];
+    load(&[LIFE], &[("pit.ron", pit)], &cold).unwrap();
     // A file that is not read is the one fault told.
     let broken = [("cold.ron", "(")];
     let error = load(&[("life.ron", falls)], &[("thorn.ron", block)], &broken).unwrap_err();

@@ -13,6 +13,8 @@
 // Optional: allow_cheats: true (default: false), whether a NEW world allows cheats
 // (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and
 // a value set here that differs from an existing world's refuses the start.
+// Optional: on_death: Drop or Keep (default: what the game pack proposes), whether
+// who dies in a NEW world leaves what they held on the ground; chosen once, as above.
 // Optional: game_pack: "id" (default: the only game pack of content_dir), the
 // game a NEW world is made with; an existing world keeps its own, and a value set
 // here that differs from it refuses the start.
@@ -548,6 +550,9 @@
     // Seconds a stack lies on the ground before it goes, while its chunk is loaded.
     // 0: it never goes by itself. Range: 0 to 86400.
     lying_lifetime_s: 300,
+    // The same for what a player who dies leaves there, in the worlds where they do.
+    // Range: 0 to 86400.
+    death_drop_lifetime_s: 1800,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use semver::{Version, VersionReq};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{ContentError, ParseError, parse_ron_with};
 
@@ -71,6 +71,20 @@ pub struct PackManifest {
     /// The pack's name as players read it (its page in the options); its id in words without.
     #[serde(default)]
     pub title: Option<String>,
+    /// What a game pack proposes for the stacks a player holds when they die, in the worlds made with
+    /// it (ADR 0091): `Keep` (without) or `Drop`. Whoever makes a world may choose the other one.
+    #[serde(default)]
+    pub on_death: Option<OnDeath>,
+}
+
+/// What becomes of the stacks a player holds when they die. A world says it once, when it is made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum OnDeath {
+    /// They stay with the player.
+    #[default]
+    Keep,
+    /// They lie in the world, where the player died.
+    Drop,
 }
 
 /// A hard dependency on another pack, within a semver range.
@@ -179,6 +193,9 @@ impl PackManifest {
                 pack: self.id.clone(),
                 name: name.clone(),
             });
+        }
+        if self.on_death.is_some() && !self.game {
+            errors.push(ContentError::OnDeath(self.id.clone()));
         }
     }
 }

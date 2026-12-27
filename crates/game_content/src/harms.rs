@@ -3,7 +3,8 @@
 //!
 //! The server's alone: neither in the content hash nor sent. Read after the packs are loaded, so that
 //! every name is checked in one place ([`load_harms`]): the gauge a harm takes from, and the harm a
-//! gauge's change, a block's `hurts` or rule, or a fluid's `contact` names.
+//! gauge's change, a block's `hurts`, `destroys_items` or rule, a fluid's `contact` or an item's `lies`
+//! names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -168,8 +169,11 @@ pub fn load_harms<S: AsRef<str>>(
         }
     }
     let of_blocks = loaded.rules.touch.iter().flat_map(|(block, states)| {
-        let hurts = states.iter().filter_map(|state| state.hurts.as_ref());
-        hurts.map(move |hurts| (block, hurts.harm.as_str()))
+        states.iter().flat_map(move |state| {
+            let hurts = state.hurts.as_ref().map(|hurts| hurts.harm.as_str());
+            let destroys = state.destroys_items.as_deref();
+            (hurts.into_iter().chain(destroys)).map(move |harm| (block, harm))
+        })
     });
     let of_fluids = loaded.rules.fluids.iter();
     let of_fluids =
@@ -182,6 +186,12 @@ pub fn load_harms<S: AsRef<str>>(
     for (block, harm) in named {
         if !harms.contains_key(harm) && !broken.contains(harm) {
             errors.push(problem(&format!("block `{block}`"), unknown(harm)));
+        }
+    }
+    for (item, rules) in loaded.rules.lying.iter() {
+        let survived = rules.survives.iter();
+        for harm in survived.filter(|harm| !harms.contains_key(*harm) && !broken.contains(*harm)) {
+            errors.push(problem(&format!("item `{item}`"), unknown(harm)));
         }
     }
     if errors.is_empty() {

@@ -7,7 +7,7 @@ use crate::statuses::{PackStatuses, StatusSource, load_statuses};
 const LIFE: (&str, &str) = ("life.ron", "(max: 20)");
 
 /// The pack `mymod` with the gauge `mymod:life` and these items.
-fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadError> {
+pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadError> {
     let engine = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
@@ -30,7 +30,7 @@ fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadError> {
     crate::blocks::load_packs(&[engine, pack])
 }
 
-fn problems(items: &[(&str, &str)]) -> String {
+pub(super) fn problems(items: &[(&str, &str)]) -> String {
     match with_items(items) {
         Ok(_) => String::new(),
         Err(LoadError::Invalid(errors)) => {

@@ -22,6 +22,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use game_content::config::{ConfigErrors, ConfigOrigin, Sourced, Template, check_range};
+use game_content::pack::OnDeath;
 use game_net::{DEFAULT_SERVER_PORT, MAX_INPUT_MESSAGES_PER_FRAME};
 use game_persistence::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_COMMIT_RETRY_MS,
@@ -78,9 +79,9 @@ use crate::lan::{
     PENDING_LINK_PACKETS_PER_SECOND_RANGE,
 };
 use crate::lying::{
-    DEFAULT_LYING_LIFETIME_S, DEFAULT_LYING_MOVED_PER_TICK, DEFAULT_LYING_PER_CHUNK,
-    DEFAULT_LYING_TOLD_RADIUS, LYING_LIFETIME_S_RANGE, LYING_MOVED_PER_TICK_RANGE,
-    LYING_PER_CHUNK_RANGE, LYING_TOLD_RADIUS_RANGE,
+    DEFAULT_DEATH_DROP_LIFETIME_S, DEFAULT_LYING_LIFETIME_S, DEFAULT_LYING_MOVED_PER_TICK,
+    DEFAULT_LYING_PER_CHUNK, DEFAULT_LYING_TOLD_RADIUS, LYING_LIFETIME_S_RANGE,
+    LYING_MOVED_PER_TICK_RANGE, LYING_PER_CHUNK_RANGE, LYING_TOLD_RADIUS_RANGE,
 };
 use crate::metrics::{
     DEFAULT_METRICS_INTERVAL_MS, DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS,
@@ -201,6 +202,7 @@ server_settings! {
         pub worlds_dir: Option<PathBuf>,
         pub seed: Option<u64>,
         pub allow_cheats: Option<bool>,
+        pub on_death: Option<OnDeath>,
         pub game_pack: Option<String>,
         pub packs: Option<BTreeSet<String>>,
         /// Deprecated name of `spawn_pregen_radius` (the world was once a finite island of this
@@ -238,6 +240,10 @@ server_settings! {
         /// `false`). An existing world keeps its own (`world.ron`); a value set in the file that
         /// differs refuses the start (`world::open_world`), the default does not.
         pub allow_cheats: Sourced<bool>,
+        /// What becomes of the stacks a player holds when they die, in a **new** world (ADR 0091;
+        /// file only, default what its game pack proposes). An existing world keeps its own
+        /// (`world.ron`); a value set in the file that differs refuses the start.
+        pub on_death: Sourced<Option<OnDeath>>,
         /// The game pack a **new** world is made with (ADR 0039 amendment; file only, default
         /// empty: the only game pack of the content folder). An existing world keeps its own
         /// (`world.ron`); a value set in the file that differs refuses the start.
@@ -1455,6 +1461,15 @@ server_settings! {
             format!(
                 "Seconds a stack lies on the ground before it goes, while its chunk is loaded.\n\
                  0: it never goes by itself. Range: {} to {}.",
+                LYING_LIFETIME_S_RANGE.start(),
+                LYING_LIFETIME_S_RANGE.end()
+            );
+        /// How long what a dead player leaves lies before it goes, in seconds.
+        death_drop_lifetime_s: u32 = DEFAULT_DEATH_DROP_LIFETIME_S,
+            range(LYING_LIFETIME_S_RANGE),
+            format!(
+                "The same for what a player who dies leaves there, in the worlds where they do.\n\
+                 Range: {} to {}.",
                 LYING_LIFETIME_S_RANGE.start(),
                 LYING_LIFETIME_S_RANGE.end()
             );

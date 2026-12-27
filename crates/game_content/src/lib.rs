@@ -170,6 +170,8 @@ pub enum ContentError {
         "pack `{pack}`: `world_sky: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     WorldSky { pack: String, name: String },
+    #[error("pack `{0}`: `on_death` is a game pack's to propose")]
+    OnDeath(String),
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is

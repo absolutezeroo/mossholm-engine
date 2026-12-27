@@ -9,6 +9,7 @@
 //! of a cell near one wakes it. Clients are told in `tell`. This module never names `inventory`, which names it.
 
 mod motion;
+mod rules;
 mod tell;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
 use crate::schedule::ServerSet;
 use crate::streaming::ChunkStream;
 pub(crate) use motion::{Crossing, Stepped, step};
+pub(crate) use rules::LyingRules;
 pub(crate) use tell::tell_lying;
 
 /// Default and range of `lying_per_chunk`.
@@ -40,6 +42,8 @@ pub(crate) const LYING_TOLD_RADIUS_RANGE: RangeInclusive<u32> = 1..=8;
 /// Default and range of `lying_lifetime_s`, 0 being for ever.
 pub(crate) const DEFAULT_LYING_LIFETIME_S: u32 = 300;
 pub(crate) const LYING_LIFETIME_S_RANGE: RangeInclusive<u32> = 0..=86_400;
+/// Default of `death_drop_lifetime_s`, whose range is the same.
+pub(crate) const DEFAULT_DEATH_DROP_LIFETIME_S: u32 = 1800;
 
 /// Past this many changed cells near stacks in one tick, every stack of their chunks wakes instead of those
 /// beside each.
@@ -56,6 +60,8 @@ pub struct LyingLimits {
     pub told_radius: i32,
     /// The ticks one lies before it goes; `None`: it stays.
     pub lifetime: Option<u64>,
+    /// The same for what a dead player leaves.
+    pub death_lifetime: Option<u64>,
 }
 
 impl Default for LyingLimits {
@@ -64,7 +70,7 @@ impl Default for LyingLimits {
             DEFAULT_LYING_PER_CHUNK,
             DEFAULT_LYING_MOVED_PER_TICK,
             DEFAULT_LYING_TOLD_RADIUS,
-            DEFAULT_LYING_LIFETIME_S,
+            (DEFAULT_LYING_LIFETIME_S, DEFAULT_DEATH_DROP_LIFETIME_S),
         )
     }
 }
@@ -74,13 +80,15 @@ impl LyingLimits {
         per_chunk: u32,
         moved_per_tick: u32,
         told_radius: u32,
-        lifetime_s: u32,
+        (lifetime_s, death_lifetime_s): (u32, u32),
     ) -> Self {
+        let ticks = |s: u32| (s > 0).then(|| u64::from(s) * u64::from(TICK_HZ));
         Self {
             per_chunk: per_chunk as usize,
             moved_per_tick: moved_per_tick as usize,
             told_radius: i32::try_from(told_radius).unwrap_or(i32::MAX),
-            lifetime: (lifetime_s > 0).then(|| u64::from(lifetime_s) * u64::from(TICK_HZ)),
+            lifetime: ticks(lifetime_s),
+            death_lifetime: ticks(death_lifetime_s),
         }
     }
 }
@@ -240,8 +248,8 @@ impl Lying {
         (0..most).find(|slot| taken.is_none_or(|taken| !taken.contains_key(slot)))
     }
 
-    /// `lies` is there from now on, thrown or given in this tick when `comes`, else as it was left. `None`, and nothing done, when
-    /// its slot is taken or this run has no number left.
+    /// `lies` is there from now on, thrown or given in this tick when `comes`, else as it was left. `None`,
+    /// and nothing done, when its slot is taken or this run has no number left.
     pub(crate) fn put(&mut self, lies: Lies, comes: bool) -> Option<LyingId> {
         let (chunk, slot) = lies.at;
         let number = self.named.checked_add(1)?;
@@ -490,7 +498,9 @@ impl Lying {
 pub(crate) struct LyingTurn;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<LyingLimits>().init_resource::<Lying>();
+    app.init_resource::<LyingLimits>()
+        .init_resource::<LyingRules>()
+        .init_resource::<Lying>();
     app.register_required_components::<ChunkStream, tell::KnownLying>();
     app.add_systems(
         Update,
