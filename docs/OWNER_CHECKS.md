@@ -158,7 +158,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
     bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
-    Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In a world with cheats, where nothing
+    Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In creative, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
 11r. **Statuses** (ADR 0086): `/status swiftness`, `slowness`, `leaping`, `feather_fall`, then `/status <name> 0` to take
     one off: does each feel right, without a jerk as it begins or ends? `/status poison 5`; step in lava, out of it,
@@ -194,8 +194,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11x. **What blocks give** (ADR 0092), neither built nor tested yet. In a world where blocks are paid for: mine stone with a
     pickaxe (cobblestone falls and comes to you), then by hand (nothing). Glass and ice give nothing, a double slab two
     slabs, a door one. Fell a big tree: its logs lie as a few stacks, without a stutter. Leaves now and then give an apple.
-    Fill a chest and break it: all it held is on the ground, with the chest. Water over plants gives them. In a world
-    with cheats, blocks give nothing, but a chest still spills. Say if too much is left lying about.
+    Fill a chest and break it: all it held is on the ground, with the chest. Water over plants gives them. In creative,
+    blocks give nothing, but a chest still spills. Say if too much is left lying about.
 11y. **Making things** (ADR 0092), neither built nor tested yet. In a world where blocks are paid for, with an empty
     inventory: fell a tree, open the inventory, lay a log in the small grid: planks show at the arrow's end. Click them,
     then with Shift, then drag them to a slot. Sticks (two planks, one above the other), a workbench (four planks), put
@@ -364,8 +364,18 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
     inventory, which shows what was given, each item with its picture (a block as a cube seen from a corner, as in the bar) and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
-    In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
-    takes one, and nothing is placed without it.
+    1 to 9 pick from the first places of the inventory. In survival, placing a block takes one; nothing is
+    placed without it, in creative either.
+14a. **Modes** (ADR 0099), merged, neither tested nor seen yet.
+    Create a world in survival and one in creative: the choice in the form, cheats proposed with creative, the mode
+    in the list of worlds. Your worlds from before: one with cheats opens in creative, the others in survival, with
+    their stacks.
+    In creative: blocks go at once and give nothing, a sword breaks none, placing takes nothing, no heart nor hunger
+    shows, a double tap on jump flies. `I` opens the catalogue: its tabs, the search, a click, a drag, Shift for a
+    whole stack, the slot that discards (its picture is a flame for now; with Shift it empties all). The middle
+    click takes the block aimed at.
+    `/mode survival` then `/mode creative`, with stacks in each: each finds its own again, after a restart too. Change
+    while flying high: the fall harms nothing, the next one does. Change with a chest open: it closes.
 14b. **Chest.** `/give chest 2`, place one and right-click it: its 27 slots over your inventory. Put
     stacks in, take them out, Shift-click both ways, drag over several slots, double-click to gather,
     middle-click to sort. Close it, walk away and back, leave the world and come back: still there.
@@ -391,13 +401,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
     colour in its `assets/ui/theme.ron` too.
     **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
-    framed, the item's picture in each; the wheel past the ninth turns the page where blocks are
-    free; in a world without cheats it shows the inventory's counts and follows a placement.
+    framed, the item's picture in each; it shows the inventory's counts, in creative too, and follows a placement.
     **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
     name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
     small window scroll, with New world and Back staying below; a long line wraps.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
-    typing, Enter and Escape; the cheats button says ON and OFF; with packs installed, their
+    typing, Enter and Escape; the mode and the cheats buttons say what is chosen; with packs installed, their
     switches, and with two games, the choice of the game.
     **Multiplayer** (`assets/ui/menus/multiplayer.ron`): laid out as it was; a world opened to
     the LAN appears, picking it fills the address and puts the keyboard on the code.

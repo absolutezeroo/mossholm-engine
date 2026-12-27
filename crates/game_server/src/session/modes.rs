@@ -194,7 +194,9 @@ impl ModeChanger<'_, '_> {
             return Err(NotChanged::NotSaving);
         }
         let from = kept.now;
-        if from == Some(to) {
+        let set = set_of(rules);
+        // One that came in with the stacks of another set, which could not go aside then, gets its own now.
+        if from == Some(to) && set == kept.holds {
             // Chosen from now on, whatever the world's is.
             if kept.chosen.as_deref() != Some(name) {
                 kept.chosen = Some(name.to_owned());
@@ -202,7 +204,6 @@ impl ModeChanger<'_, '_> {
             }
             return Ok(false);
         }
-        let set = set_of(rules);
         if set != kept.holds {
             // What lies in a grid is given back in the mode it was laid there. What has no room and may not be
             // thrown stays there, and goes aside with the rest.
@@ -237,6 +238,9 @@ impl ModeChanger<'_, '_> {
             && let Ok(mut limiter) = self.limiters.get_mut(owner.owner)
         {
             limiter.stop_mining();
+        }
+        if from == Some(to) {
+            return Ok(false);
         }
         self.commands.entity(player).insert(PlayerMode(to));
         self.commands.trigger(ModeChanged { player, from, to });

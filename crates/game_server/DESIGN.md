@@ -164,7 +164,7 @@ Edits (`src/edit.rs`, ADR 0014; a frame's requests, what they settle and what co
 
 ### What a placement costs
 
-Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. What breaking gives back is under "What blocks give".
+Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. What breaking gives back is under "What blocks give".
 
 ### What a block worked costs
 
@@ -540,6 +540,25 @@ refuses every kind but one a command asks for, and `game_sim::Gauges` leaves out
 `harm`.
 
 Tests: `src/gauges/tests/harmed.rs`, `src/commands/harm/tests.rs`, `tests/connection/gauges.rs`.
+
+### Modes
+
+The mode of a player (`src/session/modes.rs`, ADR 0099) is the one saved with it, else the world's (`WorldMode`, from
+`world.ron`); one whose pack is gone leaves its player in the world's, its name still saved. `PlayerMode` is its number,
+which the rules read through `game_sim::PlayModes`: no code asks what a mode is called.
+
+`ModeChanger::change` is the one way to another mode. In order: what lies in a grid is given back by the old rules, the
+stacks go aside and those of the new mode's set come (`inventory/aside.rs`, owner `ItemOwner::Aside`, the same tick's
+transaction as the saved mode), then the screen, the mining and what is consumed end, and `ModeChanged` is told.
+`follow_rights` works the abilities out again in the same tick; one that loses flight in the air is spared that fall.
+Two modes of one set move no stack. The exchange changes the inventory's revision, so nothing a client asked of the
+slots it saw before is done: `SlotAction::Take` and `DiscardAll` name that revision too, as they destroy.
+
+The catalogue (`src/inventory/actions/catalogue.rs`): asked of the mode's rules at each request; the server makes the
+stack, new and without data, at most a full one. Nothing destroys a stack that holds others.
+
+Tests: `src/session/modes/tests.rs`, `src/inventory/aside.rs`, `src/inventory/actions/catalogue/tests.rs`,
+`src/commands/mode/tests.rs`.
 
 ### Fly
 

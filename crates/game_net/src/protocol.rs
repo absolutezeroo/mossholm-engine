@@ -204,7 +204,7 @@ impl Plugin for ProtocolPlugin {
         //     id moves.
         app.component::<PlayerEmote>().replicate();
 
-        // 15. Gone (protocol v57, ADR 0099): whether a player paid for its blocks, which its mode says.
+        // 15. Gone (protocol v61, ADR 0099): whether a player paid for its blocks, which its mode says.
 
         // 16. What lasts on a player's body (protocol v45, ADR 0086): set by the server, replicated to
         //     everyone and predicted by its owner, like the abilities. Appended last so no existing id
@@ -226,7 +226,7 @@ impl Plugin for ProtocolPlugin {
         app.register_message::<CreaturesToClient>()
             .add_direction(NetworkDirection::ServerToClient);
 
-        // 19. The mode a player is in (protocol v57, ADR 0099), as 16. Appended last.
+        // 19. The mode a player is in (protocol v61, ADR 0099), as 16. Appended last.
         app.component::<PlayerMode>().replicate().predict();
 
         app.add_plugins((tick::plugin, input::plugin));

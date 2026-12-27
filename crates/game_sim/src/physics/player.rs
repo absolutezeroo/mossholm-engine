@@ -196,7 +196,7 @@ pub struct MoveAbilities {
     /// Does nothing by itself (protocol v44, ADR 0086: a dead player): whatever its input says, its
     /// body stands where it is, or falls.
     pub inert: bool,
-    /// Flies all the time, if it may fly at all (protocol v57, ADR 0099): `MoveInput::FLY` is set
+    /// Flies all the time, if it may fly at all (protocol v61, ADR 0099): `MoveInput::FLY` is set
     /// whatever its input says.
     pub aloft: bool,
 }

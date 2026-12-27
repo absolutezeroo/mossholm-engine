@@ -347,16 +347,22 @@ pub(super) fn draw_tabs(
     }
 }
 
-/// The new stack of `item` that is asked for, one of it or a full one.
+/// The new stack of `item` that is asked for, one of it or a full one, of an inventory seen at `revision`.
 fn take(
     items: &ItemRegistry,
     item: ItemTypeId,
     full: bool,
     to: Option<SlotRef>,
+    revision: u32,
 ) -> Option<SlotAction> {
     let most = NonZeroU16::new(items.get(item)?.max_stack)?;
     let count = if full { most } else { NonZeroU16::MIN };
-    Some(SlotAction::Take { item, count, to })
+    Some(SlotAction::Take {
+        item,
+        count,
+        to,
+        revision,
+    })
 }
 
 /// Whether Shift is held: the screen's own modifier, as for its slots.
@@ -404,6 +410,7 @@ pub(super) fn click(
         return;
     }
     let shift = shifted(keys.as_deref());
+    let revision = (mirror.as_deref()).and_then(|mirror| mirror.revision_of(Container::Player));
     if let (Some(mirror), Ok(screen), true) = (mirror, screens.single(), picked.is_some()) {
         let secondary = match click.button {
             PointerButton::Primary => false,
@@ -415,8 +422,11 @@ pub(super) fn click(
         return;
     }
     if discard {
-        if shift && click.button == PointerButton::Primary {
-            requests.write(ScreenRequest::Slot(SlotAction::DiscardAll));
+        if let Some(revision) = revision
+            && shift
+            && click.button == PointerButton::Primary
+        {
+            requests.write(ScreenRequest::Slot(SlotAction::DiscardAll { revision }));
         }
         return;
     }
@@ -428,7 +438,8 @@ pub(super) fn click(
     let item = cell.and_then(|cell| listing.at(cell));
     let wanted = item
         .zip(items)
-        .and_then(|(item, items)| take(&items.0, item, full, None));
+        .zip(revision)
+        .and_then(|((item, items), revision)| take(&items.0, item, full, None, revision));
     requests.write_batch(wanted.map(ScreenRequest::Slot));
 }
 
@@ -471,7 +482,9 @@ pub(super) fn drag(
     let to = over.and_then(|(node, _)| inventory_slot(screen, node, &mirror));
     // The server gives new items to the player's own slots alone.
     let to = to.filter(|to| to.container == Container::Player);
-    let wanted = to.and_then(|to| take(&items.0, item, true, Some(to)));
+    let wanted = to
+        .zip(mirror.revision_of(Container::Player))
+        .and_then(|(to, revision)| take(&items.0, item, true, Some(to), revision));
     requests.write_batch(wanted.map(ScreenRequest::Slot));
 }
 
@@ -479,13 +492,15 @@ pub(super) fn drag(
 pub(super) fn take_with_key(
     actions: Actions<'_, '_>,
     cells: Query<'_, '_, (&ItemNode, &Hovered)>,
+    mirror: Option<Res<'_, InventoryMirror>>,
     items: Option<Res<'_, Items>>,
     listing: Res<'_, Listing>,
     mut requests: MessageWriter<'_, ScreenRequest>,
 ) {
     let mut over = cells.iter().filter(|(_, hovered)| hovered.get());
     let over = over.next().and_then(|(cell, _)| listing.at(cell));
-    let (Some(item), Some(items)) = (over, items) else {
+    let revision = mirror.and_then(|mirror| mirror.revision_of(Container::Player));
+    let (Some(item), Some(items), Some(revision)) = (over, items, revision) else {
         return;
     };
     let pressed = (0..)
@@ -493,7 +508,8 @@ pub(super) fn take_with_key(
         .find(|(_, slot)| actions.just_pressed(slot));
     let wanted = pressed.and_then(|(slot, _)| {
         let container = Container::Player;
-        take(&items.0, item, true, Some(SlotRef { container, slot }))
+        let to = Some(SlotRef { container, slot });
+        take(&items.0, item, true, to, revision)
     });
     requests.write_batch(wanted.map(ScreenRequest::Slot));
 }

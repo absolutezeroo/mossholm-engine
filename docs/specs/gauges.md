@@ -165,7 +165,7 @@ come by `/give` alone until drops and recipes exist (step I5).
   never goes so low that a body does not come down.
 - `then` may lead back to a status before it: each lasts a tick at least, so a loop only turns.
 - A harm that took nothing (resisted, or a free builder's) gives no status.
-- One whose mode spares it has statuses as others do, body included; its gauges are spared.
+- Whatever its mode, a player has statuses, body included; a mode may spare its gauges.
 
 ## What G3b decides
 
