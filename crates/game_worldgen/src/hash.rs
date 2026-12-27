@@ -32,6 +32,12 @@ pub(crate) fn column(seed: u64, salt: u64, x: i32, z: i32) -> u64 {
     splitmix64(h ^ u64::from(z as u32))
 }
 
+/// Hash of a cell `(x, y, z)`, of blocks or of anything larger, for one salted use of the world seed.
+pub(crate) fn cell(seed: u64, salt: u64, x: i32, y: i32, z: i32) -> u64 {
+    // As `column`, the height last.
+    splitmix64(column(seed, salt, x, z) ^ u64::from(y as u32))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,5 +56,7 @@ mod tests {
         assert_ne!(column(1, s, 0, 0), column(1, s, -1, 0));
         assert_ne!(column(1, s, 0, 1), column(1, s, 1, 0));
         assert_ne!(column(1, s, 0, 0), column(2, s, 0, 0));
+        assert_ne!(cell(1, s, 0, 0, 0), cell(1, s, 0, -1, 0));
+        assert_ne!(cell(1, s, 0, 0, 0), column(1, s, 0, 0));
     }
 }

@@ -15,10 +15,11 @@
 //! pack that removes one also changes or removes what was made of it. A program library is never
 //! overwritten: a kind is replaced by one that names another. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
-//! has no part in. The values the land has once, the courses and the caves are written over, added
-//! to or taken away (`land`, step M4 of `docs/specs/worldgen.md`), each by one pack. The merged settings are validated whole (`validate_worldgen`): the
-//! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
-//! together.
+//! has no part in. Kinds of veins are added, replaced and disabled by salt, as scatters. The values
+//! the land has once, the courses and the caves are written over, added to or taken away (`land`,
+//! `docs/specs/worldgen.md`), each by one pack. The merged settings are validated whole
+//! (`validate_worldgen`): the caps (kinds, placements, biomes, the work per chunk column) bound
+//! what every pack adds together.
 
 use std::collections::BTreeMap;
 
@@ -28,9 +29,10 @@ use serde::Deserialize;
 use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS, MAX_SCATTERS};
 use super::fields::{self, FieldNode, MAX_FIELD_NODES, ShapeChange, ShapeRanges};
 use super::surface::{MAX_SURFACE_RULES, SurfaceRule};
+use super::veins::{MAX_VEINS, VeinSettings};
 use super::{
-    BiomeSettings, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings, FloorSettings,
-    Groves, MAX_BIOMES, OverhangSettings, SeaSettings, WorldgenSettings, validate_worldgen,
+    BiomeSettings, FeatureKind, FeaturePlacement, FeatureScatter, FloorSettings, Groves,
+    MAX_BIOMES, OverhangSettings, SeaSettings, WorldgenSettings, validate_worldgen,
 };
 use crate::{ContentError, LoadError, parse_ron};
 
@@ -65,7 +67,11 @@ pub struct WorldgenFragment {
     /// replaces it.
     #[serde(default)]
     pub scatters: Vec<FeatureScatter>,
-    /// Placements and scatters removed, by salt; biomes, kinds and surface rules, by name.
+    /// Kinds of veins added, after those already there; one with the salt of a kind already there
+    /// replaces it, in its place.
+    #[serde(default)]
+    pub veins: Vec<VeinSettings>,
+    /// Placements, scatters and veins removed, by salt; biomes, kinds and surface rules, by name.
     /// Everything of that name goes.
     #[serde(default)]
     pub disable: Vec<String>,
@@ -207,6 +213,10 @@ fn scatter_key(scatter: &FeatureScatter) -> &str {
     &scatter.salt
 }
 
+fn vein_key(vein: &VeinSettings) -> &str {
+    &vein.salt
+}
+
 fn biome_key(biome: &BiomeSettings) -> &str {
     &biome.name
 }
@@ -283,10 +293,11 @@ pub fn merge_worldgen(
             ("kinds", parsed.kinds.len(), MAX_KINDS),
             ("placements", parsed.placements.len(), MAX_PLACEMENTS),
             ("scatters", parsed.scatters.len(), MAX_SCATTERS),
+            ("veins", parsed.veins.len(), MAX_VEINS),
             (
                 "disable",
                 parsed.disable.len(),
-                MAX_PLACEMENTS + MAX_SCATTERS,
+                MAX_PLACEMENTS + MAX_SCATTERS + MAX_VEINS,
             ),
             ("fields", parsed.fields.len(), MAX_FIELD_NODES),
             ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
@@ -344,33 +355,30 @@ pub fn merge_worldgen(
             }
         }
         // A new placement's salts are the pack's; a replacement keeps the salt it replaces
-        // (another pack's) and may keep its grove salt. A scatter's likewise.
+        // (another pack's) and may keep its grove salt. A scatter's and a vein's likewise.
         let mut salts = std::collections::BTreeSet::new();
-        let known = sown(&merged.features);
-        for (what, salt, groves) in sown_in(&parsed.placements, &parsed.scatters) {
+        let features = &merged.features;
+        let known: Vec<Sown<'_>> =
+            sown_in(&features.placements, &features.scatters, &merged.veins).collect();
+        for (what, salt, noise) in sown_in(&parsed.placements, &parsed.scatters, &parsed.veins) {
             if !salts.insert(salt) {
                 problem(format!("{what} `{salt}` is given twice in the file"));
             }
             let replaced = known
                 .iter()
                 .find(|&&(known, held, _)| (known, held) == (what, salt));
+            let (own, its_noise) = match what {
+                "scatter" => ("scatter salt", "grove salt"),
+                "vein" => ("vein salt", "vein region salt"),
+                _ => ("placement salt", "grove salt"),
+            };
             if replaced.is_none() {
-                names.push((
-                    if what == "scatter" {
-                        "scatter salt"
-                    } else {
-                        "placement salt"
-                    },
-                    salt,
-                ));
+                names.push((own, salt));
             }
-            if let Some(groves) = groves {
-                let kept = replaced
-                    .and_then(|&(.., held)| held)
-                    .is_some_and(|held| held.noise.salt == groves.noise.salt);
-                if !kept {
-                    names.push(("grove salt", groves.noise.salt.as_str()));
-                }
+            if let Some(noise) = noise
+                && replaced.and_then(|&(.., held)| held) != Some(noise)
+            {
+                names.push((its_noise, noise));
             }
         }
         for (what, name) in names {
@@ -403,6 +411,7 @@ pub fn merge_worldgen(
             let sown = [
                 take_out(&mut features.placements, name, placement_key),
                 take_out(&mut features.scatters, name, scatter_key),
+                take_out(&mut merged.veins, name, vein_key),
             ]
             .contains(&true);
             if sown {
@@ -427,7 +436,7 @@ pub fn merge_worldgen(
             }
             if !there {
                 problem(format!(
-                    "`disable` names `{name}`, which no placement, scatter, biome, kind or \
+                    "`disable` names `{name}`, which no placement, scatter, vein, biome, kind or \
                      surface rule has"
                 ));
             }
@@ -475,6 +484,10 @@ pub fn merge_worldgen(
             claim(&scatter.salt, &mut problem);
             put(&mut merged.features.scatters, scatter, scatter_key);
         }
+        for vein in parsed.veins {
+            claim(&vein.salt, &mut problem);
+            put(&mut merged.veins, vein, vein_key);
+        }
     }
     for (file, change) in &changes {
         for name in std::iter::once(&change.by).chain(&change.mask) {
@@ -499,25 +512,27 @@ pub fn merge_worldgen(
     }
 }
 
-/// What each placement and scatter has of its own: which it is, its salt, its groves.
-type Sown<'a> = (&'static str, &'a str, Option<&'a Groves>);
-
-fn sown(features: &FeatureSettings) -> Vec<Sown<'_>> {
-    sown_in(&features.placements, &features.scatters).collect()
-}
+/// What each placement, scatter and kind of vein has of its own: which it is, its salt, the salt of
+/// the noise of its groves or regions.
+type Sown<'a> = (&'static str, &'a str, Option<&'a str>);
 
 fn sown_in<'a>(
     placements: &'a [FeaturePlacement],
     scatters: &'a [FeatureScatter],
+    veins: &'a [VeinSettings],
 ) -> impl Iterator<Item = Sown<'a>> {
+    let grove = |groves: &'a Option<Groves>| groves.as_ref().map(|g| g.noise.salt.as_str());
     let placements = placements
         .iter()
-        .map(|p| ("placement", p.salt.as_str(), p.groves.as_ref()));
-    placements.chain(
-        scatters
-            .iter()
-            .map(|s| ("scatter", s.salt.as_str(), s.groves.as_ref())),
-    )
+        .map(move |p| ("placement", p.salt.as_str(), grove(&p.groves)));
+    let scatters = scatters
+        .iter()
+        .map(move |s| ("scatter", s.salt.as_str(), grove(&s.groves)));
+    let veins = veins.iter().map(|v| {
+        let region = v.region.as_ref().map(|r| r.noise.salt.as_str());
+        ("vein", v.salt.as_str(), region)
+    });
+    placements.chain(scatters).chain(veins)
 }
 
 #[cfg(test)]

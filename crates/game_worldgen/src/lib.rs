@@ -30,6 +30,7 @@ mod sea;
 mod spline;
 mod surface;
 mod tops;
+mod veins;
 mod work;
 
 use std::sync::Arc;
@@ -52,6 +53,7 @@ use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
 use sea::{Beside, Fluid, Sea, Seal};
+use veins::Veins;
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
@@ -112,6 +114,8 @@ pub struct WorldGenerator {
     features: Option<Features>,
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
     caves: Option<Caves>,
+    /// The veins laid in the rock (`veins`); `None` without any: deep chunks are then uniform.
+    veins: Option<Veins>,
     /// The sea (`sea`); `None` without one: chunks are then exactly as before.
     sea: Option<Sea>,
     /// What the courses hold when it is not the sea's fluid.

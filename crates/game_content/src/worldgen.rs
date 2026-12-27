@@ -18,6 +18,7 @@ mod programs;
 mod rest;
 mod surface;
 mod validate;
+mod veins;
 
 pub use caves::{
     CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveEntrances,
@@ -57,6 +58,10 @@ pub use rest::fluid_rest_hash;
 pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 pub use validate::validate_worldgen;
 use validate::{check_block, check_ground};
+pub use veins::{
+    MAX_VEIN_HEIGHTS, MAX_VEIN_REACH, MAX_VEIN_WORK, MAX_VEINS, VEIN_CELLS, VeinHeights,
+    VeinRadius, VeinRegion, VeinSettings, VeinShare,
+};
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
@@ -164,6 +169,10 @@ pub struct WorldgenSettings {
     /// terrain alone, as before caves existed.
     #[serde(default)]
     pub caves: Option<CaveSettings>,
+    /// Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none:
+    /// the rock is the `default_block` alone.
+    #[serde(default)]
+    pub veins: Vec<VeinSettings>,
 }
 
 impl WorldgenSettings {

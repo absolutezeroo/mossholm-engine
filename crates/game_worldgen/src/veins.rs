@@ -1,0 +1,405 @@
+//! Veins: lodes of a block laid in the rock, from the `veins` of the settings
+//! (`game_content::worldgen::VeinSettings`, `docs/specs/veins.md`).
+//!
+//! **Pulled, never pushed.** Space is cut in cubes; each kind tries one vein in each of its cubes,
+//! and everything about it (whether it is there, its middle, its size, its way) is drawn from a
+//! hash of the seed, the kind's salt and the cube. A chunk asks every cube a vein could reach it
+//! from and writes its own cells alone, so two chunks agree on a vein that crosses both without
+//! either reading the other.
+//!
+//! **Order.** Kinds are laid one after the other in the order of the settings, and a cell is taken
+//! only where it holds a block of the kind's `into`. Two veins of one kind that meet write the
+//! same block: the order of the cubes changes nothing.
+//!
+//! **After the caves, in the rock alone.** What is written is a full cube in the place of another
+//! (validated), so it opens nothing, holds what stood on the rock, and moves no top; the block at
+//! the top of a column stays, so the land seen from above is what its columns say.
+//!
+//! **What a chunk without any costs.** [`Veins::near`] is asked before a deep chunk is filled: most
+//! kinds are out by their heights or their regions, and a chunk no vein reaches stays uniform.
+
+use game_content::worldgen::{VeinHeights, VeinSettings, VeinShare};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
+
+use crate::column::{COLUMNS, Column, ColumnSampler};
+use crate::noise::Noise2d;
+use crate::{Biome, WorldGenError, block_id, hash};
+
+/// The kinds of veins of a generator, resolved.
+pub(crate) struct Veins(Box<[Kind]>);
+
+struct Kind {
+    block: BlockId,
+    /// What it takes the place of.
+    into: Box<[BlockId]>,
+    /// Hash of its salt.
+    salt: u64,
+    cell: i32,
+    chance: f32,
+    heights: Heights,
+    length: (i32, i32),
+    radius: (f32, f32),
+    taper: f32,
+    rise: f32,
+    y_scale: f32,
+    fill: f32,
+    region: Option<(Noise2d, f32)>,
+    /// The biomes it lies under; every one when empty.
+    biomes: Box<[Biome]>,
+    /// The farthest one of its blocks is from its middle, along any axis.
+    reach: i32,
+}
+
+/// How the chance changes with the height, or the depth under the ground.
+struct Heights {
+    under_ground: bool,
+    points: Box<[VeinShare]>,
+}
+
+impl Heights {
+    /// The share at `at`: on a straight line between two points, theirs beyond the ends.
+    fn share(&self, at: i32) -> f32 {
+        let after = self.points.partition_point(|point| point.at <= at);
+        let before = after.checked_sub(1).and_then(|i| self.points.get(i));
+        match (before, self.points.get(after)) {
+            (Some(low), Some(high)) => {
+                // `at` goes up from one point to the next (validated): never a division by 0.
+                let along = (at - low.at) as f32 / (high.at - low.at) as f32;
+                low.share + (high.share - low.share) * along
+            }
+            (Some(end), None) | (None, Some(end)) => end.share,
+            (None, None) => 0.0,
+        }
+    }
+
+    /// Whether a middle between the heights `low` and `high` may have a share above 0. Of depths,
+    /// always: the ground is not known.
+    fn may_hold(&self, low: i32, high: i32) -> bool {
+        self.under_ground
+            || self.share(low) > 0.0
+            || self.share(high) > 0.0
+            || (self.points.iter()).any(|p| (low..=high).contains(&p.at) && p.share > 0.0)
+    }
+}
+
+/// One vein: a spindle around its middle.
+struct Vein<'a> {
+    kind: &'a Kind,
+    middle: BlockPos,
+    /// From its middle to one of its ends, its height scaled as its section is.
+    half: [f32; 3],
+    /// 1 over the squared length of `half`; 0 for a lump.
+    per_square: f32,
+    radius: f32,
+    /// The farthest its blocks are from its middle, along each axis: at most its kind's `reach`.
+    far: [i32; 3],
+}
+
+impl Vein<'_> {
+    /// Whether the cell `at` lies in the spindle, the rock left in it included.
+    fn holds(&self, at: BlockPos) -> bool {
+        let to = [
+            (at.x - self.middle.x) as f32,
+            (at.y - self.middle.y) as f32 * self.kind.y_scale,
+            (at.z - self.middle.z) as f32,
+        ];
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        // Along the axis: -1 at one end, 1 at the other.
+        let along = (dot(to, self.half) * self.per_square).clamp(-1.0, 1.0);
+        let off = [
+            to[0] - self.half[0] * along,
+            to[1] - self.half[1] * along,
+            to[2] - self.half[2] * along,
+        ];
+        let radius = self.radius * (1.0 - self.kind.taper * along * along);
+        dot(off, off) <= radius * radius
+    }
+}
+
+/// A draw of `bits` in `0..1`: its 24 highest bits, exact in an `f32`.
+fn unit(bits: u64) -> f32 {
+    (bits >> 40) as f32 / 16_777_216.0
+}
+
+/// The draws of a vein, each by its number: another one never moves the others.
+#[derive(Clone, Copy)]
+struct Draws(u64);
+
+impl Draws {
+    const CHANCE: u64 = 0;
+    const X: u64 = 1;
+    const Y: u64 = 2;
+    const Z: u64 = 3;
+    const LENGTH: u64 = 4;
+    const RADIUS: u64 = 5;
+    const EAST: u64 = 6;
+    const SOUTH: u64 = 7;
+    const RISE: u64 = 8;
+
+    fn bits(self, number: u64) -> u64 {
+        hash::splitmix64(self.0 ^ hash::splitmix64(number))
+    }
+
+    /// In `0..1`.
+    fn unit(self, number: u64) -> f32 {
+        unit(self.bits(number))
+    }
+
+    /// In `-1..1`.
+    fn signed(self, number: u64) -> f32 {
+        self.unit(number) * 2.0 - 1.0
+    }
+
+    /// In `0..below`, `below` above 0.
+    fn under(self, number: u64, below: i32) -> i32 {
+        // The remainder is under an `i32`.
+        (self.bits(number) % u64::from(below.unsigned_abs().max(1))) as i32
+    }
+}
+
+impl Kind {
+    /// The vein of the cube `cube`, if it has one. `sampler` gives the land above it.
+    fn vein(&self, seed: u64, cube: [i32; 3], sampler: &ColumnSampler) -> Option<Vein<'_>> {
+        let [cx, cy, cz] = cube;
+        let draws = Draws(hash::cell(seed, self.salt, cx, cy, cz));
+        let chance = draws.unit(Draws::CHANCE);
+        if chance >= self.chance {
+            return None;
+        }
+        let middle = BlockPos::new(
+            cx * self.cell + draws.under(Draws::X, self.cell),
+            cy * self.cell + draws.under(Draws::Y, self.cell),
+            cz * self.cell + draws.under(Draws::Z, self.cell),
+        );
+        let there = |share: f32| chance < self.chance * share;
+        if !self.heights.under_ground && !there(self.heights.share(middle.y)) {
+            return None;
+        }
+        if let Some((noise, threshold)) = &self.region
+            && noise.sample(middle.x, middle.z) <= *threshold
+        {
+            return None;
+        }
+        // The land above last: the costliest to ask, and only of those that depend on it.
+        if self.heights.under_ground || !self.biomes.is_empty() {
+            let above = sampler.estimate(middle.x, middle.z);
+            let depth = (above.surface - middle.y).max(0);
+            if self.heights.under_ground && !there(self.heights.share(depth)) {
+                return None;
+            }
+            if !self.biomes.is_empty() && !self.biomes.contains(&above.biome) {
+                return None;
+            }
+        }
+        let (shortest, longest) = self.length;
+        let length = shortest + draws.under(Draws::LENGTH, longest - shortest + 1);
+        let (thin, thick) = self.radius;
+        let radius = (thin + (thick - thin) * draws.unit(Draws::RADIUS)).min(thick);
+        // Which way it runs: a point of a square around it, brought to a length of 1. Too near the
+        // middle for that, it runs east.
+        let (east, south) = (draws.signed(Draws::EAST), draws.signed(Draws::SOUTH));
+        let long = (east * east + south * south).sqrt();
+        let (east, south) = if long < 0.01 {
+            (1.0, 0.0)
+        } else {
+            (east / long, south / long)
+        };
+        let up = self.rise * draws.signed(Draws::RISE);
+        let step = length as f32 * 0.5 / (1.0 + up * up).sqrt();
+        let half = [east * step, up * step * self.y_scale, south * step];
+        let square = half[0] * half[0] + half[1] * half[1] + half[2] * half[2];
+        // Rounded once for the vein, whoever asks: two chunks cut it alike.
+        let far = |half: f32, scale: f32| {
+            let far = ((half.abs() + radius) / scale).ceil() as i32;
+            far.min(self.reach)
+        };
+        Some(Vein {
+            kind: self,
+            middle,
+            half,
+            per_square: if square > 0.0 { 1.0 / square } else { 0.0 },
+            radius,
+            far: [
+                far(half[0], 1.0),
+                far(half[1], self.y_scale),
+                far(half[2], 1.0),
+            ],
+        })
+    }
+
+    /// Whether the cell `at` of a vein is there: `fill` of them are.
+    fn is_filled(&self, seed: u64, at: BlockPos) -> bool {
+        // Never the draw of a cube: the salt is mixed once more.
+        let salt = hash::splitmix64(self.salt);
+        self.fill >= 1.0 || unit(hash::cell(seed, salt, at.x, at.y, at.z)) < self.fill
+    }
+}
+
+/// The veins that may reach a chunk, in the order they are laid.
+pub(crate) struct Near<'a> {
+    veins: Vec<Vein<'a>>,
+    seed: u64,
+    /// The chunk's first block.
+    origin: BlockPos,
+}
+
+impl Veins {
+    /// `None` without any kind.
+    pub(crate) fn new(
+        seed: u64,
+        veins: &[VeinSettings],
+        default_block: BlockId,
+        biomes: &[String],
+        registry: &BlockRegistry,
+    ) -> Result<Option<Self>, WorldGenError> {
+        let kinds = veins
+            .iter()
+            .map(|vein| {
+                let into: Box<[BlockId]> = match vein.into.as_slice() {
+                    [] => Box::from([default_block]),
+                    names => names
+                        .iter()
+                        .map(|name| block_id(registry, name))
+                        .collect::<Result<_, _>>()?,
+                };
+                let named = |(i, name): (usize, &String)| {
+                    // At most 256 biomes (validated), so the index fits.
+                    let biome = Biome(u8::try_from(i).unwrap_or(u8::MAX));
+                    vein.biomes.contains(name).then_some(biome)
+                };
+                Ok(Kind {
+                    block: block_id(registry, &vein.block)?,
+                    into,
+                    salt: hash::salt(&vein.salt),
+                    cell: vein.cell,
+                    chance: vein.chance,
+                    heights: Heights {
+                        under_ground: matches!(vein.heights, VeinHeights::Depth(_)),
+                        points: vein.heights.points().into(),
+                    },
+                    length: (vein.length.min, vein.length.max),
+                    radius: (vein.radius.min, vein.radius.max),
+                    taper: vein.taper,
+                    rise: vein.rise,
+                    y_scale: vein.y_scale,
+                    fill: vein.fill,
+                    region: vein
+                        .region
+                        .as_ref()
+                        .map(|region| (Noise2d::new(seed, &region.noise), region.threshold)),
+                    biomes: biomes.iter().enumerate().filter_map(named).collect(),
+                    reach: vein.reach(),
+                })
+            })
+            .collect::<Result<Box<[Kind]>, WorldGenError>>()?;
+        Ok((!kinds.is_empty()).then_some(Self(kinds)))
+    }
+
+    /// The veins that may reach the chunk at `pos`, `None` when none does.
+    pub(crate) fn near(
+        &self,
+        seed: u64,
+        pos: ChunkPos,
+        sampler: &ColumnSampler,
+    ) -> Option<Near<'_>> {
+        self.within(seed, pos, sampler, 0)
+    }
+
+    /// [`Self::near`], asking the cubes `wider` blocks farther than a vein reaches: the reference
+    /// the reach is tested against.
+    fn within(
+        &self,
+        seed: u64,
+        pos: ChunkPos,
+        sampler: &ColumnSampler,
+        wider: i32,
+    ) -> Option<Near<'_>> {
+        let origin = pos.block(LocalPos::default());
+        let mut veins = Vec::new();
+        for kind in &self.0 {
+            let reach = kind.reach + wider;
+            let cubes = |from: i32| {
+                let (first, last) = (from - reach, from + CHUNK_SIZE - 1 + reach);
+                first.div_euclid(kind.cell)..=last.div_euclid(kind.cell)
+            };
+            for cy in cubes(origin.y) {
+                let low = cy * kind.cell;
+                if !kind.heights.may_hold(low, low + kind.cell - 1) {
+                    continue;
+                }
+                for cz in cubes(origin.z) {
+                    for cx in cubes(origin.x) {
+                        veins.extend(kind.vein(seed, [cx, cy, cz], sampler));
+                    }
+                }
+            }
+        }
+        let near = Near {
+            veins,
+            seed,
+            origin,
+        };
+        (near.veins.iter())
+            .any(|vein| near.cells(vein).is_some())
+            .then_some(near)
+    }
+}
+
+/// The cells of a chunk a vein may take: first and last along x, y and z, from the chunk's first
+/// block.
+type Cells = [(i32, i32); 3];
+
+impl Near<'_> {
+    /// `None` when the vein is too far.
+    fn cells(&self, vein: &Vein<'_>) -> Option<Cells> {
+        let span = |middle: i32, far: i32| {
+            let (first, last) = ((middle - far).max(0), (middle + far).min(CHUNK_SIZE - 1));
+            (first <= last).then_some((first, last))
+        };
+        let [far_x, far_y, far_z] = vein.far;
+        Some([
+            span(vein.middle.x - self.origin.x, far_x)?,
+            span(vein.middle.y - self.origin.y, far_y)?,
+            span(vein.middle.z - self.origin.z, far_z)?,
+        ])
+    }
+
+    /// Lays them in `blocks`, the chunk's own (indexed like [`LocalPos::index`]). `columns`: its block
+    /// columns, whose top blocks stay; `None` far below every top. Whether a block changed.
+    pub(crate) fn lay(&self, columns: Option<&[Column]>, blocks: &mut [BlockId]) -> bool {
+        let mut laid = false;
+        for vein in &self.veins {
+            let Some([xs, ys, zs]) = self.cells(vein) else {
+                continue;
+            };
+            for y in ys.0..=ys.1 {
+                for z in zs.0..=zs.1 {
+                    for x in xs.0..=xs.1 {
+                        // In the chunk, so 0 or more.
+                        let column = (x + CHUNK_SIZE * z) as usize;
+                        let Some(block) = blocks.get_mut(column + COLUMNS * y as usize) else {
+                            continue;
+                        };
+                        let at =
+                            BlockPos::new(self.origin.x + x, self.origin.y + y, self.origin.z + z);
+                        let is_top = columns
+                            .and_then(|columns| columns.get(column))
+                            .is_some_and(|column| column.height == at.y);
+                        if vein.kind.into.contains(block)
+                            && !is_top
+                            && vein.holds(at)
+                            && vein.kind.is_filled(self.seed, at)
+                        {
+                            *block = vein.kind.block;
+                            laid = true;
+                        }
+                    }
+                }
+            }
+        }
+        laid
+    }
+}
+
+#[cfg(test)]
+mod tests;

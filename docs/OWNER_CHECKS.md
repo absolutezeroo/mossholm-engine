@@ -216,9 +216,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     players with it open see the same. Are the times, the fire's picture and the screen right to you?
 11za. **Metals, tools and torches**, neither built nor tested yet. Fell a tree with an axe, then cut a thick piece by
     hand: logs, and a few sticks: too many, too few? Make a torch (coal or charcoal over a stick) and put it on a wall, a
-    floor and a ceiling: its light, its sparks, its sound. The land holds no ore yet: place some with `/give`, then mine
+    floor and a ceiling: its light, its sparks, its sound. Then mine
     iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
     make the tools of each metal. Are their speeds and how long they last right to you?
+11zb. **Ore in the land**, neither built nor tested yet. In a **new** world (one made before has none), play without `/give`:
+    coal in a cliff or a cave, torches, a stone pickaxe, copper and iron, then gold deep down near the lava, or not far
+    under a desert. Is there too much or too little of each, are the veins too small or too big, and is what you
+    look for too long to find? Somewhere are regions of great lodes of iron or copper. The amounts are in
+    `content/mossholm_survival/worldgen.ron`, `veins`.
 
 ## The player (10 minutes)
 

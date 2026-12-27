@@ -337,9 +337,8 @@ Written 2026-12-27, pack files only, neither built nor tested yet:
 - **Torches**, coal and metal blocks and back, bottles, the golden apple, the amber lamp, sandstone, and all that works
   by signals, whose wire is made of copper.
 
-**The world holds no ore yet**: `game_worldgen` has nothing that puts veins in rock, and the caves' `scatter` only
-covers their floors and ceilings. Until then ores, and all that is made of metal, come by `/give`. Left for after L5: it
-changes the land of every world.
+**The land holds the four ores** since 2026-12-27 (`docs/specs/veins.md`), so all of this is reached from the first tree
+without `/give`. Only in worlds made after it: a world keeps the land settings it was created with.
 
 Still given by `/give` alone, waiting for what would make them:
 

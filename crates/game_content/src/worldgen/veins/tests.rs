@@ -1,0 +1,218 @@
+//! The rules of the `veins` section, one broken at a time.
+
+use super::*;
+use crate::parse_ron;
+use crate::worldgen::{WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen};
+
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+
+const PLAIN: &str = r#"(
+    salt: "test:veins",
+    block: "mossholm_survival:iron_ore",
+    cell: 32,
+    chance: 0.5,
+    heights: level([(at: -200, share: 0.0), (at: -40, share: 1.0)]),
+    length: (min: 4, max: 12),
+    radius: (min: 1.0, max: 2.5),
+)"#;
+
+fn registry() -> BlockRegistry {
+    crate::test_support::shipped_registry()
+}
+
+fn plain() -> VeinSettings {
+    parse_ron(PLAIN).unwrap()
+}
+
+/// The shipped land with `veins` alone.
+fn land(veins: Vec<VeinSettings>) -> WorldgenSettings {
+    let mut settings = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
+    settings.veins = veins;
+    settings
+}
+
+/// The path of each error of one kind changed by `change`.
+fn refused(change: impl FnOnce(&mut VeinSettings)) -> Vec<String> {
+    let mut vein = plain();
+    change(&mut vein);
+    paths(&land(vec![vein]))
+}
+
+fn paths(settings: &WorldgenSettings) -> Vec<String> {
+    validate_worldgen(settings, &registry())
+        .into_iter()
+        .map(|error| match error {
+            ContentError::OutOfRange { at, .. }
+            | ContentError::InvalidId { at, .. }
+            | ContentError::DuplicateId { at, .. }
+            | ContentError::UnknownBlock { at, .. }
+            | ContentError::UnknownName { at, .. }
+            | ContentError::NotGround { at, .. } => at,
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn what_is_left_out_has_its_default() {
+    let vein = plain();
+    assert!(vein.into.is_empty() && vein.biomes.is_empty() && vein.region.is_none());
+    assert_eq!(
+        (vein.taper, vein.rise, vein.y_scale, vein.fill),
+        (0.6, 1.0, 1.0, 1.0)
+    );
+    // Half of 12 and 2.5, rounded up.
+    assert_eq!(vein.reach(), 9);
+    assert_eq!(paths(&land(vec![vein])), [""; 0]);
+}
+
+/// A flat section reaches no farther; a tall one does, up and down.
+#[test]
+fn the_reach_follows_the_section() {
+    let mut vein = plain();
+    vein.y_scale = 4.0;
+    assert_eq!(vein.reach(), 9);
+    vein.y_scale = 0.25;
+    assert_eq!(vein.reach(), 16);
+}
+
+#[test]
+fn an_unknown_field_is_refused() {
+    let wrong = PLAIN.replace("cell: 32", "cells: 32");
+    assert!(parse_ron::<VeinSettings>(&wrong).is_err());
+}
+
+#[test]
+fn each_rule_names_its_field() {
+    let nan = f32::NAN;
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        ("cell", refused(|v| v.cell = 0)),
+        ("cell", refused(|v| v.cell = 24)),
+        ("chance", refused(|v| v.chance = 1.5)),
+        ("chance", refused(|v| v.chance = nan)),
+        (
+            "heights",
+            refused(|v| v.heights = VeinHeights::Level(vec![])),
+        ),
+        (
+            "heights",
+            refused(|v| v.heights = heights(&[(5, 1.0), (5, 0.5)])),
+        ),
+        ("heights", refused(|v| v.heights = heights(&[(-513, 1.0)]))),
+        ("heights", refused(|v| v.heights = heights(&[(0, nan)]))),
+        (
+            "heights",
+            refused(|v| {
+                v.heights = VeinHeights::Depth(vec![VeinShare { at: -1, share: 1.0 }]);
+            }),
+        ),
+        ("length", refused(|v| v.length = Span { min: 5, max: 4 })),
+        ("length", refused(|v| v.length = Span { min: 0, max: 65 })),
+        // Within each bound, but too long and too thick together.
+        ("length", refused(|v| v.length = Span { min: 0, max: 60 })),
+        ("radius", refused(|v| v.radius.min = 0.0)),
+        ("radius", refused(|v| v.radius.max = nan)),
+        ("taper", refused(|v| v.taper = -0.1)),
+        ("rise", refused(|v| v.rise = 9.0)),
+        ("y_scale", refused(|v| v.y_scale = 0.0)),
+        ("fill", refused(|v| v.fill = 0.0)),
+        (
+            "region.threshold",
+            refused(|v| {
+                v.region = Some(VeinRegion {
+                    noise: noise("test:region"),
+                    threshold: 1.5,
+                });
+            }),
+        ),
+        ("block", refused(|v| v.block = "test:none".into())),
+        // It falls or holds nothing up: no part of the land.
+        (
+            "block",
+            refused(|v| v.block = "mossholm_survival:torch".into()),
+        ),
+        ("into[0]", refused(|v| v.into = vec!["mossholm:air".into()])),
+        (
+            "biomes[0]",
+            refused(|v| v.biomes = vec!["test:none".into()]),
+        ),
+    ];
+    for (field, found) in cases {
+        assert_eq!(found, [format!("veins[0].{field}")]);
+    }
+}
+
+fn heights(points: &[(i32, f32)]) -> VeinHeights {
+    let points = points.iter().map(|&(at, share)| VeinShare { at, share });
+    VeinHeights::Level(points.collect())
+}
+
+fn noise(salt: &str) -> NoiseSettings {
+    NoiseSettings {
+        salt: salt.into(),
+        period: 512.0,
+        octaves: 1,
+        gain: 0.5,
+        lacunarity: 2.0,
+    }
+}
+
+#[test]
+fn salts_are_unique_among_the_whole_file() {
+    assert_eq!(paths(&land(vec![plain(), plain()])), ["veins[1].salt"]);
+    let mut vein = plain();
+    vein.region = Some(VeinRegion {
+        noise: noise("test:veins"),
+        threshold: 0.0,
+    });
+    assert_eq!(paths(&land(vec![vein])), ["veins[0].region.noise.salt"]);
+}
+
+/// Each within its bounds, together more than a chunk may look at.
+#[test]
+fn the_work_of_every_kind_together_is_bounded() {
+    let mut vein = plain();
+    vein.cell = 16;
+    vein.chance = 1.0;
+    vein.length = Span { min: 0, max: 32 };
+    vein.radius.max = 16.0;
+    assert_eq!(paths(&land(vec![vein])), ["veins"]);
+}
+
+#[test]
+fn too_many_kinds_are_refused_at_once() {
+    let veins = (0..=MAX_VEINS).map(|i| {
+        let mut vein = plain();
+        vein.salt = format!("test:veins_{i}");
+        vein.block = "test:none".into();
+        vein
+    });
+    assert_eq!(paths(&land(veins.collect())), ["veins"]);
+}
+
+/// A world made before veins existed reads as it did.
+#[test]
+fn a_file_without_the_section_has_none() {
+    let bare = crate::test_support::worldgen_without_features(SHIPPED_WORLDGEN);
+    assert_eq!(parse_worldgen(&bare).unwrap().veins, []);
+}
+
+/// Every block the survival pack calls an ore is somewhere in the land: without one, a player
+/// never gets what it gives.
+#[test]
+fn the_shipped_land_holds_every_ore() {
+    let settings = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
+    let laid: Vec<&str> = settings.veins.iter().map(|v| v.block.as_str()).collect();
+    let ores = &crate::test_support::GAME_BLOCK_FILES;
+    let ores = ores
+        .iter()
+        .filter(|(_, text)| text.contains("\"mossholm_survival:ores\""))
+        .map(|(file, _)| format!("mossholm_survival:{}", file.trim_end_matches(".ron")));
+    let mut count = 0;
+    for ore in ores {
+        assert!(laid.contains(&ore.as_str()), "no vein of `{ore}`");
+        count += 1;
+    }
+    assert!(count >= 4, "{count} ores");
+}

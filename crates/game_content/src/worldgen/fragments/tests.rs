@@ -167,7 +167,7 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
             "mymod/worldgen/quiet.ron",
             r#"(disable: ["mymod:nothing"])"#,
         )]),
-        "`disable` names `mymod:nothing`, which no placement, scatter, biome, kind or surface rule has",
+        "`disable` names `mymod:nothing`, which no placement, scatter, vein, biome, kind or surface rule has",
     );
 }
 
@@ -365,6 +365,58 @@ fn scatters_are_added_replaced_and_disabled_by_salt() {
         "`mymod:a` is changed by both mymod/worldgen/a.ron and othermod/worldgen/a.ron",
     );
     has(&refused_on(&base, &[theirs]), "scatter salt `mymod:a`");
+}
+
+/// Veins follow them too: added in the pack's namespace, their regions' noise included, replaced
+/// where they stand in the list, disabled, and changed by one pack alone.
+#[test]
+fn veins_are_added_replaced_and_disabled_by_salt() {
+    let vein = |salt: &str, chance: f32, region: &str| {
+        format!(
+            r#"(veins: [(salt: "{salt}", block: "mossholm_survival:iron_ore", cell: 32, chance: {chance}, heights: level([(at: 0, share: 1.0)]), length: (min: 4, max: 8), radius: (min: 1.0, max: 2.0), region: Some((noise: (salt: "{region}", period: 512.0, octaves: 1, gain: 0.5, lacunarity: 2.0), threshold: 0.0)))])"#
+        )
+    };
+    let salts = |settings: &WorldgenSettings| -> Vec<(String, f32)> {
+        let veins = settings.veins.iter();
+        veins.map(|v| (v.salt.clone(), v.chance)).collect()
+    };
+    let mut base = base();
+    base.veins.clear();
+    let first = vein("mymod:a", 0.5, "mymod:a_region");
+    let second = vein("mymod:b", 0.25, "mymod:b_region");
+    let first = source("mymod", "mymod/worldgen/a.ron", &first);
+    let second = source("mymod", "mymod/worldgen/b.ron", &second);
+    let merged = merge_worldgen(&base, &[first, second], &registry()).unwrap();
+    let added = [("mymod:a".to_owned(), 0.5), ("mymod:b".to_owned(), 0.25)];
+    assert_eq!(salts(&merged), added);
+
+    // Another pack keeps the regions of the one it replaces, and may not take a third's name.
+    let theirs = vein("mymod:a", 1.0, "mymod:a_region");
+    let theirs = source("othermod", "othermod/worldgen/a.ron", &theirs);
+    let replaced = merge_worldgen(&merged, &[theirs], &registry()).unwrap();
+    assert_eq!(
+        salts(&replaced),
+        [("mymod:a".to_owned(), 1.0), added[1].clone()]
+    );
+    let stray = vein("mymod:a", 1.0, "mymod:elsewhere");
+    let stray = source("othermod", "othermod/worldgen/a.ron", &stray);
+    has(
+        &refused_on(&merged, &[stray]),
+        "vein region salt `mymod:elsewhere`",
+    );
+    let off = source(
+        "othermod",
+        "othermod/worldgen/off.ron",
+        r#"(disable: ["mymod:b"])"#,
+    );
+    let disabled = merge_worldgen(&merged, &[off], &registry()).unwrap();
+    assert_eq!(salts(&disabled), added[..1]);
+
+    has(
+        &refused_on(&base, &[first, theirs]),
+        "`mymod:a` is changed by both mymod/worldgen/a.ron and othermod/worldgen/a.ron",
+    );
+    has(&refused_on(&base, &[theirs]), "vein salt `mymod:a`");
 }
 
 /// Review of F7b: a placement a fragment adds is its own; another pack replacing or disabling

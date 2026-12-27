@@ -1,9 +1,35 @@
 //! What generating costs, counted where the work happens and pinned like a golden.
 
+use game_content::worldgen::{Span, VeinHeights, VeinRadius, VeinSettings, VeinShare};
 use game_voxel::{BlockPos, ChunkPos, WORLD_MAX_Y};
 use game_worldgen::{GenerationWork, WorldGenerator};
 
-use super::{SEED, cave_generator, floor_chunk, generator, tree_generator};
+use super::{
+    SEED, cave_generator, floor_chunk, full_registry, generator, settings, tree_generator,
+};
+
+/// The frozen terrain with a vein in every cube of rock.
+#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+fn vein_generator() -> WorldGenerator {
+    let mut settings = settings();
+    settings.veins = vec![VeinSettings {
+        salt: "test:veins".into(),
+        block: "mossholm_survival:sand".into(),
+        into: Vec::new(),
+        cell: 32,
+        chance: 1.0,
+        heights: VeinHeights::Level(vec![VeinShare { at: 0, share: 1.0 }]),
+        length: Span { min: 6, max: 20 },
+        radius: VeinRadius { min: 1.5, max: 3.0 },
+        taper: 0.6,
+        rise: 1.0,
+        y_scale: 1.5,
+        fill: 0.8,
+        region: None,
+        biomes: Vec::new(),
+    }];
+    WorldGenerator::new(SEED, &settings, &full_registry()).unwrap()
+}
 
 /// What generating costs, counted where the work happens (`WorldGenerator::work`), per
 /// scenario from a fresh generator (empty caches) on one thread: exact on every machine, so
@@ -38,6 +64,10 @@ fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
     let caves = cave_generator();
     let _ = caves.generate_chunk(ChunkPos::new(0, -2, 0));
     scenarios.push(("caves_band_cold", caves.work()));
+    // A cold deep chunk of rock and its veins.
+    let veins = vein_generator();
+    let _ = veins.generate_chunk(ChunkPos::new(0, -8, 0));
+    scenarios.push(("veins_deep_cold", veins.work()));
     // The far view (ADR 0046): an estimated tile reads no chunk column, an exact level 1 tile
     // samples four of them, with trees, and generates no chunk.
     let far = tree_generator();
@@ -70,6 +100,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
             tile_estimates: 0,
             tile_anchors: 0,
             exact_tiles: 0,
@@ -91,6 +123,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
             tile_estimates: 0,
             tile_anchors: 0,
             exact_tiles: 0,
@@ -115,6 +149,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
             tile_estimates: 0,
             tile_anchors: 0,
             exact_tiles: 0,
@@ -138,6 +174,33 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 1,
             entrance_draws: 1,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
+            tile_estimates: 0,
+            tile_anchors: 0,
+            exact_tiles: 0,
+        },
+    ),
+    // A deep chunk with veins reads no noise and no block column: the cubes around it are drawn,
+    // and their veins laid in plain rock.
+    (
+        "veins_deep_cold",
+        GenerationWork {
+            chunks: 1,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_feature_view: 0,
+            filled: 0,
+            column_samples: 0,
+            feature_anchor_draws: 0,
+            biome_samples: 0,
+            anchor_columns: 0,
+            feature_views: 0,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+            vein_draws: 1,
+            veined: 1,
             tile_estimates: 0,
             tile_anchors: 0,
             exact_tiles: 0,
@@ -162,6 +225,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
             tile_estimates: 1024,
             tile_anchors: 2759,
             exact_tiles: 0,
@@ -183,6 +248,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            vein_draws: 0,
+            veined: 0,
             tile_estimates: 0,
             tile_anchors: 0,
             exact_tiles: 1,
