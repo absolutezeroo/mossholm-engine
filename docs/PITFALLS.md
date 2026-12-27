@@ -74,6 +74,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   5.5 to 1.2 ms and the frame grew by 1 ms: the time was in compute jobs of Bevy no pass times, one
   per blended mesh, repeated by the change. Judge a change of the rendering by the frame, compare it
   with the sum of the passes, and before running a step of a library again, count what it does once.
+- **Blended entities that share a mesh are not drawn from far to near.** Bevy sorts them, then makes one
+  draw of neighbours with the same mesh and material group, and with culling on the card each instance
+  takes its number when its thread gets there. Up to 32 came out in order on the card it was seen on, the
+  33rd did not. What is blended gets a mesh of its own, as each chunk has, or is sorted by us.
 - **`height: percent(100)` does not bound a UI root.** Bevy lays each root out in a grid row that
   grows with its content: the options' last button stood 7,000 pixels down and nothing scrolled,
   while the same column in a parent of a fixed height passed its test. A root is `vh(100)` tall, and
