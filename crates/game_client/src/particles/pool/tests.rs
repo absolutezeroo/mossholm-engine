@@ -422,6 +422,24 @@ fn each_effect_tells_what_it_came_to() {
     assert_eq!((one.now, one.emitters, one.row.born), (0, 1, 3));
 }
 
+/// A row of blocks that change together gives what a few do, and as much again once the time is over.
+#[test]
+fn one_effect_starts_apart_from_itself() {
+    let file = "(apart: (blocks: 5, seconds: 0.25), emitters: [(life_s: 9)])";
+    let mut scene = Scene::new(EMPTY, &[("one", file)]);
+    let row = |scene: &mut Scene| {
+        for x in 0..20_u8 {
+            scene.start(Vec3::X * f32::from(x));
+        }
+    };
+    row(&mut scene);
+    // At 0, 5, 10 and 15.
+    assert_eq!(told(&scene, "t:one"), (4, 4, vec![(Why::Beside, 16)]));
+    scene.go(0.25);
+    row(&mut scene);
+    assert_eq!(told(&scene, "t:one"), (8, 8, vec![(Why::Beside, 32)]));
+}
+
 /// Set aside, the others do not come; what the one kept starts does.
 #[test]
 fn one_effect_is_looked_at_alone() {

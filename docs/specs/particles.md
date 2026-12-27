@@ -25,6 +25,7 @@ Decision: ADR 0083 (Proposed). Every field, its bounds and its default: [`docs/p
 - `colored_by: tint` takes the block's tint (a grey leaf on any tree), `block` its colour on the whole.
 - `at_blocks`: `stops`, `through`, `ends`, `bounces(0.3)`. `at_fluids`: `through`, `stops` (it floats), `ends`.
 - `matters`: what gives way when there are too many particles. `decor` (dust, a leaf) goes first, from afar before near; `event`, when left out (a block breaks); `warning` for what harms who does not see it: room is kept for these, and "reduced" particles still show all of them. No rule may count on a particle being seen.
+- `apart: (blocks: 4, seconds: 0.25)`: once it started, another that near and that soon does not. For what many blocks give at the same moment (a hall of lamps switched together): a few are seen as well as a hundred, and cost what a few do. Left out, each starts; none of the shipped effects says it yet.
 - `at_contact`, `at_end`: the effects that start there. A drop hangs, falls, then splashes: three files.
 - `replaces: "othermod:spark"` takes the place of an effect of a pack this one depends on.
 
@@ -75,7 +76,7 @@ A client whose packs lack the effect shows nothing.
 
 ## Seeing what an effect does
 
-- F3+E lists every effect that was to start in this world: how many of its particles there are, how many come a second and a start, the microseconds they take to move in a frame, and what did not come, with why (too far, no room left, too many at once, no picture...).
+- F3+E lists every effect that was to start in this world: how many of its particles there are, how many come a second and a start, the microseconds they take to move in a frame, and what did not come, with why (too far, one just beside it, no room left, too many at once, no picture...).
 - F3+O keeps only the effect under the crosshair, with what its particles start; again, all of them.
 - `game/particles` (the debug channel) answers the same, and keeps one effect by its name or what starts around a point.
 

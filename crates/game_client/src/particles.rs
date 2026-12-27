@@ -10,6 +10,7 @@ pub(crate) mod air;
 mod dice;
 pub(crate) mod events;
 pub(crate) mod given;
+mod lately;
 pub(crate) mod looks;
 pub mod options;
 pub(crate) mod paint;

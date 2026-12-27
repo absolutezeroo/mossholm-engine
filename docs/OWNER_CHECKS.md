@@ -290,6 +290,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zr. **Particles, told and shared out**, neither built nor tested yet. F3+E: is the panel readable, and does it say why
     what you miss does not come? Look at a torch and press F3+O: only its sparks and smoke? In a forest full of leaves, does
     a broken block still give all its pieces? Options, Video, Shining particles: is "steady" calm, and still clear?
+    Then, in a copy of the game pack, have the lamp's `responds` give an effect as it is lit (`do: [particles(effect: ..)]`), switch a hundred at once in
+    the world `lamps`, and again with `apart: (blocks: 4, seconds: 0.25)` in the effect: does it look as well, and what does F3+E say
+    of both? None of the shipped effects says `apart`: which should?
 11zs. **What your gauges do**, neither built nor tested yet: `/vitals`, then `/vitals life`, poisoned, under water, hungry,
     after a fall with and without a resistance. Does it tell what you need to balance a pack, and is it short enough to read?
 11zt. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S

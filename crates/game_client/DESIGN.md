@@ -378,7 +378,7 @@ Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then 
 
 ### Which ones come
 
-`ParticleSettings::room`: how full the pool may be for one more of an effect, by what it `matters` and how far it starts; the emitters that go on are shared out the same way. Nothing there is ever taken away for another: a place that is kept costs no search. "reduced" thins all but warnings. `Shine` softens those that add their light, or draws them over what is behind.
+`ParticleSettings::room`: how full the pool may be for one more of an effect, by what it `matters` and how far it starts; the emitters that go on are shared out the same way. Nothing there is ever taken away for another: a place that is kept costs no search. An effect that keeps `apart` from itself is looked for among its own starts of late (`lately.rs`, 128 an effect at most) before it counts as started. "reduced" thins all but warnings. `Shine` softens those that add their light, or draws them over what is behind.
 
 ### What each effect comes to
 

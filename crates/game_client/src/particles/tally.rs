@@ -14,6 +14,8 @@ const WINDOW_S: f32 = 0.5;
 pub(crate) enum Why {
     TooFar,
     Off,
+    /// One of it has just started beside it, and its file keeps them `apart`.
+    Beside,
     SetAside,
     /// Too many effects started in the frame.
     Crowd,
@@ -29,6 +31,7 @@ impl Why {
     const ALL: [Self; Self::COUNT] = [
         Self::TooFar,
         Self::Off,
+        Self::Beside,
         Self::SetAside,
         Self::Crowd,
         Self::Emitters,
@@ -40,6 +43,7 @@ impl Why {
         match self {
             Self::TooFar => "started too far",
             Self::Off => "turned off by the player",
+            Self::Beside => "one just started beside it (apart)",
             Self::SetAside => "set aside to look at another",
             Self::Crowd => "too many started at once",
             Self::Emitters => "too many emitters at work",

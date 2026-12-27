@@ -15,6 +15,7 @@ use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
 use super::dice::Dice;
+use super::lately::Lately;
 use super::looks::Looks;
 use super::options::ParticleSettings;
 use super::options::Shine;
@@ -342,6 +343,7 @@ pub(crate) struct Pool {
     dice: Dice,
     frames: u32,
     pub tally: Tally,
+    lately: Lately,
     only: Option<Only>,
 }
 
@@ -354,6 +356,7 @@ impl Pool {
     pub fn clear(&mut self) {
         self.all.clear();
         self.sources.clear();
+        self.lately.clear();
     }
 
     /// The blocks are painted otherwise.
@@ -437,6 +440,11 @@ impl Pool {
         }
         if around.settings.amount.share() <= 0.0 {
             self.tally.refuse(of.own, Why::Off, 1);
+            return;
+        }
+        let at = start.place.middle();
+        if (start.effect.apart).is_some_and(|apart| !self.lately.takes(of.own, at, apart)) {
+            self.tally.refuse(of.own, Why::Beside, 1);
             return;
         }
         self.tally.starts(of.own);
@@ -590,6 +598,7 @@ impl Pool {
         let seconds = seconds.min(LONGEST);
         self.frames = self.frames.wrapping_add(1);
         self.tally.frame(seconds);
+        self.lately.pass(seconds);
         self.go_on(seconds, around);
 
         let frames = self.frames;

@@ -65,6 +65,21 @@ fn what_a_file_leaves_out_is_a_plain_square_for_a_second() {
 }
 
 #[test]
+fn an_effect_may_keep_apart_from_itself() {
+    let of = |apart: &str| format!("({apart} emitters: [()])");
+    assert_eq!(one(&of("")).apart, None);
+    let read = one(&of("apart: (blocks: 4, seconds: 0.25),"));
+    let expected = Apart {
+        blocks: 4.0,
+        seconds: 0.25,
+    };
+    assert_eq!(read.apart, Some(expected));
+    let told = wrong(&of("apart: (blocks: 0, seconds: 11),"));
+    assert!(told.contains("`apart.blocks` is 0"), "{told}");
+    assert!(told.contains("`apart.seconds` is 11"), "{told}");
+}
+
+#[test]
 fn a_number_or_two_and_values_over_a_life() {
     let effect = one(r#"(emitters: [(
             count: (2, 4),
