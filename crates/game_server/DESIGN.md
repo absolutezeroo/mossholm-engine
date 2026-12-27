@@ -495,11 +495,11 @@ all of it holds:
   with ids that are not used up. What an ingredient `leaves` goes in its place if that is empty now. A stack that holds
   stacks, or of a type the content lost, refuses the whole.
 - `fill_grid`: what lay there goes back first, then each place is given items of one kind out of the smallest
-  stacks, for the largest number of times the player can pay. Moves only.
+  stacks, for the largest number of times the player can pay, looked for on counts alone. Moves only.
 
 `requests::give_grids_back` (stage `Commands`, after all that may close a screen or move a player) gives back what lies
 in a grid that is not the open one: closed, replaced, walked away from, or found after a stop. What has no room is
-thrown; where nothing may lie it stays and is tried again. The dead leave it with the rest.
+thrown; where nothing may lie it stays, the others after it too, and is tried again. The dead leave it with the rest.
 
 A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its screen in the frame of its use
 (`ScreenSession::open_at`) and closes it out of reach or when the block is another.

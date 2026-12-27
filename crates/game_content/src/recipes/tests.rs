@@ -272,6 +272,9 @@ fn what_cannot_be_is_told_at_its_file() {
     let gives = r#"gives: [(item: "m:e")]"#;
     let takes = r#"takes: [(item: "m:a")]"#;
     let both = |rest: &str| hand(&format!("{rest}, {gives}"));
+    let letters: String = ('\u{4e00}'..='\u{4f2b}')
+        .map(|letter| format!(r#""{letter}": (item: "m:a"), "#))
+        .collect();
     let cases = [
         (format!("({takes}, {gives})"), "no place it is made in"),
         (
@@ -327,6 +330,12 @@ fn what_cannot_be_is_told_at_its_file() {
         (
             both(r#"pattern: ["A"], keys: { "AB": (item: "m:a") }"#),
             "not one letter",
+        ),
+        (
+            both(&format!(
+                r#"pattern: ["\u{{4e00}}"], keys: {{ {letters} }}"#
+            )),
+            "more than 81 letters",
         ),
         (both(r#"pattern: [" "], keys: {}"#), "is empty"),
         (

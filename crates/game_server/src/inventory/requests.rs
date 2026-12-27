@@ -364,7 +364,10 @@ pub(super) fn give_grids_back(
         let thrown = (bodies.as_ref().zip(world.as_ref()))
             .and_then(|(bodies, world)| thrown(bodies, world, stands));
         for slot in strays {
-            items.take_back(player, slot, thrown);
+            if !items.take_back(player, slot, thrown) {
+                // No room anywhere: the others wait too, rather than each being tried at every tick.
+                break;
+            }
         }
         if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
             session.settle();
@@ -383,8 +386,8 @@ impl ItemSystem<'_, '_> {
     }
 
     /// What lies in the slot `slot` of a grid goes to the inventory of `player`, and what is left of it flies
-    /// as `thrown` says.
-    fn take_back(&mut self, player: Entity, slot: u16, thrown: Option<LyingBody>) {
+    /// as `thrown` says. Whether nothing stays there.
+    fn take_back(&mut self, player: Entity, slot: u16, thrown: Option<LyingBody>) -> bool {
         let screen = OpenScreen {
             groups: vec![
                 (SlotHolder::Player, self.limits.slots),
@@ -420,6 +423,7 @@ impl ItemSystem<'_, '_> {
             // Refused where nothing may lie: it stays, and is tried again.
             let _ = self.act(player, &rest, &screen, None, thrown);
         }
+        seen(self).is_none()
     }
 }
 

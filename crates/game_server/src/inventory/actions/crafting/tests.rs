@@ -121,6 +121,12 @@ fn held(inventory: &Inventory) -> Vec<(u16, &str, u16)> {
         .collect()
 }
 
+fn held_as(inventory: &Inventory) -> Vec<(u16, String, u16)> {
+    let held = held(inventory).into_iter();
+    held.map(|(slot, name, count)| (slot, name.to_owned(), count))
+        .collect()
+}
+
 fn max_stack(name: &str) -> u16 {
     ITEMS.get(id(name)).unwrap().max_stack
 }
@@ -272,6 +278,15 @@ fn the_last_use_of_a_tool_takes_it() {
         Inventory::from_stored(vec![stored(G, LAMP, 5, 0), stored(G + 1, PICK, 1, wear)]);
     act(&mut mine, &craft(WORKED, u16::MAX)).unwrap();
     assert_eq!(held(&mine), [(0, BOTTLE, 1), (1, BLOCK, 2), (G, LAMP, 4)]);
+}
+
+/// Tools stacked before their type had uses: neither worn nor destroyed together.
+#[test]
+fn several_tools_in_one_place_are_not_worn() {
+    let mut mine = inventory(&[(G, LAMP, 2), (G + 1, PICK, 2)]);
+    let before = held_as(&mine);
+    assert_eq!(act(&mut mine, &craft(WORKED, 1)), Err(Rejected::Invalid));
+    assert_eq!(held_as(&mine), before);
 }
 
 #[test]

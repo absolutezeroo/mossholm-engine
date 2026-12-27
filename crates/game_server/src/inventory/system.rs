@@ -795,6 +795,10 @@ impl ItemSystem<'_, '_> {
             quantity: held.quantity,
         };
         let uses = named(&held.name).and_then(|kind| kind.durability);
+        if uses.is_some() && held.quantity != NonZeroU16::MIN {
+            // Stacked before its type had uses: wear is of one.
+            return Err("they are several");
+        }
         let one = match uses {
             Some(uses) => actions::used(from, (held.wear, uses), NonZeroU16::MIN),
             None => ItemOp::Destroy {

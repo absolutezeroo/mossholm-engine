@@ -74,10 +74,9 @@ impl Judge<'_> {
         for slot in self.own().grid_slots() {
             self.take_back(&mut emptied, slot)?;
         }
-        let times = most_that(times.min(MAX_STACK), |times| {
-            self.lay(emptied.clone(), &places, times, &mut any_id)
-        })?;
-        self.lay(emptied, &places, times, new_id)
+        let pools = self.pools(&emptied);
+        let times = most_that(times.min(MAX_STACK), |times| chosen(&pools, &places, times))?;
+        Self::lay(emptied, &pools, &places, times, new_id)
     }
 
     /// The open grid and the recipe of that number, if the one makes the other.
@@ -146,6 +145,8 @@ impl Judge<'_> {
                 };
             }
             let op = match NonZeroU16::new(wanted.wears.saturating_mul(times)) {
+                // Stacked before its type had uses: they are not one tool, and wear is of one.
+                Some(_) if from.quantity != NonZeroU16::MIN => return Err(Rejected::Invalid),
                 Some(by) => {
                     let uses = self.item(&stack.name).and_then(|(_, kind)| kind.durability);
                     used(from, (stack.wear, uses.ok_or(Rejected::Invalid)?), by)
@@ -224,49 +225,46 @@ impl Judge<'_> {
         Ok(())
     }
 
+    /// The stacks a grid may be filled from, by kind, the kind held first in front. Only those that carry
+    /// nothing.
+    fn pools(&self, making: &Making) -> Vec<Pool> {
+        let mut pools: Vec<Pool> = Vec::new();
+        for (slot, held) in making.held.iter().filter(|(slot, _)| *slot < making.slots) {
+            if !held.is_plain() {
+                continue;
+            }
+            let of_kind = |pool: &&mut Pool| pool.kind.stacks_with(held);
+            if let Some(pool) = pools.iter_mut().find(of_kind) {
+                pool.stacks.push((held.quantity, Reverse(slot)));
+            } else if let Some((item, kind)) = self.item(&held.name) {
+                pools.push(Pool {
+                    item,
+                    max_stack: kind.max_stack,
+                    kind: held.clone(),
+                    stacks: vec![(held.quantity, Reverse(slot))],
+                });
+            }
+        }
+        for pool in &mut pools {
+            pool.stacks.sort_unstable();
+        }
+        pools
+    }
+
     /// The operations that lay in an empty grid what `places` say, for so many times: in each place items
-    /// of one kind, of the one the player holds the most of, out of its smallest stacks first. Only stacks
-    /// that carry nothing.
+    /// of one kind, out of its smallest stacks first.
     fn lay(
-        &self,
         mut making: Making,
+        pools: &[Pool],
         places: &[(u16, &Ingredient)],
         times: u16,
         new_id: NewId<'_>,
     ) -> Result<Vec<ItemOp>, Rejected> {
-        for &(to, wanted) in places {
-            let count = if wanted.wears > 0 {
-                1
-            } else {
-                u32::from(wanted.count) * u32::from(times)
-            };
-            let mut kinds: Vec<(&HeldStack, u32)> = Vec::new();
-            for (_, held) in making.held.iter().filter(|(slot, _)| *slot < making.slots) {
-                let accepted = held.is_plain()
-                    && self.item(&held.name).is_some_and(|(id, kind)| {
-                        u32::from(kind.max_stack) >= count
-                            && wanted.items.binary_search(&id).is_ok()
-                    });
-                if !accepted {
-                    continue;
-                }
-                let more = u32::from(held.quantity.get());
-                match kinds.iter_mut().find(|(kind, _)| kind.stacks_with(held)) {
-                    Some((_, total)) => *total = total.saturating_add(more),
-                    None => kinds.push((held, more)),
-                }
-            }
-            // Of as many, the first held.
-            let most = (kinds.into_iter().rev()).max_by_key(|&(_, total)| total);
-            let kind = most.filter(|&(_, total)| total >= count);
-            let kind = kind.ok_or(Rejected::Lacking)?.0.clone();
-            let mut sources: Vec<(NonZeroU16, Reverse<u16>)> = (making.held.iter())
-                .filter(|(slot, held)| *slot < making.slots && kind.stacks_with(held))
-                .map(|(slot, held)| (held.quantity, Reverse(slot)))
-                .collect();
-            sources.sort_unstable();
-            let mut left = count;
-            for (_, Reverse(slot)) in sources {
+        let chosen = chosen(pools, places, times)?;
+        for (&(to, wanted), pool) in places.iter().zip(chosen) {
+            let mut left = laid_of(wanted, times);
+            for &(_, Reverse(slot)) in &pool.stacks {
+                // Gone to a place served before.
                 let Some((from, _)) = making.stack(slot) else {
                     continue;
                 };
@@ -292,6 +290,53 @@ impl Judge<'_> {
         }
         Ok(making.ops)
     }
+}
+
+/// The stacks of one kind in the inventory.
+struct Pool {
+    item: ItemTypeId,
+    max_stack: u16,
+    /// One of them.
+    kind: HeldStack,
+    /// How many each holds and its slot, the smallest first.
+    stacks: Vec<(NonZeroU16, Reverse<u16>)>,
+}
+
+/// How many items lie in a place of `wanted` for so many times.
+fn laid_of(wanted: &Ingredient, times: u16) -> u32 {
+    if wanted.wears > 0 {
+        1
+    } else {
+        u32::from(wanted.count) * u32::from(times)
+    }
+}
+
+/// Which of `pools` serves each of `places` for so many times: of the kinds it accepts, the one there is the
+/// most of, the first of as many. Counts alone, so that looking for how many times can be paid costs little.
+fn chosen<'a>(
+    pools: &'a [Pool],
+    places: &[(u16, &Ingredient)],
+    times: u16,
+) -> Result<Vec<&'a Pool>, Rejected> {
+    let total = |pool: &Pool| -> u32 {
+        let counts = pool.stacks.iter().map(|(count, _)| u32::from(count.get()));
+        counts.sum()
+    };
+    let mut left: Vec<(&Pool, u32)> = pools.iter().map(|pool| (pool, total(pool))).collect();
+    let serves = |&(_, wanted): &(u16, &Ingredient)| -> Result<&'a Pool, Rejected> {
+        let count = laid_of(wanted, times);
+        let accepted = left.iter_mut().rev().filter(|(pool, left)| {
+            *left >= count
+                && u32::from(pool.max_stack) >= count
+                && wanted.items.binary_search(&pool.item).is_ok()
+        });
+        let (pool, left) = accepted
+            .max_by_key(|(_, left)| *left)
+            .ok_or(Rejected::Lacking)?;
+        *left -= count;
+        Ok(*pool)
+    };
+    places.iter().map(serves).collect()
 }
 
 /// An inventory as the operations worked out so far leave it.
@@ -453,31 +498,11 @@ fn grid_slot(place: usize) -> Option<u16> {
 /// Where each thing `recipe` takes goes in `grid`, from its top left, the ones that accept the fewest items
 /// first; `None` when it is too small.
 fn places<'a>(recipe: &'a Recipe, grid: &OpenGrid) -> Option<Vec<(u16, &'a Ingredient)>> {
-    let columns = usize::from(grid.columns);
-    let count = usize::from(grid.count);
-    let mut places = Vec::with_capacity(recipe.ingredients.len());
-    if let Some(shape) = &recipe.shape {
-        let rows = count.checked_div(columns)?;
-        if usize::from(shape.columns) > columns || shape.rows() > rows {
-            return None;
-        }
-        for row in 0..shape.rows() {
-            for column in 0..usize::from(shape.columns) {
-                let Some(wanted) = shape.at(column, row) else {
-                    continue;
-                };
-                let slot = grid_slot(row * columns + column)?;
-                places.push((slot, recipe.ingredients.get(wanted)?));
-            }
-        }
-    } else {
-        if recipe.ingredients.len() > count {
-            return None;
-        }
-        for (place, wanted) in recipe.ingredients.iter().enumerate() {
-            places.push((grid_slot(place)?, wanted));
-        }
-    }
+    let places = recipe.places_in(usize::from(grid.columns), usize::from(grid.count))?;
+    let named = |(place, wanted): (usize, usize)| {
+        Some((grid_slot(place)?, recipe.ingredients.get(wanted)?))
+    };
+    let mut places: Vec<_> = places.into_iter().map(named).collect::<Option<_>>()?;
     places.sort_by_key(|(_, wanted)| wanted.items.len());
     Some(places)
 }

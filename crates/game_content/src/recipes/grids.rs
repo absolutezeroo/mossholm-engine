@@ -35,11 +35,30 @@ impl Recipe {
     /// Whether a grid as large as `grid` holds all it takes.
     #[must_use]
     pub fn has_room_in(&self, grid: &SlotGroup) -> bool {
-        let columns = usize::from(grid.columns);
-        let rows = usize::from(grid.count).checked_div(columns).unwrap_or(0);
-        match &self.shape {
-            Some(shape) => usize::from(shape.columns) <= columns && shape.rows() <= rows,
-            None => self.ingredients.len() <= usize::from(grid.count),
+        self.places_in(usize::from(grid.columns), usize::from(grid.count))
+            .is_some()
+    }
+
+    /// Where each thing it takes goes in a grid of `count` places in `columns`, from its top left: the
+    /// place, and which of its ingredients. `None` when it has no room there.
+    #[must_use]
+    pub fn places_in(&self, columns: usize, count: usize) -> Option<Vec<(usize, usize)>> {
+        let Some(shape) = &self.shape else {
+            let each = (0..self.ingredients.len()).map(|wanted| (wanted, wanted));
+            return (self.ingredients.len() <= count).then(|| each.collect());
+        };
+        let rows = count.checked_div(columns)?;
+        if usize::from(shape.columns) > columns || shape.rows() > rows {
+            return None;
         }
+        let mut places = Vec::with_capacity(shape.places.len());
+        for row in 0..shape.rows() {
+            for column in 0..usize::from(shape.columns) {
+                if let Some(wanted) = shape.at(column, row) {
+                    places.push((row * columns + column, wanted));
+                }
+            }
+        }
+        Some(places)
     }
 }

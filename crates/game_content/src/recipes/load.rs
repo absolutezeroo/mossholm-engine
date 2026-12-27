@@ -6,8 +6,8 @@ use game_voxel::ItemTypeId;
 use serde::de::DeserializeOwned;
 
 use super::{
-    GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_RECIPE_FILE_BYTES, Recipe,
-    RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape, problem,
+    GivenFile, Ingredient, IngredientFile, MAX_GRID_SIDE, MAX_INGREDIENTS, MAX_RECIPE_FILE_BYTES,
+    Recipe, RecipeFile, RecipeKind, RecipeKindFile, RecipeTable, Shape, problem,
 };
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
@@ -333,6 +333,9 @@ impl Names<'_> {
 /// The shape a file draws, its empty sides cut.
 fn shape(file: &RecipeFile) -> Result<Option<Shape>, String> {
     let side = usize::from(MAX_GRID_SIDE);
+    if file.keys.len() > MAX_INGREDIENTS {
+        return Err(format!("`keys` has more than {MAX_INGREDIENTS} letters"));
+    }
     let mut letters: BTreeMap<char, u8> = BTreeMap::new();
     for (key, number) in file.keys.keys().zip(1..) {
         let mut chars = key.chars();

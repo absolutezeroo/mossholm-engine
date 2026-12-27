@@ -221,9 +221,9 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 2, 0, 0, 42, 0, 1]).is_err());
     // A throw of 0.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 4, 0, 0, 42, 5, 1, 0]).is_err());
-    // Container variant 2 and slot action 10 do not exist.
+    // Container variant 2 and slot action 11 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
-    assert!(postcard::from_bytes::<ClientIntent>(&[8, 10, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 11, 0, 0]).is_err());
     // UiToClient variant 4 and ScreenValue variant 4 do not exist.
     assert!(postcard::from_bytes::<UiToClient>(&[4, 0]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());

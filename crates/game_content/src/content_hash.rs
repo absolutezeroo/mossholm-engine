@@ -794,6 +794,7 @@ mod tests {
             &ScreenDefs::default(),
             &PackSkies::default(),
             &GaugeTable::default(),
+            &RecipeTable::default(),
         );
         assert_eq!(
             content_hash(
@@ -802,7 +803,8 @@ mod tests {
                 &PackBodies::default(),
                 &ScreenDefs::default(),
                 &PackSkies::default(),
-                &GaugeTable::default()
+                &GaugeTable::default(),
+                &RecipeTable::default(),
             ),
             hash
         );
@@ -828,6 +830,7 @@ mod tests {
                 &ScreenDefs::default(),
                 &PackSkies::default(),
                 &GaugeTable::default(),
+                &RecipeTable::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);
