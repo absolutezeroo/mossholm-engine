@@ -4,7 +4,7 @@
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
-            (kind: Image(texture: "mh_lake_cover_16x9"), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
             (
                 kind: Panel,
                 layout: (width: Percent(100), max_width: Px(1800)),

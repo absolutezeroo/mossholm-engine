@@ -130,6 +130,12 @@ pub enum ElementKind {
         /// height in pixels.
         #[serde(default)]
         fill: Option<Fill>,
+        /// How it takes the shape of its element. Not with a `fill` nor a `slice`.
+        #[serde(default)]
+        fit: ImageFit,
+        /// With `fit: Cover`, the point kept in sight; its middle without.
+        #[serde(default)]
+        focus: Option<Focus>,
     },
     /// The picture of the item of the `List` it is in, where the game gives its items one. In a menu
     /// only; it needs a width and a height.
@@ -427,6 +433,32 @@ impl SlotLook {
             tip_bar_width: self.tip_bar_width.or(base.tip_bar_width),
             tip_bar_height: self.tip_bar_height.or(base.tip_bar_height),
         }
+    }
+}
+
+/// How a texture takes the shape of its element.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+pub enum ImageFit {
+    /// Drawn whole, stretched to that shape.
+    #[default]
+    Stretch,
+    /// Never stretched: it covers the element, and what goes past is cut.
+    Cover,
+}
+
+/// A point of a texture, in percent of it: `(x: 50, y: 50)` is its middle.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Focus {
+    /// From its left, 0 to 100.
+    pub x: u8,
+    /// From its top, 0 to 100.
+    pub y: u8,
+}
+
+impl Default for Focus {
+    fn default() -> Self {
+        Self { x: 50, y: 50 }
     }
 }
 

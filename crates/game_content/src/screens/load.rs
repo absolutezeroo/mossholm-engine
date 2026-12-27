@@ -9,8 +9,8 @@ use game_voxel::registry::is_valid_name;
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
 use super::{
-    Accepts, Click, Element, ElementKind, Errors, Length, MAX_ACCEPTED, MAX_GRID_KINDS,
-    MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
+    Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
+    MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
     MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
     MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
     SlotGroup, SlotHolder, SlotLook, ValueKind, is_color,
@@ -605,8 +605,14 @@ impl<'a> LookCheck<'a> {
                     _ => self.error("a Text takes exactly one of `text` and `value`".to_owned()),
                 }
             }
-            ElementKind::Image { texture, fill } => {
+            ElementKind::Image {
+                texture,
+                fill,
+                fit,
+                focus,
+            } => {
                 self.texture(texture);
+                self.fit(*fit, *focus, fill.is_some());
                 if let Some(fill) = fill
                     && self.is_hud()
                 {
@@ -869,6 +875,22 @@ impl<'a> LookCheck<'a> {
     }
 
     /// A texture has no size of its own in a look, and a nine-slice needs a texture.
+    /// What a texture's `fit` and `focus` ask, beside a `fill` or not.
+    fn fit(&mut self, fit: ImageFit, focus: Option<Focus>, fills: bool) {
+        if fit == ImageFit::Cover && fills {
+            self.error("an Image has a `fill` or `fit: Cover`, not both".to_owned());
+        }
+        match focus {
+            Some(_) if fit != ImageFit::Cover => {
+                self.error("`focus` needs `fit: Cover`".to_owned());
+            }
+            Some(Focus { x, y }) if x > 100 || y > 100 => {
+                self.error(format!("focus ({x}, {y}): expected 0 to 100"));
+            }
+            _ => {}
+        }
+    }
+
     fn drawing(&mut self, element: &Element) {
         let sizes = (element.layout.width, element.layout.height);
         match &element.kind {
@@ -891,6 +913,16 @@ impl<'a> LookCheck<'a> {
                 );
             }
             _ => {}
+        }
+        let covers = matches!(
+            element.kind,
+            ElementKind::Image {
+                fit: ImageFit::Cover,
+                ..
+            }
+        );
+        if covers && element.slice.is_some() {
+            self.error("an Image has a `slice` or `fit: Cover`, not both".to_owned());
         }
         if let Some(slice) = element.slice {
             let textured = element.image.is_some()

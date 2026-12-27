@@ -429,6 +429,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The buttons' states** (`mh_action_*`, `mh_soft_*`): in every menu, a button lights up under the
     mouse and sinks while held, its size and its words not moving; Play of a world open elsewhere, and
     every action while the game is busy, is grey and still easy to read; Tab's outline shows over each.
+    **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
+    stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
     typing, Enter and Escape; the mode and the cheats buttons say what is chosen; with packs installed, their
     switches, and with two games, the choice of the game.

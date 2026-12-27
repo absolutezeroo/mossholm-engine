@@ -9,6 +9,7 @@
 //! - `switch`, `slider`, `cycler`, `text_field`: what edits a value. Each tells its change with
 //!   Bevy's `ValueChange<T>`, of its own `T` (`bool`, `f64`, `usize`, `String`).
 //! - `look`: what a pack's look file says, as `bevy_ui` values.
+//! - `fit`: a picture that covers a node of another shape without being stretched.
 //! - `tabs`: a strip of tabs; the screen spawns the panel of the chosen one, and only it (Tab
 //!   stops on the widgets of a panel hidden with `Display::None`, Bevy 0.20.1).
 //! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus; as a list, no
@@ -17,6 +18,7 @@
 
 pub mod button;
 pub mod cycler;
+pub mod fit;
 pub mod focus;
 pub mod font;
 pub mod look;
@@ -43,7 +45,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((theme::plugin, font::plugin, button::plugin))
         .add_plugins((switch::plugin, slider::plugin, cycler::plugin))
         .add_plugins((text_field::plugin, tabs::plugin))
-        .add_plugins((scroll::plugin, focus::plugin, scale::plugin));
+        .add_plugins((scroll::plugin, focus::plugin, scale::plugin, fit::plugin));
 }
 
 #[cfg(test)]

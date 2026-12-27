@@ -24,6 +24,7 @@ use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
+use crate::ui::fit::Covering;
 use crate::ui::look::{
     colour, framed, image, length, node, opened, picture, revealed, text_colour,
 };
@@ -376,10 +377,18 @@ impl Skin<'_> {
     /// The nodes an element is made of, beside the look's own children.
     fn inside(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
         match &element.kind {
-            ElementKind::Image { texture, fill } => {
+            ElementKind::Image {
+                texture,
+                fill,
+                fit,
+                focus,
+            } => {
                 let picture = self.picture(texture, element.slice);
                 let Some(fill) = fill else {
-                    parent.spawn((covering(), picture));
+                    let mut drawn = parent.spawn((covering(), picture));
+                    if let Some(cut) = Covering::of(*fit, *focus) {
+                        drawn.insert(cut);
+                    }
                     return;
                 };
                 let (window, full) = revealed(
