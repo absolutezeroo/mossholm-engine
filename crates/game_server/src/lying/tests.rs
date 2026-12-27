@@ -3,6 +3,7 @@
 use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkStorage, SUB_BLOCK_UNITS};
 
+use super::motion::Stepped;
 use super::*;
 
 const U: i32 = SUB_BLOCK_UNITS;
@@ -71,6 +72,13 @@ fn agrees(lying: &Lying) {
     }
     let gone = |id: &LyingId| !lying.stacks.contains_key(id);
     assert!(!lying.moving.keys().any(gone));
+    for (&chunk, parked) in &lying.parked {
+        assert!(!parked.is_empty());
+        for id in parked.keys() {
+            assert_eq!(lying.stacks[id].at.0, chunk);
+            assert!(!lying.moving.contains_key(id));
+        }
+    }
 }
 
 #[test]
@@ -165,7 +173,52 @@ fn a_tick_moves_so_many_and_each_in_turn() {
     let before = height(&lying, ids[0]);
     step(&mut lying, (&land.0, &land.1), |_| false, 100);
     assert_eq!(height(&lying, ids[0]), before);
-    assert_eq!(lying.moving.len(), 10);
+    agrees(&lying);
+    // They take no turn from those of a chunk somebody holds, and none is taken for one at rest.
+    assert!(lying.moving.is_empty() && !lying.is_still(ids[0]));
+    let beside = lying.put(lies(40, 20, 0), false).unwrap();
+    let held = |chunk: ChunkPos| chunk.x == 1;
+    for _ in 0..4 {
+        step(&mut lying, (&land.0, &land.1), held, 1);
+    }
+    assert!(height(&lying, beside) < 20 * U);
+    assert_eq!(height(&lying, ids[0]), before);
+    // One that goes, and one a change beside it would wake: parked until somebody comes.
+    lying.remove(ids[9], LyingEnd::Late);
+    lying.wake_around([lying.get(ids[0]).unwrap().body.cell()]);
+    agrees(&lying);
+    step(&mut lying, (&land.0, &land.1), |_| true, 100);
+    agrees(&lying);
+    assert!(lying.parked.is_empty());
+    assert!(ids[..9].iter().all(|&id| height(&lying, id) < before));
+}
+
+/// The chunk below has no room: it waits above, moving no more, and goes on once something left it.
+#[test]
+fn one_a_full_chunk_below_refused_goes_on_once_there_is_room() {
+    let mut land = land();
+    land.0
+        .set_block(BlockPos::new(5, -1, 16), game_voxel::BlockId::AIR);
+    let mut lying = Lying::default();
+    let below = ChunkPos::new(0, -1, 0);
+    let there = lying.put(lies(9, -2, 0), false).unwrap();
+    let id = lying.put(lies(5, 1, 0), true).unwrap();
+    let falls = |lying: &mut Lying| {
+        (0..100).find_map(|_| {
+            let done = run(lying, &land, 1);
+            done.crossings.into_iter().find(|found| found.id == id)
+        })
+    };
+    let crossing = falls(&mut lying).unwrap();
+    assert_eq!(crossing.to, below);
+    lying.stop(crossing);
+    assert!(lying.is_still(id));
+    assert_eq!(falls(&mut lying), None);
+    lying.remove(there, LyingEnd::Late);
+    assert!(!lying.is_still(id));
+    let crossing = falls(&mut lying).unwrap();
+    lying.cross(crossing, 0);
+    agrees(&lying);
 }
 
 #[test]

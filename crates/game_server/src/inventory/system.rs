@@ -136,27 +136,39 @@ impl ItemSystem<'_, '_> {
         };
         let owner = ItemOwner::Player(session.player);
         let thrown = thrown.filter(|_| matches!(action, SlotAction::Drop { .. }));
-        let place = thrown.and_then(|body| {
-            let chunk = body.cell().chunk();
-            let at = (self.ground.open()?).slot(chunk, items, &mut self.saves)?;
-            Some((chunk, at, body))
-        });
-        let planned = {
-            let rules = Rules {
-                items,
-                slots: self.limits.slots,
-                groups,
-                owner,
-                other: container.as_ref().map(|open| Other {
-                    session: open.session,
-                    inventory: open.inventory,
-                    owner: ItemOwner::Block(open.cell),
-                    slots: open.slots,
-                }),
-                ground: place.map(|(_, at, _)| at),
-            };
-            actions::plan(&inventory, &rules, action, || ids.allocate())?
+        let slots = self.limits.slots;
+        let rules = |ground| Rules {
+            items,
+            slots,
+            groups,
+            owner,
+            other: container.as_ref().map(|open| Other {
+                session: open.session,
+                inventory: open.inventory,
+                owner: ItemOwner::Block(open.cell),
+                slots: open.slots,
+            }),
+            ground,
         };
+        let place = match thrown {
+            Some(body) => {
+                // Room is made for it, which may take a look at a whole chunk, only when it misses nothing
+                // else.
+                if let Err(why) = actions::plan(&inventory, &rules(None), action, || None)
+                    && why != Rejected::NoRoom
+                {
+                    return Err(why);
+                }
+                let chunk = body.cell().chunk();
+                let mut floor = self.ground.open();
+                let at =
+                    (floor.as_mut()).and_then(|floor| floor.slot(chunk, items, &mut self.saves));
+                at.map(|at| (chunk, at, body))
+            }
+            None => None,
+        };
+        let ground = place.map(|(_, at, _)| at);
+        let planned = actions::plan(&inventory, &rules(ground), action, || ids.allocate())?;
         let ops = match planned {
             Planned::Select(slot) => return Ok(Some(slot)),
             Planned::Ops(ops) => ops,

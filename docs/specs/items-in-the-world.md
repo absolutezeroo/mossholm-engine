@@ -89,7 +89,7 @@ Each names a number of this run, never the `ItemId`.
 | The world's floor | it lies on it, like a player: nothing falls out of the world |
 | The chunk below or beside is not loaded | it waits at the edge |
 | It crosses into another chunk | the owner changes, one `Move` |
-| Nobody near | it stops where it is and its time stops too |
+| Nobody near | it stops where it is; its time stops too once its chunk leaves the memory (the spawn area's never do: there it goes on) |
 | Time | 5 minutes, then gone. A stack type may say another, or never: `lies: (lasts: S(600))`, `lasts: Forever` |
 | Server stops or crashes while it flies | it is found where it was last written: at the start of its way, or its last chunk |
 | Too many in a chunk (`lying_per_chunk`, 256) | alike ones become one wherever they lie in the chunk; still too many, a throw is refused (the stack stays in hand) and what a block gives replaces the one with the least time left, logged once |

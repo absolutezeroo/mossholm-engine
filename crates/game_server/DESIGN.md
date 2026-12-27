@@ -456,10 +456,11 @@ ADR 0091. `Lying` (`src/lying.rs`) knows where every stack lies that is in a loa
 says here what became of each; `lying` never names it.
 
 `motion::step` moves those that move by `game_sim::step_lying`, `lying_moved_per_tick` at most, in turn, and
-only in chunks some client holds. One the step leaves as it was rests and is walked no more:
+only in chunks some client holds: those of others are parked by chunk, and move again once somebody
+holds it. One the step leaves as it was rests and is walked no more:
 `Lying::wake_around` puts back those beside a changed cell (past 256 such cells in a tick, all those of their
 chunks). One whose way leads into another chunk is given back as a `Crossing`: it goes there only once it
-is that chunk's.
+is that chunk's. One that a full chunk above or below refuses rests at the edge, and tries again when a stack leaves that chunk.
 
 `inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.
 `lie` runs once a simulated tick, after what each player did in it: reads, motion, crossings, joins, ends,

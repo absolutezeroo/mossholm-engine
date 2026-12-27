@@ -20,9 +20,10 @@ use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint}
 use game_protocol::ItemId;
 
 use crate::{
-    ColumnKey, IdentityKey, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability,
-    StoredGauge, StoredGrants, StoredPlayer, StoredStack, StoredStatus, StoredTimed, SurfaceEntry,
-    TickBatch, TimedRecord, WorldDb, WorldProbe, latest_schema_version,
+    ColumnKey, IdentityKey, LyingPlace, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
+    StoredCapability, StoredGauge, StoredGrants, StoredLying, StoredPlayer, StoredStack,
+    StoredStatus, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb, WorldProbe,
+    latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -125,7 +126,7 @@ const MIGRATIONS: [(i64, &str); 19] = [
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 11] = [
+const ROWS: [(i64, &[&str]); 12] = [
     (
         WORLD,
         &[
@@ -204,6 +205,14 @@ const ROWS: [(i64, &[&str]); 11] = [
         &[
             "INSERT INTO player_status (player, status, times, left_ticks) \
            VALUES (1, 'ns:slow', 2, 90), (1, 'ns:wet', 1, NULL)",
+        ],
+    ),
+    (
+        LYING_STACKS,
+        &[
+            "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
+             VALUES (3, 'mossholm_survival:stone', 2, 3, 4611692615496105984, 6)",
+            "INSERT INTO lying (item_id, x, y, z, ticks_left) VALUES (3, 4096, 8192, 12288, 900)",
         ],
     ),
 ];
@@ -377,6 +386,36 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         });
     }
     assert_eq!(client.mod_data_blocking().unwrap(), mods, "{what}");
+
+    let mut lying = Vec::new();
+    if has(LYING_STACKS) {
+        lying.push(StoredLying {
+            stack: StoredStack {
+                item: ItemId::new(3).unwrap(),
+                name: "mossholm_survival:stone".to_owned(),
+                quantity: NonZeroU16::new(2).unwrap(),
+                slot: 6,
+                wear: 0,
+                data: None,
+                inside: Vec::new(),
+            },
+            place: Some(LyingPlace {
+                at: SubBlockPos::new(4096, 8192, 12288),
+                left: Some(900),
+            }),
+        });
+    }
+    let chunks: Vec<_> = lying.iter().map(|_| key(1)).collect();
+    assert_eq!(client.lying_chunks_blocking().unwrap(), chunks, "{what}");
+    let mut pending = loads.try_load_lying(key(1)).unwrap();
+    let stored = loop {
+        match pending.try_answer() {
+            Ok(answer) => break answer.unwrap(),
+            Err(waits) => pending = waits,
+        }
+        std::thread::yield_now();
+    };
+    assert_eq!(stored, lying, "{what}");
 
     // No id already given is reserved again.
     let next = client.reserve_item_ids_blocking(NonZeroU32::MIN).unwrap();

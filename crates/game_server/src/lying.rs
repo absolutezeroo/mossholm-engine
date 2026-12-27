@@ -26,7 +26,7 @@ use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
 
 use crate::schedule::ServerSet;
 use crate::streaming::ChunkStream;
-pub(crate) use motion::{Crossing, Stepped, step};
+pub(crate) use motion::{Crossing, step};
 pub(crate) use rules::LyingRules;
 pub(crate) use tell::tell_lying;
 
@@ -150,6 +150,13 @@ pub struct Lying {
     cells: BTreeSet<(BlockPos, LyingId)>,
     /// Those that move; `true` once clients were told that they do.
     moving: BTreeMap<LyingId, bool>,
+    /// Those that would move, in the chunks no client holds: likewise, by chunk.
+    parked: BTreeMap<ChunkPos, BTreeMap<LyingId, bool>>,
+    /// The last of those chunks looked at: the next tick goes on after it.
+    looked: Option<ChunkPos>,
+    /// By a chunk that did not take them, those that rest at its edge: stepped again once it may. One that
+    /// went since may be named still.
+    refused: BTreeMap<ChunkPos, BTreeSet<LyingId>>,
     /// The last one stepped: the next tick goes on after it.
     stepped: Option<LyingId>,
     /// Those that go by themselves, the first first.
@@ -200,6 +207,7 @@ impl Lying {
     pub(crate) fn read(&mut self, chunk: ChunkPos) {
         self.stored.remove(&chunk);
         self.wanted.remove(&chunk);
+        self.wake_refused(chunk);
     }
 
     /// The stacks of `chunk` cannot be read: they stay where they are, and nothing is put beside them.
@@ -223,10 +231,18 @@ impl Lying {
 
     /// Whether it rests.
     pub(crate) fn is_still(&self, id: LyingId) -> bool {
-        !self.moving.contains_key(&id)
+        !self.moving.contains_key(&id) && !self.is_parked(id)
+    }
+
+    fn is_parked(&self, id: LyingId) -> bool {
+        let chunk = self.stacks.get(&id).map(|lies| lies.at.0);
+        chunk
+            .and_then(|chunk| self.parked.get(&chunk))
+            .is_some_and(|parked| parked.contains_key(&id))
     }
 
     /// How many lie in `chunk`.
+    #[cfg(test)]
     pub(crate) fn len_in(&self, chunk: ChunkPos) -> usize {
         self.chunks.get(&chunk).map_or(0, BTreeMap::len)
     }
@@ -339,7 +355,7 @@ impl Lying {
     }
 
     /// The other chunk does not take what `crossing` says: it falls straight down on its side of the edge, or
-    /// rests there when it was going nowhere else.
+    /// rests there when it was going nowhere else, until the other chunk has room.
     pub(crate) fn stop(&mut self, crossing: Crossing) {
         let id = crossing.id;
         let Some(lies) = self.stacks.get_mut(&id) else {
@@ -355,6 +371,7 @@ impl Lying {
             self.moves(id, &lies);
         } else {
             self.rest(id);
+            self.refused.entry(crossing.to).or_default().insert(id);
         }
     }
 
@@ -411,7 +428,21 @@ impl Lying {
             woken.extend(self.in_chunk(chunk).map(|(_, id)| id));
         }
         for id in woken {
+            self.wake(id);
+        }
+    }
+
+    /// `id` is stepped again, if it is there: once a client holds its chunk when none does.
+    fn wake(&mut self, id: LyingId) {
+        if self.stacks.contains_key(&id) && !self.is_parked(id) {
             self.moving.entry(id).or_insert(false);
+        }
+    }
+
+    /// `chunk` may take one more: those it refused try again.
+    fn wake_refused(&mut self, chunk: ChunkPos) {
+        for id in self.refused.remove(&chunk).into_iter().flatten() {
+            self.wake(id);
         }
     }
 
@@ -469,6 +500,12 @@ impl Lying {
         self.leave_slot(lies.at, id);
         self.cells.remove(&(lies.body.cell(), id));
         self.moving.remove(&id);
+        if let Some(parked) = self.parked.get_mut(&lies.at.0) {
+            parked.remove(&id);
+            if parked.is_empty() {
+                self.parked.remove(&lies.at.0);
+            }
+        }
         if let Some(until) = lies.until {
             self.ends.remove(&(until, id));
         }
@@ -484,6 +521,7 @@ impl Lying {
                 self.chunks.remove(&chunk);
             }
         }
+        self.wake_refused(chunk);
     }
 
     fn happens(&mut self, lies: &Lies, event: LyingEvent) {

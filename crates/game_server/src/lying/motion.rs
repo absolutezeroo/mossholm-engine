@@ -1,6 +1,9 @@
 //! One tick of the stacks that move (ADR 0091), by the function the clients draw their way with
 //! ([`step_lying`]).
 
+use std::collections::BTreeMap;
+use std::ops::Bound;
+
 use game_protocol::LyingId;
 use game_sim::{LyingBody, VoxelWorld, step_lying};
 use game_voxel::{BlockRegistry, ChunkPos};
@@ -26,8 +29,11 @@ pub(crate) struct Stepped {
     pub stepped: Vec<LyingId>,
 }
 
+/// The chunks nobody held where some would move, looked at again per tick.
+const PARKED_LOOKED: usize = 64;
+
 /// Moves those that move, `most` at most, those after the last one moved first. Only where `held` says some
-/// client holds the chunk: elsewhere they wait.
+/// client holds the chunk: elsewhere they are parked, and take no turn from the others, until one does.
 pub(crate) fn step(
     lying: &mut Lying,
     (world, blocks): (&VoxelWorld, &BlockRegistry),
@@ -35,17 +41,22 @@ pub(crate) fn step(
     most: usize,
 ) -> Stepped {
     let mut done = Stepped::default();
+    unpark(lying, &held);
     if lying.moving.is_empty() {
         return done;
     }
-    let turn = turn(lying, most);
+    let turn = after(&lying.moving, lying.stepped, most);
     lying.stepped = turn.last().copied();
-    for &id in &turn {
+    for id in turn {
         let Some(lies) = lying.stacks.get_mut(&id) else {
             lying.moving.remove(&id);
             continue;
         };
-        if !held(lies.at.0) {
+        let chunk = lies.at.0;
+        if !held(chunk) {
+            if let Some(told) = lying.moving.remove(&id) {
+                lying.parked.entry(chunk).or_default().insert(id, told);
+            }
             continue;
         }
         let was = lies.body;
@@ -53,6 +64,7 @@ pub(crate) fn step(
         let Some(now) = step_lying(world, blocks, &was) else {
             continue;
         };
+        done.stepped.push(id);
         if now == was {
             if lying.rest(id) {
                 done.rested.push(id);
@@ -65,7 +77,7 @@ pub(crate) fn step(
             continue;
         }
         let (cell, to) = (was.cell(), now.cell());
-        if to.chunk() != lies.at.0 {
+        if to.chunk() != chunk {
             done.crossings.push(Crossing {
                 id,
                 to: to.chunk(),
@@ -81,19 +93,34 @@ pub(crate) fn step(
         }
         lying.moves(id, &lies);
     }
-    done.stepped = turn;
     done
 }
 
-/// Whose turn it is: `most` at most, from the one after the last, each once.
-fn turn(lying: &Lying, most: usize) -> Vec<LyingId> {
-    let ids = || lying.moving.keys().copied();
-    let Some(last) = lying.stepped else {
-        return ids().take(most).collect();
+/// Those parked in the chunks some client holds by now move again.
+fn unpark(lying: &mut Lying, held: impl Fn(ChunkPos) -> bool) {
+    if lying.parked.is_empty() {
+        return;
+    }
+    let looked = after(&lying.parked, lying.looked, PARKED_LOOKED);
+    lying.looked = looked.last().copied();
+    for chunk in looked.into_iter().filter(|&chunk| held(chunk)) {
+        lying
+            .moving
+            .extend(lying.parked.remove(&chunk).into_iter().flatten());
+    }
+}
+
+/// The keys whose turn it is: `most` at most, from the one after `last`, each once.
+fn after<K: Copy + Ord, V>(map: &BTreeMap<K, V>, last: Option<K>, most: usize) -> Vec<K> {
+    let keys = || map.keys().copied();
+    let Some(last) = last else {
+        return keys().take(most).collect();
     };
-    let after = lying
-        .moving
-        .range((std::ops::Bound::Excluded(last), std::ops::Bound::Unbounded));
-    let before = ids().take_while(|&id| id <= last);
-    after.map(|(&id, _)| id).chain(before).take(most).collect()
+    let after = map.range((Bound::Excluded(last), Bound::Unbounded));
+    let before = keys().take_while(|&key| key <= last);
+    after
+        .map(|(&key, _)| key)
+        .chain(before)
+        .take(most)
+        .collect()
 }

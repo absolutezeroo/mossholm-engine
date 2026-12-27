@@ -323,6 +323,57 @@ fn a_full_chunk_takes_no_more() {
     assert_eq!(held(&app, thrower)[1], (2, BLOCK.to_owned(), 95));
 }
 
+/// Making room is work: a request that is wrong anyway has none done for it.
+#[test]
+fn a_wrong_throw_makes_no_room() {
+    let mut app = game();
+    app.insert_resource(LyingLimits {
+        per_chunk: 2,
+        ..LyingLimits::default()
+    });
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9), (1, OTHER, 2)]);
+    throw(&mut app, thrower, (0, 1), still(2 * U)).unwrap();
+    throw(&mut app, thrower, (0, 1), still(9 * U)).unwrap();
+    let before = recorded(&app).len();
+    let refused = throw(&mut app, thrower, (1, 3), still(5 * U));
+    assert_eq!(refused, Err(Rejected::Invalid));
+    assert_eq!((lying(&app).len(), recorded(&app).len()), (2, before));
+    // A right one has: the two alike are one.
+    throw(&mut app, thrower, (1, 2), still(5 * U)).unwrap();
+    assert_eq!(lying(&app).len(), 2);
+}
+
+/// One above a chunk with no room falls into it once a stack there goes.
+#[test]
+fn one_over_a_full_chunk_falls_once_there_is_room() {
+    let mut app = game();
+    app.insert_resource(LyingLimits {
+        per_chunk: 1,
+        lifetime: Some(100),
+        ..LyingLimits::default()
+    });
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    for x in [5, 9] {
+        world.set_block(BlockPos::new(x, -1, 16), game_voxel::BlockId::AIR);
+        let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
+        world.set_block(BlockPos::new(x, -3, 16), stone);
+    }
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9), (1, OTHER, 2)]);
+    let half = U / 2;
+    let over = |x| LyingBody::still(SubBlockPos::new(x * U + half, 0, 16 * U + half));
+    let below = ChunkPos::new(0, -1, 0);
+    throw(&mut app, thrower, (0, 9), over(5)).unwrap();
+    ticks(&mut app, 60);
+    assert_eq!(lying(&app), [(below, BLOCK.to_owned(), 9)]);
+    throw(&mut app, thrower, (1, 2), over(9)).unwrap();
+    ticks(&mut app, 30);
+    let waits = [(below, BLOCK.to_owned(), 9), (HERE, OTHER.to_owned(), 2)];
+    assert_eq!(lying(&app), waits);
+    // The first one's time is over.
+    ticks(&mut app, 20);
+    assert_eq!(lying(&app), [(below, OTHER.to_owned(), 2)]);
+}
+
 #[test]
 fn nothing_is_thrown_nor_picked_up_while_the_world_is_not_saved() {
     let mut app = game();

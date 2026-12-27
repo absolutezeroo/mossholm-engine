@@ -271,15 +271,20 @@ impl Floor<'_> {
         with: With<'_>,
     ) {
         let With { items, saves } = with;
+        // Those with no room, as long as nothing left them: asked once.
+        let mut full = BTreeSet::new();
         for crossing in crossings {
             let to = crossing.to;
             // What lies there is being read: it waits for that.
             if self.lying.wanted().contains(&to) {
                 continue;
             }
-            let slot = (world.chunk(to).is_some())
+            let slot = (world.chunk(to).is_some() && !full.contains(&to))
                 .then(|| self.slot(to, items, saves))
                 .flatten();
+            if slot.is_none() {
+                full.insert(to);
+            }
             let moved = slot.and_then(|at| {
                 let (lies, held) = self.held(crossing.id)?;
                 let (chunk, op) = (
@@ -300,6 +305,7 @@ impl Floor<'_> {
                 };
                 apply_across(&mut sides, &op);
                 self.keep(chunk, from);
+                full.remove(&chunk);
                 Some(at.slot)
             });
             match moved {
@@ -511,7 +517,7 @@ impl ItemSystem<'_, '_> {
         let Some((lies, held)) = floor.held(id) else {
             return false;
         };
-        let (chunk, slot) = lies.at;
+        let chunk = lies.at.0;
         let ops = picked_up(
             &inventory,
             (held, saved(lies, held)),
