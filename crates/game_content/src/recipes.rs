@@ -12,15 +12,18 @@ use game_voxel::registry::is_valid_name;
 use serde::{Deserialize, Serialize};
 
 use crate::items::{ItemRegistry, MAX_STACK};
+use crate::screens::MAX_GRID_SIDE;
 
 mod fits;
 mod grids;
 mod load;
+mod rivals;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
+pub use rivals::Rivals;
 
 /// The most recipes a set of packs may have.
 pub const MAX_RECIPES: usize = 8_192;
@@ -28,8 +31,6 @@ pub const MAX_RECIPES: usize = 8_192;
 pub const MAX_RECIPE_KINDS: usize = 256;
 /// The most bytes one recipe's file may have, checked before it is parsed.
 pub const MAX_RECIPE_FILE_BYTES: usize = 16 * 1024;
-/// The most columns, and the most rows, of a grid.
-pub const MAX_GRID_SIDE: u8 = 9;
 /// The most ingredients of one recipe: every place of the largest grid.
 pub const MAX_INGREDIENTS: usize = MAX_GRID_SIDE as usize * MAX_GRID_SIDE as usize;
 /// The most stacks one recipe gives.
@@ -74,6 +75,10 @@ pub struct RecipeFile {
     /// What it gives; the first is what the grid shows.
     #[serde(default)]
     pub gives: Vec<GivenFile>,
+    /// The seconds it takes in a block that `works`, 0.05 to 86400; what the block says when left out. A
+    /// grid makes it at once.
+    #[serde(default, deserialize_with = "crate::seconds::seconds_or_none")]
+    pub takes_s: Option<u32>,
     /// The tab of the recipe book it is in: 1 to 32 of `[a-z0-9_]`.
     #[serde(default)]
     pub group: Option<String>,
@@ -117,6 +122,16 @@ pub struct GivenFile {
     /// How many, 1 to what one stack of it holds (1).
     #[serde(default = "one")]
     pub count: u16,
+    /// How often it is given, in a thousand, 1 to 1000 (1000: always). The first thing given always is.
+    #[serde(default = "always")]
+    pub chance: u16,
+}
+
+/// The chance of what is always given, in a thousand.
+pub const ALWAYS: u16 = 1_000;
+
+fn always() -> u16 {
+    ALWAYS
 }
 
 fn one() -> u16 {
@@ -154,6 +169,21 @@ pub struct Recipe {
     /// The first is what the grid shows.
     pub gives: Vec<(ItemTypeId, u16)>,
     pub group: Option<String>,
+    /// The milliseconds it takes in a block that works, when it says so. The server's alone, as `chances`:
+    /// neither is hashed nor sent.
+    #[serde(skip)]
+    pub takes_ms: Option<u32>,
+    /// How often each of `gives` is given, in a thousand; empty when all always are.
+    #[serde(skip)]
+    pub chances: Vec<u16>,
+}
+
+impl Recipe {
+    /// How often its `gives` numbered `which` is given, in a thousand.
+    #[must_use]
+    pub fn chance(&self, which: usize) -> u16 {
+        self.chances.get(which).copied().unwrap_or(ALWAYS)
+    }
 }
 
 /// One thing a recipe takes: so many of any of these items.

@@ -87,6 +87,16 @@ The world's database: one SQLite file per world (`<world folder>/world.sqlite`, 
 
 **Cells time changes** (`src/chunk/timed.rs`, migration `20261223120000_timed_cells`, ADR 0053, step K16): `timed_cell` (`chunk`, `local`, `anchor`, `progress`, `speed`, `seed`; `WITHOUT ROWID`, `(chunk, local)`), one small row per cell whose block a process changes as time passes, all the server needs to work its stage out at any time (`game_sim::Process`): a row is written when the block comes, when something changes how fast it goes, and deleted when it is gone, never as time passes. `timed_chunk` (`chunk`, `released`): the world's clock when a chunk with such cells left the loaded world, deleted when it is back; a chunk loaded when the world stopped, or was killed, gets its row when the world opens (`Request::ReleaseTimed`, one key search per chunk), so a run that never loads it counts as time away. Rows rather than a blob a chunk, unlike the chunks themselves: a change touches one cell, and a blob would be written whole for it, or need a journal of its own. Written only through `TickBatch::timed` (`TimedWrite { chunk, local, record }`: upsert, or delete with `None`) and `TickBatch::released` (`TimedRelease { chunk, at }`), after the surfaces in the tick's transaction (before `TICK_CHUNKS_WRITTEN`), at most one write per cell and one release per chunk (`InvalidBatch`). Read with the chunk, in its read transaction (`StoredChunk::timed`, a `StoredTimed`: one short statement more for a chunk without any, which is most of them; `released` only when there are cells). A row a load cannot read is left out and counted (`unreadable`), never a quarantine: the block is in the chunk, only how far it was in its stage is lost. Rows of a chunk that was never saved are not read: it is generated again, and its cells written over. Its `down` drops both tables: every block then begins its stage again. Tests `src/chunk/timed/tests.rs` (rows, set, replaced and deleted, refused batches, the schema's checks, a damaged row), `tests/kill.rs` (every tick with edits sets or deletes records of a chunk it edits and moves its release, on its own RNG stream, compared through the chunk load).
 
+### The work of blocks
+
+**The work of blocks** (`src/chunk/work.rs`, migration `20261227230000_block_work`, ADR 0092): `block_work`, one row for
+each block at work that makes recipes by itself: its recipe by name (none for a fire that burns out alone), how much is
+done, how long what burns still burns and burned in all, and the world's clock at which that was so (`WorkRecord`). As
+for the cells time changes, a row is written when the course of the work changes, never as time passes, through
+`TickBatch::work` in the transaction of the stacks it takes and gives; read with its chunk (`StoredWork`), a row that
+cannot be read being left out and counted. A rewrite of a chunk deletes its rows. Its `down` drops the table: every block
+begins again. Tests `src/chunk/work.rs`, `src/database/tests.rs`, `src/writer/tests.rs`.
+
 ## Players and permissions
 
 ### Players

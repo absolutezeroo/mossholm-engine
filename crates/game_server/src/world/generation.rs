@@ -56,6 +56,7 @@ use game_voxel::ChunkPos;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks};
 use super::block_data::{BlockData, LoadedData};
+use super::block_work::{BlockWork, LoadedWork};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorkPlaces, WorldClock, WorldDatabase,
@@ -109,10 +110,11 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// What takes in what the blocks of a loaded chunk keep for mods.
+/// What takes in what the blocks of a loaded chunk keep: for mods, and of the work they do alone.
 #[derive(SystemParam)]
 pub(crate) struct BlockDataInputs<'w> {
     data: Option<ResMut<'w, BlockData>>,
+    work: Option<ResMut<'w, BlockWork>>,
     blocks: Option<Res<'w, Blocks>>,
 }
 
@@ -120,12 +122,18 @@ impl BlockDataInputs<'_> {
     fn arrived(
         &mut self,
         pos: ChunkPos,
-        stored: LoadedData,
+        (stored, worked): (LoadedData, LoadedWork),
         world: &VoxelWorld,
         saves: &mut ChunkSaves,
     ) {
-        if let (Some(data), Some(blocks)) = (&mut self.data, &self.blocks) {
+        let Some(blocks) = &self.blocks else {
+            return;
+        };
+        if let Some(data) = &mut self.data {
             data.arrived(pos, stored, world, blocks, saves);
+        }
+        if let Some(work) = &mut self.work {
+            work.arrived(pos, worked, world, blocks, saves);
         }
     }
 }
@@ -453,11 +461,12 @@ pub(crate) fn collect_generated(
                 message,
                 journal_rows,
                 data,
+                work,
                 owes,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
-                kept.arrived(pos, data, &world, &mut saves);
+                kept.arrived(pos, (data, work), &world, &mut saves);
                 if let Some(lying) = &mut lying {
                     lying.arrived(pos);
                 }

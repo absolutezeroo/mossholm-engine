@@ -5,11 +5,18 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v53 — 2026-12-27
+
+- What mods show on a stack's tooltip. `WireStack` ends with `mark`, a varint of 32 bits, 0 for a stack with no data: stacks of different data have different marks, and the client neither merges nor spreads across them. New variant 6 of `UiToClient`, `Label { mark, label }`: `lines`, at most 4, each a text of 64 bytes and at most 4 values of 32; `bar`, an option of a varint of 16 bits, 10000 when full. Sent before each message of slots that shows its mark. Under 1,200 bytes.
+- `MAX_SLOT_CHANGES` is 42, no longer 48, so that the largest `Slots` stays under 1,200 bytes.
+- Goldens, for the owner's review: `ui_messages` (the two lines of `Slots` end each stack with its mark, one line added); `PROTOCOL_VERSION` 53: the LAN token request's and announcement's version byte becomes `35` (`tests/lan_golden.rs`).
+
 ## v52 — 2026-12-27
 
-- What mods show on a stack's tooltip. `WireStack` ends with `mark`, a varint of 32 bits, 0 for a stack with no data: stacks of different data have different marks, and the client neither merges nor spreads across them. New variant 4 of `UiToClient`, `Label { mark, label }`: `lines`, at most 4, each a text of 64 bytes and at most 4 values of 32; `bar`, an option of a varint of 16 bits, 10000 when full. Sent before each message of slots that shows its mark. Under 1,200 bytes.
-- `MAX_SLOT_CHANGES` is 42, no longer 48, so that the largest `Slots` stays under 1,200 bytes.
-- Goldens, for the owner's review: `ui_messages` (the two lines of `Slots` end each stack with its mark, one line added); `PROTOCOL_VERSION` 52: the LAN token request's and announcement's version byte becomes `34` (`tests/lan_golden.rs`).
+- Blocks that work alone (ADR 0092). New variant 4 of `UiToClient`, `ScreenCourse { session, value, from, to, ticks }`: a varint, one byte, two zigzag varints and a varint. A number of the open screen goes evenly from `from` to `to` in that many server ticks. Sent on the `Ui` channel to the player whose screen shows the block, at its opening and when the course of the work changes, never as time passes: at most two for a change.
+- What became of a craft (ADR 0092). New variant 5 of `UiToClient`, `RecipeMade { session, recipe, times, stop }`: three varints of 16 bits and an option of a new enum, `RecipeStop` (`Lacking` 0, `NoRoom` 1, `NotHere` 2, `Changed` 3, `Refused` 4, `NotNow` 5). One for each `SlotAction::Craft` done or refused on an open screen, and for a `FillGrid` that laid nothing; none for what the rate drops. Sent on the `Ui` channel before the slots that change.
+- What the slots of a container accept, the time a recipe takes, how often it gives a thing and what burns are the server's alone: neither hashed nor sent. A stack put where it does not go is answered by the slots as they are.
+- Goldens, for the owner's review: `ui_messages` (three lines added); `PROTOCOL_VERSION` 52: the LAN token request's and announcement's version byte becomes `34` (`tests/lan_golden.rs`).
 
 ## v51 — 2026-12-27
 

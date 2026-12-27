@@ -85,6 +85,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<pick::Picked>()
         .init_resource::<pick::Dragged>()
         .init_resource::<made::MadeNow>()
+        .init_resource::<made::Answer>()
         .init_resource::<made::Taken>()
         .init_resource::<book::Book>()
         .init_resource::<ItemIcons>()
@@ -132,6 +133,8 @@ pub fn plugin(app: &mut App) {
                 (
                     server::tell_actions,
                     server::tell_closed,
+                    // Before what is told in this frame, which begins now.
+                    server::run_numbers,
                     server::follow_server,
                     server::draw,
                 )

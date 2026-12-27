@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_content::recipes::{Grid, Laid, RecipeTable};
 use game_content::screens::SlotGroup;
-use game_protocol::{Container, FIRST_GRID_SLOT, SlotAction, SlotRef, WireStack};
+use game_protocol::{Container, FIRST_GRID_SLOT, RecipeStop, SlotAction, SlotRef, WireStack};
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
@@ -18,7 +18,8 @@ use super::slots::{
 };
 use super::view::{SlotNode, SlotStyle};
 use super::{ScreenRoot, pick::Picked};
-use crate::net::inventory::{InventoryMirror, ScreenRequest};
+use crate::net::inventory::{InventoryMirror, RecipeMade, ScreenRequest};
+use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 
 /// The node of a look's `Made` element.
@@ -28,6 +29,33 @@ pub(super) struct MadeNode;
 /// What the open screen's grid makes now.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct MadeNow(pub(super) Option<Made>);
+
+/// What the server last said of a recipe asked for: told while the pointer stays on what was clicked.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Answer(pub(super) Option<RecipeMade>);
+
+impl Answer {
+    /// What the player reads of it, each time giving `count` things: how many there are now, and why not more.
+    pub(super) fn words(made: RecipeMade, count: u16, texts: &Texts) -> String {
+        let mut told = Vec::new();
+        if made.times > 0 {
+            let all = u32::from(made.times) * u32::from(count);
+            told.push(texts.say("mossholm.recipes.made", &[&all]));
+        }
+        let why = made.stop.and_then(|stop| match stop {
+            // As many as could be is what is asked for with Shift: the number says it.
+            RecipeStop::Lacking if made.times > 0 => None,
+            RecipeStop::Lacking => Some("mossholm.recipes.stop.lacking"),
+            RecipeStop::NoRoom => Some("mossholm.recipes.stop.no_room"),
+            RecipeStop::NotHere => Some("mossholm.recipes.stop.not_here"),
+            RecipeStop::Changed => Some("mossholm.recipes.stop.changed"),
+            RecipeStop::Refused => Some("mossholm.recipes.stop.refused"),
+            RecipeStop::NotNow => Some("mossholm.recipes.stop.not_now"),
+        });
+        told.extend(why.map(|why| texts.get(why)));
+        told.join("\n")
+    }
+}
 
 /// One time of a recipe.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

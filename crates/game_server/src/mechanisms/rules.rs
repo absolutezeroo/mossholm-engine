@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::prelude::Resource;
-use game_content::blocks::{ScriptedBlock, ServerRules};
-use game_content::items::{ConsumedItems, LyingItems};
+use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
+use game_content::items::{ConsumedItems, FuelItems, LyingItems};
+use game_content::screens::SlotRules;
 use game_content::statuses::PackStatuses;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry};
@@ -30,6 +31,18 @@ pub struct BlockContainers(pub(crate) Arc<BTreeMap<String, String>>);
 /// type name: no mechanism either.
 #[derive(Resource, Clone, Default, Debug)]
 pub struct BlockScreens(pub(crate) Arc<BTreeMap<String, String>>);
+
+/// The blocks that make recipes by themselves (`works`, ADR 0092), by type name, what burns in them, and
+/// what the slots of the blocks' containers take: no mechanism either.
+#[derive(Resource, Clone, Default, PartialEq, Eq, Debug)]
+pub struct BlockWorks(pub(crate) Arc<PackWorks>);
+
+#[derive(Default, PartialEq, Eq, Debug)]
+pub(crate) struct PackWorks {
+    pub(crate) blocks: BTreeMap<String, WorkingBlock>,
+    pub(crate) fuels: FuelItems,
+    pub(crate) slots: SlotRules,
+}
 
 /// The names of the block types that declare `keeps_data`, the list the rules hand on.
 #[derive(Resource, Clone, Default, Debug)]
@@ -92,6 +105,8 @@ pub struct ContentRules {
     pub consumed: Arc<ConsumedItems>,
     /// What becomes of the items that lie in the world (ADR 0091), by name: likewise.
     pub lying: Arc<LyingItems>,
+    /// The blocks that work alone, and what slots take: likewise.
+    pub works: BlockWorks,
 }
 
 impl ContentRules {
@@ -118,6 +133,10 @@ impl ContentRules {
             containers,
             opens,
             keeps_data,
+            works,
+            fuels,
+            accepts: _,
+            slots,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
@@ -141,6 +160,11 @@ impl ContentRules {
             containers: BlockContainers(Arc::new(containers.clone())),
             opens: BlockScreens(Arc::new(opens.clone())),
             keeping: BlocksKeeping(Arc::new(keeps_data.clone())),
+            works: BlockWorks(Arc::new(PackWorks {
+                blocks: works.clone(),
+                fuels: fuels.clone(),
+                slots: slots.clone(),
+            })),
         }
     }
 }

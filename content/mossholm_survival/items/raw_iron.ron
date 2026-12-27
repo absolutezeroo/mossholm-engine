@@ -1,0 +1,2 @@
+// The item `mossholm_survival:raw_iron`: what its ore gives, to be smelted.
+(stack: (max: 64))

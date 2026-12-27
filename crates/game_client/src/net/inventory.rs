@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, Label, MAX_SLOT_CHANGES, ScreenValue, Seen, SlotAction, SlotChange,
-    SlotRef, UiToClient, WireStack,
+    ClientIntent, Container, Label, MAX_SLOT_CHANGES, RecipeStop, ScreenValue, Seen, SlotAction,
+    SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use lightyear::prelude::client::Client;
@@ -35,6 +35,27 @@ pub(crate) enum ScreenTold {
     Close {
         session: u16,
     },
+    /// The number goes evenly from one to the other in so many server ticks.
+    Course {
+        session: u16,
+        value: u8,
+        from: i32,
+        to: i32,
+        ticks: u32,
+    },
+    /// What became of the recipe asked for there.
+    Made {
+        session: u16,
+        made: RecipeMade,
+    },
+}
+
+/// How often a recipe was made, and why not more when it was fewer than asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct RecipeMade {
+    pub(crate) recipe: u16,
+    pub(crate) times: u16,
+    pub(crate) stop: Option<RecipeStop>,
 }
 
 /// What the player asks of screens.
@@ -238,6 +259,32 @@ impl InventoryMirror {
                 self.container = self.container.take().filter(|copy| copy.session != session);
                 Some(ScreenTold::Close { session })
             }
+            UiToClient::ScreenCourse {
+                session,
+                value,
+                from,
+                to,
+                ticks,
+            } => Some(ScreenTold::Course {
+                session,
+                value,
+                from,
+                to,
+                ticks,
+            }),
+            UiToClient::RecipeMade {
+                session,
+                recipe,
+                times,
+                stop,
+            } => Some(ScreenTold::Made {
+                session,
+                made: RecipeMade {
+                    recipe,
+                    times,
+                    stop,
+                },
+            }),
         }
     }
 }

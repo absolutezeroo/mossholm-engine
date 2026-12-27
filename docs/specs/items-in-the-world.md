@@ -3,7 +3,7 @@
 Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
 told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
 tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
-the scripts, and the drops of the survival pack, which are L5. L3 is written, neither built nor
+the scripts. L3 is written, neither built nor
 tested yet. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
@@ -267,17 +267,21 @@ components: [
     interact(action: use),
     container(screen: "mossholm_survival:furnace"),
     works(
-        kinds: ["mossholm_survival:smelting"],
         input: "input", output: "output",      // groups of slots of its screen
         fuel: "fuel",                          // left out: it needs none
-        speed: 100,
-        state: { "lit": "on" },                // while it works
+        speed: 100,                            // in percent
+        takes_s: 10,                           // what a recipe that says no time takes
+        state: { "lit": true },                // while it works
+        done: "done", burning: "burning",      // values of its screen
     ),
 ]
 ```
 
-An item says `fuel: (burns_s: 80)`. A recipe of such a kind says `takes_s: 10`, and may give with a `chance`.
-The screen's file says what a group accepts: `accepts: Fuel`, `accepts: "#ns:tag"`, `accepts: Nothing` (the output).
+The kinds of place it is are what its input group `makes`, as a grid's. An item says `fuel: (burns_s: 80)`, with
+`leaves` for what held it. A recipe may say `takes_s: 10`, and `chance` (in a thousand) on what it gives after the
+first. The screen's file says what a group accepts: `accepts: Fuel`, `accepts: Items(["ns:item", "#ns:tag"])`,
+`accepts: Nothing` (the output); a group that `makes` takes only what its recipes take. That holds for a click, a
+swap, a shift-click and a script's insertion, on the server; what was there before stays and may be taken out.
 
 **It is not a loop.** What is kept is: which recipe, since when, until when the fuel burns. The next moment
 something happens is one date in a queue. A chunk that comes back is caught up to now in one computation,
@@ -288,33 +292,65 @@ as `timed` does (ADR 0053), and the stacks change in one transaction with that s
 | Input taken away or changed for another | the work starts again from zero |
 | Input added to | goes on |
 | Fuel runs out half way | what is done goes back at twice the speed |
-| Fuel is lit | only when there is something to make and room for it |
+| Fuel is lit | only when there is something to make and room for it beside what the fuel leaves |
 | Fuel left when there is nothing more to make | burns on, lost |
-| Output full, or another item in it | waits, the work kept, no fuel lit |
+| Output full, or another item in it | waits, the work kept even once the fire is out, no fuel lit |
 | Fuel that `leaves` (a bucket) | the bucket stays in the fuel slot, or goes in the output if there are others |
 | A result by chance | drawn when it is finished |
 | Two players with it open | both see it, as for chests |
-| Nobody near, chunk unloaded | goes on: found further when someone comes back. A pack may say `away: Stops` |
+| Nobody near, chunk unloaded | goes on: found further when someone comes back, as one that was watched |
+| Many due at once, or away for long | so many events a tick, all blocks together; the rest at the next, each at its own date |
 | Server stopped | time stops with it, the clock being the world's |
 | Broken | spills all it holds; the fuel that burns is lost |
 | Moved by a piston | no (`stays`), as chests |
 | The recipe changed in an update | judged again: goes on if it is still the same recipe, else from zero |
 | The screen's bars | two values, `done` and `burning`, sent when they change course; the client draws the way between |
-| A signal reads it | how full it is, as a level from 0 to 15 |
 | A thousand of them working | a thousand dates in a queue: about a hundred changes a second, budgeted per tick |
 
 **For mods**: a script reads the recipes of any kind, starts a craft (`recipes.craft`), and sets the speed of
 a block that works (`works.set_speed(at, percent)`, 0 stops it). A mixer turned by a shaft, a machine
 that eats mana or an automatic crafter are then a pack file and a rule, not an engine change. A block that picks
-up or puts down lying stacks (`gathers`, `throws`) is a component of L4 too. The script side is written with
-the session that owns the script API.
+up or puts down lying stacks (`gathers`, `throws`) is a component too.
+
+**Written 2026-12-27**, neither built nor tested yet: all of the table above, the slots' `accepts`, `chance`, and the
+furnace of the survival pack with four recipes. **Left for later**: `away: Stops`; a signal that reads how full a
+container is; `gathers` and `throws`; the scripts' `recipes.craft` and `works.set_speed`, with the session that owns the
+script API; the recipe book on a screen without a grid, and time, chance and fuel in what the pointer tells.
+
+**Right after**, from the owner's crafting guide (`docs/refs/Mossholm_Crafting.md`), written 2026-12-27: the book says
+why a recipe cannot be made (another place, a thing missing, a worn tool, another recipe made of the same things); the
+content report names recipes that compete for one grid; the server answers each craft with how often it was made and
+what stopped it (`RecipeMade`, protocol 52), told under the pointer. Next: a thing that a recipe needs and neither takes
+nor wears.
 
 ## L5: the survival pack
 
-Leaves give saplings and apples by chance; ores give raw ores; stone gives cobblestone; logs, planks, sticks,
-workbench, chest, torch, stone and metal tools, furnace, charcoal, glass, bread. Missing items get their
-pictures from the owner's texture pack or our own scripts, under the licence rules of `AGENTS.md`.
-Everything given by `/give` alone today gets a way to be made, or is listed here as waiting.
+Written 2026-12-27, pack files only, neither built nor tested yet:
+
+- **Wood.** The wood of a standing tree is a block that nobody places, so it had no item and gave nothing. It gives
+  logs by how thick it is: each thick piece cut by hand, and of what falls about as many as there is wood; the thin
+  ones, and leaves, a stick now and then.
+- **Ores** give coal, or raw iron, copper and gold, smelted into ingots. Iron and copper ask for a pickaxe of stone or
+  copper (tier 2), gold and obsidian for one of iron (tier 3).
+- **Tools** of stone, copper, iron and gold: pickaxe, axe, shovel, hoe, sword. Gold is fast and soon worn. No hammer but
+  the wooden one: it does nothing yet.
+- **Torches**, coal and metal blocks and back, bottles, the golden apple, the amber lamp, sandstone, and all that works
+  by signals, whose wire is made of copper.
+
+**The world holds no ore yet**: `game_worldgen` has nothing that puts veins in rock, and the caves' `scatter` only
+covers their floors and ceilings. Until then ores, and all that is made of metal, come by `/give`. Left for after L5: it
+changes the land of every world.
+
+Still given by `/give` alone, waiting for what would make them:
+
+| What | Waits for |
+|---|---|
+| Bread, mushroom stew, honey | crops, mushrooms, bees |
+| Potions | a place that brews |
+| Slime, and so the sticky piston, which has its recipe | creatures |
+| Bookshelf | paper and leather |
+| Red sandstone, amethyst, crying obsidian | a place in the land |
+| Saplings, which do not exist | trees that grow |
 
 ## Bounds (INV-22, INV-30)
 
@@ -326,7 +362,8 @@ Everything given by `/give` alone today gets a way to be made, or is listed here
 
 - Protocol 50, and with L2 content hash 28 (`destroys_items` and `lies` are the server's alone, not hashed): messages of lying stacks, the grid's
   slots, `Craft` with the slot aimed at, `FillGrid`,
-  tables that stay on the server, recipes and kinds in the snapshot.
+  tables that stay on the server, recipes and kinds in the snapshot. Protocol 52: how a value of a screen moves
+  (`ScreenCourse`). What L4 adds to the content is the server's alone, and not hashed.
 - Three migrations: where stacks lie, the grid's slots, and the state of blocks that work. An older build refuses the world.
 - Two decision records: ADR 0091, *stacks lying in the world belong to their chunk and are told by messages*,
   which amends ADR 0088, and, with L2, *drops and recipes are pack data, recipes name a kind*.

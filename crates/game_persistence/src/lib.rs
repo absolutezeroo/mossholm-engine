@@ -42,8 +42,9 @@ mod writer;
 pub use batch::TickBatch;
 pub use chunk::{
     CellWrite, Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, ColumnKey, JournalEdit,
-    MAX_CELL_DATA_LEN, SURFACE_COLUMNS, SavedChunk, SkyRow, SkyWrite, StoredCellData, StoredTimed,
-    SurfaceEntry, SurfaceWrite, TimedRecord, TimedRelease, TimedWrite,
+    MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN, SURFACE_COLUMNS, SavedChunk, SkyRow, SkyWrite,
+    StoredCellData, StoredTimed, StoredWork, SurfaceEntry, SurfaceWrite, TimedRecord, TimedRelease,
+    TimedWrite, WorkRecord, WorkWrite,
 };
 pub use database::OpenInfo;
 pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};

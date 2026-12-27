@@ -98,6 +98,8 @@ pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
         }),
         gives: vec![(ItemTypeId(5), 1), (ItemTypeId(6), 1)],
         group: Some("tools".to_owned()),
+        takes_ms: None,
+        chances: Vec::new(),
     };
     let loose = Recipe {
         name: "a:loose".to_owned(),
@@ -106,6 +108,8 @@ pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
         shape: None,
         gives: vec![(ItemTypeId(0), 1)],
         group: None,
+        takes_ms: None,
+        chances: Vec::new(),
     };
     RecipeTable::new(kinds, vec![loose, shaped], items).unwrap()
 }
@@ -346,6 +350,17 @@ fn what_cannot_be_is_told_at_its_file() {
             hand(&format!(r#"{takes}, gives: [(item: "m:c", count: 5)]"#)),
             "more than one stack",
         ),
+        (
+            hand(&format!(r#"{takes}, gives: [(item: "m:c", chance: 500)]"#)),
+            "the first thing given always is",
+        ),
+        (
+            hand(&format!(
+                r#"{takes}, gives: [(item: "m:c"), (item: "m:b", chance: 1001)]"#
+            )),
+            "`chance: 1001`",
+        ),
+        (both(&format!("{takes}, takes_s: 0.01")), "0.05"),
         (both(&format!(r#"{takes}, group: "No""#)), "`group`"),
         (both(&format!("{takes}, takse: []")), "takse"),
     ];
@@ -358,10 +373,49 @@ fn what_cannot_be_is_told_at_its_file() {
     assert!(error.contains("No.ron"), "{error}");
 }
 
+/// What only the server reads: how long a recipe takes, and how often it gives what comes after the first.
+#[test]
+fn a_recipe_says_its_time_and_its_chances() {
+    let timed = hand(
+        r#"takes: [(item: "m:a")], takes_s: 2.5,
+        gives: [(item: "m:e"), (item: "m:b", count: 2, chance: 250)]"#,
+    );
+    let plain = hand(r#"takes: [(item: "m:b")], gives: [(item: "m:e"), (item: "m:a")]"#);
+    let recipes = load(&[("plain.ron", &plain), ("timed.ron", &timed)]).unwrap();
+    let [plain, timed] = recipes.recipes() else {
+        panic!("two recipes");
+    };
+    assert_eq!((plain.takes_ms, &plain.chances), (None, &Vec::new()));
+    assert_eq!((plain.chance(0), plain.chance(1)), (ALWAYS, ALWAYS));
+    assert_eq!(timed.takes_ms, Some(2_500));
+    assert_eq!((timed.chance(0), timed.chance(1)), (ALWAYS, 250));
+}
+
+/// Of the recipes named alone, the one a grid of their kinds would make.
+#[test]
+fn the_recipes_named_are_looked_at_alone() {
+    let text = hand(r#"takes: [(item: "m:a")], gives: [(item: "m:e")]"#);
+    let recipes = load(&[("one.ron", &text), ("two.ron", &text)]).unwrap();
+    let places = [Some(Laid {
+        item: content().items.id_of("m:a").unwrap(),
+        count: 1,
+        uses: None,
+    })];
+    let grid = Grid {
+        columns: 1,
+        places: &places,
+    };
+    let made = |numbers: &[u16]| recipes.made_among(numbers, grid).map(|(number, _)| number);
+    assert_eq!(made(&[0, 1]), Some(0));
+    assert_eq!(made(&[1]), Some(1));
+    assert_eq!(made(&[]), None);
+    assert_eq!(made(&[7]), None);
+}
+
 /// A recipe is made nowhere when no grid is one of its places, or none is large enough.
 #[test]
 fn a_recipe_no_grid_makes_is_found() {
-    use crate::screens::{ScreenDef, ScreenDefs, SlotGroup, SlotHolder};
+    use crate::screens::{Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder};
     let gives = r#"gives: [(item: "m:e")]"#;
     let wide = hand(&format!(
         r#"pattern: ["AAA"], keys: {{ "A": (item: "m:a") }}, {gives}"#
@@ -382,6 +436,7 @@ fn a_recipe_no_grid_makes_is_found() {
         from: SlotHolder::Grid,
         columns: 2,
         makes: vec!["m:hand".to_owned(), "m:gone".to_owned()],
+        accepts: Accepts::default(),
     };
     assert_eq!(recipes.kinds_of(&grid), [recipes.kind("m:hand").unwrap()]);
     let screen = ScreenDef {
@@ -428,4 +483,67 @@ fn the_shipped_recipes_load_and_are_made() {
         let made = recipes.made_in(&recipe.at, grid).map(|(number, _)| number);
         assert_eq!(made, Some(number), "{}", recipe.name);
     }
+}
+
+/// What the content report says of these recipes, all made by hand.
+fn notes(recipes: &[(&str, &str)]) -> Vec<String> {
+    let texts: Vec<(&str, String)> = recipes
+        .iter()
+        .map(|&(name, text)| (name, hand(text)))
+        .collect();
+    let texts: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(name, text)| (*name, text.as_str()))
+        .collect();
+    load(&texts).unwrap().rival_notes(&content().items)
+}
+
+/// Two recipes that one grid fits are told, with that grid, the one that is made and the one that is not.
+#[test]
+fn recipes_that_one_grid_fits_are_told() {
+    // A tag against one of its items: the more precise is made, the other still is of the rest.
+    let tag = r##"takes: [(item: "#m:ab", count: 2)], gives: [(item: "m:e")]"##;
+    let one = r#"takes: [(item: "m:b")], gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("a_tag.ron", tag), ("one.ron", one)]),
+        ["the grid [2 m:b] fits two recipes: `m:one` is made, `m:a_tag` is not"]
+    );
+    // The same twice: the second by name never is.
+    assert_eq!(
+        notes(&[("one.ron", one), ("two.ron", one)]),
+        ["the grid [m:b] fits two recipes: `m:one` is made, `m:two` never is"]
+    );
+    // One side is the other's mirror.
+    let left = r#"pattern: ["AB", "A "], keys: { "A": (item: "m:a"), "B": (item: "m:b") },
+        gives: [(item: "m:e")]"#;
+    let right = r#"pattern: ["BA", " A"], keys: { "A": (item: "m:a"), "B": (item: "m:b") },
+        gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("left.ron", left), ("right.ron", right)]),
+        ["the grid [m:a m:b / m:a -] fits two recipes: `m:left` is made, `m:right` never is"]
+    );
+    // A shape is made before the same things in any order, which other grids still make.
+    let loose = r#"takes: [(item: "m:b"), (item: "m:a"), (item: "m:a")], gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("left.ron", left), ("loose.ron", loose)]),
+        ["the grid [m:a m:b / m:a -] fits two recipes: `m:left` is made, `m:loose` is not"]
+    );
+}
+
+#[test]
+fn recipes_that_no_grid_fits_both_are_not_told() {
+    let one = r#"takes: [(item: "m:a"), (item: "m:b")], gives: [(item: "m:e")]"#;
+    let twice = r#"takes: [(item: "m:a"), (item: "m:a")], gives: [(item: "m:c")]"#;
+    let row = r#"pattern: ["AA"], keys: { "A": (item: "m:a") }, gives: [(item: "m:e")]"#;
+    let column = r#"pattern: ["A", "A"], keys: { "A": (item: "m:a") }, gives: [(item: "m:c")]"#;
+    assert!(notes(&[("one.ron", one), ("twice.ron", twice)]).is_empty());
+    assert!(notes(&[("one.ron", one), ("row.ron", row)]).is_empty());
+    assert!(notes(&[("column.ron", column), ("row.ron", row)]).is_empty());
+    // Made in two places.
+    let here = hand(row);
+    let there = here.replace("m:hand", "m:bench");
+    let apart = load(&[("here.ron", &here), ("there.ron", &there)]).unwrap();
+    assert!(apart.rivals(&content().items).is_empty());
+    // Those of the survival pack leave each other alone.
+    assert!(shipped_recipes().rivals(&shipped().items).is_empty());
 }

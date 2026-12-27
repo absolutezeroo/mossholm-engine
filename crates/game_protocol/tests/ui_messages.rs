@@ -10,8 +10,8 @@ use std::num::NonZeroU16;
 use game_protocol::{
     BoundedList, BoundedText, ClientIntent, Container, ItemId, LABEL_BAR_FULL, Label, LabelLine,
     MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES,
-    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen, SlotAction,
-    SlotChange, SlotRef, UiToClient, WireStack,
+    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen,
+    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -154,8 +154,47 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
             }
         }),
         any::<u16>().prop_map(|session| UiToClient::CloseScreen { session }),
+        (
+            any::<u16>(),
+            any::<u8>(),
+            any::<i32>(),
+            any::<i32>(),
+            any::<u32>()
+        )
+            .prop_map(
+                |(session, value, from, to, ticks)| UiToClient::ScreenCourse {
+                    session,
+                    value,
+                    from,
+                    to,
+                    ticks,
+                }
+            ),
+        (
+            any::<u16>(),
+            any::<u16>(),
+            any::<u16>(),
+            prop::option::of(recipe_stop())
+        )
+            .prop_map(|(session, recipe, times, stop)| UiToClient::RecipeMade {
+                session,
+                recipe,
+                times,
+                stop,
+            }),
         (any::<u32>(), label()).prop_map(|(mark, label)| UiToClient::Label { mark, label }),
     ]
+}
+
+fn recipe_stop() -> impl Strategy<Value = RecipeStop> {
+    prop::sample::select(vec![
+        RecipeStop::Lacking,
+        RecipeStop::NoRoom,
+        RecipeStop::NotHere,
+        RecipeStop::Changed,
+        RecipeStop::Refused,
+        RecipeStop::NotNow,
+    ])
 }
 
 proptest! {
@@ -258,8 +297,10 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 11 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 11, 0, 0]).is_err());
-    // UiToClient variant 5 and ScreenValue variant 4 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[5, 0]).is_err());
+    // UiToClient variant 7, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[7, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 5]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 6]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());
     // A split over one slot more than allowed, every slot whole.
     let mut split = vec![8, 1, 0, 0, 42, 5, 1, 65];
@@ -270,7 +311,7 @@ fn invalid_bytes_are_rejected() {
     slots.extend([0, 0].repeat(MAX_SLOT_CHANGES + 1));
     assert!(postcard::from_bytes::<UiToClient>(&slots).is_err());
     // One label line more than allowed, every line whole.
-    let mut label = vec![4, 1, 5];
+    let mut label = vec![6, 1, 5];
     label.extend([0, 0].repeat(MAX_LABEL_LINES + 1));
     label.push(0);
     assert!(postcard::from_bytes::<UiToClient>(&label).is_err());
@@ -442,6 +483,34 @@ fn golden_wire_format() {
         ),
         ("value 3 shows nothing", value(3, ScreenValue::Item(None))),
         ("close screen 1", UiToClient::CloseScreen { session: 1 }),
+        (
+            "value 2 goes from -5 to 100 in 300 ticks",
+            UiToClient::ScreenCourse {
+                session: 1,
+                value: 2,
+                from: -5,
+                to: 100,
+                ticks: 300,
+            },
+        ),
+        (
+            "recipe 300 made 3 times, then no room",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 300,
+                times: 3,
+                stop: Some(RecipeStop::NoRoom),
+            },
+        ),
+        (
+            "recipe 2 made once, as asked",
+            UiToClient::RecipeMade {
+                session: 1,
+                recipe: 2,
+                times: 1,
+                stop: None,
+            },
+        ),
         (
             "what stacks of mark 9 show: a line with one value, the bar half full",
             UiToClient::Label {

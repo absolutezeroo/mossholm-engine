@@ -397,3 +397,66 @@ fn what_a_block_kept_goes_with_its_own_item() {
         assert_eq!(carried, [data], "{name}");
     }
 }
+
+/// Each ore yields what is smelted, to the pickaxe that is good enough for it and to no lesser one.
+#[test]
+fn an_ore_asks_for_its_pickaxe() {
+    let name = |path: &str| format!("mossholm_survival:{path}");
+    for (ore, lesser, enough, gives) in [
+        ("coal_ore", None, "wooden_pickaxe", "coal"),
+        (
+            "iron_ore",
+            Some("golden_pickaxe"),
+            "stone_pickaxe",
+            "raw_iron",
+        ),
+        (
+            "copper_ore",
+            Some("wooden_pickaxe"),
+            "copper_pickaxe",
+            "raw_copper",
+        ),
+        (
+            "gold_ore",
+            Some("stone_pickaxe"),
+            "iron_pickaxe",
+            "raw_gold",
+        ),
+    ] {
+        for (pick, good) in [(lesser, false), (Some(enough), true)] {
+            let Some(pick) = pick.map(name) else {
+                continue;
+            };
+            let mut app = giving();
+            let player = join(&mut app, 1, 50 * U, &[(0, &pick, 1)]);
+            let by = Breaker {
+                player,
+                tool: ITEMS.id_of(&pick),
+            };
+            goes(&mut app, AT, &name(ore), Way::Broken, Some(by));
+            ticks(&mut app, 1);
+            let lying = lying(&app);
+            assert_eq!(lying.len(), usize::from(good), "{ore} with {pick}");
+            assert!(lying.iter().all(|(_, item, _)| *item == name(gives)));
+        }
+    }
+}
+
+/// The wood of a standing tree is no item: it gives logs, the thick pieces at least.
+#[test]
+fn a_tree_gives_logs_where_it_is_thick() {
+    let log = "mossholm_survival:oak_log";
+    for (radius, way, logs) in [
+        (8, Way::Unsupported, 1),
+        (4, Way::Broken, 1),
+        (1, Way::Broken, 0),
+    ] {
+        let mut app = giving();
+        let branch = format!("mossholm_survival:oak_branch[radius={radius}]");
+        goes(&mut app, AT, &branch, way, None);
+        ticks(&mut app, 1);
+        let lying = lying(&app);
+        let given = lying.iter().filter(|(_, item, _)| item == log);
+        assert_eq!(given.count(), logs, "{radius}, {way:?}");
+    }
+}

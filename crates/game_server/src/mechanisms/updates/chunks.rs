@@ -51,6 +51,7 @@ impl BlockUpdates {
             scripted: _,
             containers: _,
             opens: _,
+            works: _,
             keeping: _,
             flow,
             reverts,

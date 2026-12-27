@@ -5,8 +5,22 @@
     name: "English",
     plural: One,
     texts: {
-        // The recipe book: the tab with every recipe of the place.
+        // The recipe book: the tab with every recipe of the place, then what a recipe says under the pointer:
+        // where it is made when not here, how many of a thing it takes that the player lacks, a tool with
+        // no use left, and what the grid makes of the same things when it is another recipe.
         "mossholm.recipes.all": "All",
+        "mossholm.recipes.elsewhere": "Made in: {0}",
+        "mossholm.recipes.lacking": "{0} {1} (missing)",
+        "mossholm.recipes.worn_out": "{0} (worn out)",
+        "mossholm.recipes.instead": "The grid makes this instead: {0}",
+        // What became of a recipe the player asked for: how many things it gave, and why not more.
+        "mossholm.recipes.made": "Made: {0}",
+        "mossholm.recipes.stop.lacking": "Something it takes is missing",
+        "mossholm.recipes.stop.no_room": "No room for more",
+        "mossholm.recipes.stop.not_here": "It cannot be made here",
+        "mossholm.recipes.stop.changed": "The grid no longer holds what it takes",
+        "mossholm.recipes.stop.refused": "Something here forbids it",
+        "mossholm.recipes.stop.not_now": "Not possible right now: try again",
         // The title, and what several menus say.
         "mossholm.menu.solo": "Solo",
         "mossholm.menu.multiplayer": "Multiplayer",

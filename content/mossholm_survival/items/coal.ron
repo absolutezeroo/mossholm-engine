@@ -1,0 +1,6 @@
+// The item `mossholm_survival:coal`: what its ore gives; it burns for the time of eight things made.
+(
+    stack: (max: 64),
+    fuel: (burns_s: 80),
+    tags: ["mossholm_survival:coals"],
+)

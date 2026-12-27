@@ -203,7 +203,22 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     break the workbench, quit and come back, die: all is in the inventory, or at your feet when it is full. Are the
     grids well placed in the two screens, the numbers of what is made right to you? Then the **recipe book** (button
     "Recipes"): the search, the tabs, the wheel, a recipe under the pointer shown in the grid, a click, several, one
-    with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window?
+    with Shift; typing "e" in the search must not close the screen. Does the whole fit in the window? Type "pickaxe" in
+    the small grid's book: the recipes of the workbench come last, veiled, each with where it is made; a recipe you
+    lack things for marks each missing one. Click what is made with Shift: under its name, "Made: 12"; with an almost
+    full inventory, how many there was room for and "No room for more". Are the words well placed, long enough there?
+11z. **The furnace** (ADR 0092), neither built nor tested yet. Eight cobblestones around an empty middle make one. Put
+    cobblestone or sand above and logs or charcoal below: the fire lights, the block glows, smokes and crackles, the
+    arrow fills in ten seconds and the flame goes down, both without a jump. Try to put sand in the fuel, anything in
+    the result: it goes back. Shift-click sends each thing where it belongs. Leave it full of work, go far away or quit
+    the world, come back: it is as far as if you had stayed (a stopped world stands still). Take out what it cooks:
+    it begins anew; let the fire die half way: the arrow goes back. Break it: all it held is on the ground. Two
+    players with it open see the same. Are the times, the fire's picture and the screen right to you?
+11za. **Metals, tools and torches**, neither built nor tested yet. Fell a tree with an axe, then cut a thick piece by
+    hand: logs, and a few sticks: too many, too few? Make a torch (coal or charcoal over a stick) and put it on a wall, a
+    floor and a ceiling: its light, its sparks, its sound. The land holds no ore yet: place some with `/give`, then mine
+    iron with a pickaxe of wood (nothing) and of stone (raw iron), gold with one of stone (nothing) and of iron. Smelt,
+    make the tools of each metal. Are their speeds and how long they last right to you?
 
 ## The player (10 minutes)
 

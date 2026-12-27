@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use crate::{ContentError, pack::PackManifest};
 
+mod accepted;
 mod definition;
 mod hud;
 mod load;
@@ -21,7 +22,8 @@ mod menu;
 #[cfg(test)]
 mod tests;
 
-pub use definition::{ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
+pub use accepted::SlotRules;
+pub use definition::{Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
 pub use hud::{
     Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,
 };
@@ -45,8 +47,12 @@ pub const MAX_SCREEN_DEPTH: usize = 16;
 pub const MAX_SCREEN_NAMES: usize = 64;
 /// The most slots of one definition, all groups together.
 pub const MAX_SCREEN_SLOTS: u16 = 256;
+/// The most columns, and the most rows, of a grid.
+pub const MAX_GRID_SIDE: u8 = 9;
 /// The most kinds of places one grid of a screen may be.
 pub const MAX_GRID_KINDS: usize = 8;
+/// The most items and tags one group of slots may accept by name.
+pub const MAX_ACCEPTED: usize = 64;
 /// The most characters of a text value.
 pub const MAX_SCREEN_TEXT: u16 = 256;
 /// The most bytes of a screen's names (values, actions, groups, elements).

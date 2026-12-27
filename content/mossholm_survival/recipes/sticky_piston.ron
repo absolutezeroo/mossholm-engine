@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:sticky_piston` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "G",
+        "P",
+    ],
+    keys: {
+        "G": (item: "mossholm_survival:slime_block"),
+        "P": (item: "mossholm_survival:piston"),
+    },
+    gives: [(item: "mossholm_survival:sticky_piston")],
+    group: "signals",
+)

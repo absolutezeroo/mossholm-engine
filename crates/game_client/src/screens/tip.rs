@@ -1,5 +1,6 @@
 //! The tooltip of the item under the pointer: its name, the lines and the bar mods write on it,
-//! as the slot's look says.
+//! as the slot's look says; under what a grid makes, or a recipe, what became of it when it was
+//! asked for.
 
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use game_sim::Items;
 
 use super::ScreenRoot;
 use super::book::{BookNames, RecipeNode, TabNode};
-use super::made::{MadeNode, MadeNow};
+use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
 use super::slots::inventory_slot;
 use super::view::{SlotNode, SlotStyle};
@@ -99,6 +100,7 @@ pub(super) fn name_hovered(
     slots: Query<'_, '_, Named<'_>, HasName>,
     tips: Query<'_, '_, (Entity, &SlotTip, &Node)>,
     (mirror, made): (Option<Res<'_, InventoryMirror>>, Res<'_, MadeNow>),
+    mut answer: ResMut<'_, Answer>,
     book: BookNames<'_, '_>,
     items: Option<Res<'_, Items>>,
     texts: Res<'_, Texts>,
@@ -108,13 +110,22 @@ pub(super) fn name_hovered(
     mut on: Local<'_, Option<(Entity, Duration)>>,
     mut commands: Commands<'_, '_>,
 ) {
+    let over = slots.iter().find(|(.., hovered)| hovered.get());
+    // What the grid makes, or the recipe in the book.
+    let over_made = |(entity, node, ..): Named<'_>| node.is_none() && !book.is_part(entity);
+    let answered = answer.0.filter(|answer| {
+        over.is_some_and(|over| over_made(over) || book.recipe_of(over.0) == Some(answer.recipe))
+    });
+    // It goes with the pointer.
+    answer.set_if_neq(Answer(answered));
     let wanted = screens.single().ok().and_then(|screen| {
         if picked.is_some() {
             return None;
         }
-        let (entity, node, style, _) = slots.iter().find(|(.., hovered)| hovered.get())?;
+        let (entity, node, style, _) = over?;
         let items = &items.as_ref()?.0;
-        let content = if book.is_part(entity) {
+        let given = answered.and_then(|answer| Some((answer, book.given(answer.recipe)?)));
+        let mut content = if book.is_part(entity) {
             let name = book.name_of(entity, items, &texts, mirror.as_deref())?;
             shown(&texts, name, None)
         } else {
@@ -122,11 +133,18 @@ pub(super) fn name_hovered(
                 let mirror = mirror.as_ref()?;
                 let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
                 (stack.kind, mirror.label(stack.mark))
+            } else if let Some((_, (item, _))) = given {
+                // The grid may be empty since, or make another thing.
+                (item, None)
             } else {
                 (made.0?.item, None)
             };
             shown(&texts, item_name(&texts, &items.get(kind)?.name), label)
         };
+        if let Some((answer, (_, count))) = given {
+            content.name.push('\n');
+            content.name.push_str(&Answer::words(answer, count, &texts));
+        }
         Some((entity, content, &style.0, screen.scale))
     });
     let now = time.elapsed();

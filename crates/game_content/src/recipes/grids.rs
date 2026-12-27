@@ -5,20 +5,21 @@ use super::{Recipe, RecipeTable};
 use crate::screens::{ScreenDefs, SlotGroup};
 
 impl RecipeTable {
-    /// The numbers of the kinds of place that `grid`, a group `from: Grid`, is.
+    /// The numbers of the kinds of place that `grid`, a group `from: Grid` or `from: Block`, is.
     #[must_use]
     pub fn kinds_of(&self, grid: &SlotGroup) -> Vec<u16> {
         let named = grid.makes.iter();
         named.filter_map(|name| self.kind(name)).collect()
     }
 
-    /// The names of the recipes that no grid of `screens` makes, for want of its kind of place or of room.
+    /// The names of the recipes that no grid of `screens` makes, nor a container of theirs, for want of its kind of place or of room.
     /// No fault of theirs: a mod may have the place.
     #[must_use]
     pub fn made_nowhere(&self, screens: &ScreenDefs) -> Vec<&str> {
         let grids: Vec<(Vec<u16>, &SlotGroup)> = screens
             .iter()
-            .filter_map(|(_, screen)| screen.grid())
+            .flat_map(|(_, screen)| &screen.slots)
+            .filter(|group| !group.makes.is_empty())
             .map(|grid| (self.kinds_of(grid), grid))
             .collect();
         let made = |recipe: &Recipe| {
@@ -35,7 +36,7 @@ impl Recipe {
     /// Whether a grid as large as `grid` holds all it takes.
     #[must_use]
     pub fn has_room_in(&self, grid: &SlotGroup) -> bool {
-        self.places_in(usize::from(grid.columns), usize::from(grid.count))
+        self.places_in(usize::from(grid.width()), usize::from(grid.count))
             .is_some()
     }
 

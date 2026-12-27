@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:coal_block` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "CCC",
+        "CCC",
+        "CCC",
+    ],
+    keys: {
+        "C": (item: "mossholm_survival:coal"),
+    },
+    gives: [(item: "mossholm_survival:coal_block")],
+    group: "building",
+)

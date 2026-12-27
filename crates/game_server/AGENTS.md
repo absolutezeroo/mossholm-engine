@@ -188,6 +188,7 @@ targeted `pub use` in `lib.rs`.
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
 | What blocks give when they go, containers that spill (ADR 0092): a new way of taking a block away notes it with `FrameEdits::went` or `turned` | `src/edit/gone.rs`, `src/loot.rs`, `src/inventory/lying/gives.rs` | Sessions and players, "What blocks give" |
 | What is made in a grid, grids given back, blocks that open a screen (ADR 0092) | `src/inventory/actions/crafting.rs`, `src/inventory/requests.rs`, `src/inventory/containers.rs` | Sessions and players, "What is made in a grid" |
+| Blocks that make recipes alone, what slots take, chances (ADR 0092) | `src/inventory/works.rs`, `takes.rs`, `chances.rs`, `src/world/block_work.rs` | Sessions and players, "Blocks that work" |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Areas only some players may edit, places where nothing harms (ADR 0050, 0086) | `src/protected.rs` | Mods' scripts |

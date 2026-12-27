@@ -1,0 +1,2 @@
+// The item of the block `mossholm_survival:oak_planks`: planks, which burn.
+(fuel: (burns_s: 15))

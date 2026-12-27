@@ -4,16 +4,18 @@
 
 use std::cmp::Reverse;
 use std::num::NonZeroU16;
+use std::ops::Range;
 
-use game_content::items::{ItemType, MAX_STACK};
+use game_content::items::{ItemRegistry, ItemType, MAX_STACK};
 use game_content::recipes::{Fit, Grid, Ingredient, Laid, Recipe};
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
-use game_protocol::{FIRST_GRID_SLOT, ItemId, SlotRef};
-use game_voxel::ItemTypeId;
+use game_protocol::{FIRST_GRID_SLOT, ItemId, RecipeStop, SlotRef};
+use game_voxel::{BlockPos, ItemTypeId};
 
-use super::super::system::{Room, fill};
+use super::super::chances::Drawn;
+use super::super::system::{Refused, Room, fill};
 use super::super::{HeldStack, Inventory, StackData};
-use super::{Judge, OpenGrid, Rejected, Side, apply, used};
+use super::{Judge, Made, OpenGrid, Rejected, Side, apply, used};
 
 /// What gives the id of each stack made.
 type NewId<'a> = &'a mut dyn FnMut() -> Option<ItemId>;
@@ -31,12 +33,13 @@ struct Kept {
 impl Judge<'_> {
     /// The recipe `recipe` made of what lies in the grid, `times` times at most: as many as what lies there
     /// and the room for it all allow, once at least. What it gives first goes `to` one slot or into the
-    /// inventory, the rest into the inventory.
+    /// inventory, the rest into the inventory. The operations, and how many times.
     pub(super) fn craft(
         &self,
         (recipe, times, to): (u16, u16, Option<SlotRef>),
         new_id: NewId<'_>,
-    ) -> Result<Vec<ItemOp>, Rejected> {
+    ) -> Result<(Vec<ItemOp>, Made), Rejected> {
+        let asked = times;
         let (grid, recipe) = self.made_here(recipe)?;
         let to = to.map(|to| self.target(to)).transpose()?;
         // What is made never lands on what it is made of.
@@ -53,9 +56,15 @@ impl Judge<'_> {
         let once = recipe.ingredients.iter().any(|taken| taken.keeps_data);
         let most = times.min(if once { 1 } else { fit.times });
         let times = most_that(most, |times| {
-            self.make(recipe, &fit, (times, to), &mut any_id)
+            self.make(recipe, &fit, (times, to), Drawn::ALL, &mut any_id)
         })?;
-        self.make(recipe, &fit, (times, to), new_id)
+        let ops = self.make(recipe, &fit, (times, to), self.rules.drawn, new_id)?;
+        let stop = if times < most {
+            Some(RecipeStop::NoRoom)
+        } else {
+            (times < asked && !once).then_some(RecipeStop::Lacking)
+        };
+        Ok((ops, Made { times, stop }))
     }
 
     /// What the recipe `recipe` takes, laid in the grid for `times` times, or as many as what the player
@@ -89,96 +98,51 @@ impl Judge<'_> {
     }
 
     fn item(&self, name: &str) -> Option<(ItemTypeId, &ItemType)> {
-        let id = self.rules.items.id_of(name)?;
-        Some((id, self.rules.items.get(id)?))
+        named(self.rules.items, name)
     }
 
     /// The grid as its recipes look at it. Refused with a stack of a type the content lost, or one that
     /// holds stacks, which nothing destroys.
     fn laid(&self, grid: &OpenGrid) -> Result<Vec<Option<Laid>>, Rejected> {
-        let places = (0..grid.count).map(|place| {
-            let Some(held) = self.inventory.get(FIRST_GRID_SLOT.saturating_add(place)) else {
-                return Ok(None);
-            };
-            let (item, kind) = self.item(&held.name).ok_or(Rejected::Invalid)?;
-            if held.holds_stacks() {
-                return Err(Rejected::Invalid);
-            }
-            Ok(Some(Laid {
-                item,
-                count: held.quantity.get(),
-                uses: kind.durability.map(|uses| uses.saturating_sub(held.wear)),
-            }))
-        });
-        places.collect()
+        let slots = (0..grid.count).map(|place| FIRST_GRID_SLOT.saturating_add(place));
+        laid(self.inventory, slots, self.rules.items)
     }
 
     fn making(&self) -> Making {
         Making {
             owner: self.rules.owner,
+            first: 0,
             slots: self.rules.slots,
             held: self.inventory.clone(),
             ops: Vec::new(),
         }
     }
 
-    /// The operations that make `recipe` so many times.
+    /// The operations that make `recipe` so many times, giving what is `drawn`.
     fn make(
         &self,
         recipe: &Recipe,
         fit: &Fit,
         (times, to): (u16, Target<'_>),
+        drawn: Drawn,
         new_id: NewId<'_>,
     ) -> Result<Vec<ItemOp>, Rejected> {
         let items = self.rules.items;
         let mut making = self.making();
-        let mut kept = Kept::default();
-        let mut left = Vec::new();
-        for &(place, wanted) in &fit.taken {
-            let wanted = recipe.ingredients.get(wanted).ok_or(Rejected::Invalid)?;
-            let slot = grid_slot(place).ok_or(Rejected::Invalid)?;
-            let (from, stack) = making.stack(slot).ok_or(Rejected::Stale)?;
-            if wanted.keeps_data {
-                kept = Kept {
-                    data: stack.data.clone(),
-                    wear: stack.wear,
-                };
-            }
-            let op = match NonZeroU16::new(wanted.wears.saturating_mul(times)) {
-                // Stacked before its type had uses: they are not one tool, and wear is of one.
-                Some(_) if from.quantity != NonZeroU16::MIN => return Err(Rejected::Invalid),
-                Some(by) => {
-                    let uses = self.item(&stack.name).and_then(|(_, kind)| kind.durability);
-                    used(from, (stack.wear, uses.ok_or(Rejected::Invalid)?), by)
-                }
-                None => ItemOp::Destroy {
-                    from,
-                    count: (wanted.count.checked_mul(times))
-                        .and_then(NonZeroU16::new)
-                        .filter(|count| *count <= from.quantity)
-                        .ok_or(Rejected::Stale)?,
-                },
-            };
-            making.does(op);
-            if let Some(leaves) = wanted.leaves {
-                left.push((slot, leaves, u32::from(wanted.count) * u32::from(times)));
-            }
-        }
-        for (slot, item, mut count) in left {
+        let (mut kept, left) =
+            making.takes(items, (recipe, fit, times), grid_slot, &mut *new_id)?;
+        for (item, count) in left {
             let kind = items.get(item).ok_or(Rejected::Invalid)?;
-            // In its place when that is empty now, for the next to be made.
-            if making.held.get(slot).is_none()
-                && let Some(here) = part(kind.max_stack, count)
-            {
-                making.create(making.at(slot), (kind, here), Kept::default(), new_id)?;
-                count -= u32::from(here.get());
-            }
             making.gives(kind, count, new_id)?;
         }
         for (number, &(item, count)) in recipe.gives.iter().enumerate() {
             let kind = items.get(item).ok_or(Rejected::Invalid)?;
-            let count = u32::from(count) * u32::from(times);
+            let given = drawn.times(number, recipe.chance(number), times);
+            let count = u32::from(count) * u32::from(given);
             let kept = std::mem::take(&mut kept);
+            if count == 0 {
+                continue;
+            }
             if let Some(to) = to.filter(|_| number == 0) {
                 making.gives_to(to, (kind, count), kept, new_id)?;
             } else if kept.is_nothing() {
@@ -292,6 +256,131 @@ impl Judge<'_> {
     }
 }
 
+/// What lies in `slots`, as recipes look at it. Refused with a stack of a type the content lost, or one that
+/// holds stacks, which nothing destroys.
+fn laid(
+    held: &Inventory,
+    slots: impl Iterator<Item = u16>,
+    items: &ItemRegistry,
+) -> Result<Vec<Option<Laid>>, Rejected> {
+    let places = slots.map(|slot| {
+        let Some(held) = held.get(slot) else {
+            return Ok(None);
+        };
+        let (item, kind) = named(items, &held.name).ok_or(Rejected::Invalid)?;
+        if held.holds_stacks() {
+            return Err(Rejected::Invalid);
+        }
+        Ok(Some(Laid {
+            item,
+            count: held.quantity.get(),
+            uses: kind.durability.map(|uses| uses.saturating_sub(held.wear)),
+        }))
+    });
+    places.collect()
+}
+
+fn named<'a>(items: &'a ItemRegistry, name: &str) -> Option<(ItemTypeId, &'a ItemType)> {
+    let id = items.id_of(name)?;
+    Some((id, items.get(id)?))
+}
+
+/// A block that makes recipes by itself (ADR 0092): out of some of its slots, into others.
+pub(in crate::inventory) struct Bench<'a> {
+    pub(in crate::inventory) cell: BlockPos,
+    pub(in crate::inventory) items: &'a ItemRegistry,
+    pub(in crate::inventory) input: Range<u16>,
+    pub(in crate::inventory) output: Range<u16>,
+}
+
+/// What a bench does at once: the operations, and what it holds after them.
+type Done = (Vec<ItemOp>, Inventory);
+
+impl Bench<'_> {
+    /// What lies in its input; `None` with something there that no recipe can take.
+    pub(in crate::inventory) fn laid(&self, held: &Inventory) -> Option<Vec<Option<Laid>>> {
+        laid(held, self.input.clone(), self.items).ok()
+    }
+
+    /// `recipe` made once of what `held` has in the input, all or nothing. Of the things it gives, those that are
+    /// `drawn`.
+    pub(in crate::inventory) fn make(
+        &self,
+        held: &Inventory,
+        (recipe, fit): (&Recipe, &Fit),
+        drawn: Drawn,
+        new_id: NewId<'_>,
+    ) -> Result<Done, Rejected> {
+        let mut making = self.making(held);
+        let slot_of = |place: usize| {
+            let slot = self.input.start.checked_add(u16::try_from(place).ok()?)?;
+            self.input.contains(&slot).then_some(slot)
+        };
+        let (mut kept, left) = making.takes(self.items, (recipe, fit, 1), slot_of, &mut *new_id)?;
+        for (item, count) in left {
+            let kind = self.items.get(item).ok_or(Rejected::Invalid)?;
+            making.gives(kind, count, &mut *new_id)?;
+        }
+        for (number, &(item, count)) in recipe.gives.iter().enumerate() {
+            let kept = std::mem::take(&mut kept);
+            if drawn.times(number, recipe.chance(number), 1) == 0 {
+                continue;
+            }
+            let kind = self.items.get(item).ok_or(Rejected::Invalid)?;
+            if kept.is_nothing() {
+                making.gives(kind, count.into(), &mut *new_id)?;
+                continue;
+            }
+            let free = (self.output.clone()).find(|&slot| making.held.get(slot).is_none());
+            let at = making.at(free.ok_or(Rejected::NoRoom)?);
+            let count = part(kind.max_stack, count.into()).ok_or(Rejected::Invalid)?;
+            making.create(at, (kind, count), kept, &mut *new_id)?;
+        }
+        Ok((making.ops, making.held))
+    }
+
+    /// Whether what `recipe` gives has room, all of it, whatever its chance.
+    pub(in crate::inventory) fn has_room(&self, held: &Inventory, made: (&Recipe, &Fit)) -> bool {
+        self.make(held, made, Drawn::ALL, &mut any_id).is_ok()
+    }
+
+    /// One of what lies in `slot` burnt, `leaves` left in its place if that is empty then, else in the
+    /// output: all or nothing.
+    pub(in crate::inventory) fn burn(
+        &self,
+        held: &Inventory,
+        (slot, leaves): (u16, Option<ItemTypeId>),
+        new_id: NewId<'_>,
+    ) -> Result<Done, Rejected> {
+        let mut making = self.making(held);
+        let (from, _) = making.stack(slot).ok_or(Rejected::Stale)?;
+        making.does(ItemOp::Destroy {
+            from,
+            count: NonZeroU16::MIN,
+        });
+        if let Some(leaves) = leaves {
+            let kind = self.items.get(leaves).ok_or(Rejected::Invalid)?;
+            if making.held.get(slot).is_none() {
+                let one = (kind, NonZeroU16::MIN);
+                making.create(making.at(slot), one, Kept::default(), new_id)?;
+            } else {
+                making.gives(kind, 1, new_id)?;
+            }
+        }
+        Ok((making.ops, making.held))
+    }
+
+    fn making(&self, held: &Inventory) -> Making {
+        Making {
+            owner: ItemOwner::Block(self.cell),
+            first: self.output.start,
+            slots: self.output.end,
+            held: held.clone(),
+            ops: Vec::new(),
+        }
+    }
+}
+
 /// The stacks of one kind in the inventory.
 struct Pool {
     item: ItemTypeId,
@@ -343,6 +432,8 @@ fn chosen<'a>(
 #[derive(Clone)]
 struct Making {
     owner: ItemOwner,
+    /// What is made goes in the slots from `first` up to `slots`.
+    first: u16,
     slots: u16,
     held: Inventory,
     ops: Vec<ItemOp>,
@@ -403,19 +494,85 @@ impl Making {
         Ok(())
     }
 
+    /// Takes what `recipe` takes for so many `times`, each of its places being the slot that `slot_of` says:
+    /// what the first thing given is handed on, and what is left of the things taken that has no room in
+    /// their places.
+    fn takes(
+        &mut self,
+        items: &ItemRegistry,
+        (recipe, fit, times): (&Recipe, &Fit, u16),
+        slot_of: impl Fn(usize) -> Option<u16>,
+        new_id: NewId<'_>,
+    ) -> Result<(Kept, Vec<(ItemTypeId, u32)>), Rejected> {
+        let mut kept = Kept::default();
+        let mut left = Vec::new();
+        for &(place, wanted) in &fit.taken {
+            let wanted = recipe.ingredients.get(wanted).ok_or(Rejected::Invalid)?;
+            let slot = slot_of(place).ok_or(Rejected::Invalid)?;
+            let (from, stack) = self.stack(slot).ok_or(Rejected::Stale)?;
+            if wanted.keeps_data {
+                kept = Kept {
+                    data: stack.data.clone(),
+                    wear: stack.wear,
+                };
+            }
+            let op = match NonZeroU16::new(wanted.wears.saturating_mul(times)) {
+                // Stacked before its type had uses: they are not one tool, and wear is of one.
+                Some(_) if from.quantity != NonZeroU16::MIN => return Err(Rejected::Invalid),
+                Some(by) => {
+                    let uses = named(items, &stack.name).and_then(|(_, kind)| kind.durability);
+                    used(from, (stack.wear, uses.ok_or(Rejected::Invalid)?), by)
+                }
+                None => ItemOp::Destroy {
+                    from,
+                    count: (wanted.count.checked_mul(times))
+                        .and_then(NonZeroU16::new)
+                        .filter(|count| *count <= from.quantity)
+                        .ok_or(Rejected::Stale)?,
+                },
+            };
+            self.does(op);
+            if let Some(leaves) = wanted.leaves {
+                left.push((slot, leaves, u32::from(wanted.count) * u32::from(times)));
+            }
+        }
+        let mut over = Vec::new();
+        for (slot, item, mut count) in left {
+            let kind = items.get(item).ok_or(Rejected::Invalid)?;
+            // In its place when that is empty now, for the next to be made.
+            if self.held.get(slot).is_none()
+                && let Some(here) = part(kind.max_stack, count)
+            {
+                self.create(self.at(slot), (kind, here), Kept::default(), &mut *new_id)?;
+                count -= u32::from(here.get());
+            }
+            if count > 0 {
+                over.push((item, count));
+            }
+        }
+        Ok((kept, over))
+    }
+
     /// `count` new items in the inventory: onto the stacks that take them, then in the free slots.
     fn gives(&mut self, kind: &ItemType, count: u32, new_id: NewId<'_>) -> Result<(), Rejected> {
         if count == 0 {
             return Ok(());
         }
+        let first = self.first;
         let room = Room {
             owner: self.owner,
             merge_below: self.slots,
             free_below: self.slots,
+            takes: &|slot| slot >= first,
         };
         let new = (kind, None);
         match fill(&mut self.ops, new_id, &mut self.held, room, new, count) {
             Ok(given) if given == count => Ok(()),
+            Err(Refused::NoIds) => Err(Rejected::NoIds),
+            // Some went in, and there is a slot for more: no id was left.
+            Ok(_) if (first..self.slots).any(|slot| self.held.get(slot).is_none()) => {
+                Err(Rejected::NoIds)
+            }
             _ => Err(Rejected::NoRoom),
         }
     }

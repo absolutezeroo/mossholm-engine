@@ -20,7 +20,7 @@ use game_worldgen::splitmix64;
 
 use crate::edit::outcome::block_changed;
 use crate::edit::{FrameEdits, Gives};
-use crate::mechanisms::flow::Write;
+use crate::mechanisms::flow::{View, Write};
 use crate::mechanisms::{EditRecord, FlowBudget, FlowUpdates};
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps};
 
@@ -324,8 +324,10 @@ impl FrameEdits {
                 }
             }
         }
+        let rules = Arc::clone(&flow.rules);
+        let view = View::new(world, registry, &rules);
         for pos in around {
-            let wake = flow.rules.wake(world, registry, pos);
+            let wake = view.wake(pos);
             // A contact that is to last counts from now.
             flow.schedule
                 .touches(pos, wake.and_then(|wake| wake.contact), now);

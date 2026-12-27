@@ -317,7 +317,8 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Script { .. }
         | Component::Container { .. }
         | Component::Opens { .. }
-        | Component::KeepsData => None,
+        | Component::KeepsData
+        | Component::Works { .. } => None,
         Component::Connected {
             post,
             arm,

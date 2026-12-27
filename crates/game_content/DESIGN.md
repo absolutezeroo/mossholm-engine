@@ -195,6 +195,24 @@ no grid makes.
 
 Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, and that the shipped recipes are all made).
 
+### Recipes that compete
+
+`rivals` (`src/recipes/rivals.rs`) finds every two recipes of one kind of place that some grid fits both, mirrors and
+tags included, and gives that grid: which is made there, and whether the other ever is. The content report lists them
+among its warnings; a game is not told, an exception to a recipe on a tag being a thing packs do on purpose.
+
+### Blocks that work
+
+**`works`** (`src/blocks/components/works.rs`) makes recipes alone. Its names are looked for in the screen its
+`container` shows once the screens are read: `ServerRules::works` holds slots and values by number, by block type.
+**Fuel** (`src/items/fuel.rs`) is the `fuel` section of an item's file; one may be written for the item of a block, which
+stays as it is otherwise. Durations are seconds in the files and milliseconds here (`src/seconds.rs`). A recipe's
+`takes_ms` and `chances` are the server's: neither hashed nor in the snapshot, which reads them back as none.
+
+**What slots take** (`accepts` of a group `from: Block`, `src/slot_rules.rs`): taken out of the definition before it is
+hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags and recipes are read. A group that
+`makes` and says nothing takes what a recipe with room there takes.
+
 ## Bodies
 
 **Bodies** (`src/bodies.rs`, `src/bodies/`, ADR 0055, bodies step 8): `load_packs` also returns `LoadedPacks::bodies`, a `PackBodies`: every `bodies/<stem>.ron` as the body `pack:stem`, in name order, and the place of the one players have (`player_body` of the game pack's `pack.ron`, a stem of its own `bodies/`; the engine's without). An author writes blocks, blocks per second and shares as decimals, durations in whole milliseconds; `Body` holds integers (`units.rs` converts a format for people, and leaves postcard's as they are, so one serde derive serves the file and the snapshot). A field left out is the engine's exact value, never a rounded one: `()` is the engine's body. `based_on: "pack:name"` takes what that body says, field by field (`Body::over`), inside a posture too; it names a body of the same pack or of a dependency, and bodies based on each other are told once. `load_bodies` collects every error at its file; `Body::out_of_range` holds the ranges (`docs/specs/bodies.md`), told in the author's units.

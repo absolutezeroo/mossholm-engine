@@ -41,7 +41,8 @@ pub use components::{
     RevertRule, Scope, ScriptParam, ScriptedBlock, Shown, SignalCarried, SignalCarries,
     SignalCompared, SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads,
     SignalRule, Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed,
-    TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, scope,
+    TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, WORK_SPEEDS, WorkGauge,
+    WorkingBlock, scope,
 };
 pub(crate) use drops::problems as loot_problems;
 pub use drops::{

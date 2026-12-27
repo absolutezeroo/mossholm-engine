@@ -27,13 +27,14 @@ use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
 use crate::chunk::{
-    MASK_BYTES, MAX_SURFACE_BYTES, TimedRow, column_from, entries_from_db, mask_from_db,
-    record_from_db,
+    MASK_BYTES, MAX_SURFACE_BYTES, TimedRow, WorkRow, column_from, entries_from_db, mask_from_db,
+    record_from_db, work_from_db,
 };
 use crate::database::{block_id_from_db, reader_options};
 use crate::{
     ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit,
-    MAX_CELL_DATA_LEN, SkyRow, StoredCellData, StoredTimed, SurfaceEntry,
+    MAX_CELL_DATA_LEN, MAX_WORK_NAME_LEN, SkyRow, StoredCellData, StoredTimed, StoredWork,
+    SurfaceEntry,
 };
 
 mod container;
@@ -97,6 +98,8 @@ pub struct StoredChunk {
     pub timed: StoredTimed,
     /// What mods keep on its blocks.
     pub data: StoredCellData,
+    /// What its blocks that work alone are at (ADR 0092).
+    pub work: StoredWork,
 }
 
 /// The answer to one load. `Ok(None)`: the chunk was never saved (generate it).
@@ -566,6 +569,7 @@ async fn load_with(
     .await?;
     let timed = load_timed(&mut tx, chunk).await?;
     let kept = load_data(&mut tx, chunk).await?;
+    let work = load_work(&mut tx, chunk).await?;
     tx.commit().await?;
 
     let Some((
@@ -630,6 +634,7 @@ async fn load_with(
         edits,
         timed,
         data: kept,
+        work,
     };
     stored.check(chunk)?;
     Ok(Some(stored))
@@ -695,6 +700,32 @@ async fn load_data(
     for (local, data) in rows {
         let local = (u16::try_from(local).ok()).and_then(LocalPos::from_index);
         match local.zip(data) {
+            Some(cell) => kept.cells.push(cell),
+            None => kept.unreadable = kept.unreadable.saturating_add(1),
+        }
+    }
+    Ok(kept)
+}
+
+/// What the blocks of `chunk` that work alone are at, in the caller's transaction. A row this build
+/// cannot read is left out and counted: the block and its stacks are there, only its work begins again.
+async fn load_work(
+    connection: &mut SqliteConnection,
+    chunk: ChunkKey,
+) -> Result<StoredWork, DbError> {
+    let rows: Vec<(i64, Option<String>, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT local, CASE WHEN length(CAST(recipe AS BLOB)) <= ?3 THEN recipe END, done, \
+         burning, burns, at FROM block_work WHERE chunk = ?1 ORDER BY local LIMIT ?2",
+    )
+    .bind(chunk.get())
+    .bind(TIMED_ROWS_LIMIT_SQL)
+    .bind(i64::try_from(MAX_WORK_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut kept = StoredWork::default();
+    for (local, recipe, done, burning, burns, at) in rows {
+        let row: WorkRow = (recipe, done, burning, burns, at);
+        match work_from_db(local, row) {
             Some(cell) => kept.cells.push(cell),
             None => kept.unreadable = kept.unreadable.saturating_add(1),
         }

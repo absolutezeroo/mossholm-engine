@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:gold_ingot_smelted` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:raw_gold")],
+    gives: [(item: "mossholm_survival:gold_ingot")],
+    group: "things",
+)

@@ -13,6 +13,8 @@ use super::{Inventory, StackData};
 /// One side of a move: a holder, its stacks, and the slots that count, from 0.
 #[derive(Clone, Copy)]
 pub(super) struct Holder<'a> {
+    /// Of its slots, those that take the items moved.
+    pub(super) takes: &'a dyn Fn(u16) -> bool,
     pub(super) owner: ItemOwner,
     pub(super) inventory: &'a Inventory,
     pub(super) slots: u16,
@@ -47,7 +49,18 @@ pub(crate) fn room(
     data: Option<&StackData>,
     max_stack: u16,
 ) -> u32 {
-    let free = (0..slots)
+    room_in(inventory, 0..slots, name, data, max_stack)
+}
+
+/// [`room`] in `slots` alone.
+pub(super) fn room_in(
+    inventory: &Inventory,
+    slots: impl Iterator<Item = u16>,
+    name: &str,
+    data: Option<&StackData>,
+    max_stack: u16,
+) -> u32 {
+    let free = slots
         .map(|slot| match inventory.get(slot) {
             None => max_stack,
             Some(stack) if stack.takes_new(name, data) => {
@@ -176,7 +189,9 @@ pub(super) fn plan(
         let mut moving = part.get();
         // Onto the stacks alike, a worn tool never losing its wear into another.
         let others: Vec<(u16, Stack)> = (into.iter())
-            .filter(|(other, held)| *other < to.slots && held.stacks_with(&stack))
+            .filter(|(other, held)| {
+                *other < to.slots && (to.takes)(*other) && held.stacks_with(&stack)
+            })
             .map(|(other, held)| {
                 let at = ItemSlot {
                     owner: to.owner,
@@ -204,7 +219,7 @@ pub(super) fn plan(
             source.quantity = rest;
         }
         if let Some(moved) = NonZeroU16::new(moving) {
-            let free = (0..to.slots).find(|&free| into.get(free).is_none());
+            let free = (0..to.slots).find(|&free| (to.takes)(free) && into.get(free).is_none());
             let at = ItemSlot {
                 owner: to.owner,
                 slot: free.ok_or(NO_ROOM)?,

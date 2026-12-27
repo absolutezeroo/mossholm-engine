@@ -1,0 +1,16 @@
+// The recipe `mossholm_survival:signal_observer` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "CCC",
+        "WGW",
+        "CCC",
+    ],
+    keys: {
+        "C": (item: "mossholm_survival:cobblestone"),
+        "W": (item: "mossholm_survival:copper_wire"),
+        "G": (item: "mossholm_survival:glass"),
+    },
+    gives: [(item: "mossholm_survival:signal_observer")],
+    group: "signals",
+)

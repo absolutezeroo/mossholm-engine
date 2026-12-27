@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use game_persistence::{
     CellWrite, Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, LyingWrite, ModWrite, Outcome,
     Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease,
-    TimedWrite,
+    TimedWrite, WorkWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_voxel::ChunkPos;
@@ -86,6 +86,16 @@ impl ChunkSaves {
                 })
             })
             .collect();
+        batch.work = std::mem::take(&mut self.work)
+            .into_iter()
+            .filter_map(|((pos, local), work)| {
+                Some(WorkWrite {
+                    chunk: ChunkKey::of(pos)?,
+                    local,
+                    work,
+                })
+            })
+            .collect();
         batch.meta = std::mem::take(&mut self.meta);
         batch.mod_data = std::mem::take(&mut self.mod_data)
             .into_iter()
@@ -161,6 +171,7 @@ impl ChunkSaves {
             self.released.clear();
             self.lying.clear();
             self.data.clear();
+            self.work.clear();
             self.due.clear();
             self.meta.clear();
             self.mod_data.clear();
@@ -187,6 +198,7 @@ impl ChunkSaves {
                     .chain(self.released.keys().copied())
                     .chain(self.lying.values().map(|&(pos, _)| pos))
                     .chain(self.data.keys().map(|&(pos, _)| pos))
+                    .chain(self.work.keys().map(|&(pos, _)| pos))
                     .collect();
                 for pos in pending {
                     self.confirmations.recorded(pos);
@@ -235,6 +247,7 @@ impl ChunkSaves {
         self.released.clear();
         self.lying.clear();
         self.data.clear();
+        self.work.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
         self.meta.clear();
@@ -327,6 +340,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         .chain(batch.items.iter().flat_map(item_chunks))
         .chain(batch.lying.iter().map(|write| write.chunk.pos()))
         .chain(batch.data.iter().map(|write| write.chunk.pos()))
+        .chain(batch.work.iter().map(|write| write.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

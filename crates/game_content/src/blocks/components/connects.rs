@@ -70,7 +70,8 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Script { .. }
             | Component::Container { .. }
             | Component::Opens { .. }
-            | Component::KeepsData => {}
+            | Component::KeepsData
+            | Component::Works { .. } => {}
         }
     }
     connects

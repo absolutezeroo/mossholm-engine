@@ -1,0 +1,7 @@
+// Loot table `mossholm_survival:twigs` (ADR 0092): what the thin wood of every tree gives, as it is cut or
+// falls. A block of any pack gives from it with `(table: "mossholm_survival:twigs")`.
+(
+    entries: [
+        (item: "mossholm_survival:stick", chance: 150, when: (state: { "radius": ["1", "2", "3"] })),
+    ],
+)

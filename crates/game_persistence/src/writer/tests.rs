@@ -7,7 +7,7 @@ use super::*;
 use crate::test_support::{
     TempDir, block_on, key, next_reply, open_world, row, uniform_checkpoint,
 };
-use crate::{CellWrite, TickBatch};
+use crate::{CellWrite, MAX_WORK_NAME_LEN, TickBatch, WorkRecord, WorkWrite};
 
 fn open(temp: &TempDir) -> WorldDb {
     open_world(temp, DbSettings::default())
@@ -222,4 +222,76 @@ fn the_data_of_a_cell_round_trips_with_its_chunk() {
         assert_eq!(chunk.data.unreadable, 0);
     }
     writer.shutdown().unwrap();
+}
+
+/// What a block is at is written in the tick's batch, over what it was at, read with its chunk and deleted
+/// alone; a batch that names a cell twice, or a recipe by too long a name, is refused whole.
+#[test]
+fn the_work_of_a_cell_round_trips_with_its_chunk() {
+    let temp = TempDir::new("block-work");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open(&temp);
+    let at = LocalPos::from_index(2).unwrap();
+    let write = |work: Option<WorkRecord>| WorkWrite {
+        chunk: key(1),
+        local: at,
+        work,
+    };
+    let batch = |revision, work| {
+        Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(key(1), revision, 1)],
+            work,
+            ..TickBatch::default()
+        })
+    };
+    let made = |recipe: String, done| WorkRecord {
+        recipe,
+        done,
+        burning: 7,
+        burns: u32::MAX,
+        at: 1 << 40,
+    };
+    let stages = [
+        Some(made("ns:made".to_owned(), 0)),
+        Some(made("é".repeat(MAX_WORK_NAME_LEN / 2), u64::from(u32::MAX))),
+        Some(WorkRecord::default()),
+        None,
+    ];
+    for (revision, work) in (1..).zip(stages) {
+        client
+            .try_send(batch(revision, vec![write(work.clone())]))
+            .unwrap();
+        let reply = next_reply(&mut client);
+        assert!(
+            matches!(reply.result, Ok(Outcome::TickCommitted(_))),
+            "{reply:?}"
+        );
+        let chunk = loads.load_blocking(key(1)).unwrap().unwrap();
+        let expected: Vec<_> = work.into_iter().map(|work| (at, work)).collect();
+        assert_eq!(chunk.work.cells, expected);
+        assert_eq!(chunk.work.unreadable, 0);
+    }
+    writer.shutdown().unwrap();
+    let long = "a".repeat(MAX_WORK_NAME_LEN + 1);
+    for refused in [
+        vec![write(None), write(None)],
+        vec![write(Some(made(long, 0)))],
+    ] {
+        // A world each: the first refusal halts its journal, and all that follows is refused.
+        let temp = TempDir::new("block-work-refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open(&temp);
+        client.try_send(batch(1, refused)).unwrap();
+        let reply = next_reply(&mut client);
+        assert!(
+            matches!(reply.result, Err(DbError::InvalidBatch(_))),
+            "{reply:?}"
+        );
+        writer.shutdown().unwrap();
+    }
 }
