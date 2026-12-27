@@ -221,10 +221,8 @@ fn fly(options: &Options) -> Result<()> {
         .and_then(Json::as_str)
         .map(PathBuf::from)
         .ok_or("game/telemetry did not return a path")?;
-    client.call(
-        "game/look",
-        &format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch),
-    )?;
+    let look = format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch);
+    client.call("game/look", &look)?;
     enable_flight(&mut client)?;
     if options.noclip || options.fly_speed.is_some() {
         let speed = options
@@ -254,7 +252,19 @@ fn fly(options: &Options) -> Result<()> {
             sleep(Duration::from_millis(u64::from(ms) + 300));
         }
     }
+    // Once more: a hand on the mouse since may have turned the player, or its wheel set the speed,
+    // and then the height it rose to is another too.
+    client.call("game/look", &look)?;
     let before = status(&mut client)?;
+    let asked = options.fly_speed.map(f64::from);
+    if let (Some(asked), Some(level)) = (asked, before.fly_speed)
+        && asked != level
+    {
+        return Err(format!(
+            "the flying speed level went from {asked} to {level} before the flight: the mouse wheel \
+             sets it, leave the mouse alone while the game's window is open and start again"
+        ));
+    }
     let hold_ms = options.seconds * 1000;
     let window_start = telemetry_start.elapsed().as_secs_f64() * 1000.0;
     if options.profile {
@@ -311,6 +321,7 @@ fn fly(options: &Options) -> Result<()> {
     println!();
     let held_to = summary.frames.and_then(|frames| frames.held_to);
     let measured = summary.judged();
+    let steered = summary.steered(asked);
     let stopped = summary.longest_stop.filter(|&seconds| seconds > 1.0);
     print!("{}", analysis::report(&[(options.label.clone(), summary)]));
     if let Some(rate) = held_to {
@@ -323,6 +334,12 @@ fn fly(options: &Options) -> Result<()> {
         println!(
             "fly-bench: warning, the player stood {seconds:.0} s in one place: something was in the \
              way (a higher --rise-ms), or a chunk not there yet; do not compare this flight"
+        );
+    }
+    if steered {
+        println!(
+            "fly-bench: warning, the flying speed or the heading changed during the flight: the mouse \
+             steers the player while the window is open; do not compare this flight"
         );
     }
     println!();

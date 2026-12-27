@@ -57,6 +57,9 @@ pub struct Sample {
     pub frame_times: Vec<f64>,
     /// Player position in blocks, if there was a player.
     pub position: Option<[f64; 3]>,
+    /// The flying speed level the player asks for, and where they look, in degrees.
+    pub fly_speed: Option<f64>,
+    pub heading: Option<f64>,
     pub chunks_loaded: Option<f64>,
     pub chunks_meshed: Option<f64>,
     /// The reported diagnostics present in the line.
@@ -89,6 +92,7 @@ pub fn parse_line(line: &str) -> Result<Sample> {
             [x, y, z] => Some([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
             _ => None,
         });
+    let number = |keys: &[&str]| json.path(keys).and_then(Json::as_f64);
     let chunks = |field| {
         json.path(&["status", "chunks", field])
             .and_then(Json::as_f64)
@@ -105,6 +109,8 @@ pub fn parse_line(line: &str) -> Result<Sample> {
         t_ms,
         frame_times,
         position,
+        fly_speed: number(&["status", "player", "fly_speed_requested"]),
+        heading: number(&["status", "facing", "yaw_deg"]),
         chunks_loaded: chunks("loaded"),
         chunks_meshed: chunks("meshed"),
         diagnostics,
@@ -214,6 +220,9 @@ pub struct Summary {
     pub longest_stop: Option<f64>,
     /// Height change over the run, in blocks.
     pub climb: Option<f64>,
+    /// Least and most over the run: one value each, unless a hand was on the mouse.
+    pub fly_speed: Option<(f64, f64)>,
+    pub heading: Option<(f64, f64)>,
     /// First and last values.
     pub chunks_loaded: Option<(f64, f64)>,
     pub chunks_meshed: Option<(f64, f64)>,
@@ -225,6 +234,14 @@ fn first_last<T: Copy>(samples: &[Sample], field: impl Fn(&Sample) -> Option<T>)
     let first = samples.iter().find_map(&field)?;
     let last = samples.iter().rev().find_map(&field)?;
     Some((first, last))
+}
+
+fn least_most(samples: &[Sample], field: impl Fn(&Sample) -> Option<f64>) -> Option<(f64, f64)> {
+    samples
+        .iter()
+        .filter_map(field)
+        .map(|value| (value, value))
+        .reduce(|(least, most), (value, _)| (least.min(value), most.max(value)))
 }
 
 /// The longest time, in seconds, the player stayed within half a block of a place, seen from above:
@@ -289,6 +306,8 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
         distance: positions.map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()),
         longest_stop: longest_stop(samples),
         climb: positions.map(|(a, b)| b[1] - a[1]),
+        fly_speed: least_most(samples, |s| s.fly_speed),
+        heading: least_most(samples, |s| s.heading),
         chunks_loaded: first_last(samples, |s| s.chunks_loaded),
         chunks_meshed: first_last(samples, |s| s.chunks_meshed),
         diagnostics,
@@ -296,6 +315,15 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
 }
 
 impl Summary {
+    /// Whether the player was steered by anything but the bench: another speed level than the one
+    /// `asked`, when it asked for one, or one of the two that changed on the way.
+    pub fn steered(&self, asked: Option<f64>) -> bool {
+        let changed = |range: Option<(f64, f64)>| range.is_some_and(|(least, most)| least != most);
+        let other =
+            asked.is_some_and(|asked| self.fly_speed.is_some_and(|(least, _)| least != asked));
+        other || changed(self.fly_speed) || changed(self.heading)
+    }
+
     /// The numbers `perf/budgets.json` holds a flight at 32 chunks to, by their names there: `None`
     /// for frames held to a rate, and for a build that does not give the diagnostic.
     pub fn judged(&self) -> [(&'static str, Option<f64>); 2] {
@@ -359,6 +387,20 @@ pub fn report(runs: &[(String, Summary)]) -> String {
         s.climb
             .map_or_else(|| "-".to_owned(), |c| format!("{c:.1} blocks"))
     });
+    let range = |pair: Option<(f64, f64)>| {
+        pair.map_or_else(
+            || "-".to_owned(),
+            |(least, most)| {
+                if least == most {
+                    format!("{least}")
+                } else {
+                    format!("{least} to {most}")
+                }
+            },
+        )
+    };
+    row("fly speed level", &|s| range(s.fly_speed));
+    row("heading (degrees)", &|s| range(s.heading));
     let span = |pair: Option<(f64, f64)>| {
         pair.map_or_else(|| "-".to_owned(), |(a, b)| format!("{a:.0} -> {b:.0}"))
     };
@@ -449,6 +491,37 @@ mod tests {
         stopped.push(at(8_100.0, -204.0));
         assert_eq!(longest_stop(&stopped), Some(3.0));
         assert_eq!(longest_stop(&[]), None);
+    }
+
+    /// The mouse wheel sets the flying speed: a flight at a quarter of the speed looked like a gain.
+    #[test]
+    fn a_flight_somebody_steers_is_told_apart() {
+        let line = |level: i8, yaw: f64| {
+            parse_line(&format!(
+                r#"{{"t_ms":100,"frame_times_ms":[8.0],"status":{{"player":{{"position":[0,60,0],"fly_speed_requested":{level}}},"facing":{{"yaw_deg":{yaw}}}}}}}"#
+            ))
+            .unwrap()
+        };
+        let steered = |samples: &[Sample], asked| summarize(samples).unwrap().steered(asked);
+        let left_alone = [line(2, 0.0), line(2, 0.0)];
+        assert!(!steered(&left_alone, Some(2.0)));
+        assert!(!steered(&left_alone, None));
+        assert!(
+            steered(&[line(-2, 0.0), line(-2, 0.0)], Some(2.0)),
+            "before it began"
+        );
+        assert!(steered(
+            &[line(2, 0.0), line(1, 0.0), line(2, 0.0)],
+            Some(2.0)
+        ));
+        assert!(steered(&[line(2, 0.0), line(2, 12.5)], Some(2.0)), "turned");
+        // A build that does not tell: nothing is held against it.
+        assert!(!steered(&parse_lines(FIXTURE).unwrap(), Some(2.0)));
+
+        let summary = summarize(&[line(2, 0.0), line(-1, 0.0)]).unwrap();
+        assert_eq!(summary.fly_speed, Some((-1.0, 2.0)));
+        let table = report(&[("run".to_owned(), summary)]);
+        assert!(table.contains("-1 to 2"), "{table}");
     }
 
     #[test]
