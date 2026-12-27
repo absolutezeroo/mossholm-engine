@@ -22,7 +22,8 @@
 //!
 //! Then the warnings: the components that do nothing on their block, each with its file and line
 //! (`game_content::blocks::idle_components`), the family files whose blocks are not written
-//! (`game_content::families::unwritten_members`), and what the language files miss or hold for nothing
+//! (`game_content::families::unwritten_members`), the recipes that one grid fits
+//! (`RecipeTable::rival_notes`), and what the language files miss or hold for nothing
 //! (`game_content::lang::language_notes`, ADR 0073). They never fail a check: the server takes such a
 //! pack.
 //!
@@ -68,7 +69,7 @@ content_report: the content report of a game and of the packs made for it (ids, 
 layers, per block type and state), what changed since an earlier report, and the server's
 start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the looks of the skies, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
-families whose blocks are not written, and what the language files miss or hold for nothing.
+families whose blocks are not written, the recipes that one grid fits, and what the language files miss or hold for nothing.
 
   --content DIR   content folder: the game and every pack made for it are loaded together, as in
                   a world that chose them all (default the repo's content/)
@@ -254,6 +255,9 @@ fn run() -> Result<bool, String> {
     let unwritten = unwritten_families(&packs)?;
     let mut warnings: Vec<String> = idle.iter().map(ToString::to_string).collect();
     warnings.extend(unwritten);
+    if let Ok(recipes) = &recipes {
+        warnings.extend(recipes.rival_notes(&loaded.items));
+    }
     warnings.extend(game_content::lang::language_notes(&languages, &texts));
     if warnings.is_empty() {
         text.push_str("\nwarnings: none\n");

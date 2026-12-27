@@ -195,6 +195,12 @@ no grid makes.
 
 Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, and that the shipped recipes are all made).
 
+### Recipes that compete
+
+`rivals` (`src/recipes/rivals.rs`) finds every two recipes of one kind of place that some grid fits both, mirrors and
+tags included, and gives that grid: which is made there, and whether the other ever is. The content report lists them
+among its warnings; a game is not told, an exception to a recipe on a tag being a thing packs do on purpose.
+
 ### Blocks that work
 
 **`works`** (`src/blocks/components/works.rs`) makes recipes alone. Its names are looked for in the screen its

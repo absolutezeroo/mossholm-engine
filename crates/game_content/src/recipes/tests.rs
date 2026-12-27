@@ -484,3 +484,66 @@ fn the_shipped_recipes_load_and_are_made() {
         assert_eq!(made, Some(number), "{}", recipe.name);
     }
 }
+
+/// What the content report says of these recipes, all made by hand.
+fn notes(recipes: &[(&str, &str)]) -> Vec<String> {
+    let texts: Vec<(&str, String)> = recipes
+        .iter()
+        .map(|&(name, text)| (name, hand(text)))
+        .collect();
+    let texts: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(name, text)| (*name, text.as_str()))
+        .collect();
+    load(&texts).unwrap().rival_notes(&content().items)
+}
+
+/// Two recipes that one grid fits are told, with that grid, the one that is made and the one that is not.
+#[test]
+fn recipes_that_one_grid_fits_are_told() {
+    // A tag against one of its items: the more precise is made, the other still is of the rest.
+    let tag = r##"takes: [(item: "#m:ab", count: 2)], gives: [(item: "m:e")]"##;
+    let one = r#"takes: [(item: "m:b")], gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("a_tag.ron", tag), ("one.ron", one)]),
+        ["the grid [2 m:b] fits two recipes: `m:one` is made, `m:a_tag` is not"]
+    );
+    // The same twice: the second by name never is.
+    assert_eq!(
+        notes(&[("one.ron", one), ("two.ron", one)]),
+        ["the grid [m:b] fits two recipes: `m:one` is made, `m:two` never is"]
+    );
+    // One side is the other's mirror.
+    let left = r#"pattern: ["AB", "A "], keys: { "A": (item: "m:a"), "B": (item: "m:b") },
+        gives: [(item: "m:e")]"#;
+    let right = r#"pattern: ["BA", " A"], keys: { "A": (item: "m:a"), "B": (item: "m:b") },
+        gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("left.ron", left), ("right.ron", right)]),
+        ["the grid [m:a m:b / m:a -] fits two recipes: `m:left` is made, `m:right` never is"]
+    );
+    // A shape is made before the same things in any order, which other grids still make.
+    let loose = r#"takes: [(item: "m:b"), (item: "m:a"), (item: "m:a")], gives: [(item: "m:c")]"#;
+    assert_eq!(
+        notes(&[("left.ron", left), ("loose.ron", loose)]),
+        ["the grid [m:a m:b / m:a -] fits two recipes: `m:left` is made, `m:loose` is not"]
+    );
+}
+
+#[test]
+fn recipes_that_no_grid_fits_both_are_not_told() {
+    let one = r#"takes: [(item: "m:a"), (item: "m:b")], gives: [(item: "m:e")]"#;
+    let twice = r#"takes: [(item: "m:a"), (item: "m:a")], gives: [(item: "m:c")]"#;
+    let row = r#"pattern: ["AA"], keys: { "A": (item: "m:a") }, gives: [(item: "m:e")]"#;
+    let column = r#"pattern: ["A", "A"], keys: { "A": (item: "m:a") }, gives: [(item: "m:c")]"#;
+    assert!(notes(&[("one.ron", one), ("twice.ron", twice)]).is_empty());
+    assert!(notes(&[("one.ron", one), ("row.ron", row)]).is_empty());
+    assert!(notes(&[("column.ron", column), ("row.ron", row)]).is_empty());
+    // Made in two places.
+    let here = hand(row);
+    let there = here.replace("m:hand", "m:bench");
+    let apart = load(&[("here.ron", &here), ("there.ron", &there)]).unwrap();
+    assert!(apart.rivals(&content().items).is_empty());
+    // Those of the survival pack leave each other alone.
+    assert!(shipped_recipes().rivals(&shipped().items).is_empty());
+}

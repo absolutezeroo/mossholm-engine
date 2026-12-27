@@ -17,11 +17,13 @@ use crate::screens::MAX_GRID_SIDE;
 mod fits;
 mod grids;
 mod load;
+mod rivals;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
+pub use rivals::Rivals;
 
 /// The most recipes a set of packs may have.
 pub const MAX_RECIPES: usize = 8_192;
