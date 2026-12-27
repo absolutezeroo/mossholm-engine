@@ -3,7 +3,8 @@
 
 use std::time::{Duration, SystemTime};
 
-use bevy::ui::InteractionDisabled;
+use bevy::picking::hover::Hovered;
+use bevy::ui::{InteractionDisabled, Pressed};
 
 use super::super::title::tests::{Requests, button, menu_app, press, screen, texts};
 use super::*;
@@ -430,4 +431,118 @@ fn a_world_of_an_older_generator_is_played_only_after_its_panel() {
             token: "0123456789ab".to_owned(),
         }]
     );
+}
+
+/// Solo over three worlds, as a pack `other` lays it out: the engine's file with `from` as `to`, and
+/// textures named as in no pack of ours. The pack is read from a folder, as the game does.
+fn restyled(test: &str, replaced: &[(&str, &str)]) -> App {
+    let dir = std::env::temp_dir().join(format!("game_client_{test}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let engine = game_content::pack::ENGINE_PACK_ID;
+    let mut look =
+        include_str!("../../../../../content/mossholm/assets/ui/menus/solo.ron").to_owned();
+    for (from, to) in replaced {
+        assert!(look.contains(from), "no `{from}`");
+        look = look.replace(from, to);
+    }
+    for id in [engine, "other"] {
+        let gui = dir.join(id).join("assets/textures/gui");
+        std::fs::create_dir_all(&gui).unwrap();
+        let manifest = format!(r#"(id: "{id}", version: "1.0.0", api_version: 1)"#);
+        std::fs::write(dir.join(id).join("pack.ron"), manifest).unwrap();
+    }
+    let other = dir.join("other/assets");
+    for name in ["plank", "plank_lit", "plank_down", "ash"] {
+        ::image::RgbaImage::new(12, 12)
+            .save(other.join(format!("textures/gui/{name}.png")))
+            .unwrap();
+    }
+    std::fs::create_dir_all(other.join("ui/menus")).unwrap();
+    std::fs::write(other.join("ui/menus/solo.ron"), look).unwrap();
+    let (menus, _, errors) = crate::looks::load(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(menus.0["solo"].pack, "other");
+
+    let mut app = menu_app(true, None);
+    app.add_plugins(bevy::asset::AssetPlugin::default())
+        .init_asset::<Image>()
+        .insert_resource(menus);
+    press(&mut app, "solo");
+    app.update();
+    *app.world_mut().resource_mut::<WorldList>() = WorldList {
+        worlds: vec![
+            world("a", WorldStatus::Ready),
+            world("b", WorldStatus::Locked),
+        ],
+        loaded: true,
+        ..WorldList::default()
+    };
+    app.update();
+    app.update();
+    app.world_mut().resource_mut::<Requests>().0.clear();
+    app
+}
+
+const PLAY: &str = r#"Button(on_click: [Do("play")])"#;
+
+fn picture_of(app: &mut App, name: &str) -> Option<String> {
+    let entity = button(app, name).unwrap();
+    let picture = app.world().get::<ImageNode>(entity)?;
+    Some(picture.image.path().expect("a file").to_string())
+}
+
+fn colour_of(app: &mut App, name: &str) -> Color {
+    let entity = button(app, name).unwrap();
+    app.world().get::<BackgroundColor>(entity).unwrap().0
+}
+
+/// Failed before: a menu took `textures` and drew none of them.
+#[test]
+fn play_shows_the_textures_of_its_states_and_asks_once() {
+    let textures = r#"slice: 4, kind: Button(on_click: [Do("play")], textures: (
+        normal: "plank", hover: "plank_lit", pressed: "plank_down", disabled: "ash"))"#;
+    let mut app = restyled("states", &[(format!("kind: {PLAY}").as_str(), textures)]);
+    let file = |name: &str| Some(format!("other/assets/textures/gui/{name}.png"));
+    assert_eq!(picture_of(&mut app, "play:a"), file("plank"));
+    assert_eq!(
+        picture_of(&mut app, "play:b"),
+        file("ash"),
+        "open elsewhere"
+    );
+    let play = button(&mut app, "play:a").unwrap();
+    app.world_mut().entity_mut(play).insert(Hovered(true));
+    app.update();
+    assert_eq!(picture_of(&mut app, "play:a"), file("plank_lit"));
+    app.world_mut().entity_mut(play).insert(Pressed);
+    app.update();
+    assert_eq!(picture_of(&mut app, "play:a"), file("plank_down"));
+    assert_eq!(button(&mut app, "play:a"), Some(play), "never built again");
+    press(&mut app, "play:a");
+    press(&mut app, "play:a");
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::Play("a".to_owned())]
+    );
+}
+
+/// A pack written before a menu's button took `textures`: its image stays, over the theme's colours.
+#[test]
+fn a_pack_without_textures_is_drawn_as_before() {
+    let image = format!(r#"image: "plank", slice: 4, kind: {PLAY}"#);
+    let mut app = restyled(
+        "image",
+        &[(format!("kind: {PLAY}").as_str(), image.as_str())],
+    );
+    let theme = app.world().resource::<crate::ui::theme::UiTheme>().clone();
+    let plank = Some("other/assets/textures/gui/plank.png".to_owned());
+    for (name, picture) in [("play:a", plank), ("delete:a", None)] {
+        assert_eq!(picture_of(&mut app, name), picture);
+        assert_eq!(colour_of(&mut app, name), theme.button);
+        let entity = button(&mut app, name).unwrap();
+        app.world_mut().entity_mut(entity).insert(Hovered(true));
+        app.update();
+        assert_eq!(picture_of(&mut app, name), picture, "{name} hovered");
+        assert_eq!(colour_of(&mut app, name), theme.button_hovered);
+    }
 }

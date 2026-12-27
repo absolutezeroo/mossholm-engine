@@ -798,6 +798,23 @@ mod tests {
         }
     }
 
+    /// A menu's button has the theme's size without one of its own; its textures are checked as any.
+    #[test]
+    fn a_menus_button_takes_textures_without_a_size() {
+        let [title, ..] = &MENUS;
+        let from = r#"Button(on_click: [Do("quit")])"#;
+        assert!(title.built_in.contains(from));
+        let with = |hover: &str| {
+            let to = format!(
+                r#"Button(on_click: [Do("quit")], textures: (normal: "crosshair", hover: "{hover}"))"#
+            );
+            check(title, &title.built_in.replace(from, &to))
+        };
+        with("crosshair").expect("known textures");
+        let error = with("lost").expect_err("refused");
+        assert!(error.contains("unknown texture `lost`"), "{error}");
+    }
+
     #[test]
     fn a_menu_keeps_its_way_out_and_takes_only_what_the_engine_gives() {
         let [title, pause, ..] = &MENUS;

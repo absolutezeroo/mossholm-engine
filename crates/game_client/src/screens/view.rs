@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui::{InteractionDisabled, Pressed};
+use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::screens::{
@@ -23,7 +23,7 @@ use super::state::{ScreenOp, ScreenState};
 use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
-use crate::ui::button::UiButton;
+use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::look::{
     colour, framed, image, length, node, opened, picture, revealed, text_colour,
 };
@@ -60,15 +60,6 @@ pub(super) struct FillWindow {
 pub(super) struct ScreenButton {
     root: Entity,
     on_click: Vec<Click>,
-}
-
-/// The textures of a button's states.
-#[derive(Component, Debug)]
-pub(super) struct ButtonPictures {
-    normal: Handle<Image>,
-    hover: Handle<Image>,
-    pressed: Handle<Image>,
-    disabled: Handle<Image>,
 }
 
 /// One slot of a group.
@@ -326,17 +317,9 @@ impl Skin<'_> {
                     },
                 ));
                 if let Some(textures) = textures {
-                    let of = |texture: &Option<String>| {
-                        self.image(texture.as_deref().unwrap_or(&textures.normal))
-                    };
                     entity.insert((
                         self.picture(&textures.normal, element.slice),
-                        ButtonPictures {
-                            normal: self.image(&textures.normal),
-                            hover: of(&textures.hover),
-                            pressed: of(&textures.pressed),
-                            disabled: of(&textures.disabled),
-                        },
+                        ButtonPictures::new(textures, |name| self.image(name)),
                     ));
                 } else {
                     // Coloured by the kit's buttons (`ui::button`).
@@ -725,36 +708,6 @@ pub(super) fn sync(
         if node.width != width || node.height != height {
             node.width = width;
             node.height = height;
-        }
-    }
-}
-
-/// The texture of each textured button's state.
-pub(super) fn picture_buttons(
-    mut buttons: Query<
-        '_,
-        '_,
-        (
-            &ButtonPictures,
-            &Hovered,
-            Has<Pressed>,
-            Has<InteractionDisabled>,
-            &mut ImageNode,
-        ),
-    >,
-) {
-    for (pictures, hovered, pressed, disabled, mut image) in &mut buttons {
-        let wanted = if disabled {
-            &pictures.disabled
-        } else if pressed {
-            &pictures.pressed
-        } else if hovered.get() {
-            &pictures.hover
-        } else {
-            &pictures.normal
-        };
-        if image.image != *wanted {
-            image.image = wanted.clone();
         }
     }
 }

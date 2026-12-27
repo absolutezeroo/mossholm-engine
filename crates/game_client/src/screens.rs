@@ -159,9 +159,9 @@ pub fn plugin(app: &mut App) {
                     .in_set(Tooltips),
                 tip::name_hovered.in_set(Tooltips),
                 tip::place_tip.in_set(Tooltips),
-                view::picture_buttons,
             )
                 .chain()
+                .before(crate::ui::button::ButtonFaces)
                 .in_set(ClientSet::Ui),
         )
         .add_systems(

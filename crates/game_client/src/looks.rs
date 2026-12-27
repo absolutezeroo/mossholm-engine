@@ -17,8 +17,9 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS, ScreenLook, SlotLook,
-        check_hud, check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
+        ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS,
+        ScreenLook, SlotLook, check_hud, check_menu, gauge_name, hud_name, menu_texture_ids,
+        said_of_gauge,
     },
 };
 
@@ -27,7 +28,7 @@ use game_sim::GaugeNames;
 use crate::content;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
-use crate::ui::button::UiButton;
+use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
@@ -819,7 +820,7 @@ impl Builder<'_> {
         if within.row || side_by_side {
             entity.insert(UiRow);
         }
-        if let ElementKind::Button { on_click, .. } = &element.kind {
+        if let ElementKind::Button { on_click, textures } = &element.kind {
             let action = on_click.iter().find_map(|click| match click {
                 Click::Do(action) => Some(action.as_str()),
                 _ => None,
@@ -839,7 +840,7 @@ impl Builder<'_> {
                 Some(id) if !id.is_empty() => format!("{name}:{id}"),
                 _ => name.to_owned(),
             });
-            self.button(&mut entity, element, node, &name);
+            self.button(&mut entity, (element, textures.as_ref()), node, &name);
         } else if let Some(texture) = &element.image {
             entity.insert(picture(self.image(texture), element.slice, 1.0));
         }
@@ -1116,11 +1117,12 @@ impl Builder<'_> {
         });
     }
 
-    /// The kit's button over `node`: at least the theme's size unless the look says one.
+    /// The kit's button over `node`: at least the theme's size unless the look says one. It wears its
+    /// `textures`, else the element's image.
     fn button(
         &mut self,
         entity: &mut EntityCommands<'_>,
-        element: &Element,
+        (element, textures): (&Element, Option<&ButtonTextures>),
         mut node: Node,
         name: &str,
     ) {
@@ -1155,7 +1157,12 @@ impl Builder<'_> {
             BorderColor::all(theme.button_border_color),
             BackgroundColor(theme.button),
         ));
-        if let Some(texture) = &element.image {
+        if let Some(textures) = textures {
+            entity.insert((
+                picture(self.image(&textures.normal), element.slice, 1.0),
+                ButtonPictures::new(textures, |name| self.image(name)),
+            ));
+        } else if let Some(texture) = &element.image {
             entity.insert(picture(self.image(texture), element.slice, 1.0));
         }
         if self.facts.focus && !self.focused {

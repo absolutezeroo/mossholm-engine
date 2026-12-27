@@ -7,14 +7,19 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input_focus::FocusedInput;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui::{InteractionDisabled, Pressed, Selected};
+use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::theme::UiTheme;
 
+mod face;
+
+pub(crate) use face::ButtonPictures;
+
 /// A themed button and its stable name, which tools and tests use to find and activate it
 /// (`play:<world id>` for a button of a list row).
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
+#[require(face::ButtonFace)]
 pub struct UiButton {
     pub name: String,
 }
@@ -112,9 +117,19 @@ pub(super) fn relabel(commands: &mut Commands<'_, '_>, button: Entity, label: St
     });
 }
 
+/// What shows the state of every button: after what changes that state in the same frame.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ButtonFaces;
+
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui))
-        .add_observer(activate_on_numpad_enter);
+    app.add_systems(
+        Update,
+        (face::read, face::paint)
+            .chain()
+            .in_set(ButtonFaces)
+            .in_set(crate::schedule::ClientSet::Ui),
+    )
+    .add_observer(activate_on_numpad_enter);
 }
 
 /// Bevy's widgets (0.20.1) know Enter and Space only. A tab and a switch answer an `Activate` too.
@@ -134,38 +149,6 @@ fn activate_on_numpad_enter(
     }
     input.propagate(false);
     commands.trigger(Activate { entity });
-}
-
-/// The colour of each button from its state (a selected tab stays pressed). A menu holds a few
-/// buttons, the options' longest page a hundred or so: all are checked every frame (removals of `Pressed` need no separate detection), and a colour is
-/// written only when it changes.
-fn style_buttons(
-    theme: Res<'_, UiTheme>,
-    mut buttons: Query<
-        '_,
-        '_,
-        (
-            Has<Pressed>,
-            Has<Selected>,
-            &Hovered,
-            Has<InteractionDisabled>,
-            &mut BackgroundColor,
-        ),
-        With<UiButton>,
-    >,
-) {
-    for (pressed, selected, hovered, disabled, mut colour) in &mut buttons {
-        let wanted = if disabled {
-            theme.button_disabled
-        } else if pressed || selected {
-            theme.button_pressed
-        } else if hovered.get() {
-            theme.button_hovered
-        } else {
-            theme.button
-        };
-        colour.set_if_neq(BackgroundColor(wanted));
-    }
 }
 
 #[cfg(test)]

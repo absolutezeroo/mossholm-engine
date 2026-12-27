@@ -1,5 +1,5 @@
 """Paints the textures of the preview screen, the fire of a furnace's and the icons of the statuses
-(`assets/textures/gui/`): our own, no third-party pixels.
+and the states of the menus' buttons (`assets/textures/gui/`): our own, no third-party pixels.
 
 A bevelled panel and button to nine-slice (their borders are the `slice` of the look), and an
 arrow drawn twice, empty and full, that a gauge reveals; an icon a status, 16 x 16, and the engine
@@ -34,6 +34,28 @@ def bevelled(size, face, light, dark, depth):
                 continue
             image.putpixel((x, y), colour)
     return image
+
+
+def banded(top, side, face, bottom):
+    """A 24 x 24 button lit from above: a band of `top`, each a height and a colour, then of `bottom`, and
+    between them `face` with two pixels of `side` on its left. Nine-slice it with 4."""
+    image = Image.new("RGBA", (24, 24), ImageColor.getcolor(face, "RGBA"))
+    image.paste(ImageColor.getcolor(side, "RGBA"), (0, 0, 2, 24))
+    image.paste(ImageColor.getcolor(top[1], "RGBA"), (0, 0, 24, top[0]))
+    image.paste(ImageColor.getcolor(bottom[1], "RGBA"), (0, 24 - bottom[0], 24, 24))
+    return image
+
+
+# The states of the menus' two buttons, `mh_action` and `mh_soft`, whose resting pictures are not
+# painted here. Pressed, the light comes from below: the button is sunk and its size the same.
+BUTTON_STATES = {
+    "mh_action_hover": ((2, "#f6ffe4ff"), "#e6ffc4ff", "#d6ffa6f5", (3, "#7fb568ff")),
+    "mh_action_pressed": ((3, "#4f7a41ff"), "#86b866ff", "#9ad464f0", (2, "#c4f08eff")),
+    "mh_action_disabled": ((2, "#9aa996e6"), "#92a28ee6", "#8a9a86e6", (3, "#566657ff")),
+    "mh_soft_hover": ((2, "#b3eeff5a"), "#ffffff14", "#ffffff14", (3, "#04151b7a")),
+    "mh_soft_pressed": ((3, "#04151b8c"), "#04151b28", "#04151b28", (2, "#b3eeff28")),
+    "mh_soft_disabled": ((2, "#b3eeff0c"), "#04151b3c", "#04151b3c", (3, "#04151b40")),
+}
 
 
 def arrow(colour):
@@ -295,6 +317,7 @@ def main():
         "fire": fire(False),
     }
     textures |= {name: icon(*drawn) for name, drawn in ICONS.items()}
+    textures |= {name: banded(*drawn) for name, drawn in BUTTON_STATES.items()}
     icon(*STATUS).save(ENGINE / "status.png", optimize=True)
     line_of_ten(*BITE, False).save(OUT / "hunger.png", optimize=True)
     line_of_ten(*BITE, True).save(OUT / "hunger_empty.png", optimize=True)

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, VisualBox};
 use bevy::ui_widgets::Activate;
@@ -50,14 +51,18 @@ const LOOK: &str = r#"(root: (
 ))"#;
 
 fn screens() -> BTreeMap<String, Screen> {
+    screens_of(LOOK)
+}
+
+fn screens_of(look: &str) -> BTreeMap<String, Screen> {
     let manifest = parse_manifest(r#"(id: "ns", version: "0.1.0", api_version: 1, depends: [])"#)
         .expect("test manifest");
     load_screens(&[ScreenPack {
         dir: "dir",
         manifest: &manifest,
         definitions: &[("demo.ron", DEFINITION)],
-        looks: &[("demo.ron", LOOK)],
-        textures: &["back.png"],
+        looks: &[("demo.ron", look)],
+        textures: &["back.png", "grey.png", "lit.png"],
     }])
     .expect("test screen")
 }
@@ -185,6 +190,47 @@ fn a_background_covers_the_padding() {
     }
     // The panel's background and the gauge's texture.
     assert_eq!(seen, 2);
+}
+
+/// A screen's button shows its states by the rule the menus' have (`ui::button::face`).
+#[test]
+fn a_textured_button_shows_its_states() {
+    let mut app = app();
+    app.add_plugins((
+        bevy::asset::AssetPlugin::default(),
+        crate::ui::button::plugin,
+    ))
+    .init_asset::<Image>();
+    let look = LOOK.replace(
+        r#"kind: Button(on_click: [Toggle("details")])"#,
+        r#"slice: 4, layout: (width: Px(9), height: Px(9)),
+                kind: Button(on_click: [Toggle("details")],
+                textures: (normal: "back", hover: "lit", disabled: "grey"))"#,
+    );
+    let screen = Arc::new(screens_of(&look).remove("ns:demo").expect("the screen"));
+    open(
+        &mut app.world_mut().commands(),
+        "ns:demo".to_owned(),
+        screen,
+        Vec::new(),
+    );
+    app.world_mut().flush();
+    app.update();
+    // What the flag changes is applied with the frame.
+    app.update();
+    let more = element(&mut app, "more");
+    let shown = |app: &App| {
+        let node = app.world().get::<ImageNode>(more).expect("a texture");
+        node.image.path().expect("a file").to_string()
+    };
+    assert_eq!(shown(&app), "ns/assets/textures/gui/grey.png", "not ready");
+    let mut states = app.world_mut().query::<&mut ScreenState>();
+    let mut state = states.single_mut(app.world_mut()).expect("the screen");
+    state.apply(set("ready", ScreenValue::Flag(true))).unwrap();
+    app.world_mut().entity_mut(more).insert(Hovered(true));
+    app.update();
+    app.update();
+    assert_eq!(shown(&app), "ns/assets/textures/gui/lit.png");
 }
 
 #[test]

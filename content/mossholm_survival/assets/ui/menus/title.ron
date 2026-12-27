@@ -15,24 +15,39 @@
                         children: [
                             (kind: Image(texture: "mh_logo"), layout: (width: Px(549), height: Px(117), margin: (bottom: 18))),
                             (
-                                image: "mh_action", slice: 4,
-                                kind: Button(on_click: [Do("solo")]),
+                                slice: 4,
+                                kind: Button(
+                                    on_click: [Do("solo")],
+                                    textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
+                                ),
                                 visible_if: "solo",
                                 layout: (width: Px(368), height: Px(58), gap: 15),
                                 children: [(kind: Image(texture: "mh_solo"), layout: (width: Px(24), height: Px(24), at: (x: 18, y: 15))), (kind: Text(color: "102321", text: "mossholm.menu.solo"))],
                             ),
                             (
-                                image: "mh_soft", slice: 4, kind: Button(on_click: [Do("multiplayer")]),
+                                slice: 4,
+                                kind: Button(
+                                    on_click: [Do("multiplayer")],
+                                    textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
+                                ),
                                 layout: (width: Px(368), height: Px(58), gap: 15),
                                 children: [(kind: Image(texture: "mh_multi"), layout: (width: Px(24), height: Px(24), at: (x: 18, y: 15))), (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16), at: (x: 18, y: 19), from: TopRight)), (kind: Text(text: "mossholm.menu.multiplayer"))],
                             ),
                             (
-                                image: "mh_soft", slice: 4, kind: Button(on_click: [Do("options")]),
+                                slice: 4,
+                                kind: Button(
+                                    on_click: [Do("options")],
+                                    textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
+                                ),
                                 layout: (width: Px(368), height: Px(58), gap: 15),
                                 children: [(kind: Image(texture: "mh_options"), layout: (width: Px(24), height: Px(24), at: (x: 18, y: 15))), (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16), at: (x: 18, y: 19), from: TopRight)), (kind: Text(text: "mossholm.menu.options"))],
                             ),
                             (
-                                image: "mh_soft", slice: 4, kind: Button(on_click: [Do("quit")]),
+                                slice: 4,
+                                kind: Button(
+                                    on_click: [Do("quit")],
+                                    textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
+                                ),
                                 layout: (width: Px(368), height: Px(58), gap: 15),
                                 children: [(kind: Image(texture: "mh_quit"), layout: (width: Px(24), height: Px(24), at: (x: 18, y: 15))), (kind: Text(color: "ffc3b5", text: "mossholm.menu.quit"))],
                             ),
