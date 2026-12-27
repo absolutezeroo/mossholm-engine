@@ -5,6 +5,7 @@
 //! What wakes one gives it a date `every` later, never this tick, as for the blocks that move stacks
 //! ([`crate::mechanisms::MoverUpdates`]): a row of them carries a fluid one block at a time.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -40,10 +41,12 @@ pub struct ReservoirUpdates {
     dates: BTreeSet<(u64, BlockPos, Way)>,
     /// Those that something woke since the last [`Self::plan`].
     woken: BTreeSet<(BlockPos, Way)>,
-    /// Those whose level is to be looked at.
-    unseen: BTreeSet<BlockPos>,
-    /// And those whose level could not be shown, by when to try again.
-    late: BTreeSet<(u64, BlockPos)>,
+    /// Those whose level is to be looked at, each once: since when, or from when for one put off.
+    unseen: BTreeMap<BlockPos, u64>,
+    /// The same by date: the first is served first.
+    looks: BTreeSet<(u64, BlockPos)>,
+    /// The date of the last [`Self::plan`].
+    clock: u64,
     /// Moves made.
     pub made: u64,
     /// Looks that moved nothing.
@@ -85,7 +88,15 @@ impl ReservoirUpdates {
     fn look(&mut self, pos: BlockPos) {
         let own = self.state(pos).and_then(|id| self.rules.reservoir(id));
         if own.is_some_and(|own| !own.shows.is_empty()) {
-            self.unseen.insert(pos);
+            self.look_from(pos, self.clock);
+        }
+    }
+
+    /// The level of the one at `pos` is to be looked at from `date` on, unless it waits for that already.
+    fn look_from(&mut self, pos: BlockPos, date: u64) {
+        if let Entry::Vacant(place) = self.unseen.entry(pos) {
+            place.insert(date);
+            self.looks.insert((date, pos));
         }
     }
 
@@ -166,7 +177,9 @@ impl ReservoirUpdates {
         if own.is_empty() {
             self.chunks.remove(&chunk);
         }
-        self.unseen.remove(&pos);
+        if let Some(date) = self.unseen.remove(&pos) {
+            self.looks.remove(&(date, pos));
+        }
         let mut plans = Vec::new();
         for way in Way::ALL {
             self.woken.remove(&(pos, way));
@@ -207,6 +220,7 @@ impl ReservoirUpdates {
 
     /// Gives a date to each that something woke and that has none.
     pub(crate) fn plan(&mut self, now: u64) {
+        self.clock = now;
         for (pos, way) in std::mem::take(&mut self.woken) {
             let date = now.saturating_add(self.every(pos, way));
             if let Some(plan) = self.plans.get_mut(&(pos, way))
@@ -255,24 +269,22 @@ impl ReservoirUpdates {
 
     /// The next one whose level is to be looked at by `now`.
     pub(crate) fn next_unseen(&mut self, now: u64) -> Option<BlockPos> {
-        if let Some(pos) = self.unseen.pop_first() {
-            return Some(pos);
-        }
-        let &(date, pos) = self.late.first().filter(|&&(date, _)| date <= now)?;
-        self.late.remove(&(date, pos));
+        let &(date, pos) = self.looks.first().filter(|&&(date, _)| date <= now)?;
+        self.looks.remove(&(date, pos));
+        self.unseen.remove(&pos);
         Some(pos)
     }
 
     /// The level of the one at `pos` could not be shown: at `date`, again.
     pub(crate) fn put_off(&mut self, pos: BlockPos, date: u64) {
         self.put_off = self.put_off.saturating_add(1);
-        self.late.insert((date, pos));
+        self.look_from(pos, date);
     }
 
     /// Those that have something to do, now or later.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.dates.len() + self.woken.len() + self.unseen.len() + self.late.len()
+        self.dates.len() + self.woken.len() + self.looks.len()
     }
 
     #[must_use]
@@ -295,6 +307,5 @@ impl Mechanism for ReservoirUpdates {
         for pos in own {
             self.remove(pos);
         }
-        self.late.retain(|&(_, pos)| pos.chunk() != chunk);
     }
 }

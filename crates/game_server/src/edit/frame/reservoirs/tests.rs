@@ -107,7 +107,7 @@ fn lay(game: &mut Game, pos: BlockPos, fluid: &str) {
     game.world.set_fluid(pos, source).unwrap();
 }
 
-/// What a protected area that goes from one cell to another lets nobody touch.
+/// An area from one cell to another where nobody may touch anything.
 fn protect(game: &mut Game, first: BlockPos, second: BlockPos) {
     let rules = AreaRules {
         usable: false,
@@ -289,7 +289,7 @@ fn a_source_that_cannot_be_written_is_not_counted() {
 }
 
 #[test]
-fn nothing_passes_the_border_of_a_protected_area() {
+fn nothing_outside_a_protected_area_reaches_into_it() {
     // From a block inside to one outside.
     let mut game = game();
     pile(&mut game, &["tank", "pump"]);
@@ -310,7 +310,17 @@ fn nothing_passes_the_border_of_a_protected_area() {
     hold(&mut game, up(1), FLUID, 1_000);
     game.ticks(ONE_MOVE);
     assert_eq!(held(&game, up(1)), 1_000);
+    // The block inside, and what it goes to outside: whoever built there chose so.
+    let mut game = self::game();
+    protect(&mut game, up(1), up(1));
+    game.tick(&[(up(1), "tap[on=true]")]);
+    hold(&mut game, up(1), FLUID, 1_000);
+    game.ticks(ONE_MOVE);
+    assert_eq!(game.world.fluid(START), Some(source(&game, FLUID)));
     // Both inside: as anywhere.
+    let mut game = self::game();
+    game.tick(&[(up(1), "tap[on=true]")]);
+    hold(&mut game, up(1), FLUID, 1_000);
     protect(&mut game, START, up(1));
     game.updates.reservoirs.changed(up(1));
     game.ticks(ONE_MOVE);

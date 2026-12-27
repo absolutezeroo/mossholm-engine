@@ -238,6 +238,29 @@ fn a_chunk_brings_its_blocks_and_takes_them_away() {
     assert!(world.updates.is_empty());
 }
 
+/// Those that wait longest come first, wherever they stand; one put off is looked at once, at its date, however
+/// often what it holds changes meanwhile.
+#[test]
+fn levels_are_shown_in_the_order_they_changed() {
+    let mut world = World::new();
+    let (low, high) = (AT, BlockPos::new(9, 9, 9));
+    let tank = "mossholm:tank[level=0]";
+    world.set(high, tank);
+    world.goes(1, Went::Nothing);
+    world.updates.plan(world.now);
+    world.set(low, tank);
+    assert_eq!(world.updates.next_unseen(world.now), Some(high));
+    assert_eq!(world.updates.next_unseen(world.now), Some(low));
+    assert_eq!(world.updates.next_unseen(world.now), None);
+
+    world.updates.put_off(low, world.now + 5);
+    world.updates.changed(low);
+    world.updates.changed(low);
+    assert_eq!(world.updates.next_unseen(world.now), None);
+    assert_eq!(world.updates.next_unseen(world.now + 5), Some(low));
+    assert!(world.updates.is_empty());
+}
+
 #[test]
 fn a_chunk_has_so_many_and_no_more() {
     let mut world = World::new();

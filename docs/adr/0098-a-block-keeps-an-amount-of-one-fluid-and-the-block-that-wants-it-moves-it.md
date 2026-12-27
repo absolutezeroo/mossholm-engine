@@ -41,8 +41,10 @@ Chosen: **an amount beside the block**, moved as stacks are (ADR 0095). `reservo
   change of one tick.
 - **Awake or asleep**, as the blocks that move stacks: woken by a change against it or of what it holds.
 - **Shown** by a property, 0 when empty and the last when full. The client is told of the block, never of the amount.
-- **Areas**: a closed area lets nothing pass its border; and no block outside an area, open or closed, takes a source
-  from it or makes one there.
+- **Areas**: no block outside a closed area gives to one inside or takes from it; and none outside an area, open or
+  closed, takes a source from it or makes one there. A block inside gives and takes outside, as whoever built it chose.
+- **Where**: in every loaded chunk, as the stacks that blocks move, and not only where a client is (INV-33 is about the
+  fluid that lies in cells). A source made where nobody is lies still until somebody comes.
 - **Bounds**: `fluid_moves_per_tick` for the whole server, the earliest first; 4,096 blocks a chunk.
 
 > Summary: in the context of blocks that hold fluids, facing worlds that hold thousands of them, we choose an amount kept

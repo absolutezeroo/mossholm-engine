@@ -24,7 +24,8 @@ fn registry() -> BlockRegistry {
 }
 
 fn id(registry: &BlockRegistry, name: &str) -> BlockId {
-    registry.id_of(name).unwrap()
+    let kind = registry.type_of(name).unwrap();
+    registry.default_state(kind).unwrap()
 }
 
 fn held(amount: u32) -> FluidRecord {

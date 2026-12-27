@@ -350,7 +350,7 @@ matches(structure: "mymod:tall_furnace", property: "formed")
 | Too many stacks lying in that chunk | it stays inside, tried again a second later |
 | A stack that holds stacks | goes whole, or not at all where those inside have no room |
 | An item the content lost | stays where it is |
-| A closed area (`areas.protect`) | nothing passes its border, in or out; within it, all does |
+| A closed area (`areas.protect`) | no block outside reaches into it; one inside gives and takes outside, as its owner built it |
 | Somebody has the screen open | sees it change, as for two players |
 | Broken with its content | spills, as any container |
 | The saves are halted | nothing moves |
@@ -396,7 +396,8 @@ thousandths of a source. `holds_fluid` stays what it is: water that is really th
 | Time turned the block into another while its chunk was away | the row goes |
 | Its level closes the block on a player | shown once they are gone |
 | Two that fill one another | goes round as long as they stand, within the tick's bound |
-| A closed area (`areas.protect`) | nothing passes its border |
+| A closed area (`areas.protect`) | no block outside reaches into it; one inside gives and takes outside, as its owner built it |
+| A loaded chunk nobody is near | goes on, as the blocks that move stacks |
 | An area anyone may use | blocks give and take across its border; a source inside is neither taken nor made from outside |
 | The saves are halted | nothing moves |
 | Ten thousand at once | `fluid_moves_per_tick` (256), the earliest first |
