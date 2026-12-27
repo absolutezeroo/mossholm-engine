@@ -235,9 +235,11 @@ pub(crate) fn show_in(app: &mut App, size: UVec2, factor: f32) {
         };
         world.spawn((window, PrimaryWindow));
     }
-    world
-        .resource_mut::<crate::texts::InterfaceSettings>()
-        .scale = factor;
+    // Changed only when it is: what follows the settings is not to run for nothing.
+    let mut settings = world.resource_mut::<crate::texts::InterfaceSettings>();
+    if settings.scale != factor {
+        settings.scale = factor;
+    }
     for _ in 0..8 {
         app.update();
     }

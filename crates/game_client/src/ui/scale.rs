@@ -3,8 +3,9 @@
 //!
 //! A size that would leave too little room for the menus gives way until the window is large
 //! enough: the player can always reach the option again. How little is each menu's own to say
-//! ([`LeastRoom`]): one made before menus could say it keeps the room it was made for. The screens of the packs count in whole
-//! window pixels, so they choose theirs from it (`screens::view::scale_for`).
+//! ([`LeastRoom`]): one made before menus could say it keeps the room it was made for.
+//! The screens of the packs count in whole window pixels, so they choose theirs from it
+//! (`screens::view::scale_for`).
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
