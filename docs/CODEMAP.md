@@ -1172,7 +1172,7 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
   - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::hear`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::sky`
 - **`host`** `crates/game_script/src/host.rs`: Every script of a server: loading them, queueing what happens and running, each tick, what the tick's budget of steps holds.
   - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `limits`, `mods`, `script`, `storage`, `timers`
-  - used by: `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
+  - used by: `game_server::commands::scripts`, `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`
 - **`kept`** `crates/game_script/src/kept.rs`: What the host says of a block, its `params` or its properties, as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the host writes it, the script reads a table.
   - uses: `game_content::blocks::components`
   - used by: `script`
@@ -2476,7 +2476,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::join`, `world::save`
   - used by: `commands`
 - **`commands::scripts`** `crates/game_server/src/commands/scripts.rs`: `/scripts reload|profile` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read again without a restart, and what they cost since last asked, each one's in the server's log.
-  - uses: `game_protocol::command`, `game_script::bindings`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `schedule`, `scripts`, `scripts::reload`, `session::abilities`, `session::identity`, `session::join`
+  - uses: `game_protocol::command`, `game_script::bindings`, `game_script::host`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `schedule`, `scripts`, `scripts::reload`, `session::abilities`, `session::identity`, `session::join`
   - used by: `commands`
 - **`commands::sound`** `crates/game_server/src/commands/sound.rs`: `/sound <sound> x y z` (capability `mossholm.sounds`; ADR 0084): those near hear a sound, from over the issuer or from the block asked for.
   - uses: `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::particle`, `effects`, `roles::capability`, `session::identity`, `session::join`

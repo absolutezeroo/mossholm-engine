@@ -71,16 +71,47 @@ pub struct Refused {
     pub why: String,
 }
 
-/// What one script cost since it was last asked.
+/// What one script cost and lost since it was last asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ScriptStats {
     pub script: String,
+    /// Events queued for it, those dropped included.
+    pub received: u64,
     /// Events it ran.
     pub events: u64,
     /// Steps it spent on them.
     pub steps: u64,
-    /// Whether it is stopped by a failure.
-    pub stopped: bool,
+    /// Events waiting for it now.
+    pub waiting: usize,
+    /// How long the first of them has waited, in milliseconds; 0 when none does.
+    pub oldest_ms: u64,
+    /// Events lost because too many waited.
+    pub dropped: u64,
+    /// Commands of its own that were not made, by name, the most refused first.
+    pub refused: Vec<(String, u64)>,
+    /// Why it is stopped, `None` while it runs.
+    pub stopped: Option<String>,
+}
+
+/// What is counted of one script between two askings.
+#[derive(Default)]
+struct Counts {
+    received: u64,
+    events: u64,
+    steps: u64,
+    dropped: u64,
+    refused: BTreeMap<String, u64>,
+}
+
+/// An event that waits for a script.
+struct Queued {
+    /// Its place among all that was queued.
+    place: u64,
+    event: Arc<Event>,
+    /// What it follows from.
+    after: After,
+    /// The world's tick it was queued at.
+    since: u64,
 }
 
 /// What the scripts did in one tick.
@@ -116,15 +147,13 @@ struct Hearing<W: 'static> {
     script: Script<W>,
     /// Its pack's place among [`ScriptHost::packs`].
     pack: usize,
-    /// The events it hears that have not run, each with its place among all of them.
-    /// What waits, oldest first: its place among all that was queued, and what it follows
-    /// from.
-    queue: VecDeque<(u64, Arc<Event>, After)>,
+    /// The events it hears that have not run, oldest first.
+    queue: VecDeque<Queued>,
     /// Steps it spent in the tick being run.
     spent: u64,
-    /// Events run and steps spent since they were last asked.
-    events: u64,
-    steps: u64,
+    counts: Counts,
+    /// Why it is stopped.
+    failure: Option<String>,
     timers: Timers,
 }
 
@@ -146,6 +175,9 @@ pub struct ScriptHost<W: 'static> {
     outbox: Vec<(String, Event, After)>,
     /// Events pushed so far: the next one's place.
     pushed: u64,
+    /// The world's tick at the last run, and how many a second, to say how long events wait.
+    now: u64,
+    rate: u32,
     dropped: u64,
     /// What the decisions made since the last run left for it: the commands they asked, their
     /// lines and failures, and whether there was one at all (what they kept is taken there).
@@ -256,6 +288,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             others: Arc::default(),
             outbox: Vec::new(),
             pushed: 0,
+            now: 0,
+            rate: 1,
             dropped: 0,
             deferred: Vec::new(),
             said: Tick::default(),
@@ -286,8 +320,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             pack,
             queue: VecDeque::new(),
             spent: 0,
-            events: 0,
-            steps: 0,
+            counts: Counts::default(),
+            failure: None,
             timers: self.kept.remove(name).unwrap_or_default(),
         });
         Ok(lines)
@@ -334,6 +368,17 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// Queues the timers due at tick `now`, as far as there is room: the rest stays due.
+    /// Counts commands of scripts that were refused: the script's name, then the command's.
+    pub fn count_refused(&mut self, refused: impl IntoIterator<Item = (String, String)>) {
+        for (script, command) in refused {
+            let hearing = self.scripts.iter_mut().find(|h| h.script.name == script);
+            if let Some(hearing) = hearing {
+                let count = hearing.counts.refused.entry(command).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
+    }
+
     fn queue_due(&mut self, now: u64) {
         for hearing in &mut self.scripts {
             if hearing.script.stopped || !hearing.script.hears.contains(&Hook::TimersFired) {
@@ -344,9 +389,13 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     break;
                 };
                 let event = Event::TimersFired(TimersFiredEvent { name, value });
-                hearing
-                    .queue
-                    .push_back((self.pushed, Arc::new(event), After::default()));
+                hearing.queue.push_back(Queued {
+                    place: self.pushed,
+                    event: Arc::new(event),
+                    after: After::default(),
+                    since: now,
+                });
+                hearing.counts.received = hearing.counts.received.saturating_add(1);
                 self.pushed = self.pushed.wrapping_add(1);
             }
         }
@@ -390,9 +439,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     new.timers = hearing.timers;
                     let script = &new.script;
                     new.queue = (hearing.queue.into_iter())
-                        .filter(|(_, event, _)| {
-                            !matches!(**event, Event::TimersFired(_))
-                                && script.hears.contains(&event.hook())
+                        .filter(|queued| {
+                            !matches!(*queued.event, Event::TimersFired(_))
+                                && script.hears.contains(&queued.event.hook())
                         })
                         .collect();
                 }
@@ -411,13 +460,28 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// What each loaded script cost since this was last asked, in load order.
-    pub fn take_stats(&mut self) -> Vec<ScriptStats> {
+    /// The stats of every script, or of `only` that one: those given are counted from nothing
+    /// again.
+    pub fn take_stats(&mut self, only: Option<&str>) -> Vec<ScriptStats> {
+        let (now, rate) = (self.now, u64::from(self.rate.max(1)));
         (self.scripts.iter_mut())
-            .map(|hearing| ScriptStats {
-                script: hearing.script.name.clone(),
-                events: std::mem::take(&mut hearing.events),
-                steps: std::mem::take(&mut hearing.steps),
-                stopped: hearing.script.stopped,
+            .filter(|hearing| only.is_none_or(|name| hearing.script.name == name))
+            .map(|hearing| {
+                let counts = std::mem::take(&mut hearing.counts);
+                let oldest = (hearing.queue.front()).map_or(0, |first| now - first.since.min(now));
+                let mut refused: Vec<_> = counts.refused.into_iter().collect();
+                refused.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                ScriptStats {
+                    script: hearing.script.name.clone(),
+                    received: counts.received,
+                    events: counts.events,
+                    steps: counts.steps,
+                    waiting: hearing.queue.len(),
+                    oldest_ms: oldest.saturating_mul(1000) / rate,
+                    dropped: counts.dropped,
+                    refused,
+                    stopped: hearing.failure.clone(),
+                }
             })
             .collect()
     }
@@ -484,8 +548,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             publish(&mut self.others, &script.name, pack);
             // At least one: a decision is work the next run answers for.
             self.deciding = self.deciding.saturating_add(steps.max(1));
-            hearing.events = hearing.events.saturating_add(1);
-            hearing.steps = hearing.steps.saturating_add(steps);
+            hearing.counts.events = hearing.counts.events.saturating_add(1);
+            hearing.counts.steps = hearing.counts.steps.saturating_add(steps);
             let name = &script.name;
             (self.said.lines).extend(lines.into_iter().map(|line| (name.clone(), line)));
             match answer {
@@ -524,6 +588,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     }
                 }
                 Err(why) => {
+                    hearing.failure = Some(why.clone());
                     self.said.failures.push(Failure {
                         script: name.clone(),
                         why,
@@ -594,6 +659,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 Some("more sent than a pack may set in a tick")
             };
             if let Some(why) = why {
+                self.count_refused([(asked.script.clone(), "mods.send".to_owned())]);
                 // A handler of refusals is told of none of its own, or it could loop for ever.
                 if !asked.of_a_refusal {
                     let heard = ServerRefusedEvent {
@@ -649,13 +715,18 @@ impl<W: ScriptWorld> ScriptHost<W> {
             if hearing.script.stopped || !hearing.script.hears.contains(&hook) {
                 continue;
             }
+            hearing.counts.received = hearing.counts.received.saturating_add(1);
             if hearing.queue.len() >= self.limits.waiting {
+                hearing.counts.dropped = hearing.counts.dropped.saturating_add(1);
                 self.dropped += 1;
                 continue;
             }
-            hearing
-                .queue
-                .push_back((place, Arc::clone(&event), After::default()));
+            hearing.queue.push_back(Queued {
+                place,
+                event: Arc::clone(&event),
+                after: After::default(),
+                since: self.now,
+            });
         }
     }
 
@@ -694,12 +765,18 @@ impl<W: ScriptWorld> ScriptHost<W> {
             if script.name != name || script.stopped || !script.hears.contains(&hook) {
                 continue;
             }
+            hearing.counts.received = hearing.counts.received.saturating_add(1);
             if hearing.queue.len() >= room {
+                hearing.counts.dropped = hearing.counts.dropped.saturating_add(1);
                 self.dropped += 1;
                 continue;
             }
-            let event = Arc::new(event.clone());
-            hearing.queue.push_back((place, event, after));
+            hearing.queue.push_back(Queued {
+                place,
+                event: Arc::new(event.clone()),
+                after,
+                since: self.now,
+            });
         }
     }
 
@@ -710,7 +787,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn next(&self, share: u64) -> Option<usize> {
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
-                let &(place, ..) = hearing.queue.front()?;
+                let place = hearing.queue.front()?.place;
                 let over = hearing.spent >= share;
                 let order = if over { hearing.spent } else { place };
                 Some(((over, order), index))
@@ -742,6 +819,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         world: W,
         mut make: impl FnMut(W, Vec<Asked>) -> (W, Vec<(String, Event)>),
     ) -> (Option<W>, Tick) {
+        (self.now, self.rate) = (world.ticks(), world.tick_rate().max(1));
         for (to, event, after) in std::mem::take(&mut self.outbox) {
             self.tell_after(&to, event, after);
         }
@@ -785,7 +863,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(lent) = world.take() else {
                 break;
             };
-            let Some((_, event, after)) = hearing.queue.pop_front() else {
+            let Some(Queued { event, after, .. }) = hearing.queue.pop_front() else {
                 world = Some(lent);
                 break;
             };
@@ -809,8 +887,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             world = back;
             publish(&mut self.others, &script.name, pack);
             hearing.spent = hearing.spent.saturating_add(steps);
-            hearing.events = hearing.events.saturating_add(1);
-            hearing.steps = hearing.steps.saturating_add(steps);
+            hearing.counts.events = hearing.counts.events.saturating_add(1);
+            hearing.counts.steps = hearing.counts.steps.saturating_add(steps);
             tick.steps = tick.steps.saturating_add(steps);
             let name = &script.name;
             tick.lines
@@ -860,6 +938,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     }
                 }
                 Err(why) => {
+                    hearing.failure = Some(why.clone());
                     tick.failures.push(Failure {
                         script: name.clone(),
                         why,

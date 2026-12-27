@@ -424,3 +424,25 @@ end)
 | Stock kept in a block's data, two buyers in one tick | the calls are made one after another, each before the next runs: the second reads what the first left |
 | A tag | 1 to 256 bytes, the script's own: it names which request ended |
 | Two presses of a button | two requests: a script that wants one remembers it |
+
+## Step 4b: what each mod costs and loses
+
+`/scripts profile` gives the totals; `/scripts profile pack:name` one script, and the server's log
+has a line for each. Counts are since the script was last asked about.
+
+| What | Meaning |
+|---|---|
+| received | events queued for it, those dropped included |
+| events, steps | what its handlers ran and spent |
+| waiting, oldest | events still waiting now, and how long the first of them has |
+| dropped | events lost because too many waited |
+| refused | commands of its own that were not made, by command; its handlers of refusals told of them or not |
+| stopped | why it is stopped: its failure, too many steps and too long a call among them |
+
+| Case | What happens |
+|---|---|
+| Asking about one script | the others keep their counts |
+| A name no script has | said so |
+| A reload | the new scripts count from nothing |
+| Many refusals | one count a command name: the list stays as short as the contract |
+

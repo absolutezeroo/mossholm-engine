@@ -374,6 +374,8 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
+**What each script costs and loses** (`/scripts profile [pack:name]`): the runtime counts, per script, the events received, run and dropped, the steps, what waits and since which tick of the world, the commands refused by name (the server says which, `ScriptHost::count_refused`, those of a handler of refusals too) and why it is stopped. A reply holds totals or one script; every script asked about has a line in the log, and only those count from nothing again.
+
 A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
 
 ## Sessions and players
