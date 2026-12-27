@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use bevy::mesh::Indices;
 use bevy::prelude::*;
 use game_voxel::ChunkPos;
 
@@ -36,6 +37,50 @@ impl MeshSize {
     pub fn subtract(&mut self, other: Self) {
         self.vertices = self.vertices.saturating_sub(other.vertices);
         self.triangles = self.triangles.saturating_sub(other.triangles);
+    }
+}
+
+/// What the card holds of one mesh or of several beside their size: what lighter vertices and
+/// lighter indices would save (ADR 0090).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Makeup {
+    /// Vertices of faces that lie on the grid of the blocks (`vertex::on_the_grid`).
+    pub on_the_grid: u64,
+    /// Meshes that have such faces and others too.
+    pub mixed: u64,
+    /// Indices, a face named twice counted twice (`terrain::facing`).
+    pub indices: u64,
+    /// Those of them that take 4 bytes, not 2.
+    pub wide_indices: u64,
+}
+
+impl Makeup {
+    /// Of `mesh`, still holding its data, `on_the_grid` of whose vertices are on the grid.
+    pub fn of(mesh: &Mesh, on_the_grid: usize) -> Self {
+        let vertices = MeshSize::of(mesh).unwrap_or_default().vertices;
+        let on_the_grid = on_the_grid as u64;
+        let (indices, wide_indices) = match mesh.try_indices() {
+            Ok(Indices::U16(indices)) => (indices.len() as u64, 0),
+            Ok(Indices::U32(indices)) => (indices.len() as u64, indices.len() as u64),
+            Err(_) => (0, 0),
+        };
+        Self {
+            on_the_grid,
+            mixed: u64::from(0 < on_the_grid && on_the_grid < vertices),
+            indices,
+            wide_indices,
+        }
+    }
+
+    /// This one, `before` taken from it and `after` added.
+    fn replaced(self, before: Self, after: Self) -> Self {
+        let change = |of: fn(&Self) -> u64| (of(&self) + of(&after)).saturating_sub(of(&before));
+        Self {
+            on_the_grid: change(|makeup| makeup.on_the_grid),
+            mixed: change(|makeup| makeup.mixed),
+            indices: change(|makeup| makeup.indices),
+            wide_indices: change(|makeup| makeup.wide_indices),
+        }
     }
 }
 
@@ -74,6 +119,7 @@ pub struct ChunkEntities {
     /// its `ChunkEntity::slot`): a per-frame diagnostic walks one slice of it, never all.
     pub(super) order: Vec<((ChunkPos, Bucket), Entity)>,
     pub(super) totals: MeshSize,
+    makeup: Makeup,
     /// Chunk mesh entities, but for the models', per chunk column (x, z): the far view's drawn mask
     /// (`terrain::far::mask`) hides far tiles where a column has any.
     columns: HashMap<(i32, i32), u32>,
@@ -87,6 +133,7 @@ pub(super) struct ChunkEntity {
     /// The mesh asset, kept alive by this handle.
     pub(super) handle: Handle<Mesh>,
     pub(super) size: MeshSize,
+    makeup: Makeup,
     /// Its place in `ChunkEntities::order`.
     pub(super) slot: usize,
 }
@@ -100,6 +147,19 @@ impl ChunkEntities {
     /// Vertices and triangles of every chunk mesh in the scene, drawn or not.
     pub fn totals(&self) -> MeshSize {
         self.totals
+    }
+
+    /// What every chunk mesh in the scene is made of, drawn or not.
+    pub fn makeup(&self) -> Makeup {
+        self.makeup
+    }
+
+    /// The mesh at `key`, just inserted or replaced, is made of `makeup`.
+    pub(super) fn made_of(&mut self, key: (ChunkPos, Bucket), makeup: Makeup) {
+        if let Some(chunk) = self.map.get_mut(&key) {
+            let before = std::mem::replace(&mut chunk.makeup, makeup);
+            self.makeup = self.makeup.replaced(before, makeup);
+        }
     }
 
     /// Chunks that currently have an opaque mesh entity.
@@ -215,6 +275,7 @@ impl ChunkEntities {
                 entity,
                 handle,
                 size,
+                makeup: Makeup::default(),
                 slot,
             },
         );
@@ -233,6 +294,7 @@ impl ChunkEntities {
     pub fn remove(&mut self, key: (ChunkPos, Bucket)) -> Option<Entity> {
         let removed = self.map.remove(&key)?;
         self.totals.subtract(removed.size);
+        self.makeup = self.makeup.replaced(removed.makeup, Makeup::default());
         let column = (key.0.x, key.0.z);
         if key.1.is_land()
             && let Some(count) = self.columns.get_mut(&column)

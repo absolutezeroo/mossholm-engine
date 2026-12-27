@@ -1,7 +1,7 @@
 ---
-status: Proposed
+status: Accepted
 date: 2026-12-27
-decision-makers: the owner (asked for lighter faces, 2026-12-27; this text awaits their review, nothing is coded)
+decision-makers: the owner (asked for lighter faces and accepted this, 2026-12-27)
 consulted: Claude
 ---
 
@@ -19,7 +19,7 @@ build of 2026-12-26 23:02), for 174.6 million vertices, 43.7 million faces:
 | | Needed by the chunks | Taken |
 |---|---|---|
 | Vertices, 12 bytes each | 1,998 MiB | 2,471 MiB |
-| Indices, 6 a face | 500 MiB at 2 bytes, 999 at 4 | 960 MiB |
+| Indices, 6 a face, half as many again for the faces named twice (ADR 0087) | about 750 MiB at 2 bytes | 960 MiB |
 | The whole game | | 3,697 MiB, in 4,224 reserved |
 
 What is taken also holds the far view (about 165 MiB of vertices) and the free room of the slabs. 70 % of
@@ -41,7 +41,7 @@ pass 65,535 and take indices of 4 bytes. How many was not counted.
 
 ## Decision
 
-Proposed: option 1.
+Option 1.
 
 **The 8-byte vertex**, for a face whose corners are block corners, drawn in its place and without a flow:
 
@@ -62,8 +62,9 @@ runs of indices by side (ADR 0087).
 ### Consequences
 
 - Positive: for the flight above, about 670 MiB less of vertices if nearly all faces are whole blocks',
-  and up to 400 MiB less of indices: from 3.4 GiB to about 2.4. A third less is sent to the card for
-  vertices.
+  and 70 to 220 MiB less of indices: from 3.4 GiB to about 2.6. A third less is sent to the card for
+  vertices. (First written as up to 400 MiB for the indices, the faces ADR 0087 names twice having been
+  forgotten; corrected on the day.)
 - Negative: still over the budget of 1.5 GB. The format alone does not reach it.
 - Negative: more mesh entities, where a chunk has both kinds or was cut. To be counted before the rest is
   written: if boxes are in most chunks, the frame may lose what the memory wins.
@@ -72,9 +73,10 @@ runs of indices by side (ADR 0087).
 
 ### Order
 
-1. `game/memory` says both numbers. If fewer than 80 % of the faces are whole blocks', stop and come back
-   here.
-2. Indices of 2 bytes everywhere.
+1. Every flight counts both (`client/mesh/on_the_grid`, `mixed`, `indices`, `wide_indices`). If fewer
+   than 80 % of the faces are whole blocks', stop and come back here.
+2. Indices of 2 bytes everywhere, if `wide_indices` says that it is worth cutting meshes for: it saves
+   2 bytes for each of them.
 3. The 8-byte vertex.
 
 ### Confirmation

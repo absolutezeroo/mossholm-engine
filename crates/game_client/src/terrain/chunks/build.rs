@@ -20,7 +20,9 @@ use crate::terrain::facing::order::{Runs, arrange};
 use crate::terrain::meshing::{BuiltMesh, Holes};
 use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
-use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
+use crate::terrain::vertex::{
+    TERRAIN_VERTEX, TerrainVertex, face_of, moved, on_the_grid, sixteenths,
+};
 
 /// What is meshed of the centre chunk of `hood`: its cells and their border, with their second
 /// `layers`, their `fluids` and their `light`, as `picture` shows them. Then, for a chunk whose
@@ -96,13 +98,14 @@ pub fn build_mesh(
     // What is blended keeps its order.
     let turned = |mesh: ChunkMesh, render: MovingRender| {
         let Some(packed) = mesh_of(mesh, render) else {
-            return (None, None);
+            return (None, None, 0);
         };
+        let on_the_grid = packed.on_the_grid();
         if picture.in_runs {
             let (mesh, runs) = packed.in_runs();
-            (Some(mesh), Some(runs))
+            (Some(mesh), Some(runs), on_the_grid)
         } else {
-            (Some(packed.mesh()), None)
+            (Some(packed.mesh()), None, on_the_grid)
         }
     };
     // Which faces see each other through the chunk (cave culling), from its own two layers.
@@ -110,15 +113,18 @@ pub fn build_mesh(
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
         game_voxel::chunk::face_connectivity(blocks, layers.chunk(center), registry)
     });
-    let (opaque, opaque_runs) = turned(opaque, MovingRender::Opaque);
-    let (cutout, cutout_runs) = turned(cutout, MovingRender::Cutout);
+    let (opaque, opaque_runs, opaque_on_the_grid) = turned(opaque, MovingRender::Opaque);
+    let (cutout, cutout_runs, cutout_on_the_grid) = turned(cutout, MovingRender::Cutout);
+    let translucent = mesh_of(translucent, MovingRender::Translucent);
+    let blended_on_the_grid = translucent.as_ref().map_or(0, Packed::on_the_grid);
     BuiltMesh {
         opaque,
         opaque_runs,
         cutout,
         cutout_runs,
-        translucent: mesh_of(translucent, MovingRender::Translucent).map(Packed::mesh),
+        translucent: translucent.map(Packed::mesh),
         models: ModelMesh::new(&models, appearances),
+        on_the_grid: [opaque_on_the_grid, cutout_on_the_grid, blended_on_the_grid],
         sight: Some(sight),
         holes,
         parts: picture.parts.turn(),
@@ -150,6 +156,10 @@ struct Packed {
 impl Packed {
     fn mesh(self) -> Mesh {
         packed_mesh(self.vertices, self.indices, self.aabb)
+    }
+
+    fn on_the_grid(&self) -> usize {
+        on_the_grid(&self.vertices)
     }
 
     /// Its faces grouped by the way they look, some twice (`terrain::facing`).
