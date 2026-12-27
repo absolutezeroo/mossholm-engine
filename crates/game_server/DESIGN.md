@@ -530,8 +530,8 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 `tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
 `come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
-(`session/join/steps.rs`). `/harm` alone takes from who no harm reaches, since every world with cheats
-is one where all do.
+(`session/join/steps.rs`). `/harm` alone takes from a player whose mode is not `harmed`: who types it
+asks for just that.
 Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
 `end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,
 bounded, and it is done after the next `step`. And where nothing harms (`Doing::SAFE`), `Harmed::take`
