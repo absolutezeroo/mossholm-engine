@@ -279,7 +279,7 @@ pub fn load_status_looks(
     Ok(looks)
 }
 
-/// What every pack says its creatures look like (ADR 0095), or `packs` alone. A model that is not there, or is
+/// What every pack says its creatures look like (ADR 0096), or `packs` alone. A model that is not there, or is
 /// too large, costs the look alone: the creature is drawn as a box.
 pub fn load_creature_looks(
     content_dir: &Path,

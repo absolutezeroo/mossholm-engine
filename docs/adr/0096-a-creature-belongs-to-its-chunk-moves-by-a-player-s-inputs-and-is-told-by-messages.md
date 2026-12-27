@@ -6,7 +6,7 @@ decision-makers: the owner
 consulted: none
 ---
 
-# ADR-0095: A creature belongs to its chunk, moves by a player's inputs, and is told by messages
+# ADR-0096: A creature belongs to its chunk, moves by a player's inputs, and is told by messages
 
 ## Context and problem statement
 

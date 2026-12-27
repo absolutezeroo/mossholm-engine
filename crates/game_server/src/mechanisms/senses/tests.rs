@@ -12,7 +12,7 @@ use proptest::prelude::*;
 
 use super::updates::MAX_SENSED_PER_CHUNK;
 use super::*;
-use crate::edit::test_game::{Game, START, at, body};
+use crate::edit::test_game::{FLOW, Game, START, at, body};
 use crate::lying::Lies;
 
 /// A block that is nothing in the way, with these components.
@@ -28,7 +28,7 @@ macro_rules! open {
     };
 }
 
-const BLOCKS: [(&str, &str); 8] = [
+const BLOCKS: [(&str, &str); 14] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         // The players over it and around, five blocks wide.
@@ -53,6 +53,42 @@ const BLOCKS: [(&str, &str); 8] = [
             "\"on\": bool",
             "orientable(family: horizontal),
              senses(counts: players, box: (0, 0, -2, 0, 0, -1), shows: \"on\", keeps_ms: 0)"
+        ),
+    ),
+    (
+        // Those who came from its front, in the three cells before it.
+        "gate.ron",
+        open!(
+            "\"level\": int(0, 3)",
+            "orientable(family: horizontal),
+             senses(counts: players, came_by: [front], box: (0, 0, -3, 0, 1, -1), shows: \"level\",
+                    keeps_ms: 0)"
+        ),
+    ),
+    (
+        // Those who go faster than five blocks a second.
+        "dash.ron",
+        open!(
+            "\"on\": bool",
+            "senses(counts: players, faster_than: 5, box: (-8, 0, -1, 8, 2, 1), shows: \"on\", keeps_ms: 0)"
+        ),
+    ),
+    ("flow.ron", FLOW),
+    ("oil.ron", FLOW),
+    (
+        // The fluid in the four cells over it, a step for each full one.
+        "gauge.ron",
+        open!(
+            "\"level\": int(0, 4)",
+            "senses(counts: fluid, box: (0, 1, 0, 0, 4, 0), shows: \"level\", each: 8, keeps_ms: 0)"
+        ),
+    ),
+    (
+        "oily.ron",
+        open!(
+            "\"level\": int(0, 15)",
+            "senses(counts: fluid, only: [\"mossholm:oil\"], box: (0, 1, 0, 0, 4, 0), shows: \"level\",
+                    keeps_ms: 0)"
         ),
     ),
     (
@@ -236,6 +272,153 @@ fn the_box_turns_with_the_block() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn only_those_who_came_by_the_side_it_says_are_counted() {
+    for (facing, x, z) in [
+        ("north", 0, -1),
+        ("east", 1, 0),
+        ("south", 0, 1),
+        ("west", -1, 0),
+    ] {
+        // So far ahead of the block, so far to its side.
+        let away = |ahead: i32, aside: i32| {
+            let (dx, dz) = (x * ahead - z * aside, z * ahead + x * aside);
+            body(at(START.x + dx, START.y, START.z + dz))
+        };
+        let name = format!("gate[facing={facing}]");
+        for (way, seen) in [
+            (vec![(5, 0), (4, 0), (3, 0), (2, 0), (1, 0)], 1),
+            // From a side, then all along to its front and back.
+            (vec![(2, 2), (2, 1), (2, 0), (3, 0), (1, 0)], 0),
+            // Taken there from far away.
+            (vec![(20, 0), (2, 0), (1, 0)], 0),
+            // There before the block.
+            (vec![(2, 0), (1, 0)], 0),
+        ] {
+            let mut game = game();
+            game.bodies = vec![away(way[0].0, way[0].1)];
+            game.tick(&[(START, name.as_str())]);
+            for &(ahead, aside) in &way {
+                game.bodies = vec![away(ahead, aside)];
+                game.tick(&[]);
+            }
+            rest(&mut game);
+            assert_eq!(level(&game), seen, "{facing}: {way:?}");
+            game.bodies = vec![away(5, 0)];
+            rest(&mut game);
+            assert_eq!(level(&game), 0, "{facing}: gone");
+        }
+    }
+}
+
+#[test]
+fn only_those_who_go_fast_enough_are_counted() {
+    let mut game = game();
+    game.tick(&[(START, "dash")]);
+    let start = body(at(START.x - 4, START.y, START.z));
+    let on = |game: &Game| game.value(START, "on");
+    let mut far = 0;
+    let mut go = |game: &mut Game, step: i32| {
+        far += step;
+        game.bodies = vec![start.translated(SubBlockPos::new(far, 0, 0))];
+        game.tick(&[]);
+    };
+    // Five blocks a second are five units in thirty of a block.
+    let limit = 5 * SUB_BLOCK_UNITS / 30;
+    go(&mut game, 0);
+    for _ in 0..5 {
+        go(&mut game, limit);
+        assert_eq!(on(&game), 0, "not faster");
+    }
+    go(&mut game, limit + 1);
+    assert_eq!(on(&game), 1);
+    go(&mut game, limit + 1);
+    assert_eq!(on(&game), 1);
+    // Stops where it is.
+    go(&mut game, 0);
+    assert_eq!(on(&game), 0);
+    let compared = game.updates.senses.compared;
+    for _ in 0..10 {
+        go(&mut game, 0);
+    }
+    assert_eq!(game.updates.senses.compared, compared, "at rest");
+    go(&mut game, limit * 2);
+    assert_eq!(on(&game), 1, "at once, however long it stood");
+    // Crouched, a body is lower and goes nowhere.
+    go(&mut game, 0);
+    let mut low = game.bodies[0];
+    low.max.y -= SUB_BLOCK_UNITS / 2;
+    game.bodies = vec![low];
+    game.tick(&[]);
+    assert_eq!(on(&game), 0);
+}
+
+/// `fluid` in the cell `pos`, or nothing, as a frame that writes it.
+fn pour(game: &mut Game, pos: BlockPos, fluid: &str) {
+    let fluid = game.id(fluid);
+    game.world.set_fluid(pos, fluid).unwrap();
+    game.tick(&[(pos, "air")]);
+}
+
+#[test]
+fn the_fluid_in_the_box_is_counted_by_how_much_each_cell_holds() {
+    let mut game = game();
+    let oily = at(START.x + 1, START.y, START.z);
+    game.tick(&[(START, "gauge"), (oily, "oily")]);
+    let over = |pos: BlockPos, up: i32| at(pos.x, pos.y + up, pos.z);
+    let shown = |game: &Game| [START, oily].map(|pos| game.value(pos, "level"));
+    pour(&mut game, over(START, 1), "flow");
+    pour(&mut game, over(oily, 1), "flow");
+    rest(&mut game);
+    assert_eq!(shown(&game), [1, 0], "a source; another fluid");
+    pour(&mut game, over(oily, 2), "oil[fluid_level=5]");
+    rest(&mut game);
+    assert_eq!(shown(&game), [1, 3]);
+    // Two that flowed half way make a cell; one that falls is full.
+    pour(&mut game, over(START, 2), "flow[fluid_level=4]");
+    pour(&mut game, over(START, 3), "flow[fluid_level=4]");
+    rest(&mut game);
+    assert_eq!(shown(&game), [2, 3]);
+    pour(
+        &mut game,
+        over(START, 4),
+        "flow[fluid_level=1,fluid_falling=true]",
+    );
+    rest(&mut game);
+    assert_eq!(shown(&game), [3, 3]);
+    pour(&mut game, over(START, 5), "flow");
+    pour(&mut game, over(START, 1), "air");
+    rest(&mut game);
+    assert_eq!(shown(&game), [2, 3], "over its box; drained");
+    let made = game.updates.senses.made;
+    game.ticks(20);
+    assert!(game.updates.senses.is_empty());
+    assert_eq!(game.updates.senses.made, made);
+}
+
+#[test]
+fn the_steps_of_what_is_full_say_empty_and_full_apart() {
+    let loaded = packs();
+    let rules = SenseRules::new(&loaded.rules.senses, &loaded.registry);
+    let step = |name: &str, count: u64| {
+        let kind = loaded.registry.type_of(name).unwrap();
+        let state = loaded.registry.default_state(kind).unwrap();
+        let tally = Tally {
+            count,
+            whole: Some(1000),
+            known: true,
+        };
+        rules.sensor(state).unwrap().showing(tally).unwrap().0
+    };
+    // Fifteen steps, then one.
+    for (count, steps) in [(0, 0), (1, 1), (999, 14), (1000, 15)] {
+        assert_eq!(step("mossholm:scale", count), steps, "{count}");
+    }
+    for (count, steps) in [(0, 0), (1, 1), (999, 1), (1000, 1)] {
+        assert_eq!(step("mossholm:dash", count), steps, "{count}");
     }
 }
 

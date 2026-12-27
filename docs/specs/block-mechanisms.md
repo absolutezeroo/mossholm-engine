@@ -1,7 +1,7 @@
 # Block mechanisms: seen, told, and four new ones
 
-Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K29
-are written, not built yet; nothing else is. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K34.
+Plan, written 2026-12-27 from the owner's guide of the same day on the components of blocks. K25 to K31
+are written; K35 and K36 were asked by the owner later the same day. It goes on from [`block-components.md`](block-components.md), whose steps end at K24, with K25 to K36.
 
 The components that exist stay as they are. The guide's order is kept: first make the mechanisms explain themselves,
 then what scripts are told of quick changes, then one new mechanism, then the load; the rest after.
@@ -40,10 +40,12 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K28 | The load: waves at once and spread out, delays, time to rest | written, to be run by the owner; useful before and after K27 |
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
 | K30 | `matches`: a structure built block by block | written (ADR 0094), the guest and all to be built and tested |
-| K31 | A container's groups by side | L4 (`gathers`, `throws`) |
+| K31 | A container's groups by side, `gathers`, `throws` | written (ADR 0095), to be built and tested |
 | K32 | `reservoir`: an amount of fluid in a block | `pours` (C3 of `item-components.md`) |
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
 | K34 | A lock as an example mod | K26 |
+| K35 | Help to build a structure: what is missing, wrong or turned wrong, ghosts, how far it is | K30 played; its own record, since the drawing is sent |
+| K36 | `senses` counts more: what containers hold, fluids, the side one came by, a speed; then light and creatures | first part written, to be built and tested |
 
 ## K25: the mechanisms explain themselves
 
@@ -311,20 +313,53 @@ matches(structure: "mymod:tall_furnace", property: "formed")
 | A core whose letter does not name it | refused at load |
 | What is missing | `/why` says how many cells are right, of the way that has the most, the first wrong one and what it wants |
 
-## K31: a container by its sides
+## K31: a container by its sides, and the blocks that move stacks
 
-`container(screen: .., sides: [(from: [up], group: "input", may: [put]), (from: [down], group: "output", may: [take])])`
+**Written 2026-12-27 (ADR 0095), not built nor run yet.** With it come L4's `gathers` and `throws`
+([`items-in-the-world.md`](items-in-the-world.md)): without them nothing would ask for a side.
 
-- Sides are of the block's own frame. Without `sides`, nothing goes in or out by itself: today's containers do not
-  change.
-- It is asked by what moves items without a player: `gathers` and `throws` (L4), then networks. A player's hand, the
-  screen's own `accepts` and `containers.refuse` are as they were. A script says a side if it wants to be held to it:
-  `containers.give(at, item, count, data?, side?)`.
-- Written with L4, never before: until something asks, it would promise what the game does not do.
+- `container(screen: .., sides: [(from: [up], group: "input", may: [put]), (from: [down], group: "output", may: [take])])`.
+  Sides are of the block's own frame. Without `sides`, nothing goes in or out by itself: today's containers do not
+  change. A player's hand and `containers.refuse` are as they were; the screen's `accepts` holds for all.
+- `gathers(into: "all", from: [up], box: (0, 1, 0, 0, 1, 0), only: ["#ns:tag"], count: 1, every_s: 0.4)`: takes from the
+  containers against it, then from what lies in its box.
+- `throws(out_of: "all", to: [down], on_ground: true, only: [..], count: 1, every_s: 0.4, times: 1)`: puts into the
+  containers against it, or throws into the world.
+- Both are said by state. A signal that `remembers` in a property stops one, or has it move once (`times: 1`): the
+  pack's `hopper`, `side_hopper` and `dropper` hold no code of theirs.
 
-Cases: a group that the screen lacks (refused at load); two entries for one side (the first that takes the item); a full
-group (nothing goes, the rest is not tried unless named); a side turned with the block; a container not read yet
-(waits for the read, as an opening does).
+| Case | What happens |
+|---|---|
+| A group the screen lacks, a side or an item no pack has, no `container` | refused at load, every mistake named |
+| Two entries for one side | the first whose slots take the item, though it is full |
+| No room | the next side; with none left, it sleeps until a container beside it or its own changes |
+| Room for some of it | that much goes, the rest stays |
+| Nothing to move | it sleeps: no cost |
+| A row of them | one block at a time: what came to a slot in a tick leaves it in none of that tick's moves |
+| Two that fill one another | goes round as long as they stand, at their pace and within the tick's bound |
+| Two that want the last item | the first of the tick; the other finds nothing |
+| A container not read yet | waited for, never taken for empty |
+| One that cannot be read | closed |
+| The chunk beside not loaded | a `throws` waits, for its first sides come first; a `gathers` goes on with the others |
+| Its own chunk comes back | goes on, and `times` does not start again |
+| Pulsed again while it still throws its `times` | starts anew |
+| Pulsed with nothing to give | that time is used up |
+| Turned, or changed in what does not concern this | keeps its pace |
+| What was just thrown to the ground | picked up once a player could, half a second later |
+| Something in the way of a throw | the next side |
+| Too many stacks lying in that chunk | it stays inside, tried again a second later |
+| A stack that holds stacks | goes whole, or not at all where those inside have no room |
+| An item the content lost | stays where it is |
+| A closed area (`areas.protect`) | nothing passes its border, in or out; within it, all does |
+| Somebody has the screen open | sees it change, as for two players |
+| Broken with its content | spills, as any container |
+| The saves are halted | nothing moves |
+| Ten thousand at once | `moves_per_tick` (256), the earliest first; the others at the next tick |
+| More than 1,024 in reach of one chunk | the others do nothing, and the operator is told once |
+
+**Left out**: taking turns between several sides (the first always comes first); a container empty of fuel that gives back
+what the fuel leaves, by a side of its own; a script that names a side (`containers.give(.., side)`) or is told of these
+moves; one asleep before a closed area is not woken when the area opens, but by the next change beside it.
 
 ## K32: `reservoir`
 
@@ -351,6 +386,55 @@ own cells keeps out who is not listed, `blocks.on_using` and `containers.on_putt
 door. It is written as an example mod with its test (`cargo xtask mod-test`), and it says what is missing, if anything:
 today, what the world and scripts do is kept out by no area, so a piston or a machine passes. If two mods end up writing
 the same lock, it becomes the engine's.
+
+## K35: help to build a structure
+
+Asked by the owner on 2026-12-27, to be planned. A mode that shows, around a core (K30): the cells that are missing, those
+that hold another block, those that hold the right one turned wrong, a ghost of what is to come, and how far it is.
+
+- The server knows all of it already: `/why` counts it, and `matches` keeps the first wrong cell of each way it may stand.
+- What is new is that a client draws it: a structure is the server's alone today (ADR 0094). Its drawing is sent to who
+  asks, for the core they stand by, within a bound: a message, so a protocol version and a record.
+- What each cell wants may be a choice (`any`, a tag): the ghost shows one of them, and the pointer names the others.
+- To settle: who may ask (the pack says so of the structure: some are secrets), which way is shown when several are begun,
+  one layer at a time or all, and what an item in the hand or a key does.
+
+## K36: `senses`, more of it
+
+Asked by the owner on 2026-12-27, one after the other, each a value of `counts` or beside it. What wakes a sensor decides
+the order, since none may look every tick (INV-30). **The first four are written (2026-12-27), not built nor run yet.**
+
+| Counted | What wakes it | When |
+|---|---|---|
+| How full a container is: `fullness`, or `held` and `only` | the containers' changes, which K31 follows | written |
+| The level of a fluid: `fluid`, of those `only` names | the cells the flow writes | written |
+| The level of light | the server keeps the sky's light, not the lamps': computed by the client alone today | after a study of its cost |
+| The way a player came in: `came_by` | the box compared with where they were a tick before | written |
+| The speed of a player: `faster_than` | how far they went in a tick, for those in a box that asks | written |
+| Creatures, by category | they do not exist yet | with creatures |
+| Temperature | not simulated | if it ever is |
+
+| Case | What happens |
+|---|---|
+| A container not read yet, or its chunk away | read for the sensor; until then nothing is taken off what it showed |
+| Unreadable | the same, for good |
+| Full, or almost | the last step says full and nothing else, 0 says empty: one item in a large store shows 1 |
+| Stacks of 4 and of 64 | each slot counts for the share of a whole stack it holds |
+| The sensor holds stacks itself | its own cell may be in its box |
+| Filled and emptied in one tick | nothing seen |
+| In a closed area, looked at from outside | seen, as players are: only how much is told, and nothing moves |
+| A cell half drained | 8 for a full one, 7 to 1 as it flowed: `each: 8` makes blocks of height |
+| Water in a slab, a plant | counted: it is the cell's fluid |
+| A box of more than 64 cells | refused for these three: each cell is looked into |
+| Came in by a corner | by the side crossed last |
+| Taken there (teleported, back from death), or there before the block | by no side: not counted by `came_by` |
+| Turns round inside | still came by that side, until they leave the box |
+| Crouches | goes nowhere: a body is followed by its feet |
+| Falls, climbs, swims | a speed like another, whatever its direction |
+| Taken elsewhere in a tick | not a speed |
+| Starts and stops at the threshold | shows at once, and `keeps_ms` after |
+
+Left out: how fast a stack goes, and by which side it came; a script told of the count itself.
 
 ## Hostile use
 

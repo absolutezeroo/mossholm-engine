@@ -1,4 +1,4 @@
-//! What a creature decides by itself (ADR 0096): which of its deeds it does, and the input its body is moved
+//! What a creature decides by itself (ADR 0097): which of its deeds it does, and the input its body is moved
 //! by while it does it. A mind reads the world and writes a [`MoveInput`], nothing else.
 //!
 //! It thinks only when it said it would ([`Thought::next`]): when a deed is over, now and then while it goes

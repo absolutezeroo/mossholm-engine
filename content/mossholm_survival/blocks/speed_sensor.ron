@@ -1,0 +1,22 @@
+// Block `mossholm_survival:speed_sensor`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Lights up when a player runs by, up to two blocks away, and not when they walk.
+// `color` is only the map colour; the in-game look is in assets/blocks/speed_sensor.ron.
+(
+    mining: (ticks: 20),
+    color: (96, 104, 120),
+    opaque: false,
+    properties: { "near": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        shape(collision: boxes([(0, 0, 0, 16, 6, 16), (3, 6, 6, 13, 9, 10)])),
+        // In blocks per second: a player walks at 4.3 and runs at 5.6.
+        senses(counts: players, faster_than: 5, box: (-2, 0, -2, 2, 2, 2), shows: "near"),
+        signal(gives: [(when: { "near": true }, level: 15)]),
+    ],
+    permutations: [
+        (
+            when: { "near": true },
+            components: [light(level: 7, color: (255, 190, 110))],
+        ),
+    ],
+)

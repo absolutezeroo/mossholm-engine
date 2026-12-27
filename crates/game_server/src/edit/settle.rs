@@ -96,7 +96,9 @@ impl FrameEdits {
                 .mark_modified_by(pos.chunk(), editor.map(|editor| editor.player));
             // An emptied cell keeps its fluid (ADR 0047).
             let fluid = ctx.world.fluid(pos).unwrap_or(BlockId::AIR);
-            self.record(messages, pos, Cell::single(BlockId::AIR), fluid);
+            let empty = Cell::single(BlockId::AIR);
+            let cells = [before.unwrap_or(empty), empty];
+            self.record(messages, pos, cells, fluid);
         }
         rules.made = rules.made.saturating_add(1);
         rules.cells = rules.cells.saturating_add(cells.len() as u64);
@@ -317,7 +319,7 @@ impl FrameEdits {
         debug!(?pos, ?old, ?left, "block broken for want of a support");
         // As an edit: the chunk must not unload before the break is saved.
         ctx.residency.mark_modified_by(chunk, None);
-        self.record(ctx.messages, pos, cell, fluid);
+        self.record(ctx.messages, pos, [before, cell], fluid);
         self.went(ctx.registry, pos, [before, cell], Way::Unsupported, None);
         true
     }

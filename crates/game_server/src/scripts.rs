@@ -7,6 +7,7 @@
 
 mod block_data;
 mod containers;
+mod hear;
 mod items;
 mod judge;
 mod log;
@@ -32,14 +33,12 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    BlocksMatchedEvent, BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent,
-    EmotesAskedEvent, Event, GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent, Limits, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
-    StatusesStartedEvent,
+    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent,
+    Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent,
+    ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
-use game_sim::{Blocks, GaugeNames};
-use game_voxel::BlockId;
+use game_sim::{Blocks, GaugeNames, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
 use crate::edit::{
@@ -49,11 +48,13 @@ use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
 use crate::inventory::ContainerUsed;
 use crate::item_use::ItemUsed;
-use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::Networks;
+use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenUsed};
 use crate::session::SessionPlayer;
+
 use judge::{Judged, ScriptJudge};
 use world::Looked;
 
@@ -191,6 +192,12 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         }
     }
     app.insert_resource(areas);
+    // The same networks as the tick keeps, for scripts to read and be told of.
+    let networks = (app.world_mut())
+        .get_resource_or_init::<BlockUpdates>()
+        .networks
+        .clone();
+    app.insert_resource(networks);
     // Compiled here, before the first tick: it takes a second or two (INV-09).
     let allowed = allowed_experimental(settings.experimental);
     let host =
@@ -287,62 +294,44 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
-/// The scripts that blocks name hear the signals that changed them this frame, and that their structure
-/// came or went, before the frame is sent and emptied.
+/// The scripts that blocks name hear what changed their blocks this frame, the signals that did,
+/// that their structure came or went and that their networks changed, before the frame is sent
+/// and emptied. The networks are brought up to date here, with every change of the tick. The cost is that
+/// of the changes made: nothing looks at a loaded block that did not change, nor beside one that
+/// did not.
 fn hear_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     blocks: Res<'_, Blocks>,
+    world: Res<'_, VoxelWorld>,
     scripted: Option<Res<'_, BlockScripts>>,
+    networks: Res<'_, Networks>,
     mut heard: ResMut<'_, Heard>,
 ) {
+    let changed = frame.take_changed();
     let (reached, built) = (frame.take_reached(), frame.take_built());
-    let is_told = !(reached.is_empty() && built.is_empty());
+    // Those told first: a cell changed both ways is told.
+    for unnetworked in [false, true] {
+        let cells = (changed.iter())
+            .filter(|change| change.unnetworked == unnetworked)
+            .map(|change| (change.pos, world.block(change.pos)));
+        if unnetworked {
+            networks.set_quietly(cells);
+        } else {
+            networks.set(cells);
+        }
+    }
+    let joined = networks.take_changed();
+    let is_told =
+        !(changed.is_empty() && reached.is_empty() && built.is_empty() && joined.is_empty());
     let Some(scripted) = scripted.filter(|_| is_told) else {
         return;
     };
+    // What players did comes before what it changed.
     heard.take_deeds(&mut frame);
-    // What a block is and was, and the script it names.
-    let told = |block: BlockId, was: BlockId| {
-        let (name, was) = blocks.name(block).zip(blocks.name(was))?;
-        let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
-        Some((name, was, scripted.0.get(kind)?))
-    };
-    for built in built {
-        let Some((name, was, named)) = told(built.block, built.was) else {
-            continue;
-        };
-        let (origin, part) = world::place_in_block(&blocks, built.block, built.pos);
-        let (turns, mirrored) = built.stands.unwrap_or_default();
-        let event = Event::BlocksMatched(BlocksMatchedEvent {
-            at: run::script_pos(built.pos),
-            origin: run::script_pos(origin),
-            part: part.into(),
-            block: name.to_owned(),
-            was: was.to_owned(),
-            revision: built.revision.0,
-            stands: built.stands.is_some(),
-            turns: turns.into(),
-            mirrored,
-        });
-        heard.0.push(Happened::Told(named.script.clone(), event));
-    }
-    for reached in reached {
-        let Some((name, was, named)) = told(reached.block, reached.was) else {
-            continue;
-        };
-        let (origin, part) = world::place_in_block(&blocks, reached.block, reached.pos);
-        let event = Event::BlocksSignalled(BlocksSignalledEvent {
-            at: run::script_pos(reached.pos),
-            origin: run::script_pos(origin),
-            part: part.into(),
-            block: name.to_owned(),
-            was: was.to_owned(),
-            revision: reached.revision.0,
-            strength: reached.signal.strength.into(),
-            came: reached.signal.came,
-        });
-        heard.0.push(Happened::Told(named.script.clone(), event));
-    }
+    hear::changes(&mut heard, &blocks, &world, &scripted, &changed);
+    hear::structures(&mut heard, &blocks, &scripted, built);
+    hear::signals(&mut heard, &blocks, &scripted, reached);
+    hear::networks(&mut heard, &blocks, &world, &scripted, joined);
 }
 
 fn came(

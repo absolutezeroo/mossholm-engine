@@ -1176,6 +1176,88 @@ int players_teleport(lua_State* L) {
     return 0;
 }
 
+int mods_has(lua_State* L) {
+    reading(L);
+    mod_string_t script_name = borrowed(L, 1);
+    lua_pushboolean(L, mossholm_script_api_mods_has(&script_name));
+    return 1;
+}
+
+int mods_read(lua_State* L) {
+    reading(L);
+    mod_string_t pack_name = borrowed(L, 1);
+    mod_string_t where = key(L, 2);
+    mossholm_script_api_mods_stored_value_t found;
+    if (!mossholm_script_api_mods_read(&pack_name, &where, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_mods_stored_value_free(&found);
+    if (!unpack(L, kept))
+        luaL_error(L, "the published value is damaged");
+    return 1;
+}
+
+int mods_send(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_MODS_SEND);
+    bool carries = !lua_isnoneornil(L, 3);
+    std::string kept = carries ? pack(L, 3) : std::string();
+    out.val.mods_send.to = name(L, 1);
+    out.val.mods_send.topic = name(L, 2);
+    out.val.mods_send.value.is_some = carries;
+    if (carries)
+        carry(out.val.mods_send.value.val, kept);
+    asked.push_back(out);
+    return 0;
+}
+
+uint32_t network_number(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 0, UINT32_MAX, "a network"));
+}
+
+int networks_at(lua_State* L) {
+    reading(L);
+    mossholm_script_api_networks_pos_t at = position(L, 1);
+    mod_string_t kind = borrowed(L, 2);
+    uint32_t found = 0;
+    if (mossholm_script_api_networks_at(&at, &kind, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int networks_count(lua_State* L) {
+    reading(L);
+    uint32_t network = network_number(L, 1);
+    bool only = !lua_isnoneornil(L, 2);
+    mod_string_t block = only ? borrowed(L, 2) : mod_string_t{};
+    lua_pushnumber(L, mossholm_script_api_networks_count(network, only ? &block : nullptr));
+    return 1;
+}
+
+int networks_members(lua_State* L) {
+    reading(L);
+    uint32_t network = network_number(L, 1);
+    bool only = !lua_isnoneornil(L, 2);
+    mod_string_t block = only ? borrowed(L, 2) : mod_string_t{};
+    bool pages = !lua_isnoneornil(L, 3);
+    mossholm_script_api_networks_pos_t after = {};
+    if (pages)
+        after = position(L, 3);
+    mossholm_script_api_networks_list_pos_t found{};
+    mossholm_script_api_networks_members(network, only ? &block : nullptr,
+                                         pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_position(L, found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int players_tell(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_TELL);
     out.val.players_tell.player = player(L, 1);
@@ -1562,6 +1644,8 @@ const std::vector<Module>& modules() {
           {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED},
+          {"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_CHANGED},
+          {"on_neighbor_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_NEIGHBOR_CHANGED},
           {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED},
           {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED}},
          {{"get", blocks_get},
@@ -1624,6 +1708,12 @@ const std::vector<Module>& modules() {
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},
         {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
+        {"networks",
+         {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_NETWORKS_CHANGED}},
+         {{"at", networks_at}, {"count", networks_count}, {"members", networks_members}}},
+        {"mods",
+         {{"on_message", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE}},
+         {{"has", mods_has}, {"read", mods_read}, {"send", mods_send}}},
         {"particles", {}, {{"emit", particles_emit}}},
         {"sounds", {}, {{"play", sounds_play}}},
         {"time",
@@ -1963,6 +2053,32 @@ extern "C" bool exports_mod_server_refused(mod_server_refused_event_t* e, mod_li
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED, ret, err);
 }
 
+extern "C" bool exports_mod_networks_changed(mod_networks_changed_event_t* e,
+                                             mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 3);
+    word("kind", e->kind);
+    lua_pushnumber(script, e->network);
+    lua_setfield(script, -2, "network");
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    mossholm_script_api_types_networks_changed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_NETWORKS_CHANGED, ret, err);
+}
+
+extern "C" bool exports_mod_mods_message(mod_mods_message_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    lua_createtable(script, 0, 3);
+    word("sender", e->sender);
+    word("topic", e->topic);
+    if (e->value.is_some) {
+        std::string kept(reinterpret_cast<const char*>(e->value.val.ptr), e->value.val.len);
+        if (unpack(script, kept))
+            lua_setfield(script, -2, "value");
+    }
+    mossholm_script_api_types_mods_message_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODS_MESSAGE, ret, err);
+}
+
 extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_command_t* ret,
                                          mod_string_t* err) {
     lua_createtable(script, 0, 2);
@@ -2029,6 +2145,30 @@ extern "C" bool exports_mod_containers_taking(mod_containers_taking_event_t* e,
     lua_setfield(script, -2, "slot");
     mossholm_script_api_types_containers_taking_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_changed(mod_blocks_changed_event_t* e,
+                                           mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    cell(e->at, e->block);
+    block_told(*e);
+    mossholm_script_api_types_blocks_changed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_CHANGED, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_neighbor_changed(mod_blocks_neighbor_changed_event_t* e,
+                                                    mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    cell(e->at, e->block);
+    push_position(script, e->origin);
+    lua_setfield(script, -2, "origin");
+    lua_pushnumber(script, e->part);
+    lua_setfield(script, -2, "part");
+    push_position(script, e->beside);
+    lua_setfield(script, -2, "beside");
+    word("there", e->there);
+    mossholm_script_api_types_blocks_neighbor_changed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_NEIGHBOR_CHANGED, ret, err);
 }
 
 extern "C" bool exports_mod_blocks_signalled(mod_blocks_signalled_event_t* e,

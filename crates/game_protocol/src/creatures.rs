@@ -1,4 +1,4 @@
-//! What a client is told of the creatures near its player (ADR 0095).
+//! What a client is told of the creatures near its player (ADR 0096).
 
 use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};

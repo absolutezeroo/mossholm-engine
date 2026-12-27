@@ -1,4 +1,4 @@
-//! What each client is told of the creatures near its player (ADR 0095): each once it comes near and into a
+//! What each client is told of the creatures near its player (ADR 0096): each once it comes near and into a
 //! chunk the client holds, then its state and its input when its mind changes, now and then while it moves,
 //! until it is far or no more.
 

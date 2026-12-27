@@ -41,7 +41,7 @@ pub const TIME: &str = "mossholm.time";
 /// The capability to choose the weather (ADR 0081): `/weather`. A cheat.
 pub const WEATHER: &str = "mossholm.weather";
 
-/// The capability to put creatures in the world (ADR 0095): `/creature`. A cheat.
+/// The capability to put creatures in the world (ADR 0096): `/creature`. A cheat.
 pub const CREATURE: &str = "mossholm.creature";
 
 /// The capability to have players see particles (ADR 0083): `/particle`. They change nothing: no cheat.

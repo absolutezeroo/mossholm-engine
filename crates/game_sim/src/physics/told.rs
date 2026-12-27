@@ -1,4 +1,4 @@
-//! The state of a body moved by [`step_player`](crate::step_player), as it is told of a creature (ADR 0095):
+//! The state of a body moved by [`step_player`](crate::step_player), as it is told of a creature (ADR 0096):
 //! whole, so that both sides step it alike from there on.
 
 use game_protocol::{CreatureState, WirePosture};

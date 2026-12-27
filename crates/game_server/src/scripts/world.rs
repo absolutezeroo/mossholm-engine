@@ -16,6 +16,7 @@ use crate::gauges::PlayerGauges;
 use crate::inventory::{self, Containers, Inventory, StackData};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::around::first_part;
+use crate::mechanisms::networks::Networks;
 use crate::world::{BlockData, ChunkMessages};
 
 use super::containers::BlockSlots;
@@ -105,6 +106,8 @@ pub(super) struct Looked {
     pub items: Arc<Items>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
+    /// The networks of connected blocks: those the tick keeps.
+    pub networks: Networks,
 }
 
 impl Looked {
@@ -148,6 +151,33 @@ fn properties(registry: &BlockRegistry, id: BlockId) -> Option<ScriptParam> {
 }
 
 impl ScriptWorld for Looked {
+    fn network_at(&self, (x, y, z): (i32, i32, i32), kind: &str) -> Option<u32> {
+        self.networks.at(BlockPos::new(x, y, z), kind)
+    }
+
+    fn network_count(&self, network: u32, block: Option<&str>) -> u32 {
+        match block.map(|name| self.blocks.type_of(name)) {
+            None => self.networks.count(network, None),
+            // A name of no block is that of none of them.
+            Some(found) => found.map_or(0, |block| self.networks.count(network, Some(block))),
+        }
+    }
+
+    fn network_members(
+        &self,
+        network: u32,
+        block: Option<&str>,
+        after: Option<(i32, i32, i32)>,
+    ) -> Vec<(i32, i32, i32)> {
+        let after = after.map(|(x, y, z)| BlockPos::new(x, y, z));
+        let found = match block.map(|name| self.blocks.type_of(name)) {
+            None => self.networks.members(network, None, after),
+            Some(Some(block)) => self.networks.members(network, Some(block), after),
+            Some(None) => Vec::new(),
+        };
+        found.into_iter().map(|pos| (pos.x, pos.y, pos.z)).collect()
+    }
+
     fn block(&self, (x, y, z): (i32, i32, i32)) -> Option<String> {
         let pos = BlockPos::new(x, y, z);
         let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;

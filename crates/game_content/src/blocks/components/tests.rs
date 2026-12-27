@@ -7,6 +7,7 @@ mod connects;
 mod fluids;
 mod light;
 mod matches;
+mod movers;
 mod pressed;
 mod removed;
 mod senses;

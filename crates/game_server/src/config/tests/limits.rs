@@ -264,6 +264,12 @@ fn the_changes_of_the_blocks_that_work_reach_their_limit() {
     assert_eq!(set.works_limits().changes_per_tick, 7);
 }
 
+#[test]
+fn the_moves_of_blocks_reach_their_limit() {
+    let set = config(Some("(moves_per_tick: 9)"), &[]);
+    assert_eq!(set.movers_limits().moves_per_tick, 9);
+}
+
 /// Each setting of the stacks lying in the world reaches its own limit; no time at all is for ever.
 #[test]
 fn the_settings_of_lying_stacks_reach_their_limits() {

@@ -1,4 +1,4 @@
-//! What the server tells of the creatures near the player (ADR 0095), kept until the frame's `Scene` stage,
+//! What the server tells of the creatures near the player (ADR 0096), kept until the frame's `Scene` stage,
 //! where `crate::creatures` takes it.
 
 use bevy::prelude::*;

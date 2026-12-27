@@ -131,6 +131,7 @@ pub(super) fn state_shapes(
             | Component::Signal { .. }
             | Component::Senses { .. }
             | Component::Matches { .. }
+            | Component::Network { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }
@@ -138,7 +139,9 @@ pub(super) fn state_shapes(
             | Component::Container { .. }
             | Component::Opens { .. }
             | Component::KeepsData
-            | Component::Works { .. } => {}
+            | Component::Works { .. }
+            | Component::Gathers { .. }
+            | Component::Throws { .. } => {}
         }
     }
     let (collision, selection) = local_shapes(block, collision, selection, values)?;

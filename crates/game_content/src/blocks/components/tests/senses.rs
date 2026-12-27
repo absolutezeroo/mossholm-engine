@@ -125,9 +125,63 @@ fn a_block_that_cannot_count_is_refused() {
         ),
         (
             on,
+            r#"counts: players, box: (0, 0, 0, 0, 0, 0), shows: "on", faster_than: 0"#,
+            "",
+            "not a speed above 0",
+        ),
+        (
+            on,
+            r#"counts: players, box: (0, 0, 0, 0, 0, 0), shows: "on", faster_than: NaN"#,
+            "",
+            "not a speed above 0",
+        ),
+        (
+            on,
+            r#"counts: stacks, box: (0, 0, 0, 0, 0, 0), shows: "on", faster_than: 2"#,
+            "",
+            "said of `players` alone",
+        ),
+        (
+            on,
+            r#"counts: fluid, box: (0, 0, 0, 0, 0, 0), shows: "on", came_by: [front]"#,
+            "",
+            "said of `players` alone",
+        ),
+        (
+            on,
+            r#"counts: players, box: (0, 0, 0, 0, 0, 0), shows: "on", came_by: [up, up]"#,
+            "",
+            "names a side twice",
+        ),
+        (
+            on,
+            r#"counts: held, box: (0, 0, 0, 4, 12, 0), shows: "on""#,
+            "",
+            "more than 64 cells",
+        ),
+        (
+            on,
+            r#"counts: fluid, box: (0, 0, 0, 4, 12, 0), shows: "on""#,
+            "",
+            "more than 64 cells",
+        ),
+        (
+            on,
+            r#"counts: fullness, box: (0, 0, 0, 0, 0, 0), shows: "on", each: 2"#,
+            "",
+            "no `each`",
+        ),
+        (
+            on,
+            r#"counts: fullness, only: ["mossholm:gem"], box: (0, 0, 0, 0, 0, 0), shows: "on""#,
+            "",
+            "no `only`",
+        ),
+        (
+            on,
             r#"counts: items, only: ["gem"], box: (0, 0, 0, 0, 0, 0), shows: "on""#,
             "",
-            "`gem` is no name of an item",
+            "`gem` is no name, `pack:name`",
         ),
         (
             on,
@@ -162,6 +216,38 @@ fn the_items_a_block_names_are_those_of_its_tags_too() {
         takes("mossholm:some").unwrap(),
         ["mossholm:gem", "mossholm:ore", "mossholm:rag"]
     );
+}
+
+#[test]
+fn what_a_block_that_counts_fluid_names_is_a_fluid() {
+    const FLOWS: &str = r#"(color: (1, 1, 9), solid: false, opaque: false, placeable: false, components: [
+        fluid(spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4),
+              motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5,
+                       sink: 0.5, current: 1.4),
+              contact: (breathable: false, damage: 0, resets_fall: true))])"#;
+    let fluid = |only: &str| counting(only).replace("counts: stacks", "counts: fluid");
+    let loaded = packs(&[
+        ("oil.ron", FLOWS),
+        ("one.ron", &fluid(r#"["mossholm:oil"]"#)),
+    ]);
+    let senses = load_sensed(&loaded, &tags_of(&loaded)).unwrap();
+    let takes = senses["mossholm:one"].takes.as_ref().unwrap();
+    assert!(takes.iter().eq(["mossholm:oil"]));
+
+    // An item, and a block that is none.
+    let loaded = packs(&[
+        ("one.ron", &fluid(r#"["mossholm:gem"]"#)),
+        ("two.ron", &fluid(r#"["mossholm:one"]"#)),
+        ("tag.ron", &fluid(r##"["#mossholm:gems"]"##)),
+    ]);
+    let Err(LoadError::Invalid(errors)) = load_sensed(&loaded, &tags_of(&loaded)) else {
+        panic!("none of them is a fluid");
+    };
+    let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_eq!(errors.len(), 3);
+    assert_has(&errors, "has the fluid `mossholm:gem`");
+    assert_has(&errors, "has the fluid `mossholm:one`");
+    assert_has(&errors, "has the tag `mossholm:gems` of blocks");
 }
 
 #[test]

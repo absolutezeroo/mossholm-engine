@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:dropper` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SSS",
+        "S S",
+        "SWS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:cobblestone"),
+        "W": (item: "mossholm_survival:copper_wire"),
+    },
+    gives: [(item: "mossholm_survival:dropper")],
+    group: "signals",
+)

@@ -1,0 +1,24 @@
+// Block `mossholm_survival:passage_sensor`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Beside a passage, it tells who comes from its front from who comes from behind: only the first light it up, as
+// long as they are within the three blocks before it. Two of them, back to back, make a door that knows the way.
+// `color` is only the map colour; the in-game look is in assets/blocks/passage_sensor.ron.
+(
+    mining: (ticks: 20),
+    color: (96, 104, 120),
+    opaque: false,
+    properties: { "near": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        shape(collision: boxes([(0, 0, 0, 16, 6, 16), (4, 6, 2, 12, 10, 6)])),
+        // `came_by`: the sides of the box, the block's own, by which one has to have come in.
+        senses(counts: players, came_by: [front], box: (-1, 0, -3, 1, 2, -1), shows: "near"),
+        signal(gives: [(when: { "near": true }, level: 15)]),
+    ],
+    permutations: [
+        (
+            when: { "near": true },
+            components: [light(level: 7, color: (140, 255, 170))],
+        ),
+    ],
+)

@@ -761,14 +761,19 @@ type (root list only).
 ### `senses`
 
 It counts what is in a box around it, and shows how many in a property of its own, which its
-`signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks feel,
-any part of the body in the box), `stacks` (those lying with their middle in it) or `items` (all
-that these stacks hold). `only`: which items, full names or tags of them (`#ns:tag`); none named:
-all. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the block's own
-cell and turned with the block; 16 cells a side at most, no farther than 16. `shows`: the property,
-a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else writes; `each`
-(1): how many make one step. A higher count shows at once, a lower one once it lasted `keeps_ms`
-(500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
+`signal` may give and its `responds` may test. `counts`: `players` (those whose steps blocks
+feel, any part of the body in the box), `stacks` (those lying with their middle in it), `items`
+(all that these stacks hold), `held` (the items in the containers of the box), `fullness` (how full
+these containers are) or `fluid` (8 for a cell full of it, one less for each step it flowed).
+`only`: which items, full names or tags of them (`#ns:tag`), or which fluids for `fluid`; none
+named: all. `came_by`: only the players who came into the box by these sides of it, as long as they
+stay; `faster_than`: only those who move faster, in blocks per second. `box`: its lowest cell then its highest, both in it, `(x, y, z, x, y, z)` from the
+block's own cell and turned with the block; 16 cells a side at most, no farther than 16, and 64 cells
+in all for `held`, `fullness` and `fluid`. `shows`: the
+property, a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing else
+writes; `each` (1): how many make one step. For `fullness`, which has no `each`, 0 is empty, the
+last step full, and the others share what is between. A higher count shows at once, a lower one once it
+lasted `keeps_ms` (500, up to 60000; 0: at once). Walls hide nothing. Per type (root list only).
 
 | Field | Value | Left out |
 |---|---|---|
@@ -778,6 +783,8 @@ a `bool` (one step or none) or an `int(0, n)` with `n` up to 15, that nothing el
 | `shows` | text | refused |
 | `each` | whole number, 0 to 65535 | allowed |
 | `keeps_ms` | whole number, 0 or more | allowed |
+| `came_by` | list of [LocalFace](#localface) | allowed |
+| `faster_than` | [Speed](#speed) | allowed |
 
 ### `matches`
 
@@ -844,10 +851,14 @@ used: as many slots as the screen's groups `from: Block` count. The stacks belon
 cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
 and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
 its cell. Per type (root list only).
+`sides`: what may pass by each side without a player (ADR 0095), `(from: [up], group: "input", may:
+[put])`, the first entry of a side that takes the item being the one it goes by; without it, nothing
+goes in or out by itself. A player's hand asks nothing of it.
 
 | Field | Value | Left out |
 |---|---|---|
 | `screen` | text | refused |
+| `sides` | list of [ContainerSide](#containerside) | allowed |
 
 ### `keeps_data`
 
@@ -856,6 +867,45 @@ in the cell, kept through a change of state and gone with any change of type. Ne
 `push(reaction: stays)`; never with what moves it, replaces it or makes it share its
 cell. The block's own item, when it gives one as it goes, carries the data, and placed
 from the hand puts it back. Per type (root list only).
+
+### `gathers`
+
+The block takes stacks by itself into the group `into` of its own container (ADR 0095), one move
+`every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `from`: its sides, in
+their order, where it takes from the container that stands against it, by what the `sides` of that one
+let it `take`. `box`: the cells where it picks up what lies in the world, as a `senses` writes them;
+what a container gives comes first. `only`: which items, full names or tags of them (`#ns:tag`); none
+named: all. In a permutation, it does so in these states alone. Needs a `container`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `into` | text | refused |
+| `from` | list of [LocalFace](#localface) | allowed |
+| `box` | `(…)` of 6 × whole number, -128 to 127 | allowed |
+| `only` | list of text | allowed |
+| `count` | whole number, 0 to 65535 | allowed |
+| `every_s` | number of seconds | allowed |
+
+### `throws`
+
+The block gives by itself what lies in the group `out_of` of its own container (ADR 0095), one move
+`every_s` seconds (0.4) of up to `count` items (1, 64 at most) of one stack. `to`: its sides, in their
+order; it puts into the container that stands there, by what the `sides` of that one let it `put`, or
+goes on to its next side when nothing goes in. `on_ground` (false): where no container stands and
+nothing is in the way, it throws into the world. `only`: which items, full names or tags of them (`#ns:tag`); none named: all.
+`times`: it does so that many times, the first at once, each time the block turns to a state that
+throws, and no more; without it, as long as it is in one. In a permutation, it does so in these states
+alone. Needs a `container`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `out_of` | text | refused |
+| `to` | list of [LocalFace](#localface) | refused |
+| `on_ground` | `true` or `false` | allowed |
+| `only` | list of text | allowed |
+| `count` | whole number, 0 to 65535 | allowed |
+| `every_s` | number of seconds | allowed |
+| `times` | whole number, 0 to 255 | allowed |
 
 ## Family
 
@@ -1612,6 +1662,28 @@ What a `senses` counts.
 | `players` | The players any part of whose body is in the box: those a block feels under their feet. |
 | `stacks` | The stacks of items lying with their middle in the box. |
 | `items` | The items these stacks hold, all together. |
+| `held` | The items in the containers of the box, all together. |
+| `fullness` | How full the containers of the box are, all together: a slot counts for the share of a whole stack it holds. |
+| `fluid` | The fluid in the cells of the box: 8 for a source or one that falls, one less for each step it flowed. |
+
+## ContainerSide
+
+Some sides of a container, and the slots they lead to.
+
+| Field | Value | Left out | What it is |
+|---|---|---|---|
+| `from` | list of [LocalFace](#localface) | refused | The block's own sides, turned with it: `up`, `down`, `front`, `back`, `left`, `right`. |
+| `group` | text | refused | The group `from: Block` of the block's screen that these sides lead to. |
+| `may` | list of [Passes](#passes) | refused | `put`, `take`, or both. |
+
+## Passes
+
+What may pass by a side of a container without a player.
+
+| Written | What it is |
+|---|---|
+| `put` | What another block puts there goes in. |
+| `take` | Another block may take what is there. |
 
 ## PermutationFile
 

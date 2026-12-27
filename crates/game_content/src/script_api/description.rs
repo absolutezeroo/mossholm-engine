@@ -156,6 +156,34 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "changed",
+                doc: "A cell of a block that names this script (`script(id: ..)`), or one that \
+                      now holds such a block, changed: placed, gone, moved (gone from one cell, \
+                      come to another) or in another state, whatever did it. That script alone \
+                      hears it.",
+                fields: &[
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("was", Kind::Block, "What was there."),
+                    field("block", Kind::Block, "What is there now."),
+                    REVISION,
+                ],
+            },
+            Event {
+                name: "neighbor_changed",
+                doc: "A cell against a face of a block that names this script changed. That \
+                      script alone hears it, once for each of its blocks beside the cell.",
+                fields: &[
+                    field("at", Kind::Pos, "Where the script's block is."),
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "The script's block."),
+                    field("beside", Kind::Pos, "The cell that changed."),
+                    field("there", Kind::Block, "What is there now."),
+                ],
+            },
+            Event {
                 name: "signalled",
                 doc: "A signal changed a block that names this script (`script(id: ..)`): a \
                       block that reads one, as it comes or goes. That script alone hears it. To \
@@ -1295,6 +1323,134 @@ pub const API: &[Module] = &[
         }],
         reads: &[],
         commands: &[],
+    },
+    Module {
+        name: "networks",
+        doc: "The blocks joined by their `network` component: what is in one, and when it \
+              changes. The server keeps them and saves nothing of them: a number holds while it \
+              runs and the network is not cut or joined into a larger one.",
+        experimental: false,
+        events: &[Event {
+            name: "changed",
+            doc: "A network with one of this script's blocks changed, or came with its chunks. \
+                  Told once a tick for each network, whatever changed in it. What the handler \
+                  asks of blocks tells nobody of them, nor of their networks.",
+            fields: &[
+                field(
+                    "kind",
+                    Kind::Text,
+                    "Its kind, as the blocks' files name it.",
+                ),
+                field("network", Kind::Count, "Its number."),
+                field(
+                    "at",
+                    Kind::Pos,
+                    "Where one of this script's blocks is in it.",
+                ),
+            ],
+        }],
+        reads: &[
+            Read {
+                name: "at",
+                doc: "The network of that kind the block of a cell is in.",
+                takes: &[AT, field("kind", Kind::Text, "The kind, `ns:name`.")],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "count",
+                doc: "How many blocks a network holds, or how many of one block; 0 for a number \
+                      that is gone.",
+                takes: &[
+                    field("network", Kind::Count, "Its number."),
+                    Field {
+                        name: "block",
+                        of: Type::Optional(Kind::Block),
+                        doc: "Only this block, in any state.",
+                    },
+                ],
+                gives: Type::One(Kind::Count),
+            },
+            Read {
+                name: "members",
+                doc: "Where the blocks of a network are, or those of one block: 256 at most, in \
+                      an order that holds while it does not change.",
+                takes: &[
+                    field("network", Kind::Count, "Its number."),
+                    Field {
+                        name: "block",
+                        of: Type::Optional(Kind::Block),
+                        doc: "Only this block, in any state.",
+                    },
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "The last place of the page before: those after it are given.",
+                    },
+                ],
+                gives: Type::List(Kind::Pos),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "mods",
+        doc: "Reaching other mods: a message heard by one of their scripts, and what a pack \
+              publishes. No script runs inside another.",
+        experimental: false,
+        events: &[Event {
+            name: "message",
+            doc: "A script sent this one a message, in an earlier tick.",
+            fields: &[
+                field(
+                    "sender",
+                    Kind::Text,
+                    "The script that sent it, `pack:name`, as the engine knows it.",
+                ),
+                field("topic", Kind::Text, "What the sender says it is about."),
+                Field {
+                    name: "value",
+                    of: Type::Optional(Kind::Value),
+                    doc: "What it carries.",
+                },
+            ],
+        }],
+        reads: &[
+            Read {
+                name: "has",
+                doc: "Whether that script is loaded and running.",
+                takes: &[field("script", Kind::Text, "`pack:name`.")],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "read",
+                doc: "What a pack keeps under a key that begins with `public:`, as its `storage.set` \
+                      left it at the end of an event; nothing for any other key.",
+                takes: &[
+                    field("pack", Kind::Text, "The pack's name."),
+                    field(
+                        "key",
+                        Kind::Key,
+                        "1 to 256 bytes of text, beginning with `public:`.",
+                    ),
+                ],
+                gives: Type::Optional(Kind::Value),
+            },
+        ],
+        commands: &[Command {
+            name: "send",
+            doc: "Sends a script a message, which it hears with `mods.on_message` in a later \
+                  tick. Refused if it does not run or hears none, and past what a pack may set \
+                  in a tick.",
+            takes: &[
+                field("to", Kind::Text, "The script, `pack:name`."),
+                field("topic", Kind::Text, "What it is about, 256 bytes at most."),
+                Field {
+                    name: "value",
+                    of: Type::Optional(Kind::Value),
+                    doc: "What to carry, as `storage.set` takes it.",
+                },
+            ],
+        }],
     },
     Module {
         name: "emotes",

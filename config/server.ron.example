@@ -564,6 +564,9 @@
     // What the blocks that work alone finish or begin per tick, in all: past it, the
     // others wait for the next tick and lose nothing. Range: 1 to 4096.
     works_changes_per_tick: 64,
+    // Moves the blocks that gather and throw items make per tick, in all, and looks
+    // that find nothing: past it, the others wait for the next tick. Range: 1 to 4096.
+    moves_per_tick: 256,
     // Stacks of items that may lie on the ground in one chunk: past it, none can be
     // thrown there. Range: 16 to 4096.
     lying_per_chunk: 256,

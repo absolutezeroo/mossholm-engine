@@ -1,5 +1,5 @@
 //! The name of something a pack brings, on the wire: `pack:name`, bounded and checked at decode. An
-//! emote (ADR 0074), an effect of particles (ADR 0083), a sound (ADR 0084), a creature (ADR 0095).
+//! emote (ADR 0074), an effect of particles (ADR 0083), a sound (ADR 0084), a creature (ADR 0096).
 
 use std::fmt;
 use std::sync::Arc;

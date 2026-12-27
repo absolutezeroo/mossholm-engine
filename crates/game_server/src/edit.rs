@@ -213,6 +213,8 @@ pub(crate) struct FrameEdits {
     sensed: usize,
     /// How many of the records what is kept of the structures players build follows.
     matched: usize,
+    /// The same for the blocks that move stacks.
+    moved: usize,
     /// The effects of particles its rules started, in order.
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
@@ -225,11 +227,31 @@ pub(crate) struct FrameEdits {
     reached: Vec<Reached>,
     /// The cores whose structure came or went, as [`Reached`].
     built: Vec<Built>,
+    /// The cells whose blocks changed, in the order made, for the mods' scripts.
+    changed: Vec<CellChanged>,
+    /// While set, what a change is marked with: one a script asked for as it heard of blocks,
+    /// then of a network.
+    quiet: bool,
+    unnetworked: bool,
     /// What was decided where somebody watches.
     notes: Notes,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
+}
+
+/// A cell whose blocks changed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct CellChanged {
+    pub(crate) pos: BlockPos,
+    pub(crate) was: Cell,
+    pub(crate) now: Cell,
+    /// Its chunk's, once it changed.
+    pub(crate) revision: ChunkRevision,
+    /// Kept from the blocks' own events: a script asked for it as it heard of one.
+    pub(crate) quiet: bool,
+    /// Its networks tell nobody of it: a script asked for it as it heard of one of them.
+    pub(crate) unnetworked: bool,
 }
 
 /// What a player did with a block.
@@ -341,6 +363,18 @@ impl FrameEdits {
     /// The blocks with a script that a signal changed since the last taking.
     pub(crate) fn take_reached(&mut self) -> Vec<Reached> {
         std::mem::take(&mut self.reached)
+    }
+
+    /// The cells whose blocks changed since the last taking.
+    pub(crate) fn take_changed(&mut self) -> Vec<CellChanged> {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// Whether the changes made from now on are kept from the blocks' own events, and from
+    /// their networks'.
+    pub(crate) fn quietly(&mut self, quiet: bool, unnetworked: bool) {
+        self.quiet = quiet;
+        self.unnetworked = unnetworked;
     }
 
     /// The cores whose structure came or went since the last taking.

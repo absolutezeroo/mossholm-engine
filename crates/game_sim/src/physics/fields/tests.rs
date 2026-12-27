@@ -33,6 +33,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
         ("away.ron", open(away)),
         ("away_whole.ron", whole(away)),
     ];
+    let files = files.map(|(name, text)| (name.to_owned(), text));
     load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 });
 

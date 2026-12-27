@@ -1,0 +1,18 @@
+// Block `mossholm_survival:content_gauge`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Put against a container, it gives a signal that grows as that one fills: 0 when it is empty, 15 when it is full,
+// 1 to 14 in between. With `counts: held`, it would count the items, and `only` say which.
+// `color` is only the map colour; the in-game look is in assets/blocks/content_gauge.ron.
+(
+    mining: (ticks: 20),
+    color: (184, 115, 71),
+    opaque: false,
+    properties: { "level": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: facing),
+        shape(collision: boxes([(3, 3, 12, 13, 13, 16), (6, 6, 8, 10, 10, 12)])),
+        // What stands behind it: `box` is of its own cell, turned with it.
+        senses(counts: fullness, box: (0, 0, 1, 0, 0, 1), shows: "level"),
+        signal(gives: [(shows: "level")]),
+    ],
+)

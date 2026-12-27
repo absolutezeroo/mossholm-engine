@@ -25,13 +25,23 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
     )]));
     let mut frame = FrameEdits::default();
     let cut = BlockPos::new(1, 1, 1);
-    frame.record(&mut messages, cut, Cell::single(BlockId::AIR), BlockId::AIR);
+    frame.record(
+        &mut messages,
+        cut,
+        [Cell::single(BlockId::AIR); 2],
+        BlockId::AIR,
+    );
     let start = frame.records.len();
     let cells: Vec<BlockPos> = (0..130)
         .map(|i| BlockPos::new(i % 32, 2 + i / 32, 5))
         .collect();
     for &pos in &cells {
-        frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
+        frame.record(
+            &mut messages,
+            pos,
+            [Cell::single(BlockId::AIR); 2],
+            BlockId::AIR,
+        );
     }
     let event = WorldToClient::StructureCollapsed {
         cut,
@@ -87,7 +97,12 @@ fn a_collapse_is_built_once_and_each_client_gets_the_chunks_it_holds() {
     let cut = BlockPos::new(30, 1, 1);
     for x in 30..34 {
         let pos = BlockPos::new(x, 2, 1);
-        frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
+        frame.record(
+            &mut messages,
+            pos,
+            [Cell::single(BlockId::AIR); 2],
+            BlockId::AIR,
+        );
     }
     let event = WorldToClient::StructureCollapsed {
         cut,
@@ -154,7 +169,12 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
         let player = PlayerId::new(7).unwrap();
         residency.mark_modified_by(left, Some(player));
         let mut frame = FrameEdits::default();
-        frame.record(&mut messages, cut, Cell::single(BlockId::AIR), BlockId::AIR);
+        frame.record(
+            &mut messages,
+            cut,
+            [Cell::single(BlockId::AIR); 2],
+            BlockId::AIR,
+        );
         frame.collapse_from(
             &mut EditContext {
                 world: &mut world,

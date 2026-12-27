@@ -1,4 +1,4 @@
-//! What a creature plays (ADR 0095): the clips of its own model, picked from its simulated body as a player's
+//! What a creature plays (ADR 0096): the clips of its own model, picked from its simulated body as a player's
 //! are ([`next_anim`]), without the layers of a player: no arm, no look, no emote. Its gaits go on with the
 //! distance it travels. A movement its model has no clip for plays its neighbour's.
 

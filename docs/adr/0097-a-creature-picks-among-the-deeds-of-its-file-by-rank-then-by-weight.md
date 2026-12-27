@@ -6,7 +6,7 @@ decision-makers: the owner
 consulted: none
 ---
 
-# ADR-0096: A creature picks among the deeds of its file, by rank then by weight
+# ADR-0097: A creature picks among the deeds of its file, by rank then by weight
 
 ## Context and problem statement
 

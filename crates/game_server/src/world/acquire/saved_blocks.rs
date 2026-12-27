@@ -239,6 +239,8 @@ impl SavedBlocks {
             signals: self.signals(pos, cells),
             senses: self.senses(cells),
             cores: self.cores(cells),
+            networks: self.networks(cells),
+            movers: self.movers(cells),
             timed,
         }
     }
@@ -357,6 +359,24 @@ impl SavedBlocks {
         match self {
             Self::Any => Vec::new(),
             Self::Of { rules, .. } => rules.matches.scan(&cells.blocks),
+        }
+    }
+
+    /// The cells that are in a network ([`NetworkRules`](crate::mechanisms::networks::NetworkRules)),
+    /// generated or saved.
+    pub(crate) fn networks(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => rules.networks.scan(&cells.blocks),
+        }
+    }
+
+    /// The cells that move stacks by themselves ([`MoverRules::scan`](crate::mechanisms::MoverRules)),
+    /// generated or saved.
+    pub(crate) fn movers(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => rules.movers.scan(&cells.blocks),
         }
     }
 

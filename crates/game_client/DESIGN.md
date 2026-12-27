@@ -571,7 +571,7 @@ root is marked `light::ItemInWorld`, and lit by the cell of its middle.
 
 ### Creatures
 
-ADR 0095. `src/creatures.rs` holds every creature the server told of (`net::CreaturesTold`), by its `CreatureId`, and moves
+ADR 0096. `src/creatures.rs` holds every creature the server told of (`net::CreaturesTold`), by its `CreatureId`, and moves
 those that move by `game_sim::step_player`, holding the input the server said: the way between two messages is the
 server's own. Their ticks end each at its own moment (`turns.rs`, shared with the lying stacks), past 64 in a frame
 on `ComputeTaskPool`'s threads. The server's `Does` says where one is and what it does; what parts that from

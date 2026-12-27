@@ -129,7 +129,8 @@ impl FrameEdits {
                     if change.old == change.new {
                         self.answered.fluid_alone(self.records.len());
                     }
-                    self.record(messages, change.pos, change.new, change.new_fluid);
+                    let cells = [change.old, change.new];
+                    self.record(messages, change.pos, cells, change.new_fluid);
                 }
                 if matches!(edit, Edit::Interact { .. }) {
                     self.answered.pressed(applied.pos);
@@ -175,20 +176,30 @@ impl FrameEdits {
         made
     }
 
-    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
+    /// The change of `pos` from `was` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
     /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
     pub(crate) fn record(
         &mut self,
         messages: &mut ChunkMessages,
         pos: BlockPos,
-        cell: Cell,
+        [was, cell]: [Cell; 2],
         fluid: BlockId,
     ) {
         let chunk = pos.chunk();
         match messages.bump_revision(chunk) {
             Some(revision) => {
                 self.touched.insert(chunk);
+                if was != cell {
+                    self.changed.push(crate::edit::CellChanged {
+                        pos,
+                        was,
+                        now: cell,
+                        quiet: self.quiet,
+                        unnetworked: self.unnetworked,
+                        revision,
+                    });
+                }
                 self.records.push(EditRecord {
                     pos,
                     revision,

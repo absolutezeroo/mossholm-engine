@@ -17,7 +17,7 @@ use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::*;
 use crate::inventory::actions::{Other, Planned, Rules, plan};
-use crate::inventory::{HeldStack, InventoryLimits, Takes};
+use crate::inventory::{HeldStack, InventoryLimits, ItemIds, Takes};
 use crate::world::LoadedWork;
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,

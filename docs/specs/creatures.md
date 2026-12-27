@@ -1,8 +1,8 @@
 # Creatures: a living world, plan
 
 Plan, written 2026-12-27; step V1 is written, neither compiled nor tested ("What V1 is", below). The owner asked for it that day: the minds of creatures, so that the
-world lives. Two decisions, both Proposed: ADR 0095 (whose a creature is, how it moves, how clients know of it) and
-ADR 0096 (how it decides). The sources are at the end.
+world lives. Two decisions, both Proposed: ADR 0096 (whose a creature is, how it moves, how clients know of it) and
+ADR 0097 (how it decides). The sources are at the end.
 
 Everything about a creature is in `.ron` files of packs. The engine knows none: neither "wolf" nor "sheep", but a
 body that has needs, sees, fears, remembers, and picks what to do.
@@ -68,7 +68,7 @@ by the same status, and gives with the tables of ADR 0092.
 `based_on` takes another creature's file and changes what is said, as for bodies: a young, a wild and a tame one are
 one file and two short ones.
 
-### Deciding (ADR 0096)
+### Deciding (ADR 0097)
 
 A **deed** is something the creature may do: a name, a **rank**, a **weight**, a test, and one or several **steps**.
 
@@ -157,7 +157,7 @@ versions of Bevy.
 - `creatures_most` for the server and `most_near` by player; a farm of a thousand in a hole stops at `most_close` by
   square of 8 blocks: nobody is born there any more.
 
-## Whose they are, and what they cost (ADR 0095)
+## Whose they are, and what they cost (ADR 0096)
 
 - **The chunk it stands in owns it.** One row in the database, by an identity that is never used again: what crosses a
   border changes its chunk's number, so it is never in two places after a crash. On the server it is an entry of one

@@ -1,5 +1,5 @@
 //! The creatures of a set of packs: `creatures/<name>.ron` ([`CreatureFile`]) is the creature `pack:name`, the
-//! body it moves with and what it does by itself (ADR 0095, ADR 0096).
+//! body it moves with and what it does by itself (ADR 0096, ADR 0097).
 //!
 //! Read by the server alone, whose creatures think: neither in the content hash nor sent. A client is told
 //! the name and the body of each one near it; what it looks like is an entry of `assets/creatures/`

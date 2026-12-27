@@ -66,7 +66,7 @@ pub const FAR_CHANNEL_PRIORITY: f32 = 0.25;
 /// `MessageSender<UiToClient>::send::<UiChannel>`.
 pub struct UiChannel;
 
-/// Server -> client, reliable ordered: `CreaturesToClient` only, the creatures near the player (ADR 0095).
+/// Server -> client, reliable ordered: `CreaturesToClient` only, the creatures near the player (ADR 0096).
 /// Apart from [`WorldChannel`], so that a flow of chunks does not hold them back, and above it. Send with
 /// `MessageSender<CreaturesToClient>::send::<CreatureChannel>`.
 pub struct CreatureChannel;
@@ -218,7 +218,7 @@ impl Plugin for ProtocolPlugin {
         //     existing id moves.
         app.component::<PlayerHurt>().replicate();
 
-        // 18. The creatures near a player (protocol v55, ADR 0095): one server-to-client channel and
+        // 18. The creatures near a player (protocol v55, ADR 0096): one server-to-client channel and
         //     its message enum, appended last so no existing id moves.
         app.add_channel::<CreatureChannel>(ChannelSettings {
             mode: ChannelMode::OrderedReliable(ReliableSettings::default()),

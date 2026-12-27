@@ -41,6 +41,7 @@ use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
 use crate::inventory::{Changes, ItemSystem, SelectedSlot, label_name};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
@@ -268,10 +269,11 @@ pub(super) fn run_scripts(
     mut frame: ResMut<'_, FrameEdits>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
-    (items, scripted, mut writes): (
+    (items, scripted, mut writes, networks): (
         Option<Res<'_, Items>>,
         Option<Res<'_, BlockScripts>>,
         BlockWrites<'_>,
+        Option<Res<'_, Networks>>,
     ),
     mut present: Present<'_, '_>,
     mut inventories: ItemSystem<'_, '_>,
@@ -365,6 +367,7 @@ pub(super) fn run_scripts(
         ),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
         data: writes.shared(),
+        networks: networks.as_deref().cloned().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
@@ -464,7 +467,10 @@ pub(super) fn run_scripts(
             }
             if failed.is_none() {
                 for (asked, set) in &sets {
-                    if let Err(why) = set.make(&mut frame, &mut ctx, &boxes) {
+                    frame.quietly(asked.of_a_change, asked.of_a_network);
+                    let made = set.make(&mut frame, &mut ctx, &boxes);
+                    frame.quietly(false, false);
+                    if let Err(why) = made {
                         failed = Some((*asked, why));
                         break;
                     }
@@ -504,9 +510,15 @@ pub(super) fn run_scripts(
                     }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
-                    Command::BlocksSet(set) => SetBlock::of(ctx.registry, set)
-                        .and_then(|set| set.make(&mut frame, &mut ctx, &boxes))
-                        .err(),
+                    // The runtime takes these before they come here.
+                    Command::ModsSend(_) => None,
+                    Command::BlocksSet(set) => {
+                        frame.quietly(asked.of_a_change, asked.of_a_network);
+                        let done = SetBlock::of(ctx.registry, set)
+                            .and_then(|set| set.make(&mut frame, &mut ctx, &boxes));
+                        frame.quietly(false, false);
+                        done.err()
+                    }
                     Command::PlayersTeleport(to) => {
                         let cell = block_pos(to.at);
                         match present.entity(to.player) {
@@ -848,6 +860,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::BlocksSet(set) => {
             (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
             "blocks.set"
+        }
+        Command::ModsSend(send) => {
+            told.name = Some(send.to.clone());
+            "mods.send"
         }
         Command::BlocksSetData(set) => {
             told.at = Some(set.at);

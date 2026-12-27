@@ -1,4 +1,4 @@
-//! The creatures near the player, as this client knows them (ADR 0095): what the server told of each
+//! The creatures near the player, as this client knows them (ADR 0096): what the server told of each
 //! ([`CreaturesTold`]), and the way it goes between two of its messages, by the function the server steps it
 //! with ([`step_player`]), its input held. Drawn by `character::creatures`, as the packs say ([`looks`]).
 //!

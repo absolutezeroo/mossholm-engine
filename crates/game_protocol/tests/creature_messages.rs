@@ -1,4 +1,4 @@
-//! Wire format tests for the creatures (ADR 0095): `CreaturesToClient`; round trip, golden bytes, maximum
+//! Wire format tests for the creatures (ADR 0096): `CreaturesToClient`; round trip, golden bytes, maximum
 //! size, rejection.
 
 #[path = "support/wire.rs"]

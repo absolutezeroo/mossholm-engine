@@ -115,7 +115,7 @@ fn a_block_feels_the_fluid_of_its_cell() {
         game.world.set_fluid(AT, fluid).unwrap();
         let mut frame = FrameEdits::default();
         fluid_alone(&mut frame, 0);
-        frame.record(&mut game.messages, AT, cell, fluid);
+        frame.record(&mut game.messages, AT, [cell, cell], fluid);
         frame.notice(
             &game.world,
             &game.registry,

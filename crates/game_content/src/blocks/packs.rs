@@ -120,6 +120,8 @@ pub struct ServerRules {
     /// ([`crate::structures::load_structures`], ADR 0094).
     pub matches: super::components::Matches,
     pub structures: crate::structures::PackStructures,
+    /// The kinds of network each type offers, and on which faces in each state.
+    pub networks: super::components::Networks,
     /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
     pub touch: BTreeMap<String, Vec<super::components::StateTouch>>,
     /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
@@ -141,6 +143,9 @@ pub struct ServerRules {
     pub keeps_data: BTreeSet<String>,
     /// The types that work by themselves (ADR 0092), by name.
     pub works: BTreeMap<String, super::components::WorkingBlock>,
+    /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
+    /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
+    pub movers: super::components::Movers,
     /// The items that burn in them.
     pub fuels: crate::items::FuelItems,
     /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
@@ -431,6 +436,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             }
         }
     }
+    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
+        let screen = super::components::type_container(block).map(|name| screens.get(name));
+        let wrong = super::components::group_problems(block, screen).into_iter();
+        errors.extend(wrong.map(|message| ContentError::Screen {
+            at: block.file.clone(),
+            message,
+        }));
+    }
     let mut opens = BTreeMap::new();
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         let Some(screen) = super::components::type_opens(block) else {
@@ -573,7 +586,19 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let senses =
         super::components::senses_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
+    let movers = super::components::moving(
+        loaded
+            .iter()
+            .flat_map(|(_, blocks)| blocks)
+            .filter_map(|block| {
+                let screen = super::components::type_container(block)?;
+                Some((block, screens.get(screen)?))
+            }),
+        &registry,
+    );
     let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
+    let networks =
+        super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let touch = super::components::touches(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let scripted = loaded
         .iter()
@@ -611,6 +636,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             signals,
             senses,
             matches,
+            networks,
             structures: crate::structures::PackStructures::default(),
             touch,
             harms: crate::harms::PackHarms::default(),
@@ -622,6 +648,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             opens,
             keeps_data,
             works,
+            movers,
             fuels,
             accepts,
             slots: crate::screens::SlotRules::default(),

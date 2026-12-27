@@ -138,7 +138,7 @@ pub struct PackWorldgen {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
-    /// The content's creatures (ADR 0095).
+    /// The content's creatures (ADR 0096).
     pub creatures: game_content::creatures::PackCreatures,
     /// What the content's blocks give when they go (ADR 0092).
     pub loot: game_content::loot::PackLoot,
@@ -220,7 +220,7 @@ pub struct OpenedWorld {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
-    /// The content's creatures (ADR 0095).
+    /// The content's creatures (ADR 0096).
     pub creatures: game_content::creatures::PackCreatures,
     /// What the content's blocks give when they go (ADR 0092).
     pub loot: game_content::loot::PackLoot,

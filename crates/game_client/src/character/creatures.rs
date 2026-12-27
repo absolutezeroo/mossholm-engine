@@ -1,4 +1,4 @@
-//! The creatures near the player, drawn ([`crate::creatures`], ADR 0095): each by the model its look names
+//! The creatures near the player, drawn ([`crate::creatures`], ADR 0096): each by the model its look names
 //! (`assets/creatures/`), lit as characters are, playing the clips of that model as its body moves
 //! ([`super::animation::CreatureAnimator`]). One without a look, or whose model does not load, is a box of its
 //! body's size.

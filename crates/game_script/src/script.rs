@@ -1,19 +1,21 @@
 //! One script: its instance, what it holds and what it asked while a call ran.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use game_content::blocks::ScriptParam;
 use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, gauges, items, players, screens, statuses, storage, time, timers,
-    types, weather,
+    blocks, commands, containers, gauges, items, mods, networks, players, screens, statuses,
+    storage, time, timers, types, weather,
 };
 use crate::bindings::{Command, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
+use crate::mods::{Others, PUBLIC, pack_of};
 use crate::storage::{MAX_KEY, MAX_VALUE, Pack};
 use crate::timers::{MAX_SECONDS, Timers};
 
@@ -90,6 +92,24 @@ pub trait ScriptWorld: 'static {
     fn ticks(&self) -> u64;
     /// Ticks in a second, 1 or more.
     fn tick_rate(&self) -> u32;
+    /// The network of `kind` the block of a cell is in; `None` in a world that keeps none.
+    fn network_at(&self, _at: (i32, i32, i32), _kind: &str) -> Option<u32> {
+        None
+    }
+    /// How many blocks a network holds, or of `block` alone.
+    fn network_count(&self, _network: u32, _block: Option<&str>) -> u32 {
+        0
+    }
+    /// Where the blocks of a network are, or those of `block` alone, in an order of their own,
+    /// those after `after`: 256 at most.
+    fn network_members(
+        &self,
+        _network: u32,
+        _block: Option<&str>,
+        _after: Option<(i32, i32, i32)>,
+    ) -> Vec<(i32, i32, i32)> {
+        Vec::new()
+    }
 }
 
 /// What the guest holds to itself and the host holds it to: it trusts nothing of it.
@@ -144,6 +164,7 @@ fn bounded(command: &Command) -> bool {
     };
     match command {
         Command::BlocksSet(set) => name(&set.block) && set.was.as_ref().is_none_or(name),
+        Command::ModsSend(send) => name(&send.to) && name(&send.topic) && value(&send.value),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
@@ -208,6 +229,8 @@ pub(crate) struct State<W> {
     reads: u32,
     /// The limits the host holds it to.
     limits: Limits,
+    /// What the other scripts show, lent for the length of one call.
+    others: Option<Arc<Others>>,
     /// What its pack keeps, lent for the length of one call.
     pack: Pack,
     /// Its own timers, lent for the length of one call.
@@ -484,6 +507,51 @@ impl<W: ScriptWorld> timers::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> networks::Host for State<W> {
+    fn at(&mut self, at: Pos, kind: String) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.network_at((at.x, at.y, at.z), &kind))
+    }
+
+    fn count(&mut self, network: u32, block: Option<String>) -> wasmtime::Result<u32> {
+        Ok(self.read()?.network_count(network, block.as_deref()))
+    }
+
+    fn members(
+        &mut self,
+        network: u32,
+        block: Option<String>,
+        after: Option<Pos>,
+    ) -> wasmtime::Result<Vec<Pos>> {
+        let after = after.map(|at| (at.x, at.y, at.z));
+        let found = self
+            .read()?
+            .network_members(network, block.as_deref(), after);
+        Ok(found.into_iter().map(|(x, y, z)| Pos { x, y, z }).collect())
+    }
+}
+
+impl<W> mods::Host for State<W> {
+    fn has(&mut self, script: String) -> wasmtime::Result<bool> {
+        self.read()?;
+        let running = |others: &Arc<Others>| others.running.contains(&script);
+        Ok(self.others.as_ref().is_some_and(running))
+    }
+
+    fn read(&mut self, pack: String, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
+        // The inherent `read`, which counts the question: it comes before the trait's.
+        self.read()?;
+        if !key.starts_with(PUBLIC) {
+            return Ok(None);
+        }
+        // Its own, as it is at this moment; another's, as last published.
+        if pack == pack_of(&self.name) {
+            return Ok(self.pack.get(&key).cloned());
+        }
+        let others = self.others.as_ref();
+        Ok(others.and_then(|others| others.published(&pack, &key).cloned()))
+    }
+}
+
 impl<W> storage::Host for State<W> {
     fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
         // A question like the others, asked from a handler alone.
@@ -561,6 +629,7 @@ impl<W: ScriptWorld> Script<W> {
                 .build(),
             reads: 0,
             limits: *limits,
+            others: None,
             pack: Pack::default(),
             timers: Timers::default(),
             lines: Vec::new(),
@@ -611,9 +680,11 @@ impl<W: ScriptWorld> Script<W> {
         world: W,
         pack: &mut Pack,
         timers: &mut Timers,
+        others: &Arc<Others>,
     ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
         state.world = Some(world);
+        state.others = Some(Arc::clone(others));
         std::mem::swap(&mut state.pack, pack);
         std::mem::swap(&mut state.timers, timers);
         state.reads = 0;
@@ -629,6 +700,8 @@ impl<W: ScriptWorld> Script<W> {
         let spent = limits.event_steps.saturating_sub(left)
             + u64::from(state.reads) * crate::limits::READ_STEPS;
         let world = state.world.take();
+        // Given back, so that the host changes it without copying it.
+        state.others = None;
         std::mem::swap(&mut state.pack, pack);
         std::mem::swap(&mut state.timers, timers);
         let lines = std::mem::take(&mut state.lines);
@@ -673,6 +746,10 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksBroken(event) => exports.call_blocks_broken(store, event),
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),
+            Event::BlocksChanged(event) => exports.call_blocks_changed(store, event),
+            Event::BlocksNeighborChanged(event) => {
+                exports.call_blocks_neighbor_changed(store, event)
+            }
             Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
@@ -680,6 +757,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
+            Event::ModsMessage(event) => exports.call_mods_message(store, event),
+            Event::NetworksChanged(event) => exports.call_networks_changed(store, event),
             Event::ScreensClosed(event) => exports.call_screens_closed(store, event),
             Event::CommandsTyped(event) => exports.call_commands_typed(store, event),
             Event::ServerRefused(event) => exports.call_server_refused(store, event),

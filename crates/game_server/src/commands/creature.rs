@@ -1,4 +1,4 @@
-//! `/creature <kind> [count] [x y z]` (capability `mossholm.creature`, a cheat; ADR 0095): puts creatures in
+//! `/creature <kind> [count] [x y z]` (capability `mossholm.creature`, a cheat; ADR 0096): puts creatures in
 //! the world, on the ground around the issuer or around a place. The kind is named by its full name, or by the
 //! part after the namespace when one kind alone has it. Many are spread: each has room of its own.
 

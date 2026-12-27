@@ -134,6 +134,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
 | Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Blocks that work alone, fuel, what slots take (ADR 0092) | `src/blocks/components/works.rs`, `src/items/fuel.rs`, `src/slot_rules.rs` | Recipes, "Blocks that work" |
+| Sides of containers, blocks that move stacks (ADR 0095) | `src/blocks/components/movers.rs` | Components and shapes, "Moving stacks" |
 | Bodies (ADR 0055) | `src/bodies.rs`, `src/bodies/` | Bodies |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
@@ -150,7 +151,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Structures players build around a core (ADR 0094) | `src/structures.rs`, `src/blocks/components/matches.rs` | Structures |
 | Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/statuses/` | Statuses |
 | How stacks lying in the world look and sound (ADR 0091) | `src/lying_looks.rs` | Items in the hand |
-| Creatures: their kinds and deeds, what they look like (ADR 0095, 0096) | `src/creatures.rs`, `src/creature_looks.rs` | Creatures |
+| Creatures: their kinds and deeds, what they look like (ADR 0096, 0097) | `src/creatures.rs`, `src/creature_looks.rs` | Creatures |
 | How statuses and harms are seen and heard (ADR 0086) | `src/status_looks.rs`, `src/status_looks/` | Statuses, "Their looks" |
 | Particles: effects, what blocks give (ADR 0083) | `src/particles.rs`, `src/particles/` | Particles |
 | Sounds: sets, ambiences, what blocks say (ADR 0084) | `src/sounds.rs`, `src/sounds/` | Sounds |

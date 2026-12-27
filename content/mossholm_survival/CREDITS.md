@@ -61,6 +61,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `dark_oak_planks.png`
 - `dirt.png`
 - `dripstone_block.png`
+- `dropper_front.png`
 - `fire_coral.png`
 - `fire_coral_block.png`
 - `fire_coral_fan.png`
@@ -73,6 +74,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `grass_block_side_overlay.png`
 - `grass_block_top.png`
 - `gravel.png`
+- `hopper_outside.png`
 - `horn_coral.png`
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
@@ -144,6 +146,8 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
 `gold_ingot.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
 `golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
+
+Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
 (`tools/item_pictures/consumed.py`).

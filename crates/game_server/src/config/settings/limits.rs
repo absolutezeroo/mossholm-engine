@@ -20,7 +20,7 @@ use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
-use crate::inventory::{InventoryLimits, SlotActionLimits, WorksLimits};
+use crate::inventory::{InventoryLimits, MoversLimits, SlotActionLimits, WorksLimits};
 use crate::lan::{LanLimits, TokenLimits};
 use crate::lying::LyingLimits;
 use crate::mechanisms::{
@@ -430,6 +430,13 @@ impl ServerConfig {
     pub fn works_limits(&self) -> WorksLimits {
         WorksLimits {
             changes_per_tick: self.works_changes_per_tick.value as usize,
+        }
+    }
+
+    /// The bound of the stacks that blocks move by themselves in a tick (validated by `load`).
+    pub fn movers_limits(&self) -> MoversLimits {
+        MoversLimits {
+            moves_per_tick: self.moves_per_tick.value as usize,
         }
     }
 

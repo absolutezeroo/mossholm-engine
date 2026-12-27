@@ -22,6 +22,7 @@ use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{Containers, Inventory, SelectedSlot, UiRequests};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::Networks;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
@@ -41,6 +42,8 @@ pub(super) struct View {
     blocks: Option<Arc<BlockRegistry>>,
     /// What blocks keep: the world's own table, shared.
     data: BlockData,
+    /// The networks: those the tick keeps.
+    networks: Networks,
     /// The item types: what tells whether a stack holds stacks.
     items: Arc<Items>,
     scripted: BlockScripts,
@@ -163,6 +166,7 @@ fn ask_scripts(
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
         data: view.data.clone(),
+        networks: view.networks.clone(),
     };
     let (back, refused) = host.decide(looked, event);
     match back {
@@ -185,6 +189,8 @@ fn ask_scripts(
             script: refused.script,
             command: Command::PlayersTell(told),
             of_a_refusal: true,
+            of_a_change: false,
+            of_a_network: false,
         });
     }
     false
@@ -214,7 +220,11 @@ pub(super) fn look(
     screens: Res<'_, PackScreens>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     (blocks, items): (Res<'_, Blocks>, Option<Res<'_, Items>>),
-    (scripted, data): (Option<Res<'_, BlockScripts>>, Option<Res<'_, BlockData>>),
+    (scripted, data, networks): (
+        Option<Res<'_, BlockScripts>>,
+        Option<Res<'_, BlockData>>,
+        Option<Res<'_, Networks>>,
+    ),
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
     (day, weather, skies): (
         Res<'_, WorldDay>,
@@ -239,6 +249,7 @@ pub(super) fn look(
         view.items = Arc::new(items.as_deref().cloned().unwrap_or_default());
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
         view.data = data.as_deref().cloned().unwrap_or_default();
+        view.networks = networks.as_deref().cloned().unwrap_or_default();
         view.gauge_names =
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
     }

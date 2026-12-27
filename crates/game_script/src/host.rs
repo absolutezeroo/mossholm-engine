@@ -10,9 +10,12 @@ use game_content::script_api::{self, API, Refusal};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Collector, Config, Engine};
 
-use crate::bindings::{Command, Hook, ModPre, TimersFiredEvent};
+use crate::bindings::{
+    Command, Hook, ModPre, ModsMessageEvent, ServerRefusedEvent, TimersFiredEvent,
+};
 use crate::event::Event;
 use crate::limits::{CLOCK_MS, Limits};
+use crate::mods::{Others, pack_of};
 use crate::script::{Script, ScriptWorld, link, writes_data};
 use crate::storage::{Change, Pack, Space};
 use crate::timers::Timers;
@@ -52,6 +55,11 @@ pub struct Asked {
     /// Asked by a handler that was hearing a refusal: its own refusal is told to nobody, or a
     /// script could answer refusals with refused commands for ever.
     pub of_a_refusal: bool,
+    /// Asked by a handler that was hearing of a change of blocks: what it changes raises no such
+    /// event, or two scripts could answer each other's changes for ever.
+    pub of_a_change: bool,
+    /// It follows from a network that changed: the networks tell nobody of what it changes.
+    pub of_a_network: bool,
 }
 
 /// A script refused what a player is about to do.
@@ -94,13 +102,24 @@ pub struct Tick {
     pub steps: u64,
 }
 
+/// What a queued event follows from, which what its handler asks inherits.
+#[derive(Clone, Copy, Default)]
+struct After {
+    /// It tells of a change or follows from one ([`Asked::of_a_change`]).
+    change: bool,
+    /// Of a network's ([`Asked::of_a_network`]).
+    network: bool,
+}
+
 /// A loaded script and what waits for it.
 struct Hearing<W: 'static> {
     script: Script<W>,
     /// Its pack's place among [`ScriptHost::packs`].
     pack: usize,
     /// The events it hears that have not run, each with its place among all of them.
-    queue: VecDeque<(u64, Arc<Event>)>,
+    /// What waits, oldest first: its place among all that was queued, and what it follows
+    /// from.
+    queue: VecDeque<(u64, Arc<Event>, After)>,
     /// Steps it spent in the tick being run.
     spent: u64,
     /// Events run and steps spent since they were last asked.
@@ -120,6 +139,11 @@ pub struct ScriptHost<W: 'static> {
     packs: Vec<(String, Pack)>,
     /// The timers saved for scripts that are not loaded, by script.
     kept: BTreeMap<String, Timers>,
+    /// What each script knows of the others.
+    others: Arc<Others>,
+    /// Messages sent and not yet queued, each with its receiver: the next run queues them, so
+    /// that two scripts answering each other take a tick each time.
+    outbox: Vec<(String, Event)>,
     /// Events pushed so far: the next one's place.
     pushed: u64,
     dropped: u64,
@@ -130,6 +154,21 @@ pub struct ScriptHost<W: 'static> {
     /// Steps the decisions spent since the last run.
     deciding: u64,
 }
+
+/// Shows the other scripts the public keys `pack`, of the script or the pack `name`, changed.
+fn publish(others: &mut Arc<Others>, name: &str, pack: &mut Pack) {
+    let changed = pack.take_published();
+    if changed.is_empty() {
+        return;
+    }
+    let others = Arc::make_mut(others);
+    for (key, value) in changed {
+        others.publish(pack_of(name), key, value);
+    }
+}
+
+/// What a message counts for beside its topic and value, so that empty ones are bounded too.
+const SEND_BYTES: usize = 64;
 
 /// The engine: exceptions, which Luau needs, and no other proposal a guest does without.
 fn engine() -> wasmtime::Result<Engine> {
@@ -214,6 +253,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             scripts: Vec::new(),
             packs: Vec::new(),
             kept: BTreeMap::new(),
+            others: Arc::default(),
+            outbox: Vec::new(),
             pushed: 0,
             dropped: 0,
             deferred: Vec::new(),
@@ -237,6 +278,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             })?;
         // A script's name begins with its pack's.
         let pack = self.pack(name.split_once(':').map_or(name, |(pack, _)| pack));
+        Arc::make_mut(&mut self.others)
+            .running
+            .insert(name.to_owned());
         self.scripts.push(Hearing {
             script,
             pack,
@@ -263,6 +307,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let index = self.pack(pack);
         if let Some((_, pack)) = self.packs.get_mut(index) {
             pack.restore(key, value);
+        }
+        if let Some((name, pack)) = self.packs.get_mut(index) {
+            publish(&mut self.others, name, pack);
         }
     }
 
@@ -297,7 +344,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     break;
                 };
                 let event = Event::TimersFired(TimersFiredEvent { name, value });
-                hearing.queue.push_back((self.pushed, Arc::new(event)));
+                hearing
+                    .queue
+                    .push_back((self.pushed, Arc::new(event), After::default()));
                 self.pushed = self.pushed.wrapping_add(1);
             }
         }
@@ -311,6 +360,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             timers.unqueue();
             self.kept.insert(hearing.script.name.clone(), timers);
         }
+        Arc::make_mut(&mut self.others).running.clear();
+        self.outbox.clear();
         self.dropped = 0;
     }
 
@@ -325,6 +376,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
         self.kept.append(&mut old.kept);
         self.deferred.append(&mut old.deferred);
+        self.outbox.append(&mut old.outbox);
+        for (name, pack) in &mut self.packs {
+            pack.republish();
+            publish(&mut self.others, name, pack);
+        }
         for mut hearing in old.scripts.drain(..) {
             // The events of its timers are queued again from the timers themselves.
             hearing.timers.unqueue();
@@ -334,7 +390,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     new.timers = hearing.timers;
                     let script = &new.script;
                     new.queue = (hearing.queue.into_iter())
-                        .filter(|(_, event)| {
+                        .filter(|(_, event, _)| {
                             !matches!(**event, Event::TimersFired(_))
                                 && script.hears.contains(&event.hook())
                         })
@@ -417,8 +473,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 return (world, Some(refused(String::new())));
             };
             let timers = &mut hearing.timers;
-            let (answer, lines, steps, back) = script.call(&self.limits, event, lent, pack, timers);
+            let (answer, lines, steps, back) =
+                script.call(&self.limits, event, lent, pack, timers, &self.others);
             world = back;
+            publish(&mut self.others, &script.name, pack);
             // At least one: a decision is work the next run answers for.
             self.deciding = self.deciding.saturating_add(steps.max(1));
             hearing.events = hearing.events.saturating_add(1);
@@ -449,6 +507,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
                                 script: name.clone(),
                                 command,
                                 of_a_refusal: false,
+                                of_a_change: false,
+                                of_a_network: false,
                             }),
                         }
                     }
@@ -464,6 +524,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     });
                     script.stopped = true;
                     hearing.queue.clear();
+                    Arc::make_mut(&mut self.others).running.remove(&script.name);
                     let script = script.name.clone();
                     let why = String::new();
                     return (world, Some(Refused { script, why }));
@@ -497,7 +558,58 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// Events waiting to run, over all scripts.
     #[must_use]
     pub fn waiting(&self) -> usize {
-        self.scripts.iter().map(|hearing| hearing.queue.len()).sum()
+        let queued: usize = self.scripts.iter().map(|hearing| hearing.queue.len()).sum();
+        queued + self.outbox.len()
+    }
+
+    /// Takes the messages out of `asked`, each to be queued by the next run: what is left, and
+    /// whom to tell of the messages that are not sent.
+    fn post(&mut self, asked: Vec<Asked>) -> (Vec<Asked>, Vec<(String, Event)>) {
+        let mut rest = Vec::with_capacity(asked.len());
+        let mut refused = Vec::new();
+        for asked in asked {
+            let Command::ModsSend(send) = asked.command else {
+                rest.push(asked);
+                continue;
+            };
+            let heard = self.listens(&send.to, Hook::ModsMessage);
+            let limits = self.limits;
+            let carried = send.value.as_ref().map_or(0, Vec::len);
+            let bytes = SEND_BYTES + send.topic.len() + carried;
+            let pack = pack_of(&asked.script);
+            let why = if !heard {
+                Some("no running script of that name hears messages")
+            } else if (self.packs.iter_mut())
+                .find(|(name, _)| name == pack)
+                .is_some_and(|(_, pack)| pack.spend(&limits, bytes))
+            {
+                None
+            } else {
+                Some("more sent than a pack may set in a tick")
+            };
+            if let Some(why) = why {
+                // A handler of refusals is told of none of its own, or it could loop for ever.
+                if !asked.of_a_refusal {
+                    let heard = ServerRefusedEvent {
+                        command: "mods.send".to_owned(),
+                        why: why.to_owned(),
+                        player: None,
+                        at: None,
+                        name: Some(send.to),
+                        count: None,
+                    };
+                    refused.push((asked.script, Event::ServerRefused(heard)));
+                }
+                continue;
+            }
+            let message = ModsMessageEvent {
+                sender: asked.script,
+                topic: send.topic,
+                value: send.value,
+            };
+            self.outbox.push((send.to, Event::ModsMessage(message)));
+        }
+        (rest, refused)
     }
 
     /// Queues `event` for each script that hears it.
@@ -514,13 +626,36 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 self.dropped += 1;
                 continue;
             }
-            hearing.queue.push_back((place, Arc::clone(&event)));
+            hearing
+                .queue
+                .push_back((place, Arc::clone(&event), After::default()));
         }
     }
 
     /// Queues `event` for the script `name` alone, if it hears it.
     pub fn tell(&mut self, name: &str, event: Event) {
+        self.tell_after(name, event, After::default());
+    }
+
+    /// [`Self::tell`], `after` saying what the event follows from. News of blocks and of
+    /// networks takes no more than half of a queue: a flood of changes leaves room for what a
+    /// script cannot miss.
+    fn tell_after(&mut self, name: &str, event: Event, after: After) {
         let hook = event.hook();
+        let news = matches!(hook, Hook::BlocksChanged | Hook::BlocksNeighborChanged);
+        let joined = hook == Hook::NetworksChanged;
+        // Another's messages leave room for news of the world, which leaves room for the rest.
+        let room = if hook == Hook::ModsMessage {
+            self.limits.waiting / 4
+        } else if news || joined {
+            self.limits.waiting / 2
+        } else {
+            self.limits.waiting
+        };
+        let after = After {
+            change: after.change || news || joined,
+            network: after.network || joined,
+        };
         let place = self.pushed;
         self.pushed = self.pushed.wrapping_add(1);
         for hearing in &mut self.scripts {
@@ -528,11 +663,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
             if script.name != name || script.stopped || !script.hears.contains(&hook) {
                 continue;
             }
-            if hearing.queue.len() >= self.limits.waiting {
+            if hearing.queue.len() >= room {
                 self.dropped += 1;
                 continue;
             }
-            hearing.queue.push_back((place, Arc::new(event.clone())));
+            let event = Arc::new(event.clone());
+            hearing.queue.push_back((place, event, after));
         }
     }
 
@@ -543,7 +679,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn next(&self, share: u64) -> Option<usize> {
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
-                let &(place, _) = hearing.queue.front()?;
+                let &(place, ..) = hearing.queue.front()?;
                 let over = hearing.spent >= share;
                 let order = if over { hearing.spent } else { place };
                 Some(((over, order), index))
@@ -575,6 +711,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
         world: W,
         mut make: impl FnMut(W, Vec<Asked>) -> (W, Vec<(String, Event)>),
     ) -> (Option<W>, Tick) {
+        for (to, event) in std::mem::take(&mut self.outbox) {
+            self.tell(&to, event);
+        }
         self.queue_due(world.ticks());
         let mut tick = std::mem::take(&mut self.said);
         tick.dropped = std::mem::take(&mut self.dropped);
@@ -597,9 +736,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
         if !self.deferred.is_empty()
             && let Some(lent) = world.take()
         {
-            let (back, told) = make(lent, std::mem::take(&mut self.deferred));
+            let deferred = std::mem::take(&mut self.deferred);
+            let (asked, refused) = self.post(deferred);
+            let (back, told) = make(lent, asked);
             world = Some(back);
-            for (script, event) in told {
+            for (script, event) in refused.into_iter().chain(told) {
                 self.tell(&script, event);
             }
         }
@@ -613,7 +754,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(lent) = world.take() else {
                 break;
             };
-            let Some((_, event)) = hearing.queue.pop_front() else {
+            let Some((_, event, after)) = hearing.queue.pop_front() else {
                 world = Some(lent);
                 break;
             };
@@ -631,8 +772,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
             let timers = &mut hearing.timers;
             let (answer, lines, steps, back) =
-                script.call(&self.limits, &event, lent, pack, timers);
+                script.call(&self.limits, &event, lent, pack, timers, &self.others);
             world = back;
+            publish(&mut self.others, &script.name, pack);
             hearing.spent = hearing.spent.saturating_add(steps);
             hearing.events = hearing.events.saturating_add(1);
             hearing.steps = hearing.steps.saturating_add(steps);
@@ -649,13 +791,16 @@ impl<W: ScriptWorld> ScriptHost<W> {
                             script: name.clone(),
                             command,
                             of_a_refusal,
+                            of_a_change: after.change,
+                            of_a_network: after.network,
                         })
                         .collect();
+                    let (asked, refused) = self.post(asked);
                     if let Some(lent) = world.take() {
                         let (back, told) = make(lent, asked);
                         world = Some(back);
-                        for (script, event) in told {
-                            self.tell(&script, event);
+                        for (script, event) in refused.into_iter().chain(told) {
+                            self.tell_after(&script, event, after);
                         }
                     }
                 }
@@ -666,6 +811,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     });
                     script.stopped = true;
                     hearing.queue.clear();
+                    Arc::make_mut(&mut self.others).running.remove(&script.name);
                 }
             }
         }

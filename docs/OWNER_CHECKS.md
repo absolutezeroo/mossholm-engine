@@ -244,7 +244,18 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
     Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
     build by? Its look is provisional.
-11zg. **The first animals** (ADR 0095, step V1), neither built nor tested yet. In a world with cheats, `/creature cow`,
+11zg. **Items that move by themselves** (`gathers`, `throws`, ADR 0095), neither built nor tested yet. Put a chest, a
+    "hopper" under it, a chest under that, and things in the first: they go down one at a time, about two and a half a
+    second, and stop when all is below. Throw something onto a hopper: it takes it. A furnace with a hopper above (what
+    is to be smelted), a "side hopper" against its side (coal) and a hopper under it runs alone. A lever beside a hopper
+    stops it. A "dropper" with a button gives one thing a press, by its front, into a chest or onto the ground. Say if
+    the pace is right. The two hoppers are drawn as plain boxes, without a hollow.
+11zh. **Four more things a block can count** (`senses`), neither built nor tested yet. A "content gauge" placed against a
+    chest, a copper wire beside it: the wire carries more as the chest fills, 15 only when it is full (F3). A "fluid
+    gauge" under a column of water: one step a block of height. A "passage sensor": walk up to it from its front, it
+    lights; from behind or from a side, it does not. A "speed sensor": run by, it lights; walk, it does not. Say which
+    side of the passage sensor you would expect to be the front. Their looks are provisional.
+11zi. **The first animals** (ADR 0096, step V1), neither built nor tested yet. In a world with cheats, `/creature cow`,
     then pig, sheep, hen, rabbit, roebuck, doe, stag, boar, wolf, songbird and crab. Each walks about, stops, looks
     around, goes round a wall, jumps onto a block it can reach, and stops before a cliff or a pond. Do the feet hold
     the ground, are the speeds right, do they turn too fast or too slowly (`turn_rate`), are they lit as you are in a

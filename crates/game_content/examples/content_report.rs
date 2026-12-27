@@ -632,7 +632,7 @@ fn optional_files(
         .collect()
 }
 
-/// The packs' creatures as a server reads them, and their looks as a client does (ADR 0095): each has its
+/// The packs' creatures as a server reads them, and their looks as a client does (ADR 0096): each has its
 /// look, whose model is there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;

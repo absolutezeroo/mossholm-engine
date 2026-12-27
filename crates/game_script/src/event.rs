@@ -1,11 +1,12 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksMatchedEvent, BlocksPlacedEvent,
-    BlocksPlacingEvent, BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent,
-    CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
-    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksMatchedEvent,
+    BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSignalledEvent,
+    BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent, ContainersLoadedEvent,
+    ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent,
+    EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
+    Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent, NetworksChangedEvent,
     PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
     ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
     WeatherChangedEvent,
@@ -21,6 +22,11 @@ pub enum Event {
     BlocksBroken(BlocksBrokenEvent),
     BlocksPlaced(BlocksPlacedEvent),
     BlocksUsed(BlocksUsedEvent),
+    /// For the scripts of the blocks that were and are there
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    BlocksChanged(BlocksChangedEvent),
+    /// For the script of the block beside the change alone.
+    BlocksNeighborChanged(BlocksNeighborChangedEvent),
     /// For the script its block names alone
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     BlocksSignalled(BlocksSignalledEvent),
@@ -31,6 +37,10 @@ pub enum Event {
     PlayersJoined(PlayersJoinedEvent),
     PlayersLeft(PlayersLeftEvent),
     ScreensPressed(ScreensPressedEvent),
+    /// For a script with a block in it.
+    NetworksChanged(NetworksChangedEvent),
+    /// For the script it is sent to alone.
+    ModsMessage(ModsMessageEvent),
     ScreensClosed(ScreensClosedEvent),
     /// A player typed a command of one script: that script alone hears it
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
@@ -69,6 +79,8 @@ impl Event {
             Self::BlocksBroken(_) => Hook::BlocksBroken,
             Self::BlocksPlaced(_) => Hook::BlocksPlaced,
             Self::BlocksUsed(_) => Hook::BlocksUsed,
+            Self::BlocksChanged(_) => Hook::BlocksChanged,
+            Self::BlocksNeighborChanged(_) => Hook::BlocksNeighborChanged,
             Self::BlocksSignalled(_) => Hook::BlocksSignalled,
             Self::BlocksMatched(_) => Hook::BlocksMatched,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
@@ -76,6 +88,8 @@ impl Event {
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
             Self::ScreensPressed(_) => Hook::ScreensPressed,
+            Self::ModsMessage(_) => Hook::ModsMessage,
+            Self::NetworksChanged(_) => Hook::NetworksChanged,
             Self::ScreensClosed(_) => Hook::ScreensClosed,
             Self::CommandsTyped(_) => Hook::CommandsTyped,
             Self::ServerRefused(_) => Hook::ServerRefused,

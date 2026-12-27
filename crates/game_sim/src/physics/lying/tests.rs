@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use game_voxel::{BlockId, ChunkPos, ChunkStorage};
+use game_voxel::{BlockId, ChunkPos, ChunkStorage, Face};
 use proptest::prelude::*;
 
 use super::*;
@@ -181,6 +181,29 @@ fn one_that_leaves_a_block_stays_within_its_cell_at_first() {
         let body = LyingBody::tossed(BlockPos::new(-3, 7, 5), draw);
         assert_eq!(body.cell(), BlockPos::new(-3, 7, 5));
         assert!(body.vel.x.abs() <= TOSS_SPREAD && body.vel.z.abs() <= TOSS_SPREAD);
+    }
+}
+
+#[test]
+fn one_that_a_block_throws_starts_beside_it_and_goes_away_from_it() {
+    let cell = BlockPos::new(-3, 7, 5);
+    let from = SubBlockPos::from_block(cell);
+    let from = [from.x, from.y, from.z].map(|along| along + U / 2);
+    for side in Face::ALL {
+        for draw in [0, u32::MAX, 0x1234_5678] {
+            let body = LyingBody::cast(cell, side, draw);
+            assert_eq!(body.cell(), side.neighbor(cell));
+            let next = SubBlockPos::new(
+                body.at.x + body.vel.x,
+                body.at.y + body.vel.y + HEIGHT / 2,
+                body.at.z + body.vel.z,
+            );
+            let away = [next.x - from[0], next.y - from[1], next.z - from[2]];
+            let ahead: i32 = (away.iter().zip(side.offset()))
+                .map(|(at, way)| at * way)
+                .sum();
+            assert!(ahead > U, "{side:?}: {ahead}");
+        }
     }
 }
 

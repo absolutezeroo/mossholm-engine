@@ -9,12 +9,13 @@ use game_content::blocks::Counted;
 use game_content::items::ItemRegistry;
 use game_protocol::PlayerId;
 use game_sim::VoxelWorld;
-use game_voxel::{Aabb, BlockPos};
+use game_voxel::fluid::MAX_FLUID_LEVEL;
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry};
 
 use super::scheduled::Changing;
 use crate::edit::{FlowContext, FrameEdits};
-use crate::lying::Lying;
-use crate::mechanisms::senses::Wait;
+use crate::lying::{Lying, Watcher};
+use crate::mechanisms::senses::{Sensor, Tally, Wait};
 use crate::mechanisms::timed::alone;
 use crate::mechanisms::trace::Cause;
 use crate::mechanisms::{ResponseLimits, SenseUpdates};
@@ -48,9 +49,9 @@ impl FrameEdits {
             items,
         } = counts;
         self.follow_senses(ctx.world, senses);
-        senses.follow_players(players);
+        senses.follow_players(players, ctx.now);
         if let Some(lying) = lying.as_deref_mut() {
-            let (cells, chunks) = lying.take_stirred(senses.has_any());
+            let (cells, chunks) = lying.take_stirred(Watcher::Counting, senses.has_any());
             senses.stirred(cells);
             for chunk in chunks {
                 senses.known(chunk);
@@ -82,18 +83,26 @@ impl FrameEdits {
         else {
             return;
         };
-        let (count, known) = match (sensor.counts, lying) {
+        let tally = match (sensor.counts, lying) {
             (Counted::Players, _) => {
-                let inside = players.iter().filter(|(_, body)| sensor.holds(pos, *body));
-                (u32::try_from(inside.count()).unwrap_or(u32::MAX), true)
+                let inside = players.iter().filter(|&&(player, body)| {
+                    sensor.holds(pos, body) && senses.takes_player(pos, sensor, player)
+                });
+                Tally::of(inside.count(), true)
             }
-            (Counted::Stacks | Counted::Items, None) => (0, true),
-            (counts, Some(lying)) => {
+            // Counted by who keeps the containers, which has it look again.
+            (Counted::Held | Counted::Fullness, _) => match senses.tally(pos) {
+                Some(tally) => tally,
+                None => return,
+            },
+            (Counted::Fluid, _) => fluid_in(ctx.world, ctx.registry, sensor, pos),
+            (Counted::Stacks | Counted::Items, None) => Tally::of(0_u64, true),
+            (counts @ (Counted::Stacks | Counted::Items), Some(lying)) => {
                 let takes = |kind| {
-                    sensor.takes.as_ref().is_none_or(|names| {
+                    sensor.takes.is_none() || {
                         let item = items.and_then(|items| items.get(kind));
-                        item.is_some_and(|item| names.contains(&item.name))
-                    })
+                        item.is_some_and(|item| sensor.takes(&item.name))
+                    }
                 };
                 let found = lying.count(sensor.cells(pos), takes);
                 let count = if counts == Counted::Items {
@@ -101,14 +110,15 @@ impl FrameEdits {
                 } else {
                     found.stacks
                 };
-                (count, found.known)
+                Tally::of(count, found.known)
             }
         };
-        let Some((step, to)) = sensor.showing(count) else {
+        let Some((step, to)) = sensor.showing(tally) else {
             return;
         };
-        // What lies in a chunk not read yet may be what it showed: nothing is taken off on a guess.
-        if step == sensor.level || (step < sensor.level && !known) {
+        // What is in a chunk not there, or not read yet, may be what it showed: nothing is taken off on a
+        // guess.
+        if step == sensor.level || (step < sensor.level && !tally.known) {
             senses.calm(pos);
             return;
         }
@@ -149,9 +159,41 @@ impl FrameEdits {
         if senses.rules.is_empty() {
             return;
         }
-        for record in self.records.iter().skip(self.sensed) {
+        let since = || self.records.iter().skip(self.sensed);
+        for record in since() {
             senses.settled(record.pos, alone(world, record.pos));
         }
+        senses.wrote(since().map(|record| record.pos));
         self.sensed = self.records.len();
     }
+}
+
+/// The fluid in the box of `sensor`, at `pos`: as many for a cell full of it as the steps it flows and one.
+fn fluid_in(world: &VoxelWorld, registry: &BlockRegistry, sensor: &Sensor, pos: BlockPos) -> Tally {
+    let (low, high) = sensor.cells(pos);
+    let (mut count, mut known) = (0_u64, true);
+    let takes = |fluid: BlockId| {
+        let name = registry
+            .block_type(fluid)
+            .and_then(|kind| registry.type_name(kind));
+        name.is_some_and(|name| sensor.takes(name))
+    };
+    for x in low.x..=high.x {
+        for y in low.y..=high.y {
+            for z in low.z..=high.z {
+                let cell = BlockPos::new(x, y, z);
+                let Some(fluid) = world.fluid(cell) else {
+                    // Beyond the world there is none, and never will be.
+                    known &= !cell.is_in_world();
+                    continue;
+                };
+                let Some(state) = registry.fluid(fluid).filter(|_| takes(fluid)) else {
+                    continue;
+                };
+                let steps = if state.falling { 0 } else { state.level };
+                count += u64::from((MAX_FLUID_LEVEL + 1).saturating_sub(steps));
+            }
+        }
+    }
+    Tally::of(count, known)
 }

@@ -1,4 +1,4 @@
-//! The creatures of the world (ADR 0095): where each is, what it is doing, and how it moves. The server alone
+//! The creatures of the world (ADR 0096): where each is, what it is doing, and how it moves. The server alone
 //! has them; clients are told of those near their player ([`tell`]) and work out the way between.
 //!
 //! Each has a mind ([`mind`]) that writes the input its body is moved by, with the function that moves

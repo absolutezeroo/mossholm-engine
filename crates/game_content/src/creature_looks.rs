@@ -1,4 +1,4 @@
-//! What creatures look like (ADR 0095): `assets/creatures/<name>.ron` ([`CreatureLookFile`]) is the look of the
+//! What creatures look like (ADR 0096): `assets/creatures/<name>.ron` ([`CreatureLookFile`]) is the look of the
 //! pack's creature of that name, a model and the clips it plays as it moves.
 //!
 //! Read by the client alone, checked by [`load_creature_looks`]: neither in the content hash nor sent. A
