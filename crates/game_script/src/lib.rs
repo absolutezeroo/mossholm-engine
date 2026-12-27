@@ -22,13 +22,13 @@ pub use bindings::{
     BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksSetCommand,
     BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command,
     CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent,
-    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent,
-    ItemsUsedEvent, LabelLine, ModsMessageEvent, ModsSendCommand, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand,
-    WeatherChangedEvent,
+    ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent, FluidsMoveCommand,
+    FluidsPutCommand, FluidsTakeCommand, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, InnerStack, ItemsConsumedEvent, ItemsUsedEvent, LabelLine,
+    ModsMessageEvent, ModsSendCommand, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    PlayersTellCommand, Pos, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack,
+    StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, TransactionsOpenCommand, WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

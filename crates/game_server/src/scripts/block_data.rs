@@ -1,9 +1,11 @@
 //! What a handler writes on blocks (`docs/specs/mod-data.md`). A call that writes data is made
 //! together or not at all: what it asks of items, what it writes on blocks, and the blocks it set
 //! on the cells it writes on before writing. A write is judged against the block the cell will
-//! hold, then made once that block is there.
+//! hold, then made once that block is there. So is what it asks of the fluids blocks keep
+//! ([`fluids`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -12,17 +14,22 @@ use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
+use self::fluids::Poured;
 use super::items::{Written, is_about_items};
 use crate::edit::FrameEdits;
 use crate::inventory::StackData;
-use crate::mechanisms::BlocksKeeping;
-use crate::world::{BlockData, BlockDataLimits, ChunkSaves};
+use crate::mechanisms::{BlockUpdates, BlocksKeeping, ReservoirRules};
+use crate::world::{BlockData, BlockDataLimits, BlockFluids, ChunkSaves};
+
+mod fluids;
 
 #[derive(SystemParam)]
 pub(super) struct BlockWrites<'w> {
     data: Option<ResMut<'w, BlockData>>,
     keeping: Option<Res<'w, BlocksKeeping>>,
     limits: Option<Res<'w, BlockDataLimits>>,
+    fluids: Option<ResMut<'w, BlockFluids>>,
+    updates: Option<ResMut<'w, BlockUpdates>>,
 }
 
 /// The writes of one call, not made yet: the last of each cell.
@@ -31,6 +38,8 @@ pub(super) struct Planned {
     cells: BTreeMap<(ChunkPos, LocalPos), Write>,
     /// The blocks the call sets before writing.
     placed: BTreeMap<(ChunkPos, LocalPos), Placed>,
+    /// What the blocks it pours into and out of hold after it.
+    poured: BTreeMap<(ChunkPos, LocalPos), Poured>,
 }
 
 struct Placed {
@@ -54,12 +63,15 @@ pub(super) fn part(batch: Vec<Asked>, transaction: bool) -> (Vec<Asked>, Vec<Ask
     let mut together: Vec<bool> = (batch.iter().rev())
         .map(|asked| {
             let written = match &asked.command {
-                Command::BlocksSetData(set) => Some(set.at),
-                Command::BlocksSetLabel(set) => Some(set.at),
-                _ => None,
+                Command::BlocksSetData(set) => vec![set.at],
+                Command::BlocksSetLabel(set) => vec![set.at],
+                Command::FluidsPut(put) => vec![put.at],
+                Command::FluidsTake(take) => vec![take.at],
+                Command::FluidsMove(moved) => vec![moved.at, moved.to],
+                _ => Vec::new(),
             };
-            if let Some(at) = written {
-                written_later.push((at.x, at.y, at.z));
+            if !written.is_empty() {
+                written_later.extend(written.iter().map(|at| (at.x, at.y, at.z)));
                 return true;
             }
             match &asked.command {
@@ -93,6 +105,7 @@ impl Planned {
         let other = before.and_then(|block| registry.block_type(block)) != registry.block_type(to);
         if other {
             self.cells.remove(&at);
+            self.poured.remove(&at);
         }
         let placed = self.placed.entry(at).or_insert(Placed {
             block: to,
@@ -185,6 +198,28 @@ impl BlockWrites<'_> {
         self.data.as_deref().cloned().unwrap_or_default()
     }
 
+    /// The fluids the blocks hold, moved out while the scripts read them: [`Self::give_back`].
+    pub(super) fn lend(&mut self) -> BlockFluids {
+        let fluids = self.fluids.as_mut();
+        fluids.map_or_else(BlockFluids::default, |fluids| {
+            std::mem::take(fluids.bypass_change_detection())
+        })
+    }
+
+    pub(super) fn give_back(&mut self, lent: BlockFluids) {
+        if let Some(fluids) = &mut self.fluids {
+            *fluids.bypass_change_detection() = lent;
+        }
+    }
+
+    /// Which blocks keep a fluid, and how.
+    pub(super) fn reservoirs(&self) -> Arc<ReservoirRules> {
+        let updates = self.updates.as_deref();
+        updates.map_or_else(Arc::default, |updates| {
+            Arc::clone(&updates.reservoirs.rules)
+        })
+    }
+
     /// Takes away what the blocks changed this frame kept, before anything reads it.
     pub(super) fn follow(
         &mut self,
@@ -194,6 +229,9 @@ impl BlockWrites<'_> {
     ) {
         if let Some(data) = self.data.as_deref_mut() {
             frame.follow_block_data(data, registry, saves);
+        }
+        if let Some(fluids) = self.fluids.as_deref_mut() {
+            frame.follow_block_fluids(fluids, registry, saves);
         }
     }
 
@@ -217,15 +255,38 @@ impl BlockWrites<'_> {
         planned.work_out((data, keeping, limits), cells, pos, value, written)
     }
 
+    /// Works into `planned` what `command` asks of the fluids that blocks keep.
+    pub(super) fn pour(
+        &self,
+        planned: &mut Planned,
+        cells: (&VoxelWorld, &BlockRegistry),
+        command: &Command,
+        saving: bool,
+    ) -> Result<(), String> {
+        let (Some(fluids), Some(updates)) = (&self.fluids, &self.updates) else {
+            return Err("blocks keep no fluid here".to_owned());
+        };
+        if !saving {
+            return Err("the world cannot be saved now".to_owned());
+        }
+        planned.pour((fluids, &updates.reservoirs.rules), cells, command)
+    }
+
     /// Makes what was worked out, the blocks set before being there.
     pub(super) fn commit(
         &mut self,
-        planned: Planned,
+        mut planned: Planned,
         frame: &mut FrameEdits,
         registry: &BlockRegistry,
         saves: &mut ChunkSaves,
     ) {
         self.follow(frame, registry, saves);
+        let poured = std::mem::take(&mut planned.poured);
+        if let (Some(fluids), Some(updates)) = (&mut self.fluids, &mut self.updates) {
+            for held in poured.into_values() {
+                held.make(fluids, &mut updates.reservoirs, saves);
+            }
+        }
         if let Some(data) = self.data.as_deref_mut() {
             planned.write(data, saves);
         }

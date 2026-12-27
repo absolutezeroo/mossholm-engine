@@ -41,7 +41,7 @@ script told of a press on a closed door heard `open=false` though the door was o
 | K29 | `senses`: counts what is in a box, shows it from 0 to 15 | written, to be built and tested |
 | K30 | `matches`: a structure built block by block | written (ADR 0094), the guest and all to be built and tested |
 | K31 | A container's groups by side, `gathers`, `throws` | written (ADR 0095), to be built and tested |
-| K32 | `reservoir`, `draws`, `drains`: an amount of fluid in a block | written (ADR 0098), to be built and tested; then scripts, and the bucket with `pours` (C3 of `item-components.md`) |
+| K32 | `reservoir`, `draws`, `drains`: an amount of fluid in a block | written (ADR 0098), built 2026-12-27; its scripts written, to be built and tested; then the bucket with `pours` (C3 of `item-components.md`) |
 | K33 | Shafts: speed, direction, effort | step 3 of `mod-data.md`; its own record |
 | K34 | A lock as an example mod | K26 |
 | K35 | Help to build a structure: what is missing, wrong or turned wrong, ghosts, how far it is | K30 played; its own record, since the drawing is sent |
@@ -363,7 +363,7 @@ moves; one asleep before a closed area is not woken when the area opens, but by 
 
 ## K32: `reservoir`
 
-**Its first part written 2026-12-27 (ADR 0098), not built nor run yet.** An amount of one fluid, kept with the cell, in
+**Written and built 2026-12-27 (ADR 0098), but for its scripts below.** An amount of one fluid, kept with the cell, in
 thousandths of a source. `holds_fluid` stays what it is: water that is really there and flows.
 
 - `reservoir(holds: 8000, accepts: ["#ns:fluids"], shows: "level", sides: [(from: [up], may: [put])])`: per type. `shows`
@@ -403,10 +403,27 @@ thousandths of a source. `holds_fluid` stays what it is: water that is really th
 | Ten thousand at once | `fluid_moves_per_tick` (256), the earliest first |
 | More than 4,096 in a chunk | the others do nothing, and the operator is told once |
 
-**To come**: `fluids.at`, `fluids.put`, `fluids.take` and `fluids.move` for scripts, all or nothing; the bucket (`pours`,
-C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a source.
+**For scripts** (script API 0.10.0, written 2026-12-27, not built nor run yet): `fluids.held`, `amount`, `capacity` and
+`space` read what a block keeps; `fluids.put`, `take` and `move` change it, by thousandths of a source.
 
-**Left out**: what a broken block held, kept in its item; which fluid a block holds, told to clients (a tank for each
+| Case | What happens |
+|---|---|
+| No room for all of it, less of it there, another fluid | nothing is made, and the script hears `server.on_refused` |
+| A name of no fluid, or with a state (`ns:block[level=0]`) | refused |
+| A block that keeps none, a cell not loaded or past the world's edge | refused; a read gives nothing |
+| Several in one call | each on its own; all of them or none with `transactions.open`, or when the call writes data, with its items |
+| A block set, then filled, in one call | in that order; what the block before it held is gone |
+| A block moved into itself | refused |
+| The block's `sides`, a protected area | not asked: they are for blocks, and a script judges for itself |
+| A fluid whose pack is gone | can be taken out by its name, and goes nowhere else |
+| The saves are halted | refused |
+| While an action is decided | no read answers, and what the script asks is made after |
+
+**To come**: the bucket (`pours`, C3 of [`item-components.md`](item-components.md)), which fills and empties a block by a
+source.
+
+**Left out**: an event for scripts when what a block holds changes (its level is told by `blocks.on_changed`); what a
+broken block held, kept in its item; which fluid a block holds, told to clients (a tank for each
 fluid draws its own); `senses` of what a reservoir holds (its level is a signal already); a fluid renamed by its pack.
 
 ## K33: shafts

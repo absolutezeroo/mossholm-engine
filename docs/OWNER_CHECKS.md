@@ -270,7 +270,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Look at: how fast one lies down and gets up, its legs when it does, whether the head turns too far or too fast
     (`acts`, `fade_ms` and `head` of `assets/creatures/`), and whether they are too shy or not enough (`feels` of `creatures/`).
     Aim at one and `/why`: is it clear? `cargo xtask creature-lab cow` says how a cow spends three days.
-11zk. **Tanks, pumps and pipes** (`reservoir`, `draws`, `drains`, ADR 0098), neither built nor tested yet. `/give` a "water
+11zk. **Tanks, pumps and pipes** (`reservoir`, `draws`, `drains`, ADR 0098), built, to be seen. `/give` a "water
     tank", a "fluid pump", some "fluid pipe" and a "fluid tap". Put the pump over a pool of water with the tank on it: the
     water rises in the glass, a source a second, eight sources in all, and two pools that renew never run dry. Stack two
     tanks: the lower one fills first. Pipes: start against the tank to fill and put each against the last, back to where

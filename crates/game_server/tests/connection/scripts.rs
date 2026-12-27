@@ -7,7 +7,10 @@ use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
 use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
-use game_server::{Inventory, PackScreens, PackScript, ScriptSettings, insert_scripts};
+use game_server::{
+    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings,
+    insert_scripts,
+};
 use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::MessageSender;
 
@@ -387,6 +390,67 @@ fn a_transaction_sets_all_its_blocks_or_none() {
     send_break(&mut net, 1, second);
     net.step_until(|net| holds(net, &item) == 5);
     assert_eq!([first, second].map(|cell| server_block(&net, cell)), before);
+}
+
+/// A block set and filled in one exchange, read back, then emptied: its look follows, and an exchange that
+/// asks for more than it takes gives nothing.
+#[test]
+fn a_script_fills_a_block_and_empties_it() {
+    let mut shipped = game_content::test_support::shipped();
+    shipped.rules.reservoirs = game_content::blocks::load_reservoirs(&shipped).unwrap();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local water, tank = "mossholm_survival:water", nil
+        blocks.on_broken(function(event)
+            local p = event.player
+            if tank == nil then
+                tank = event.at
+                transactions.open("fill", p)
+                blocks.set(tank, "mossholm_survival:water_tank[level=0]")
+                fluids.put(tank, water, 8000)
+                items.give(p, "{item}", 1)
+            else
+                assert(fluids.held(tank) == water and fluids.capacity(tank) == 8000)
+                assert(fluids.amount(tank) == 8000 and fluids.space(tank, water) == 0)
+                assert(fluids.amount(event.at) == nil)
+                transactions.open("more", p)
+                items.give(p, "{item}", 1)
+                fluids.put(tank, water, 1)
+            end
+        end)
+        transactions.on_ended(function(e)
+            if e.tag == "more" and not e.done then
+                fluids.take(tank, water, 8000)
+                items.give(e.player, "{item}", 2)
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    let rules = ReservoirRules::new(&shipped.rules.reservoirs, &shipped.registry);
+    game_server::insert_content_rules(
+        &mut net.server,
+        std::sync::Arc::new(ContentRules {
+            reservoirs: rules.into(),
+            ..ContentRules::default()
+        }),
+    );
+    let state = |level: u8| {
+        let name = format!("mossholm_survival:water_tank[level={level}]");
+        Some(shipped.registry.id_of(&name).expect("a state"))
+    };
+    send_break(&mut net, 0, first);
+    net.step_until(|net| server_block(net, first) == state(15));
+    assert_eq!(holds(&mut net, &item), 1);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| server_block(net, first) == state(0));
+    assert_eq!(holds(&mut net, &item), 3, "nothing of the one refused");
 }
 
 /// What a tick may write of data is counted on every stack it is written on: a gift of several
