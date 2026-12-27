@@ -87,6 +87,8 @@ pub(super) fn cost(command: &Command) -> usize {
         | Command::ItemsTakeInside(_)
         | Command::ContainersPutInside(_)
         | Command::ContainersTakeInside(_)
+        // An exchange moves and records every stack.
+        | Command::ModesSet(_)
         // A craft reads all that is held, and a look at the ground copies what lies in a chunk.
         | Command::ItemsCraft(_)
         | Command::ContainersCraft(_)
@@ -103,6 +105,8 @@ pub(super) fn cost(command: &Command) -> usize {
 /// The player whose inventory `command` changes.
 pub(super) fn touched_player(command: &Command) -> Option<u32> {
     match command {
+        // Its stacks may be exchanged for others.
+        Command::ModesSet(set) => Some(set.player),
         Command::ItemsGive(give) => Some(give.player),
         Command::ItemsTake(take) => Some(take.player),
         Command::ItemsTakeSlot(take) => Some(take.player),

@@ -659,6 +659,21 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `time.hour`, `time.day`,
   is refused, as `/weather set` is until old ones are forgotten; `/weather free` always works.
 - **Several skies**: the world has one sky and one weather, the same everywhere.
 
+### The mode of a player
+
+Written 2026-12-27, neither built nor tested yet; API 0.13.0 (ADR 0099, [`modes.md`](modes.md)). `modes.of`, `modes.rule`,
+`modes.all`, `modes.set`, `modes.on_changed`. Cases, each settled:
+
+- **Asked by rule**: `modes.rule(player, "harmed")` answers for the modes of every pack; a field that is not yes or no,
+  or no field, reads nothing.
+- **In its place**: the change is made among the handler's commands, so what it gives next goes to the new inventory.
+  Within a transaction, what is asked of items comes first, as for every other command.
+- **Refused**: a mode of no pack, a player who left, a world that does not save, a player with too many sets aside.
+- **The mode one is in**: written down, nothing closes and nothing is refused.
+- **Told**: a change by a command, after what the player did before it. Not one a script made, nor the mode a player
+  comes in with.
+- **Asked every tick**: it costs what sixteen commands do.
+
 ### Refusing an action
 
 Written 2026-12-26, not yet built or tested.

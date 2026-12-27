@@ -223,6 +223,18 @@ impl ScriptWorld for Flat {
         None
     }
 
+    fn mode(&self, player: u32) -> Option<String> {
+        (player == 7).then(|| "ns:mode".to_owned())
+    }
+
+    fn mode_rule(&self, player: u32, rule: &str) -> Option<bool> {
+        (player == 7 && rule == "harmed").then_some(false)
+    }
+
+    fn modes(&self) -> Vec<String> {
+        vec!["ns:mode".to_owned(), "ns:other".to_owned()]
+    }
+
     fn players(&self) -> Vec<u32> {
         vec![7, 9]
     }
@@ -560,6 +572,11 @@ fn values_out_of_bounds_stop_the_script() {
         "items.give(-1, 'ns:item', 1)",
         "emotes.offer(event.player, table.create(65, 'ns:wave'))",
         "emotes.offer(event.player, { 'ns:wave', 1 })",
+        "modes.set(event.player, string.rep('x', 300))",
+        "modes.set(event.player)",
+        "modes.set(-1, 'ns:mode')",
+        "modes.rule(event.player, string.rep('x', 300))",
+        "modes.of('ns:mode')",
         "for _ = 1, 65 do blocks.set(event.at, 'ns:block') end",
         "error({})",
     ] {
@@ -1444,6 +1461,45 @@ fn a_script_reads_changes_and_hears_the_hour_and_the_weather() {
     assert!(matches!(asked[2], Command::WeatherSet(set) if set.seconds.is_none()));
     assert!(matches!(asked[3], Command::WeatherSet(set) if set.seconds == Some(90.0)));
     assert!(matches!(asked[4], Command::WeatherFree));
+}
+
+#[test]
+fn a_script_reads_changes_and_hears_the_mode_of_a_player() {
+    let mut host = loaded(
+        r#"modes.on_changed(function(e)
+            print(e.player, e.was, e.mode)
+            print(modes.of(7), modes.of(9), table.concat(modes.all(), " "))
+            print(modes.rule(7, "harmed"), modes.rule(7, "nothing"), modes.rule(9, "harmed"))
+            modes.set(e.player, "ns:other")
+        end)"#,
+    );
+    for was in [None, Some("ns:other")] {
+        host.push(Event::ModesChanged(ModesChangedEvent {
+            player: 7,
+            was: was.map(str::to_owned),
+            mode: "ns:mode".to_owned(),
+        }));
+    }
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    let read = ["ns:mode\tnil\tns:mode ns:other", "false\tnil\tnil"];
+    assert_eq!(
+        lines,
+        [
+            "7\tnil\tns:mode",
+            read[0],
+            read[1],
+            "7\tns:other\tns:mode",
+            read[0],
+            read[1],
+        ]
+    );
+    assert!(matches!(
+        tick.commands.iter().map(|one| &one.command).collect::<Vec<_>>()[..],
+        [Command::ModesSet(first), Command::ModesSet(_)]
+            if first.player == 7 && first.mode == "ns:other"
+    ));
 }
 
 #[test]

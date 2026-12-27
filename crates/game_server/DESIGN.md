@@ -368,6 +368,8 @@ Gauges, statuses and harms: scripts read them from a copy taken with the players
 
 Containers (`scripts/containers.rs`): what `Containers` holds is moved into the runtime with the world and back for each handler's commands. `containers.load` asks as an edit does (`Containers::want`); the script waits in a bounded list until the cell is read. Changes go through `ItemSystem` on copies ("What mods keep on stacks"), then `Containers::note` tells the edits whether the cell is empty. Before a slot action, what it would change in the open container is worked out on copies (`ItemSystem::would_move`) and put to the judge of edits (`Judge::lets_move`). A player's slot action that changes what a container holds triggers `ContainerUsed` (`inventory/requests.rs`), one an item, which the scripts hear.
 
+The modes (`modes.*`, ADR 0099) go through `ModeSwitch`, which `/mode` uses too (`ModeChanger`): it is lent the inventories, the open screen and the world, which `run_scripts` holds already. The inventory lent to the scripts is given back before, and lent again after (`items::touched_player`), so a later handler reads the stacks of the new mode. A change by a script triggers no `ModeChanged`.
+
 The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeather` as `/time` and `/weather` do, in the tick's batch (`ItemSystem::saves`). `time.on_part` and `weather.on_changed` compare the sky at each run with what was last told; a script's own change takes note without telling.
 
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before.
@@ -544,7 +546,7 @@ The mode of a player (`src/session/modes.rs`, ADR 0099) is the one saved with it
 `world.ron`); one whose pack is gone leaves its player in the world's, its name still saved. `PlayerMode` is its number,
 which the rules read through `game_sim::PlayModes`: no code asks what a mode is called.
 
-`ModeChanger::change` is the one way to another mode. In order: what lies in a grid is given back by the old rules, the
+`ModeSwitch::change` is the one way to another mode, by `ModeChanger` for who has only that to do. In order: what lies in a grid is given back by the old rules, the
 stacks go aside and those of the new mode's set come (`inventory/aside.rs`, owner `ItemOwner::Aside`, the same tick's
 transaction as the saved mode), then the screen, the mining and what is consumed end, and `ModeChanged` is told.
 `follow_rights` works the abilities out again in the same tick; one that loses flight in the air is spared that fall.

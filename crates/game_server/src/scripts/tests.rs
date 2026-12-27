@@ -1,5 +1,7 @@
+use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::PlayerSession;
 use game_protocol::PlayerId;
+use game_sim::GameModes;
 
 use super::*;
 use crate::edit::Did;
@@ -59,6 +61,57 @@ fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
             [Happened::Did(_), Happened::Came(Event::PlayersLeft(_))]
         ),
         "{heard:?}"
+    );
+}
+
+/// A change of mode is heard by names, after what the player did in the mode it left.
+#[test]
+fn a_change_of_mode_is_heard_after_what_was_done_before() {
+    let mut app = App::new();
+    let named = ["ns:first", "ns:other"].map(|name| (name.to_owned(), ModeRules::default()));
+    app.init_resource::<Heard>()
+        .init_resource::<FrameEdits>()
+        .insert_resource(GameModes(ModeTable::new(named.into(), Some(0)).unwrap()))
+        .add_observer(changed_mode);
+    let player = PlayerId::FIRST;
+    let session = PlayerSession::FIRST;
+    let entity = app
+        .world_mut()
+        .spawn(SessionPlayer { player, session })
+        .id();
+    app.world_mut().resource_mut::<FrameEdits>().did(Deed {
+        did: Did::Broke,
+        player,
+        pos: BlockPos::new(1, 2, 3),
+        was: BlockId::AIR,
+        block: BlockId::AIR,
+        revision: ChunkRevision(1),
+    });
+    let change = |from, to| ModeChanged {
+        player: entity,
+        from,
+        to,
+    };
+    // The last is no mode's number: nothing to tell.
+    for changed in [change(Some(0), 1), change(None, 0), change(Some(0), 9)] {
+        app.world_mut().trigger(changed);
+    }
+    let heard = &app.world().resource::<Heard>().0;
+    let [
+        Happened::Did(_),
+        Happened::Came(Event::ModesChanged(first)),
+        Happened::Came(Event::ModesChanged(second)),
+    ] = heard.as_slice()
+    else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(
+        (first.player, first.was.as_deref(), first.mode.as_str()),
+        (1, Some("ns:first"), "ns:other")
+    );
+    assert_eq!(
+        (second.was.as_deref(), second.mode.as_str()),
+        (None, "ns:first")
     );
 }
 

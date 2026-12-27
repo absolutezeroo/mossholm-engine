@@ -6,11 +6,11 @@ use crate::bindings::{
     BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
     ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
     ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, ModsMessageEvent,
-    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
-    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    WeatherChangedEvent,
+    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, ModesChangedEvent,
+    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
+    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -58,6 +58,7 @@ pub enum Event {
     ServerRefused(ServerRefusedEvent),
     /// A timer of one script is due: the runtime queues it for that script alone.
     TimersFired(TimersFiredEvent),
+    ModesChanged(ModesChangedEvent),
     EmotesAsked(EmotesAskedEvent),
     GaugesReached(GaugesReachedEvent),
     StatusesStarted(StatusesStartedEvent),
@@ -105,6 +106,7 @@ impl Event {
             Self::CommandsTyped(_) => Hook::CommandsTyped,
             Self::ServerRefused(_) => Hook::ServerRefused,
             Self::TimersFired(_) => Hook::TimersFired,
+            Self::ModesChanged(_) => Hook::ModesChanged,
             Self::EmotesAsked(_) => Hook::EmotesAsked,
             Self::GaugesReached(_) => Hook::GaugesReached,
             Self::StatusesStarted(_) => Hook::StatusesStarted,

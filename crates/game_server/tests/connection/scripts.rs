@@ -736,6 +736,47 @@ fn a_script_hears_its_command_and_answers_the_player() {
     assert_eq!(notices(&net), [("hello you two".to_owned(), 8)]);
 }
 
+/// What a script gives once it changed the mode goes to the new mode's inventory, what it gave before waits in
+/// the old one's, and no script hears a change that a script made.
+#[test]
+fn a_script_changes_the_mode_then_gives_to_its_inventory() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let item = kind.name.clone();
+    let source = format!(
+        r#"local survival, creative = "mossholm_survival:survival", "mossholm_survival:creative"
+        local again = false
+        modes.on_changed(function() error("a script made it") end)
+        server.on_refused(function(event)
+            assert(event.command == "modes.set" and event.name == "ns:none")
+            again = true
+        end)
+        blocks.on_broken(function(event)
+            local player = event.player
+            if again then
+                assert(modes.of(player) == creative)
+                assert(modes.rule(player, "free_blocks") and not modes.rule(player, "harmed"))
+                modes.set(player, survival)
+            else
+                modes.set(player, survival)
+                items.give(player, "{item}", 1)
+                modes.set(player, creative)
+                items.give(player, "{item}", 2)
+                modes.set(player, "ns:none")
+            end
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| holds(net, &item) == 2);
+    // Past the pause between two breaks, the refusal heard.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| holds(net, &item) == 1);
+}
+
 /// Asked before the edit: the block stays and the player is told why. The other, allowed,
 /// breaks.
 #[test]

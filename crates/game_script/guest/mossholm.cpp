@@ -859,6 +859,41 @@ int weather_left(lua_State* L) {
     return 1;
 }
 
+int modes_of(lua_State* L) {
+    reading(L);
+    mod_string_t found;
+    if (mossholm_script_api_modes_of(player(L, 1), &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int modes_rule(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t rule = borrowed(L, 2);
+    bool holds = false;
+    if (mossholm_script_api_modes_rule(who, &rule, &holds))
+        lua_pushboolean(L, holds);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int modes_all(lua_State* L) {
+    reading(L);
+    mossholm_script_api_modes_list_mode_name_t found{};
+    mossholm_script_api_modes_all(&found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int gauges_get(lua_State* L) {
     reading(L);
     uint32_t who = player(L, 1);
@@ -1461,6 +1496,14 @@ int sounds_play(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SOUNDS_PLAY);
     out.val.sounds_play.at = position(L, 2);
     out.val.sounds_play.sound = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int modes_set(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_MODES_SET);
+    out.val.modes_set.player = player(L, 1);
+    out.val.modes_set.mode = name(L, 2);
     asked.push_back(out);
     return 0;
 }
@@ -2148,6 +2191,9 @@ const std::vector<Module>& modules() {
          {{"on_typed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_COMMANDS_TYPED}},
          {{"add", commands_add}}},
         {"server", {{"on_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED}}, {}},
+        {"modes",
+         {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED}},
+         {{"of", modes_of}, {"rule", modes_rule}, {"all", modes_all}, {"set", modes_set}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -2499,6 +2545,16 @@ extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_c
     }
     mossholm_script_api_types_timers_fired_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIMERS_FIRED, ret, err);
+}
+
+extern "C" bool exports_mod_modes_changed(mod_modes_changed_event_t* e, mod_list_command_t* ret,
+                                          mod_string_t* err) {
+    event(e->player);
+    if (e->was.is_some)
+        word("was", e->was.val);
+    word("mode", e->mode);
+    mossholm_script_api_types_modes_changed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED, ret, err);
 }
 
 extern "C" bool exports_mod_emotes_asked(mod_emotes_asked_event_t* e, mod_list_command_t* ret,

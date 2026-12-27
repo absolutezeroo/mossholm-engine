@@ -4,7 +4,7 @@
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
-//! `Respawned`, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
+//! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, each with whether it is `refused`), of what a player has in hand (`Holds`,
 //! and `Hands` to another) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order.
@@ -14,13 +14,14 @@
 //! is not made, but for the blocks they set, what they keep on blocks and on stacks, and a
 //! status, held from when a script gives it until one takes it: what they give, take or move is
 //! where it was. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
-//! A player has no gauge.
+//! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
 use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
+use game_content::modes::{ModeRule, ModeTable};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
@@ -28,8 +29,8 @@ use game_script::{
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, Limits,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
-    ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
+    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
 };
 use serde::Deserialize;
 
@@ -169,6 +170,11 @@ enum Step {
         harm: Option<String>,
     },
     Respawned(u32),
+    /// A player is now in this mode, by a command for instance.
+    Mode {
+        player: u32,
+        mode: String,
+    },
     Wait(u32),
     Asks(Vec<String>),
 }
@@ -199,6 +205,9 @@ struct Played {
     players: BTreeSet<u32>,
     screens: BTreeMap<u32, String>,
     statuses: BTreeSet<(u32, String)>,
+    /// The modes there are, and the number of the one each player was put in.
+    modes: ModeTable,
+    mode_of: BTreeMap<u32, u8>,
     ticks: u64,
     scripted: BTreeMap<String, ScriptedBlock>,
 }
@@ -234,6 +243,13 @@ impl Played {
         self.stacks.get(&(player, slot)).filter(|_| here)
     }
 
+    /// The number of the mode of a player who is there.
+    fn mode_number(&self, player: u32) -> Option<u8> {
+        let here = self.players.contains(&player);
+        let own = self.mode_of.get(&player).copied();
+        own.or_else(|| self.modes.first()).filter(|_| here)
+    }
+
     /// Makes what `command` asks of what this world holds.
     fn make(&mut self, script: &str, command: &Command) {
         let pack = pack_of(script).to_owned();
@@ -243,6 +259,12 @@ impl Played {
             }
             Command::ScreensClose(close) => {
                 self.screens.remove(&close.player);
+            }
+            Command::ModesSet(set) => {
+                // Refused by the server when no pack has it.
+                if let Some(mode) = self.modes.number(&set.mode) {
+                    self.mode_of.insert(set.player, mode);
+                }
             }
             Command::StatusesGive(give) => {
                 self.statuses.insert((give.player, give.status.clone()));
@@ -448,6 +470,22 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn mode(&self, player: u32) -> Option<String> {
+        let (name, _) = self.modes.get(self.mode_number(player)?)?;
+        Some(name.to_owned())
+    }
+
+    fn mode_rule(&self, player: u32, rule: &str) -> Option<bool> {
+        let (_, rules) = self.modes.get(self.mode_number(player)?)?;
+        ModeRule::named(rule).map(|rule| rule.holds(rules))
+    }
+
+    fn modes(&self) -> Vec<String> {
+        (self.modes.iter())
+            .map(|(name, _)| name.to_owned())
+            .collect()
+    }
+
     fn players(&self) -> Vec<u32> {
         self.players.iter().copied().collect()
     }
@@ -515,6 +553,7 @@ fn name(command: &Command) -> &'static str {
         Command::FluidsMove(_) => "fluids.move",
         Command::ParticlesEmit(_) => "particles.emit",
         Command::SoundsPlay(_) => "sounds.play",
+        Command::ModesSet(_) => "modes.set",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
         Command::ContainersLoad(_) => "containers.load",
@@ -599,12 +638,13 @@ fn settle(
 fn play(
     guest: &Guest,
     scripts: &[PackScript],
-    scripted: &BTreeMap<String, ScriptedBlock>,
+    (scripted, modes): (&BTreeMap<String, ScriptedBlock>, &ModeTable),
     steps: Vec<Step>,
 ) -> anyhow::Result<()> {
     let mut host = load(guest, scripts)?;
     let mut world = Played {
         scripted: scripted.clone(),
+        modes: modes.clone(),
         ..Played::default()
     };
     let mut asked = Vec::new();
@@ -874,6 +914,14 @@ fn play(
                 world.players.insert(player);
                 host.push(Event::HarmsRespawned(HarmsRespawnedEvent { player }));
             }
+            Step::Mode { player, mode } => {
+                world.players.insert(player);
+                let to = (world.modes.number(&mode))
+                    .with_context(|| format!("step {number}: no pack has the mode {mode}"))?;
+                let was = world.mode(player);
+                world.mode_of.insert(player, to);
+                host.push(Event::ModesChanged(ModesChangedEvent { player, was, mode }));
+            }
             Step::Wait(seconds) => {
                 world.ticks += u64::from(seconds) * u64::from(game_sim::TICK_HZ);
             }
@@ -955,7 +1003,10 @@ fn main() -> anyhow::Result<()> {
         let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
         let played = ron::from_str::<Vec<Step>>(&text)
             .map_err(anyhow::Error::from)
-            .and_then(|steps| play(&guest, &pack.scripts, &pack.rules.scripted, steps));
+            .and_then(|steps| {
+                let known = (&pack.rules.scripted, &pack.modes);
+                play(&guest, &pack.scripts, known, steps)
+            });
         match played {
             Ok(()) => println!("{}: passed", path.display()),
             Err(error) => {

@@ -418,18 +418,22 @@ pub(super) fn give_grids_back(
 pub(crate) struct GridsBack<'w, 's> {
     stands: Query<'w, 's, Stands>,
     bodies: Option<Res<'w, Bodies>>,
-    world: Option<Res<'w, VoxelWorld>>,
     modes: PlayModes<'w>,
 }
 
 impl GridsBack<'_, '_> {
-    /// As [`give_grids_back`], for `player` alone.
-    pub(crate) fn give_back(&self, player: Entity, items: &mut ItemSystem<'_, '_>) {
+    /// As [`give_grids_back`], for `player` alone; without a `world`, nothing is thrown.
+    pub(crate) fn give_back(
+        &self,
+        player: Entity,
+        items: &mut ItemSystem<'_, '_>,
+        world: Option<&VoxelWorld>,
+    ) {
         let strays = items.laid_past(player, FIRST_GRID_SLOT);
         if strays.is_empty() {
             return;
         }
-        let thrown = (self.bodies.as_ref().zip(self.world.as_ref())).and_then(|(bodies, world)| {
+        let thrown = (self.bodies.as_ref().zip(world)).and_then(|(bodies, world)| {
             thrown(bodies, world, &self.modes, self.stands.get(player).ok()?)
         });
         items.take_all_back(player, strays, thrown);

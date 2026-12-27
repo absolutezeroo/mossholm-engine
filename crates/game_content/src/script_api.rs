@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.12.0";
+pub const VERSION: &str = "0.13.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -66,6 +66,7 @@ pub enum Kind {
     Status,
     Harm,
     Weather,
+    Mode,
     /// What a slot holds: the item, how many, and the uses a tool has taken.
     Stack,
     /// A stack inside another: its slot there, then as a [`Kind::Stack`].

@@ -37,7 +37,7 @@ pub(crate) use join::{Joining, LinkControls};
 #[cfg(test)]
 pub(crate) use modes::KeptMode;
 pub use modes::WorldMode;
-pub(crate) use modes::{ModeChanger, NotChanged};
+pub(crate) use modes::{ModeChanged, ModeChanger, ModeSwitch, NotChanged};
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
 pub(crate) use placement::{Teleported, any_in_world, place_players, posture_at};
 pub use pre_game::{

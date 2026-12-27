@@ -24,6 +24,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Status => "StatusName",
         Kind::Harm => "HarmName",
         Kind::Weather => "WeatherName",
+        Kind::Mode => "ModeName",
         Kind::Stack => "Stack",
         Kind::InnerStack => "InnerStack",
         Kind::LabelLine => "LabelLine",
@@ -87,6 +88,7 @@ pub(super) fn write() -> String {
          export type StatusName = string\n\
          export type HarmName = string\n\
          export type WeatherName = string\n\
+         export type ModeName = string\n\
          --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
          export type Stack = {{ item: ItemName, count: number, wear: number }}\n\
          export type InnerStack = {{ slot: number, item: ItemName, count: number, wear: number }}\n\

@@ -35,10 +35,10 @@ use game_persistence::{ModEntry, ModSpace};
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
     HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsUsedEvent,
-    Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent,
-    ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
+    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
-use game_sim::{Blocks, GaugeNames, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, PlayModes, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
 use crate::edit::{
@@ -53,7 +53,7 @@ use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenUsed};
-use crate::session::SessionPlayer;
+use crate::session::{ModeChanged, SessionPlayer};
 
 use judge::{Judged, ScriptJudge};
 use world::Looked;
@@ -283,6 +283,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(went)
         .add_observer(used_screen)
         .add_observer(asked_emote)
+        .add_observer(changed_mode)
         .add_observer(became)
         .add_observer(used_container)
         .add_observer(consumed)
@@ -371,6 +372,32 @@ fn asked_emote(
     let event = Event::EmotesAsked(EmotesAskedEvent {
         player: session.player.get(),
         emote: asked.emote.as_str().to_owned(),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player is in another mode, told after what it did in the one before.
+fn changed_mode(
+    changed: On<'_, '_, ModeChanged>,
+    players: Query<'_, '_, &SessionPlayer>,
+    modes: PlayModes<'_>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(changed.player) else {
+        return;
+    };
+    let named = |number| modes.table().get(number).map(|(name, _)| name.to_owned());
+    let Some(mode) = named(changed.to) else {
+        return;
+    };
+    let event = Event::ModesChanged(ModesChangedEvent {
+        player: session.player.get(),
+        was: changed.from.and_then(named),
+        mode,
     });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);

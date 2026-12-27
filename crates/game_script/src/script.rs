@@ -8,8 +8,8 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, fluids, gauges, ground, items, mods, networks, players, recipes,
-    screens, statuses, storage, time, timers, types, weather,
+    blocks, commands, containers, fluids, gauges, ground, items, modes, mods, networks, players,
+    recipes, screens, statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{
     Command, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Recipe, Stack,
@@ -97,6 +97,19 @@ pub trait ScriptWorld: 'static {
     fn weather(&self) -> Option<String>;
     /// Seconds before it ends, `None` for one that holds until asked otherwise.
     fn weather_left(&self) -> Option<f64>;
+    /// The mode a player is in, `pack:name`; `None` for one who left, or where there is none.
+    fn mode(&self, _player: u32) -> Option<String> {
+        None
+    }
+    /// Whether the rule `rule` of that mode holds, `None` as [`Self::mode`] or for a rule that is
+    /// not yes or no.
+    fn mode_rule(&self, _player: u32, _rule: &str) -> Option<bool> {
+        None
+    }
+    /// Every mode there is, by name.
+    fn modes(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// How many of `item` a player holds: none for one who left, or an item of no name.
     fn count(&self, player: u32, item: &str) -> u32;
     /// Who is in the world, by number.
@@ -243,6 +256,7 @@ fn bounded(command: &Command) -> bool {
         Command::ItemsTake(take) => name(&take.item),
         Command::ParticlesEmit(emit) => name(&emit.effect),
         Command::SoundsPlay(play) => name(&play.sound),
+        Command::ModesSet(set) => name(&set.mode),
         Command::EmotesPlay(play) => name(&play.emote),
         Command::EmotesOffer(offer) => {
             offer.emotes.len() <= MAX_OFFERED && offer.emotes.iter().all(name)
@@ -603,6 +617,20 @@ impl<W: ScriptWorld> weather::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> modes::Host for State<W> {
+    fn of(&mut self, player: u32) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.mode(player))
+    }
+
+    fn rule(&mut self, player: u32, rule: String) -> wasmtime::Result<Option<bool>> {
+        Ok(self.read()?.mode_rule(player, &rule))
+    }
+
+    fn all(&mut self) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.modes())
+    }
+}
+
 impl<W: ScriptWorld> timers::Host for State<W> {
     fn start(
         &mut self,
@@ -913,6 +941,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::CommandsTyped(event) => exports.call_commands_typed(store, event),
             Event::ServerRefused(event) => exports.call_server_refused(store, event),
             Event::TimersFired(event) => exports.call_timers_fired(store, event),
+            Event::ModesChanged(event) => exports.call_modes_changed(store, event),
             Event::EmotesAsked(event) => exports.call_emotes_asked(store, event),
             Event::GaugesReached(event) => exports.call_gauges_reached(store, event),
             Event::StatusesStarted(event) => exports.call_statuses_started(store, event),

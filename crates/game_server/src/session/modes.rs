@@ -2,7 +2,7 @@
 //! world's ([`WorldMode`]). [`KeptMode`] is what the world database holds of it, with the sets of slots the
 //! player's other modes have; `game_sim::PlayerMode`, on the same entity, is its number, which everybody reads.
 //!
-//! One path changes it, [`ModeChanger::change`], whoever asks: what the player was at ends (its mining, what it
+//! One path changes it, [`ModeSwitch::change`], whoever asks: what the player was at ends (its mining, what it
 //! consumes, the screen it has open, with what lay in a grid given back), its stacks are exchanged for those of
 //! the new mode's set in the tick's transaction, and the abilities follow in the same tick
 //! (`session::follow_rights`). Nothing of that asks what a mode is called.
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use game_content::modes::{ModeRules, ModeTable};
 use game_net::{Act, PlayerAction};
 use game_persistence::{ModeSave, StoredMode};
-use game_sim::{GameModes, PlayerMode};
+use game_sim::{GameModes, PlayerMode, VoxelWorld};
 use lightyear::prelude::ControlledBy;
 
 use super::join::SessionPlayer;
@@ -155,42 +155,75 @@ pub(crate) struct ModeChanged {
 type Changing = (
     &'static SessionPlayer,
     &'static mut KeptMode,
-    Option<&'static mut ScreenSession>,
     Option<&'static mut Consuming>,
     Option<&'static mut PlayerAction>,
     Option<&'static ControlledBy>,
 );
 
-/// Changes the modes of players.
+/// Changes the modes of players, in a system that has only this to do.
 #[derive(SystemParam)]
 pub(crate) struct ModeChanger<'w, 's> {
-    modes: Option<Res<'w, GameModes>>,
-    players: Query<'w, 's, Changing>,
-    limiters: Query<'w, 's, &'static mut EditLimiter>,
-    grids: GridsBack<'w, 's>,
+    switch: ModeSwitch<'w, 's>,
+    screens: Query<'w, 's, &'static mut ScreenSession>,
     items: ItemSystem<'w, 's>,
-    commands: Commands<'w, 's>,
+    world: Option<Res<'w, VoxelWorld>>,
 }
 
 impl ModeChanger<'_, '_> {
     /// The modes there are.
     pub(crate) fn modes(&self) -> Option<&ModeTable> {
-        self.modes.as_deref().map(|modes| &modes.0)
+        self.switch.modes()
     }
 
     /// The number of the mode `player` is in.
     pub(crate) fn now(&self, player: Entity) -> Option<u8> {
-        self.players.get(player).ok()?.1.now()
+        self.switch.players.get(player).ok()?.1.now()
     }
 
-    /// `player` is in the mode numbered `to` from now on, and when it comes back; or nothing changes. Whether it
-    /// was in another.
+    /// As [`ModeSwitch::change`], which whoever listens is told. Whether the player was in another mode.
     pub(crate) fn change(&mut self, player: Entity, to: u8) -> Result<bool, NotChanged> {
+        let screen = self.screens.get_mut(player).ok();
+        let world = self.world.as_deref();
+        let changed = (self.switch).change(player, to, screen, &mut self.items, world)?;
+        if let Some(changed) = changed {
+            self.switch.commands.trigger(changed);
+        }
+        Ok(changed.is_some())
+    }
+}
+
+/// What a change of mode needs beside the inventories, the open screens and the world: a system that holds those
+/// for what else it does lends them.
+#[derive(SystemParam)]
+pub(crate) struct ModeSwitch<'w, 's> {
+    modes: Option<Res<'w, GameModes>>,
+    players: Query<'w, 's, Changing>,
+    limiters: Query<'w, 's, &'static mut EditLimiter>,
+    grids: GridsBack<'w, 's>,
+    commands: Commands<'w, 's>,
+}
+
+impl ModeSwitch<'_, '_> {
+    /// The modes there are.
+    pub(crate) fn modes(&self) -> Option<&ModeTable> {
+        self.modes.as_deref().map(|modes| &modes.0)
+    }
+
+    /// `player`, whose open `screen` this is, is in the mode numbered `to` from now on, and when it comes back; or
+    /// nothing changes. What changed, for the caller to tell, or not; `None` when it was in that mode already.
+    pub(crate) fn change(
+        &mut self,
+        player: Entity,
+        to: u8,
+        screen: Option<Mut<'_, ScreenSession>>,
+        items: &mut ItemSystem<'_, '_>,
+        world: Option<&VoxelWorld>,
+    ) -> Result<Option<ModeChanged>, NotChanged> {
         let modes = self.modes.as_ref().ok_or(NotChanged::NoMode)?;
         let (name, rules) = modes.0.get(to).ok_or(NotChanged::NoMode)?;
-        let (&whose, mut kept, screen, consuming, action, owner) =
+        let (&whose, mut kept, consuming, action, owner) =
             (self.players.get_mut(player)).map_err(|_| NotChanged::NoPlayer)?;
-        if !self.items.saves().accepts_edits() {
+        if !items.saves().accepts_edits() {
             return Err(NotChanged::NotSaving);
         }
         let from = kept.now;
@@ -200,17 +233,17 @@ impl ModeChanger<'_, '_> {
             // Chosen from now on, whatever the world's is.
             if kept.chosen.as_deref() != Some(name) {
                 kept.chosen = Some(name.to_owned());
-                kept.save(self.items.saves(), whose);
+                kept.save(items.saves(), whose);
             }
-            return Ok(false);
+            return Ok(None);
         }
         if set != kept.holds {
             // What lies in a grid is given back in the mode it was laid there. What has no room and may not be
             // thrown stays there, and goes aside with the rest.
-            self.grids.give_back(player, &mut self.items);
+            self.grids.give_back(player, items, world);
             let kept = &mut *kept;
             let sets = (kept.holds.as_str(), set);
-            (self.items)
+            items
                 .exchange_sets(player, &mut kept.aside, sets)
                 .map_err(|why| match why {
                     NotExchanged::NotSaving => NotChanged::NotSaving,
@@ -220,7 +253,7 @@ impl ModeChanger<'_, '_> {
             set.clone_into(&mut kept.holds);
         }
         (kept.chosen, kept.now) = (Some(name.to_owned()), Some(to));
-        kept.save(self.items.saves(), whose);
+        kept.save(items.saves(), whose);
         if let Some(mut screen) = screen {
             screen.dismiss();
             screen.set_opening(None);
@@ -240,10 +273,9 @@ impl ModeChanger<'_, '_> {
             limiter.stop_mining();
         }
         if from == Some(to) {
-            return Ok(false);
+            return Ok(None);
         }
         self.commands.entity(player).insert(PlayerMode(to));
-        self.commands.trigger(ModeChanged { player, from, to });
-        Ok(true)
+        Ok(Some(ModeChanged { player, from, to }))
     }
 }

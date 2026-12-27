@@ -1756,6 +1756,61 @@ pub const API: &[Module] = &[
         }],
     },
     Module {
+        name: "modes",
+        doc: "The modes players are in (`modes/<name>.ron`): what each lets them do. One is \
+                  chosen for each player, and is saved with them.",
+        experimental: false,
+        events: &[Event {
+            name: "changed",
+            doc: "A player is in another mode, by `/mode` for instance, their stacks already \
+                      those of its inventory. Not heard as they join, nor for what a script set.",
+            fields: &[
+                PLAYER,
+                Field {
+                    name: "was",
+                    of: Type::Optional(Kind::Mode),
+                    doc: "The mode they were in, if one.",
+                },
+                field("mode", Kind::Mode, "The one they are in."),
+            ],
+        }],
+        reads: &[
+            Read {
+                name: "of",
+                doc: "The mode a player is in: nothing for one who left, or where the packs have \
+                          no mode.",
+                takes: &[PLAYER],
+                gives: Type::Optional(Kind::Mode),
+            },
+            Read {
+                name: "rule",
+                doc: "Whether a rule of their mode holds, under the name its field has in the \
+                          mode's file: `harmed`, `free_blocks`... Ask this rather than a mode's name: \
+                          other mods bring their own. Nothing for one who left, and for a field that \
+                          is not yes or no.",
+                takes: &[PLAYER, field("rule", Kind::Text, "The field's name.")],
+                gives: Type::Optional(Kind::Flag),
+            },
+            Read {
+                name: "all",
+                doc: "Every mode there is, by name.",
+                takes: &[],
+                gives: Type::List(Kind::Mode),
+            },
+        ],
+        commands: &[Command {
+            name: "set",
+            doc: "Puts a player in a mode, now and each time they come back. Their screen closes, \
+                      what they were at ends, and where the two modes keep apart inventories their \
+                      stacks are exchanged: what the handler gives next goes to the new one. Refused \
+                      for a mode of no pack, and while the world does not save.",
+            takes: &[
+                PLAYER,
+                field("mode", Kind::Mode, "Its whole name, `pack:name`."),
+            ],
+        }],
+    },
+    Module {
         name: "emotes",
         doc: "What players act out. While a script hears `asked`, only what a script plays is played.",
         experimental: true,

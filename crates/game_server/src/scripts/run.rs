@@ -9,6 +9,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
 use game_content::gauges::{GaugeTable, MAX_GAUGE_VALUE};
+use game_content::modes::ModeTable;
 use game_content::screens::{ScreenDef, ValueKind};
 use game_content::statuses::MAX_STATUS_MS;
 use game_persistence::{ModSpace, ModWrite};
@@ -21,8 +22,8 @@ use game_script::{
     Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, Recipes, SimPos, SimVel,
-    Statuses, status_ticks,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PlayerMode, PrevSimPos, Recipes,
+    SimPos, SimVel, Statuses, VoxelWorld, status_ticks,
 };
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -44,7 +45,9 @@ use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{PackScreens, ScreenSession};
-use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
+use crate::session::{
+    ModeSwitch, NotChanged, Placing, SessionPlayer, Sessions, Teleported, any_in_world,
+};
 use crate::world::{LoadedChunks, WorldClock, WorldLimits};
 
 /// The players of the world, as scripts see them and as blocks would close on them.
@@ -64,6 +67,7 @@ pub(super) struct Present<'w, 's> {
             Option<&'static mut ScreenSession>,
             Has<Dead>,
             Option<&'static PlayerInput>,
+            Option<&'static PlayerMode>,
         ),
     >,
     screens: Res<'w, PackScreens>,
@@ -85,7 +89,7 @@ impl Present<'_, '_> {
         self.players
             .iter()
             .map(
-                |(entity, session, at, _, slot, gauges, statuses, screen, _, input)| {
+                |(entity, session, at, _, slot, gauges, statuses, screen, _, input, mode)| {
                     let feet = at.0.block();
                     let shown = screen.and_then(ScreenSession::current);
                     let seen = Seen {
@@ -98,6 +102,7 @@ impl Present<'_, '_> {
                         look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
                         inventory: items.lend(entity),
                         vitals: Vitals::of(gauges, statuses, rules, at_tick),
+                        mode: mode.map(|mode| mode.0),
                     };
                     (session.player.get(), seen)
                 },
@@ -109,7 +114,7 @@ impl Present<'_, '_> {
     fn boxes(&self) -> Vec<Aabb> {
         self.players
             .iter()
-            .filter(|(.., dead, _)| !dead)
+            .filter(|(.., dead, _, _)| !dead)
             .map(|(_, _, at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
     }
@@ -136,13 +141,13 @@ impl Present<'_, '_> {
     fn is_dead(&self, player: u32) -> bool {
         (self.entity(player)).is_some_and(|player| {
             let found = self.players.get(player);
-            found.is_ok_and(|(.., dead, _)| dead)
+            found.is_ok_and(|(.., dead, _, _)| dead)
         })
     }
 
     /// What `seen` reads of its player's gauges and statuses, copied again after a change.
     fn read_again(&self, seen: &mut Seen, at_tick: (u64, game_sim::Tick)) {
-        let Ok((.., gauges, statuses, _, _, _)) = self.players.get(seen.entity) else {
+        let Ok((.., gauges, statuses, _, _, _, _)) = self.players.get(seen.entity) else {
             return;
         };
         let rules = self.gauge_rules.as_deref().map(|rules| &rules.0);
@@ -175,7 +180,7 @@ impl Present<'_, '_> {
         };
         let entity = self.living(player)?;
         let none = "the player has no gauges";
-        let Ok((.., Some(mut gauges), _, _, _, _)) = self.players.get_mut(entity) else {
+        let Ok((.., Some(mut gauges), _, _, _, _, _)) = self.players.get_mut(entity) else {
             return Err(none.to_owned());
         };
         let held = gauges.value(rules, number, now).ok_or(none)?;
@@ -202,7 +207,8 @@ impl Present<'_, '_> {
             return Err("the server has no gauges".to_owned());
         };
         let entity = self.living(player)?;
-        let Ok((.., Some(mut gauges), Some(mut statuses), _, _, _)) = self.players.get_mut(entity)
+        let Ok((.., Some(mut gauges), Some(mut statuses), _, _, _, _)) =
+            self.players.get_mut(entity)
         else {
             return Err("the player has no statuses".to_owned());
         };
@@ -235,10 +241,44 @@ impl Present<'_, '_> {
             return Err(format!("no screen {name:?}"));
         };
         let entity = self.entity(player).ok_or("the player left")?;
-        let Ok((.., Some(mut session), _, _)) = self.players.get_mut(entity) else {
+        let Ok((.., Some(mut session), _, _, _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
         ask(number, definition, &mut session)
+    }
+
+    /// Puts `player` in the mode named `name`: its number, and whether a screen is still open: a change closes
+    /// it. Nothing of it is told to the scripts.
+    fn set_mode(
+        &mut self,
+        switch: &mut ModeSwitch<'_, '_>,
+        (player, name): (u32, &str),
+        items: &mut ItemSystem<'_, '_>,
+        world: &VoxelWorld,
+    ) -> Result<(u8, bool), String> {
+        let unknown = || format!("no mode {name:?}");
+        let to = (switch.modes())
+            .and_then(|modes| modes.number(name))
+            .ok_or_else(unknown)?;
+        let entity = self.entity(player).ok_or("the player left")?;
+        let screen = match self.players.get_mut(entity) {
+            Ok((.., screen, _, _, _)) => screen,
+            Err(_) => None,
+        };
+        match switch.change(entity, to, screen, items, Some(world)) {
+            Ok(_) => {
+                let shows = (self.players.get(entity).ok())
+                    .and_then(|(.., screen, _, _, _)| screen?.current())
+                    .is_some();
+                Ok((to, shows))
+            }
+            Err(NotChanged::NoMode) => Err(unknown()),
+            Err(NotChanged::NoPlayer) => Err("the player left".to_owned()),
+            Err(NotChanged::NotSaving) => Err("the world does not save now".to_owned()),
+            Err(NotChanged::TooManySets) => {
+                Err("the player has as many inventories aside as one may".to_owned())
+            }
+        }
     }
 
     /// Sets the value `name` of the screen `screen`, which the player has open: `make` gives
@@ -290,7 +330,8 @@ pub(super) fn run_scripts(
         ResMut<'_, Areas>,
         ResMut<'_, Lines>,
         ResMut<'_, SoundsAsked>,
-        Emoting<'_, '_>,
+        // The two look at what a player is at.
+        ParamSet<'_, '_, (Emoting<'_, '_>, ModeSwitch<'_, '_>)>,
     ),
     (settings, judged, world_limits): (
         Res<'_, ScriptSettings>,
@@ -300,11 +341,12 @@ pub(super) fn run_scripts(
     (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
     mut sky: Sky<'_, '_>,
     mut containers: ScriptContainers<'_, '_>,
-    // What scripts read by names, copied once: the world's blocks and gauges never change.
-    (mut registry, mut gauge_names, mut item_types, mut recipe_index, recipes): (
+    // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
+    (mut registry, mut gauge_names, mut item_types, mut mode_table, mut recipe_index, recipes): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
         Local<'_, Option<Arc<Items>>>,
+        Local<'_, Option<Arc<ModeTable>>>,
         Local<'_, Option<Arc<RecipeIndex>>>,
         Option<Res<'_, Recipes>>,
     ),
@@ -351,7 +393,10 @@ pub(super) fn run_scripts(
         host.tell(&script, event);
     }
     // A player's own emotes wait for a script's word while one decides them.
-    asked_of.4.scripts_decide(host.hears(Hook::EmotesAsked));
+    asked_of
+        .4
+        .p0()
+        .scripts_decide(host.hears(Hook::EmotesAsked));
     if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
         return;
     }
@@ -368,32 +413,36 @@ pub(super) fn run_scripts(
     let players = present.seen(&mut inventories, at_tick);
     // What the blocks changed before now kept is gone before a script reads it.
     writes.follow(&mut frame, registry, inventories.saves());
-    let looked = Looked {
-        // Lent without copying a chunk: a change would be seen by nothing else.
-        world: std::mem::take(world.bypass_change_detection()),
-        messages: std::mem::take(messages.bypass_change_detection()),
-        blocks: Arc::clone(registry),
-        players,
-        now: clock.ticks(),
-        sky: sky.view(clock.ticks()),
-        container_slots: containers.slots(),
-        containers: containers.lend(),
-        items: Arc::clone(
-            item_types
-                .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
-        ),
-        scripted: scripted.as_deref().cloned().unwrap_or_default(),
-        data: writes.shared(),
-        reservoirs: writes.reservoirs(),
-        fluids: writes.lend(),
-        networks: networks.as_deref().cloned().unwrap_or_default(),
-        ground: inventories.lend_ground(),
-        recipes: recipe_index.clone().unwrap_or_default(),
-        gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
-            let names = present.gauge_names.as_deref();
-            Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
-        })),
-    };
+    let looked =
+        Looked {
+            // Lent without copying a chunk: a change would be seen by nothing else.
+            world: std::mem::take(world.bypass_change_detection()),
+            messages: std::mem::take(messages.bypass_change_detection()),
+            blocks: Arc::clone(registry),
+            players,
+            now: clock.ticks(),
+            sky: sky.view(clock.ticks()),
+            container_slots: containers.slots(),
+            containers: containers.lend(),
+            items: Arc::clone(
+                item_types
+                    .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
+            ),
+            scripted: scripted.as_deref().cloned().unwrap_or_default(),
+            data: writes.shared(),
+            reservoirs: writes.reservoirs(),
+            fluids: writes.lend(),
+            networks: networks.as_deref().cloned().unwrap_or_default(),
+            ground: inventories.lend_ground(),
+            recipes: recipe_index.clone().unwrap_or_default(),
+            modes: Arc::clone(mode_table.get_or_insert_with(|| {
+                Arc::new(asked_of.4.p1().modes().cloned().unwrap_or_default())
+            })),
+            gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
+                let names = present.gauge_names.as_deref();
+                Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
+            })),
+        };
     let boxes = present.boxes();
     let mut made = 0_usize;
     let mut written = (Written::default(), settings.limits.storage_tick_bytes);
@@ -865,16 +914,30 @@ pub(super) fn run_scripts(
                             }
                         }
                     }
+                    Command::ModesSet(set) => {
+                        let asked = (set.player, set.mode.as_str());
+                        let mut modes = asked_of.4.p1();
+                        match present.set_mode(&mut modes, asked, &mut inventories, ctx.world) {
+                            // What later handlers read; its inventory is lent to them again below.
+                            Ok((mode, shows)) => {
+                                if let Some(seen) = looked.players.get_mut(&set.player) {
+                                    seen.mode = Some(mode);
+                                    seen.screen = seen.screen.take().filter(|_| shows);
+                                }
+                                None
+                            }
+                            Err(why) => Some(why),
+                        }
+                    }
                     Command::EmotesPlay(play) => match present.entity(play.player) {
                         Some(entity) => {
-                            (asked_of.4.play(entity, &play.emote).err()).map(ToOwned::to_owned)
+                            (asked_of.4.p0().play(entity, &play.emote).err()).map(ToOwned::to_owned)
                         }
                         None => Some("the player left".to_owned()),
                     },
                     Command::EmotesOffer(offer) => match present.entity(offer.player) {
-                        Some(entity) => {
-                            (asked_of.4.offer(entity, &offer.emotes).err()).map(ToOwned::to_owned)
-                        }
+                        Some(entity) => (asked_of.4.p0().offer(entity, &offer.emotes).err())
+                            .map(ToOwned::to_owned),
                         None => Some("the player left".to_owned()),
                     },
                 }
@@ -1177,6 +1240,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::SoundsPlay(play) => {
             (told.at, told.name) = (Some(play.at), Some(play.sound.clone()));
             "sounds.play"
+        }
+        Command::ModesSet(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.mode.clone()));
+            "modes.set"
         }
         Command::EmotesPlay(play) => {
             (told.player, told.name) = (Some(play.player), Some(play.emote.clone()));

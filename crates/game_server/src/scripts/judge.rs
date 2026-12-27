@@ -7,12 +7,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
+use game_content::modes::ModeTable;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
     ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, PlayersTellCommand, Pos,
     ScriptHost,
 };
-use game_sim::{Blocks, GaugeNames, Items, PlayerInput, SimPos, Skies, Statuses, Tick, VoxelWorld};
+use game_sim::{
+    Blocks, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Skies, Statuses, Tick,
+    VoxelWorld,
+};
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
@@ -48,6 +52,7 @@ pub(super) struct View {
     items: Arc<Items>,
     scripted: BlockScripts,
     gauge_names: Arc<GaugeTable>,
+    modes: Arc<ModeTable>,
     players: BTreeMap<u32, Seen>,
     now: u64,
     sky: SkyView,
@@ -172,6 +177,7 @@ fn ask_scripts(
         networks: view.networks.clone(),
         ground: GroundView::default(),
         recipes: Arc::default(),
+        modes: Arc::clone(&view.modes),
     };
     let (back, refused) = host.decide(looked, event);
     match back {
@@ -220,6 +226,7 @@ pub(super) fn look(
             Option<&PlayerGauges>,
             Option<&Statuses>,
             Option<&PlayerInput>,
+            Option<&PlayerMode>,
         ),
     >,
     screens: Res<'_, PackScreens>,
@@ -230,7 +237,11 @@ pub(super) fn look(
         Option<Res<'_, BlockData>>,
         Option<Res<'_, Networks>>,
     ),
-    (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
+    (rules, names, modes): (
+        Option<Res<'_, GaugeRules>>,
+        Option<Res<'_, GaugeNames>>,
+        PlayModes<'_>,
+    ),
     (day, weather, skies): (
         Res<'_, WorldDay>,
         Res<'_, WorldWeather>,
@@ -257,6 +268,7 @@ pub(super) fn look(
         view.networks = networks.as_deref().cloned().unwrap_or_default();
         view.gauge_names =
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
+        view.modes = Arc::new(modes.table().clone());
     }
     view.now = clock.ticks();
     view.sky = SkyView::at(&day, &weather, skies.as_deref(), view.now);
@@ -264,7 +276,7 @@ pub(super) fn look(
     let at_tick = (view.now, Tick(tick.0.wrapping_add(1)));
     view.players = (players.iter())
         .map(
-            |(entity, session, at, slot, screen, inventory, gauges, statuses, input)| {
+            |(entity, session, at, slot, screen, inventory, gauges, statuses, input, mode)| {
                 let feet = at.0.block();
                 let shown = screen.and_then(ScreenSession::current);
                 let seen = Seen {
@@ -277,6 +289,7 @@ pub(super) fn look(
                         .map(|(name, _)| name.to_owned()),
                     inventory: inventory.cloned(),
                     vitals: Vitals::of(gauges, statuses, rules, at_tick),
+                    mode: mode.map(|mode| mode.0),
                 };
                 (session.player.get(), seen)
             },

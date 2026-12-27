@@ -7,6 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
+use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_script::{Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
@@ -39,6 +40,8 @@ pub(super) struct Seen {
     /// What it holds, lent for the length of the calls: `None` for a player without one.
     pub inventory: Option<Inventory>,
     pub vitals: Vitals,
+    /// The number of the mode it is in.
+    pub mode: Option<u8>,
 }
 
 /// What a player has of the gauges and the statuses, copied for scripts to read.
@@ -118,6 +121,8 @@ pub(super) struct Looked {
     /// The stacks that lie, lent for the length of the calls; none while an edit is decided.
     pub ground: GroundView,
     pub recipes: Arc<RecipeIndex>,
+    /// The modes there are, which [`Seen::mode`] is numbered by.
+    pub modes: Arc<ModeTable>,
 }
 
 /// The names a page of recipes holds at most.
@@ -217,6 +222,11 @@ fn lying(lain: &Lain<'_>) -> GroundStack {
 }
 
 impl Looked {
+    /// The mode of a player, with its name.
+    fn mode_of(&self, player: u32) -> Option<(&str, &ModeRules)> {
+        self.modes.get(self.players.get(&player)?.mode?)
+    }
+
     /// The stacks of the container of a cell, once read, with the slots it counts.
     fn container(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Inventory, u16)> {
         let pos = BlockPos::new(x, y, z);
@@ -513,6 +523,21 @@ impl ScriptWorld for Looked {
 
     fn weather_left(&self) -> Option<f64> {
         self.sky.weather_left
+    }
+
+    fn mode(&self, player: u32) -> Option<String> {
+        self.mode_of(player).map(|(name, _)| name.to_owned())
+    }
+
+    fn mode_rule(&self, player: u32, rule: &str) -> Option<bool> {
+        let (_, rules) = self.mode_of(player)?;
+        ModeRule::named(rule).map(|rule| rule.holds(rules))
+    }
+
+    fn modes(&self) -> Vec<String> {
+        (self.modes.iter())
+            .map(|(name, _)| name.to_owned())
+            .collect()
     }
 
     fn players(&self) -> Vec<u32> {
