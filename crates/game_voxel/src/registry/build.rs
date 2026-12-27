@@ -279,7 +279,11 @@ impl BlockRegistry {
                 return Err(TypeError::Duplicate(entry.name).into());
             }
             // ADR 0051: known once, so a content that moves no body costs the simulation nothing.
-            if !entry.motion.is_empty() {
+            // A field does nothing to what this is asked for: who asks finds it in the world.
+            let moves = |motion: &crate::motion::Motion| {
+                motion.drag.is_some() || motion.carry.is_some() || motion.lift.is_some()
+            };
+            if entry.motion.iter().any(moves) {
                 let reach = registry.motion_reach.get_or_insert([0; 6]);
                 for lift in entry.motion.iter().filter_map(|motion| motion.lift) {
                     for (face, far) in crate::Face::ALL.iter().zip(reach.iter_mut()) {

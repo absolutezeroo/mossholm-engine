@@ -28,7 +28,8 @@ use game_content::blocks::{Hears, LocalFace, MAX_SIGNAL, Shown, SignalRule, Sign
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
-    registry::SignalTable, shape::CellTurn,
+    registry::{BlockType, SignalTable},
+    shape::CellTurn,
 };
 
 pub(crate) mod network;
@@ -116,6 +117,8 @@ pub(crate) struct Part {
     /// What it reads, each to be judged on its own: its [`Way`] is its place here.
     pub(crate) reads: Vec<Reader>,
     pub(crate) compares: Option<Comparer>,
+    /// Whether what a signal makes of it is told outside of the world ([`SignalRules::telling`]).
+    tells: bool,
 }
 
 /// Which of its answers a block has to judge: a place in [`Part::reads`], or [`COMPARES`].
@@ -290,6 +293,25 @@ impl SignalRules {
         all.reach = usize::from((MAX_SIGNAL - 1) / least);
         all.table = registry.signal_table().clone();
         all
+    }
+
+    /// The same, where what a signal makes of the blocks of these types is told ([`Self::heard`]).
+    #[must_use]
+    pub fn telling<'a>(
+        mut self,
+        types: impl IntoIterator<Item = &'a String>,
+        registry: &BlockRegistry,
+    ) -> Self {
+        let types: BTreeSet<BlockType> = (types.into_iter())
+            .filter_map(|name| registry.type_of(name))
+            .collect();
+        for (id, at) in registry.ids().zip(&self.of) {
+            let tells = (registry.block_type(id)).is_some_and(|block| types.contains(&block));
+            if let Some(part) = at.and_then(|at| self.parts.get_mut(usize::from(at))) {
+                part.tells = tells;
+            }
+        }
+        self
     }
 
     /// Whether no block does anything of a signal.
@@ -578,13 +600,7 @@ impl SignalRules {
             let Some(comparer) = &part.compares else {
                 return Ok(None);
             };
-            let heard = |ears| self.coming(world, &cells, ears, MAX_SIGNAL);
-            let (comes, against) = (heard(comparer.ears)?, heard(comparer.against)?);
-            let level = match comes.checked_sub(against) {
-                None => 0,
-                Some(left) if comparer.subtracts => left,
-                Some(_) => comes,
-            };
+            let (_, level) = self.compared(world, &cells, comparer)?;
             let to = comparer.shows.get(usize::from(level)).copied();
             return Ok(to.map(|to| answer(to, level == comparer.level)));
         }
@@ -595,6 +611,54 @@ impl SignalRules {
         let comes = self.coming(world, &cells, reader.ears, reader.at_least)?;
         let right = (comes >= reader.at_least) == reader.remembers;
         Ok(Some(answer(reader.turns_to, right)))
+    }
+
+    /// What comes to a block that compares, which has `cells`, and how strong what it shows of it is.
+    fn compared(
+        &self,
+        world: &VoxelWorld,
+        cells: &[BlockPos],
+        comparer: &Comparer,
+    ) -> Result<(u8, u8), ChunkPos> {
+        let heard = |ears| self.coming(world, cells, ears, MAX_SIGNAL);
+        let (comes, against) = (heard(comparer.ears)?, heard(comparer.against)?);
+        let level = match comes.checked_sub(against) {
+            None => 0,
+            Some(left) if comparer.subtracts => left,
+            Some(_) => comes,
+        };
+        Ok((comes, level))
+    }
+
+    /// The signal that the block at `pos`, about to change, answers by `way`; `lasted` when it was judged
+    /// on what comes to it now, and not on a signal that may be gone. `None` for a block nothing is told
+    /// of. A side whose chunk is not loaded may bring a stronger one than it says.
+    pub(crate) fn heard(
+        &self,
+        around: Around<'_>,
+        pos: BlockPos,
+        (way, lasted): (Way, bool),
+    ) -> Option<HeardSignal> {
+        let Around {
+            world, registry, ..
+        } = around;
+        let here = world.cell(pos).filter(|cell| !cell.is_mixed())?;
+        let Standing { state, cells, .. } = standing(world, registry, here.first, pos).ok()??;
+        let part = self.part(state).filter(|part| part.tells)?;
+        if way == COMPARES {
+            let comparer = part.compares.as_ref()?;
+            let (strength, level) = self.compared(world, &cells, comparer).ok()?;
+            let came = level > 0;
+            return Some(HeardSignal { strength, came });
+        }
+        let reader = part.reads.get(usize::from(way))?;
+        let strongest = |enough| self.coming(world, &cells, reader.ears, enough);
+        let strength = strongest(MAX_SIGNAL).or_else(|_| strongest(reader.at_least));
+        let strength = strength.unwrap_or(0);
+        Some(HeardSignal {
+            strength,
+            came: !lasted || strength >= reader.at_least,
+        })
     }
 
     /// What comes to the block at `pos` by `way`, for whoever asks why it answers or does not; `None`:
@@ -797,6 +861,16 @@ pub(crate) struct Comes {
     pub asks: Asks,
 }
 
+/// The signal a block answers, as it is told outside of the world.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct HeardSignal {
+    /// How strong what comes to the block is as it answers: 0 for one gone since, which it answers all
+    /// the same.
+    pub strength: u8,
+    /// Whether a signal came, for the block, or went.
+    pub came: bool,
+}
+
 /// What a block asks of the signal that comes to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Asks {
@@ -921,6 +995,7 @@ impl Part {
             carries,
             reads: reads.unwrap_or_default(),
             compares,
+            tells: false,
         })
     }
 

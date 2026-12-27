@@ -1,5 +1,5 @@
-//! A block's `params` as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the
-//! host writes it, the script reads the table it was in the block's file.
+//! What the host says of a block, its `params` or its properties, as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the
+//! host writes it, the script reads a table.
 
 use game_content::blocks::ScriptParam;
 

@@ -1,0 +1,29 @@
+// Block `mossholm_survival:shrine_core`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The heart of a shrine that players build around it, block by block: structures/shrine.ron draws it. Once
+// the shrine is whole the core lights up, gives a signal, and heals who stands near; one block taken and
+// it goes out. An admin who types `/why` in front of it reads what is missing.
+// `color` is only the map colour; the in-game look is in assets/blocks/shrine_core.ron.
+(
+    mining: (ticks: 40),
+    color: (200, 170, 90),
+    properties: { "formed": bool },
+    components: [
+        // The property says whether the structure is there: nothing else writes it, all the rest reads it.
+        matches(structure: "mossholm_survival:shrine", property: "formed"),
+        signal(gives: [(when: { "formed": true }, level: 15)]),
+        responds(rules: [
+            (
+                // Again and again, as long as it stays so.
+                on: [after(ms: 2000)],
+                when: { "formed": true },
+                do: [give(status: "mossholm_survival:regeneration", lasts_s: 2, within: 6)],
+            ),
+        ]),
+    ],
+    permutations: [
+        (
+            when: { "formed": true },
+            components: [light(level: 12, color: (255, 214, 120))],
+        ),
+    ],
+)

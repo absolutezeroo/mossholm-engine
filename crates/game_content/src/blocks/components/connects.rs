@@ -47,6 +47,7 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Drag { .. }
             | Component::Carries { .. }
             | Component::Lift { .. }
+            | Component::Field { .. }
             | Component::SkyCap { .. }
             | Component::Dampens { .. }
             | Component::Branching { .. }
@@ -64,6 +65,8 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
+            | Component::Senses { .. }
+            | Component::Matches { .. }
             | Component::Hurts { .. }
             | Component::Cushions { .. }
             | Component::DestroysItems { .. }

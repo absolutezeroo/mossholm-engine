@@ -26,8 +26,8 @@ pub use day::{
 };
 pub use edit::{
     Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
-    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, change_whole,
-    edit_cells, obstructs_player, part_at, placements_in, ray_cell, resolve_interact,
+    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, all_stand,
+    change_whole, edit_cells, obstructs_player, part_at, placements_in, ray_cell, resolve_interact,
     resolve_place, resolve_place_traced, selection_in, standing_parts, stands_at, try_edit,
     try_edit_by, try_edit_traced, without_part, writes_obstruct,
 };
@@ -63,7 +63,7 @@ pub use physics::touch::{Fall, landed_on, touched};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};
-pub use world::{Blocks, GaugeNames, Items, Recipes, Skies, VoxelWorld};
+pub use world::{Blocks, GaugeNames, Items, MOST_FIELDS, Recipes, Skies, VoxelWorld, within_field};
 
 use std::time::Duration;
 
@@ -128,7 +128,17 @@ impl Plugin for SimCorePlugin {
             // A client has no registry until its pre-game handshake installs the server's
             // (ADR 0012): nothing moves before. A server always has it.
             .configure_sets(FixedUpdate, SimSet::Movement.run_if(resource_exists::<Blocks>))
+            // Before anything of the frame asks what draws a body.
+            .add_systems(First, follow_fields.run_if(resource_exists::<Blocks>))
             .add_plugins(physics::movement::plugin);
+    }
+}
+
+/// Tells the world which blocks have a field (ADR 0093): once, and again when its blocks are others or it is
+/// another world (a client that left one).
+fn follow_fields(blocks: Res<'_, Blocks>, mut world: ResMut<'_, VoxelWorld>) {
+    if blocks.is_changed() || !world.follows_fields() {
+        world.follow_fields(&blocks);
     }
 }
 

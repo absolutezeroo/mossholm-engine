@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v54 — 2026-12-27
+
+- Blocks that draw what lies in the world, or push it away (ADR 0093). In the registry snapshot, what each state does to a body's motion ends with an option of its field: whether it repels (one byte), its reach in blocks (one byte), its strength (a varint, thousandths of a block per second each second), whether it fades (one byte) and its speed (a varint, thousandths of a block per second). The client refuses values out of their ranges. `CONTENT_HASH_VERSION` 29.
+- No message: the client works out the way of a lying stack with the same function as the server, fields included.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1d`); `PROTOCOL_VERSION` 54: the LAN token request's and announcement's version byte becomes `36` (`tests/lan_golden.rs`).
+
 ## v53 — 2026-12-27
 
 - What mods show on a stack's tooltip. `WireStack` ends with `mark`, a varint of 32 bits, 0 for a stack with no data: stacks of different data have different marks, and the client neither merges nor spreads across them. New variant 6 of `UiToClient`, `Label { mark, label }`: `lines`, at most 4, each a text of 64 bytes and at most 4 values of 32; `bar`, an option of a varint of 16 bits, 10000 when full. Sent before each message of slots that shows its mark. Under 1,200 bytes.

@@ -93,6 +93,10 @@ pub struct BlockUpdates {
     pub spreads: super::SpreadUpdates,
     /// The carriers of signals to look at (ADR 0075): a budget of its own.
     pub signals: super::SignalUpdates,
+    /// The blocks that count what is around them, as many a tick as those that answer.
+    pub senses: super::SenseUpdates,
+    /// The cores of the structures players build (ADR 0094): a budget of its own.
+    pub matches: super::MatchUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

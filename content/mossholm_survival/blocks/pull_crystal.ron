@@ -1,0 +1,36 @@
+// Block `mossholm_survival:pull_crystal`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first block with a `field` (ADR 0093): as long as a signal comes to it, it draws the items that lie
+// around it, which leave the ground and stay against it; a press has it push them away instead, and another
+// sets it back. Off, all it held falls.
+// `color` is only the map colour; the in-game look is in assets/blocks/pull_crystal.ron.
+(
+    mining: (ticks: 20),
+    color: (138, 96, 190),
+    opaque: false,
+    properties: { "powered": bool, "repels": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        shape(collision: boxes([(4, 0, 4, 12, 12, 12), (6, 12, 6, 10, 16, 10)])),
+        interact(property: "repels", action: toggle),
+        signal(reads: [(remembers: "powered")]),
+    ],
+    permutations: [
+        (
+            when: { "powered": true, "repels": false },
+            components: [
+                light(level: 9, color: (196, 150, 255)),
+                // `reach`: a ball around the middle of the block, in blocks, 1 to 16. `strength`: what it adds
+                // to a speed each second, 2 to 60. Also `falloff: linear | none` and `max_speed`, 0.1 to 20.
+                field(mode: attract, reach: 8, strength: 12),
+            ],
+        ),
+        (
+            when: { "powered": true, "repels": true },
+            components: [
+                light(level: 9, color: (255, 170, 110)),
+                // What is pushed away keeps its weight: past 28, it is lifted too.
+                field(mode: repel, reach: 5, strength: 45),
+            ],
+        ),
+    ],
+)

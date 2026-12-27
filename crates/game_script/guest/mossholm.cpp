@@ -611,11 +611,12 @@ int blocks_data(lua_State* L) {
     return push_kept(L, kept);
 }
 
-int blocks_params(lua_State* L) {
+// What `ask` answers of the block named: a table the host wrote as a kept value.
+template <typename Ask> int push_of_block(lua_State* L, Ask ask) {
     reading(L);
     mod_string_t which = name(L, 1);
-    mossholm_script_api_blocks_stored_value_t found;
-    bool there = mossholm_script_api_blocks_params(&which, &found);
+    mossholm_script_api_blocks_stored_value_t found{};
+    bool there = ask(&which, &found);
     mod_string_free(&which);
     if (!there) {
         lua_pushnil(L);
@@ -624,7 +625,37 @@ int blocks_params(lua_State* L) {
     std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
     mossholm_script_api_blocks_stored_value_free(&found);
     if (!unpack(L, kept))
-        luaL_error(L, "the block's params are damaged");
+        luaL_error(L, "what the server says of the block is damaged");
+    return 1;
+}
+
+int blocks_params(lua_State* L) {
+    return push_of_block(L, mossholm_script_api_blocks_params);
+}
+
+int blocks_properties(lua_State* L) {
+    return push_of_block(L, mossholm_script_api_blocks_properties);
+}
+
+int blocks_origin(lua_State* L) {
+    reading(L);
+    mossholm_script_api_blocks_pos_t at = position(L, 1);
+    mossholm_script_api_blocks_pos_t found;
+    if (mossholm_script_api_blocks_origin(&at, &found))
+        push_position(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int blocks_revision(lua_State* L) {
+    reading(L);
+    mossholm_script_api_blocks_pos_t at = position(L, 1);
+    uint32_t found = 0;
+    if (mossholm_script_api_blocks_revision(&at, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
     return 1;
 }
 
@@ -1035,7 +1066,14 @@ int containers_set_label(lua_State* L) {
 int blocks_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_SET);
     out.val.blocks_set.at = position(L, 1);
+    bool asks = !lua_isnoneornil(L, 3);
+    if (asks)
+        borrowed(L, 3);
+    // A bad `was` has raised by now, before anything was allocated for the command.
     out.val.blocks_set.block = name(L, 2);
+    out.val.blocks_set.was.is_some = asks;
+    if (asks)
+        out.val.blocks_set.was.val = name(L, 3);
     asked.push_back(out);
     return 0;
 }
@@ -1524,11 +1562,15 @@ const std::vector<Module>& modules() {
           {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED},
-          {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED}},
+          {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED},
+          {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED}},
          {{"get", blocks_get},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
           {"params", blocks_params},
+          {"origin", blocks_origin},
+          {"revision", blocks_revision},
+          {"properties", blocks_properties},
           {"data", blocks_data},
           {"set_data", blocks_set_data},
           {"set_label", blocks_set_label}}},
@@ -1748,6 +1790,17 @@ void cell(const mossholm_script_api_types_pos_t& at, const mod_string_t& block) 
     lua_setfield(script, -2, "block");
 }
 
+// What every event about a block says of it beside `at` and `block`.
+template <typename Told> void block_told(const Told& e) {
+    push_position(script, e.origin);
+    lua_setfield(script, -2, "origin");
+    lua_pushnumber(script, e.part);
+    lua_setfield(script, -2, "part");
+    word("was", e.was);
+    lua_pushnumber(script, e.revision);
+    lua_setfield(script, -2, "revision");
+}
+
 }  // namespace
 
 extern "C" bool exports_mod_load(mod_string_t* chunk, mod_string_t* source,
@@ -1824,6 +1877,7 @@ extern "C" bool exports_mod_blocks_broken(mod_blocks_broken_event_t* e, mod_list
                                           mod_string_t* err) {
     event(e->player);
     cell(e->at, e->block);
+    block_told(*e);
     mossholm_script_api_types_blocks_broken_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN, ret, err);
 }
@@ -1832,6 +1886,7 @@ extern "C" bool exports_mod_blocks_placed(mod_blocks_placed_event_t* e, mod_list
                                           mod_string_t* err) {
     event(e->player);
     cell(e->at, e->block);
+    block_told(*e);
     mossholm_script_api_types_blocks_placed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED, ret, err);
 }
@@ -1840,6 +1895,7 @@ extern "C" bool exports_mod_blocks_used(mod_blocks_used_event_t* e, mod_list_com
                                         mod_string_t* err) {
     event(e->player);
     cell(e->at, e->block);
+    block_told(*e);
     mossholm_script_api_types_blocks_used_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED, ret, err);
 }
@@ -1977,12 +2033,30 @@ extern "C" bool exports_mod_containers_taking(mod_containers_taking_event_t* e,
 
 extern "C" bool exports_mod_blocks_signalled(mod_blocks_signalled_event_t* e,
                                              mod_list_command_t* ret, mod_string_t* err) {
-    lua_createtable(script, 0, 2);
-    push_position(script, e->at);
-    lua_setfield(script, -2, "at");
-    word("block", e->block);
+    lua_createtable(script, 0, 8);
+    cell(e->at, e->block);
+    block_told(*e);
+    lua_pushnumber(script, e->strength);
+    lua_setfield(script, -2, "strength");
+    lua_pushboolean(script, e->came);
+    lua_setfield(script, -2, "came");
     mossholm_script_api_types_blocks_signalled_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_matched(mod_blocks_matched_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    lua_createtable(script, 0, 9);
+    cell(e->at, e->block);
+    block_told(*e);
+    lua_pushboolean(script, e->stands);
+    lua_setfield(script, -2, "stands");
+    lua_pushnumber(script, e->turns);
+    lua_setfield(script, -2, "turns");
+    lua_pushboolean(script, e->mirrored);
+    lua_setfield(script, -2, "mirrored");
+    mossholm_script_api_types_blocks_matched_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED, ret, err);
 }
 
 extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_list_command_t* ret,

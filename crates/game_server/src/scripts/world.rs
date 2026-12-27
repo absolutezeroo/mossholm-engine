@@ -9,12 +9,14 @@ use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
 use game_script::{InnerStack, ScriptWorld, Stack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
-use game_voxel::{BlockPos, BlockRegistry};
+use game_voxel::registry::PropertyId;
+use game_voxel::{BlockId, BlockPos, BlockRegistry};
 
 use crate::gauges::PlayerGauges;
 use crate::inventory::{self, Containers, Inventory, StackData};
 use crate::mechanisms::BlockScripts;
-use crate::world::BlockData;
+use crate::mechanisms::around::first_part;
+use crate::world::{BlockData, ChunkMessages};
 
 use super::containers::BlockSlots;
 use super::sky::SkyView;
@@ -83,6 +85,9 @@ fn units(parts: i32) -> f64 {
 pub(super) struct Looked {
     /// The server's world itself, moved here and moved back.
     pub world: VoxelWorld,
+    /// Its chunks' messages, moved likewise: what numbers the changes of each. None while an edit is
+    /// decided, which has them.
+    pub messages: ChunkMessages,
     pub blocks: Arc<BlockRegistry>,
     /// The players in the world, by id.
     pub players: BTreeMap<u32, Seen>,
@@ -112,11 +117,58 @@ impl Looked {
     }
 }
 
+/// The first cell of the block whose part `id` is at `pos`, and which part that is.
+pub(super) fn place_in_block(
+    registry: &BlockRegistry,
+    id: BlockId,
+    pos: BlockPos,
+) -> (BlockPos, u8) {
+    let (first, _) = first_part(registry, id, pos);
+    (first, registry.part_of(id).unwrap_or(0))
+}
+
+/// The properties of the state `id`, each a boolean when its values are, a number when they all are
+/// one, a text else.
+fn properties(registry: &BlockRegistry, id: BlockId) -> Option<ScriptParam> {
+    let block = registry.block_type(id)?;
+    let properties = (0..).map(PropertyId).zip(registry.properties(block));
+    let values = properties.filter_map(|(at, property)| {
+        let value = registry.value_name(id, at)?;
+        let all = |is: fn(&str) -> bool| property.values.iter().all(|value| is(value));
+        let read = if all(|value| matches!(value, "true" | "false")) {
+            ScriptParam::Bool(value == "true")
+        } else if all(|value| value.parse::<i64>().is_ok()) {
+            ScriptParam::Int(value.parse().ok()?)
+        } else {
+            ScriptParam::Text(value.to_owned())
+        };
+        Some((property.name.clone(), read))
+    });
+    Some(ScriptParam::Map(values.collect()))
+}
+
 impl ScriptWorld for Looked {
     fn block(&self, (x, y, z): (i32, i32, i32)) -> Option<String> {
         let pos = BlockPos::new(x, y, z);
         let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
         self.blocks.name(cell.first).map(str::to_owned)
+    }
+
+    fn origin(&self, (x, y, z): (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+        let pos = BlockPos::new(x, y, z);
+        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let (first, _) = place_in_block(&self.blocks, cell.first, pos);
+        Some((first.x, first.y, first.z))
+    }
+
+    fn revision(&self, (x, y, z): (i32, i32, i32)) -> Option<u32> {
+        let pos = BlockPos::new(x, y, z);
+        let chunk = pos.is_in_world().then(|| pos.chunk())?;
+        self.messages.revision(chunk).map(|revision| revision.0)
+    }
+
+    fn properties(&self, block: &str) -> Option<ScriptParam> {
+        properties(&self.blocks, self.blocks.id_of(block)?)
     }
 
     fn position(&self, player: u32) -> Option<(i32, i32, i32)> {

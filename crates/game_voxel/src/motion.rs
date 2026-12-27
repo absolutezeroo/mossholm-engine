@@ -1,6 +1,6 @@
 //! What a block state does to the motion of a body in it, on it or before it (ADR 0051,
 //! amendment of 2026-12-22): it slows it ([`Drag`]), carries it along ([`Carry`]) or blows it
-//! away ([`Lift`]). As a pack writes it, in units independent of the tick rate: speeds in
+//! away ([`Lift`]), or draws it towards its middle or away from it ([`Field`], ADR 0093). As a pack writes it, in units independent of the tick rate: speeds in
 //! thousandths of a block per second. Carried per state by the registry, its snapshot and the
 //! content hash.
 
@@ -15,6 +15,14 @@ pub const MAX_MOTION_SPEED: u16 = 20_000;
 pub const MAX_LIFT_TIME_MS: u16 = 10_000;
 /// The farthest cell a [`Lift`] reaches, from its own.
 pub const MAX_LIFT_REACH: u8 = 16;
+
+/// The farthest a [`Field`] reaches, in blocks from the middle of its cell.
+pub const MAX_FIELD_REACH: u8 = 16;
+/// What the strength of a [`Field`] may be, in thousandths of a block per second, each second: less would do
+/// nothing.
+pub const FIELD_STRENGTHS: core::ops::RangeInclusive<u16> = 2000..=60_000;
+/// What its speed may be, in thousandths of a block per second.
+pub const FIELD_SPEEDS: core::ops::RangeInclusive<u16> = 100..=MAX_MOTION_SPEED;
 
 /// How a state slows a body inside its cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,12 +113,41 @@ impl Lift {
     }
 }
 
+/// How a state draws towards the middle of its cell what lies in the world around it, or pushes it away
+/// (ADR 0093). What it draws weighs nothing on its way, and stays there once it came.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Field {
+    /// Whether it pushes away.
+    pub repels: bool,
+    /// How far, in blocks from the middle of the cell, 1 to [`MAX_FIELD_REACH`].
+    pub reach: u8,
+    /// What it adds to a speed in a second, in [`FIELD_STRENGTHS`].
+    pub strength: u16,
+    /// Whether it is weaker with the distance, down to nothing where its reach ends. Always for one that
+    /// pushes away: else what falls on its edge would jump there for ever.
+    pub fades: bool,
+    /// The speed past which it adds nothing, in [`FIELD_SPEEDS`].
+    pub max_speed: u16,
+}
+
+impl Field {
+    /// Whether every value is in its range.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        (1..=MAX_FIELD_REACH).contains(&self.reach)
+            && FIELD_STRENGTHS.contains(&self.strength)
+            && FIELD_SPEEDS.contains(&self.max_speed)
+            && (self.fades || !self.repels)
+    }
+}
+
 /// All a state does to a body's motion.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Motion {
     pub drag: Option<Drag>,
     pub carry: Option<Carry>,
     pub lift: Option<Lift>,
+    pub field: Option<Field>,
 }
 
 impl Motion {
@@ -119,6 +156,7 @@ impl Motion {
         drag: None,
         carry: None,
         lift: None,
+        field: None,
     };
 
     /// Whether it does nothing.
@@ -133,5 +171,6 @@ impl Motion {
         self.drag.is_none_or(|drag| drag.is_valid())
             && self.carry.is_none_or(|carry| carry.is_valid())
             && self.lift.is_none_or(|lift| lift.is_valid())
+            && self.field.is_none_or(|field| field.is_valid())
     }
 }

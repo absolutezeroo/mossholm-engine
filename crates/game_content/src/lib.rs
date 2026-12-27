@@ -9,7 +9,8 @@
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023) and lying in the world
 //! (`assets/ui/lying.ron`, [`lying_looks::load_lying_looks`], ADR 0091), the rules of its emotes
 //! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`gauges/<name>.ron`,
-//! [`gauges::load_gauges`], ADR 0086), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]), its skies (`skies/<name>.ron`,
+//! [`gauges::load_gauges`], ADR 0086), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]),
+//! the structures its players build (`structures/<name>.ron`, [`structures::load_structures`], ADR 0094), its skies (`skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
@@ -71,6 +72,7 @@ pub mod snapshot;
 pub mod sounds;
 pub mod status_looks;
 pub mod statuses;
+pub mod structures;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod texture_meta;
@@ -373,6 +375,12 @@ pub enum ContentError {
     /// names it.
     #[error("{at}: {message}")]
     Recipe { at: String, message: String },
+    /// An item or a tag of items that the `senses` of a block names, and that nothing has.
+    #[error("block `{block}`: `senses`: {message}")]
+    Sensed { block: String, message: String },
+    /// A structure that cannot be, or that nothing has (ADR 0094); `at` is what names it.
+    #[error("{at}: {message}")]
+    Structure { at: String, message: String },
     /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Script { at: String, message: String },

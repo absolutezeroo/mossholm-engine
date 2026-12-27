@@ -1,5 +1,7 @@
 //! Voxel world as seen by the simulation.
 
+mod fields;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -8,6 +10,9 @@ use game_content::{
     gauges::GaugeTable, items::ItemRegistry, recipes::RecipeTable, skies::PackSkies,
 };
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
+
+use fields::FieldCells;
+pub use fields::{MOST_FIELDS, within_field};
 
 /// The block registry as a simulation resource: every block property the simulation reads
 /// (solid, breakable, placeable) comes from here, never from hard-coded ids.
@@ -57,6 +62,9 @@ pub struct Recipes(pub RecipeTable);
 /// layers are written apart: a block write leaves the fluid, a fluid write leaves the blocks,
 /// and the writer keeps ADR 0047's pair rule (`BlockRegistry::fits_fluid`), as the world holds
 /// no registry.
+///
+/// It also knows where its fields are (ADR 0093), once told which blocks have one
+/// ([`Self::follow_fields`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
     chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
@@ -64,6 +72,8 @@ pub struct VoxelWorld {
     seconds: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
     /// The fluids of the chunks holding one (air elsewhere in them).
     fluids: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
+    /// The blocks that draw or push away what is around them, of the first parts alone.
+    fields: FieldCells,
 }
 
 impl VoxelWorld {
@@ -149,7 +159,9 @@ impl VoxelWorld {
             // `ChunkStorage::set` would change nothing: no copy of a shared chunk.
             return Some(old);
         }
-        Some(Arc::make_mut(chunk).set(local, block))
+        let old = Arc::make_mut(chunk).set(local, block);
+        self.fields.written(pos, block);
+        Some(old)
     }
 
     /// The fluid at `pos` (ADR 0047): air when its cell holds none, `None` if its chunk is not
@@ -232,7 +244,9 @@ impl VoxelWorld {
         // `insert_chunk_with_parts`) and no fluids (`insert_fluid_layer` follows).
         self.seconds.remove(&pos);
         self.fluids.remove(&pos);
-        self.chunks.insert(pos, chunk.into())
+        let chunk = chunk.into();
+        self.fields.loaded(pos, &chunk);
+        self.chunks.insert(pos, chunk)
     }
 
     /// Loads a chunk and its second layer (a chunk holding mixed cells).
@@ -251,6 +265,7 @@ impl VoxelWorld {
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<Arc<ChunkStorage>> {
         self.seconds.remove(&pos);
         self.fluids.remove(&pos);
+        self.fields.unloaded(pos);
         self.chunks.remove(&pos)
     }
 

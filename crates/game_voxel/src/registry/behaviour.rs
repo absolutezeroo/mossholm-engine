@@ -137,7 +137,8 @@ impl BlockRegistry {
 
     /// For each direction ([`Face::ALL`](crate::Face::ALL)'s order), how many cells before its
     /// own the farthest-reaching block pushes that way; `None` when no block of this content
-    /// moves bodies at all, so there is nothing to look for.
+    /// slows, carries or pushes a body, so there is nothing to look for (a field is no reason to: the
+    /// world knows where those are).
     #[must_use]
     pub const fn motion_reach(&self) -> Option<[u8; 6]> {
         self.motion_reach

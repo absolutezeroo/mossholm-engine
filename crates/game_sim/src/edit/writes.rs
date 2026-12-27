@@ -126,6 +126,23 @@ pub fn stands_at(
     stands_after(world, registry, state, pos, &[])
 }
 
+/// Whether all that `writes` put in their cells would stand there once every one of them is made, as
+/// [`stands_at`] says it of one.
+pub fn all_stand(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    writes: &[(BlockPos, Cell)],
+) -> Result<bool, EditError> {
+    for &(pos, cell) in writes {
+        for state in cell.parts() {
+            if !stands_after(world, registry, state, pos, writes)? {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// [`stands_at`] once `writes` are made.
 pub(super) fn stands_after(
     world: &VoxelWorld,

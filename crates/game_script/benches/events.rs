@@ -14,6 +14,18 @@ impl ScriptWorld for Nowhere {
         None
     }
 
+    fn origin(&self, _: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+        None
+    }
+
+    fn revision(&self, _: (i32, i32, i32)) -> Option<u32> {
+        None
+    }
+
+    fn properties(&self, _: &str) -> Option<ScriptParam> {
+        None
+    }
+
     fn position(&self, _: u32) -> Option<(i32, i32, i32)> {
         None
     }
@@ -152,7 +164,11 @@ fn a_hundred_events(bencher: divan::Bencher<'_, '_>) {
             host.push(Event::BlocksBroken(BlocksBrokenEvent {
                 player,
                 at: Pos { x: 0, y: 0, z: 0 },
+                origin: Pos { x: 0, y: 0, z: 0 },
+                part: 0,
                 block: "ns:block".to_owned(),
+                was: "ns:block".to_owned(),
+                revision: 1,
             }));
         }
         let (_, tick) = host.run(Nowhere);

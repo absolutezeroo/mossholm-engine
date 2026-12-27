@@ -147,6 +147,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Skies: the day's length, biomes, weathers (ADR 0080, 0081) | `src/skies.rs`, `src/skies/` | Skies |
 | Gauges: what is measured of a player, what a snapshot holds of them (ADR 0086) | `src/gauges.rs`, `src/gauges/` | Gauges |
 | Harms, what blocks do to bodies (ADR 0086) | `src/harms.rs`, `src/blocks/components/touch.rs` | Harms |
+| Structures players build around a core (ADR 0094) | `src/structures.rs`, `src/blocks/components/matches.rs` | Structures |
 | Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/statuses/` | Statuses |
 | How stacks lying in the world look and sound (ADR 0091) | `src/lying_looks.rs` | Items in the hand |
 | How statuses and harms are seen and heard (ADR 0086) | `src/status_looks.rs`, `src/status_looks/` | Statuses, "Their looks" |

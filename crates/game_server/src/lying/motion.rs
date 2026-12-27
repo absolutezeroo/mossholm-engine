@@ -90,6 +90,8 @@ pub(crate) fn step(
         if cell != to {
             lying.cells.remove(&(cell, id));
             lying.cells.insert((to, id));
+            lying.stir(cell);
+            lying.stir(to);
         }
         lying.moves(id, &lies);
     }

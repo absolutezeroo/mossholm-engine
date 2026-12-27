@@ -24,11 +24,11 @@ use game_voxel::registry::{BlockType, PropertyId};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+use super::Inventory;
 use super::actions::{Bench, Rejected};
 use super::chances::Drawn;
 use super::containers::Containers;
 use super::system::ItemSystem;
-use super::{Inventory, ItemIds};
 use crate::edit::EditHolds;
 use crate::mechanisms::{BlockWorks, PackWorks};
 use crate::screens::ScreenSession;

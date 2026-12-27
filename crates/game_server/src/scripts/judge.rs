@@ -25,7 +25,7 @@ use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
-use crate::world::{BlockData, WorldClock};
+use crate::world::{BlockData, ChunkMessages, WorldClock};
 
 /// How long a player is told why it was refused.
 const WHY_SECONDS: u32 = 4;
@@ -150,6 +150,8 @@ fn ask_scripts(
     let looked = Looked {
         // Lent without copying a chunk, as for the rest of the scripts' run.
         world: std::mem::take(world),
+        // The edit being decided holds them.
+        messages: ChunkMessages::default(),
         blocks,
         players: std::mem::take(&mut view.players),
         now: view.now,

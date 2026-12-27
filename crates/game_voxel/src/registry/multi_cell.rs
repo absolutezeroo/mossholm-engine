@@ -205,6 +205,13 @@ impl BlockRegistry {
             })
     }
 
+    /// Which part of its block `id` is, from 0; `None` for a block of one cell.
+    #[must_use]
+    pub fn part_of(&self, id: BlockId) -> Option<u8> {
+        let (_, parts, index) = self.parts(id)?;
+        u8::try_from(parts.part_of(index)).ok()
+    }
+
     /// The part `part` of the block `id` is a part of; `None` for a block of one cell or a part it
     /// does not have.
     #[must_use]

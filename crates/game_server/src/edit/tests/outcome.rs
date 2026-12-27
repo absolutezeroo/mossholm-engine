@@ -3,9 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use game_protocol::{ChunkPayload, Edit, EditResult};
-use game_sim::{BodyMotion, EditError};
-use game_voxel::{BlockId, ChunkRevision, ChunkStorage, SubBlockPos};
+use game_protocol::{ChunkPayload, Edit, EditResult, PlaceAim, PlayerId};
+use game_sim::{Applied, BodyMotion, EditError};
+use game_voxel::{BlockId, BlockPos, Cell, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 
 use super::{NO_CAP, NOW, U, brk, editor, fixture};
 use crate::edit::outcome::block_changed;
@@ -441,5 +441,58 @@ fn decisions_hold_what_the_server_read_when_it_decided() {
     assert_eq!(
         plain.acks(&plain_world, |_, _| true).collect::<Vec<_>>(),
         traced.acks(&world, |_, _| true).collect::<Vec<_>>()
+    );
+}
+
+/// A block used is told as the use left it, with what it was; one placed, with what it took the place
+/// of; and the half that went of a mixed cell.
+#[test]
+fn what_a_player_did_is_told_with_what_was_there() {
+    let (one, other) = (BlockId(3), BlockId(4));
+    let applied = |old, new| Applied {
+        pos: BlockPos::new(1, 2, 3),
+        old,
+        new,
+        old_fluid: BlockId::AIR,
+        new_fluid: BlockId::AIR,
+        others: Vec::new(),
+    };
+    let told = |edit, old, new| {
+        let applied = applied(old, new);
+        let deed = Deed::of(edit, PlayerId::FIRST, &applied, ChunkRevision(7));
+        assert_eq!((deed.pos, deed.revision), (applied.pos, ChunkRevision(7)));
+        (deed.did, deed.was, deed.block)
+    };
+    let (block, face, hit) = (BlockPos::new(1, 2, 3), Face::PosY, [0; 3]);
+    let single = Cell::single;
+    let used = Edit::Interact {
+        block,
+        face,
+        hit,
+        expected: one,
+    };
+    let deed = told(used, single(one), single(other));
+    assert_eq!(deed, (Did::Used, one, other));
+    let placed = Edit::Place {
+        against: block,
+        face,
+        block: other,
+        aim: PlaceAim::default(),
+    };
+    let deed = told(placed, single(BlockId::AIR), single(other));
+    assert_eq!(deed, (Did::Placed, BlockId::AIR, other));
+    let deed = told(placed, single(one), single(other));
+    assert_eq!(deed, (Did::Placed, one, other));
+    let deed = told(Edit::Break { block }, single(one), single(BlockId::AIR));
+    assert_eq!(deed, (Did::Broke, one, one));
+    let mixed = Cell {
+        first: one,
+        second: other,
+    };
+    let part = Edit::BreakPart { block, face, hit };
+    assert_eq!(
+        told(part, mixed, single(one)),
+        (Did::Broke, one, other),
+        "the half that went, and what the cell read as"
     );
 }

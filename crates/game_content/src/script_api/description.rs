@@ -12,6 +12,28 @@ const fn field(name: &'static str, kind: Kind, doc: &'static str) -> Field {
 
 const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
+// What every event says of the block of its cell.
+const ORIGIN: Field = field(
+    "origin",
+    Kind::Pos,
+    "The first cell of the block, the same whichever of its cells is meant: `at` for a block \
+     of one cell. What to file a block under.",
+);
+const PART: Field = field(
+    "part",
+    Kind::Count,
+    "Which of its block's cells `at` is, from 0, the first.",
+);
+const WAS: Field = field(
+    "was",
+    Kind::Block,
+    "What `blocks.get` gave there before: `mossholm:air` for an empty cell.",
+);
+const REVISION: Field = field(
+    "revision",
+    Kind::Count,
+    "The number of the chunk of `at` once this was done, as `blocks.revision` gives it.",
+);
 const SLOT: Field = field("slot", Kind::Count, "The slot, from 1.");
 /// What new items carry, and what a stack is to carry from now on.
 const DATA_GIVEN: Field = Field {
@@ -96,7 +118,15 @@ pub const API: &[Module] = &[
             Event {
                 name: "broken",
                 doc: "A player broke a block.",
-                fields: &[PLAYER, AT, field("block", Kind::Block, "What was there.")],
+                fields: &[
+                    PLAYER,
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "What was there."),
+                    WAS,
+                    REVISION,
+                ],
             },
             Event {
                 name: "placed",
@@ -104,7 +134,11 @@ pub const API: &[Module] = &[
                 fields: &[
                     PLAYER,
                     AT,
+                    ORIGIN,
+                    PART,
                     field("block", Kind::Block, "What is there now."),
+                    WAS,
+                    REVISION,
                 ],
             },
             Event {
@@ -114,7 +148,11 @@ pub const API: &[Module] = &[
                 fields: &[
                     PLAYER,
                     AT,
+                    ORIGIN,
+                    PART,
                     field("block", Kind::Block, "What is there now."),
+                    WAS,
+                    REVISION,
                 ],
             },
             Event {
@@ -123,7 +161,49 @@ pub const API: &[Module] = &[
                       block that reads one, as it comes or goes. That script alone hears it. To \
                       send one, `blocks.set` a block that gives a signal, in the state where it \
                       does.",
-                fields: &[AT, field("block", Kind::Block, "What is there now.")],
+                fields: &[
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "What is there now."),
+                    WAS,
+                    REVISION,
+                    field(
+                        "strength",
+                        Kind::Count,
+                        "How strong the signal that comes to the block is as it answers, from 0 to 15: 0 too for \
+                         one already gone that it answers all the same.",
+                    ),
+                    field("came", Kind::Flag, "Whether a signal came, or went."),
+                ],
+            },
+            Event {
+                name: "matched",
+                doc: "The structure around a block that names this script (`script(id: ..)`) came, or \
+                      is there no more: a block with a `matches`, once it shows it. That script alone \
+                      hears it.",
+                fields: &[
+                    AT,
+                    ORIGIN,
+                    PART,
+                    field("block", Kind::Block, "What is there now."),
+                    WAS,
+                    REVISION,
+                    field("stands", Kind::Flag, "Whether the structure is there now."),
+                    field(
+                        "turns",
+                        Kind::Count,
+                        "How it stands: so many quarter turns from the drawing of its file, 0 to 3, \
+                         counter-clockwise seen from above. One turn sends what is drawn to the north to \
+                         the west. 0 when it is there no more.",
+                    ),
+                    field(
+                        "mirrored",
+                        Kind::Flag,
+                        "Whether it stands the other way round, the east of the drawing to the west, before \
+                         it is turned.",
+                    ),
+                ],
             },
         ],
         reads: &[
@@ -148,12 +228,46 @@ pub const API: &[Module] = &[
                 takes: &[AT],
                 gives: Type::Optional(Kind::Value),
             },
+            Read {
+                name: "origin",
+                doc: "The first cell of the block of a cell, the same for every cell of a block of several: \
+                      the cell itself for any other. Nothing where the world is not loaded or ends.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Pos),
+            },
+            Read {
+                name: "revision",
+                doc: "The number of the chunk of a cell: one more at each change of the chunk, whichever of \
+                      its cells it is, and 0 again after 2^32. Not the one an event gave: something changed \
+                      since, so look again. Nothing where the world is not loaded, nor while an action is \
+                      decided.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "properties",
+                doc: "The properties of a block's state by name, a table: booleans, numbers, and strings for \
+                      the rest. Nothing for a name that is no block's.",
+                takes: &[field("block", Kind::Block, "The block.")],
+                gives: Type::Optional(Kind::Value),
+            },
         ],
         commands: &[
             Command {
                 name: "set",
-                doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
-                takes: &[AT, field("block", Kind::Block, "What to put there.")],
+                doc: "Puts a block in a loaded cell. `mossholm:air` empties it. With `was`, only if the cell \
+                      holds that then, else it is refused: for what was decided from an event or late. A block \
+                      of several cells changes whole, whichever is named, and only to another state of its \
+                      own.",
+                takes: &[
+                    AT,
+                    field("block", Kind::Block, "What to put there."),
+                    Field {
+                        name: "was",
+                        of: Type::Optional(Kind::Block),
+                        doc: "What the cell has to hold, `mossholm:air` for an empty one: no condition when left out.",
+                    },
+                ],
             },
             Command {
                 name: "set_data",

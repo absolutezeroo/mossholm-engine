@@ -20,6 +20,28 @@ impl ScriptWorld for Flat {
         (at.1 == 0).then(|| "ns:block".to_owned())
     }
 
+    fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+        (at.1 == 0).then_some((at.0, 0, 0))
+    }
+
+    fn revision(&self, at: (i32, i32, i32)) -> Option<u32> {
+        (at.1 == 0).then_some(u32::MAX)
+    }
+
+    fn properties(&self, block: &str) -> Option<ScriptParam> {
+        let fields = [
+            ("lit", ScriptParam::Bool(true)),
+            ("power", ScriptParam::Int(3)),
+            ("facing", ScriptParam::Text("north".to_owned())),
+        ];
+        let fields = fields.map(|(key, value)| (key.to_owned(), value));
+        match block {
+            "ns:block[facing=north,lit=true,power=3]" => Some(ScriptParam::Map(fields.into())),
+            "ns:plain" => Some(ScriptParam::Map(std::collections::BTreeMap::new())),
+            _ => None,
+        }
+    }
+
     fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
         (player == 7).then_some((1, 2, 3))
     }
@@ -177,7 +199,11 @@ fn broken(player: u32) -> Event {
     Event::BlocksBroken(BlocksBrokenEvent {
         player,
         at: Pos { x: 4, y: 0, z: -4 },
+        origin: Pos { x: 4, y: -1, z: -4 },
+        part: 1,
         block: "ns:block".to_owned(),
+        was: "ns:block".to_owned(),
+        revision: 3_000_000_000,
     })
 }
 
@@ -349,7 +375,11 @@ fn scripts_hear_an_event_in_the_order_loaded() {
     host.push(Event::BlocksUsed(BlocksUsedEvent {
         player: 1,
         at: Pos { x: 0, y: 0, z: 0 },
+        origin: Pos { x: 0, y: 0, z: 0 },
+        part: 0,
         block: "ns:block".to_owned(),
+        was: "ns:block".to_owned(),
+        revision: 1,
     }));
     let tick = run(&mut host);
     let who: Vec<&str> = tick
@@ -1291,17 +1321,137 @@ fn a_script_reads_where_a_player_looks_and_what_its_slots_hold() {
 
 #[test]
 fn a_script_hears_a_signal_reach_a_block_of_its_own() {
-    let mut host = loaded(r#"blocks.on_signalled(function(e) print(e.at.x, e.block) end)"#);
+    let mut host = loaded(
+        r#"blocks.on_signalled(function(e)
+            print(e.at.x, e.block, e.was, e.strength, e.came)
+        end)"#,
+    );
     let at = Pos { x: 1, y: 2, z: 3 };
-    let block = "ns:block[lit=true]".to_owned();
     host.tell(
         "ns:test",
-        Event::BlocksSignalled(BlocksSignalledEvent { at, block }),
+        Event::BlocksSignalled(BlocksSignalledEvent {
+            at,
+            origin: at,
+            part: 0,
+            block: "ns:block[lit=true]".to_owned(),
+            was: "ns:block[lit=false]".to_owned(),
+            revision: 4,
+            strength: 15,
+            came: true,
+        }),
     );
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
-    assert_eq!(lines, ["1\tns:block[lit=true]"]);
+    assert_eq!(
+        lines,
+        ["1\tns:block[lit=true]\tns:block[lit=false]\t15\ttrue"]
+    );
+}
+
+#[test]
+fn a_script_hears_the_structure_of_its_block_come() {
+    let mut host = loaded(
+        r#"blocks.on_matched(function(e)
+            print(e.at.x, e.block, e.was, e.stands, e.turns, e.mirrored)
+        end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    host.tell(
+        "ns:test",
+        Event::BlocksMatched(BlocksMatchedEvent {
+            at,
+            origin: at,
+            part: 0,
+            block: "ns:block[formed=true]".to_owned(),
+            was: "ns:block[formed=false]".to_owned(),
+            revision: 4,
+            stands: true,
+            turns: 3,
+            mirrored: true,
+        }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        ["1\tns:block[formed=true]\tns:block[formed=false]\ttrue\t3\ttrue"]
+    );
+}
+
+#[test]
+fn an_event_says_which_block_it_is_what_it_was_and_when() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            assert(e.origin.x == 4 and e.origin.y == -1 and e.part == 1)
+            assert(e.was == "ns:block")
+            -- Past what a signed number of 32 bits holds.
+            assert(e.revision == 3000000000)
+            assert(not pcall(function() e.origin.x = 1 end))
+        end)"#,
+    );
+    host.push(broken(7));
+    assert_eq!(run(&mut host).failures, []);
+}
+
+#[test]
+fn a_script_asks_for_the_origin_the_number_and_the_properties_of_a_block() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local origin = blocks.origin(e.at)
+            assert(origin.x == 4 and origin.z == 0)
+            assert(blocks.revision(e.at) == 4294967295)
+            local high = { x = 0, y = 9, z = 0 }
+            assert(blocks.origin(high) == nil and blocks.revision(high) == nil)
+            local has = blocks.properties("ns:block[facing=north,lit=true,power=3]")
+            assert(has.lit == true and has.power == 3 and has.facing == "north")
+            assert(next(blocks.properties("ns:plain")) == nil)
+            assert(blocks.properties("ns:nothing") == nil)
+        end)"#,
+    );
+    host.push(broken(7));
+    assert_eq!(run(&mut host).failures, []);
+    for source in [
+        "blocks.origin(5)",
+        "blocks.revision({ x = 0.5, y = 0, z = 0 })",
+        "blocks.properties(nil)",
+        "blocks.properties(string.rep('x', 300))",
+        "while true do blocks.origin(event.at) end",
+        "while true do blocks.properties('ns:plain') end",
+    ] {
+        failure_of(source);
+    }
+    // Asked of the world, which is there in a handler alone.
+    refused_at_load("blocks.revision({ x = 0, y = 0, z = 0 })");
+}
+
+#[test]
+fn a_block_is_asked_for_only_where_another_is() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            blocks.set(e.at, "ns:new", "mossholm:air")
+            blocks.set(e.at, "ns:new")
+            blocks.set(e.at, "ns:new", nil)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let conditions: Vec<Option<String>> = (tick.commands.into_iter())
+        .filter_map(|asked| match asked.command {
+            Command::BlocksSet(set) => Some(set.was),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(conditions, [Some("mossholm:air".to_owned()), None, None]);
+    for source in [
+        "blocks.set(event.at, 'ns:new', 5)",
+        "blocks.set(event.at, 'ns:new', false)",
+        "blocks.set(event.at, 'ns:new', string.rep('x', 300))",
+    ] {
+        failure_of(source);
+    }
 }
 
 #[test]
