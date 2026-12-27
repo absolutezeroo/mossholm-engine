@@ -101,3 +101,5 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0092 | [Drops and recipes are pack data, and recipes name a kind of place](0092-drops-and-recipes-are-pack-data-and-recipes-name-a-kind-of-place.md) | Proposed (2026-12-27) |
 | 0093 | [What a field does is worked out on both sides, from an index of the fields by chunk](0093-what-a-field-does-is-worked-out-on-both-sides-from-an-index-by-chunk.md) | Proposed (2026-12-27) |
 | 0094 | [A structure built block by block is looked for around its core, which remembers how far it is right](0094-a-structure-is-looked-for-around-its-core.md) | Proposed (2026-12-27) |
+| 0095 | [A creature belongs to its chunk, moves by a player's inputs, and is told by messages](0095-a-creature-belongs-to-its-chunk-moves-by-a-player-s-inputs-and-is-told-by-messages.md) | Proposed (2026-12-27) |
+| 0096 | [A creature picks among the deeds of its file, by rank then by weight](0096-a-creature-picks-among-the-deeds-of-its-file-by-rank-then-by-weight.md) | Proposed (2026-12-27) |
