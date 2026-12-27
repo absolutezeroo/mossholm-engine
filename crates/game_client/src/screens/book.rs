@@ -30,7 +30,7 @@ use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
-use super::made::{MadeNow, laid};
+use super::made::{Answer, MadeNow, laid};
 use super::slots::{ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, wipe};
 use super::tip::{in_words, item_name};
 use super::view::{SlotNode, SlotStyle, covering};
@@ -745,6 +745,7 @@ pub(super) fn click(
     now: Res<'_, MadeNow>,
     keys: Option<Res<'_, ButtonInput<KeyCode>>>,
     mut book: ResMut<'_, Book>,
+    mut answer: ResMut<'_, Answer>,
     mut requests: MessageWriter<'_, ScreenRequest>,
 ) {
     let (cell, tab) = (cells.get(click.entity).ok(), tabs.get(click.entity).ok());
@@ -773,6 +774,8 @@ pub(super) fn click(
     } else {
         there.map_or(1, |made| made.times.saturating_add(1))
     };
+    // A grid that is filled is not answered: what was said of the click before no longer holds.
+    answer.0 = None;
     requests.write(ScreenRequest::Slot(SlotAction::FillGrid { recipe, times }));
 }
 
