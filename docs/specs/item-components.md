@@ -68,8 +68,8 @@ sources whole before their decision record.
    names its empty one; a projectile names nobody.
 2. **What changes the body or the hands is a status** (ADR 0086). No second system of bonuses: one place adds them
    up, predicts them and shows them.
-3. **A use is judged by the server on the stack in the selected slot**, never on what the message claims. Where
-   items are free (cheats) no stack is held: the item last told by `Hold` counts, and nothing is worn or taken.
+3. **A use is judged by the server on the stack in the selected slot**, never on what the message claims. In a
+   mode with `free_items` (ADR 0099) it is that stack too, and nothing is worn, taken nor waited for.
 4. **What goes and what it does are one commit** (INV-23, INV-24). If the journal refuses, nothing happens.
 5. **Nothing at rest costs anything** (INV-30): a cooldown is a date, a status is computed when what is held or worn
    changes, never at each tick.
@@ -199,7 +199,7 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
 | The recipe's name has a file already | refused at load, the item's file named |
 | Its last use | a sound and particles (`assets/items/`: `breaks`, else what `assets/ui/items.ron` says of every item), told to those near, and the slot drawn broken; not told of one that ends in a grid |
 | Two uses in one tick at the last one | the second finds it broken: nothing is taken |
-| Free builders | nothing wears, as today |
+| A mode with `free_items` | nothing wears in the hand; a grid takes what its recipe takes, uses included |
 
 ### Cooldown
 
