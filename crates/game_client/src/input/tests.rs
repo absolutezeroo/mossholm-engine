@@ -97,6 +97,7 @@ fn the_defaults_are_the_keys_the_game_always_had() {
         ("KeyT", action::CONSOLE),
         ("KeyB", action::EMOTES),
         ("KeyI", action::INVENTORY),
+        ("KeyG", action::THROW),
         ("Digit1", action::SLOTS[0]),
         ("Digit2", action::SLOTS[1]),
         ("Digit3", action::SLOTS[2]),

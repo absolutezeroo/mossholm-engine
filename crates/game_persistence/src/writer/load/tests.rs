@@ -4,7 +4,11 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
-use game_voxel::{BlockId, BlockPos, ChunkRevision, ChunkStorage, chunk::MAX_COMPRESSED_CHUNK_LEN};
+use game_protocol::ItemId;
+use game_voxel::{
+    BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SubBlockPos,
+    chunk::MAX_COMPRESSED_CHUNK_LEN,
+};
 use sqlx::{ConnectOptions, Connection};
 
 use super::load_with;
@@ -14,8 +18,8 @@ use crate::test_support::{
     release_write_lock, uniform_checkpoint,
 };
 use crate::{
-    ChunkKey, ChunkLoads, DbError, DbSettings, ItemOp, ItemOwner, ItemSlot, LoadAnswer, Outcome,
-    Request, Stack, StoredChunk, TickBatch, WorldDb,
+    ChunkKey, ChunkLoads, DbClient, DbError, DbSettings, ItemOp, ItemOwner, ItemSlot, LoadAnswer,
+    LyingPlace, LyingWrite, Outcome, Request, Stack, StoredChunk, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -587,6 +591,126 @@ fn a_containers_stacks_are_read_by_its_cell() {
     assert_eq!(load(beside).expect("read"), []);
     let outside = BlockPos::new(0, i32::MAX, 0);
     assert!(matches!(load(outside), Err(DbError::InvalidRead(_))));
+    drop(client);
+    writer.shutdown().unwrap();
+}
+
+/// What lies in a chunk is read with where it lies, wherever it came from; one picked up or destroyed leaves
+/// no row, and the opening names the chunks where some are left.
+#[test]
+fn what_lies_in_a_chunk_is_read_with_its_place() {
+    let temp = TempDir::new("lying-load");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let commit = |client: &mut DbClient, batch| {
+        let done = client.call_blocking(Request::CommitTick(batch));
+        assert!(matches!(done, Ok(Outcome::TickCommitted(_))), "{done:?}");
+    };
+    let (here, beside) = (ChunkPos::new(-3, 1, 2), ChunkPos::new(-2, 1, 2));
+    let first = client
+        .reserve_item_ids_blocking(NonZeroU32::new(8).unwrap())
+        .unwrap();
+    let ids: Vec<ItemId> = std::iter::successors(Some(first), |id| id.next())
+        .take(3)
+        .collect();
+    let three = NonZeroU16::new(3).unwrap();
+    let on = |item, chunk, slot| Stack {
+        item,
+        at: ItemSlot {
+            owner: ItemOwner::Lying(chunk),
+            slot,
+        },
+        quantity: three,
+    };
+    let create = |item, slot| ItemOp::Create {
+        stack: on(item, here, slot),
+        name: "ns:thing".to_owned(),
+    };
+    let at = |x, left| LyingPlace {
+        at: SubBlockPos::new(x, 5, -6),
+        left,
+    };
+    let write = |chunk, item, place| LyingWrite {
+        chunk: ChunkKey::of(chunk).unwrap(),
+        item,
+        place,
+    };
+    let batch = TickBatch {
+        items: vec![create(ids[0], 4), create(ids[1], 0), create(ids[2], 2)],
+        lying: vec![
+            write(here, ids[0], at(1, Some(90))),
+            write(here, ids[1], at(2, None)),
+        ],
+        ..Default::default()
+    };
+    commit(&mut client, batch);
+    let load = |chunk| {
+        let mut pending = loads
+            .try_load_lying(ChunkKey::of(chunk).unwrap())
+            .expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer.expect("read"),
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let found = |chunk| -> Vec<(ItemId, u16, Option<LyingPlace>)> {
+        let lying = load(chunk).into_iter();
+        lying
+            .map(|lying| (lying.stack.item, lying.stack.slot, lying.place))
+            .collect()
+    };
+    // The one whose place was never written is there all the same.
+    assert_eq!(
+        found(here),
+        [
+            (ids[1], 0, Some(at(2, None))),
+            (ids[2], 2, None),
+            (ids[0], 4, Some(at(1, Some(90)))),
+        ]
+    );
+    assert_eq!(found(beside), []);
+
+    // One goes over into the other chunk, one goes into a container, one is gone.
+    let cell = BlockPos::new(1, 2, 3);
+    let batch = TickBatch {
+        items: vec![
+            ItemOp::Move {
+                from: on(ids[0], here, 4),
+                to: on(ids[0], beside, 0).at,
+            },
+            ItemOp::Move {
+                from: on(ids[1], here, 0),
+                to: ItemSlot {
+                    owner: ItemOwner::Block(cell),
+                    slot: 0,
+                },
+            },
+            ItemOp::Destroy {
+                from: on(ids[2], here, 2),
+                count: three,
+            },
+        ],
+        // Told of one that somebody took in the same tick: left alone.
+        lying: vec![
+            write(beside, ids[0], at(9, Some(60))),
+            write(here, ids[1], at(9, None)),
+        ],
+        ..Default::default()
+    };
+    commit(&mut client, batch);
+    assert_eq!(found(here), []);
+    assert_eq!(found(beside), [(ids[0], 0, Some(at(9, Some(60))))]);
+    let chunks = client.lying_chunks_blocking().unwrap();
+    assert_eq!(chunks, [ChunkKey::of(beside).unwrap()]);
     drop(client);
     writer.shutdown().unwrap();
 }

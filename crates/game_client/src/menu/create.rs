@@ -1,6 +1,7 @@
 //! The world creation form (`MenuScreen::CreateWorld`): a name (any text, checked
 //! again by the binary), an optional seed (digits only, `EditableTextFilter`; empty =
-//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031), the
+//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031), what becomes of
+//! the stacks of who dies (a toggle, what the game proposes: for good too, ADR 0091), the
 //! game and its packs when there is something to choose ([`packs`]),
 //! Create (or Enter in a field) and Cancel. Create asks the binary
 //! ([`SoloRequest::Create`]) and returns to the world list, which shows the new world, or why
@@ -18,6 +19,7 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextFilter};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
+use game_content::pack::OnDeath;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
@@ -50,10 +52,33 @@ struct Submitted(bool);
 struct Choices {
     /// Whether it will allow cheats.
     cheats: bool,
+    /// What becomes of the stacks of who dies, once the player chose; until then what the game
+    /// proposes.
+    on_death: Option<OnDeath>,
     /// Its game pack; `None` when the binary named none ([`InstalledGames`]).
     game: Option<String>,
     /// The packs added to it, by id.
     packs: BTreeSet<String>,
+}
+
+impl Choices {
+    /// What becomes of the stacks of who dies in the world, as it would be made now.
+    fn on_death(&self, installed: &InstalledGames) -> OnDeath {
+        let proposed = || {
+            let mut games = installed.0.iter();
+            let game = games.find(|game| self.game.as_ref() == Some(&game.id));
+            game.map(|game| game.on_death).unwrap_or_default()
+        };
+        self.on_death.unwrap_or_else(proposed)
+    }
+}
+
+/// The label of the toggle for the stacks of who dies.
+fn on_death_label(on_death: OnDeath, texts: &Texts) -> String {
+    texts.get(match on_death {
+        OnDeath::Drop => "mossholm.create.on_death_drop",
+        OnDeath::Keep => "mossholm.create.on_death_keep",
+    })
 }
 
 /// The cheats toggle's label.
@@ -69,6 +94,7 @@ fn cheats_label(allowed: bool, texts: &Texts) -> String {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum CreateAction {
     ToggleCheats,
+    ToggleOnDeath,
     Create,
     Cancel,
 }
@@ -132,6 +158,7 @@ fn draw(
     let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
             "allow-cheats" => button.insert(CreateAction::ToggleCheats),
+            "on-death" => button.insert(CreateAction::ToggleOnDeath),
             "create" => button.insert(CreateAction::Create),
             "cancel" => button.insert((CreateAction::Cancel, EscapePresses::Screen)),
             _ => return false,
@@ -140,6 +167,7 @@ fn draw(
     };
     let value = |name: &str| match name {
         "cheats" => Some(cheats_label(choices.cheats, texts)),
+        "on-death" => Some(on_death_label(choices.on_death(installed), texts)),
         // Nothing to say until the form is sent.
         "error" => Some(String::new()),
         _ => None,
@@ -260,6 +288,7 @@ fn submit(
                 name,
                 seed,
                 allow_cheats: choices.cheats,
+                on_death: choices.on_death,
                 game: choices.game.clone(),
                 packs: choices.packs.iter().cloned().collect(),
             });
@@ -279,7 +308,7 @@ fn on_activate(
     screen: Option<Res<'_, State<MenuScreen>>>,
     fields: Query<'_, '_, (&UiField, &EditableText)>,
     mut values: Query<'_, '_, (&MenuValue, &mut Text)>,
-    mut choices: ResMut<'_, Choices>,
+    (installed, mut choices): (Res<'_, InstalledGames>, ResMut<'_, Choices>),
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
     texts: Res<'_, Texts>,
@@ -295,6 +324,14 @@ fn on_activate(
         CreateAction::ToggleCheats => {
             choices.cheats = !choices.cheats;
             show_value(&mut values, "cheats", &cheats_label(choices.cheats, &texts));
+        }
+        CreateAction::ToggleOnDeath => {
+            let other = match choices.on_death(&installed) {
+                OnDeath::Drop => OnDeath::Keep,
+                OnDeath::Keep => OnDeath::Drop,
+            };
+            choices.on_death = Some(other);
+            show_value(&mut values, "on-death", &on_death_label(other, &texts));
         }
         CreateAction::Create => submit(
             &mut submitted,

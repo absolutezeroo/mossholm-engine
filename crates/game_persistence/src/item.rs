@@ -2,21 +2,25 @@
 //! did to them ([`ItemOp`], `item/batch.rs`). Values read back are untrusted: the decoder is at
 //! least as strict as its columns' `CHECK`s and answers [`DbError::Corrupt`] otherwise. Writes
 //! are in the tick batch (`database/items.rs`); a player's stacks come with its load
-//! (`writer/load/player.rs`).
+//! (`writer/load/player.rs`), a container's and those lying in a chunk (`item/lying.rs`) by loads of
+//! their own.
 
 mod batch;
 mod load;
+mod lying;
 
 use std::num::NonZeroU16;
 
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
-use game_voxel::{BlockPos, CHUNK_SIZE, WORLD_HALF_EXTENT, WORLD_MIN_Y};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, WORLD_HALF_EXTENT, WORLD_MIN_Y};
 
-use crate::DbError;
+use crate::{ChunkKey, DbError};
 
 pub use batch::ItemOp;
 pub(crate) use load::stacks_of;
+pub use lying::{LyingPlace, LyingWrite, StoredLying};
+pub(crate) use lying::{LyingRow, place_from_db, place_to_db};
 
 /// The most stacks one player may hold: a bound on what a load allocates from an untrusted file,
 /// far above any inventory.
@@ -24,6 +28,9 @@ pub const MAX_PLAYER_STACKS: usize = 1024;
 
 /// The most stacks one container may hold, as a screen shows at most that many slots.
 pub const MAX_CONTAINER_STACKS: usize = 256;
+
+/// The most stacks that may lie in one chunk.
+pub const MAX_LYING_STACKS: usize = 4096;
 
 /// The most stacks held inside the stacks of one player or container, all together: the same bound
 /// for a file that is not to be believed.
@@ -43,9 +50,14 @@ pub enum ItemOwner {
     /// The container in that cell of the world (ADR 0088).
     Block(BlockPos),
     /// The stack that holds it, a disk or a bag (`docs/specs/mod-data.md`). A holder is held by a
-    /// player or a container, never by another.
+    /// player, a container or a chunk, never by another.
     Item(ItemId),
+    /// Nobody: it lies in that chunk of the world (ADR 0091), where [`LyingPlace`] says.
+    Lying(ChunkPos),
 }
+
+/// The `owner_kind` of [`ItemOwner::Lying`].
+pub(crate) const LYING: i64 = 3;
 
 impl ItemOwner {
     /// Its `owner_kind` and `owner_id` columns.
@@ -55,6 +67,8 @@ impl ItemOwner {
             Self::Block(cell) => (1, cell_id(cell)),
             // An id past the column's is refused by it: no owner is numbered 0.
             Self::Item(item) => (2, i64::try_from(item.get()).unwrap_or(0)),
+            // Nor a chunk outside the world, which has no key.
+            Self::Lying(chunk) => (LYING, ChunkKey::of(chunk).map_or(0, ChunkKey::get)),
         }
     }
 }

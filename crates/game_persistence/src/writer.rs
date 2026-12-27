@@ -30,13 +30,15 @@ use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
 use crate::request::Envelope;
 use crate::{
-    DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
+    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId,
+    SendError,
 };
 pub(crate) use load::load_chunk;
 pub use load::{
-    ChunkLoads, ContainerLoadAnswer, LoadAnswer, MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE,
-    PendingContainerLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup,
-    SkyAnswer, StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError,
+    ChunkLoads, ContainerLoadAnswer, LoadAnswer, LyingLoadAnswer, MAX_JOURNAL_ROWS,
+    MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingLyingLoad, PendingPlayerLoad,
+    PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer,
+    SurfaceAnswer, TryLoadError,
 };
 use load::{LoadQueues, LoadRequest};
 #[cfg(any(test, feature = "test-support"))]
@@ -255,6 +257,14 @@ impl DbClient {
         match self.call_blocking(Request::ModData)? {
             Outcome::ModData(entries) => Ok(entries),
             other => Err(unexpected("ModData", &other)),
+        }
+    }
+
+    /// The chunks where stacks lie, each once (start-up).
+    pub fn lying_chunks_blocking(&mut self) -> Result<Vec<ChunkKey>, DbError> {
+        match self.call_blocking(Request::LyingChunks)? {
+            Outcome::LyingChunks(chunks) => Ok(chunks),
+            other => Err(unexpected("LyingChunks", &other)),
         }
     }
 

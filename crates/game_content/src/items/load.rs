@@ -6,7 +6,8 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check,
+    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemType, LyingItems, LyingRules,
+    MAX_ITEM_FILE_BYTES, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -46,6 +47,9 @@ struct ItemFile {
     /// consumed when no block is aimed at.
     #[serde(default)]
     consumed: Option<ConsumedRules>,
+    /// What becomes of its stacks when they lie in the world.
+    #[serde(default)]
+    lies: Option<LyingRules>,
 }
 
 #[derive(Deserialize)]
@@ -68,12 +72,12 @@ struct Most {
 }
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
-/// a file changing the block item of its name; and what consuming them does. An item that breaks a
-/// rule is left out and reported in `errors`.
+/// a file changing the block item of its name; what consuming them does; and what becomes of those
+/// that lie in the world. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
-) -> (Vec<ItemType>, ConsumedItems) {
+) -> (Vec<ItemType>, ConsumedItems, LyingItems) {
     let blocks: BTreeSet<&str> = packs
         .iter()
         .flat_map(|pack| pack.blocks)
@@ -96,6 +100,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         })
         .collect();
     let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();
+    let mut lying: BTreeMap<String, LyingRules> = BTreeMap::new();
     // Where the items that leave another were read, and what they leave.
     let mut leaves: Vec<(String, String, String)> = Vec::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
@@ -120,6 +125,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 }
             };
             let rules = read.consumed.take();
+            let lies = read.lies.take();
             let mut item = item_of(name.clone(), read, items.get(&name));
             if let Some(rules) = rules {
                 for problem in rules.problems(pack.manifest) {
@@ -134,6 +140,16 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     leaves.push((file.clone(), name.clone(), left.clone()));
                 }
                 consumed.insert(name.clone(), rules);
+            }
+            if let Some(lies) = lies {
+                if let Some(problem) = lies.problem() {
+                    let name = name.clone();
+                    errors.push(ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadLies { name, problem },
+                    });
+                }
+                lying.insert(name.clone(), lies);
             }
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
@@ -153,7 +169,11 @@ pub(crate) fn load_items<S: AsRef<str>>(
             errors.push(ContentError::Item { at, error });
         }
     }
-    (items.into_values().collect(), ConsumedItems(consumed))
+    (
+        items.into_values().collect(),
+        ConsumedItems(consumed),
+        LyingItems(lying),
+    )
 }
 
 fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {

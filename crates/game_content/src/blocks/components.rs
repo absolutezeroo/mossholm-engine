@@ -713,6 +713,10 @@ pub enum Component {
     /// A fall onto it harms less (ADR 0086): by `percent` hundredths, 100 for no harm at all. Of the
     /// blocks a body lands on at once, the one that takes the most counts.
     Cushions { percent: u8 },
+    /// The stacks of items that lie against it, on it or in its cell when nothing of it collides are
+    /// destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack:name`, a file of
+    /// `harms/`) or the one that is a kind of.
+    DestroysItems { harm: String },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     /// The script `id` reads `params` with `blocks.params` for this block: the one of the
     /// root list, one in a permutation being read by nothing yet.
@@ -901,6 +905,7 @@ pub const fn scope(component: &Component) -> Scope {
         Component::Script { .. }
         | Component::Hurts { .. }
         | Component::Cushions { .. }
+        | Component::DestroysItems { .. }
         | Component::Container { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
@@ -958,6 +963,7 @@ impl Component {
             Self::Signal { .. } => "signal",
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
+            Self::DestroysItems { .. } => "destroys_items",
             Self::Script { .. } => "script",
             Self::Container { .. } => "container",
         }
@@ -1017,6 +1023,7 @@ impl Component {
             | Self::Lift { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
+            | Self::DestroysItems { .. }
             | Self::Script { .. } => false,
         }
     }

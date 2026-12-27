@@ -1,0 +1,744 @@
+//! The stacks that lie in the world, as the item system changes them (ADR 0091): thrown, picked up, joined
+//! with one like them, given to the next chunk or gone, each an operation of the tick's batch before anything
+//! moves (INV-23). `crate::lying` says where they are; what they are is here, by chunk.
+//!
+//! One pass a tick ([`lie`]): it reads the stacks of the chunks that came, moves those that move, ends those
+//! whose time is over, then gives each player what they walk over. What rests, far from everybody, costs it
+//! nothing (INV-30).
+
+mod death;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU16;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_content::items::ItemRegistry;
+use game_persistence::{
+    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, PendingLyingLoad,
+    Stack as SavedStack, StoredLying,
+};
+use game_protocol::{LyingEnd, LyingId, PlayerId};
+use game_sim::{
+    Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, SimPos, TICK_HZ, VoxelWorld,
+};
+use game_voxel::{Aabb, BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+
+use super::actions::{Sides, apply, apply_across};
+use super::system::ItemSystem;
+use super::{HeldStack, Inventory, SelectedSlot, StackData};
+use crate::edit::FrameEdits;
+use crate::gauges::Dead;
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, step};
+use crate::session::{Placing, SessionPlayer};
+use crate::streaming::ChunkHolders;
+use crate::world::{ChunkSaves, WorldClock, WorldLoads};
+
+pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
+
+/// How far around the box of a player they pick stacks up: aside, and above and below.
+const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;
+const REACHED_ABOVE: i32 = SUB_BLOCK_UNITS / 2;
+/// How far around one that comes to rest another like it is joined.
+const JOINED_AROUND: i32 = SUB_BLOCK_UNITS / 2;
+/// The ticks before anybody picks up one that was thrown, and before who threw it does.
+const TAKEN_AFTER: u64 = TICK_HZ as u64 / 2;
+const TAKEN_BACK_AFTER: u64 = 2 * TICK_HZ as u64;
+/// How many whose time is over go in one tick.
+const ENDED_PER_TICK: usize = 64;
+/// The ticks before a read that failed is asked again.
+const READ_AGAIN: u64 = TICK_HZ as u64;
+
+/// What the stacks of [`Lying`] are, by chunk and slot: only the item system changes it.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct LyingStacks(BTreeMap<ChunkPos, Inventory>);
+
+/// What the item system needs of the stacks that lie somewhere; none of it where no stack can (tests).
+#[derive(SystemParam)]
+pub(super) struct Ground<'w> {
+    lying: Option<ResMut<'w, Lying>>,
+    stacks: Option<ResMut<'w, LyingStacks>>,
+    limits: Option<Res<'w, LyingLimits>>,
+    rules: Option<Res<'w, LyingRules>>,
+    clock: Option<Res<'w, WorldClock>>,
+}
+
+impl Ground<'_> {
+    pub(super) fn open(&mut self) -> Option<Floor<'_>> {
+        Some(Floor {
+            lying: self.lying.as_deref_mut()?,
+            stacks: &mut self.stacks.as_deref_mut()?.0,
+            limits: **self.limits.as_ref()?,
+            rules: self.rules.as_deref(),
+            now: self.clock.as_ref()?.ticks(),
+        })
+    }
+}
+
+/// Where stacks lie and what they are, at one moment.
+pub(super) struct Floor<'a> {
+    lying: &'a mut Lying,
+    stacks: &'a mut BTreeMap<ChunkPos, Inventory>,
+    limits: LyingLimits,
+    /// What the packs say of them.
+    rules: Option<&'a LyingRules>,
+    /// Of the `WorldClock`.
+    now: u64,
+}
+
+impl Floor<'_> {
+    /// Where one more may lie in `chunk`, those alike there made one first if it is full. `None`: nowhere.
+    pub(super) fn slot(
+        &mut self,
+        chunk: ChunkPos,
+        items: &ItemRegistry,
+        saves: &mut ChunkSaves,
+    ) -> Option<ItemSlot> {
+        self.slot_among(chunk, self.limits.per_chunk, With { items, saves })
+    }
+
+    /// The same, in a chunk that holds `most`.
+    fn slot_among(&mut self, chunk: ChunkPos, most: usize, with: With<'_>) -> Option<ItemSlot> {
+        let With { items, saves } = with;
+        if !chunk.is_in_world() || !self.lying.ready(chunk) {
+            return None;
+        }
+        let mut slot = self.lying.free_slot(chunk, most);
+        if slot.is_none() {
+            self.gather(chunk, items, saves);
+            slot = self.lying.free_slot(chunk, most);
+        }
+        Some(place_of(chunk, slot?))
+    }
+
+    /// What lies in `chunk`, to be changed by an operation.
+    pub(super) fn inventory(&mut self, chunk: ChunkPos) -> &mut Inventory {
+        self.stacks.entry(chunk).or_default()
+    }
+
+    /// The stack an operation has just put in `at` flies as `body` says, thrown by `thrower`.
+    pub(super) fn thrown(
+        &mut self,
+        (chunk, slot): (ChunkPos, u16),
+        body: LyingBody,
+        thrower: PlayerId,
+        items: &ItemRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
+            return;
+        };
+        let lifetime = self.lifetime(&held.name, self.limits.lifetime);
+        self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves);
+    }
+
+    /// The stack an operation has just put in `at` moves as `body` says and goes after `lifetime` ticks, if it
+    /// goes; `thrower` waits longer than others to have it back.
+    fn comes(
+        &mut self,
+        (chunk, slot): (ChunkPos, u16),
+        (body, lifetime, thrower): (LyingBody, Option<u64>, Option<PlayerId>),
+        items: &ItemRegistry,
+        saves: &mut ChunkSaves,
+    ) {
+        let now = self.now;
+        let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
+            return;
+        };
+        let lies = Lies {
+            at: (chunk, slot),
+            item: held.item,
+            body,
+            kind: items.id_of(&held.name),
+            count: held.quantity,
+            until: lifetime.map(|ticks| now.saturating_add(ticks)),
+            taken_from: now.saturating_add(TAKEN_AFTER),
+            thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
+        };
+        self.lying.put(lies, true);
+        record_place(saves, &lies, now);
+    }
+
+    /// The ticks a stack of `item` lies before it goes, `otherwise` when its pack does not say.
+    fn lifetime(&self, item: &str, otherwise: Option<u64>) -> Option<u64> {
+        match self.rules {
+            Some(rules) => rules.lifetime(item, otherwise),
+            None => otherwise,
+        }
+    }
+
+    /// The same for one a dead player leaves: the longer of the two.
+    fn lifetime_after_death(&self, item: &str) -> Option<u64> {
+        let after_death = self.limits.death_lifetime?;
+        let own = self.lifetime(item, Some(after_death))?;
+        Some(own.max(after_death))
+    }
+
+    fn held(&self, id: LyingId) -> Option<(&Lies, &HeldStack)> {
+        let lies = self.lying.get(id)?;
+        let (chunk, slot) = lies.at;
+        Some((lies, self.stacks.get(&chunk)?.get(slot)?))
+    }
+
+    /// Those of `chunk` that may be one stack made one, whatever lies between them.
+    fn gather(&mut self, chunk: ChunkPos, items: &ItemRegistry, saves: &mut ChunkSaves) {
+        // The last of each kind with room, and what it will be once the joins before are done.
+        let mut last: BTreeMap<(&str, u16, Option<&[u8]>), (LyingId, u32)> = BTreeMap::new();
+        let mut joins = Vec::new();
+        for (_, id) in self.lying.in_chunk(chunk) {
+            let Some((_, held)) = self.held(id) else {
+                continue;
+            };
+            let data = held.data.as_ref().map(StackData::bytes);
+            let kind = (held.name.as_str(), held.wear, data);
+            let count = u32::from(held.quantity.get());
+            let most = max_stack(items, &held.name).map_or(0, u32::from);
+            match last.get_mut(&kind) {
+                Some((into, sum)) if sum.saturating_add(count) <= most => {
+                    *sum += count;
+                    joins.push((id, *into));
+                }
+                _ => {
+                    last.insert(kind, (id, count));
+                }
+            }
+        }
+        drop(last);
+        for (from, into) in joins {
+            self.join(from, into, items, saves);
+        }
+    }
+
+    /// `from` goes into `into`, both of one chunk, if they are alike and all of it fits.
+    fn join(
+        &mut self,
+        from: LyingId,
+        into: LyingId,
+        items: &ItemRegistry,
+        saves: &mut ChunkSaves,
+    ) -> bool {
+        let (Some((gone, one)), Some((stays, other))) = (self.held(from), self.held(into)) else {
+            return false;
+        };
+        let sum = (one.quantity).checked_add(other.quantity.get());
+        let Some(sum) = sum.filter(|sum| max_stack(items, &one.name) >= Some(sum.get())) else {
+            return false;
+        };
+        if from == into || gone.at.0 != stays.at.0 || !one.stacks_with(other) {
+            return false;
+        }
+        let (chunk, until) = (gone.at.0, gone.until);
+        let op = ItemOp::Merge {
+            from: saved(gone, one),
+            into: saved(stays, other),
+            count: one.quantity,
+        };
+        if !saves.record_item_op(op.clone()) {
+            return false;
+        }
+        apply(self.inventory(chunk), &op);
+        self.lying.remove(from, LyingEnd::Joined);
+        self.lying.join(into, sum, until);
+        if let Some(lies) = self.lying.get(into) {
+            record_place(saves, lies, self.now);
+        }
+        true
+    }
+
+    /// Those that came to rest: where each lies is written, and one like another beside it becomes one with it.
+    fn settle(&mut self, rested: &[LyingId], items: &ItemRegistry, saves: &mut ChunkSaves) {
+        for &id in rested {
+            let Some(&lies) = self.lying.get(id) else {
+                continue;
+            };
+            record_place(saves, &lies, self.now);
+            let around = grown(lies.body.aabb(), JOINED_AROUND, 0);
+            for other in (self.lying).within(around.min.block(), around.max.block()) {
+                let beside =
+                    (self.lying.get(other)).is_some_and(|other| other.body.aabb().overlaps(around));
+                if beside && self.lying.is_still(other) && self.join(id, other, items, saves) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Those whose way led into another chunk are that chunk's, or stay on their side of its edge.
+    fn cross(
+        &mut self,
+        crossings: Vec<crate::lying::Crossing>,
+        world: &VoxelWorld,
+        with: With<'_>,
+    ) {
+        let With { items, saves } = with;
+        // Those with no room, as long as nothing left them: asked once.
+        let mut full = BTreeSet::new();
+        for crossing in crossings {
+            let to = crossing.to;
+            // What lies there is being read: it waits for that.
+            if self.lying.wanted().contains(&to) {
+                continue;
+            }
+            let slot = (world.chunk(to).is_some() && !full.contains(&to))
+                .then(|| self.slot(to, items, saves))
+                .flatten();
+            if slot.is_none() {
+                full.insert(to);
+            }
+            let moved = slot.and_then(|at| {
+                let (lies, held) = self.held(crossing.id)?;
+                let (chunk, op) = (
+                    lies.at.0,
+                    ItemOp::Move {
+                        from: saved(lies, held),
+                        to: at,
+                    },
+                );
+                if !saves.record_item_op(op.clone()) {
+                    return None;
+                }
+                let mut from = self.stacks.remove(&chunk)?;
+                let mut sides = Sides {
+                    own: (ItemOwner::Lying(chunk), &mut from),
+                    other: Some((at.owner, self.inventory(to))),
+                    ground: None,
+                };
+                apply_across(&mut sides, &op);
+                self.keep(chunk, from);
+                full.remove(&chunk);
+                Some(at.slot)
+            });
+            match moved {
+                Some(slot) => {
+                    self.lying.cross(crossing, slot);
+                    if let Some(lies) = self.lying.get(crossing.id) {
+                        record_place(saves, lies, self.now);
+                    }
+                }
+                None => {
+                    self.lying.stop(crossing);
+                    if let Some(lies) = self.lying.get(crossing.id)
+                        && self.lying.is_still(crossing.id)
+                    {
+                        record_place(saves, lies, self.now);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Those whose time is over go.
+    fn end(&mut self, saves: &mut ChunkSaves) {
+        for id in self.lying.ended(self.now, ENDED_PER_TICK) {
+            self.destroy(id, LyingEnd::Late, saves);
+        }
+    }
+
+    /// Those of `stepped` that touch what destroys them go.
+    fn burn(&mut self, stepped: &[LyingId], land: (&VoxelWorld, &Blocks), saves: &mut ChunkSaves) {
+        let Some(rules) = self.rules else {
+            return;
+        };
+        for &id in stepped {
+            let destroyed = self.held(id).is_some_and(|(lies, held)| {
+                let place = (lies.body.at, lies.body.aabb());
+                rules.destroys((land.0, land.1), place, Some(&held.name))
+            });
+            if destroyed {
+                self.destroy(id, LyingEnd::Destroyed, saves);
+            }
+        }
+    }
+
+    fn destroy(&mut self, id: LyingId, why: LyingEnd, saves: &mut ChunkSaves) {
+        let Some((lies, held)) = self.held(id) else {
+            return;
+        };
+        let chunk = lies.at.0;
+        let op = ItemOp::Destroy {
+            from: saved(lies, held),
+            count: held.quantity,
+        };
+        if !saves.record_item_op(op.clone()) {
+            return;
+        }
+        apply(self.inventory(chunk), &op);
+        self.tidy(chunk);
+        self.lying.remove(id, why);
+    }
+
+    /// The stacks `stored` of `chunk`, just read, lie there again.
+    fn found(&mut self, chunk: ChunkPos, stored: Vec<StoredLying>, items: &ItemRegistry) {
+        self.lying.read(chunk);
+        let mut stacks = Vec::with_capacity(stored.len());
+        for StoredLying { stack, place } in stored {
+            // A place that was lost or is another chunk's: it falls from the middle of its own.
+            let known = place
+                .map(|place| (LyingBody::still(place.at), place.left))
+                .filter(|(body, _)| body.cell().chunk() == chunk);
+            let (body, left) = known.unwrap_or_else(|| {
+                let left = self.lifetime(&stack.name, self.limits.lifetime);
+                (LyingBody::still(middle(chunk)), left)
+            });
+            let lies = Lies {
+                at: (chunk, stack.slot),
+                item: stack.item,
+                body,
+                kind: items.id_of(&stack.name),
+                count: stack.quantity,
+                until: left.map(|left| self.now.saturating_add(left)),
+                taken_from: 0,
+                thrower: None,
+            };
+            // Its slot is its own in the database, and nothing was put here before the read.
+            if self.lying.put(lies, false).is_some() {
+                stacks.push(stack);
+            }
+        }
+        self.keep(chunk, Inventory::from_stored(stacks));
+    }
+
+    fn keep(&mut self, chunk: ChunkPos, inventory: Inventory) {
+        if inventory.iter().next().is_some() {
+            self.stacks.insert(chunk, inventory);
+        }
+    }
+
+    fn tidy(&mut self, chunk: ChunkPos) {
+        if let Some(inventory) = self.stacks.remove(&chunk) {
+            self.keep(chunk, inventory);
+        }
+    }
+}
+
+/// What every operation on the ground asks for.
+struct With<'a> {
+    items: &'a ItemRegistry,
+    saves: &'a mut ChunkSaves,
+}
+
+fn place_of(chunk: ChunkPos, slot: u16) -> ItemSlot {
+    ItemSlot {
+        owner: ItemOwner::Lying(chunk),
+        slot,
+    }
+}
+
+fn saved(lies: &Lies, held: &HeldStack) -> SavedStack {
+    let (chunk, slot) = lies.at;
+    SavedStack {
+        item: held.item,
+        at: place_of(chunk, slot),
+        quantity: held.quantity,
+    }
+}
+
+fn record_place(saves: &mut ChunkSaves, lies: &Lies, now: u64) {
+    let (at, left) = (lies.body.at, lies.left(now));
+    saves.record_lying(lies.at.0, lies.item, LyingPlace { at, left });
+}
+
+fn max_stack(items: &ItemRegistry, name: &str) -> Option<u16> {
+    Some(items.get(items.id_of(name)?)?.max_stack)
+}
+
+fn middle(chunk: ChunkPos) -> SubBlockPos {
+    let half = |chunk: i32| (chunk.saturating_mul(CHUNK_SIZE)).saturating_add(CHUNK_SIZE / 2);
+    SubBlockPos::from_block(BlockPos::new(half(chunk.x), half(chunk.y), half(chunk.z)))
+}
+
+/// `box_` larger by `aside` on each side, and by `above` above and below.
+fn grown(box_: Aabb, aside: i32, above: i32) -> Aabb {
+    let Aabb { min, max } = box_;
+    Aabb {
+        min: SubBlockPos::new(
+            min.x.saturating_sub(aside),
+            min.y.saturating_sub(above),
+            min.z.saturating_sub(aside),
+        ),
+        max: SubBlockPos::new(
+            max.x.saturating_add(aside),
+            max.y.saturating_add(above),
+            max.z.saturating_add(aside),
+        ),
+    }
+}
+
+/// The operations that put `from`, which is `held`, in an inventory: onto the stacks that take it, each up to
+/// `most`, then what is left in the slot `selected` if it is empty, else in the first empty one below `slots`.
+/// None when nothing of it fits.
+fn picked_up(
+    inventory: &Inventory,
+    (held, mut from): (&HeldStack, SavedStack),
+    most: Option<u16>,
+    (owner, slots, selected): (ItemOwner, u16, u16),
+) -> Vec<ItemOp> {
+    let mut ops = Vec::new();
+    for (slot, other) in inventory
+        .iter()
+        .filter(|(_, other)| held.stacks_with(other))
+    {
+        let room = most.unwrap_or(0).saturating_sub(other.quantity.get());
+        let Some(count) = NonZeroU16::new(room.min(from.quantity.get())) else {
+            continue;
+        };
+        let into = SavedStack {
+            item: other.item,
+            at: ItemSlot { owner, slot },
+            quantity: other.quantity,
+        };
+        ops.push(ItemOp::Merge { from, into, count });
+        let Some(left) = NonZeroU16::new(from.quantity.get() - count.get()) else {
+            return ops;
+        };
+        from.quantity = left;
+    }
+    let in_hand = Some(selected).filter(|&slot| slot < slots && inventory.get(slot).is_none());
+    if let Some(slot) = in_hand.or_else(|| inventory.free_slot(slots)) {
+        ops.push(ItemOp::Move {
+            from,
+            to: ItemSlot { owner, slot },
+        });
+    }
+    ops
+}
+
+impl ItemSystem<'_, '_> {
+    /// Gives `player`, whose middle is at `to` and who holds the slot `selected`, what fits of `id`: whether
+    /// anything did.
+    fn pick_up(&mut self, player: Entity, id: LyingId, (selected, to): (u16, SubBlockPos)) -> bool {
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return false;
+        };
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+            return false;
+        };
+        let owner = ItemOwner::Player(session.player);
+        let Some((lies, held)) = floor.held(id) else {
+            return false;
+        };
+        let chunk = lies.at.0;
+        let ops = picked_up(
+            &inventory,
+            (held, saved(lies, held)),
+            max_stack(items, &held.name),
+            (owner, self.limits.slots, selected),
+        );
+        if ops.is_empty() {
+            return false;
+        }
+        let mut sides = Sides {
+            own: (owner, &mut inventory),
+            other: Some((ItemOwner::Lying(chunk), floor.inventory(chunk))),
+            ground: None,
+        };
+        for op in ops {
+            // Never refused here: the saves accept edits, and only a reply halts them.
+            if !self.saves.record_item_op(op.clone()) {
+                break;
+            }
+            apply_across(&mut sides, &op);
+        }
+        sides.own.1.revision = sides.own.1.revision.wrapping_add(1);
+        let left = floor.held(id).map_or(0, |(_, held)| held.quantity.get());
+        floor.lying.take(id, to, left);
+        floor.tidy(chunk);
+        true
+    }
+
+    fn revision(&self, player: Entity) -> Option<u32> {
+        let (_, inventory) = self.players.get(player).ok()?;
+        Some(inventory.revision())
+    }
+}
+
+/// The read of a chunk's stacks.
+enum Reading {
+    Waits(PendingLyingLoad),
+    /// It failed for a passing reason, or could not be asked: again at that time.
+    Again(u64),
+}
+
+/// The reads on their way, by chunk.
+#[derive(Default)]
+pub(crate) struct Reads(BTreeMap<ChunkPos, Reading>);
+
+impl Reads {
+    /// Moves the read of each loaded chunk with stacks one step on.
+    fn go_on(&mut self, floor: &mut Floor<'_>, loads: Option<&WorldLoads>, items: &ItemRegistry) {
+        for chunk in floor.lying.take_left() {
+            floor.stacks.remove(&chunk);
+        }
+        self.0
+            .retain(|chunk, _| floor.lying.wanted().contains(chunk));
+        let wanted: Vec<ChunkPos> = floor.lying.wanted().iter().copied().collect();
+        for chunk in wanted {
+            let again = Reading::Again(floor.now.saturating_add(READ_AGAIN));
+            let reading = match self.0.remove(&chunk) {
+                Some(Reading::Again(at)) if at > floor.now => Some(Reading::Again(at)),
+                Some(Reading::Waits(pending)) => match pending.try_answer() {
+                    Err(pending) => Some(Reading::Waits(pending)),
+                    Ok(Ok(stored)) => {
+                        floor.found(chunk, stored, items);
+                        None
+                    }
+                    Ok(Err(error @ DbError::Corrupt { .. })) => {
+                        warn!(?chunk, %error, "the stacks lying in a chunk cannot be read: they stay there");
+                        floor.lying.unreadable(chunk);
+                        None
+                    }
+                    Ok(Err(_)) => Some(again),
+                },
+                None | Some(Reading::Again(_)) => match (loads, ChunkKey::of(chunk)) {
+                    (Some(loads), Some(key)) => {
+                        Some(loads.0.try_load_lying(key).map_or(again, Reading::Waits))
+                    }
+                    // No world database: nothing was ever kept.
+                    _ => {
+                        floor.lying.read(chunk);
+                        None
+                    }
+                },
+            };
+            self.0.extend(reading.map(|reading| (chunk, reading)));
+        }
+    }
+}
+
+/// A player that may pick stacks up.
+type Picker = (
+    Entity,
+    &'static SessionPlayer,
+    &'static SimPos,
+    Option<&'static BodyState>,
+    &'static MoveState,
+    Option<&'static SelectedSlot>,
+);
+
+/// A stack a player walks over: the nearest player first, then the first that ever came.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+struct Reached {
+    id: LyingId,
+    distance: i64,
+    player: PlayerId,
+}
+
+/// What did not fit in the inventory of each player, as it was at that revision, and what they still walk
+/// over: not tried again until one of the two changes.
+pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
+
+/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse.
+pub(crate) fn lie(
+    mut system: ItemSystem<'_, '_>,
+    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
+    loads: Option<Res<'_, WorldLoads>>,
+    players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
+    mut reads: Local<'_, Reads>,
+    mut not_taken: Local<'_, NotTaken>,
+) {
+    let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+        return;
+    };
+    {
+        let system = &mut system;
+        let (Some(items), Some(mut floor)) = (&system.items, system.ground.open()) else {
+            return;
+        };
+        let saves = &mut *system.saves;
+        reads.go_on(&mut floor, loads.as_deref(), items);
+        if !saves.accepts_edits() {
+            return;
+        }
+        let held = |chunk| (holders.as_ref()).is_some_and(|holders| holders.is_held(chunk));
+        let most = floor.limits.moved_per_tick;
+        let stepped = step(floor.lying, (&world, &blocks), held, most);
+        floor.cross(
+            stepped.crossings,
+            &world,
+            With {
+                items,
+                saves: &mut *saves,
+            },
+        );
+        floor.burn(&stepped.stepped, (&world, &blocks), saves);
+        floor.settle(&stepped.rested, items, saves);
+        floor.end(saves);
+    }
+    let reached = reached(&mut system, &bodies, &players);
+    let before = std::mem::take(&mut *not_taken);
+    for (Reached { id, .. }, (player, selected, to)) in reached {
+        let Some(revision) = system.revision(player) else {
+            continue;
+        };
+        let known = (before.get(&player))
+            .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
+        if known || !system.pick_up(player, id, (selected, to)) {
+            let (at, refused) = not_taken.entry(player).or_default();
+            if *at != revision {
+                refused.clear();
+                *at = revision;
+            }
+            refused.insert(id);
+        }
+    }
+}
+
+/// The stacks each player walks over, by stack and then in the order they are served; with each, the player,
+/// the slot they hold and their middle.
+fn reached(
+    system: &mut ItemSystem<'_, '_>,
+    bodies: &Bodies,
+    players: &Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
+) -> Vec<(Reached, (Entity, u16, SubBlockPos))> {
+    let mut found = Vec::new();
+    let Some(floor) = system.ground.open() else {
+        return found;
+    };
+    for (entity, session, at, body, movement, selected) in players {
+        if movement.noclipping() {
+            continue;
+        }
+        let body: BodyMotion = bodies.of(body);
+        let own = Aabb::from_feet(at.0, body.half_width, body.height);
+        let around = grown(own, REACHED_ASIDE, REACHED_ABOVE);
+        let middle = SubBlockPos::new(at.0.x, at.0.y.saturating_add(body.height / 2), at.0.z);
+        for id in (floor.lying).within(around.min.block(), around.max.block()) {
+            let taken = (floor.lying.get(id)).filter(|lies| {
+                lies.may_be_taken_by(session.player, floor.now) && lies.body.aabb().overlaps(around)
+            });
+            if let Some(lies) = taken {
+                let reached = Reached {
+                    id,
+                    distance: distance(at.0, lies.body.at),
+                    player: session.player,
+                };
+                let slot = selected.map_or(0, |selected| selected.0);
+                found.push((reached, (entity, slot, middle)));
+            }
+        }
+    }
+    found.sort_unstable_by_key(|&(reached, _)| reached);
+    found
+}
+
+/// The square of the distance between two points, in units.
+fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
+    let axis = |one: i32, other: i32| {
+        let apart = i64::from(one) - i64::from(other);
+        apart.saturating_mul(apart)
+    };
+    axis(one.x, other.x)
+        .saturating_add(axis(one.y, other.y))
+        .saturating_add(axis(one.z, other.z))
+}
+
+/// Those that rest beside a cell the frame changed move again.
+pub(crate) fn wake(frame: Res<'_, FrameEdits>, lying: Option<ResMut<'_, Lying>>) {
+    if let Some(mut lying) = lying {
+        lying.wake_around(frame.changed_cells());
+    }
+}
+
+#[cfg(test)]
+mod tests;

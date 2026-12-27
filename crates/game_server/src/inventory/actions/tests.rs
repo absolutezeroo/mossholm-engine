@@ -84,6 +84,7 @@ fn act(inventory: &mut Inventory, action: &SlotAction) -> Result<Vec<ItemOp>, Re
         groups: &GROUPS,
         owner: owner(),
         other: None,
+        ground: None,
     };
     let mut next = 100
         + inventory
@@ -320,6 +321,7 @@ fn a_swap_exchanges_two_stacks_and_a_hotbar_slot_is_one_of_the_inventory() {
         groups: &GROUPS,
         owner: owner(),
         other: None,
+        ground: None,
     };
     let select = |slot| plan(&mine, &rules, &SlotAction::SelectHotbar { slot }, || None);
     assert_eq!(select(8), Ok(Planned::Select(8)));
@@ -355,6 +357,7 @@ fn a_quick_move_tops_up_the_other_group_then_takes_its_first_empty_slot() {
         groups: &[],
         owner: owner(),
         other: None,
+        ground: None,
     };
     let action = SlotAction::QuickMove {
         from: seen(&mine, 3),
@@ -395,6 +398,7 @@ fn no_id_left_changes_nothing() {
         groups: &GROUPS,
         owner: owner(),
         other: None,
+        ground: None,
     };
     for action in [
         SlotAction::Move {
@@ -619,6 +623,7 @@ fn act_both(
             owner: cell(),
             slots: 6,
         }),
+        ground: None,
     };
     let used = mine.iter().chain(theirs.iter()).map(|(_, s)| s.item.get());
     let mut next = 1000 + used.max().unwrap_or(0);
@@ -632,6 +637,7 @@ fn act_both(
     let mut sides = Sides {
         own: (owner(), mine),
         other: Some((cell(), theirs)),
+        ground: None,
     };
     for op in &ops {
         apply_across(&mut sides, op);

@@ -8,7 +8,8 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, ScreenValue, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    ClientIntent, Container, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient,
+    WireStack,
 };
 use game_voxel::ItemTypeId;
 use lightyear::prelude::client::Client;
@@ -117,6 +118,17 @@ impl InventoryMirror {
             Container::Player => self.get(slot.slot),
             Container::Screen { session } => self.copy(session)?.stacks.get(&slot.slot),
         }
+    }
+
+    /// What the client sees in `slot`, if anything: what the server is told it acts on.
+    pub(crate) fn seen(&self, slot: SlotRef) -> Option<Seen> {
+        let stack = self.at(slot)?;
+        Some(Seen {
+            at: slot,
+            item: stack.item,
+            count: stack.count,
+            revision: self.revision_of(slot.container)?,
+        })
     }
 
     /// The revision of what was last told of `container`, `None` before anything was.

@@ -271,6 +271,7 @@ fn the_first_person_falls_back_on_the_hand() {
             ..HandPlace::default()
         },
         icon: game_content::item_looks::IconPlace::default(),
+        ground: game_content::lying_looks::LyingLook::default(),
         file: String::new(),
     };
     let places = Places::new(Some(&look), BLOCK);

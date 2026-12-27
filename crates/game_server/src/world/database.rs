@@ -28,6 +28,7 @@ use game_content::{
     bodies::PackBodies,
     gauges::{GaugeTable, PackGauges},
     items::ItemRegistry,
+    pack::OnDeath,
     screens::ScreenDefs,
     skies::PackSkies,
     worldgen::WorldgenSettings,
@@ -96,6 +97,8 @@ pub struct LoadedWorld {
     pub player_ids: PlayerIds,
     /// The ids of new item stacks, from a block the database reserved: insert it too.
     pub item_ids: ItemIds,
+    /// The chunks with stacks lying in them (ADR 0091): insert it before the spawn area goes in.
+    pub lying: crate::lying::Lying,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
@@ -178,6 +181,8 @@ pub struct DatabaseReport {
 pub struct WorldRules {
     /// Its `world.ron`'s `allow_cheats`.
     pub allow_cheats: bool,
+    /// Its `world.ron`'s `on_death`.
+    pub on_death: OnDeath,
     /// Its database records a cheat used.
     pub cheats_used: bool,
     /// The next player id this world gives (every smaller one is one of its players); `None`
@@ -190,6 +195,7 @@ impl LoadedWorld {
     pub fn rules(&self) -> WorldRules {
         WorldRules {
             allow_cheats: self.meta.allow_cheats,
+            on_death: self.meta.on_death,
             cheats_used: self.report.cheats_used.is_some(),
             next_player: self.player_ids.next(),
         }
@@ -444,6 +450,7 @@ pub fn open_world_database(
     weathers_gone.sort_unstable();
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
+    let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -482,6 +489,7 @@ pub fn open_world_database(
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
             item_ids,
+            lying,
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

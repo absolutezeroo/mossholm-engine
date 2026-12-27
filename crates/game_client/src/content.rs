@@ -16,6 +16,7 @@ use game_content::{
         LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, parse_languages,
     },
     listing::folder_listing,
+    lying_looks::LyingLooks,
     pack::PackManifest,
     particles::{PICTURES, ParticlePack, Particles, picture_problem},
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
@@ -655,7 +656,23 @@ fn load_items_in_hand(
     for item in left_out {
         looks.remove(&item);
     }
-    Ok(ItemsInHand { looks, pictures })
+    let lying = manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let path = dir.join("assets/ui/lying.ron");
+            let text = path.exists().then(|| read_file(&path)).transpose()?;
+            Ok(text.map(|text| (dir.display().to_string(), manifest, text)))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let lying = (lying.iter().flatten()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
+    let lying = game_content::lying_looks::load_lying_looks(lying)
+        .context("loading the looks of what lies in the world")?;
+    Ok(ItemsInHand {
+        looks,
+        pictures,
+        lying,
+    })
 }
 
 /// The model `path` is there, and has at most `most` bytes: judged before anything loads it. An image or a
@@ -855,6 +872,8 @@ pub struct ItemsInHand {
     pub looks: BTreeMap<String, ItemLook>,
     /// The pictures they are drawn from, by path from the content folder.
     pub pictures: BTreeMap<String, ItemPicture>,
+    /// What those that lie in the world look and sound like.
+    pub lying: LyingLooks,
 }
 
 /// The player character of each game installed, a game built on another before it, each as its game

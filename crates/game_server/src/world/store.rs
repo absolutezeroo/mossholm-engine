@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use game_content::config::{ConfigOrigin, Sourced};
+use game_content::pack::OnDeath;
 use game_persistence::{MetaKey, failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 
@@ -326,6 +327,9 @@ pub struct NewWorld<'a> {
     pub seed: Option<u64>,
     /// Whether the world allows cheats (ADR 0031): chosen now, never changed.
     pub allow_cheats: bool,
+    /// What becomes of the stacks of who dies (ADR 0091): chosen now, never changed; `None`: what the
+    /// pack proposes.
+    pub on_death: Option<OnDeath>,
     pub registry: &'a BlockRegistry,
     pub pack: &'a PackWorldgen,
 }
@@ -360,6 +364,7 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             existing_only: false,
             seed: &Sourced::new(seed, ConfigOrigin::Default),
             allow_cheats: &Sourced::new(world.allow_cheats, ConfigOrigin::Default),
+            on_death: &Sourced::new(world.on_death, ConfigOrigin::Default),
             pack: world.pack,
             registry: world.registry,
             now_utc: folder::utc_now(),

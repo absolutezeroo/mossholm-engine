@@ -29,6 +29,7 @@ use crate::gauges::{
     BodyRules, ConsumedKind, Dead, GaugeRules, GaugeStep, Lasting, Moment, PlayerGauges,
 };
 use crate::inventory::{ItemSystem, SelectedSlot, count_stocks};
+use crate::lying::LyingTurn;
 use crate::session::{GaugeSaves, Placing, SessionPlayer};
 use crate::world::WorldClock;
 
@@ -132,8 +133,10 @@ pub(crate) fn plugin(app: &mut App) {
             .before(GaugeStep::Told)
             .run_if(crate::shutdown::running),
     )
-    // An item may place a block too: the edits of the same frame are paid with what is left.
-    .add_systems(FixedPostUpdate, count_stocks.after(Consumes));
+    .configure_sets(FixedPostUpdate, LyingTurn.after(Consumes))
+    // An item may place a block too: the edits of the same frame are paid with what is left, and with
+    // what was picked up.
+    .add_systems(FixedPostUpdate, count_stocks.after(Consumes).after(LyingTurn));
 }
 
 /// What a player that may consume something is made of.

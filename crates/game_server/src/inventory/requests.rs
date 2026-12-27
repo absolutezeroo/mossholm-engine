@@ -6,8 +6,8 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_protocol::SlotAction;
-use game_sim::{Tick, VoxelWorld};
-use game_voxel::BlockPos;
+use game_sim::{Bodies, BodyState, LyingBody, PlayerInput, SimPos, Tick, VoxelWorld};
+use game_voxel::{BlockPos, SubBlockPos};
 
 use super::actions::Rejected;
 use super::containers::{ContainerTold, Containers};
@@ -18,6 +18,7 @@ use crate::edit::{EditHolds, EditJudge, Moving};
 use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
+use crate::session::Placing;
 
 /// Default of `slot_action_burst` in `server.ron`.
 pub const DEFAULT_SLOT_ACTION_BURST: u32 = 20;
@@ -116,6 +117,33 @@ fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<(SlotHolde
         .unwrap_or_default()
 }
 
+/// Where a player is and looks, for what it throws.
+type Stands = (
+    Option<&'static SimPos>,
+    Option<&'static BodyState>,
+    Option<&'static PlayerInput>,
+    Has<Placing>,
+);
+
+/// How what a player throws leaves it, by the server's own position and view of it (ADR 0091). `None` where
+/// nothing can lie: it is not placed yet, or its chunk is not loaded.
+fn thrown(
+    bodies: &Bodies,
+    world: &VoxelWorld,
+    (at, body, input, placing): (
+        Option<&SimPos>,
+        Option<&BodyState>,
+        Option<&PlayerInput>,
+        bool,
+    ),
+) -> Option<LyingBody> {
+    let (feet, look) = (at?.0, input?.0);
+    let eyes = feet.y.saturating_add(bodies.of(body).eyes);
+    let thrown = LyingBody::thrown(SubBlockPos::new(feet.x, eyes, feet.z), look.yaw, look.pitch);
+    let loaded = world.chunk(thrown.cell().chunk()).is_some();
+    (loaded && !placing).then_some(thrown)
+}
+
 /// Does what each player asked, in the order asked. One whose view was not what the server
 /// holds is sent its inventory again, once however many actions said so.
 pub(super) fn apply_ui_requests(
@@ -130,6 +158,7 @@ pub(super) fn apply_ui_requests(
             Option<&mut Told>,
             Option<&mut ContainerTold>,
             Has<Dead>,
+            Stands,
         ),
     >,
     mut commands: Commands<'_, '_>,
@@ -140,10 +169,10 @@ pub(super) fn apply_ui_requests(
     mut judge: Option<ResMut<'_, EditJudge>>,
     mut world: Option<ResMut<'_, VoxelWorld>>,
     screens: Res<'_, PackScreens>,
-    limits: Res<'_, SlotActionLimits>,
+    (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, mut session, told, container_told, dead) in
+    for (player, mut requests, mut selected, mut session, told, container_told, dead, stands) in
         &mut players
     {
         if requests.queue.is_empty() {
@@ -212,7 +241,9 @@ pub(super) fn apply_ui_requests(
                     let done = if kept {
                         Err(Rejected::Refused)
                     } else {
-                        items.act(player, action, &groups, container)
+                        let thrown = (bodies.as_ref().zip(world.as_ref()))
+                            .and_then(|(bodies, world)| thrown(bodies, world, stands));
+                        items.act(player, action, &groups, container, thrown)
                     };
                     // The next edit reads whether the cell still holds something.
                     if let Some(((_, cell), slots)) = open {

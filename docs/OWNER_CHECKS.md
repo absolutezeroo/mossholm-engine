@@ -184,6 +184,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     player, standing, walking and mining: `/gauge life 5` (bent, a hand on the belly, a heart that beats, the edge of
     the view red on its beat), `/gauge hunger 5` (a stomach that growls now and then), then stay under water until the
     view darkens and come up (it pants until the breath is back). Are the poses right, the sounds good, not too loud?
+11w. **Items on the ground** (ADR 0091), neither built nor tested yet. In a world where blocks are paid for: throw
+    one with G, a whole stack while sneaking, one by clicking beside the inventory's window. It should leave from the chest
+    the way you look, slide on ice, float and drift in water, ride a belt, fall when its floor is mined. Walk over it after
+    two seconds: it flies to you. Two alike thrown on one spot become one. Leave the world and come back: it is still
+    there. Say if its size, its turning, the throw's strength or the distance it is taken from are not to your taste.
+    Thrown in lava, it burns with its sound. The form of a new world has a button for the items at death: with DROPPED, die with
+    a full inventory (`/harm`, a fall, then in lava) and take all back; with KEPT, nothing falls.
 
 ## The player (10 minutes)
 

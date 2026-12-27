@@ -8,6 +8,7 @@
 
 mod consumed;
 mod load;
+mod lying;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +23,7 @@ pub use consumed::{
     ConsumedUnder, MAX_CONSUMED_ENTRIES,
 };
 pub(crate) use load::{ItemPack, load_items};
+pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 
 /// The most item types one registry holds: every [`ItemTypeId`].
 pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;
@@ -83,6 +85,8 @@ pub enum ItemError {
     BadConsumed { name: String, problem: String },
     #[error("item `{name}`: `consumed` leaves `{leaves}`, which is no item")]
     LeavesNothing { name: String, leaves: String },
+    #[error("item `{name}`: `lies`: {problem}")]
+    BadLies { name: String, problem: String },
     #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]
     FileTooLarge,
 }

@@ -18,6 +18,7 @@ use crate::consuming::Consumes;
 use crate::edit::{edit_rights, is_ahead, reaches};
 use crate::gauges::Dead;
 use crate::inventory::{Inventory, SelectedSlot};
+use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::session::{Placing, SessionPlayer};
 
@@ -69,6 +70,7 @@ pub(crate) fn plugin(app: &mut App) {
             answer_uses
                 .in_set(Uses)
                 .after(Consumes)
+                .before(LyingTurn)
                 .run_if(crate::shutdown::running),
         );
 }

@@ -1,0 +1,8 @@
+// Somebody picks a stack up: short, and higher or lower each time.
+(
+    files: ["ui_press"],
+    volume: (0.3, 0.4),
+    pitch: (1.4, 2.0),
+    heard_from: 14,
+    category: players,
+)

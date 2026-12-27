@@ -21,6 +21,8 @@ pub const CONSOLE: &str = "mossholm.console";
 /// Shows the emotes while it is held.
 pub const EMOTES: &str = "mossholm.emotes";
 pub const INVENTORY: &str = "mossholm.inventory";
+/// Throws one of what is in hand, all of it while sneaking.
+pub const THROW: &str = "mossholm.throw";
 /// The first nine places of the block bar.
 pub const SLOTS: [&str; 9] = [
     "mossholm.slot_1",
@@ -104,4 +106,5 @@ pub const ACTIONS: &[ActionMeta] = &[
     action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)]),
     action(EMOTES, &[Trigger::Key(KeyCode::KeyB)]),
     action(INVENTORY, &[Trigger::Key(KeyCode::KeyI)]),
+    action(THROW, &[Trigger::Key(KeyCode::KeyG)]),
 ];

@@ -22,7 +22,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_profiler::{Measure, now};
-use game_protocol::{ClientIntent, ParticlesStarted, SoundStarted, WorldToClient};
+use game_protocol::{ClientIntent, LyingEvent, ParticlesStarted, SoundStarted, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
@@ -80,6 +80,12 @@ impl<T: Send + Sync + 'static> Told<T> {
         std::mem::take(&mut self.0)
     }
 }
+
+/// What happened to the stacks that lie in the world since the last frame (ADR 0091), in order: none may be
+/// left out, or the client would keep one that is gone. Taken each frame by `crate::lying`, and as long as
+/// the messages a frame applies.
+#[derive(Resource, Default, Debug)]
+pub struct LyingTold(pub Vec<LyingEvent>);
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -487,6 +493,13 @@ pub(crate) fn apply_world_messages(
                 commands.queue(move |world: &mut World| {
                     if let Some(mut died) = world.get_resource_mut::<crate::session::Died>() {
                         died.0 = words.map(|words| words.as_str().to_owned());
+                    }
+                });
+            }
+            WorldToClient::Lying { events } => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<LyingTold>() {
+                        told.0.extend_from_slice(events.as_slice());
                     }
                 });
             }

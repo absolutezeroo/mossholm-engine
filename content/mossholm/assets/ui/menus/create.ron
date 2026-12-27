@@ -4,8 +4,8 @@
 // Fields: "world-name" (required) and "seed". The cycler "game" (required where conditions say
 // "games": several are installed). The list "packs" (values name; switch "pack"), required where
 // "add-ons" holds: the game chosen has packs. What changes with the game is inside the Scroll.
-// Values: "cheats" (what the cheats button says) and "error" (why the form was not sent,
-// required). Actions: allow-cheats, create and cancel (the last two required).
+// Values: "cheats" and "on-death" (what these two buttons say) and "error" (why the form was not sent,
+// required). Actions: allow-cheats, on-death, create and cancel (the last two required).
 (
     root: (
         kind: Panel,
@@ -22,6 +22,12 @@
                 children: [(kind: Text(value: "cheats"))],
             ),
             (kind: Text(text: "mossholm.create.cheats_note", size: 16)),
+            (
+                kind: Button(on_click: [Do("on-death")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(value: "on-death"))],
+            ),
+            (kind: Text(text: "mossholm.create.on_death_note", size: 16)),
             (
                 kind: Panel,
                 visible_if: "games",

@@ -90,6 +90,8 @@ pub enum Request {
     ReleaseTimed { at: u64 },
     /// Reads all that mods keep (start-up): [`Outcome::ModData`].
     ModData,
+    /// Reads which chunks have stacks lying in them (start-up): [`Outcome::LyingChunks`].
+    LyingChunks,
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
@@ -112,6 +114,8 @@ pub enum Outcome {
     ReleasedTimed,
     /// The first id of the block [`Request::ReserveItemIds`] reserved.
     ItemIds(ItemId),
+    /// Each chunk once.
+    LyingChunks(Vec<ChunkKey>),
 }
 
 impl Outcome {
@@ -129,6 +133,7 @@ impl Outcome {
             Self::Rewritten(_) => "Rewritten",
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
+            Self::LyingChunks(_) => "LyingChunks",
         }
     }
 }

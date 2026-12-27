@@ -449,6 +449,46 @@ Inventories (step I2, ADR 0024, `src/inventory.rs` and `inventory/`): a player's
 
 **Containers** (`inventory/containers.rs`, ADR 0088, `docs/specs/containers.md`): a block with `container(screen: ...)` holds stacks, which belong to its **cell** (`ItemOwner::Block`). `follow_content` finds the ids of those blocks on the world's ids. `Containers` holds only the cells somebody needed: the edits ask through `EditHolds` (mining, a use, a placement, a break) and `serve_containers` (stage `Intents`, after the edits, before the slot actions) reads each from the world database on the chunk readers' queue, moves the pending reads on, and forgets a few cells a tick whose chunk left. No database: empty. A read that fails for a passing reason is asked again at the next need; rows that cannot be read leave it closed and unbreakable, never empty. **Breaking**: `EditHolds::may_break` refuses (`Forbidden`) a container that holds something or is not read yet, and the refusal starts the read. **Opening**: the use sets `ScreenSession::opening`; once read and still within reach (`edit::reaches`, as an edit), the screen opens on it, and it is closed when the player is out of reach or the cell is no longer a container of that screen. Several players may have one open. `send_containers` (stage `Send`, after the screens) tells each what changed, as `UiToClient::Slots { container: Screen { session } }`. **Actions** (`actions.rs`): a screen group says whose slots it shows (`from: Player|Block`), each holder's following one another from its slot 0; move, swap, split and gather act across the two, a quick move goes to the other one, a sort orders the side asked. Each side has its own revision; `apply_across` does to the two what the database does. A chunk with an unconfirmed container write is not unloaded (`record_item_op`). Tests: `inventory/containers/tests.rs`, `inventory/actions/tests.rs` (across two, a proptest of conservation), `game_persistence` `writer/load/tests.rs`.
 
+### Stacks lying in the world
+
+ADR 0091. `Lying` (`src/lying.rs`) knows where every stack lies that is in a loaded chunk: by chunk and slot
+(what `ItemOwner::Lying` names), by the cell of its middle, by when it goes. `inventory` changes the stacks and
+says here what became of each; `lying` never names it.
+
+`motion::step` moves those that move by `game_sim::step_lying`, `lying_moved_per_tick` at most, in turn, and
+only in chunks some client holds: those of others are parked by chunk, and move again once somebody
+holds it. One the step leaves as it was rests and is walked no more:
+`Lying::wake_around` puts back those beside a changed cell (past 256 such cells in a tick, all those of their
+chunks). One whose way leads into another chunk is given back as a `Crossing`: it goes there only once it
+is that chunk's. One that a full chunk above or below refuses rests at the edge, and tries again when a stack leaves that chunk.
+
+`inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.
+`lie` runs once a simulated tick, after what each player did in it: reads, motion, crossings, joins, ends,
+then what each player walks over, the nearest first and then the lowest `PlayerId`. What did not fit is not tried again
+until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
+of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
+stays in hand. Nothing of this happens while the saves refuse.
+
+`LyingRules` (`src/lying/rules.rs`) holds what the packs say: a stack stepped in a tick that touches a block, or whose
+bottom is in a fluid, that `destroys_items` is destroyed, unless its item survives that harm. One at rest is woken by the
+change that brings such a block to it, so none is looked for.
+
+Death (`src/inventory/lying/death.rs`): in a world whose `on_death` is `Drop` (`DropsOnDeath`, inserted by
+`insert_world_rules`), each stack of a dead player lies where they died, before anything else of the tick, or still, where
+they last stood (`Footing`) when that place destroys. It is tried at every tick until they come back.
+
+What the database holds: `Lying::saved` names, at the opening, the chunks with stacks. One of them is read once it is in
+memory (`Lying::arrived`), and nothing is put there before (`ready`). A place is written when a stack is thrown,
+crosses, comes to rest or leaves memory with its chunk (`ChunkSaves::record_lying_left`: the chunk is not loaded
+again before that is confirmed). So a crash finds it at the start of its way, never lost, and a time only ever gets
+longer.
+
+`tell::tell_lying` tells each link of the chunks within `lying_told_radius` that it holds: a chunk whole when it
+becomes near (found when something happens there, when the player changes chunk, and every 8 ticks), then
+what happens in it. The tick's events are read with the chunks the client knew before it, then those it leaves are
+taken away and the new ones told: `tell/tests.rs` holds a client to it that refuses any event of a stack it
+does not know. A type the content lost is told to nobody.
+
 ## Commands and rights
 
 ### Capabilities and roles

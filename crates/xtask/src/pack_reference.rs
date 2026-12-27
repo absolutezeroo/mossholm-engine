@@ -216,6 +216,12 @@ const KINDS: [Kind; 32] = [
         "How an item looks in the hand.",
     ),
     kind(
+        "lying",
+        "assets/ui/lying.ron",
+        "LyingFile",
+        "What the stacks that lie in the world look and sound like.",
+    ),
+    kind(
         "screen-looks",
         "assets/screens/<name>.ron",
         "ScreenLook",

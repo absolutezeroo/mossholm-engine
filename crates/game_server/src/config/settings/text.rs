@@ -15,7 +15,7 @@ use crate::world::{
 
 impl ServerConfig {
     /// The commented default `server.ron`, which parses back to the defaults.
-    /// `seed` and `allow_cheats` are described in the header but not written: a written one is
+    /// `seed`, `allow_cheats` and `on_death` are described in the header but not written: a written one is
     /// a request every existing world must match, so a world created with `VOXEL_SEED` would no longer open
     /// once the variable is gone.
     pub fn template() -> Result<String, ConfigErrors> {
@@ -35,6 +35,8 @@ impl ServerConfig {
              Optional: allow_cheats: true (default: false), whether a NEW world allows cheats\n\
              (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and\n\
              a value set here that differs from an existing world's refuses the start.\n\
+             Optional: on_death: Drop or Keep (default: what the game pack proposes), whether\n\
+             who dies in a NEW world leaves what they held on the ground; chosen once, as above.\n\
              Optional: game_pack: \"id\" (default: the only game pack of content_dir), the\n\
              game a NEW world is made with; an existing world keeps its own, and a value set\n\
              here that differs from it refuses the start.\n\
@@ -108,6 +110,13 @@ impl Display for ServerConfig {
         line("max_players", &self.max_players)?;
         line("world_name", &self.world_name)?;
         line("allow_cheats", &self.allow_cheats)?;
+        match self.on_death.value {
+            Some(on_death) => line(
+                "on_death",
+                &format_args!("{on_death:?} ({})", self.on_death.origin),
+            )?,
+            None => line("on_death", &"the game pack's")?,
+        }
         line("game_pack", &self.game_pack)?;
         let packs: Vec<&str> = self.packs.value.iter().map(String::as_str).collect();
         line(

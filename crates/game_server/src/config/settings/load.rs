@@ -189,6 +189,7 @@ impl ServerConfig {
             worlds_dir,
             seed,
             allow_cheats: Sourced::resolve(false, [file.attach(layer.allow_cheats)]),
+            on_death: Sourced::resolve(None, [file.attach(layer.on_death.map(Some))]),
             game_pack: Sourced::resolve(String::new(), [file.attach(layer.game_pack.take())]),
             packs: Sourced::resolve(BTreeSet::new(), [file.attach(layer.packs.take())]),
             spawn_pregen_radius,
@@ -242,6 +243,7 @@ impl ServerConfig {
         self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
         // Its cheats, its game and its packs are its own too (chosen when it was created).
         self.allow_cheats = Sourced::new(false, ConfigOrigin::Default);
+        self.on_death = Sourced::new(None, ConfigOrigin::Default);
         self.game_pack = Sourced::new(String::new(), ConfigOrigin::Default);
         self.packs = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
     }

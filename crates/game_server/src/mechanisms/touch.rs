@@ -1,8 +1,9 @@
 //! What blocks do to bodies, and the kinds of harm (ADR 0086), on a world's ids: which states hurt
-//! who touches them, which make a fall harm less, and what each harm takes and says. Who is harmed,
+//! who touches them, which make a fall harm less, which destroy the stacks that lie against them (ADR
+//! 0091), and what each harm takes and says. Who is harmed,
 //! and when, is `gauges`' to work out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::blocks::StateTouch;
 use game_content::harms::{FallHarm, PackHarms};
@@ -47,6 +48,8 @@ pub struct TouchRules {
     hurts: Vec<Option<Hurt>>,
     /// In hundredths, by block id; empty when nothing cushions a fall.
     cushions: Vec<u8>,
+    /// The kind of harm by which each destroys stacks, by block id; empty when nothing does.
+    destroys: Vec<Option<u16>>,
 }
 
 impl TouchRules {
@@ -106,6 +109,13 @@ impl TouchRules {
         if cushions.iter().any(|percent| *percent > 0) {
             rules.cushions = cushions;
         }
+        let destroys: Vec<Option<u16>> = registry
+            .ids()
+            .map(|id| rules.kind(of(id)?.destroys_items.as_ref()?))
+            .collect();
+        if destroys.iter().any(Option::is_some) {
+            rules.destroys = destroys;
+        }
         rules
     }
 
@@ -154,6 +164,28 @@ impl TouchRules {
     #[must_use]
     pub fn cushion(&self, id: BlockId) -> u8 {
         self.cushions.get(usize::from(id.0)).copied().unwrap_or(0)
+    }
+
+    /// Whether some block destroys the stacks that lie against it.
+    #[must_use]
+    pub fn any_destroys(&self) -> bool {
+        !self.destroys.is_empty()
+    }
+
+    /// The kind of harm by which the block `id` destroys the stacks that lie against it.
+    #[must_use]
+    pub fn destroys(&self, id: BlockId) -> Option<u16> {
+        *self.destroys.get(usize::from(id.0))?
+    }
+
+    /// Whether the kind `kind` is one of `of`, full names, or a kind of one of them.
+    #[must_use]
+    pub fn is_of(&self, kind: u16, of: &BTreeSet<String>) -> bool {
+        let get = |kind: u16| self.kinds.get(usize::from(kind));
+        let parents =
+            std::iter::successors(get(kind), |kind| get(self.kind(kind.kind_of.as_ref()?)?));
+        // The loader refuses a loop; never one without end.
+        (parents.take(self.kinds.len())).any(|kind| of.contains(&kind.name))
     }
 }
 

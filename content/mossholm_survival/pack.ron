@@ -15,4 +15,6 @@
     inventory_screen: "inventory",
     // How long a day is, and the weather: `skies/day.ron` (ADR 0080).
     world_sky: "day",
+    // Proposed for each new world: who dies leaves what they held on the ground (ADR 0091).
+    on_death: Drop,
 )

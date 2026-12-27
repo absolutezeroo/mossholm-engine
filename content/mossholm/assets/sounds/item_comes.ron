@@ -1,0 +1,8 @@
+// A stack is thrown, or comes out of something.
+(
+    files: ["step_1", "step_3", "step_5"],
+    volume: (0.25, 0.35),
+    pitch: (1.5, 1.8),
+    heard_from: 14,
+    category: players,
+)

@@ -97,3 +97,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0088 | [A container's stacks belong to its cell, not to its block](0088-a-container-s-stacks-belong-to-its-cell-not-to-its-block.md) | Proposed (2026-12-26) |
 | 0089 | [The work behind the frame shares a number of places, counted from the machine](0089-the-work-behind-the-frame-shares-a-number-of-places.md) | Proposed (2026-12-26) |
 | 0090 | [A whole block's face takes eight bytes a corner, and every index two](0090-a-whole-block-s-face-takes-eight-bytes-a-corner.md) | Accepted (2026-12-27; amended 2026-12-27: by mesh without lamp light) |
+| 0091 | [Stacks lying in the world belong to their chunk, and are told by messages](0091-stacks-lying-in-the-world-belong-to-their-chunk.md) | Proposed (2026-12-27) |

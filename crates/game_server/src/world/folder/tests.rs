@@ -23,6 +23,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         packs: WorldPacks::default(),
+        on_death: OnDeath::Drop,
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
@@ -75,6 +76,7 @@ fn open_with_cheats(
         existing_only: false,
         seed,
         allow_cheats,
+        on_death: &Sourced::new(None, ConfigOrigin::Default),
         pack,
         registry,
         now_utc: NOW.to_owned(),
@@ -383,6 +385,7 @@ fn an_invalid_name_creates_nothing() {
         existing_only: false,
         seed: &default_seed(1),
         allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
+        on_death: &Sourced::new(None, ConfigOrigin::Default),
         pack: &pack,
         registry: &registry,
         now_utc: NOW.to_owned(),
@@ -501,6 +504,53 @@ fn a_set_allow_cheats_that_differs_refuses_the_world() {
     let same = Sourced::new(false, origin);
     let world = open_with_cheats(&temp.0, &default_seed(1), &same, &pack, &registry).unwrap();
     assert!(!world.meta.allow_cheats);
+}
+
+/// ADR 0091: a new world has what its pack proposes, or what is asked for; it keeps it, and one made
+/// before the setting leaves the stacks with who dies.
+#[test]
+fn what_becomes_of_the_stacks_of_the_dead_is_chosen_once() {
+    let temp = TempDir::new("world", "on-death");
+    let (registry, pack) = shipped_content();
+    let open = |name, on_death: &Sourced<Option<OnDeath>>| {
+        open_or_create(&WorldRequest {
+            worlds_dir: &temp.0,
+            name,
+            display_name: None,
+            existing_only: false,
+            seed: &default_seed(1),
+            allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
+            on_death,
+            pack: &pack,
+            registry: &registry,
+            now_utc: NOW.to_owned(),
+        })
+    };
+    assert_eq!(pack.on_death, OnDeath::Drop);
+    let unasked = Sourced::new(None, ConfigOrigin::Default);
+    assert_eq!(open("one", &unasked).unwrap().meta.on_death, OnDeath::Drop);
+    let origin = ConfigOrigin::file("server.ron");
+    let keep = Sourced::new(Some(OnDeath::Keep), origin.clone());
+    assert_eq!(open("two", &keep).unwrap().meta.on_death, OnDeath::Keep);
+    assert_eq!(open("two", &unasked).unwrap().meta.on_death, OnDeath::Keep);
+    assert_eq!(
+        mismatches(open("one", &keep)),
+        [Mismatch::OnDeath {
+            world: OnDeath::Drop,
+            requested: OnDeath::Keep,
+            origin,
+        }]
+    );
+
+    let path = temp.0.join("one").join(WORLD_FILE);
+    let text = fs::read_to_string(&path).unwrap();
+    let before: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("on_death:"))
+        .collect();
+    assert!(before.len() < text.lines().count(), "{text}");
+    fs::write(&path, before.join("\n")).unwrap();
+    assert_eq!(open("one", &unasked).unwrap().meta.on_death, OnDeath::Keep);
 }
 
 /// ADR 0039: a world made before the engine/game split (`world.ron` format 1 or 2,

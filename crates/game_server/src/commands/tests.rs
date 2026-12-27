@@ -2,6 +2,7 @@
 //! one, an unknown capability failing closed, a handler's refusal, the built-in commands, the
 //! token bucket.
 
+use game_content::pack::OnDeath;
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandFailure, CommandOutcome, ReplyText};
 use game_sim::Tick;
@@ -295,6 +296,7 @@ fn the_worlds_rules_set_whether_cheats_count() {
     let mut app = app();
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
+        on_death: OnDeath::Keep,
         cheats_used: false,
         next_player: None,
     };
@@ -316,6 +318,7 @@ fn a_world_without_cheats_grants_no_flight() {
 
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
+        on_death: OnDeath::Keep,
         cheats_used: false,
         next_player: None,
     };

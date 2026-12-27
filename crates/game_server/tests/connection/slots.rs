@@ -20,7 +20,7 @@ fn intent(net: &mut Net, intent: ClientIntent) {
         .send::<IntentChannel>(intent);
 }
 
-fn ask(net: &mut Net, action: SlotAction) {
+pub(crate) fn ask(net: &mut Net, action: SlotAction) {
     intent(net, ClientIntent::Slot(action));
 }
 
@@ -38,7 +38,7 @@ fn opened(net: &Net) -> Vec<(u16, u16)> {
         .collect()
 }
 
-fn here(slot: u16) -> SlotRef {
+pub(crate) fn here(slot: u16) -> SlotRef {
     SlotRef {
         container: Container::Player,
         slot,
@@ -46,7 +46,7 @@ fn here(slot: u16) -> SlotRef {
 }
 
 /// The revision the client was told last, and how many times it was sent the whole inventory.
-fn told_revision(net: &Net) -> (u32, usize) {
+pub(crate) fn told_revision(net: &Net) -> (u32, usize) {
     let mut revision = 0;
     let mut wholes = 0;
     for message in &net.client.world().resource::<Received>().ui {
@@ -64,7 +64,7 @@ fn told_revision(net: &Net) -> (u32, usize) {
 }
 
 /// `(slot, quantity)` of what the client holds.
-fn counts(net: &Net) -> Vec<(u16, u16)> {
+pub(crate) fn counts(net: &Net) -> Vec<(u16, u16)> {
     told(net).iter().map(|&(slot, _, n)| (slot, n)).collect()
 }
 
