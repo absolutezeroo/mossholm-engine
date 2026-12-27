@@ -679,6 +679,7 @@ impl Answer {
             tells: Vec::new(),
             particles: Vec::new(),
             sounds: Vec::new(),
+            drops: Vec::new(),
             struck: Vec::new(),
         })
     }

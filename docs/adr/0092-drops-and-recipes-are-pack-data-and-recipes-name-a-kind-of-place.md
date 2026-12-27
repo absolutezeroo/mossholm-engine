@@ -1,0 +1,82 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-27
+decision-makers: the owner
+consulted: none
+---
+
+# ADR-0092: Drops and recipes are pack data, and recipes name a kind of place
+
+## Context and problem statement
+
+A broken block gives nothing yet, and nothing can be made of what a player holds
+(`docs/specs/items-in-the-world.md`, L2 to L4). Packs must say both, for their own blocks and items and for those
+of others, and a mod must be able to make machines of its own out of them. In what form, who works them out, and
+when, so that no item appears or is lost on the way?
+
+## Decision drivers
+
+- One line for the ordinary block, and nothing at all for a block that gives itself.
+- A new machine is a pack file: the engine names no workbench and no furnace (INV-16).
+- A client can neither guess nor retry what is drawn, nor learn what is under a block (INV-02).
+- What a block gives is written with its change, or not at all (INV-23, INV-24).
+
+## Considered options
+
+1. **A list in the block's own file, tables shared by name; recipes that name a kind of place.**
+2. A loot table for each block in a file of its own, of pools and functions, as Minecraft has.
+3. Scripts alone: a mod's code says what each block gives and what each grid makes.
+
+## Decision
+
+Chosen: **a list in the block's file, tables shared by name, recipes that name a kind of place**.
+
+- **Drops**: `drops` in the block's file is `itself` (also what a block without it does), `nothing`,
+  `table("ns:x")` or a list. An entry gives an item, a table or the block's own item, so many, so often, when the
+  tool, the state, the way the block went and the biome are as it asks. `loot/<name>.ron` is a table that blocks,
+  rules and later creatures share.
+- **Every way a block goes** gives alike: broken, unsupported, washed away, broken by its fall, crushed. One that
+  time or a rule turns into another gives only if that says so. The edits note what went and how
+  (`edit::gone`); the item system draws and makes the stacks, once the frame is journaled, in the same batch.
+- **The server alone** knows the tables. It draws with a seed of its own, new at each start, and looks at the
+  tool the player really holds.
+- **Item tags** (`item_tags/<name>.ron`) are the tags of blocks for items; the item that places a block has
+  those of the block.
+- **Recipes** (L3, L4) name in `at` the kinds of place they are made in, `pack:name`. A block or a screen says which
+  kinds it is, so a mod adds a machine for recipes that exist, or recipes for a machine that exists. A recipe has a
+  shape on a grid, or takes its items in any order; one for a block that works also says its time.
+- Where building is free, no block gives anything. A container's stacks come out all the same (ADR 0088, amended).
+
+> Summary: in the context of what blocks give and what items make, facing packs that must extend one another and an
+> engine that names no game thing, we choose lists in the block's file, shared tables and recipes that name a kind
+> of place to make a machine a matter of data, accepting that what no list can say waits for a script's hook.
+
+### Consequences
+
+- Positive: a block needs no line to give itself; a table is written once for every tree; a machine is a file.
+- Negative: no function on what is given (its wear, its data) and no weights between entries, but by `last` and
+  `chance`.
+- Negative: a stop of the server while a pile waits for its chunk's stacks to be read loses that pile.
+- What changes: `docs/GLOSSARY.md`, the crates' `DESIGN.md`, ADR 0088. Nothing of the drops is sent nor hashed.
+
+### Confirmation
+
+Tests of each way a block goes, of each condition, of a claimed tool, of a chunk not read or full, and that a
+container's stacks come out the very same. Called into question if packs keep writing scripts for what a list
+nearly says.
+
+## Pros and cons of the options
+
+### A file of pools and functions for each block
+- Pro: says anything, and known to those who made packs for Minecraft.
+- Con: a file for each block to say that it gives itself; pools and functions are hard to write and to read.
+
+### Scripts alone
+- Pro: nothing to design.
+- Con: every ordinary block costs a call of a script; no tool can list what gives what, nor a recipe book show it.
+
+## Open points and references
+
+- `with_data` (a block's data kept by its item) and the hook `items.on_block_gives`, with the scripts.
+- ADR 0011 and 0040 (packs, tags), ADR 0024 (items and the journal), ADR 0088, ADR 0091.

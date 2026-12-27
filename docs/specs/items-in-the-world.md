@@ -1,12 +1,14 @@
 # Items in the world, what blocks give, recipes, blocks that work
 
-Plan, written 2026-12-27. L1 is written, not built nor tested yet: thrown, moved, picked up, saved,
-told, drawn, destroyed, and left by who dies. Roadmap I5, and what is left of B5's furnaces.
+Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
+told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
+tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
+the scripts, and the drops of the survival pack, which are L5. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
-Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and
-`SlotAction::Craft` are refused by name, and `game_sim::mining_outcome` computes a `harvest` nobody
-reads.
+Before it, a broken block gave nothing, `/give` was the only source of items, `SlotAction::Drop` and
+`SlotAction::Craft` were refused by name (`Craft` still is), and nobody read the `harvest` that
+`game_sim::mining_outcome` computes.
 
 ## The steps
 
@@ -162,15 +164,16 @@ with nothing more to write.
 | A command, a removed mod, the generator | no | |
 | Building is free (cheats) | no: placing costs nothing | |
 
-- One of several cells (a door, a bed) gives once, for the whole. A cell with two parts: each gives its own.
+- One of several cells (a door, a bed) gives once, for the whole. A cell with two parts: each gives its own; one
+  that two halves of the same block fill gives itself twice, as it was placed.
 - **A tree of a thousand blocks**: what falls is added up first by item and by area of 4 blocks, then made
   into stacks. A thousand logs are about ten stacks, in one transaction.
 - **A container that is not empty spills** its stacks (`Move`, not made anew), then goes. The refusal of
   today (ADR 0088) ends for it. Its screens close. More than 64 stacks on one spot are spread around.
 - A block that keeps data (`keeps_data`): an entry says `with_data: true` and the item has it. Written once
   `mod-data.md` 1c and 1d are in.
-- Draws are made by the server, from its own seed, the cell and the tick: a client can neither guess
-  nor retry them.
+- Draws are made by the server, from a seed of its own, new at each start, and the tick: a client can neither
+  guess nor retry them.
 - If the journal refuses the tick, neither the break nor what it gives happens.
 - They appear inside the cell that emptied and leave it slowly.
 - A mod may hear `items.on_block_gives` and change the list, before anything is made.

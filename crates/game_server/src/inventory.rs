@@ -266,6 +266,16 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::edit::settle_edits)
                 .before(system::wear_tools)
                 .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // Once the frame is journaled and what lay beside its blocks woken, and with the tool that did the
+            // work as it was: its last use is taken after.
+            lying::give_blocks
+                .in_set(ServerSet::Intents)
+                .after(lying::wake)
+                .before(system::wear_tools)
+                .run_if(crate::shutdown::running),
         );
     app.add_systems(
         Update,

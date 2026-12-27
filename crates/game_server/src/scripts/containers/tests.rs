@@ -11,6 +11,7 @@ use game_sim::{Blocks, Bodies, Items, Tick};
 use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::*;
+use crate::edit::EditHolds;
 use crate::inventory::{
     self, Changes, Inventory, InventoryLimits, ItemIds, ItemSystem, follow_content,
     serve_containers,
@@ -209,11 +210,11 @@ fn only_so_many_cells_are_waited_for_and_only_containers() {
 }
 
 #[test]
-fn what_is_given_and_taken_is_whole_and_holds_the_block() {
+fn what_is_given_and_taken_is_whole() {
     let mut server = Server::loaded();
     assert!(server.may_break());
     assert_eq!(server.done(Ask::Give(5)), Ok(()));
-    assert!(!server.may_break(), "what it holds would be lost");
+    assert!(server.may_break(), "what it holds comes out");
     assert_eq!(server.done(Ask::Give(u32::MAX)), Err("no room for them"));
     assert_eq!(server.done(Ask::Take(6)), Err("fewer are held"));
     assert_eq!(server.held(), (10, 5));
@@ -228,7 +229,6 @@ fn what_is_moved_leaves_one_side_for_the_other() {
     assert_eq!(server.done(Ask::Deposit(11)), Err("fewer are held"));
     assert_eq!(server.done(Ask::Deposit(4)), Ok(()));
     assert_eq!(server.held(), (6, 4));
-    assert!(!server.may_break());
     assert_eq!(server.done(Ask::Withdraw(5)), Err("fewer are held"));
     assert_eq!(server.done(Ask::Withdraw(4)), Ok(()));
     assert_eq!(server.held(), (10, 0));

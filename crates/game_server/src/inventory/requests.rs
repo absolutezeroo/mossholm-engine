@@ -14,7 +14,7 @@ use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
 use super::system::{ItemSystem, OpenContainer};
-use crate::edit::{EditHolds, EditJudge, Moving};
+use crate::edit::{EditJudge, Moving};
 use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
@@ -164,7 +164,6 @@ pub(super) fn apply_ui_requests(
     mut commands: Commands<'_, '_>,
     mut items: ItemSystem<'_, '_>,
     mut containers: ResMut<'_, Containers>,
-    mut holds: ResMut<'_, EditHolds>,
     // Who else is asked before a container changes, and the world it reads.
     mut judge: Option<ResMut<'_, EditJudge>>,
     mut world: Option<ResMut<'_, VoxelWorld>>,
@@ -245,20 +244,18 @@ pub(super) fn apply_ui_requests(
                             .and_then(|(bodies, world)| thrown(bodies, world, stands));
                         items.act(player, action, &groups, container, thrown)
                     };
-                    // The next edit reads whether the cell still holds something.
-                    if let Some(((_, cell), slots)) = open {
-                        containers.note(cell, &mut holds);
-                        if let Some((before, now)) = before.zip(containers.get(cell)) {
-                            let after = moves::totals(now, slots);
-                            for (item, count, put) in moves::changes(&before, &after) {
-                                commands.trigger(ContainerUsed {
-                                    player,
-                                    cell,
-                                    item,
-                                    count,
-                                    put,
-                                });
-                            }
+                    if let Some(((_, cell), slots)) = open
+                        && let Some((before, now)) = before.zip(containers.get(cell))
+                    {
+                        let after = moves::totals(now, slots);
+                        for (item, count, put) in moves::changes(&before, &after) {
+                            commands.trigger(ContainerUsed {
+                                player,
+                                cell,
+                                item,
+                                count,
+                                put,
+                            });
                         }
                     }
                     match done {
@@ -364,7 +361,6 @@ mod tests {
             .init_resource::<Tick>()
             .init_resource::<PackScreens>()
             .init_resource::<Containers>()
-            .init_resource::<EditHolds>()
             .add_systems(Update, apply_ui_requests);
         let session = SessionPlayer {
             player: PlayerId::new(1).unwrap(),

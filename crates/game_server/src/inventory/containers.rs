@@ -92,6 +92,13 @@ impl Containers {
         }
     }
 
+    /// `inventory` as what `cell` holds, read.
+    #[cfg(test)]
+    pub(crate) fn hold(&mut self, cell: BlockPos, inventory: Inventory) {
+        self.pending.remove(&cell);
+        self.held.insert(cell, Stored::Ready(inventory));
+    }
+
     /// Moves each read that waits one step on.
     fn read(&mut self, loads: Option<&WorldLoads>, holds: &mut EditHolds) {
         for cell in std::mem::take(&mut self.pending) {
@@ -119,11 +126,16 @@ impl Containers {
                 },
                 other => other,
             };
-            if matches!(stored, Stored::Ask | Stored::Reading(_)) {
-                self.pending.insert(cell);
+            match stored {
+                Stored::Ask | Stored::Reading(_) => {
+                    self.pending.insert(cell);
+                }
+                Stored::Ready(_) => {
+                    holds.known.insert(cell);
+                }
+                Stored::Unreadable => {}
             }
             self.held.insert(cell, stored);
-            self.note(cell, holds);
         }
     }
 
@@ -142,21 +154,8 @@ impl Containers {
             if world.chunk(cell.chunk()).is_none() {
                 self.held.remove(&cell);
                 self.pending.remove(&cell);
-                holds.empty.remove(&cell);
+                holds.known.remove(&cell);
             }
-        }
-    }
-
-    /// Says in `holds` whether `cell` is known to hold nothing: to be called at once after any
-    /// change of its stacks, the next edit reads it.
-    pub(crate) fn note(&self, cell: BlockPos, holds: &mut EditHolds) {
-        if self
-            .get(cell)
-            .is_some_and(|inventory| inventory.iter().next().is_none())
-        {
-            holds.empty.insert(cell);
-        } else {
-            holds.empty.remove(&cell);
         }
     }
 }

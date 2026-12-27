@@ -579,6 +579,16 @@ fn half_cell_value(registry: &BlockRegistry, id: BlockId) -> Option<&str> {
     registry.value_name(id, property)
 }
 
+/// How many placements made `id`: two for the state whose two halves are of one block, else one.
+#[must_use]
+pub fn placements_in(registry: &BlockRegistry, id: BlockId) -> u32 {
+    if half_cell_value(registry, id) == Some(DOUBLE) {
+        2
+    } else {
+        1
+    }
+}
+
 /// `id` with its `half_cell` property set to `double`.
 fn doubled(registry: &BlockRegistry, id: BlockId) -> Option<BlockId> {
     let block_type = registry.block_type(id)?;

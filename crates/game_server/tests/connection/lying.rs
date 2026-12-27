@@ -3,11 +3,16 @@
 
 use std::num::NonZeroU16;
 
+use game_content::loot::PackLoot;
+use game_content::pack::OnDeath;
 use game_protocol::{ItemId, LyingEvent, MoveInput, Seen, SlotAction, WorldToClient};
+use game_server::WorldRules;
+use game_sim::VoxelWorld;
+use game_voxel::{BlockId, BlockPos};
 
 use crate::items::{command, held_by_server, run, told};
 use crate::slots::{ask, counts, here, told_revision};
-use crate::support::{Net, Received, TempDir, hold_move};
+use crate::support::{Net, Received, TempDir, break_and_save, hold_move, server_block};
 
 /// Every event of a lying stack the client was told, in order.
 fn events(net: &Net) -> Vec<LyingEvent> {
@@ -97,5 +102,42 @@ fn what_lies_there_is_there_after_a_restart() {
             "{events:?}, left at {rested:?}"
         );
         assert_eq!(counts(net), []);
+    });
+}
+
+/// A block broken in a world where blocks are paid for: what it gives lies where it was, comes to who
+/// broke it as it walks up, and is still theirs after a restart, the block being gone.
+#[test]
+fn what_a_broken_block_gives_is_picked_up_and_kept() {
+    const BLOCK: &str = "mossholm_survival:amethyst_block";
+    let temp = TempDir::new("block-gives");
+    let path = temp.path().join("world.sqlite");
+    let mut broken = None;
+    run(&path, &mut |net| {
+        let shipped = game_content::test_support::shipped();
+        let land = crate::support::worldgen(&shipped.registry);
+        game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
+        let rules = WorldRules {
+            allow_cheats: false,
+            on_death: OnDeath::Keep,
+            cheats_used: false,
+            next_player: None,
+        };
+        game_server::insert_world_rules(&mut net.server, rules);
+        // Beside the player, at its feet.
+        let (_, feet) = net.server_players()[0];
+        let feet = feet.0.block();
+        let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
+        let block = shipped.registry.id_of(BLOCK).unwrap();
+        let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+        world.set_block(beside, block).unwrap();
+        break_and_save(net, 1, beside);
+        net.step_until(|net| counts(net) == [(0, 1)]);
+        assert_eq!(told(net), held_by_server(net));
+        broken = Some(beside);
+    });
+    run(&path, &mut |net| {
+        net.step_until(|net| counts(net) == [(0, 1)]);
+        assert_eq!(server_block(net, broken.unwrap()), Some(BlockId::AIR));
     });
 }

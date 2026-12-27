@@ -62,7 +62,7 @@ pub struct LootEntry {
     #[serde(default)]
     pub table: Option<String>,
     /// The item of the block that goes, as a block without `drops` gives; for a table that several
-    /// blocks share.
+    /// blocks share. A cell that two halves of one block fill gives it twice.
     #[serde(default)]
     pub itself: bool,
     /// How many: a number, or `(least, most)`, drawn between the two (1).

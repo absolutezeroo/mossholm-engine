@@ -191,6 +191,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     there. Say if its size, its turning, the throw's strength or the distance it is taken from are not to your taste.
     Thrown in lava, it burns with its sound. The form of a new world has a button for the items at death: with DROPPED, die with
     a full inventory (`/harm`, a fall, then in lava) and take all back; with KEPT, nothing falls.
+11x. **What blocks give** (ADR 0092), neither built nor tested yet. In a world where blocks are paid for: mine stone with a
+    pickaxe (cobblestone falls and comes to you), then by hand (nothing). Glass and ice give nothing, a double slab two
+    slabs, a door one. Fell a big tree: its logs lie as a few stacks, without a stutter. Leaves now and then give an apple.
+    Fill a chest and break it: all it held is on the ground, with the chest. Water over plants gives them. In a world
+    with cheats, blocks give nothing, but a chest still spills. Say if too much is left lying about.
 
 ## The player (10 minutes)
 

@@ -7,6 +7,7 @@
 //! nothing (INV-30).
 
 mod death;
+mod gives;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
@@ -15,10 +16,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_persistence::{
-    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, PendingLyingLoad,
+    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_LYING_STACKS, PendingLyingLoad,
     Stack as SavedStack, StoredLying,
 };
-use game_protocol::{LyingEnd, LyingId, PlayerId};
+use game_protocol::{ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, SimPos, TICK_HZ, VoxelWorld,
 };
@@ -35,6 +36,7 @@ use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
+pub(crate) use gives::give_blocks;
 
 /// How far around the box of a player they pick stacks up: aside, and above and below.
 const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;
@@ -109,6 +111,53 @@ impl Floor<'_> {
             slot = self.lying.free_slot(chunk, most);
         }
         Some(place_of(chunk, slot?))
+    }
+
+    /// The stacks of `inventory`, which is `owner`'s, lie in `chunk` from now on, each moving and staying as
+    /// `lies` says of it. What finds no place stays where it was: past the settings' limit, so that only the
+    /// engine's own makes a chunk full.
+    fn take_all(
+        &mut self,
+        (owner, inventory): (ItemOwner, &mut Inventory),
+        chunk: ChunkPos,
+        with: With<'_>,
+        lies: impl Fn(&Self, &HeldStack) -> (LyingBody, Option<u64>),
+    ) {
+        let With { items, saves } = with;
+        let stacks = inventory.iter();
+        let stacks: Vec<(u16, HeldStack)> =
+            stacks.map(|(slot, held)| (slot, held.clone())).collect();
+        let mut left = false;
+        for (slot, held) in stacks {
+            let with = With {
+                items,
+                saves: &mut *saves,
+            };
+            let Some(to) = self.slot_among(chunk, MAX_LYING_STACKS, with) else {
+                break;
+            };
+            let from = SavedStack {
+                item: held.item,
+                at: ItemSlot { owner, slot },
+                quantity: held.quantity,
+            };
+            let op = ItemOp::Move { from, to };
+            if !saves.record_item_op(op.clone()) {
+                break;
+            }
+            let mut sides = Sides {
+                own: (owner, &mut *inventory),
+                other: None,
+                ground: Some((to.owner, self.inventory(chunk))),
+            };
+            apply_across(&mut sides, &op);
+            left = true;
+            let (body, lifetime) = lies(self, &held);
+            self.comes((chunk, to.slot), (body, lifetime, None), items, saves);
+        }
+        if left {
+            inventory.revision = inventory.revision.wrapping_add(1);
+        }
     }
 
     /// What lies in `chunk`, to be changed by an operation.
@@ -436,6 +485,13 @@ fn saved(lies: &Lies, held: &HeldStack) -> SavedStack {
 fn record_place(saves: &mut ChunkSaves, lies: &Lies, now: u64) {
     let (at, left) = (lies.body.at, lies.left(now));
     saves.record_lying(lies.at.0, lies.item, LyingPlace { at, left });
+}
+
+/// What `LyingBody::tossed` draws from for the stack `item`: those that leave a place together do not all go
+/// one way.
+fn tossing(item: ItemId) -> u32 {
+    let [low, .., high] = (item.get().wrapping_mul(0x9E37_79B9_7F4A_7C15)).to_le_bytes();
+    u32::from_le_bytes([high, low, 0, 0])
 }
 
 fn max_stack(items: &ItemRegistry, name: &str) -> Option<u16> {

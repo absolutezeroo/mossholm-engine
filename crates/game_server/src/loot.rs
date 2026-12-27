@@ -1,0 +1,312 @@
+//! What comes out of a block that goes (ADR 0092): the packs' `drops` and `loot/` on the world's blocks and
+//! items ([`LootRules`]), and the drawing of one block's. Nothing is made here: `inventory` says which blocks
+//! went, with which tool in the hand, and makes the stacks. It gives the numbers drawn too, so that no client
+//! can tell or try them again.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bevy::prelude::Resource;
+use game_content::blocks::{ALWAYS, Drops, LootEntry, LootTool, LootWhen, Way};
+use game_content::items::ItemRegistry;
+use game_content::loot::PackLoot;
+use game_content::worldgen::WorldgenSettings;
+use game_sim::placements_in;
+use game_voxel::{BlockId, BlockRegistry, ItemTypeId, registry::BlockType};
+
+use crate::world::BlockBiomes;
+
+/// How deep a table may name another as it is read: the content's loader holds them far under it.
+const MAX_DEPTH: u32 = 16;
+
+/// What each block of the world gives.
+#[derive(Resource, Clone, PartialEq, Eq, Default, Debug)]
+pub(crate) struct LootRules {
+    blocks: BTreeMap<BlockType, Given>,
+    /// The item of each block that has one.
+    itself: BTreeMap<BlockType, ItemTypeId>,
+    /// The lists of the blocks and of the tables.
+    lists: Vec<Vec<Entry>>,
+    /// The tables, each by its list.
+    tables: BTreeMap<String, usize>,
+}
+
+/// What a block says it gives; its own item when it says nothing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Given {
+    Nothing,
+    List(usize),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Entry {
+    what: What,
+    least: u16,
+    most: u16,
+    /// In a thousand.
+    chance: u16,
+    when: Option<When>,
+    last: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum What {
+    Itself,
+    Item(ItemTypeId),
+    List(usize),
+}
+
+/// What an entry asks: all of it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct When {
+    /// Any of these in the hand that broke it.
+    tools: Option<BTreeSet<ItemTypeId>>,
+    /// The values that each of these properties may have, by name: the blocks that share a table do not
+    /// number theirs alike.
+    state: BTreeMap<String, Vec<String>>,
+    /// Empty: any way.
+    by: Vec<Way>,
+    places: Option<Places>,
+    not: Option<Box<When>>,
+}
+
+/// Some biomes, by their numbers in the world's settings.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+struct Places {
+    surface: BTreeSet<u8>,
+    caves: BTreeSet<u8>,
+}
+
+/// A block that goes, as its list is asked.
+pub(crate) struct Asked<'a> {
+    pub registry: &'a BlockRegistry,
+    pub block: BlockId,
+    pub way: Way,
+    /// What the player who broke it holds.
+    pub tool: Option<ItemTypeId>,
+    /// The biomes of its place: worked out when an entry asks.
+    pub biomes: &'a dyn Fn() -> BlockBiomes,
+}
+
+/// What came out of some blocks: how many of each item.
+pub(crate) type Drawn = BTreeMap<ItemTypeId, u32>;
+
+impl LootRules {
+    /// `loot` on the blocks of `registry`, `items` and the biomes of `land`. What these lack gives nothing:
+    /// the content's loader checked its own.
+    pub fn new(
+        loot: &PackLoot,
+        registry: &BlockRegistry,
+        items: &ItemRegistry,
+        land: &WorldgenSettings,
+    ) -> Self {
+        let tables = loot.tables.keys().cloned().zip(0..).collect();
+        let mut rules = Self {
+            tables,
+            ..Self::default()
+        };
+        let names = Names { loot, items, land };
+        for table in loot.tables.values() {
+            let list = rules.list(&table.entries, &names);
+            rules.lists.push(list);
+        }
+        for (name, drops) in &loot.blocks {
+            let Some(block) = registry.type_of(name) else {
+                continue;
+            };
+            let given = match drops {
+                Drops::Itself => continue,
+                Drops::Nothing => Given::Nothing,
+                Drops::Table(table) => {
+                    (rules.tables.get(table)).map_or(Given::Nothing, |&list| Given::List(list))
+                }
+                Drops::Entries(entries) => {
+                    let list = rules.list(entries, &names);
+                    rules.lists.push(list);
+                    Given::List(rules.lists.len() - 1)
+                }
+            };
+            rules.blocks.insert(block, given);
+        }
+        let types: BTreeSet<BlockType> = (registry.ids())
+            .filter_map(|id| registry.block_type(id))
+            .collect();
+        rules.itself = (types.into_iter())
+            .filter_map(|block| Some((block, items.of_block(registry.type_name(block)?)?)))
+            .collect();
+        rules
+    }
+
+    fn list(&self, entries: &[LootEntry], names: &Names<'_>) -> Vec<Entry> {
+        let entry = |entry: &LootEntry| {
+            let what = if entry.itself {
+                What::Itself
+            } else if let Some(item) = &entry.item {
+                What::Item(names.items.id_of(item)?)
+            } else {
+                What::List(*self.tables.get(entry.table.as_ref()?)?)
+            };
+            Some(Entry {
+                what,
+                least: entry.count.least,
+                most: entry.count.most,
+                chance: entry.chance,
+                when: entry.when.as_ref().map(|when| names.when(when)),
+                last: entry.last,
+            })
+        };
+        entries.iter().filter_map(entry).collect()
+    }
+
+    /// Adds to `drawn` what comes out of the block `asked`, as its file says or as the table `table` does.
+    /// `draw(n)` gives a number under `n`, a new one at each call.
+    pub(crate) fn draw(
+        &self,
+        asked: &Asked<'_>,
+        table: Option<&str>,
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+    ) {
+        let Some(block) = asked.registry.block_type(asked.block) else {
+            return;
+        };
+        let given = match table {
+            Some(table) => self.tables.get(table).map(|&list| Given::List(list)),
+            None => match self.blocks.get(&block) {
+                Some(&given) => Some(given),
+                None => {
+                    self.add_itself(asked, block, 1, drawn);
+                    None
+                }
+            },
+        };
+        if let Some(Given::List(list)) = given {
+            self.read((asked, block), (list, 0), draw, drawn);
+        }
+    }
+
+    fn read(
+        &self,
+        (asked, block): (&Asked<'_>, BlockType),
+        (list, depth): (usize, u32),
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+    ) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        for entry in self.lists.get(list).into_iter().flatten() {
+            let holds = (entry.when.as_ref()).is_none_or(|when| when.holds(asked, block));
+            if !holds || (entry.chance < ALWAYS && draw(ALWAYS.into()) >= u32::from(entry.chance)) {
+                continue;
+            }
+            let more = u32::from(entry.most.saturating_sub(entry.least));
+            let count = match more {
+                0 => u32::from(entry.least),
+                more => u32::from(entry.least).saturating_add(draw(more + 1)),
+            };
+            match entry.what {
+                What::Itself => self.add_itself(asked, block, count, drawn),
+                What::Item(item) => add(drawn, Some(&item), count),
+                What::List(list) => {
+                    for _ in 0..count {
+                        self.read((asked, block), (list, depth + 1), draw, drawn);
+                    }
+                }
+            }
+            if entry.last {
+                break;
+            }
+        }
+    }
+}
+
+impl LootRules {
+    /// `count` times the item of the block that goes: as many as were placed to make it.
+    fn add_itself(&self, asked: &Asked<'_>, block: BlockType, count: u32, drawn: &mut Drawn) {
+        let placed = placements_in(asked.registry, asked.block);
+        add(drawn, self.itself.get(&block), count.saturating_mul(placed));
+    }
+}
+
+fn add(drawn: &mut Drawn, item: Option<&ItemTypeId>, count: u32) {
+    if let Some(&item) = item.filter(|_| count > 0) {
+        let sum = drawn.entry(item).or_default();
+        *sum = sum.saturating_add(count);
+    }
+}
+
+/// What the names of the packs' files are looked for in.
+struct Names<'a> {
+    loot: &'a PackLoot,
+    items: &'a ItemRegistry,
+    land: &'a WorldgenSettings,
+}
+
+impl Names<'_> {
+    fn when(&self, when: &LootWhen) -> When {
+        When {
+            tools: when.tool.as_ref().map(|tool| self.tools(tool)),
+            state: (when.state.iter())
+                .map(|(property, values)| (property.clone(), values.0.clone()))
+                .collect(),
+            by: when.by.clone(),
+            places: (!when.biomes.is_empty()).then(|| self.places(&when.biomes)),
+            not: when.not.as_ref().map(|not| Box::new(self.when(not))),
+        }
+    }
+
+    fn tools(&self, tool: &LootTool) -> BTreeSet<ItemTypeId> {
+        match tool {
+            LootTool::Item(item) => self.items.id_of(item).into_iter().collect(),
+            LootTool::Tag(tag) => (self.loot.tags.items(tag).into_iter().flatten())
+                .filter_map(|item| self.items.id_of(item))
+                .collect(),
+            LootTool::Class(wanted) => (self.items.iter())
+                .filter(|(_, item)| {
+                    (item.tool.as_ref())
+                        .is_some_and(|tool| tool.class == wanted.class && tool.tier >= wanted.tier)
+                })
+                .map(|(id, _)| id)
+                .collect(),
+        }
+    }
+
+    fn places(&self, biomes: &[String]) -> Places {
+        let numbers = |names: &mut dyn Iterator<Item = &str>| -> BTreeSet<u8> {
+            (0..=u8::MAX)
+                .zip(names)
+                .filter(|(_, name)| biomes.iter().any(|wanted| wanted == name))
+                .map(|(number, _)| number)
+                .collect()
+        };
+        let caves = self.land.caves.iter().flat_map(|caves| &caves.biomes);
+        Places {
+            surface: numbers(&mut self.land.biomes.iter().map(|biome| biome.name.as_str())),
+            caves: numbers(&mut caves.map(|biome| biome.name.as_str())),
+        }
+    }
+}
+
+impl When {
+    fn holds(&self, asked: &Asked<'_>, block: BlockType) -> bool {
+        let by = self.by.is_empty() || self.by.contains(&asked.way);
+        let tool = (self.tools.as_ref())
+            .is_none_or(|tools| asked.tool.is_some_and(|tool| tools.contains(&tool)));
+        by && tool
+            && self.state.iter().all(|(property, values)| {
+                let property = asked.registry.property_id(block, property);
+                property
+                    .and_then(|property| asked.registry.value_name(asked.block, property))
+                    .is_some_and(|value| values.iter().any(|wanted| wanted == value))
+            })
+            && self.places.as_ref().is_none_or(|places| {
+                let BlockBiomes { surface, cave } = (asked.biomes)();
+                surface.is_some_and(|biome| places.surface.contains(&biome))
+                    || cave.is_some_and(|biome| places.caves.contains(&biome))
+            })
+            && !(self.not.as_ref()).is_some_and(|not| not.holds(asked, block))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

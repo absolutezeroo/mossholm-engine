@@ -13,6 +13,7 @@
 //! is looked at without an event, so blocks at rest cost nothing (INV-30).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{
@@ -141,6 +142,8 @@ struct Rule {
     /// The effects of particles it starts, and the sounds.
     particles: Vec<EffectName>,
     sounds: Vec<SoundName>,
+    /// What it has the block give, each a table of the packs or, without one, what its file says.
+    drops: Vec<Option<Arc<str>>>,
     /// What it does to the players near.
     bodies: Vec<ResponseBodies>,
 }
@@ -183,6 +186,8 @@ pub(crate) struct Run {
     /// The effects of particles that start in the block, and the sounds.
     pub particles: Vec<EffectName>,
     pub sounds: Vec<SoundName>,
+    /// What the block gives, each a table of the packs or, without one, what its file says.
+    pub drops: Vec<Option<Arc<str>>>,
     /// What is done to the bodies felt ([`Around::bodies`]), each by its place there.
     pub struck: Vec<(usize, BodyDeed)>,
 }
@@ -473,6 +478,7 @@ impl ResponseRules {
                         tells: rule.told(&cells, turn),
                         particles: rule.particles.clone(),
                         sounds: rule.sounds.clone(),
+                        drops: rule.drops.clone(),
                         struck: rule.struck(around, &cells),
                     });
                 }
@@ -564,6 +570,9 @@ impl Rule {
                 .collect(),
             sounds: (rule.sounds.iter())
                 .filter_map(|sound| SoundName::new(sound))
+                .collect(),
+            drops: (rule.drops.iter())
+                .map(|table| table.as_deref().map(Arc::from))
                 .collect(),
             bodies: rule.bodies.clone(),
         }

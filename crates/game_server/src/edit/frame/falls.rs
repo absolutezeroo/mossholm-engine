@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::log::{debug, error};
+use game_content::blocks::Way;
 use game_protocol::{BlockPush, BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, WorldToClient};
 use game_sim::obstructs_player;
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
@@ -244,15 +245,19 @@ impl FrameEdits {
         }
         let columns = plan.columns.iter().copied().map(Went::Down);
         self.fallen.went.extend(columns);
+        for &(at, block) in &plan.broken {
+            let cells = [Cell::single(block), Cell::single(BlockId::AIR)];
+            self.went(ctx.registry, at, cells, Way::Landed, None);
+        }
         let falls_made = &mut updates.falls;
         falls_made.made = falls_made.made.saturating_add(1);
         falls_made.cells = falls_made.cells.saturating_add(plan.cells as u64);
-        falls_made.broken = falls_made.broken.saturating_add(plan.broken as u64);
+        falls_made.broken = falls_made.broken.saturating_add(plan.broken.len() as u64);
         updates.falls.resume(pos);
         debug!(
             ?pos,
             cells = plan.cells,
-            broken = plan.broken,
+            broken = plan.broken.len(),
             "blocks came down"
         );
         for &(at, cell) in &changes {

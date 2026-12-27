@@ -25,6 +25,29 @@ fn a_flow_washes_shares_or_goes_round() {
     assert_eq!(game.level(at(10, 1, 11)), None);
 }
 
+/// Each block a fluid takes the place of is said once, as it was; one it goes round, or shares its cell
+/// with, is not.
+#[test]
+fn what_a_flow_washes_away_is_said_once() {
+    let mut game = Game::of(leaving(), &[(0, 0)]);
+    let (web, tuft) = (at(11, 1, 10), at(9, 1, 10));
+    game.put(web, "cobweb");
+    game.put(tuft, "test_tuft");
+    game.put(at(10, 1, 11), "oak_planks_fence");
+    game.pour(at(10, 1, 10), "water");
+    let mut found = Vec::new();
+    for _ in 0..200 {
+        found.extend(game.tick_seen(|_| true, &[]));
+    }
+    let mut washed: Vec<_> = (found.iter())
+        .map(|gone| (gone.pos, gone.block, gone.way, gone.gives.clone()))
+        .collect();
+    washed.sort_by_key(|&(pos, ..)| pos);
+    let expected = [(tuft, "test_tuft"), (web, "cobweb")];
+    let expected = expected.map(|(pos, name)| (pos, game.id(name), Way::Washed, Gives::Own));
+    assert_eq!(washed, expected);
+}
+
 /// What a washed block leaves takes its cell: the fluid comes in when it may lie there, and goes
 /// round it as round any other block when not.
 #[test]

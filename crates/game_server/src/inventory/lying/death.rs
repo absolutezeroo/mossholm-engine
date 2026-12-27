@@ -2,14 +2,13 @@
 //! where they died, or where they last stood when that place would destroy it.
 
 use bevy::prelude::*;
-use game_persistence::{ItemOp, ItemOwner, MAX_LYING_STACKS, Stack as SavedStack};
+use game_persistence::ItemOwner;
 use game_sim::{Blocks, Bodies, BodyState, LyingBody, MoveState, SimPos, VoxelWorld};
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::super::Inventory;
-use super::super::actions::{Sides, apply_across};
 use super::super::system::ItemSystem;
-use super::{ItemSlot, With};
+use super::{With, tossing};
 use crate::gauges::Dead;
 use crate::lying::LyingRules;
 use crate::session::{Placing, SessionPlayer};
@@ -109,53 +108,20 @@ impl ItemSystem<'_, '_> {
             return;
         }
         let owner = ItemOwner::Player(session.player);
-        let chunk = at.block().chunk();
-        let held: Vec<(ItemSlot, _)> = inventory
-            .iter()
-            .map(|(slot, held)| (ItemSlot { owner, slot }, held.clone()))
-            .collect();
-        let mut left = false;
-        for (slot, held) in held {
-            // Past the settings' limit: a death never finds a full chunk before the engine's own.
-            let with = With {
-                items,
-                saves: &mut *saves,
-            };
-            let Some(to) = floor.slot_among(chunk, MAX_LYING_STACKS, with) else {
-                break;
-            };
-            let from = SavedStack {
-                item: held.item,
-                at: slot,
-                quantity: held.quantity,
-            };
-            let op = ItemOp::Move { from, to };
-            if !saves.record_item_op(op.clone()) {
-                break;
-            }
-            let mut sides = Sides {
-                own: (owner, &mut inventory),
-                other: None,
-                ground: Some((to.owner, floor.inventory(chunk))),
-            };
-            apply_across(&mut sides, &op);
-            left = true;
-            let mut body = LyingBody::still(at);
-            if spread {
-                // Drawn from its id: they do not all go one way.
-                let [low, .., high] = held
-                    .item
-                    .get()
-                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-                    .to_le_bytes();
-                body = LyingBody::tossed(at.block(), u32::from_le_bytes([high, low, 0, 0]));
-                body.at = SubBlockPos::new(at.x, at.y.saturating_add(SUB_BLOCK_UNITS / 2), at.z);
-            }
-            let lifetime = floor.lifetime_after_death(&held.name);
-            floor.comes((chunk, to.slot), (body, lifetime, None), items, saves);
-        }
-        if left {
-            inventory.revision = inventory.revision.wrapping_add(1);
-        }
+        let with = With { items, saves };
+        floor.take_all(
+            (owner, &mut *inventory),
+            at.block().chunk(),
+            with,
+            |floor, held| {
+                let mut body = LyingBody::still(at);
+                if spread {
+                    body = LyingBody::tossed(at.block(), tossing(held.item));
+                    body.at =
+                        SubBlockPos::new(at.x, at.y.saturating_add(SUB_BLOCK_UNITS / 2), at.z);
+                }
+                (body, floor.lifetime_after_death(&held.name))
+            },
+        );
     }
 }

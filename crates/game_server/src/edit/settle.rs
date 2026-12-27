@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
+use game_content::blocks::Way;
 use game_protocol::WorldToClient;
 use game_sim::{Applied, EditError, Tick, obstructs_player, stands_at};
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos, Face, registry::Loss};
@@ -83,8 +84,13 @@ impl FrameEdits {
         }
         let start = self.records.len();
         for &pos in &cells {
+            let before = ctx.world.cell(pos);
             if ctx.world.set_block(pos, BlockId::AIR).is_none() {
                 continue;
+            }
+            if let Some(before) = before {
+                let cells = [before, Cell::single(BlockId::AIR)];
+                self.went(ctx.registry, pos, cells, Way::Unsupported, None);
             }
             ctx.residency
                 .mark_modified_by(pos.chunk(), editor.map(|editor| editor.player));
@@ -304,7 +310,7 @@ impl FrameEdits {
         }
         // An emptied cell keeps its fluid (ADR 0047).
         let cell = Cell::single(left);
-        let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
+        let Some((before, [_, fluid])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
             return false;
         };
         updates.broken = updates.broken.saturating_add(1);
@@ -312,6 +318,7 @@ impl FrameEdits {
         // As an edit: the chunk must not unload before the break is saved.
         ctx.residency.mark_modified_by(chunk, None);
         self.record(ctx.messages, pos, cell, fluid);
+        self.went(ctx.registry, pos, [before, cell], Way::Unsupported, None);
         true
     }
 }

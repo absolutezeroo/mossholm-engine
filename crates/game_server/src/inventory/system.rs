@@ -106,7 +106,7 @@ impl Changes {
 pub(crate) struct ItemSystem<'w, 's> {
     pub(super) players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
     pub(super) items: Option<Res<'w, Items>>,
-    ids: Option<ResMut<'w, ItemIds>>,
+    pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.

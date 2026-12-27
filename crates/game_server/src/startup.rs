@@ -18,6 +18,7 @@ use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 use game_content::{
     blocks::{FormerIds, PackChoice},
     emotes::{EmoteSource, PackEmotes},
+    loot::PackLoot,
     missing::ConsentToken,
     pack::{OnDeath, PackManifest},
     scripts::{PackScript, ScriptSource},
@@ -31,6 +32,7 @@ use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
+use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
@@ -281,6 +283,8 @@ pub fn load_content(
     let mut emote_files = Vec::with_capacity(wanted.len());
     let mut harm_files = Vec::with_capacity(wanted.len());
     let mut status_files = Vec::with_capacity(wanted.len());
+    let mut item_tag_files = Vec::with_capacity(wanted.len());
+    let mut loot_files = Vec::with_capacity(wanted.len());
     let mut script_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
@@ -320,6 +324,8 @@ pub fn load_content(
         script_files.push((id.clone(), optional("scripts")?));
         harm_files.push((id.clone(), optional("harms")?));
         status_files.push((id.clone(), optional("statuses")?));
+        item_tag_files.push((id.clone(), optional("item_tags")?));
+        loot_files.push((id.clone(), optional("loot")?));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -371,6 +377,7 @@ pub fn load_content(
     loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
+    let loot = load_loot(content_dir, &item_tag_files, &loot_files, &loaded)?;
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
@@ -410,11 +417,12 @@ pub fn load_content(
         game_content::worldgen::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
-    // A biome a sky names is one of the game's own land, or of what the packs make of it. Where they
-    // do not merge, only a new world is refused, and for that.
+    // A biome that a sky or a list of what is given names is one of the game's own land, or of what the packs
+    // make of it. Where they do not merge, only a new world is refused, and for that.
     let lands: Vec<_> = merged.iter().chain([&settings]).collect();
     if merged.is_ok() {
-        let errors = game_content::skies::unknown_biomes(&loaded.skies, &lands);
+        let mut errors = game_content::skies::unknown_biomes(&loaded.skies, &lands);
+        errors.extend(game_content::loot::unknown_biomes(&loot, &lands));
         if !errors.is_empty() {
             return Err(game_content::LoadError::Invalid(errors))
                 .context("loading the content packs");
@@ -457,6 +465,7 @@ pub fn load_content(
         items: loaded.items,
         bodies: loaded.bodies,
         emotes,
+        loot,
         scripts,
         screens: PackScreens {
             defs: loaded.screens,
@@ -544,6 +553,49 @@ fn load_statuses(
         .collect();
     game_content::statuses::load_statuses(&sources, loaded, &loaded.rules.harms)
         .context("loading the packs' statuses")
+}
+
+/// What the blocks of `loaded` give when they go, with the tables of each pack's `loot/` files and the
+/// tags of its `item_tags/` files, by its id (ADR 0092).
+fn load_loot(
+    content_dir: &Path,
+    tag_files: &[(String, Vec<(String, String)>)],
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<PackLoot> {
+    let of_packs = |files: &[(String, Vec<(String, String)>)]| -> Vec<_> {
+        files
+            .iter()
+            .filter_map(|(id, files)| {
+                let dir = content_dir.join(id).display().to_string();
+                Some((dir, loaded.manifest(id)?.clone(), files.clone()))
+            })
+            .collect()
+    };
+    let packs = of_packs(tag_files);
+    let sources: Vec<_> = packs
+        .iter()
+        .map(
+            |(dir, manifest, files)| game_content::items::ItemTagSource {
+                dir,
+                manifest,
+                files,
+            },
+        )
+        .collect();
+    let tags = game_content::items::load_item_tags(&sources, loaded)
+        .context("loading the packs' tags of items")?;
+    let packs = of_packs(files);
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| game_content::loot::LootSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::loot::load_loot(&sources, loaded, tags)
+        .context("loading what the packs' blocks give")
 }
 
 /// The scripts of `loaded`, from each pack's `scripts/` files, by its id, in load order.
@@ -783,6 +835,24 @@ fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
 /// [`add_server_plugins`].
 pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
     app.insert_resource(EmoteRules(emotes));
+}
+
+/// What the blocks give when they go (ADR 0092), in a world whose biomes are those of `worldgen`. Call it
+/// after [`insert_world_registry`](crate::insert_world_registry).
+pub fn insert_loot(
+    app: &mut App,
+    loot: &PackLoot,
+    worldgen: &game_content::worldgen::WorldgenSettings,
+) {
+    let world = app.world_mut();
+    let rules = match (
+        world.get_resource::<game_sim::Blocks>(),
+        world.get_resource::<game_sim::Items>(),
+    ) {
+        (Some(blocks), Some(items)) => LootRules::new(loot, blocks, items, worldgen),
+        _ => return,
+    };
+    world.insert_resource(rules);
 }
 
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives

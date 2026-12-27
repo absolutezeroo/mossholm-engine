@@ -1,0 +1,295 @@
+//! What the blocks that went leave on the ground: how many stacks, with which tool, and that the stacks of a
+//! container come out of it whole.
+
+use game_content::blocks::Way;
+use game_persistence::StoredStack;
+use game_protocol::ItemId;
+use game_voxel::{BlockId, Cell, ChunkStorage};
+
+use super::super::tests::{
+    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, ticks,
+};
+use super::*;
+use crate::edit::Breaker;
+use crate::inventory::lying::lie;
+use crate::loot::tests::{rules_giving, shipped_rules};
+use crate::lying::{Lying, LyingLimits};
+
+const STONE: &str = "mossholm_survival:stone";
+const COBBLE: &str = "mossholm_survival:cobblestone";
+const PICK: &str = "mossholm_survival:wooden_pickaxe";
+const CHEST: &str = "mossholm_survival:chest";
+/// Where the blocks were: over the floor, far from every player.
+const AT: BlockPos = BlockPos::new(5, 0, 5);
+
+/// The floor of the other tests, in a world where blocks are paid for, with what the shipped packs give.
+fn giving() -> App {
+    let mut app = game();
+    app.insert_resource(shipped_rules())
+        .insert_resource(EditHolds {
+            blocks: [id(CHEST)].into(),
+            ..EditHolds::default()
+        })
+        .init_resource::<PaidBuilding>()
+        .init_resource::<Containers>()
+        .init_resource::<FrameEdits>()
+        .init_resource::<Tick>()
+        .add_systems(Update, give_blocks.before(lie));
+    app
+}
+
+fn id(name: &str) -> BlockId {
+    BLOCKS.id_of(name).unwrap()
+}
+
+/// The block `name` of `pos` goes in the next tick.
+fn goes(app: &mut App, pos: BlockPos, name: &str, way: Way, by: Option<Breaker>) {
+    let cells = [Cell::single(id(name)), Cell::single(BlockId::AIR)];
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.went(&BLOCKS, pos, cells, way, by);
+}
+
+fn here(name: &str, count: u16) -> (ChunkPos, String, u16) {
+    (HERE, name.to_owned(), count)
+}
+
+/// What the player holds of a tool decides, never what its client says alone.
+#[test]
+fn the_right_tool_in_the_hand_gives_and_a_claimed_one_does_not() {
+    let pick = ITEMS.id_of(PICK);
+    for (held, claimed, found) in [
+        (Some(PICK), pick, vec![here(COBBLE, 1)]),
+        (Some(PICK), None, vec![here(COBBLE, 1)]),
+        (Some(BLOCK), None, vec![]),
+        (Some(BLOCK), pick, vec![]),
+        (None, pick, vec![]),
+    ] {
+        let mut app = giving();
+        let stacks: Vec<(u16, &str, u16)> = held.map(|name| (0, name, 1)).into_iter().collect();
+        let player = join(&mut app, 1, 50 * U, &stacks);
+        let by = Breaker {
+            player,
+            tool: claimed,
+        };
+        goes(&mut app, AT, STONE, Way::Broken, Some(by));
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), found, "holds {held:?}, claims {claimed:?}");
+    }
+}
+
+/// One that nobody broke asks for no tool.
+#[test]
+fn what_falls_gives_without_a_tool() {
+    let mut app = giving();
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)], "once");
+}
+
+/// What goes together is a stack or two, not one a block, and never more than a stack of its kind may be.
+#[test]
+fn what_falls_together_is_added_up() {
+    let mut app = giving();
+    for index in 0..128 {
+        // Two cubes of 4 blocks a side, one over the other.
+        let pos = BlockPos::new(4 + index % 4, index / 16, 4 + index / 4 % 4);
+        goes(&mut app, pos, BLOCK, Way::Unsupported, None);
+    }
+    for _ in 0..200 {
+        goes(
+            &mut app,
+            BlockPos::new(20, 0, 5),
+            OTHER,
+            Way::Unsupported,
+            None,
+        );
+    }
+    ticks(&mut app, 1);
+    let made = recorded(&app);
+    let made = made.iter().filter(|op| matches!(op, ItemOp::Create { .. }));
+    let most = usize::from(ITEMS.get(ITEMS.id_of(OTHER).unwrap()).unwrap().max_stack);
+    assert_eq!(made.count(), 2 + 200_usize.div_ceil(most));
+    let lying = lying(&app);
+    let sum = |name: &str| {
+        let of = lying.iter().filter(|(_, kind, _)| kind == name);
+        of.map(|&(_, _, count)| u32::from(count)).sum::<u32>()
+    };
+    assert_eq!((sum(BLOCK), sum(OTHER)), (128, 200));
+}
+
+/// A tick makes so many, and the rest comes in the next ones.
+#[test]
+fn a_great_fall_takes_a_few_ticks_and_loses_nothing() {
+    let mut app = giving();
+    app.insert_resource(LyingLimits {
+        per_chunk: 4096,
+        ..LyingLimits::default()
+    });
+    // A tool never stacks: each one is a stack.
+    app.insert_resource(rules_giving(BLOCK, PICK, 600));
+    goes(&mut app, AT, BLOCK, Way::Washed, None);
+    for expected in [MADE_PER_TICK, 2 * MADE_PER_TICK, 600, 600] {
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app).len(), expected);
+    }
+}
+
+/// Where blocks are free, none gives; a container's stacks are somebody's, and come out all the same.
+#[test]
+fn where_blocks_are_free_only_containers_leave_something() {
+    let mut app = giving();
+    app.world_mut().remove_resource::<PaidBuilding>();
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    let chest = BlockPos::new(20, 0, 5);
+    holding(&mut app, chest);
+    goes(&mut app, chest, CHEST, Way::Broken, None);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(BLOCK, 7), here(OTHER, 2)]);
+}
+
+/// The container of `cell` was read, and holds two stacks.
+fn holding(app: &mut App, cell: BlockPos) {
+    let stacks = [(1, BLOCK, 7), (4, OTHER, 2)];
+    let stored = stacks.map(|(slot, name, count)| StoredStack {
+        item: ItemId::new(500 + u64::from(slot)).unwrap(),
+        name: name.to_owned(),
+        quantity: NonZeroU16::new(count).unwrap(),
+        slot,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    });
+    let inventory = Inventory::from_stored(stored.to_vec());
+    let mut containers = app.world_mut().resource_mut::<Containers>();
+    containers.hold(cell, inventory);
+}
+
+/// The very stacks, moved: none is made anew.
+#[test]
+fn a_container_that_goes_leaves_its_stacks_there() {
+    let mut app = giving();
+    holding(&mut app, AT);
+    goes(&mut app, AT, CHEST, Way::Broken, None);
+    ticks(&mut app, 1);
+    // The chest itself comes with them.
+    assert_eq!(
+        lying(&app),
+        [here(BLOCK, 7), here(OTHER, 2), here(CHEST, 1)]
+    );
+    let moved: Vec<u64> = (recorded(&app).iter())
+        .filter_map(|op| match op {
+            ItemOp::Move { from, .. } => {
+                assert_eq!(from.at.owner, ItemOwner::Block(AT));
+                Some(from.item.get())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moved, [501, 504]);
+    let containers = app.world().resource::<Containers>();
+    assert_eq!(containers.get(AT).unwrap().iter().count(), 0);
+}
+
+/// One that something else than a player took away before it was read is read first.
+#[test]
+fn a_container_not_read_yet_spills_once_it_is() {
+    let mut app = giving();
+    goes(&mut app, AT, CHEST, Way::Changed, None);
+    ticks(&mut app, 3);
+    assert_eq!(lying(&app), [here(CHEST, 1)]);
+    holding(&mut app, AT);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app).len(), 3);
+}
+
+/// One that stands there again keeps them.
+#[test]
+fn a_container_put_back_keeps_its_stacks() {
+    let mut app = giving();
+    holding(&mut app, AT);
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.set_block(AT, id(CHEST));
+    goes(&mut app, AT, CHEST, Way::Broken, None);
+    ticks(&mut app, 2);
+    assert_eq!(lying(&app), [here(CHEST, 1)]);
+    let containers = app.world().resource::<Containers>();
+    assert_eq!(containers.get(AT).unwrap().iter().count(), 2);
+}
+
+/// A frame that reached no journal gives nothing, then or later.
+#[test]
+fn a_frame_that_is_in_no_journal_gives_nothing() {
+    let mut app = giving();
+    app.world_mut()
+        .resource_mut::<FrameEdits>()
+        .begin_settling();
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    app.insert_resource(FrameEdits::default());
+    ticks(&mut app, 2);
+    assert_eq!(lying(&app), []);
+    assert!(recorded(&app).is_empty());
+}
+
+/// What lies in a chunk is known before anything joins it.
+#[test]
+fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
+    let mut app = giving();
+    goes(&mut app, AT, BLOCK, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    // It leaves with a stack, and is back before that one is.
+    app.world_mut().resource_mut::<Lying>().unload(HERE);
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    ticks(&mut app, 3);
+    assert_eq!(lying(&app), []);
+    app.world_mut().resource_mut::<Lying>().arrived(HERE);
+    ticks(&mut app, 2);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+}
+
+/// In a full chunk, what blocks give takes the place of what would go first.
+#[test]
+fn a_full_chunk_loses_what_would_go_first() {
+    let mut app = giving();
+    app.insert_resource(LyingLimits {
+        per_chunk: 2,
+        ..LyingLimits::default()
+    });
+    goes(&mut app, AT, BLOCK, Way::Unsupported, None);
+    ticks(&mut app, 5);
+    goes(
+        &mut app,
+        BlockPos::new(20, 0, 5),
+        OTHER,
+        Way::Unsupported,
+        None,
+    );
+    ticks(&mut app, 5);
+    goes(
+        &mut app,
+        BlockPos::new(20, 0, 20),
+        STONE,
+        Way::Unsupported,
+        None,
+    );
+    ticks(&mut app, 1);
+    let mut kinds: Vec<String> = lying(&app).into_iter().map(|(_, kind, _)| kind).collect();
+    kinds.sort();
+    assert_eq!(kinds, [OTHER, COBBLE]);
+}
+
+/// What went in a chunk that is there no more is forgotten.
+#[test]
+fn a_chunk_that_left_takes_what_it_was_owed_with_it() {
+    let mut app = giving();
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.remove_chunk(HERE);
+    ticks(&mut app, 1);
+    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    world.insert_chunk(HERE, ChunkStorage::default());
+    ticks(&mut app, 2);
+    assert_eq!(lying(&app), []);
+}

@@ -58,6 +58,7 @@ use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
+mod gone;
 mod held;
 mod holds;
 mod judge;
@@ -73,6 +74,9 @@ pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
+#[cfg(test)]
+pub(crate) use gone::Breaker;
+pub(crate) use gone::{Gives, Gone};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
 pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
@@ -162,6 +166,8 @@ pub(crate) struct FrameEdits {
     tools_used: Vec<(Entity, ItemTypeId)>,
     /// The blocks placed that an item is owed for, by player, for the item system to take.
     placed: Vec<(Entity, BlockId)>,
+    /// The blocks that went, for the item system to give what comes out of them.
+    gone: Vec<Gone>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
