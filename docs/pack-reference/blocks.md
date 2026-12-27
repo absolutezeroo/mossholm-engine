@@ -1269,6 +1269,38 @@ Those who are near hear this sound from the block, once the rule has run: `pack:
 |---|---|---|
 | `sound` | text | refused |
 
+### `harm`
+
+Harms the players who are on the block or in its outline (ADR 0086), or, with `within`, up to so
+many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `harms/`;
+`amount`: how much it takes, each time the rule runs.
+
+| Field | Value | Left out |
+|---|---|---|
+| `harm` | text | refused |
+| `amount` | number | refused |
+| `within` | whole number, 0 to 255 | allowed |
+
+### `give`
+
+Gives those players a status (ADR 0086), `pack:name`, a file of `statuses/`: for `lasts_s`
+seconds, or for as long as its own file says. `within` as for `harm`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `status` | text | refused |
+| `lasts_s` | number | allowed |
+| `within` | whole number, 0 to 255 | allowed |
+
+### `end`
+
+Takes a status off those players. `within` as for `harm`.
+
+| Field | Value | Left out |
+|---|---|---|
+| `status` | text | refused |
+| `within` | whole number, 0 to 255 | allowed |
+
 ## TimedSpan
 
 How long a stage lasts, as a pack writes it: `s(90)`, `min(20)`. Time of the running world, not of

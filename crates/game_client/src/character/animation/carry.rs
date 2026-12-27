@@ -93,6 +93,7 @@ mod tests {
             places: None,
             tool: None,
             consumed: None,
+            holds: None,
         });
         assert!(hold.is_some(), "the shipped player holds any item");
         let mut carry = Carry::default();

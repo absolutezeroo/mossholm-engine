@@ -1,6 +1,6 @@
 # Mod data, and the way to mods that add whole systems
 
-Plan, written 2026-12-27. Step 1a (data on item stacks) is written; the rest is not.
+Plan, written 2026-12-27. Steps 1a (data on item stacks) and 1b (stacks inside a stack) are written; the rest is not.
 
 The owner's goal (2026-12-27): the freer scripting is the better; someone must be able to remake
 Applied Energistics, Botania or Create in this game. None of the three is possible today. Mods
@@ -119,7 +119,7 @@ The item's file says what it holds: `holds: (slots: 63, per_slot: 4096)`. A mod 
 and out, never writes them:
 
 ```lua
-items.inside(player, slot) -> {Stack}?                     -- and containers.inside(at, slot)
+items.inside(player, slot) -> {InnerStack}                 -- with their slot; containers too
 items.put_inside(player, slot, from_slot, count)           -- from the player into it
 items.take_inside(player, slot, inner_slot, count)         -- from it to the player
 containers.put_inside(at, slot, from_slot, count)          -- between two slots of one container
@@ -129,7 +129,7 @@ containers.take_inside(at, slot, inner_slot, count)
 - They are moves: the same operations as between two slots, in the tick's transaction, so nothing
   is made or lost. A stack keeps its data, its wear and its own id inside.
 - A holder stacks to 1. A stack inside may pass its item's usual stack, up to `per_slot` (65535 at
-  most), and comes out in stacks of the usual size.
+  most), and comes out in stacks of the usual size. An item that stacks to 1 stays alone.
 - A holder that is not empty goes in no other holder, so nothing holds itself.
 - A holder that is not empty is destroyed by nothing: `take`, placing, consuming and wear leave it.
 - A holder may also be a stack lying on the ground (items in the world, roadmap I5):

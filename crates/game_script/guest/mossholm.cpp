@@ -827,6 +827,82 @@ mod_command_t command(lua_State* L, int tag) {
     return out;
 }
 
+// Pushes the stacks inside one, in the order of their slots, and frees them.
+void push_inside(lua_State* L, mossholm_script_api_types_inner_stack_t* stacks, size_t len) {
+    lua_createtable(L, static_cast<int>(len), 0);
+    for (size_t i = 0; i < len; i++) {
+        lua_createtable(L, 0, 4);
+        lua_pushnumber(L, stacks[i].slot);
+        lua_setfield(L, -2, "slot");
+        push_name(L, &stacks[i].item);
+        lua_setfield(L, -2, "item");
+        lua_pushnumber(L, stacks[i].count);
+        lua_setfield(L, -2, "count");
+        lua_pushnumber(L, stacks[i].wear);
+        lua_setfield(L, -2, "wear");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(stacks);
+}
+
+int items_inside(lua_State* L) {
+    reading(L);
+    mossholm_script_api_items_list_inner_stack_t found{};
+    mossholm_script_api_items_inside(player(L, 1), slot_number(L, 2), &found);
+    push_inside(L, found.ptr, found.len);
+    return 1;
+}
+
+int containers_inside(lua_State* L) {
+    reading(L);
+    mossholm_script_api_containers_pos_t at = position(L, 1);
+    mossholm_script_api_containers_list_inner_stack_t found{};
+    mossholm_script_api_containers_inside(&at, slot_number(L, 2), &found);
+    push_inside(L, found.ptr, found.len);
+    return 1;
+}
+
+int items_put_inside(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_PUT_INSIDE);
+    out.val.items_put_inside.player = player(L, 1);
+    out.val.items_put_inside.slot = slot_number(L, 2);
+    out.val.items_put_inside.from_slot = slot_number(L, 3);
+    out.val.items_put_inside.count = static_cast<uint32_t>(whole(L, 4, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
+int items_take_inside(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_TAKE_INSIDE);
+    out.val.items_take_inside.player = player(L, 1);
+    out.val.items_take_inside.slot = slot_number(L, 2);
+    out.val.items_take_inside.inner_slot = slot_number(L, 3);
+    out.val.items_take_inside.count = static_cast<uint32_t>(whole(L, 4, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_put_inside(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_PUT_INSIDE);
+    out.val.containers_put_inside.at = position(L, 1);
+    out.val.containers_put_inside.slot = slot_number(L, 2);
+    out.val.containers_put_inside.from_slot = slot_number(L, 3);
+    out.val.containers_put_inside.count = static_cast<uint32_t>(whole(L, 4, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_take_inside(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_TAKE_INSIDE);
+    out.val.containers_take_inside.at = position(L, 1);
+    out.val.containers_take_inside.slot = slot_number(L, 2);
+    out.val.containers_take_inside.inner_slot = slot_number(L, 3);
+    out.val.containers_take_inside.count = static_cast<uint32_t>(whole(L, 4, 1, 65535, "a count"));
+    asked.push_back(out);
+    return 0;
+}
+
 // `kept` as a command carries it: its own copy, freed with the command.
 template <typename Value> void carry(Value& out, const std::string& kept) {
     uint8_t* bytes = static_cast<uint8_t*>(need(kept.size()));
@@ -1334,7 +1410,10 @@ const std::vector<Module>& modules() {
           {"give", items_give},
           {"take", items_take},
           {"take_slot", items_take_slot},
-          {"set_data", items_set_data}}},
+          {"set_data", items_set_data},
+          {"inside", items_inside},
+          {"put_inside", items_put_inside},
+          {"take_inside", items_take_inside}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
           {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
@@ -1351,6 +1430,9 @@ const std::vector<Module>& modules() {
           {"take", containers_take},
           {"take_slot", containers_take_slot},
           {"set_data", containers_set_data},
+          {"inside", containers_inside},
+          {"put_inside", containers_put_inside},
+          {"take_inside", containers_take_inside},
           {"deposit", containers_deposit},
           {"withdraw", containers_withdraw},
           {"refuse", containers_refuse}}},

@@ -43,7 +43,23 @@ pub(super) fn is_about_items(command: &Command) -> bool {
             | Command::ContainersSetData(_)
             | Command::ContainersDeposit(_)
             | Command::ContainersWithdraw(_)
+            | Command::ItemsPutInside(_)
+            | Command::ItemsTakeInside(_)
+            | Command::ContainersPutInside(_)
+            | Command::ContainersTakeInside(_)
     )
+}
+
+/// What `command` counts for against the commands of a tick: a move in or out of a holder copies
+/// all it holds, which may be a thousand stacks.
+pub(super) fn cost(command: &Command) -> usize {
+    match command {
+        Command::ItemsPutInside(_)
+        | Command::ItemsTakeInside(_)
+        | Command::ContainersPutInside(_)
+        | Command::ContainersTakeInside(_) => 16,
+        _ => 1,
+    }
 }
 
 /// The player whose inventory `command` changes.
@@ -53,6 +69,8 @@ pub(super) fn touched_player(command: &Command) -> Option<u32> {
         Command::ItemsTake(take) => Some(take.player),
         Command::ItemsTakeSlot(take) => Some(take.player),
         Command::ItemsSetData(set) => Some(set.player),
+        Command::ItemsPutInside(put) => Some(put.player),
+        Command::ItemsTakeInside(take) => Some(take.player),
         Command::ContainersDeposit(moved) => Some(moved.player),
         Command::ContainersWithdraw(moved) => Some(moved.player),
         _ => None,
@@ -167,6 +185,34 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                     .with(cell(set.at), self.world, changes, |in_, changes| {
                         let kept = (pack, set.value.as_deref());
                         inventories.set_data_in(changes, in_, slot, kept)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::ItemsPutInside(put) => {
+                let player = (self.present.entity(put.player)).ok_or("the player left")?;
+                let what = (from_one(put.slot)?, from_one(put.from_slot)?, put.count);
+                (self.inventories.put_inside(changes, player, what)).map_err(str::to_owned)
+            }
+            Command::ItemsTakeInside(take) => {
+                let player = (self.present.entity(take.player)).ok_or("the player left")?;
+                let what = (from_one(take.slot)?, from_one(take.inner_slot)?, take.count);
+                (self.inventories.take_inside(changes, player, what)).map_err(str::to_owned)
+            }
+            Command::ContainersPutInside(put) => {
+                let what = (from_one(put.slot)?, from_one(put.from_slot)?, put.count);
+                let inventories = &mut *self.inventories;
+                (self.containers)
+                    .with(cell(put.at), self.world, changes, |in_, changes| {
+                        inventories.put_inside_in(changes, in_, what)
+                    })
+                    .map_err(str::to_owned)
+            }
+            Command::ContainersTakeInside(take) => {
+                let what = (from_one(take.slot)?, from_one(take.inner_slot)?, take.count);
+                let inventories = &mut *self.inventories;
+                (self.containers)
+                    .with(cell(take.at), self.world, changes, |in_, changes| {
+                        inventories.take_inside_in(changes, in_, what)
                     })
                     .map_err(str::to_owned)
             }

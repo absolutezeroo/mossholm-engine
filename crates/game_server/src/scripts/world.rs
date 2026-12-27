@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
-use game_script::{ScriptWorld, Stack};
+use game_script::{InnerStack, ScriptWorld, Stack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{BlockPos, BlockRegistry};
 
@@ -202,6 +202,19 @@ impl ScriptWorld for Looked {
         stack_of(stacks, slots, slot)
     }
 
+    fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack> {
+        let inventory = (self.players.get(&player)).and_then(|seen| seen.inventory.as_ref());
+        inventory.map_or_else(Vec::new, |inventory| {
+            inside_of(&self.items, inventory, u16::MAX, slot)
+        })
+    }
+
+    fn container_inside(&self, at: (i32, i32, i32), slot: u32) -> Vec<InnerStack> {
+        self.container(at).map_or_else(Vec::new, |(stacks, slots)| {
+            inside_of(&self.items, stacks, slots, slot)
+        })
+    }
+
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
         let inventory = self.players.get(&player)?.inventory.as_ref()?;
         data_of(inventory, u16::MAX, pack, slot)
@@ -270,6 +283,30 @@ fn data_of(inventory: &Inventory, slots: u16, pack: &str, slot: u32) -> Option<V
         .data
         .as_ref()?;
     data.compartment(pack).map(<[u8]>::to_vec)
+}
+
+/// The stacks inside the stack in the slot `slot`, counted from 1: none for an item whose type
+/// holds none, those it kept included.
+fn inside_of(items: &Items, inventory: &Inventory, slots: u16, slot: u32) -> Vec<InnerStack> {
+    let held = (slot.checked_sub(1))
+        .and_then(|slot| u16::try_from(slot).ok())
+        .filter(|slot| *slot < slots)
+        .and_then(|slot| inventory.get(slot));
+    let Some(held) = held else {
+        return Vec::new();
+    };
+    let holds = (items.id_of(&held.name))
+        .and_then(|kind| items.get(kind))
+        .is_some_and(|kind| kind.holds.is_some());
+    let inside = held.inside.as_deref().filter(|_| holds);
+    (inside.into_iter().flatten())
+        .map(|(&slot, stack)| InnerStack {
+            slot: u32::from(slot) + 1,
+            item: stack.name.clone(),
+            count: u32::from(stack.quantity.get()),
+            wear: u32::from(stack.wear),
+        })
+        .collect()
 }
 
 /// What the slot `slot`, counted from 1, of the first `slots` of `inventory` holds.

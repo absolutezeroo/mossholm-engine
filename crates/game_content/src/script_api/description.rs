@@ -24,6 +24,17 @@ const DATA_SET: Field = Field {
     of: Type::Optional(Kind::Value),
     doc: "Numbers, strings, booleans and tables of them; `nil` takes away what was there.",
 };
+const HOLDER: Field = field("slot", Kind::Count, "The slot of what holds them, from 1.");
+const FROM_SLOT: Field = field("from_slot", Kind::Count, "The slot to move from, from 1.");
+const INNER_SLOT: Field = field("inner_slot", Kind::Count, "The slot inside, from 1.");
+const INSIDE: &str = "The stacks inside the stack in a slot, those that hold something: empty for a \
+     stack that holds none (an item holds stacks when its file says `holds`).";
+const PUT_INSIDE: &str = "Moves items from another slot into the stack in a slot: all of the count, \
+     or none. They are the same items, with their wear and what mods keep on them; a stack inside \
+     may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, \
+     and a stack that holds something goes into no other.";
+const TAKE_INSIDE: &str = "Moves items from a slot inside the stack in a slot out to the other \
+     slots, in stacks of their usual size: all of the count, or none.";
 const DATA_WRITE: &str = "Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks \
      merge only when what they carry is the same. In a handler that writes data, every command \
      about items is made at once or none is, and then nothing else it asked: see \
@@ -257,6 +268,12 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Stack),
             },
             Read {
+                name: "inside",
+                doc: INSIDE,
+                takes: &[PLAYER, HOLDER],
+                gives: Type::List(Kind::InnerStack),
+            },
+            Read {
                 name: "data",
                 doc: "What this mod keeps on the stack in a slot of a player's inventory, \
                       nothing for none. A table is a copy. After `set_data` in the same \
@@ -307,6 +324,26 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[PLAYER, SLOT, DATA_SET],
+            },
+            Command {
+                name: "put_inside",
+                doc: PUT_INSIDE,
+                takes: &[
+                    PLAYER,
+                    HOLDER,
+                    FROM_SLOT,
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+            Command {
+                name: "take_inside",
+                doc: TAKE_INSIDE,
+                takes: &[
+                    PLAYER,
+                    HOLDER,
+                    INNER_SLOT,
+                    field("count", Kind::Count, "How many."),
+                ],
             },
         ],
     },
@@ -400,6 +437,12 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Stack),
             },
             Read {
+                name: "inside",
+                doc: INSIDE,
+                takes: &[AT, HOLDER],
+                gives: Type::List(Kind::InnerStack),
+            },
+            Read {
                 name: "data",
                 doc: "What this mod keeps on the stack in a slot; nothing for none, or as \
                       `count`. After `set_data` in the same handler, what was set.",
@@ -450,6 +493,26 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[AT, SLOT, DATA_SET],
+            },
+            Command {
+                name: "put_inside",
+                doc: PUT_INSIDE,
+                takes: &[
+                    AT,
+                    HOLDER,
+                    FROM_SLOT,
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "take_inside",
+                doc: TAKE_INSIDE,
+                takes: &[
+                    AT,
+                    HOLDER,
+                    INNER_SLOT,
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
             },
             Command {
                 name: "deposit",

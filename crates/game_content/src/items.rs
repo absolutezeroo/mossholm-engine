@@ -47,7 +47,22 @@ pub struct ItemType {
     pub tool: Option<Tool>,
     /// How it is consumed; `None` for an item that is not (ADR 0086).
     pub consumed: Option<Consumed>,
+    /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
+    /// client is never told what is inside, so neither the snapshot nor the hash carries it.
+    pub holds: Option<Holds>,
 }
+
+/// The stacks an item holds, as a container does (`docs/specs/mod-data.md`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Holds {
+    /// The stacks inside it, at most: 1 to [`MAX_HOLD_SLOTS`].
+    pub slots: u16,
+    /// The most one of them holds, past its item's usual stack: 1 or more.
+    pub per_slot: u16,
+}
+
+/// The most stacks one item may hold.
+pub const MAX_HOLD_SLOTS: u16 = 1024;
 
 /// Every item type of the loaded content, in name order.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
@@ -72,6 +87,12 @@ pub enum ItemError {
     WearsAndStacks(String),
     #[error("item `{0}`: a `durability` of 0, expected 1 or more")]
     NoDurability(String),
+    #[error(
+        "item `{0}`: `holds` takes 1 to {MAX_HOLD_SLOTS} `slots` and a `per_slot` of 1 or more"
+    )]
+    BadHolds(String),
+    #[error("item `{0}`: an item that `holds` stacks stacks to 1")]
+    HoldsAndStacks(String),
     #[error("item `{name}`: places `{block}`, which is no block")]
     NotABlock { name: String, block: String },
     #[error(
@@ -104,6 +125,14 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
         Some(0) => return Err(ItemError::NoDurability(name())),
         Some(_) if item.max_stack != 1 => return Err(ItemError::WearsAndStacks(name())),
         _ => {}
+    }
+    if let Some(holds) = item.holds {
+        if !(1..=MAX_HOLD_SLOTS).contains(&holds.slots) || holds.per_slot == 0 {
+            return Err(ItemError::BadHolds(name()));
+        }
+        if item.max_stack != 1 {
+            return Err(ItemError::HoldsAndStacks(name()));
+        }
     }
     if item.tool.as_ref().is_some_and(|tool| !tool.is_valid()) {
         return Err(ItemError::BadTool(name()));

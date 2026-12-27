@@ -89,6 +89,20 @@ impl ScriptWorld for Flat {
         self.stack(if at == (1, 2, 3) { 7 } else { 0 }, slot)
     }
 
+    fn inside(&self, player: u32, slot: u32) -> Vec<InnerStack> {
+        let held = (player == 7 && slot == 1).then(|| InnerStack {
+            slot: 3,
+            item: "ns:item".to_owned(),
+            count: 500,
+            wear: 0,
+        });
+        held.into_iter().collect()
+    }
+
+    fn container_inside(&self, at: (i32, i32, i32), slot: u32) -> Vec<InnerStack> {
+        self.inside(if at == (1, 2, 3) { 7 } else { 0 }, slot)
+    }
+
     fn container_count(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
         (at == (1, 2, 3)).then(|| if item == "ns:item" { 4 } else { 0 })
     }
@@ -1384,6 +1398,46 @@ fn data_that_cannot_be_kept_stops_the_script() {
         "items.set_data(event.player, 0, 1)",
         "local t = {} t[1] = t items.set_data(event.player, 1, t)",
         "items.give(event.player, 'ns:item', 1, function() end)",
+    ] {
+        failure_of(source);
+    }
+}
+
+#[test]
+fn a_script_reads_and_moves_what_a_stack_holds() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            local held = items.inside(event.player, 1)
+            assert(#held == 1 and held[1].slot == 3 and held[1].count == 500)
+            assert(held[1].item == "ns:item" and held[1].wear == 0)
+            assert(#items.inside(event.player, 2) == 0)
+            assert(#containers.inside({ x = 1, y = 2, z = 3 }, 1) == 1)
+            items.put_inside(event.player, 1, 2, 5)
+            items.take_inside(event.player, 1, 3, 70)
+            containers.put_inside({ x = 1, y = 2, z = 3 }, 1, 2, 5)
+            containers.take_inside({ x = 1, y = 2, z = 3 }, 1, 3, 70)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert!(
+        matches!(asked[0], Command::ItemsPutInside(put) if put.slot == 1 && put.from_slot == 2 && put.count == 5)
+    );
+    assert!(
+        matches!(asked[3], Command::ContainersTakeInside(take) if take.inner_slot == 3 && take.count == 70)
+    );
+}
+
+#[test]
+fn a_move_inside_that_cannot_be_asked_stops_the_script() {
+    for source in [
+        "items.put_inside(event.player, 1, 2, 0)",
+        "items.put_inside(event.player, 1, 2)",
+        "items.take_inside(event.player, 1, 'a', 1)",
+        "items.put_inside(event.player, 1, 2, 70000)",
     ] {
         failure_of(source);
     }

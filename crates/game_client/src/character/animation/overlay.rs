@@ -253,6 +253,7 @@ mod tests {
             places: None,
             tool: None,
             consumed: None,
+            holds: None,
         };
         let place = clips.consume_with(&item).expect("the shipped one");
         assert!(clips.consume(place).unwrap().first_person.is_some());

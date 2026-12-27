@@ -59,9 +59,10 @@ use crate::far::{
 use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
-    DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS,
-    DEFAULT_STACK_DATA_BYTES, INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE,
-    SLOT_ACTION_REFILL_TICKS_RANGE, STACK_DATA_BYTES_RANGE,
+    DEFAULT_INNER_STACKS, DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST,
+    DEFAULT_SLOT_ACTION_REFILL_TICKS, DEFAULT_STACK_DATA_BYTES, INNER_STACKS_RANGE,
+    INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE,
+    STACK_DATA_BYTES_RANGE,
 };
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
@@ -1402,6 +1403,14 @@ server_settings! {
                  it is refused; what is kept already stays. Range: {} to {}.",
                 STACK_DATA_BYTES_RANGE.start(),
                 STACK_DATA_BYTES_RANGE.end()
+            );
+        /// Stacks inside the stacks of one inventory or container (`inventory/inside.rs`).
+        inner_stacks: u32 = DEFAULT_INNER_STACKS, range(INNER_STACKS_RANGE),
+            format!(
+                "Stacks that the stacks of one inventory or container may hold inside them, all\n\
+                 together. Past it a put is refused; what is held already stays. Range: {} to {}.",
+                INNER_STACKS_RANGE.start(),
+                INNER_STACKS_RANGE.end()
             );
         /// Slot actions of a player's bucket (`inventory/requests.rs`).
         slot_action_burst: u32 = DEFAULT_SLOT_ACTION_BURST, range(SLOT_ACTION_BURST_RANGE),

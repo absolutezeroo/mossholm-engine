@@ -33,10 +33,11 @@ How the hand holds an item, over what its kind (a model, a picture, a block) has
 
 ## IconPlace
 
-How a slot shows the block an item places: as it is in the world, seen from above one of its corners, unless this says otherwise.
+How a slot shows the block an item places: as it is in the world, seen from above one of its corners,
+unless this says otherwise.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `turn` | `(…)` of 3 × number | allowed | Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen straight; `(30, -45, 0)` when left out. |
 | `size` | number | allowed | Times as large as what fits the slot; 1 when left out. |
-| `flat` | true or false | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is. |
+| `flat` | `true` or `false` | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is. |

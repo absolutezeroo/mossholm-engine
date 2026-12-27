@@ -22,7 +22,7 @@ pub(super) struct Holder<'a> {
 /// is destroyed by name, and so what is counted to mods.
 pub(crate) fn plain(inventory: &Inventory, slots: u16, name: &str) -> u32 {
     (inventory.iter())
-        .filter(|(slot, stack)| *slot < slots && stack.name == name && stack.data.is_none())
+        .filter(|(slot, stack)| *slot < slots && stack.name == name && stack.is_plain())
         .fold(0, |sum, (_, stack)| {
             sum.saturating_add(u32::from(stack.quantity.get()))
         })
@@ -106,7 +106,10 @@ pub(super) fn slot_changes(before: &Inventory, after: &Inventory, slots: u16) ->
     for (one, other, put) in [(before, after, false), (after, before, true)] {
         for (slot, stack) in one.iter().filter(|(slot, _)| *slot < slots) {
             let left = (other.get(slot))
-                .filter(|left| left.stacks_with(stack))
+                // One that holds stacks goes with no other, yet is unchanged where it stayed.
+                .filter(|left| {
+                    left.stacks_with(stack) || (left.item == stack.item && left.same_kind(stack))
+                })
                 .map_or(0, |left| left.quantity.get());
             let count = stack.quantity.get().saturating_sub(left);
             if count > 0 {

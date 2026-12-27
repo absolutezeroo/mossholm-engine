@@ -66,6 +66,8 @@ pub enum Kind {
     Weather,
     /// What a slot holds: the item, how many, and the uses a tool has taken.
     Stack,
+    /// A stack inside another: its slot there, then as a [`Kind::Stack`].
+    InnerStack,
     /// A quantity of a gauge, in the units its file writes, fractions included.
     Amount,
 }

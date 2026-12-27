@@ -580,6 +580,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
                 1 => Some(decode_consumed(&mut reader)?),
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
+            holds: None,
         });
     }
     let body_count = reader.len("bodies", MAX_BODIES)?;

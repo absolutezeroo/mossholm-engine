@@ -617,6 +617,8 @@ pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
             let held = HeldStack {
                 item: into,
                 quantity: count,
+                // What is inside stays with the stack it was put in.
+                inside: None,
                 ..source.clone()
             };
             take(inventory, from.at.slot, count);
@@ -669,6 +671,7 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 quantity: stack.quantity,
                 wear: 0,
                 data: None,
+                inside: None,
             };
             inventory.stacks.insert(stack.at.slot, held);
         }
@@ -690,6 +693,8 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
             let held = HeldStack {
                 item: into,
                 quantity: count,
+                // What is inside stays with the stack it was put in.
+                inside: None,
                 ..source.clone()
             };
             take(inventory, from.at.slot, count);

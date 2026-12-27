@@ -712,6 +712,7 @@ mod tests {
                         places,
                         tool,
                         consumed,
+                        holds: _,
                     },
                 )| {
                     let tool = tool

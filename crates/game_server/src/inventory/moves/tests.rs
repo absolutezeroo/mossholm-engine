@@ -25,6 +25,7 @@ fn inventory(first: u64, stacks: &[(u16, &str, u16, u16)]) -> Inventory {
                 quantity: NonZeroU16::new(quantity).expect("not 0"),
                 wear,
                 data: None,
+                inside: None,
             };
             (slot, stack)
         })
