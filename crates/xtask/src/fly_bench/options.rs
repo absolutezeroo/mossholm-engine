@@ -19,8 +19,12 @@ const FLY_SPEED: i8 = 2;
 /// How long a flight lasts, and the stay over each scene of a suite, in seconds.
 const SECONDS: u32 = 60;
 const SUITE_SECONDS: u32 = 30;
-/// The rise of a run that stays where it is, or goes down again.
+/// The rise of a run that goes down again.
 const LOW_RISE_MS: u32 = 4_000;
+/// The rise of a run that stays where it is, 60 blocks, and how many chunks far it sees: the whole of a
+/// scene, which begins two chunks before the player and is eight deep.
+const STILL_RISE_MS: u32 = 8_000;
+const STILL_VIEW_DISTANCE: u8 = 12;
 
 /// How long to rise at a fly speed `level` to be [`RISE_BLOCKS`] up.
 fn rise_ms(level: i8) -> u32 {
@@ -166,7 +170,12 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     }
     options.still |= suite;
     options.seconds = seconds.unwrap_or(if suite { SUITE_SECONDS } else { SECONDS });
-    if !options.still {
+    if options.still {
+        options.view_distance.get_or_insert(STILL_VIEW_DISTANCE);
+        if options.descend_ms == 0 {
+            options.rise_ms = STILL_RISE_MS;
+        }
+    } else {
         let level = *options.fly_speed.get_or_insert(FLY_SPEED);
         if options.descend_ms == 0 {
             options.rise_ms = rise_ms(level);

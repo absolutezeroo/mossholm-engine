@@ -69,7 +69,7 @@ A database that is gone (`src/world/started.rs`, audit A09): `world.sqlite` is m
 
 ### A scene laid by hand
 
-`src/world/scene.rs` writes a world for the benchmarks (`crates/game/examples/bench_world.rs`, `cargo xtask bench-world`): a `Scene` read from `perf/scenes/*.ron` (stations, each a pattern of characters copied many times; a character is a block or a stack of items that lies there for ever) replaces the generated chunks around the spawn, saved at revision 1, so that they come as chunks somebody built in and what moves in them begins (`SavedBlocks::owes`). The server never calls it. Tests `scene/tests.rs` (`the_machines_never_stop` and one like it for each other scene: the lamps, pistons, water and items of its first copy still work after hundreds of ticks).
+`src/world/scene.rs` writes a world for the benchmarks (`crates/game/examples/bench_world.rs`, `cargo xtask bench-world`): a `Scene` read from `perf/scenes/*.ron` (stations, each a pattern of characters copied many times; a character is a block or a stack of items that lies there for ever; its `centre` is so many chunks from the spawn's, the shipped ones wholly north of it) replaces the generated chunks around the spawn, saved at revision 1, so that they come as chunks somebody built in and what moves in them begins (`SavedBlocks::owes`). The server never calls it. Tests `scene/tests.rs` (`the_machines_never_stop` and one like it for each other scene: the lamps, pistons, water and items of its first copy still work after hundreds of ticks).
 
 ### Missing content
 
