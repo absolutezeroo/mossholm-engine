@@ -113,12 +113,13 @@ pub(crate) fn mine_nothing(
     mut mining: ResMut<'_, Mining>,
     mut senders: Senders<'_, '_>,
 ) {
+    mining.let_go();
     if let Some(tick) = tick {
         stop_mining(&mut mining, *tick, &mut senders);
     }
 }
 
-/// Holding the break button breaks the targeted block, at once or after its mining time with
+/// Holding the break button, pressed in play ([`Mining::button`]), breaks the targeted block, at once or after its mining time with
 /// what is in hand (`mining`), and one after the other in a mode that breaks at once (ADR 0099); right click interacts with a block that has a transition (a gate,
 /// ADR 0041), or works it with what is in hand (`worked`), unless sneaking, else places the
 /// selected block (its default state) by clicking the targeted face, with the camera's aim
@@ -156,7 +157,11 @@ pub(crate) fn edit_from_mouse(
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
     let hit = targeted.0.filter(|_| grabbed);
-    let breaking = actions.pressed(action::BREAK);
+    let breaking = mining.button(
+        actions.pressed(action::BREAK),
+        actions.just_pressed(action::BREAK),
+        grabbed,
+    );
     if !breaking || hit.is_none() {
         stop_mining(&mut mining, *tick, &mut senders);
     }

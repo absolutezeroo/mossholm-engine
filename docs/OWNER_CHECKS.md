@@ -381,6 +381,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     middle-click to sort. Close it, walk away and back, leave the world and come back: still there.
     It cannot be broken while it holds something (the first try on a chest not opened yet may be
     refused once). Walking away closes it. Over LAN, both see the same chest change.
+    Close it with Escape, then with `I`: the mouse turns the view at once, without a click, and nothing breaks. The same
+    after the inventory, the pause, the console and a death. Go to another window and come back: the click that takes
+    the mouse again breaks nothing, even held, in creative too.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.

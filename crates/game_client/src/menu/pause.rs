@@ -8,8 +8,8 @@
 //!
 //! While paused, no gameplay system reads the keys or the mouse
 //! (`crate::player::input_gate::player_controls_active`), the cursor is released and the aimed
-//! block forgotten. Resuming leaves the cursor free: the next click grabs it, as on entering
-//! the game (`player::camera::grab_cursor`), and that click edits nothing.
+//! block forgotten. Resuming gives the cursor back to the game if it had it
+//! (`player::camera::grab_cursor`).
 //!
 //! Escape: one press does one thing. [`toggle_pause`] reads it in `PreUpdate`, after the input
 //! systems and the F3 chord reader, before the F4 free camera's own Escape (`RunFixedMainLoop`):

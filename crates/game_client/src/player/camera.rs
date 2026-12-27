@@ -230,8 +230,10 @@ impl OrbitCamera {
 
 pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
+    crate::session::reset_on_leave::<GameHasCursor>(app);
     app.init_resource::<OrbitCameraSettings>()
         .init_resource::<Lean>()
+        .init_resource::<GameHasCursor>()
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
             (
@@ -287,7 +289,12 @@ fn leave_eyes(mut cameras: Query<'_, '_, &mut OrbitCamera>) {
     }
 }
 
-/// Leaving a session gives the cursor back to the menus; so does opening the pause menu.
+/// The game had the cursor when the player's controls were last on. A screen that opens then frees it
+/// ([`release_cursor`]), and [`grab_cursor`] takes it back once that is closed.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct GameHasCursor(bool);
+
+/// Leaving a session gives the cursor back to the menus; so does all that opens over the game.
 pub fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::None;
@@ -295,20 +302,26 @@ pub fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<Primar
     }
 }
 
-/// Left click grabs and hides the cursor, Escape (or losing focus) releases it.
+/// Left click grabs and hides the cursor, Escape (or losing focus) releases it. Freed by what opened over
+/// the game, it is grabbed again without a click: this runs only while the player's controls are on.
 pub(crate) fn grab_cursor(
     mut windows: Query<'_, '_, (&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mouse: Res<'_, ButtonInput<MouseButton>>,
     keys: Res<'_, ButtonInput<KeyCode>>,
+    mut had: ResMut<'_, GameHasCursor>,
 ) {
     let Ok((window, mut cursor)) = windows.single_mut() else {
         return;
     };
-    let grabbed = cursor.grab_mode != CursorGrabMode::None;
-    if grabbed && (keys.just_pressed(KeyCode::Escape) || !window.focused) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
-    } else if !grabbed && window.focused && mouse.just_pressed(MouseButton::Left) {
+    if cursor.grab_mode != CursorGrabMode::None {
+        had.0 = window.focused && !keys.just_pressed(KeyCode::Escape);
+        if !had.0 {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
+    } else if window.focused && (had.0 || mouse.just_pressed(MouseButton::Left)) {
+        // Whatever Escape does here: the one that closes the pause is still pressed.
+        had.0 = true;
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
@@ -510,6 +523,106 @@ pub fn yaw_to_u16(yaw: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::DeathScreen;
+
+    /// In play, in a focused window whose cursor is free.
+    fn in_play() -> App {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<GameHasCursor>()
+            .add_systems(Update, grab_cursor.run_if(player_controls_active));
+        let window = Window {
+            focused: true,
+            ..Window::default()
+        };
+        app.world_mut().spawn((window, PrimaryWindow));
+        app
+    }
+
+    /// Whether the game has the cursor after a frame.
+    fn grabbed(app: &mut App) -> bool {
+        app.update();
+        let world = app.world_mut();
+        world.resource_mut::<ButtonInput<MouseButton>>().clear();
+        world.resource_mut::<ButtonInput<KeyCode>>().clear();
+        let cursor = world.query::<&CursorOptions>().single(world).unwrap();
+        assert_eq!(cursor.visible, cursor.grab_mode == CursorGrabMode::None);
+        !cursor.visible
+    }
+
+    fn click(app: &mut App) {
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Left);
+        mouse.press(MouseButton::Left);
+    }
+
+    fn escape(app: &mut App) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::Escape);
+        keys.press(KeyCode::Escape);
+    }
+
+    fn focus(app: &mut App, focused: bool) {
+        let world = app.world_mut();
+        let mut windows = world.query::<&mut Window>();
+        windows.single_mut(world).unwrap().focused = focused;
+    }
+
+    /// What opens over the game, as each of them does it.
+    fn open(app: &mut App) -> Entity {
+        app.world_mut().run_system_cached(release_cursor).unwrap();
+        app.world_mut().spawn(DeathScreen).id()
+    }
+
+    /// Failed before: a click was asked for after each screen.
+    #[test]
+    fn the_game_takes_the_cursor_back_when_a_screen_closes() {
+        let mut app = in_play();
+        assert!(!grabbed(&mut app), "not before the first click");
+        click(&mut app);
+        assert!(grabbed(&mut app));
+        let screen = open(&mut app);
+        assert!(!grabbed(&mut app));
+        assert!(!grabbed(&mut app), "free as long as it is open");
+        app.world_mut().despawn(screen);
+        // Closed with Escape, which is still pressed in that frame.
+        escape(&mut app);
+        assert!(grabbed(&mut app));
+        assert!(grabbed(&mut app));
+    }
+
+    #[test]
+    fn a_cursor_the_game_had_not_stays_free_when_a_screen_closes() {
+        let mut app = in_play();
+        let screen = open(&mut app);
+        assert!(!grabbed(&mut app));
+        app.world_mut().despawn(screen);
+        assert!(!grabbed(&mut app));
+    }
+
+    /// Another window's cursor is never taken. A screen closed meanwhile gives it back with the focus; one lost in
+    /// play asks for a click.
+    #[test]
+    fn nothing_is_grabbed_in_a_window_without_the_focus() {
+        let mut app = in_play();
+        click(&mut app);
+        assert!(grabbed(&mut app));
+        let screen = open(&mut app);
+        assert!(!grabbed(&mut app));
+        focus(&mut app, false);
+        app.world_mut().despawn(screen);
+        assert!(!grabbed(&mut app));
+        focus(&mut app, true);
+        assert!(grabbed(&mut app));
+
+        focus(&mut app, false);
+        assert!(!grabbed(&mut app));
+        focus(&mut app, true);
+        assert!(!grabbed(&mut app));
+        click(&mut app);
+        assert!(grabbed(&mut app));
+    }
 
     #[test]
     fn a_pitch_is_sent_in_127ths_of_a_quarter_turn() {

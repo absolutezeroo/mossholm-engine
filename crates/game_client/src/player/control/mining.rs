@@ -48,6 +48,8 @@ pub struct Mining {
     told: bool,
     /// The blocks gone so far, those that take no time included, wrapping.
     broken: u32,
+    /// The button is held by a press made in play.
+    held: bool,
 }
 
 /// How far the block being mined is along.
@@ -61,6 +63,19 @@ pub struct UnderWay {
 }
 
 impl Mining {
+    /// Whether the button breaks this frame: `pressed`, by a press that `begins` or began while the game had
+    /// the mouse (`playing`). The click that gives the mouse to the game, or that closed a screen, breaks
+    /// nothing however long it is held.
+    pub(crate) fn button(&mut self, pressed: bool, begins: bool, playing: bool) -> bool {
+        self.held = playing && pressed && (begins || self.held);
+        self.held
+    }
+
+    /// The controls are off: the button is to be pressed again.
+    pub(crate) fn let_go(&mut self) {
+        self.held = false;
+    }
+
     /// The button is held on `target`, which takes `needed` ticks, at `now`; `ready` when an edit
     /// may be made (the cooldown between breaks).
     pub(crate) fn hold(&mut self, target: Target, needed: u32, now: Tick, ready: bool) -> Step {
@@ -173,6 +188,28 @@ mod tests {
             part: BlockId(1),
             item: None,
         }
+    }
+
+    /// Failed before: the click that gave the mouse back to the game broke the block it pointed at.
+    #[test]
+    fn only_a_press_made_in_play_breaks() {
+        let mut mining = Mining::default();
+        // The click that grabs the mouse, then held.
+        assert!(!mining.button(true, true, false));
+        assert!(!mining.button(true, false, true));
+        assert!(!mining.button(true, false, true));
+        assert!(!mining.button(false, false, true));
+        // The next one.
+        assert!(mining.button(true, true, true));
+        assert!(mining.button(true, false, true));
+        // A screen opens, and is closed with the button down.
+        mining.let_go();
+        assert!(!mining.button(true, false, true));
+        assert!(!mining.button(false, false, true));
+        assert!(mining.button(true, true, true));
+        // The window loses the mouse.
+        assert!(!mining.button(true, false, false));
+        assert!(!mining.button(true, false, true));
     }
 
     #[test]
