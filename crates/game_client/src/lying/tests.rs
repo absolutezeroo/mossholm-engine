@@ -133,3 +133,33 @@ fn a_server_may_say_anything() {
     });
     assert_eq!((lying.drawn().count(), lying.flying().count()), (0, 0));
 }
+
+/// Thousands that move: every frame has its share of them, none has them all, and each goes the way the
+/// server's do, a tick at a time, whoever stepped it.
+#[test]
+fn many_are_stepped_in_turn_and_all_as_far() {
+    const MANY: u32 = 4000;
+    ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+    let (world, blocks) = land();
+    let mut lying = Lying::default();
+    // Too high to come down in what follows.
+    let start = SubBlockPos::new(16 * U, 30 * U, 16 * U);
+    for id in 0..MANY {
+        lying.told(LyingEvent::Here(stack(id, start)));
+    }
+    let bodies = |lying: &Lying| lying.stacks.values().map(|lies| lies.body).collect();
+    let mut before: Vec<LyingBody> = bodies(&lying);
+    // Eight frames a tick, for ten ticks.
+    for frame in 0..80 {
+        lying.advance(1.0 / 240.0, &world, &blocks);
+        let now: Vec<LyingBody> = bodies(&lying);
+        let stepped = before.iter().zip(&now).filter(|(a, b)| a != b).count();
+        assert!((450..=550).contains(&stepped), "{stepped} in frame {frame}");
+        before = now;
+    }
+    let mut way = LyingBody::still(start);
+    for _ in 0..10 {
+        way = step_lying(&world, &blocks, &way).unwrap();
+    }
+    assert!(before.iter().all(|body| *body == way));
+}

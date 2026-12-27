@@ -401,12 +401,13 @@
     ),
     // The stacks of items that lie in the world.
     lying: (
-        // How far the items on the ground are drawn, in blocks.
-        // Range: 8 to 128.
-        // distance: 48.0,
+        // How far the items on the ground are drawn, in blocks: no further than the server tells of
+        // them, 128 blocks unless its settings say otherwise.
+        // Range: 8 to 512.
+        // distance: 128.0,
         // Items on the ground drawn at once at most, the nearest first.
-        // Range: 16 to 4096.
-        // most: 512,
+        // Range: 16 to 16384.
+        // most: 4096,
     ),
     // What statuses and harms do to the player's own view.
     statuses: (
