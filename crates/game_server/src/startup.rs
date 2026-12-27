@@ -1424,12 +1424,15 @@ mod tests {
         let (plain, worldgen) = load_content(&content, &game(GAME)).unwrap();
         assert!(plain.id_of("lamps:lamp").is_none());
         assert!(worldgen.items.id_of("lamps:wick").is_none());
-        // The repository's own add-on pack is in the folder too, and no world here chose it.
+        // The repository's own add-on packs are in the folder too, and no world here chose them.
         let left = |worldgen: &PackWorldgen| -> Vec<String> {
             let ids = worldgen.packs.left_out.iter();
             ids.map(|(id, _)| id.clone()).collect()
         };
-        assert_eq!(left(&worldgen), ["examples", "lamps", "wires"]);
+        assert_eq!(
+            left(&worldgen),
+            ["examples", "examples_bank", "lamps", "wires"]
+        );
 
         let (with, worldgen) = load_content(&content, &choice(GAME, &["lamps"])).unwrap();
         assert!(with.id_of("lamps:lamp").is_some());
@@ -1437,7 +1440,7 @@ mod tests {
         // Its items too: its own, and the one that places its block.
         assert!(worldgen.items.id_of("lamps:wick").is_some());
         assert!(worldgen.items.id_of("lamps:lamp").is_some());
-        assert_eq!(left(&worldgen), ["examples"]);
+        assert_eq!(left(&worldgen), ["examples", "examples_bank"]);
         assert!(worldgen.packs.absent.is_empty());
         let loaded = worldgen.packs.loaded.join(", ");
         assert!(loaded.starts_with("mossholm "), "{loaded}");

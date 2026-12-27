@@ -1,0 +1,9 @@
+// A kiosk whose account price is in a unit the bank does not count in, as after a change of the
+// bank's: nothing is converted, and it falls back to coins (`examples:kiosk`).
+(
+    color: (150, 90, 200),
+    components: [
+        interact(action: use),
+        script(id: "examples:kiosk", params: { "coins": 3, "amount": 5, "unit": "mark" }),
+    ],
+)

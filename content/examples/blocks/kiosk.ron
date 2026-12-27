@@ -1,0 +1,9 @@
+// Sells a ticket from the player's account when the bank of `examples_bank` is there, else for
+// coins in hand: see `scripts/kiosk.luau`.
+(
+    color: (90, 130, 200),
+    components: [
+        interact(action: use),
+        script(id: "examples:kiosk", params: { "coins": 3, "amount": 3, "unit": "coin" }),
+    ],
+)

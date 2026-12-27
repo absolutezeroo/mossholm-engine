@@ -1,0 +1,10 @@
+// No bank is loaded: the kiosk takes coins in hand, in one exchange, and says when it is made.
+[
+    Joined(1),
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["transactions.open", "items.take", "items.give", "players.tell"]),
+    // No room for the ticket: the player is told.
+    Fails("no room for them"),
+    Used(player: 1, at: (0, 0, 0), block: "examples:kiosk"),
+    Asks(["transactions.open", "items.take", "items.give", "players.tell"]),
+]
