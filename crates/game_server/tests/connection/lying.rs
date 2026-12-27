@@ -125,7 +125,15 @@ fn what_a_broken_block_gives_is_picked_up_and_kept() {
         let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
         world.set_block(beside, block).unwrap();
         break_and_save(net, 1, beside);
-        net.step_until(|net| counts(net) == [(0, 1)]);
+        // It is tossed any way, and may come to rest out of reach: the player goes there.
+        net.step_until(|net| {
+            let rested = events(net).iter().find_map(|event| match event {
+                LyingEvent::Rests { at, .. } => Some(*at),
+                _ => None,
+            });
+            net.hold = rested.or(net.hold);
+            counts(net) == [(0, 1)]
+        });
         assert_eq!(told(net), held_by_server(net));
         broken = Some(beside);
     });

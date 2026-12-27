@@ -7,6 +7,7 @@
         "torch", "amber_lamp", "glow_crystal",
         "oak_door", "oak_planks_gate", "ladder",
         "oak_shelf", "oak_signpost", "bookshelf",
+        "fluid_pipe", "fluid_pump", "fluid_tap", "*_tank",
         "conveyor_belt", "fan", "pull_crystal", "slime_block",
         "shrine_core",
     ],
