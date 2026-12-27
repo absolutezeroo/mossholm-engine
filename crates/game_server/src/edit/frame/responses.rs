@@ -13,7 +13,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 
 use super::scheduled::Changing;
-use crate::edit::{FlowContext, FrameEdits};
+use crate::edit::{FlowContext, FrameEdits, Gives};
 use crate::mechanisms::around::Around;
 use crate::mechanisms::responses::{
     Event, Judged, ResponseLimits, ResponseRules, ResponseUpdates, whole,
@@ -216,6 +216,10 @@ impl FrameEdits {
             }
         }
         responses.made = responses.made.saturating_add(1);
+        for table in run.drops {
+            let gives = table.map_or(Gives::Own, Gives::Table);
+            self.turned(run.at, run.from, gives);
+        }
         let told = Told {
             rules: &rules,
             world: ctx.world,

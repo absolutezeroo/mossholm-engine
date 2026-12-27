@@ -2,6 +2,7 @@
 //! remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks
 //! streamed, and the rendering diagnostics, printed as a table with one column per run.
 
+use super::others::LOUD;
 use crate::Result;
 use crate::json::Json;
 
@@ -20,6 +21,8 @@ enum Shown {
     Last,
     /// A total that only grows: how much it grew.
     Growth,
+    /// The same, for each second.
+    Rate,
 }
 
 /// Diagnostics reported when present.
@@ -44,7 +47,25 @@ const DIAGNOSTICS: &[(&str, Shown)] = &[
     // indices (the terrain's video memory, `perf/budgets.json` `terrain-mesh-memory-vd32`).
     ("mesh_allocator_slabs_size", Shown::Last),
     ("mesh_allocator_slabs", Shown::Last),
+    // The integrated server (`game_client::server_metrics`): its slowest tick between two frames, those
+    // over its `slow_tick_ms`, then what the world does by itself.
+    ("server/tick/ms", Shown::Mean),
+    ("server/tick/slow", Shown::Growth),
+    ("server/work/fluid_steps", Shown::Rate),
+    ("server/work/fluid_waiting", Shown::Mean),
+    ("server/work/signals_written", Shown::Rate),
+    ("server/work/signals_waiting", Shown::Mean),
+    ("server/work/responses_made", Shown::Rate),
+    ("server/work/responses_waiting", Shown::Mean),
+    ("server/work/scheduled_made", Shown::Rate),
+    ("server/work/scheduled_waiting", Shown::Mean),
+    ("server/work/pushes_moved", Shown::Rate),
+    ("server/work/pushes_waiting", Shown::Mean),
+    ("server/work/lying", Shown::Mean),
+    ("server/work/lying_moving", Shown::Mean),
 ];
+/// What the world does by itself: said only of a flight where some of it happened.
+const WORK: &str = "server/work/";
 /// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
 const GPU_SUFFIX: &str = "/elapsed_gpu";
 
@@ -57,6 +78,11 @@ pub struct Sample {
     pub frame_times: Vec<f64>,
     /// Player position in blocks, if there was a player.
     pub position: Option<[f64; 3]>,
+    /// The flying speed level the player asks for, and where they look, in degrees.
+    pub fly_speed: Option<f64>,
+    pub heading: Option<f64>,
+    /// Cores the machine's other programs kept busy then ([`super::others`]).
+    pub others: Option<f64>,
     pub chunks_loaded: Option<f64>,
     pub chunks_meshed: Option<f64>,
     /// The reported diagnostics present in the line.
@@ -89,6 +115,7 @@ pub fn parse_line(line: &str) -> Result<Sample> {
             [x, y, z] => Some([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
             _ => None,
         });
+    let number = |keys: &[&str]| json.path(keys).and_then(Json::as_f64);
     let chunks = |field| {
         json.path(&["status", "chunks", field])
             .and_then(Json::as_f64)
@@ -105,6 +132,9 @@ pub fn parse_line(line: &str) -> Result<Sample> {
         t_ms,
         frame_times,
         position,
+        fly_speed: number(&["status", "player", "fly_speed_requested"]),
+        heading: number(&["status", "facing", "yaw_deg"]),
+        others: number(&["others", "cores"]),
         chunks_loaded: chunks("loaded"),
         chunks_meshed: chunks("meshed"),
         diagnostics,
@@ -201,6 +231,15 @@ pub struct DiagnosticStats {
     pub max: f64,
 }
 
+/// What the machine's other programs took, in cores.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Others {
+    pub mean: f64,
+    pub max: f64,
+    /// For how many seconds they weighed on the frames.
+    pub loud_seconds: f64,
+}
+
 /// A run, summarized.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
@@ -214,6 +253,10 @@ pub struct Summary {
     pub longest_stop: Option<f64>,
     /// Height change over the run, in blocks.
     pub climb: Option<f64>,
+    /// Least and most over the run: one value each, unless a hand was on the mouse.
+    pub fly_speed: Option<(f64, f64)>,
+    pub heading: Option<(f64, f64)>,
+    pub others: Option<Others>,
     /// First and last values.
     pub chunks_loaded: Option<(f64, f64)>,
     pub chunks_meshed: Option<(f64, f64)>,
@@ -225,6 +268,14 @@ fn first_last<T: Copy>(samples: &[Sample], field: impl Fn(&Sample) -> Option<T>)
     let first = samples.iter().find_map(&field)?;
     let last = samples.iter().rev().find_map(&field)?;
     Some((first, last))
+}
+
+fn least_most(samples: &[Sample], field: impl Fn(&Sample) -> Option<f64>) -> Option<(f64, f64)> {
+    samples
+        .iter()
+        .filter_map(field)
+        .map(|value| (value, value))
+        .reduce(|(least, most), (value, _)| (least.min(value), most.max(value)))
 }
 
 /// The longest time, in seconds, the player stayed within half a block of a place, seen from above:
@@ -241,6 +292,18 @@ fn longest_stop(samples: &[Sample]) -> Option<f64> {
         }
     }
     Some(longest / 1000.0)
+}
+
+fn others(samples: &[Sample], seconds: f64) -> Option<Others> {
+    let cores: Vec<f64> = samples.iter().filter_map(|s| s.others).collect();
+    let max = cores.iter().copied().reduce(f64::max)?;
+    let count = cores.len() as f64;
+    let loud = cores.iter().filter(|&&cores| cores > LOUD).count() as f64;
+    Some(Others {
+        mean: cores.iter().sum::<f64>() / count,
+        max,
+        loud_seconds: seconds * loud / count,
+    })
 }
 
 pub fn summarize(samples: &[Sample]) -> Result<Summary> {
@@ -282,13 +345,17 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
             ))
         })
         .collect();
+    let seconds = (last.t_ms - first.t_ms) / 1000.0;
     Ok(Summary {
         samples: samples.len(),
-        seconds: (last.t_ms - first.t_ms) / 1000.0,
+        seconds,
         frames: FrameStats::of(&times),
         distance: positions.map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()),
         longest_stop: longest_stop(samples),
         climb: positions.map(|(a, b)| b[1] - a[1]),
+        fly_speed: least_most(samples, |s| s.fly_speed),
+        heading: least_most(samples, |s| s.heading),
+        others: others(samples, seconds),
         chunks_loaded: first_last(samples, |s| s.chunks_loaded),
         chunks_meshed: first_last(samples, |s| s.chunks_meshed),
         diagnostics,
@@ -296,6 +363,15 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
 }
 
 impl Summary {
+    /// Whether the player was steered by anything but the bench: another speed level than the one
+    /// `asked`, when it asked for one, or one of the two that changed on the way.
+    pub fn steered(&self, asked: Option<f64>) -> bool {
+        let changed = |range: Option<(f64, f64)>| range.is_some_and(|(least, most)| least != most);
+        let other =
+            asked.is_some_and(|asked| self.fly_speed.is_some_and(|(least, _)| least != asked));
+        other || changed(self.fly_speed) || changed(self.heading)
+    }
+
     /// The numbers `perf/budgets.json` holds a flight at 32 chunks to, by their names there: `None`
     /// for frames held to a rate, and for a build that does not give the diagnostic.
     pub fn judged(&self) -> [(&'static str, Option<f64>); 2] {
@@ -359,6 +435,32 @@ pub fn report(runs: &[(String, Summary)]) -> String {
         s.climb
             .map_or_else(|| "-".to_owned(), |c| format!("{c:.1} blocks"))
     });
+    let range = |pair: Option<(f64, f64)>| {
+        pair.map_or_else(
+            || "-".to_owned(),
+            |(least, most)| {
+                if least == most {
+                    format!("{least}")
+                } else {
+                    format!("{least} to {most}")
+                }
+            },
+        )
+    };
+    row("fly speed level", &|s| range(s.fly_speed));
+    row("heading (degrees)", &|s| range(s.heading));
+    row("other programs (cores) mean / max", &|s| {
+        s.others.map_or_else(
+            || "-".to_owned(),
+            |others| format!("{:.2} / {:.2}", others.mean, others.max),
+        )
+    });
+    row(&format!("others over {LOUD} cores"), &|s| {
+        s.others.map_or_else(
+            || "-".to_owned(),
+            |others| format!("{:.1} s", others.loud_seconds),
+        )
+    });
     let span = |pair: Option<(f64, f64)>| {
         pair.map_or_else(|| "-".to_owned(), |(a, b)| format!("{a:.0} -> {b:.0}"))
     };
@@ -371,7 +473,11 @@ pub fn report(runs: &[(String, Summary)]) -> String {
         .collect();
     keys.sort_unstable();
     keys.dedup();
-    for key in keys {
+    let happened = |key: &str| {
+        let of = |s: &Summary| s.diagnostics.iter().any(|(k, d)| k == key && d.max > 0.0);
+        !key.starts_with(WORK) || runs.iter().any(|(_, s)| of(s))
+    };
+    for key in keys.into_iter().filter(|key| happened(key)) {
         let shown = DIAGNOSTICS
             .iter()
             .find(|(name, _)| *name == key)
@@ -380,6 +486,7 @@ pub fn report(runs: &[(String, Summary)]) -> String {
             Shown::Mean => format!("{key} mean / max"),
             Shown::Last => format!("{key} last / max"),
             Shown::Growth => format!("{key} in all"),
+            Shown::Rate => format!("{key} per second"),
         };
         row(&label, &|s| {
             s.diagnostics.iter().find(|(k, _)| k == key).map_or_else(
@@ -388,6 +495,9 @@ pub fn report(runs: &[(String, Summary)]) -> String {
                     Shown::Mean => format!("{:.2} / {:.2}", d.mean, d.max),
                     Shown::Last => format!("{:.2} / {:.2}", d.last, d.max),
                     Shown::Growth => format!("{:.0}", d.last - d.first),
+                    Shown::Rate => {
+                        format!("{:.0}", (d.last - d.first) / s.seconds.max(f64::EPSILON))
+                    }
                 },
             )
         });
@@ -449,6 +559,68 @@ mod tests {
         stopped.push(at(8_100.0, -204.0));
         assert_eq!(longest_stop(&stopped), Some(3.0));
         assert_eq!(longest_stop(&[]), None);
+    }
+
+    /// The mouse wheel sets the flying speed: a flight at a quarter of the speed looked like a gain.
+    #[test]
+    fn a_flight_somebody_steers_is_told_apart() {
+        let line = |level: i8, yaw: f64| {
+            parse_line(&format!(
+                r#"{{"t_ms":100,"frame_times_ms":[8.0],"status":{{"player":{{"position":[0,60,0],"fly_speed_requested":{level}}},"facing":{{"yaw_deg":{yaw}}}}}}}"#
+            ))
+            .unwrap()
+        };
+        let steered = |samples: &[Sample], asked| summarize(samples).unwrap().steered(asked);
+        let left_alone = [line(2, 0.0), line(2, 0.0)];
+        assert!(!steered(&left_alone, Some(2.0)));
+        assert!(!steered(&left_alone, None));
+        assert!(
+            steered(&[line(-2, 0.0), line(-2, 0.0)], Some(2.0)),
+            "before it began"
+        );
+        assert!(steered(
+            &[line(2, 0.0), line(1, 0.0), line(2, 0.0)],
+            Some(2.0)
+        ));
+        assert!(steered(&[line(2, 0.0), line(2, 12.5)], Some(2.0)), "turned");
+        // A build that does not tell: nothing is held against it.
+        assert!(!steered(&parse_lines(FIXTURE).unwrap(), Some(2.0)));
+
+        let summary = summarize(&[line(2, 0.0), line(-1, 0.0)]).unwrap();
+        assert_eq!(summary.fly_speed, Some((-1.0, 2.0)));
+        let table = report(&[("run".to_owned(), summary)]);
+        assert!(table.contains("-1 to 2"), "{table}");
+    }
+
+    #[test]
+    fn what_other_programs_took_is_told_with_the_flight() {
+        let line = |t_ms: u32, cores: f64| {
+            parse_line(&format!(
+                r#"{{"t_ms":{t_ms},"frame_times_ms":[8.0],"others":{{"cores":{cores}}}}}"#
+            ))
+            .unwrap()
+        };
+        let flight = [
+            line(0, 0.5),
+            line(1_000, 0.5),
+            line(2_000, 6.0),
+            line(4_000, 2.0),
+        ];
+        let summary = summarize(&flight).unwrap();
+        // One line of four, over 4 s; exactly the limit is not over it.
+        let expected = Others {
+            mean: 2.25,
+            max: 6.0,
+            loud_seconds: 1.0,
+        };
+        assert_eq!(summary.others, Some(expected));
+        let table = report(&[("run".to_owned(), summary)]);
+        assert!(table.contains("2.25 / 6.00"), "{table}");
+        // A flight recorded before, or a machine that does not tell.
+        assert_eq!(
+            summarize(&parse_lines(FIXTURE).unwrap()).unwrap().others,
+            None
+        );
     }
 
     #[test]
@@ -544,6 +716,46 @@ mod tests {
             .lines()
             .find(|l| l.contains("client/mesh/shown in all"));
         assert!(row.unwrap().ends_with(" 1250"), "{table}");
+    }
+
+    /// What a scene does each second and what waits there; a flight over land has none of it.
+    #[test]
+    fn the_worlds_own_work_is_told_where_there_is_some() {
+        let line = |t_ms: u32, steps: u32, waiting: u32| {
+            format!(
+                r#"{{"t_ms":{t_ms},"frame_times_ms":[5.0],"diagnostics":{{"server/tick/ms":4.0,"server/work/fluid_steps":{steps},"server/work/fluid_waiting":{waiting},"server/work/pushes_moved":0}}}}"#
+            )
+        };
+        let summary =
+            |lines: [String; 2]| summarize(&parse_lines(&lines.join("\n")).unwrap()).unwrap();
+        let water = summary([line(1_000, 500, 10), line(3_000, 16_500, 30)]);
+        let land = summary([line(1_000, 0, 0), line(3_000, 0, 0)]);
+        let table = report(&[
+            ("water".to_owned(), water),
+            ("land".to_owned(), land.clone()),
+        ]);
+        let row = |name: &str| {
+            let line = table.lines().find(|line| line.starts_with(name));
+            line.map(|line| {
+                line[name.len()..]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+        };
+        assert_eq!(
+            row("server/work/fluid_steps per second").as_deref(),
+            Some("8000 0"),
+            "{table}"
+        );
+        assert_eq!(
+            row("server/work/fluid_waiting mean / max").as_deref(),
+            Some("20.00 / 30.00 0.00 / 0.00")
+        );
+        assert!(!table.contains("pushes_moved"), "{table}");
+        let table = report(&[("land".to_owned(), land)]);
+        assert!(!table.contains("server/work/"), "{table}");
+        assert!(table.contains("server/tick/ms mean / max"), "{table}");
     }
 
     #[test]

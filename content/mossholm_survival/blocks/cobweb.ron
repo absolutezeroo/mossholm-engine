@@ -3,6 +3,8 @@
 // Drawn as two crossed sheets.
 // `color` is only the map colour; the in-game look is in assets/blocks/cobweb.ron.
 (
+    // Whole for a sword alone: a hand tears it.
+    drops: [(itself: true, when: (tool: "#mossholm_survival:swords"))],
     mining: (ticks: 40),
     color: (220, 224, 228),
     solid: false,

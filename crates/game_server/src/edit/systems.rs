@@ -9,14 +9,16 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_content::blocks::Way;
 use game_net::{Act, PlayerAction, WorldChannel};
 use game_protocol::{Edit, PlayerId, WorldToClient};
-use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
+use game_sim::{Applied, Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::check::broken;
+use super::gone::Breaker;
 use super::stock::Purse;
 use super::{
     Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor, FlowContext,
@@ -200,8 +202,9 @@ pub(crate) fn apply_edit_requests(
                     continue;
                 }
                 HeldRequest::Mine { block, item } => {
-                    // What it says it holds, until there is an inventory to read it from.
+                    // What it says it holds, if it has one.
                     let held = item
+                        .filter(|&item| purse.has_tool(player, item))
                         .zip(items.as_deref())
                         .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
                     limiter.start_mining(&world, editor, block, held, *tick);
@@ -268,6 +271,14 @@ pub(crate) fn apply_edit_requests(
             // Granted or not, a break is the end of a mining: refused, its client starts again.
             if breaks {
                 show(Act::Nothing, applied.is_some());
+                let by = player.map(|player| Breaker {
+                    player,
+                    tool: at_work,
+                });
+                for change in applied.iter().flat_map(Applied::cells) {
+                    let cells = [change.old, change.new];
+                    frame.went(&blocks, change.pos, cells, Way::Broken, by);
+                }
                 // The tool that did the work is worn by it, once its blocks are journaled.
                 if applied.is_some()
                     && let Some((player, kind)) = player.zip(at_work)

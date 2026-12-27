@@ -27,9 +27,9 @@ pub use day::{
 pub use edit::{
     Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
     Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, change_whole,
-    edit_cells, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
-    writes_obstruct,
+    edit_cells, obstructs_player, part_at, placements_in, resolve_interact, resolve_place,
+    resolve_place_traced, selection_in, standing_parts, stands_at, try_edit, try_edit_by,
+    try_edit_traced, without_part, writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
 pub use gauges::{Doing, Flow, Gauges, GaugesHeld, Move, Sway, doing};

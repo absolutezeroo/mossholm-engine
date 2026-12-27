@@ -130,6 +130,8 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
+| Tags of items (ADR 0092) | `src/items/tags.rs` | Items |
+| What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
 | Bodies (ADR 0055) | `src/bodies.rs`, `src/bodies/` | Bodies |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |

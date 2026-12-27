@@ -1,12 +1,14 @@
 # Items in the world, what blocks give, recipes, blocks that work
 
-Plan, written 2026-12-27. L1 is written, not built nor tested yet: thrown, moved, picked up, saved,
-told, drawn, destroyed, and left by who dies. Roadmap I5, and what is left of B5's furnaces.
+Plan, written 2026-12-27. L1 is written, not tested yet: thrown, moved, picked up, saved,
+told, drawn, destroyed, and left by who dies. L2 is written, neither built nor tested yet: item tags, `drops`,
+tables, every way a block goes, containers that spill; left of it, `with_data` and the scripts' hook, which wait for
+the scripts, and the drops of the survival pack, which are L5. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
-Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and
-`SlotAction::Craft` are refused by name, and `game_sim::mining_outcome` computes a `harvest` nobody
-reads.
+Before it, a broken block gave nothing, `/give` was the only source of items, `SlotAction::Drop` and
+`SlotAction::Craft` were refused by name (`Craft` still is), and nobody read the `harvest` that
+`game_sim::mining_outcome` computes.
 
 ## The steps
 
@@ -120,16 +122,16 @@ What finds no place (the chunk being read, a death above the world, no floor sto
 In the block's file. Left out, **a block gives itself**, so the 178 blocks need nothing.
 
 ```ron
-drops: Itself                                       // the default
-drops: Nothing
-drops: Table("mossholm_survival:leaves")            // loot/leaves.ron, shared
+drops: itself                                       // the default
+drops: nothing
+drops: table("mossholm_survival:leaves")            // loot/leaves.ron, shared
 drops: [
     (item: "mossholm_survival:coal", count: (1, 3)),
     (item: "mossholm_survival:apple", chance: 5),   // in a thousand
 ]
 ```
 
-An entry: `item` (or `table`), `count` (a number or a range), `chance`, and `when`, all optional but the
+An entry: `item` (or `table`, or `itself: true`, the item of the block that goes), `count` (a number or a range), `chance`, and `when`, all optional but the
 first:
 
 ```ron
@@ -137,9 +139,19 @@ first:
 (item: "mymod:wheat", count: (1, 2), when: (state: { "age": "7" })),
 ```
 
-- `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, below),
+- `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, a list, below),
   `biomes`, `not`. All of them must hold.
 - `last: true`: if it gives, the entries after it are not read.
+- **Each way a block goes may give something of its own** (the owner's wish, 2026-12-27): broken it gives itself,
+  broken by its fall it gives shards, crushed it gives dust, washed away it gives nothing:
+
+  ```ron
+  drops: [
+      (itself: true, when: (by: [broken, unsupported])),
+      (item: "mymod:shard", count: (2, 4), when: (by: [landed])),
+      (item: "mymod:dust", when: (by: [crushed])),
+  ]
+  ```
 - A table naming tables: at most 4 deep, never in a circle, checked at load. At most 64 entries, and
   1,024 items given at once.
 - `requires_tool` of `mining` stands before the list: the wrong tool gives nothing.
@@ -156,21 +168,22 @@ with nothing more to write.
 | Its support is gone, a tree falls | yes, without a tool; `requires_tool` is not asked | `unsupported` |
 | A fluid washes it away | yes | `washed` |
 | It falls and cannot land | yes | `landed` |
-| A piston crushes it | yes | `crushed` |
-| Time, a rule or a script turns it into another | no, unless the rule says `gives: true` | `changed` |
+| A piston crushes it, a block falls on it (a plant under sand) | yes | `crushed` |
+| Time, a rule or a script turns it into another | no, unless it says so: `becomes(.., gives: true)` for time, the action `drops()` or `drops(table: ..)` for a rule | `changed` |
 | Another is placed over it (`replaceable`) | no | |
 | A command, a removed mod, the generator | no | |
 | Building is free (cheats) | no: placing costs nothing | |
 
-- One of several cells (a door, a bed) gives once, for the whole. A cell with two parts: each gives its own.
+- One of several cells (a door, a bed) gives once, for the whole. A cell with two parts: each gives its own; one
+  that two halves of the same block fill gives itself twice, as it was placed.
 - **A tree of a thousand blocks**: what falls is added up first by item and by area of 4 blocks, then made
   into stacks. A thousand logs are about ten stacks, in one transaction.
 - **A container that is not empty spills** its stacks (`Move`, not made anew), then goes. The refusal of
   today (ADR 0088) ends for it. Its screens close. More than 64 stacks on one spot are spread around.
 - A block that keeps data (`keeps_data`): an entry says `with_data: true` and the item has it. Written once
   `mod-data.md` 1c and 1d are in.
-- Draws are made by the server, from its own seed, the cell and the tick: a client can neither guess
-  nor retry them.
+- Draws are made by the server, from a seed of its own, new at each start, and the tick: a client can neither
+  guess nor retry them.
 - If the journal refuses the tick, neither the break nor what it gives happens.
 - They appear inside the cell that emptied and leave it slowly.
 - A mod may hear `items.on_block_gives` and change the list, before anything is made.

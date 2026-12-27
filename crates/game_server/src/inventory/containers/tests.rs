@@ -1,6 +1,6 @@
 //! A container from its use to its closing, without a network nor a database: opened, filled
-//! and emptied through slot actions, held against breaking while it holds something, closed
-//! once out of reach.
+//! and emptied through slot actions, held against breaking until it is read, closed once out
+//! of reach.
 
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -135,14 +135,14 @@ fn may_break(app: &mut App, chest: BlockId, cell: BlockPos) -> bool {
 }
 
 #[test]
-fn a_chest_used_opens_takes_stacks_and_is_held_while_it_has_one() {
+fn a_chest_used_opens_and_takes_stacks_and_is_held_until_it_is_read() {
     let (mut app, player, chest, cell) = app();
     // Not read yet: it stays.
     assert!(!may_break(&mut app, chest, cell));
     used(&mut app, player, cell);
     let (session, at) = open(&app, player).expect("opened");
     assert_eq!(at, cell);
-    assert!(may_break(&mut app, chest, cell), "it holds nothing");
+    assert!(may_break(&mut app, chest, cell), "read");
 
     let mine = SlotRef {
         container: Container::Player,
@@ -160,7 +160,7 @@ fn a_chest_used_opens_takes_stacks_and_is_held_while_it_has_one() {
         app.world().get::<Inventory>(player).unwrap().iter().count(),
         0
     );
-    assert!(!may_break(&mut app, chest, cell), "it holds a stack");
+    assert!(may_break(&mut app, chest, cell), "its stack comes out");
 
     moved(&mut app, player, theirs, mine);
     assert!(may_break(&mut app, chest, cell), "emptied");

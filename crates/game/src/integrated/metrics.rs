@@ -1,7 +1,7 @@
 //! The server's metrics and edit decisions, converted for the client's debug tools.
 
 use game_client::edit_decisions::{ObservedCell, ServerEditDecision};
-use game_client::server_metrics::{ServerMetricsSample, ServerTickTimes};
+use game_client::server_metrics::{ServerMetricsSample, ServerTickTimes, ServerWork};
 use game_server::{EditDecision, ServerMetrics};
 
 /// The names of a world's biomes, in the order of its settings, for the debug overlay.
@@ -23,7 +23,7 @@ impl BiomeNames {
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
 /// `game_server`, so the binary that assembles both converts.
 pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> ServerMetricsSample {
-    let times = metrics.times;
+    let (times, blocks) = (metrics.times, metrics.blocks);
     let name = |names: &[String], index: Option<u8>| names.get(usize::from(index?)).cloned();
     ServerMetricsSample {
         tick: metrics.tick,
@@ -52,6 +52,20 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
         bytes_sent: metrics.bytes_sent,
         edits_accepted: metrics.edits_accepted,
         edits_rejected: metrics.edits_rejected,
+        work: ServerWork {
+            fluid_steps: blocks.fluid_steps,
+            fluid_waiting: blocks.fluid_waiting,
+            signals_written: blocks.signals_written,
+            signals_waiting: blocks.signals_waiting,
+            responses_made: blocks.responses_made,
+            responses_waiting: blocks.responses_waiting,
+            scheduled_made: blocks.scheduled_made,
+            scheduled_waiting: blocks.scheduled_waiting,
+            pushes_moved: blocks.pushes_moved,
+            pushes_waiting: blocks.pushes_waiting,
+            lying: metrics.lying,
+            lying_moving: metrics.lying_moving,
+        },
         biome: name(&names.surface, metrics.host_biomes.surface),
         cave_biome: name(&names.caves, metrics.host_biomes.cave),
     }

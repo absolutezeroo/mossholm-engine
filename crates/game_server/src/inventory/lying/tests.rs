@@ -18,19 +18,19 @@ use super::super::{InventoryLimits, ItemIds};
 use super::*;
 use crate::mechanisms::TouchRules;
 
-const BLOCK: &str = "mossholm_survival:amethyst_block";
-const OTHER: &str = "mossholm_survival:amber_lamp";
-const U: i32 = SUB_BLOCK_UNITS;
+pub(super) const BLOCK: &str = "mossholm_survival:amethyst_block";
+pub(super) const OTHER: &str = "mossholm_survival:amber_lamp";
+pub(super) const U: i32 = SUB_BLOCK_UNITS;
 const SLOTS: u16 = 3;
-const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
+pub(super) const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
 
-static ITEMS: LazyLock<ItemRegistry> =
+pub(super) static ITEMS: LazyLock<ItemRegistry> =
     LazyLock::new(|| game_content::test_support::shipped().items);
-static BLOCKS: LazyLock<BlockRegistry> =
+pub(super) static BLOCKS: LazyLock<BlockRegistry> =
     LazyLock::new(game_content::test_support::shipped_registry);
 
 /// Two chunks side by side whose floor is at height 0, held by a client, with nobody in them.
-fn game() -> App {
+pub(super) fn game() -> App {
     let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
     let mut world = VoxelWorld::default();
     let mut chunks = Vec::new();
@@ -68,7 +68,7 @@ fn game() -> App {
 
 /// The player `number`, standing at `x` (in units) in the middle of the chunk, with these stacks: a slot, a
 /// type and a count, the ids being made of the player's number and the slot.
-fn join(app: &mut App, number: u32, x: i32, stacks: &[(u16, &str, u16)]) -> Entity {
+pub(super) fn join(app: &mut App, number: u32, x: i32, stacks: &[(u16, &str, u16)]) -> Entity {
     let session = SessionPlayer {
         player: PlayerId::new(number).unwrap(),
         session: PlayerSession::FIRST,
@@ -117,7 +117,7 @@ fn throw(
         .map(|_| ())
 }
 
-fn ticks(app: &mut App, count: u64) {
+pub(super) fn ticks(app: &mut App, count: u64) {
     for _ in 0..count {
         let now = app.world().resource::<WorldClock>().ticks();
         app.insert_resource(WorldClock::at(now + 1));
@@ -139,7 +139,7 @@ fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
 }
 
 /// `(chunk, type, quantity)` of all that lies somewhere, once the two that hold it agree.
-fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
+pub(super) fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
     let places = app.world().resource::<Lying>();
     let mut all = Vec::new();
     for (&chunk, here) in &app.world().resource::<LyingStacks>().0 {
@@ -153,7 +153,7 @@ fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
     all
 }
 
-fn recorded(app: &App) -> Vec<ItemOp> {
+pub(super) fn recorded(app: &App) -> Vec<ItemOp> {
     app.world().resource::<ChunkSaves>().pending_item_ops()
 }
 

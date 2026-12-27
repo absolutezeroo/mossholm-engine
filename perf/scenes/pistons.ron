@@ -1,0 +1,91 @@
+// 2,016 pistons that push two to four blocks out and take one back, from once a second to once in
+// four: blocks written, chunks meshed again and moving parts drawn, without end.
+// Fields around the spawn, which stays free. Written by `cargo xtask bench-world`, played by
+// `cargo xtask fly-bench ... --world pistons --still` or `--suite`. Format: `Scene` in
+// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// change it only on purpose.
+(
+    ground: "mossholm_survival:stone",
+    size: 4,
+    height: 1,
+    blocks: {
+        'S': "mossholm_survival:signal_block",
+        '1': "mossholm_survival:signal_clock[facing=west,period=1]",
+        '2': "mossholm_survival:signal_clock[facing=west,period=2]",
+        '3': "mossholm_survival:signal_clock[facing=west,period=3]",
+        't': "mossholm_survival:signal_toggle[facing=west]",
+        'P': "mossholm_survival:sticky_piston[facing=east]",
+        'b': "mossholm_survival:oak_planks",
+        'k': "mossholm_survival:bookshelf",
+    },
+    stations: [
+        (
+            name: "pistons, north west",
+            at: (-120, -120),
+            copies: (9, 14),
+            step: (12, 8),
+            layers: [
+                [
+                    "S1tPb.....",
+                    "..........",
+                    "S2tPbk....",
+                    "..........",
+                    "S2tPbb....",
+                    "..........",
+                    "S3tPbbb...",
+                ],
+            ],
+        ),
+        (
+            name: "pistons, north east",
+            at: (8, -120),
+            copies: (9, 14),
+            step: (12, 8),
+            layers: [
+                [
+                    "S1tPb.....",
+                    "..........",
+                    "S2tPbk....",
+                    "..........",
+                    "S2tPbb....",
+                    "..........",
+                    "S3tPbbb...",
+                ],
+            ],
+        ),
+        (
+            name: "pistons, south west",
+            at: (-120, 8),
+            copies: (9, 14),
+            step: (12, 8),
+            layers: [
+                [
+                    "S1tPb.....",
+                    "..........",
+                    "S2tPbk....",
+                    "..........",
+                    "S2tPbb....",
+                    "..........",
+                    "S3tPbbb...",
+                ],
+            ],
+        ),
+        (
+            name: "pistons, south east",
+            at: (8, 8),
+            copies: (9, 14),
+            step: (12, 8),
+            layers: [
+                [
+                    "S1tPb.....",
+                    "..........",
+                    "S2tPbk....",
+                    "..........",
+                    "S2tPbb....",
+                    "..........",
+                    "S3tPbbb...",
+                ],
+            ],
+        ),
+    ],
+)

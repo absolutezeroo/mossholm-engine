@@ -107,6 +107,34 @@ fn options_have_defaults_and_bounds() {
     );
 }
 
+#[test]
+fn a_suite_stays_over_each_scene() {
+    let line = ["game.exe", "--suite", "--view-distance", "12", "--capture"];
+    let Ok(Mode::Suite(options)) = parse_args(&args(&line)) else {
+        panic!("a suite");
+    };
+    assert!(options.still && options.capture);
+    assert_eq!((options.seconds, options.rise_ms), (30, 4_000));
+    let longer = parse_args(&args(&["game.exe", "--suite", "--seconds", "45"]));
+    assert!(matches!(longer, Ok(Mode::Suite(options)) if options.seconds == 45));
+    for own in [&["--world", "water"][..], &["--seed", "1"], &["--fresh"]] {
+        let line = [&["game.exe", "--suite"], own].concat();
+        assert!(parse_args(&args(&line)).is_err(), "{own:?}");
+    }
+}
+
+/// Every limit of the server at its default, but for those a flight is about.
+#[test]
+fn a_flight_has_its_own_server_settings() {
+    assert_eq!(game::server_ron(None), "()\n");
+    let fields = "fluid_updates_per_tick: 2048";
+    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--server", fields])) else {
+        panic!("a flight");
+    };
+    let settings = game::server_ron(options.server.as_deref());
+    assert_eq!(settings, format!("({fields})\n"));
+}
+
 /// A flight measures the game, not the screen, and not the player's own settings.
 #[test]
 fn a_flight_has_its_own_client_settings_without_a_limit() {
@@ -157,7 +185,7 @@ fn profiling_options_are_read() {
 #[test]
 fn status_reads_readiness_from_game_status() {
     let json = Json::parse(
-        r#"{"connection":"connected","player":{"position":[1.5,80.0,-2.0],"flying":false,"can_fly":true},
+        r#"{"connection":"connected","player":{"position":[1.5,80.0,-2.0],"flying":false,"can_fly":true,"fly_speed_requested":-2},
                 "chunks":{"loaded":900,"meshed":400},"mesh_queue":{"pending":0,"in_flight":0,"finished":0}}"#,
     )
     .unwrap();
@@ -166,6 +194,7 @@ fn status_reads_readiness_from_game_status() {
     assert_eq!(status.mesh_queue, 0.0);
     assert_eq!(status.position, Some([1.5, 80.0, -2.0]));
     assert!(!status.flying);
+    assert_eq!(status.fly_speed, Some(-2.0));
 
     let busy = Json::parse(
         r#"{"connection":"connected","player":{"position":[0,0,0],"can_fly":true},
@@ -204,6 +233,7 @@ fn the_terrain_settles_when_the_queue_empties_or_no_chunk_comes() {
         position: Some([0.0; 3]),
         flying: false,
         can_fly: true,
+        fly_speed: None,
         chunks_meshed: meshed,
         mesh_queue: queue,
     };

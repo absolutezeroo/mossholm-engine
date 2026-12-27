@@ -138,6 +138,8 @@ struct Rule {
     property: Option<PropertyId>,
     /// What it is once over, and whether that keeps the values both have.
     becomes: Option<(BlockType, bool)>,
+    /// Whether what it gives when it goes comes out of it then.
+    gives: bool,
     /// Whether it starts again once over.
     restarts: bool,
     /// How each state is turned.
@@ -179,10 +181,16 @@ impl Rule {
             Some(name) => Some(registry.property_id(block, name)?),
             None => None,
         };
+        let mut gives_then = false;
         let (end, becomes) = match &content.end {
             TimedEnd::Stops => (ProcessEnd::Stops, None),
             TimedEnd::Restarts => (ProcessEnd::Restarts, None),
-            TimedEnd::Becomes { block, keeps } => {
+            TimedEnd::Becomes {
+                block,
+                keeps,
+                gives,
+            } => {
+                gives_then = *gives;
                 let becomes = (registry.type_of(block)?, keeps.unwrap_or(true));
                 (ProcessEnd::Leaves, Some(becomes))
             }
@@ -217,6 +225,7 @@ impl Rule {
             process: Process::new(&content.lasts_ms, content.jitter, end),
             property,
             becomes,
+            gives: gives_then,
             restarts: end == ProcessEnd::Restarts,
             turns: content.turns.clone(),
             needs,
@@ -352,6 +361,13 @@ impl TimedRules {
     fn alike(&self, a: BlockId, b: BlockId) -> bool {
         let rule = |id: BlockId| Some((*self.of.get(usize::from(id.0))?)?.0);
         rule(a).is_some_and(|a| Some(a) == rule(b))
+    }
+
+    /// Whether what `was` gives when it goes comes out of it as time makes it `is`: it says so, and that is
+    /// another block.
+    pub(crate) fn gives(&self, registry: &BlockRegistry, was: BlockId, is: BlockId) -> bool {
+        self.rule(was).is_some_and(|(rule, _)| rule.gives)
+            && registry.block_type(was) != registry.block_type(is)
     }
 
     /// Whether something around the state `id` changes how fast it goes.

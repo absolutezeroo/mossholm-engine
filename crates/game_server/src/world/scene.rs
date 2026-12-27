@@ -7,17 +7,23 @@
 //! revision 1): what moves in it begins as its chunks load. The land beyond stays the generator's.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 
 use anyhow::{Context, bail, ensure};
-use game_persistence::{Checkpoint, Request, TickBatch};
+use game_content::items::ItemRegistry;
+use game_persistence::{
+    Checkpoint, ChunkKey, ItemOp, ItemOwner, ItemSlot, LyingPlace, LyingWrite, MAX_LYING_STACKS,
+    Request, Stack, TickBatch,
+};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkRevision, ChunkStorage,
-    LocalPos, registry::StateKey,
+    LocalPos, SUB_BLOCK_UNITS, SubBlockPos, registry::StateKey,
 };
 use serde::Deserialize;
 
 use super::save::checkpoint_from;
 use super::{ChunkCells, LoadedWorld, chunk_data_at, spawn_feet};
+use crate::ItemIds;
 
 /// The largest `size` and `height` of a scene, in chunks: 16 × 16 × 4 chunks replaced at most.
 const MAX_SIZE: i32 = 8;
@@ -42,7 +48,19 @@ pub struct Scene {
     /// What each character of the patterns stands for: a block, with the values of its state that
     /// are not its default ones (`ns:block[facing=east]`). `.` is air.
     pub blocks: BTreeMap<char, String>,
+    /// What the others stand for: a stack that lies on the bottom of that cell, for ever (ADR 0091).
+    #[serde(default)]
+    pub stacks: BTreeMap<char, LaidStack>,
     pub stations: Vec<Station>,
+}
+
+/// A stack of items that lies in the scene.
+#[derive(Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LaidStack {
+    /// `pack:name`.
+    pub item: String,
+    pub count: NonZeroU16,
 }
 
 /// A pattern and where its copies go.
@@ -71,7 +89,12 @@ pub struct Laid {
     pub chunks: usize,
     /// Blocks its stations set.
     pub blocks: usize,
+    /// Stacks of items they lay.
+    pub stacks: usize,
 }
+
+/// The stacks of each chunk, in the order of their slots: where each lies, and what it is.
+type StacksByChunk<'a> = BTreeMap<ChunkPos, Vec<(SubBlockPos, &'a LaidStack)>>;
 
 /// The state a scene's `text` names: its block's default one, but for the values it gives.
 fn state_of(registry: &BlockRegistry, text: &str) -> anyhow::Result<BlockId> {
@@ -121,24 +144,20 @@ impl Scene {
                 "blocks: `{letter}` is always air"
             );
         }
-        let corner = origin.block(LocalPos::default());
         let mut cells: BTreeMap<ChunkPos, BTreeMap<usize, BlockId>> = BTreeMap::new();
         let mut set = 0;
         for station in &self.stations {
             let mut lay = |x: i32, y: i32, z: i32, letter: char| -> anyhow::Result<()> {
+                if self.stacks.contains_key(&letter) {
+                    return Ok(());
+                }
                 let id = *states
                     .get(&letter)
                     .with_context(|| format!("no block for `{letter}`"))?;
                 if id == BlockId::AIR {
                     return Ok(());
                 }
-                let (reach, top) = (self.size * CHUNK_SIZE, self.height * CHUNK_SIZE);
-                ensure!(
-                    (-reach..reach).contains(&x) && (-reach..reach).contains(&z) && y < top,
-                    "({x}, {y}, {z}) is out of the scene"
-                );
-                let (chunk, local) =
-                    BlockPos::new(corner.x + x, corner.y + y, corner.z + z).split();
+                let (chunk, local) = self.cell(origin, (x, y, z))?.split();
                 let taken = cells.entry(chunk).or_default().insert(local.index(), id);
                 ensure!(taken.is_none(), "({x}, {y}, {z}) is set twice");
                 set += 1;
@@ -183,6 +202,62 @@ impl Scene {
         }
         Ok((chunks, set))
     }
+
+    /// Every stack of the scene whose corner is at `origin`. Refused: one out of the scene, of no item
+    /// the content has or of more than one holds, or whose character is a block's too.
+    pub(crate) fn stacks_of(
+        &self,
+        items: &ItemRegistry,
+        origin: ChunkPos,
+    ) -> anyhow::Result<StacksByChunk<'_>> {
+        for (letter, LaidStack { item, count }) in &self.stacks {
+            ensure!(
+                *letter != '.' && !self.blocks.contains_key(letter),
+                "stacks: `{letter}` is a block already"
+            );
+            let most = (items.id_of(item).and_then(|id| items.get(id)))
+                .with_context(|| format!("stacks, `{letter}`: no item `{item}`"))?
+                .max_stack;
+            ensure!(
+                count.get() <= most,
+                "stacks, `{letter}`: {count} of `{item}`, {most} at most"
+            );
+        }
+        let mut stacks = StacksByChunk::new();
+        for station in &self.stations {
+            let mut lay = |x: i32, y: i32, z: i32, letter: char| -> anyhow::Result<()> {
+                let Some(stack) = self.stacks.get(&letter) else {
+                    return Ok(());
+                };
+                let cell = self.cell(origin, (x, y, z))?;
+                let mut at = SubBlockPos::from_block(cell);
+                at.x += SUB_BLOCK_UNITS / 2;
+                at.z += SUB_BLOCK_UNITS / 2;
+                let here = stacks.entry(cell.chunk()).or_default();
+                ensure!(
+                    here.len() < MAX_LYING_STACKS,
+                    "more than {MAX_LYING_STACKS} stacks in one chunk"
+                );
+                here.push((at, stack));
+                Ok(())
+            };
+            station
+                .each(&mut lay)
+                .with_context(|| format!("station `{}`", station.name))?;
+        }
+        Ok(stacks)
+    }
+
+    /// The cell of the world at (x, y, z) in the scene whose corner is at `origin`.
+    fn cell(&self, origin: ChunkPos, (x, y, z): (i32, i32, i32)) -> anyhow::Result<BlockPos> {
+        let (reach, top) = (self.size * CHUNK_SIZE, self.height * CHUNK_SIZE);
+        ensure!(
+            (-reach..reach).contains(&x) && (-reach..reach).contains(&z) && y < top,
+            "({x}, {y}, {z}) is out of the scene"
+        );
+        let corner = origin.block(LocalPos::default());
+        Ok(BlockPos::new(corner.x + x, corner.y + y, corner.z + z))
+    }
 }
 
 impl Station {
@@ -213,11 +288,16 @@ impl Station {
 }
 
 /// Writes `scene` in `world`, at its spawn: over the generated land, and over what an earlier run
-/// left there. Start-up only: it blocks.
+/// left there, but for stacks of items: a scene that has some is refused where some lie already.
+/// Start-up only: it blocks.
 pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid> {
     let generator = world.generator().context("world generator")?;
     let origin = spawn_feet(&generator).block().chunk();
     let (chunks, blocks) = scene.chunks(&world.registry, origin)?;
+    let stacks = scene.stacks_of(&world.items, origin)?;
+    if let Some((chunk, _)) = stacks.iter().find(|&(&chunk, _)| !world.lying.ready(chunk)) {
+        bail!("stacks lie in {chunk:?} already");
+    }
     let checkpoints = chunks
         .iter()
         .map(|(&pos, cells)| {
@@ -230,6 +310,7 @@ pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid>
         origin: origin.block(LocalPos::default()),
         chunks: checkpoints.len(),
         blocks,
+        stacks: stacks.values().map(Vec::len).sum(),
     };
     for batch in checkpoints.chunks(BATCH) {
         world
@@ -241,7 +322,49 @@ pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid>
             }))
             .context("committing the scene")?;
     }
+    for (chunk, stacks) in stacks {
+        let batch = stacks_batch(world, chunk, &stacks)?;
+        (world.database.0)
+            .call_blocking(Request::CommitTick(batch))
+            .with_context(|| format!("committing the stacks of {chunk:?}"))?;
+    }
     Ok(laid)
+}
+
+/// The tick that makes `stacks` lie in `chunk`, where none does.
+fn stacks_batch(
+    world: &mut LoadedWorld,
+    chunk: ChunkPos,
+    stacks: &[(SubBlockPos, &LaidStack)],
+) -> anyhow::Result<TickBatch> {
+    let key = ChunkKey::of(chunk).with_context(|| format!("{chunk:?} is out of the world"))?;
+    let mut batch = TickBatch::default();
+    for (slot, &(at, stack)) in (0_u16..).zip(stacks) {
+        let item = if let Some(item) = world.item_ids.allocate() {
+            item
+        } else {
+            // The ids reserved at the opening are used up: the next ones, here where waiting is fine.
+            world.item_ids = ItemIds::reserve(&mut world.database.0).context("item ids")?;
+            world.item_ids.allocate().context("no item id left")?
+        };
+        batch.items.push(ItemOp::Create {
+            stack: Stack {
+                item,
+                at: ItemSlot {
+                    owner: ItemOwner::Lying(chunk),
+                    slot,
+                },
+                quantity: stack.count,
+            },
+            name: stack.item.clone(),
+        });
+        batch.lying.push(LyingWrite {
+            chunk: key,
+            item,
+            place: LyingPlace { at, left: None },
+        });
+    }
+    Ok(batch)
 }
 
 #[cfg(test)]

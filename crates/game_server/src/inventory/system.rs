@@ -20,7 +20,7 @@ use super::inside::{self, Of};
 use super::lying::Ground;
 use super::moves::{self, Holder, SlotChange};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData};
-use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
+use crate::edit::{BlockStock, FrameEdits, PaidBuilding, ToolStock};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -107,7 +107,7 @@ impl Changes {
 pub(crate) struct ItemSystem<'w, 's> {
     pub(super) players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
     pub(super) items: Option<Res<'w, Items>>,
-    ids: Option<ResMut<'w, ItemIds>>,
+    pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
@@ -285,7 +285,7 @@ impl ItemSystem<'_, '_> {
 
     /// A tool of type `kind` did a piece of work (ADR 0023): one use more of the stack in
     /// `selected` if it is one, else of the first that is, destroyed at its last. Nothing for a
-    /// player without one: what the hand holds is still the client's claim.
+    /// player without one, as where blocks are free: there the tool is what its client says.
     pub(super) fn wear(&mut self, player: Entity, kind: ItemTypeId, selected: u16) {
         if !self.saves.accepts_edits() {
             return;
@@ -1114,16 +1114,20 @@ pub(super) fn mark_paying(
     }
 }
 
-/// Counts anew what each player whose inventory changed may place.
+/// Counts anew what each player whose inventory changed may place, and the tools it has.
 pub(crate) fn count_stocks(
     items: Option<Res<'_, Items>>,
     blocks: Option<Res<'_, Blocks>>,
-    mut players: Query<'_, '_, (&Inventory, &mut BlockStock), Changed<Inventory>>,
+    mut players: Query<'_, '_, (&Inventory, &mut BlockStock, &mut ToolStock), Changed<Inventory>>,
 ) {
     let (Some(items), Some(blocks)) = (items, blocks) else {
         return;
     };
-    for (inventory, mut stock) in &mut players {
+    for (inventory, mut stock, mut tools) in &mut players {
+        tools.0 = (inventory.iter())
+            .filter_map(|(_, held)| items.id_of(&held.name))
+            .filter(|&kind| items.get(kind).is_some_and(|kind| kind.tool.is_some()))
+            .collect();
         stock.0.clear();
         for (_, held) in inventory.iter().filter(|(_, held)| held.is_plain()) {
             if let Some(block) = placed_by(&items, &blocks, &held.name) {

@@ -69,6 +69,9 @@ pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/ga
 pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/harms"));
 /// `content/mossholm_survival/statuses/` (ADR 0086).
 pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/statuses"));
+/// `content/mossholm_survival/loot/` and `item_tags/` (ADR 0092).
+pub static GAME_LOOT_FILES: Files = LazyLock::new(|| read("mossholm_survival/loot"));
+pub static GAME_ITEM_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/item_tags"));
 /// `content/mossholm_survival/assets/statuses/` and `assets/harms/`: their looks (ADR 0086).
 pub static GAME_STATUS_LOOK_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/assets/statuses"));

@@ -108,7 +108,7 @@ pub use save::{
 };
 #[cfg(any(test, feature = "load_test"))]
 pub use scatter::scatter_players;
-pub use scene::{Laid, Scene, Station, lay_scene};
+pub use scene::{Laid, LaidStack, Scene, Station, lay_scene};
 pub(crate) use sky::send_sky_changes;
 pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{

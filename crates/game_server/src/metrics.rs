@@ -138,6 +138,9 @@ pub struct ServerMetrics {
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
     pub collapses_cells: u64,
+    /// Stacks that lie in the loaded chunks (ADR 0091), and those of them that move.
+    pub lying: usize,
+    pub lying_moving: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -253,6 +256,9 @@ pub(crate) struct Counters {
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
     pub collapses_cells: u64,
+    /// Stacks that lie in the loaded chunks (ADR 0091), and those of them that move.
+    pub lying: usize,
+    pub lying_moving: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -317,6 +323,8 @@ impl ServerMetrics {
             blocks: now.blocks,
             collapses_made: now.collapses_made,
             collapses_cells: now.collapses_cells,
+            lying: now.lying,
+            lying_moving: now.lying_moving,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

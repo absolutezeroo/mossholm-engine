@@ -16,6 +16,9 @@ const RISE_BLOCKS: f64 = 120.0;
 const RISE_SPEED: f64 = 7.5;
 /// The fly speed level of a flight forward: 44 blocks per second.
 const FLY_SPEED: i8 = 2;
+/// How long a flight lasts, and the stay over each scene of a suite, in seconds.
+const SECONDS: u32 = 60;
+const SUITE_SECONDS: u32 = 30;
 /// The rise of a run that stays where it is, or goes down again.
 const LOW_RISE_MS: u32 = 4_000;
 
@@ -41,15 +44,16 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         return Ok(Mode::Compare(files));
     }
     let mut exe = None;
-    let mut rise = None;
+    let (mut rise, mut seconds, mut suite) = (None, None, false);
     let mut options = Options {
         exe: PathBuf::new(),
-        seconds: 60,
+        seconds: SECONDS,
         rise_ms: LOW_RISE_MS,
         descend_ms: 0,
         noclip: false,
         fly_speed: None,
         view_distance: None,
+        server: None,
         client: None,
         video: None,
         yaw: 0.0,
@@ -82,6 +86,10 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             options.still = true;
             continue;
         }
+        if arg == "--suite" {
+            suite = true;
+            continue;
+        }
         if arg == "--offscreen" {
             options.offscreen = true;
             continue;
@@ -103,7 +111,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             .ok_or_else(|| format!("{arg} needs a value\n\n{USAGE}"))?;
         let flag = arg.as_str();
         match flag {
-            "--seconds" => options.seconds = in_range(flag, parse_number(flag, value)?, 1, 60)?,
+            "--seconds" => seconds = Some(in_range(flag, parse_number(flag, value)?, 1, 60)?),
             "--rise-ms" => {
                 rise = Some(in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?);
             }
@@ -116,6 +124,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             "--fly-speed" => {
                 options.fly_speed = Some(in_range(flag, parse_number(flag, value)?, -4, 6)?);
             }
+            "--server" => options.server = Some(value.clone()),
             "--client" => options.client = Some(value.clone()),
             "--video" => options.video = Some(value.clone()),
             "--yaw" => options.yaw = in_range(flag, parse_number(flag, value)?, -360.0, 360.0)?,
@@ -152,6 +161,11 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     if options.world.is_some() && (options.seed.is_some() || options.fresh) {
         return Err("--world is a world already made: no --seed nor --fresh".to_owned());
     }
+    if suite && (options.world.is_some() || options.seed.is_some() || options.fresh) {
+        return Err("--suite plays its own scenes: no --world, --seed nor --fresh".to_owned());
+    }
+    options.still |= suite;
+    options.seconds = seconds.unwrap_or(if suite { SUITE_SECONDS } else { SECONDS });
     if !options.still {
         let level = *options.fly_speed.get_or_insert(FLY_SPEED);
         if options.descend_ms == 0 {
@@ -160,7 +174,11 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     }
     options.rise_ms = rise.unwrap_or(options.rise_ms);
     options.exe = exe.ok_or_else(|| format!("which game executable?\n\n{USAGE}"))?;
-    Ok(Mode::Fly(options))
+    Ok(if suite {
+        Mode::Suite(options)
+    } else {
+        Mode::Fly(options)
+    })
 }
 
 fn parse_number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T> {

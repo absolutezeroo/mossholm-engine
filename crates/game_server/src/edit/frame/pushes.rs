@@ -5,9 +5,10 @@
 use std::collections::BTreeSet;
 
 use bevy::log::debug;
+use game_content::blocks::Way;
 use game_protocol::{BlockPush, MAX_PUSHED_CELLS};
 use game_sim::writes_obstruct;
-use game_voxel::{BlockPos, Cell, ChunkPos};
+use game_voxel::{BlockId, BlockPos, Cell, ChunkPos};
 
 use super::falls::{NotMade, Settling};
 use crate::edit::{FlowContext, FrameEdits};
@@ -103,10 +104,14 @@ impl FrameEdits {
             }
             Err(NotMade::NotCached) => return cost,
         }
+        for &(at, cell) in &plan.broken {
+            let cells = [cell, Cell::single(BlockId::AIR)];
+            self.went(registry, at, cells, Way::Crushed, None);
+        }
         let pushes = &mut updates.pushes;
         pushes.made = pushes.made.saturating_add(1);
         pushes.moved = pushes.moved.saturating_add(plan.moved as u64);
-        pushes.broken = pushes.broken.saturating_add(plan.broken as u64);
+        pushes.broken = pushes.broken.saturating_add(plan.broken.len() as u64);
         pushes.steps(pos, due);
         if let Some((chunks, push)) = told(pos, &plan) {
             self.fallen.tell_push(chunks, push);
@@ -114,7 +119,7 @@ impl FrameEdits {
         debug!(
             ?pos,
             moved = plan.moved,
-            broken = plan.broken,
+            broken = plan.broken.len(),
             "blocks pushed"
         );
         let changed: Vec<BlockPos> = changes.iter().map(|&(at, _)| at).collect();

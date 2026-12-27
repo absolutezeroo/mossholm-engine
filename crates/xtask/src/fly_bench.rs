@@ -14,7 +14,8 @@
 //! telemetry, kill the game, then print the flight's frame time distribution, distance,
 //! chunks and rendering diagnostics (and, at 32 chunks, judge them against `perf/budgets.json`).
 //! The flight's telemetry lines are kept in
-//! `target/fly-bench/`; `--compare` prints several such files side by side.
+//! `target/fly-bench/`, each with what the machine's other programs took then ([`others`]);
+//! `--compare` prints several such files side by side.
 //!
 //! Std only: the channel is plain HTTP/1.1 on 127.0.0.1 ([`rpc`]), the JSON is read by
 //! [`crate::json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
@@ -22,6 +23,7 @@
 mod analysis;
 mod game;
 mod options;
+mod others;
 mod profile;
 mod ready;
 pub(crate) mod rpc;
@@ -33,6 +35,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use self::rpc::Client;
+use crate::bench_world::SUITE;
 use crate::json::Json;
 use crate::perf::Budgets;
 use crate::{Result, workspace_root};
@@ -78,6 +81,12 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
                      what earlier ones saved
   --world SCENE      fly over a scene of perf/scenes/ instead, in a copy of the world
                      `cargo xtask bench-world SCENE` made: always the same machines at work
+  --suite            stay over each scene that has machines at work, one game after the other
+                     (signals, lamps, pistons, water, items by the thousand, then some of each;
+                     30 s each by default), and print them side by side, with what the server did
+                     each second and what waited: `cargo xtask bench-world all` makes the worlds
+  --server FIELDS    fields of the bench's server.ron, every other at its default, for example
+                     --server \"fluid_updates_per_tick: 2048\"
   --still            stay in the air instead of flying forward: what stands there is measured,
                      not what streams in
   --fresh            delete world `bench-N` first: the flight streams freshly generated
@@ -105,6 +114,8 @@ pub(crate) const DEFAULT_PORT: u16 = 15742;
 
 /// How long the game may take to write a capture.
 const CAPTURE_WRITTEN_WITHIN: Duration = Duration::from_secs(60);
+/// How often the flight looks at what the machine's other programs do.
+const OTHERS_EVERY: Duration = Duration::from_secs(1);
 
 /// The view distance the flight's budgets are set at (`...-vd32`).
 const JUDGED_VIEW_DISTANCE: u8 = 32;
@@ -118,6 +129,7 @@ struct Options {
     noclip: bool,
     fly_speed: Option<i8>,
     view_distance: Option<u8>,
+    server: Option<String>,
     client: Option<String>,
     video: Option<String>,
     yaw: f64,
@@ -138,14 +150,23 @@ struct Options {
 #[derive(Debug, Clone, PartialEq)]
 enum Mode {
     Fly(Options),
+    /// One flight over each scene of [`SUITE`].
+    Suite(Options),
     Compare(Vec<PathBuf>),
     CompareProfile(PathBuf, PathBuf),
 }
 
 pub fn run(args: &[String]) -> Result<()> {
     match parse_args(args)? {
-        Mode::Fly(options) => fly(&options),
-        Mode::Compare(files) => compare(&files),
+        Mode::Fly(options) => fly(&options)?.1,
+        Mode::Suite(options) => suite(&options),
+        Mode::Compare(files) => compare(files.into_iter().map(|file| {
+            let label = file.file_stem().map_or_else(
+                || file.display().to_string(),
+                |s| s.to_string_lossy().into_owned(),
+            );
+            (label, file)
+        })),
         Mode::CompareProfile(a, b) => {
             let read = |path: &PathBuf| -> Result<Json> {
                 let text = fs::read_to_string(path)
@@ -164,7 +185,42 @@ fn unix_millis() -> u128 {
         .map_or(0, |d| d.as_millis())
 }
 
-fn fly(options: &Options) -> Result<()> {
+/// Stays over each scene of [`SUITE`] in turn, each in a game of its own, then prints them side by side.
+/// One that fails stops none of the others.
+fn suite(options: &Options) -> Result<()> {
+    crate::bench_world::all_made(&workspace_root(), &SUITE)?;
+    let (mut flights, mut failed) = (Vec::new(), Vec::new());
+    for (turn, scene) in (1..).zip(SUITE) {
+        println!("fly-bench: scene {scene}, {turn} of {}", SUITE.len());
+        let one = Options {
+            world: Some(scene.to_owned()),
+            label: format!("{}-{scene}", options.label),
+            ..options.clone()
+        };
+        match fly(&one) {
+            Ok((flight, judged)) => {
+                flights.push((scene.to_owned(), flight));
+                failed.extend(judged.err().map(|error| format!("{scene}: {error}")));
+            }
+            Err(error) => {
+                println!("fly-bench: scene {scene}: {error}");
+                failed.push(format!("{scene}: {error}"));
+            }
+        }
+        println!();
+    }
+    if !flights.is_empty() {
+        compare(flights)?;
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n"))
+    }
+}
+
+/// One flight: the file of its telemetry, and what the budgets say of it.
+fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
     let root = workspace_root();
     let out_dir = root.join("target").join("fly-bench");
     if let Some(scene) = &options.world {
@@ -221,10 +277,8 @@ fn fly(options: &Options) -> Result<()> {
         .and_then(Json::as_str)
         .map(PathBuf::from)
         .ok_or("game/telemetry did not return a path")?;
-    client.call(
-        "game/look",
-        &format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch),
-    )?;
+    let look = format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch);
+    client.call("game/look", &look)?;
     enable_flight(&mut client)?;
     if options.noclip || options.fly_speed.is_some() {
         let speed = options
@@ -254,7 +308,19 @@ fn fly(options: &Options) -> Result<()> {
             sleep(Duration::from_millis(u64::from(ms) + 300));
         }
     }
+    // Once more: a hand on the mouse since may have turned the player, or its wheel set the speed,
+    // and then the height it rose to is another too.
+    client.call("game/look", &look)?;
     let before = status(&mut client)?;
+    let asked = options.fly_speed.map(f64::from);
+    if let (Some(asked), Some(level)) = (asked, before.fly_speed)
+        && asked != level
+    {
+        return Err(format!(
+            "the flying speed level went from {asked} to {level} before the flight: the mouse wheel \
+             sets it, leave the mouse alone while the game's window is open and start again"
+        ));
+    }
     let hold_ms = options.seconds * 1000;
     let window_start = telemetry_start.elapsed().as_secs_f64() * 1000.0;
     if options.profile {
@@ -276,7 +342,16 @@ fn fly(options: &Options) -> Result<()> {
         options.yaw,
         before.position.unwrap_or_default()
     );
-    sleep(Duration::from_millis(u64::from(hold_ms) + 500));
+    let mut others = others::Watch::new(game.id());
+    let landed = Instant::now() + Duration::from_millis(u64::from(hold_ms) + 500);
+    loop {
+        let left = landed.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        sleep(left.min(OTHERS_EVERY));
+        others.look(telemetry_start.elapsed().as_secs_f64() * 1000.0);
+    }
     let window_end = window_start + f64::from(hold_ms);
     let after = status(&mut client)?;
     let profiled = if options.profile {
@@ -303,7 +378,16 @@ fn fly(options: &Options) -> Result<()> {
     let text = fs::read_to_string(&telemetry)
         .map_err(|e| format!("reading {}: {e}", telemetry.display()))?;
     let lines: Vec<&str> = text.lines().collect();
-    let kept = analysis::window(&lines, window_start, window_end)?;
+    let kept = analysis::window(&lines, window_start, window_end)?
+        .into_iter()
+        .map(|line| {
+            Ok(others::told(
+                line,
+                analysis::parse_line(line)?.t_ms,
+                &others.spans,
+            ))
+        })
+        .collect::<Result<Vec<String>>>()?;
     let flight = out_dir.join(format!("fly-{}-{stamp}.jsonl", options.label));
     fs::write(&flight, kept.join("\n") + "\n")
         .map_err(|e| format!("writing {}: {e}", flight.display()))?;
@@ -311,6 +395,8 @@ fn fly(options: &Options) -> Result<()> {
     println!();
     let held_to = summary.frames.and_then(|frames| frames.held_to);
     let measured = summary.judged();
+    let steered = summary.steered(asked);
+    let loud = summary.others.filter(|others| others.loud_seconds > 0.0);
     let stopped = summary.longest_stop.filter(|&seconds| seconds > 1.0);
     print!("{}", analysis::report(&[(options.label.clone(), summary)]));
     if let Some(rate) = held_to {
@@ -323,6 +409,22 @@ fn fly(options: &Options) -> Result<()> {
         println!(
             "fly-bench: warning, the player stood {seconds:.0} s in one place: something was in the \
              way (a higher --rise-ms), or a chunk not there yet; do not compare this flight"
+        );
+    }
+    if let Some(loud) = loud {
+        println!(
+            "fly-bench: warning, other programs kept up to {:.1} cores busy, over {} for \
+             {:.0} s of the flight ({}): frames are slower for it, do not compare this flight",
+            loud.max,
+            others::LOUD,
+            loud.loud_seconds.ceil(),
+            others::loudest(&others.spans).join(", ")
+        );
+    }
+    if steered {
+        println!(
+            "fly-bench: warning, the flying speed or the heading changed during the flight: the mouse \
+             steers the player while the window is open; do not compare this flight"
         );
     }
     println!();
@@ -344,11 +446,12 @@ fn fly(options: &Options) -> Result<()> {
             captured.display()
         );
     }
-    if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
+    let judged = if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
         judge(&root, &measured)
     } else {
         Ok(())
-    }
+    };
+    Ok((flight, judged))
 }
 
 /// Ends the capture and waits for its files; the path of its timeline.
@@ -388,17 +491,14 @@ fn judge(root: &Path, measured: &[(&str, Option<f64>)]) -> Result<()> {
     }
 }
 
-fn compare(files: &[PathBuf]) -> Result<()> {
+/// Prints flights side by side: each one's name and its file.
+fn compare(flights: impl IntoIterator<Item = (String, PathBuf)>) -> Result<()> {
     let mut runs = Vec::new();
-    for file in files {
+    for (label, file) in flights {
         let text =
-            fs::read_to_string(file).map_err(|e| format!("reading {}: {e}", file.display()))?;
+            fs::read_to_string(&file).map_err(|e| format!("reading {}: {e}", file.display()))?;
         let summary = analysis::summarize(&analysis::parse_lines(&text)?)
             .map_err(|e| format!("{}: {e}", file.display()))?;
-        let label = file.file_stem().map_or_else(
-            || file.display().to_string(),
-            |s| s.to_string_lossy().into_owned(),
-        );
         runs.push((label, summary));
     }
     print!("{}", analysis::report(&runs));

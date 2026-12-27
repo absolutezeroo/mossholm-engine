@@ -13,7 +13,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos};
 
 use super::scheduled::Changing;
-use crate::edit::{FlowContext, FrameEdits};
+use crate::edit::{FlowContext, FrameEdits, Gives};
 use crate::mechanisms::BlockUpdates;
 use crate::mechanisms::around::Around;
 use crate::mechanisms::marks::Marks;
@@ -144,6 +144,9 @@ impl FrameEdits {
                 timed.put_off(pos, later);
                 return None;
             }
+        }
+        if rules.gives(ctx.registry, held.id, to) {
+            self.turned(pos, held.id, Gives::Own);
         }
         if ctx.world.fluid(pos) == fluid && !rules.shows(ctx.registry, held.id, to) {
             self.aged.unseen.extend(first..self.records.len());

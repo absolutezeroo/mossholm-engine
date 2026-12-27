@@ -22,12 +22,12 @@ use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
-    BlockEntry, CollapseRule, Component, FallRule, Flooding, FluidRule, RevertRule, build_registry,
-    parse_block_files, validate,
+    BlockDrops, BlockEntry, CollapseRule, Component, FallRule, Flooding, FluidRule, RevertRule,
+    build_registry, parse_block_files, validate,
 };
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
-use crate::items::{ItemPack, ItemRegistry, load_items};
+use crate::items::{ItemJoins, ItemPack, ItemRegistry, load_items};
 use crate::screens::{MAX_SCREENS, ScreenDefs, SlotHolder, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
 use crate::{
@@ -80,6 +80,12 @@ pub struct LoadedPacks {
     pub tags: BTreeMap<String, BlockTag>,
     /// What the blocks do on their own, for the server alone.
     pub rules: ServerRules,
+    /// What the blocks whose file says so give when they go, by type name: what it names is looked for
+    /// once the server has read the tables (`loot/`).
+    pub drops: BTreeMap<String, BlockDrops>,
+    /// The tags the item files join, resolved once `item_tags/` is read
+    /// ([`crate::items::load_item_tags`]).
+    pub item_joins: Vec<ItemJoins>,
 }
 
 /// What the blocks of a set of packs do on their own, by type name: server-side data, never in the
@@ -351,7 +357,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying) = load_items(&item_packs, &mut errors);
+    let (items, consumed, lying, item_joins) = load_items(&item_packs, &mut errors);
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -514,6 +520,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .filter_map(|block| Some((block.name.clone(), super::components::type_script(block)?)))
         .collect();
+    let drops = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), block.drops.clone()?)))
+        .collect();
     let components = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
@@ -547,6 +558,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             containers,
             keeps_data,
         },
+        drops,
+        item_joins,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

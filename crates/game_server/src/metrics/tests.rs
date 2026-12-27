@@ -450,6 +450,35 @@ fn the_block_update_and_catch_up_counters_are_read() {
     );
 }
 
+/// So do the stacks that lie in the world, and those of them that move (ADR 0091).
+#[test]
+fn the_stacks_that_lie_are_counted() {
+    use crate::lying::{Lies, Lying};
+    use game_sim::LyingBody;
+    use game_voxel::{BlockPos, SubBlockPos};
+
+    let mut app = app(Duration::ZERO);
+    app.update();
+    assert_eq!((metrics(&app).lying, metrics(&app).lying_moving), (0, 0));
+    let mut lying = Lying::default();
+    let at = SubBlockPos::from_block(BlockPos::new(1, 2, 3));
+    let lies = Lies {
+        at: (ChunkPos::new(0, 0, 0), 0),
+        item: game_protocol::ItemId::new(1).expect("not zero"),
+        body: LyingBody::still(at),
+        kind: None,
+        count: std::num::NonZeroU16::MIN,
+        until: None,
+        taken_from: 0,
+        thrower: None,
+    };
+    lying.put(lies, false).expect("a free slot");
+    app.insert_resource(lying);
+    app.update();
+    // Until a tick finds it at rest, it may fall.
+    assert_eq!((metrics(&app).lying, metrics(&app).lying_moving), (1, 1));
+}
+
 /// Under the ground the host's player gets the cave biome of its block, beside its column's; back
 /// up, or without a host, none.
 #[test]

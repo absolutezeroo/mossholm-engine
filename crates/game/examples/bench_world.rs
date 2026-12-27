@@ -51,9 +51,10 @@ fn main() -> anyhow::Result<()> {
     let laid = scene::lay_scene(&mut store.world, &scene)?;
     store.closer.close().context("closing the world")?;
     println!(
-        "{}: {} blocks in {} chunks around {:?}",
+        "{}: {} blocks and {} stacks of items in {} chunks around {:?}",
         folder.display(),
         laid.blocks,
+        laid.stacks,
         laid.chunks,
         laid.origin
     );

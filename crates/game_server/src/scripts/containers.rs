@@ -11,7 +11,6 @@ use game_script::{ContainersLoadedEvent, Event, Pos, ServerRefusedEvent};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
-use crate::edit::EditHolds;
 use crate::inventory::{Changes, ContainerBlocks, ContainerSlots, Containers};
 use crate::screens::PackScreens;
 
@@ -32,7 +31,6 @@ pub(super) struct Waiting {
 #[derive(SystemParam)]
 pub(super) struct ScriptContainers<'w, 's> {
     containers: ResMut<'w, Containers>,
-    holds: ResMut<'w, EditHolds>,
     blocks: Res<'w, ContainerBlocks>,
     screens: Res<'w, PackScreens>,
     waiting: Local<'s, Vec<Waiting>>,
@@ -151,8 +149,6 @@ impl ScriptContainers<'_, '_> {
             if let Some(inventory) = self.containers.get_mut(cell) {
                 inventory.take_on(copy);
             }
-            // The next edit reads whether it is empty now.
-            self.containers.note(cell, &mut self.holds);
         }
     }
 

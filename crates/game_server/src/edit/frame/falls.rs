@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::log::{debug, error};
+use game_content::blocks::Way;
 use game_protocol::{BlockPush, BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, WorldToClient};
 use game_sim::obstructs_player;
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
@@ -232,6 +233,11 @@ impl FrameEdits {
             updates.falls.put_off(pos, retry);
             return cost;
         }
+        // What stood under it, which it lands on and takes the place of.
+        let crushed: Vec<(BlockPos, [Cell; 2])> = (changes.iter())
+            .filter(|(at, _)| at.y < pos.y)
+            .filter_map(|&(at, cell)| Some((at, [world.cell(at)?, cell])))
+            .collect();
         match self.make_together(ctx, &changes) {
             Ok(()) => {}
             Err(NotMade::NoRoom) => {
@@ -244,15 +250,22 @@ impl FrameEdits {
         }
         let columns = plan.columns.iter().copied().map(Went::Down);
         self.fallen.went.extend(columns);
+        for &(at, block) in &plan.broken {
+            let cells = [Cell::single(block), Cell::single(BlockId::AIR)];
+            self.went(ctx.registry, at, cells, Way::Landed, None);
+        }
+        for (at, cells) in crushed {
+            self.went(ctx.registry, at, cells, Way::Crushed, None);
+        }
         let falls_made = &mut updates.falls;
         falls_made.made = falls_made.made.saturating_add(1);
         falls_made.cells = falls_made.cells.saturating_add(plan.cells as u64);
-        falls_made.broken = falls_made.broken.saturating_add(plan.broken as u64);
+        falls_made.broken = falls_made.broken.saturating_add(plan.broken.len() as u64);
         updates.falls.resume(pos);
         debug!(
             ?pos,
             cells = plan.cells,
-            broken = plan.broken,
+            broken = plan.broken.len(),
             "blocks came down"
         );
         for &(at, cell) in &changes {

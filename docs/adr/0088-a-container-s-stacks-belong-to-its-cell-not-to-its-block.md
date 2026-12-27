@@ -38,6 +38,18 @@ Each cell is read on demand, not with its chunk.
 > stacks by the cell to make loss and duplication impossible by construction, accepting that
 > stacks can wait unseen under a cell that holds no container.
 
+### Amendment (2026-12-27, pending the owner's approval)
+
+Stacks may now lie in the world (ADR 0091), so a container that goes **spills** them: the cell still owns them
+until then, and each is moved to the ground of its cell, never made anew.
+
+- A player may break a container that holds something, once its stacks are read; one not read yet, or that cannot
+  be read, still refuses.
+- Whatever else takes one away (a rule, time, a script) spills it too, once its stacks are read. They stay with
+  the cell, as before, when the server stops or the chunk leaves before that, when a container stands there
+  again, and when they cannot be read.
+- It may still not be moved by a rule of the content.
+
 ### Consequences
 
 - Positive: no mechanism, script or command needs to know of items; no id to reconcile.
@@ -62,5 +74,5 @@ validation test.
 
 ## Open points and references
 
-- Spilling on removal, with dropped items.
+- Spilling on removal: done, see the amendment.
 - ADR 0024 (items and the journal), ADR 0071 (screens).
