@@ -1,5 +1,5 @@
 //! `cargo xtask bench-world [SCENE] [--worlds DIR]`: makes the world of a scene of `perf/scenes/`
-//! (machines that never stop, falling water, shapes, lamps), that `cargo xtask fly-bench --world
+//! (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world
 //! SCENE` then flies over. The world is the work of `game`'s `bench_world` example (this crate is std
 //! only, it cannot write one), built as the game a flight measures: only the example compiles.
 //!
@@ -15,13 +15,22 @@ use crate::{Result, cargo, workspace_root};
 
 /// The scene of a command that names none.
 const DEFAULT_SCENE: &str = "machines";
+/// What stands for every scene.
+const ALL: &str = "all";
+/// The scenes `fly-bench --suite` plays, each with thousands of one thing at work, then the one with
+/// some of each.
+pub const SUITE: [&str; 6] = ["signals", "lamps", "pistons", "water", "items", "machines"];
+/// The generated land, for flights.
+const LAND: &str = "land";
 
 pub const USAGE: &str = "cargo xtask bench-world [SCENE] [--worlds DIR]
   Makes the world of perf/scenes/SCENE.ron (default machines: signals, pistons, falling
   water, dark halls with blinking lamps, houses, on flat ground around the spawn), again if it
-  was made before; `fly-bench --world SCENE` flies over a copy of it. Scene `land` is the
+  was made before; `fly-bench --world SCENE` flies over a copy of it. Scenes signals, lamps,
+  pistons, water and items have thousands of one of them each. Scene `land` is the
   generated land as it is the day it is made, for flights over terrain that streams in: later
-  changes of the generator's settings do not reach it.
+  changes of the generator's settings do not reach it. SCENE `all`: every one of them, what
+  `fly-bench --suite` needs.
   --worlds DIR       makes it there instead, as world bench-SCENE, to play in it by hand; refused
                      when DIR has one already";
 
@@ -45,6 +54,17 @@ pub fn is_scene_name(name: &str) -> bool {
 
 pub fn run(args: &[String]) -> Result<()> {
     let (scene, worlds) = parse(args)?;
+    if scene == ALL {
+        return SUITE
+            .into_iter()
+            .chain([LAND])
+            .try_for_each(|scene| make(scene, worlds.as_deref()));
+    }
+    make(&scene, worlds.as_deref())
+}
+
+/// Makes the world of `scene`, in the folder `worlds` if one was asked for.
+fn make(scene: &str, worlds: Option<&str>) -> Result<()> {
     let root = workspace_root();
     let file = root.join("perf/scenes").join(format!("{scene}.ron"));
     if !file.is_file() {
@@ -52,10 +72,10 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let worlds = if let Some(folder) = worlds {
         let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;
-        absolute(&folder, &cwd)
+        absolute(folder, &cwd)
     } else {
         // Only what this command made is there.
-        let old = scenes(&root).join(world_of(&scene));
+        let old = scenes(&root).join(world_of(scene));
         if old.exists() {
             fs::remove_dir_all(&old).map_err(|e| format!("removing {}: {e}", old.display()))?;
         }
@@ -96,6 +116,20 @@ fn parse(args: &[String]) -> Result<(String, Option<String>)> {
         }
     }
     Ok((scene.unwrap_or_else(|| DEFAULT_SCENE.to_owned()), worlds))
+}
+
+/// Refused unless the worlds of all `needed` scenes are made.
+pub fn all_made(root: &Path, needed: &[&str]) -> Result<()> {
+    let missing: Vec<&str> = (needed.iter().copied())
+        .filter(|scene| !scenes(root).join(world_of(scene)).is_dir())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the worlds of these scenes are not made yet: {}; cargo xtask bench-world all makes every one",
+        missing.join(", ")
+    ))
 }
 
 /// Puts the world of `scene` in the folder `worlds`, as it was made, over the copy an earlier flight
@@ -153,6 +187,21 @@ mod tests {
         }
     }
 
+    /// A scene that is added is made with the others, and played by the suite.
+    #[test]
+    fn every_scene_of_the_repository_is_known() {
+        let mut files: Vec<String> = fs::read_dir(workspace_root().join("perf/scenes"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        files.sort_unstable();
+        let mut known: Vec<&str> = SUITE.into_iter().chain([LAND]).collect();
+        known.sort_unstable();
+        assert_eq!(files, known);
+        assert!(known.iter().all(|scene| is_scene_name(scene)));
+    }
+
     /// What a flight left in its copy is gone at the next one, and the world made is never touched.
     #[test]
     fn each_flight_begins_from_the_world_as_it_was_made() {
@@ -161,6 +210,9 @@ mod tests {
         assert!(fresh_copy(&root, "a", &worlds).is_err(), "not made");
         let made = scenes(&root).join("bench-a");
         fs::create_dir_all(made.join("inside")).unwrap();
+        assert_eq!(all_made(&root, &["a"]), Ok(()));
+        let missing = all_made(&root, &["b", "a", "c"]).unwrap_err();
+        assert!(missing.contains(": b, c;"), "{missing}");
         fs::write(made.join("inside/file"), "made").unwrap();
         for _ in 0..2 {
             fresh_copy(&root, "a", &worlds).unwrap();

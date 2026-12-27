@@ -133,7 +133,7 @@ pub use world::{
 };
 /// A world made by hand, for the benchmarks (`bench_world`, an example of the `game` crate).
 pub mod scene {
-    pub use crate::world::{Laid, Scene, Station, lay_scene};
+    pub use crate::world::{Laid, LaidStack, Scene, Station, lay_scene};
 }
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.

@@ -1,0 +1,90 @@
+// Stacks of items by the thousand. 4,032 never rest: a fan lifts each five blocks, another blows it
+// aside, it falls on a belt that takes it back to the first, a turn every three seconds. 3,360 lie on
+// the ground, for what they cost to draw.
+// Fields around the spawn, which stays free. Written by `cargo xtask bench-world`, played by
+// `cargo xtask fly-bench ... --world items --still` or `--suite`. Format: `Scene` in
+// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// change it only on purpose.
+(
+    ground: "mossholm_survival:stone",
+    size: 4,
+    height: 1,
+    blocks: {
+        '#': "mossholm_survival:stone",
+        '^': "mossholm_survival:fan[facing=up]",
+        '>': "mossholm_survival:fan[facing=east]",
+        'w': "mossholm_survival:conveyor_belt[facing=east]",
+    },
+    stacks: {
+        'A': (item: "mossholm_survival:apple", count: 1),
+        'B': (item: "mossholm_survival:bread", count: 1),
+        'C': (item: "mossholm_survival:cobblestone", count: 64),
+        'G': (item: "mossholm_survival:glass", count: 16),
+        'K': (item: "mossholm_survival:wooden_pickaxe", count: 1),
+        'O': (item: "mossholm_survival:oak_log", count: 1),
+    },
+    stations: [
+        // Each copy stays within one chunk: a stack that goes into the next is written in the world's
+        // database each time, which would be all that is measured.
+        (
+            name: "items, north",
+            at: (-128, -120),
+            copies: (8, 14),
+            step: (32, 8),
+            layers: [
+                [
+                    "#^#######.#^#######.#^#######",
+                    ".............................",
+                    ".............................",
+                    ".............................",
+                    "A.K.C.B.O.A.K.C.B.O.A.K.C.B.O",
+                ],
+                [
+                    "#.wwwwww#.#.wwwwww#.#.wwwwww#",
+                ],
+                [
+                    "#.ACOBGK#.#.ACOBGK#.#.ACOBGK#",
+                ],
+                [
+                    "#.......#.#.......#.#.......#",
+                ],
+                [
+                    "#.......#.#.......#.#.......#",
+                ],
+                [
+                    ">.........>.........>........",
+                ],
+            ],
+        ),
+        (
+            name: "items, south",
+            at: (-128, 8),
+            copies: (8, 14),
+            step: (32, 8),
+            layers: [
+                [
+                    "#^#######.#^#######.#^#######",
+                    ".............................",
+                    ".............................",
+                    ".............................",
+                    "A.K.C.B.O.A.K.C.B.O.A.K.C.B.O",
+                ],
+                [
+                    "#.wwwwww#.#.wwwwww#.#.wwwwww#",
+                ],
+                [
+                    "#.ACOBGK#.#.ACOBGK#.#.ACOBGK#",
+                ],
+                [
+                    "#.......#.#.......#.#.......#",
+                ],
+                [
+                    "#.......#.#.......#.#.......#",
+                ],
+                [
+                    ">.........>.........>........",
+                ],
+            ],
+        ),
+    ],
+)

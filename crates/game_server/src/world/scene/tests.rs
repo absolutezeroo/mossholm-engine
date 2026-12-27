@@ -1,5 +1,6 @@
 //! The repository's scenes are laid as they are written, and their machines never stop.
 
+use game_sim::{LyingBody, step_lying};
 use game_voxel::fluid::FluidState;
 
 use super::*;
@@ -27,6 +28,7 @@ fn one(blocks: &[(char, &str)], layers: &[&[&str]]) -> Scene {
             .iter()
             .map(|&(letter, name)| (letter, format!("mossholm_survival:{name}")))
             .collect(),
+        stacks: BTreeMap::new(),
         stations: vec![Station {
             name: "one".to_owned(),
             at: (0, 0),
@@ -97,18 +99,17 @@ fn what_cannot_be_laid_is_refused_with_its_station() {
     assert!(refused(&one(&[('L', "oak_door[part=2]")], &[])).contains("no value"));
 }
 
-/// The first copy of each machine, over the time of several of its beats: what blinks still blinks
-/// and what pushes still pushes at the end, so a run measures the same work whenever it looks.
-#[test]
-fn the_machines_never_stop() {
-    let mut scene = shipped("machines");
+/// The first station of scene `name`, one copy of it, and the world it stands in: with the land beyond,
+/// so that nothing waits for it.
+fn one_copy(name: &str, stations: usize) -> (Scene, Game) {
+    let mut scene = shipped(name);
+    scene.stations.truncate(stations);
     for station in &mut scene.stations {
         station.copies = (1, 1);
     }
     let mut game = Game::with(game_content::test_support::shipped());
     let origin = ChunkPos::new(0, 0, 0);
     let (chunks, _) = scene.chunks(&game.registry, origin).unwrap();
-    // The land beyond, so that no signal waits for it.
     let edge = scene.size + 1;
     for (x, z) in (-edge..edge).flat_map(|x| (-edge..edge).map(move |z| (x, z))) {
         for y in -1..scene.height {
@@ -118,6 +119,20 @@ fn the_machines_never_stop() {
             }
         }
     }
+    for (pos, cells) in chunks {
+        game.load(pos, cells);
+    }
+    (scene, game)
+}
+
+/// The first copy of each of the first `stations`, over the time of several of its beats: what blinks
+/// still blinks and what pushes still pushes at the end, so a run measures the same work whenever it
+/// looks. `expected`: how many lamps and pistons there are.
+fn never_stops(name: &str, stations: usize, expected: usize) {
+    let (scene, mut game) = one_copy(name, stations);
+    let (chunks, _) = scene
+        .chunks(&game.registry, ChunkPos::new(0, 0, 0))
+        .unwrap();
     let machines: Vec<(BlockPos, &str)> = chunks
         .iter()
         .flat_map(|(pos, cells)| {
@@ -132,11 +147,7 @@ fn the_machines_never_stop() {
             }
         })
         .collect();
-    // Four lines of wire, four pistons, a gate, and three lamps in the dark.
-    assert_eq!(machines.len(), 12);
-    for (pos, cells) in chunks {
-        game.load(pos, cells);
-    }
+    assert_eq!(machines.len(), expected);
     game.ticks(300);
     let mut seen = vec![[false; 2]; machines.len()];
     for _ in 0..300 {
@@ -150,19 +161,179 @@ fn the_machines_never_stop() {
     }
 }
 
-/// The whole scene can be laid, and the one for flights leaves the land alone.
+/// Four lines of wire, four pistons, a gate, and three lamps in the dark.
+#[test]
+fn the_machines_never_stop() {
+    never_stops("machines", usize::MAX, 12);
+}
+
+#[test]
+fn the_lines_of_wire_never_stop() {
+    never_stops("signals", 1, 4);
+}
+
+/// The lamp behind each toggle, and the four around it.
+#[test]
+fn the_lamps_never_stop() {
+    never_stops("lamps", 1, 10);
+}
+
+#[test]
+fn the_pistons_never_stop() {
+    never_stops("pistons", 1, 4);
+}
+
+/// Its gate opens and closes, and the water comes and goes on the ground below.
+#[test]
+fn the_water_never_stops() {
+    never_stops("water", 1, 1);
+    let (scene, mut game) = one_copy("water", 1);
+    let (x, z) = scene.stations[0].at;
+    // Under the source, on the ground.
+    let below = BlockPos::new(x + 5, 0, z + 1);
+    game.ticks(300);
+    let mut seen = [false; 2];
+    for _ in 0..300 {
+        game.tick(&[]);
+        let (chunk, local) = below.split();
+        let layer = game.world.fluid_layer(chunk);
+        let wet = layer.is_some_and(|layer| layer.get(local) != BlockId::AIR);
+        seen[usize::from(wet)] = true;
+    }
+    assert_eq!(seen, [true; 2]);
+}
+
+/// What a fan lifts comes back to it for ever, in its own chunk; the others rest where they were laid.
+#[test]
+fn the_items_go_round_for_ever() {
+    let (scene, game) = one_copy("items", 1);
+    let (_, pack) = shipped_content();
+    let stacks = scene
+        .stacks_of(&pack.items, ChunkPos::new(0, 0, 0))
+        .unwrap();
+    let step = |body: &LyingBody| step_lying(&game.world, &game.registry, body).unwrap();
+    let (mut round, mut resting) = (0, 0);
+    for (chunk, (start, _)) in stacks
+        .iter()
+        .flat_map(|(chunk, stacks)| stacks.iter().map(move |stack| (chunk, stack)))
+    {
+        let mut body = LyingBody::still(*start);
+        if start.y < SUB_BLOCK_UNITS {
+            for _ in 0..60 {
+                body = step(&body);
+            }
+            assert_eq!((body.at, step(&body)), (*start, body));
+            resting += 1;
+            continue;
+        }
+        let (mut up, mut turns) = (false, 0);
+        for _ in 0..1_800 {
+            body = step(&body);
+            assert_eq!(body.cell().chunk(), *chunk, "{body:?}");
+            if body.at.y > 9 * SUB_BLOCK_UNITS / 2 {
+                turns += u32::from(!up);
+                up = true;
+            } else if body.at.y < 2 * SUB_BLOCK_UNITS {
+                up = false;
+            }
+        }
+        // A minute, a turn every three seconds or so.
+        assert!((10..40).contains(&turns), "{turns} turns from {start:?}");
+        round += 1;
+    }
+    assert_eq!((round, resting), (18, 15));
+}
+
+/// The whole of each scene can be laid, and the one for flights leaves the land alone.
 #[test]
 fn the_shipped_scenes_are_laid() {
-    let (registry, _) = shipped_content();
+    let (registry, pack) = shipped_content();
     let laid = |name: &str| {
         let scene = shipped(name);
-        scene.chunks(&registry, ChunkPos::new(0, 0, 0)).unwrap()
+        let origin = ChunkPos::new(0, 0, 0);
+        let stacks = scene.stacks_of(&pack.items, origin).unwrap();
+        // Room is left for those that go from one chunk to the next.
+        let most = stacks.values().map(Vec::len).max().unwrap_or(0);
+        assert!(most < crate::lying::DEFAULT_LYING_PER_CHUNK as usize);
+        let stacks: usize = stacks.values().map(Vec::len).sum();
+        let (chunks, blocks) = scene.chunks(&registry, origin).unwrap();
+        (chunks.len(), blocks, stacks)
     };
-    let (chunks, blocks) = laid("machines");
-    assert_eq!(chunks.len(), 8 * 8 * 3);
+    let (chunks, blocks, stacks) = laid("machines");
+    assert_eq!((chunks, stacks), (8 * 8 * 3, 0));
     assert!(blocks > 20_000, "{blocks}");
-    let (chunks, blocks) = laid("land");
-    assert_eq!((chunks.len(), blocks), (0, 0));
+    for (name, blocks, stacks) in [
+        ("signals", 23_520, 0),
+        ("lamps", 9_856, 0),
+        ("pistons", 12_096, 0),
+        ("water", 3_528, 0),
+        ("items", 16_128, 7_392),
+    ] {
+        assert_eq!(laid(name), (8 * 8 * 2, blocks, stacks), "{name}");
+    }
+    assert_eq!(laid("land"), (0, 0, 0));
+}
+
+/// A scene of one stack beside a block.
+fn one_stack() -> Scene {
+    let mut scene = one(&[('L', "oak_log")], &[&["LA"]]);
+    let stack = LaidStack {
+        item: "mossholm_survival:apple".to_owned(),
+        count: NonZeroU16::new(3).unwrap(),
+    };
+    scene.stacks.insert('A', stack);
+    scene
+}
+
+#[test]
+fn a_stack_that_cannot_lie_is_refused() {
+    let (registry, pack) = shipped_content();
+    let origin = ChunkPos::new(0, 0, 0);
+    let good = one_stack();
+    // It lies in the middle of its cell, where no block is.
+    let stacks = good.stacks_of(&pack.items, origin).unwrap();
+    let half = SUB_BLOCK_UNITS / 2;
+    let at = SubBlockPos::new(3 * half, 0, half);
+    assert_eq!(stacks[&origin], [(at, &good.stacks[&'A'])]);
+    assert_eq!(good.chunks(&registry, origin).unwrap().1, 1);
+    let refused = |change: fn(&mut Scene)| {
+        let mut scene = good.clone();
+        change(&mut scene);
+        let error = scene.stacks_of(&pack.items, origin).unwrap_err();
+        format!("{error:#}")
+    };
+    assert!(
+        refused(|s| s.stacks.get_mut(&'A').unwrap().item = "a:b".to_owned()).contains("no item")
+    );
+    assert!(
+        refused(|s| s.stacks.get_mut(&'A').unwrap().count = NonZeroU16::MAX).contains("at most")
+    );
+    assert!(
+        refused(|s| {
+            let stack = s.stacks[&'A'].clone();
+            s.stacks.insert('L', stack);
+        })
+        .contains("a block already")
+    );
+    assert!(refused(|s| s.stations[0].at = (31, 0)).contains("out of the scene"));
+}
+
+/// The server finds the stacks when it opens the world, and a second run does not lay them again.
+#[test]
+fn the_stacks_of_a_scene_are_saved_in_its_world() {
+    let worlds = TempDir::new("scene", "stacks");
+    let config = worlds_config(&worlds.0);
+    let (registry, pack) = shipped_content();
+    let opened = open_world(&config, &registry, &pack).unwrap();
+    let mut store = open_world_database(&config, opened, &registry).unwrap();
+    let scene = one_stack();
+    let laid = lay_scene(&mut store.world, &scene).unwrap();
+    assert_eq!((laid.blocks, laid.stacks), (1, 1));
+    store.world.lying = crate::lying::Lying::saved(&mut store.world.database.0).unwrap();
+    assert!(!store.world.lying.ready(laid.origin.chunk()));
+    let again = lay_scene(&mut store.world, &scene).unwrap_err();
+    assert!(again.to_string().contains("already"), "{again:#}");
+    store.closer.close().unwrap();
 }
 
 /// Written in a world, over the generated land: the server reads it back, as chunks somebody

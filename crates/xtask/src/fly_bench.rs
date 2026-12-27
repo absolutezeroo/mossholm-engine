@@ -35,6 +35,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use self::rpc::Client;
+use crate::bench_world::SUITE;
 use crate::json::Json;
 use crate::perf::Budgets;
 use crate::{Result, workspace_root};
@@ -80,6 +81,12 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
                      what earlier ones saved
   --world SCENE      fly over a scene of perf/scenes/ instead, in a copy of the world
                      `cargo xtask bench-world SCENE` made: always the same machines at work
+  --suite            stay over each scene that has machines at work, one game after the other
+                     (signals, lamps, pistons, water, items by the thousand, then some of each;
+                     30 s each by default), and print them side by side, with what the server did
+                     each second and what waited: `cargo xtask bench-world all` makes the worlds
+  --server FIELDS    fields of the bench's server.ron, every other at its default, for example
+                     --server \"fluid_updates_per_tick: 2048\"
   --still            stay in the air instead of flying forward: what stands there is measured,
                      not what streams in
   --fresh            delete world `bench-N` first: the flight streams freshly generated
@@ -122,6 +129,7 @@ struct Options {
     noclip: bool,
     fly_speed: Option<i8>,
     view_distance: Option<u8>,
+    server: Option<String>,
     client: Option<String>,
     video: Option<String>,
     yaw: f64,
@@ -142,14 +150,23 @@ struct Options {
 #[derive(Debug, Clone, PartialEq)]
 enum Mode {
     Fly(Options),
+    /// One flight over each scene of [`SUITE`].
+    Suite(Options),
     Compare(Vec<PathBuf>),
     CompareProfile(PathBuf, PathBuf),
 }
 
 pub fn run(args: &[String]) -> Result<()> {
     match parse_args(args)? {
-        Mode::Fly(options) => fly(&options),
-        Mode::Compare(files) => compare(&files),
+        Mode::Fly(options) => fly(&options)?.1,
+        Mode::Suite(options) => suite(&options),
+        Mode::Compare(files) => compare(files.into_iter().map(|file| {
+            let label = file.file_stem().map_or_else(
+                || file.display().to_string(),
+                |s| s.to_string_lossy().into_owned(),
+            );
+            (label, file)
+        })),
         Mode::CompareProfile(a, b) => {
             let read = |path: &PathBuf| -> Result<Json> {
                 let text = fs::read_to_string(path)
@@ -168,7 +185,42 @@ fn unix_millis() -> u128 {
         .map_or(0, |d| d.as_millis())
 }
 
-fn fly(options: &Options) -> Result<()> {
+/// Stays over each scene of [`SUITE`] in turn, each in a game of its own, then prints them side by side.
+/// One that fails stops none of the others.
+fn suite(options: &Options) -> Result<()> {
+    crate::bench_world::all_made(&workspace_root(), &SUITE)?;
+    let (mut flights, mut failed) = (Vec::new(), Vec::new());
+    for (turn, scene) in (1..).zip(SUITE) {
+        println!("fly-bench: scene {scene}, {turn} of {}", SUITE.len());
+        let one = Options {
+            world: Some(scene.to_owned()),
+            label: format!("{}-{scene}", options.label),
+            ..options.clone()
+        };
+        match fly(&one) {
+            Ok((flight, judged)) => {
+                flights.push((scene.to_owned(), flight));
+                failed.extend(judged.err().map(|error| format!("{scene}: {error}")));
+            }
+            Err(error) => {
+                println!("fly-bench: scene {scene}: {error}");
+                failed.push(format!("{scene}: {error}"));
+            }
+        }
+        println!();
+    }
+    if !flights.is_empty() {
+        compare(flights)?;
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n"))
+    }
+}
+
+/// One flight: the file of its telemetry, and what the budgets say of it.
+fn fly(options: &Options) -> Result<(PathBuf, Result<()>)> {
     let root = workspace_root();
     let out_dir = root.join("target").join("fly-bench");
     if let Some(scene) = &options.world {
@@ -394,11 +446,12 @@ fn fly(options: &Options) -> Result<()> {
             captured.display()
         );
     }
-    if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
+    let judged = if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
         judge(&root, &measured)
     } else {
         Ok(())
-    }
+    };
+    Ok((flight, judged))
 }
 
 /// Ends the capture and waits for its files; the path of its timeline.
@@ -438,17 +491,14 @@ fn judge(root: &Path, measured: &[(&str, Option<f64>)]) -> Result<()> {
     }
 }
 
-fn compare(files: &[PathBuf]) -> Result<()> {
+/// Prints flights side by side: each one's name and its file.
+fn compare(flights: impl IntoIterator<Item = (String, PathBuf)>) -> Result<()> {
     let mut runs = Vec::new();
-    for file in files {
+    for (label, file) in flights {
         let text =
-            fs::read_to_string(file).map_err(|e| format!("reading {}: {e}", file.display()))?;
+            fs::read_to_string(&file).map_err(|e| format!("reading {}: {e}", file.display()))?;
         let summary = analysis::summarize(&analysis::parse_lines(&text)?)
             .map_err(|e| format!("{}: {e}", file.display()))?;
-        let label = file.file_stem().map_or_else(
-            || file.display().to_string(),
-            |s| s.to_string_lossy().into_owned(),
-        );
         runs.push((label, summary));
     }
     print!("{}", analysis::report(&runs));

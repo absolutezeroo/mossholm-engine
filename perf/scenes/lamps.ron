@@ -1,0 +1,133 @@
+// Lamps by the thousand: 6,160 that go on and off, half of them every half second, half every second,
+// so that the light around them is worked out again without end.
+// Fields around the spawn, which stays free. Written by `cargo xtask bench-world`, played by
+// `cargo xtask fly-bench ... --world lamps --still` or `--suite`. Format: `Scene` in
+// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// change it only on purpose.
+(
+    ground: "mossholm_survival:stone",
+    size: 4,
+    height: 1,
+    blocks: {
+        'S': "mossholm_survival:signal_block",
+        '1': "mossholm_survival:signal_clock[facing=west,period=1]",
+        '2': "mossholm_survival:signal_clock[facing=west,period=2]",
+        't': "mossholm_survival:signal_toggle[facing=west]",
+        'L': "mossholm_survival:signal_lamp",
+    },
+    stations: [
+        // The toggle gives through the lamp behind it, which lights the four around it.
+        (
+            name: "lamps, north west",
+            at: (-120, -120),
+            copies: (14, 11),
+            step: (8, 10),
+            layers: [
+                [
+                    "...L.",
+                    "S1tLL",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    "S2tLL",
+                    "...L.",
+                ],
+                [
+                    ".....",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    ".....",
+                ],
+            ],
+        ),
+        (
+            name: "lamps, north east",
+            at: (8, -120),
+            copies: (14, 11),
+            step: (8, 10),
+            layers: [
+                [
+                    "...L.",
+                    "S1tLL",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    "S2tLL",
+                    "...L.",
+                ],
+                [
+                    ".....",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    ".....",
+                ],
+            ],
+        ),
+        (
+            name: "lamps, south west",
+            at: (-120, 8),
+            copies: (14, 11),
+            step: (8, 10),
+            layers: [
+                [
+                    "...L.",
+                    "S1tLL",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    "S2tLL",
+                    "...L.",
+                ],
+                [
+                    ".....",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    ".....",
+                ],
+            ],
+        ),
+        (
+            name: "lamps, south east",
+            at: (8, 8),
+            copies: (14, 11),
+            step: (8, 10),
+            layers: [
+                [
+                    "...L.",
+                    "S1tLL",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    "S2tLL",
+                    "...L.",
+                ],
+                [
+                    ".....",
+                    "...L.",
+                    ".....",
+                    ".....",
+                    ".....",
+                    ".....",
+                    "...L.",
+                    ".....",
+                ],
+            ],
+        ),
+    ],
+)

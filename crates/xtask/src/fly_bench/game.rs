@@ -27,6 +27,12 @@ pub(super) fn client_ron(offscreen: bool, video: Option<&str>, more: Option<&str
     )
 }
 
+/// The server's: the defaults, whatever the repository's `server.ron` says, but for the `fields` this
+/// flight changes.
+pub(super) fn server_ron(fields: Option<&str>) -> String {
+    format!("({})\n", fields.unwrap_or_default())
+}
+
 /// The game process, killed when dropped (also on every error path).
 pub(crate) struct Game {
     pub(crate) child: Child,
@@ -36,9 +42,9 @@ pub(crate) struct Game {
 impl Game {
     /// Starts the game on the bench's own worlds folder.
     pub(super) fn start(options: &Options, root: &Path, log: PathBuf) -> Result<Self> {
-        // Every server setting at its default, whatever the repository's `server.ron` says.
         let server = root.join("target").join("fly-bench").join("server.ron");
-        fs::write(&server, "()\n").map_err(|e| format!("writing {}: {e}", server.display()))?;
+        fs::write(&server, server_ron(options.server.as_deref()))
+            .map_err(|e| format!("writing {}: {e}", server.display()))?;
         let client = root.join("target").join("fly-bench").join("client.ron");
         fs::write(
             &client,

@@ -1,0 +1,195 @@
+// Water by the thousand cells: 196 sources behind a gate that a piston opens and closes, every two
+// seconds. Water falls, spreads on the ground over some hundred cells, and drains.
+// Fields around the spawn, which stays free. Written by `cargo xtask bench-world`, played by
+// `cargo xtask fly-bench ... --world water --still` or `--suite`. Format: `Scene` in
+// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// change it only on purpose.
+(
+    ground: "mossholm_survival:stone",
+    size: 4,
+    height: 1,
+    blocks: {
+        'S': "mossholm_survival:signal_block",
+        '3': "mossholm_survival:signal_clock[facing=west,period=3]",
+        't': "mossholm_survival:signal_toggle[facing=west]",
+        'P': "mossholm_survival:sticky_piston[facing=east]",
+        'b': "mossholm_survival:oak_planks",
+        '#': "mossholm_survival:stone",
+        'G': "mossholm_survival:glass",
+        'W': "mossholm_survival:water",
+    },
+    stations: [
+        (
+            name: "falling water, north west",
+            at: (-118, -118),
+            copies: (7, 7),
+            step: (17, 17),
+            layers: [
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    "#####..",
+                    ".......",
+                ],
+                [
+                    ".....G.",
+                    "S3tPb.G",
+                    ".....G.",
+                ],
+                [
+                    ".....G.",
+                    "....GWG",
+                    ".....G.",
+                ],
+            ],
+        ),
+        (
+            name: "falling water, north east",
+            at: (9, -118),
+            copies: (7, 7),
+            step: (17, 17),
+            layers: [
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    "#####..",
+                    ".......",
+                ],
+                [
+                    ".....G.",
+                    "S3tPb.G",
+                    ".....G.",
+                ],
+                [
+                    ".....G.",
+                    "....GWG",
+                    ".....G.",
+                ],
+            ],
+        ),
+        (
+            name: "falling water, south west",
+            at: (-118, 9),
+            copies: (7, 7),
+            step: (17, 17),
+            layers: [
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    "#####..",
+                    ".......",
+                ],
+                [
+                    ".....G.",
+                    "S3tPb.G",
+                    ".....G.",
+                ],
+                [
+                    ".....G.",
+                    "....GWG",
+                    ".....G.",
+                ],
+            ],
+        ),
+        (
+            name: "falling water, south east",
+            at: (9, 9),
+            copies: (7, 7),
+            step: (17, 17),
+            layers: [
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    ".......",
+                    ".......",
+                ],
+                [
+                    ".......",
+                    "#####..",
+                    ".......",
+                ],
+                [
+                    ".....G.",
+                    "S3tPb.G",
+                    ".....G.",
+                ],
+                [
+                    ".....G.",
+                    "....GWG",
+                    ".....G.",
+                ],
+            ],
+        ),
+    ],
+)

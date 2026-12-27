@@ -1,0 +1,91 @@
+// Signals by the thousand: 1,568 lines of wire, about 18,000 cells of it, that change strength from end
+// to end, each with a lamp at its end: from twice a second to once in two.
+// Fields around the spawn, which stays free. Written by `cargo xtask bench-world`, played by
+// `cargo xtask fly-bench ... --world signals --still` or `--suite`. Format: `Scene` in
+// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// change it only on purpose.
+(
+    ground: "mossholm_survival:stone",
+    size: 4,
+    height: 1,
+    blocks: {
+        'S': "mossholm_survival:signal_block",
+        '1': "mossholm_survival:signal_clock[facing=west,period=1]",
+        '2': "mossholm_survival:signal_clock[facing=west,period=2]",
+        '3': "mossholm_survival:signal_clock[facing=west,period=3]",
+        't': "mossholm_survival:signal_toggle[facing=west]",
+        'r': "mossholm_survival:signal_repeater[facing=west]",
+        'w': "mossholm_survival:copper_wire",
+        'L': "mossholm_survival:signal_lamp",
+    },
+    stations: [
+        (
+            name: "signals, north west",
+            at: (-120, -120),
+            copies: (7, 14),
+            step: (16, 8),
+            layers: [
+                [
+                    "S1wwwwwwwwwwwwL",
+                    "...............",
+                    "S2wwwwwwrwwwwwL",
+                    "...............",
+                    "S1twwwwwwwwwwwL",
+                    "...............",
+                    "S3wwwwwwrwwwwwL",
+                ],
+            ],
+        ),
+        (
+            name: "signals, north east",
+            at: (8, -120),
+            copies: (7, 14),
+            step: (16, 8),
+            layers: [
+                [
+                    "S1wwwwwwwwwwwwL",
+                    "...............",
+                    "S2wwwwwwrwwwwwL",
+                    "...............",
+                    "S1twwwwwwwwwwwL",
+                    "...............",
+                    "S3wwwwwwrwwwwwL",
+                ],
+            ],
+        ),
+        (
+            name: "signals, south west",
+            at: (-120, 8),
+            copies: (7, 14),
+            step: (16, 8),
+            layers: [
+                [
+                    "S1wwwwwwwwwwwwL",
+                    "...............",
+                    "S2wwwwwwrwwwwwL",
+                    "...............",
+                    "S1twwwwwwwwwwwL",
+                    "...............",
+                    "S3wwwwwwrwwwwwL",
+                ],
+            ],
+        ),
+        (
+            name: "signals, south east",
+            at: (8, 8),
+            copies: (7, 14),
+            step: (16, 8),
+            layers: [
+                [
+                    "S1wwwwwwwwwwwwL",
+                    "...............",
+                    "S2wwwwwwrwwwwwL",
+                    "...............",
+                    "S1twwwwwwwwwwwL",
+                    "...............",
+                    "S3wwwwwwrwwwwwL",
+                ],
+            ],
+        ),
+    ],
+)

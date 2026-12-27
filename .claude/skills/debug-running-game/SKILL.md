@@ -206,9 +206,21 @@ cargo xtask fly-bench --compare target/fly-bench/fly-before-*.jsonl target/fly-b
 For machines at work rather than land that streams in (signals, pistons, falling water, lamps, complex shapes), fly over a scene of `perf/scenes/`:
 
 ```sh
-cargo xtask bench-world                                    # once, and again when the scene or a format changes
-cargo xtask fly-bench target/profiling/game --world machines --still --capture --label before
+cargo xtask bench-world all                                # once, and again when a scene or a format changes
+cargo xtask fly-bench target/profiling/game --suite --label before      # every scene, side by side (4 to 5 minutes)
+cargo xtask fly-bench target/profiling/game --world water --still --capture --label before   # one of them, looked into
 ```
+
+| Scene | What works there without end |
+|---|---|
+| `signals` | 1,568 lines of wire, about 18,000 cells, that change strength up to four times a second |
+| `lamps` | 6,160 lamps that go on and off: light worked out again and again |
+| `pistons` | 2,016 pistons that push and pull: blocks written, chunks meshed, moving parts drawn |
+| `water` | 196 sources that a gate opens and closes: water falls, spreads over some hundred cells each, drains |
+| `items` | 4,032 stacks that fans and belts take round for ever, 3,360 at rest |
+| `machines` | some of each, with houses and shapes that do not merge |
+
+The table's `server/work/...` rows say what the server did each second, and what waited. A server holds each mechanism to so much a tick (`fluid_updates_per_tick` 256, `lying_moved_per_tick` 512...): where what waits stays high, the limit is what was measured, and `--server "fluid_updates_per_tick: 2048"` lifts it for a run. `server/tick/slow in all` counts the ticks over `slow_tick_ms`; the telemetry reads the server once per line, so the slowest tick is in a `--capture`, not in `server/tick/ms`.
 
 Machines have chunks meshed again for ever: the run begins once no chunk more is meshed for 5 s, not when the queue is empty. `--still` stays in the air above the spawn: what is measured is the server's tick, the light and the meshes that machines ask for again and again. Without it, the flight leaves the scene in a few seconds. Each run takes a fresh copy of the world made: compare two builds on the same one. For terrain that streams in, `bench-world land` keeps the generated land as it is that day, and `--world land --noclip --fly-speed 6 --view-distance 32` flies over it, generated again each time and never moved by a change of `worldgen.ron` (`--fresh` alone follows it). `bench-world --worlds DIR` puts one where you can walk in it by hand.
 
