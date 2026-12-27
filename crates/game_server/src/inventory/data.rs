@@ -152,7 +152,7 @@ pub(crate) fn write_label(label: &Label) -> Vec<u8> {
 
 /// [`write_label`] read back; `None` for bytes that are not of that form.
 fn read_label(bytes: &[u8]) -> Option<Label> {
-    fn text<'b, const MAX: usize>(rest: &mut &'b [u8]) -> Option<BoundedText<MAX>> {
+    fn text<const MAX: usize>(rest: &mut &[u8]) -> Option<BoundedText<MAX>> {
         let (&length, after) = rest.split_first()?;
         let (text, after) = after.split_at_checked(usize::from(length))?;
         *rest = after;

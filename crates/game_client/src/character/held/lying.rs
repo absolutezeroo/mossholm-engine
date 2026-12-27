@@ -301,7 +301,7 @@ pub(super) fn give(
             match sounds.0.sounds.get(name) {
                 Some(sound) => plays.push(Play::at(sound, one.at)),
                 None => {
-                    debug!("a stack on the ground asks for the sound `{name}`, which is not here")
+                    debug!("a stack on the ground asks for the sound `{name}`, which is not here");
                 }
             }
         }

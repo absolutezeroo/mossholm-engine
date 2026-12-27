@@ -554,13 +554,13 @@ fn run_on_disk(path: &Path, source: &str, east: i32) -> (Vec<ModEntry>, BlockId)
     let under = feet.0.block();
     let cell = BlockPos::new(under.x + east, under.y - 1, under.z);
     net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
-    let before = server_block(&net, cell).expect("loaded");
+    let before = server_block(&net, cell).unwrap();
     send_break(&mut net, 0, cell);
     net.step_until(|net| told(net, cell).contains(&BlockId::AIR));
     for _ in 0..3 {
         net.step();
     }
-    let held = server_block(&net, cell).expect("loaded");
+    let held = server_block(&net, cell).unwrap();
     assert!(held == BlockId::AIR || held == before);
     drop(net);
     writer.shutdown().unwrap();

@@ -280,8 +280,8 @@ def acts(beast, joint):
     nod, down, up, slide = reach_down(beast, joint, -78)
     bird = beast.gait.get("biped")
     if bird:
-        # Up and down again: a peck, then a look.
-        dip = lambda a: 0.5 + 0.5 * math.cos(2 * a) if a < math.pi else 0.0
+        # Down and up again, then a look: it begins and ends upright, or the loop would jolt.
+        dip = lambda a: 0.5 - 0.5 * math.cos(2 * a) if a < math.pi else 0.0
         eats = {nod: {"rotation": wave(1.4, lambda a: (down * dip(a), 0, 0), 24), "position": wave(1.4, lambda a: (0, -slide * dip(a), 0), 24)},
                 "body": {"rotation": wave(1.4, lambda a: (-14 * dip(a), 0, 0), 24)}}
         # The legs stay upright under a body that tips.
@@ -412,7 +412,8 @@ def made(job):
     length = {c: play.Model(path).clips[c][0] for c in ("walk", "run")}
     moves = R.row([shot(path, c, length[c] * k / 4, 90, (170, 150), dist, f"{name} {c}" if k == 0 else "")
                    for c in ("walk", "run") for k in range(4)]
-                  + [shot(path, c, 0.0, yaw, (170, 150), dist, f"{name} {c}" if yaw == 90 else "") for c in ("graze", "lie", "sleep") for yaw in (90, 35)])
+                  # At 0.35 s, the beak of a bird that pecks is at the ground.
+                  + [shot(path, c, 0.35, yaw, (170, 150), dist, f"{name} {c}" if yaw == 90 else "") for c in ("graze", "lie", "sleep") for yaw in (90, 35)])
     return f"{name}: {len(glb) // 1024} KiB, {tall / 16:.2f} blocks tall, {long / 16:.2f} long, strides {strides}", line, moves
 
 

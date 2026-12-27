@@ -59,7 +59,7 @@ pub(super) fn take_again(mut reading: ResMut<'_, Reading>, mut looks: ResMut<'_,
             looks.0 = read;
         }
         Err(error) => {
-            error!("the looks of creatures are not read again, they stay as they were: {error:#}")
+            error!("the looks of creatures are not read again, they stay as they were: {error:#}");
         }
     }
 }
