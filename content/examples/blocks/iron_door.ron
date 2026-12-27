@@ -1,0 +1,25 @@
+// Opens for its owner and who has its key: see `scripts/lock.luau`. What an ordinary door has and
+// this one has not is what would let others in: a `signal`, `requires_support` (it would fall with
+// the block under it) and the push that moves it.
+(
+    color: (96, 104, 116),
+    opaque: false,
+    mining: (ticks: 120),
+    properties: { "open": bool },
+    components: [
+        orientable(family: horizontal),
+        multi_cell(cells: [(0, 1, 0)]),
+        // Nothing is fixed to a leaf that moves.
+        support(faces: { front: none, back: none, left: none, right: none }),
+        interact(property: "open", action: toggle),
+        push(reaction: stays),
+        shape(collision: boxes([(0, 0, 0, 16, 16, 3)])),
+        script(id: "examples:lock", params: {}),
+    ],
+    permutations: [
+        (
+            when: { "open": true },
+            components: [shape(collision: boxes([(13, 0, 0, 16, 16, 16)]))],
+        ),
+    ],
+)

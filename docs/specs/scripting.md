@@ -694,5 +694,6 @@ Written 2026-12-26, not yet built or tested.
   then ask. A content error, a script that does not load or stops, a command nobody adds or a
   block naming a missing script fails it.
 
-Not there: a world in the scenarios (blocks and inventories are empty), the values asked (names
-alone are compared), and a type check of the scripts (`luau-lsp analyze`).
+The scenarios' world (2026-12-27) holds the blocks the steps name, what the players hold, and what scripts keep on both.
+
+Not there: the values asked (names alone are compared), what scripts give, take or move, and a type check of the scripts (`luau-lsp analyze`).

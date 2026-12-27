@@ -1,0 +1,66 @@
+// Who a lock lets pass, and what becomes of its key. In the test's world a block has one cell.
+[
+    Joined(1),
+    Joined(2),
+    Placed(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Asks([]),
+    // Its owner and nobody else.
+    Using(player: 1, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Putting(player: 1, at: (0, 0, 0), item: "examples:coin", refused: false),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Breaking(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Putting(player: 2, at: (0, 0, 0), item: "examples:coin", refused: true),
+    Taking(player: 2, at: (0, 0, 0), item: "examples:coin", refused: true),
+    // A block that is no lock is nobody's.
+    Breaking(player: 2, at: (5, 0, 0), block: "examples:stall", refused: false),
+
+    // A new key opens nothing. Its owner cuts it, once.
+    Holds(player: 2, slot: 1, item: "examples:key"),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Used(player: 2, at: (0, 0, 0), block: "examples:strongbox"),
+    Asks([]),
+    Holds(player: 1, slot: 3, item: "examples:key"),
+    Used(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Asks(["items.set_data", "items.set_label", "players.tell"]),
+    Used(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Asks([]),
+
+    // Who is given it opens, takes and puts, but neither breaks nor locks the key in.
+    Hands(player: 1, to: 2),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Taking(player: 2, at: (0, 0, 0), item: "examples:coin", refused: false),
+    Putting(player: 2, at: (0, 0, 0), item: "examples:coin", refused: false),
+    Putting(player: 2, at: (0, 0, 0), item: "examples:key", refused: true),
+    Breaking(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+
+    // The key of one lock does not open another.
+    Placed(player: 1, at: (3, 0, 0), block: "examples:iron_door[open=false]"),
+    Using(player: 2, at: (3, 0, 0), block: "examples:iron_door[open=false]", refused: true),
+    Used(
+        player: 1,
+        at: (3, 0, 0),
+        block: "examples:iron_door[open=true]",
+        was: Some("examples:iron_door[open=false]"),
+    ),
+    Using(player: 2, at: (3, 0, 0), block: "examples:iron_door[open=true]", refused: true),
+
+    // Broken and placed again, it is another lock, of who placed it.
+    Broken(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Placed(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Broken(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Placed(player: 2, at: (0, 0, 0), block: "examples:strongbox"),
+    Using(player: 1, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Breaking(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Asks([]),
+
+    // An admin passes, until they leave.
+    Typed(player: 3, name: "locks"),
+    Using(player: 3, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Typed(player: 3, name: "locks", admin: true),
+    Breaking(player: 3, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Asks(["players.tell", "players.tell"]),
+    Left(3),
+    Joined(3),
+    Breaking(player: 3, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+]

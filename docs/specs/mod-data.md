@@ -510,6 +510,7 @@ each capability, its blocks, and a scenario (`cargo xtask mod-test examples`).
 | `ledger` | `mods`: hearing another script, trusting the sender the engine names |
 | `visits` | `data_version`, `storage.on_upgrade`, `storage.keys` page by page |
 | `cables` | `networks`: asked and heard, never walked |
+| `lock` | deciding (`blocks.on_using`, `containers.on_taking`...), data on an item, who may open what (K34 of [`block-mechanisms.md`](block-mechanisms.md)) |
 
 A change of the script API is checked against them by playing the scenarios.
 
