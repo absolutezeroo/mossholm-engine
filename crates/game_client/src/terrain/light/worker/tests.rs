@@ -162,6 +162,30 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     assert_eq!(worker.sent, sent);
 }
 
+/// Blocks whose copies leave or get there are shown in their frame, once: where their light
+/// changes, the queue meshes them again, off the frame.
+#[test]
+fn a_copys_chunks_are_meshed_in_the_frame_once() {
+    let (registry, lamp) = registry();
+    let mut world = VoxelWorld::default();
+    let mut worker = LightWorker::default();
+    worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
+    let exchange = |worker: &mut LightWorker| {
+        worker
+            .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+            .unwrap()
+    };
+    exchange(&mut worker);
+    worker.show_copies([ORIGIN]);
+    assert_eq!(exchange(&mut worker).now, [ORIGIN].into());
+    let cell = ORIGIN.block(LocalPos::new(16, 16, 16).unwrap());
+    worker.write(&mut world, cell, Cell::single(lamp), BlockId::AIR);
+    let landed = exchange(&mut worker);
+    assert!(landed.now.is_empty(), "not in the frame again");
+    let relit = |result: &LightResult| result.remesh.contains(&ORIGIN);
+    assert!(landed.results.iter().any(relit), "told to the queue");
+}
+
 /// What the server changes is never remeshed in the frame. Each set of chunks is told
 /// once, with the event its light comes with.
 #[test]

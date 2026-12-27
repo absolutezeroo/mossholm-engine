@@ -42,6 +42,8 @@ fn even_light_keeps_flat_ground_one_quad() {
         .flat_map(|x| (0..32).map(move |z| ([x, 0, z], STONE)))
         .collect();
     let even = sample_blocks(ORIGIN, &ground).with_light(ORIGIN, |_| [3, 7, 11, 15]);
+    let at_once = sample_blocks(ORIGIN, &ground).with_one_light([3, 7, 11, 15]);
+    assert!(even == at_once);
     let mesh = mesh_greedy(&even, &registry(), &appearances());
     let up = mesh
         .normals

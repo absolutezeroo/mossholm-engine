@@ -272,7 +272,7 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
                     BlockId::AIR,
                 );
             }
-            light.show_now(drops.leaving().iter().copied());
+            light.show_copies(drops.leaving().iter().copied());
         };
     app.world_mut().run_system_once(fall).unwrap();
     app.update();

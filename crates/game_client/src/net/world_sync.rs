@@ -606,11 +606,12 @@ pub(crate) fn apply_world_messages(
         }
     }
     // The player's own edits put back, together: one parallel remesh, shown at once, then again
-    // with their light once it lands (`terrain::light::apply_light_results`). With them the
-    // blocks whose copies leave in this frame (`terrain::fall::columns`: a bounded number of
-    // chunks). The server's other changes, however many: off the frame.
-    remesh.extend(chunks.drops.leaving());
-    remesh_later.forget_within(&remesh);
+    // with their light once it lands (`terrain::light::apply_light_results`). In this frame too,
+    // the blocks whose copies leave (`terrain::fall::columns`: a bounded number of chunks). The
+    // server's other changes, however many: off the frame.
+    let leaving = chunks.drops.leaving();
+    light.show_copies(leaving.iter().copied());
+    remesh_later.forget_within(&(&remesh | leaving));
     light.show_now(remesh);
     light.show_together(remesh_later);
     // One line per frame, not per message: a faulty server cannot flood the log.

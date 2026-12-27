@@ -69,6 +69,8 @@ pub struct LightWorker {
     /// number of the event that changed them: remeshed together when that event's light is
     /// published.
     urgent: Vec<Urgent>,
+    /// Chunks to remesh in this frame alone, for blocks whose copies leave or get there.
+    copies: BTreeSet<ChunkPos>,
     /// Chunks whose blocks the server changed this frame, not yet told to the mesh queue.
     changed: Vec<(u64, BTreeSet<ChunkPos>)>,
     /// The cells whose block changed since the last exchange: every write comes through here, so
@@ -231,8 +233,7 @@ impl LightWorker {
         self.send(LightEvent::Leave { pos });
     }
 
-    /// `chunks` show blocks the local player changed, or whose copies leave or get there
-    /// (`terrain::fall::columns`, a bounded number): remeshed in this frame, and again when the
+    /// `chunks` show blocks the local player changed: remeshed in this frame, and again when the
     /// light of the events sent so far is published.
     pub fn show_now(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
         let chunks: BTreeSet<ChunkPos> = chunks.into_iter().collect();
@@ -243,6 +244,13 @@ impl LightWorker {
                 shown: false,
             });
         }
+    }
+
+    /// `chunks` show blocks whose copies leave or get there (`terrain::fall::columns`, a bounded
+    /// number): remeshed in this frame. Where their light changes, once it is published, they are
+    /// meshed off the frame, as every other chunk it reaches.
+    pub fn show_copies(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
+        self.copies.extend(chunks);
     }
 
     /// `chunks` show blocks the server changed: meshed off the frame, each set shown in one
@@ -284,6 +292,7 @@ impl LightWorker {
         let events = std::mem::take(&mut self.outbox);
         let mut landed = Landed {
             written: std::mem::take(&mut self.written),
+            now: std::mem::take(&mut self.copies),
             ..Landed::default()
         };
         match &mut self.backend {
