@@ -218,15 +218,19 @@ fn a_field_that_is_not_loaded_does_nothing() {
     assert_eq!(settle(&world, body).0.at, body.at);
 }
 
-/// The nearest eight act, whatever the order they were set in.
+/// All of them act, whatever the order they were set in.
 #[test]
-fn the_nearest_act_whatever_the_order_they_came_in() {
+fn all_act_whatever_the_order_they_came_in() {
     let mut blocks: Vec<_> = (0..12).map(|x| (at(x - 6, 5, 3), "far")).collect();
     let point = SubBlockPos::new(U / 3, U / 5, U / 7);
     let one = drawn_at(&world(&blocks), point);
     blocks.reverse();
     assert_eq!(drawn_at(&world(&blocks), point), one);
     assert!(one.is_some());
+    // The farthest too: failed before, only the eight nearest did.
+    let (farthest, _) = blocks.split_first().unwrap();
+    assert_eq!(*farthest, (at(5, 5, 3), "far"));
+    assert_ne!(drawn_at(&world(&blocks[1..]), point), one);
 }
 
 proptest! {
