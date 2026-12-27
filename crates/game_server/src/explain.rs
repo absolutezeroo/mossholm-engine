@@ -18,8 +18,11 @@ use crate::mechanisms::pushes::{StoppedBy, Stopping};
 use crate::mechanisms::responses::Event;
 use crate::mechanisms::signals::{Asks, COMPARES, Comes, WAYS};
 use crate::mechanisms::trace::{Cause, Entry, Hindrance, MechanismTrace, Outcome, Watcher};
+use crate::protected::Areas;
 use crate::schedule::ServerSet;
-use crate::world::WorldClock;
+use crate::world::{BlockFluids, WorldClock};
+
+mod fluids;
 
 /// Ticks between two reports to the host: a text is made five times a second at most.
 const REPORT_TICKS: u32 = TICK_HZ / 5;
@@ -105,6 +108,8 @@ pub(crate) struct Explains<'w> {
     pub blocks: Res<'w, Blocks>,
     updates: Res<'w, BlockUpdates>,
     clock: Res<'w, WorldClock>,
+    held: Option<Res<'w, BlockFluids>>,
+    areas: Option<Res<'w, Areas>>,
     pub tick: Res<'w, Tick>,
 }
 
@@ -178,7 +183,7 @@ impl Explains<'_> {
         lines
     }
 
-    /// What `block` hears of signals, and what it waits for.
+    /// What `block` hears of signals, what it holds of a fluid, and what it waits for.
     fn now(&self, block: &Standing, lines: &mut Vec<String>) {
         let &Standing { at, state, .. } = block;
         let signals = &self.updates.signals.rules;
@@ -190,6 +195,7 @@ impl Explains<'_> {
             let left = owed.due.saturating_sub(self.tick.0);
             lines.push(format!("{} left in this state", seconds(left.into())));
         }
+        self.fluids(at, state, lines);
         self.structure(at, lines);
         let timed = &self.updates.timed;
         let progress = timed

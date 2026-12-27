@@ -16,7 +16,7 @@ use super::flow::flow_messages;
 use super::scheduled::Changing;
 use crate::edit::{FlowContext, FrameEdits};
 use crate::mechanisms::flow::Write;
-use crate::mechanisms::reservoirs::{Reservoir, SOURCE, SOURCE_AMOUNT, Way, Went};
+use crate::mechanisms::reservoirs::{Reservoir, SOURCE, SOURCE_AMOUNT, Way, Went, may_lie};
 use crate::mechanisms::timed::alone;
 use crate::mechanisms::trace::Cause;
 use crate::mechanisms::{ReservoirLimits, ReservoirRules, ReservoirUpdates};
@@ -223,11 +223,7 @@ impl FrameEdits {
         let (fluid, has) = held.at(pos)?;
         let left = has.checked_sub(SOURCE_AMOUNT)?;
         let source = rules.source(fluid)?;
-        let lies = ctx.world.fluid(cell)?;
-        let another = lies != BlockId::AIR
-            && (registry.block_type(lies) != registry.block_type(source)
-                || registry.fluid(lies) == Some(SOURCE));
-        if another || !registry.fits_fluid(ctx.world.cell(cell)?, source) {
+        if !may_lie(ctx.world, registry, cell, source) {
             return None;
         }
         let kind = registry.block_type(block)?;
