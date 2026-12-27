@@ -151,6 +151,11 @@ pub mod missing_content {
     };
 }
 
+/// How what a block gives is drawn, told to whoever writes a pack (ADR 0092).
+pub mod loot_explained {
+    pub use crate::loot::explain::{MAX_TIMES, Question, explain};
+}
+
 /// A world whose chunks around the spawn point cannot be read: refused, then repaired with
 /// consent after a verified backup (ADR 0037, amendment of 2026-12-23).
 pub mod spawn_repair {

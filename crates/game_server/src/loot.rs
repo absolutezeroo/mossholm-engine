@@ -2,6 +2,9 @@
 //! items ([`LootRules`]), and the drawing of one block's. Nothing is made here: `inventory` says which blocks
 //! went, with which tool in the hand, and makes the stacks. It gives the numbers drawn too, so that no client
 //! can tell or try them again.
+//!
+//! Whoever writes a table may see how it is read, entry by entry ([`explain`]): the same reading, told
+//! step by step ([`Step`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +17,8 @@ use game_sim::placements_in;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId, registry::BlockType};
 
 use crate::world::BlockBiomes;
+
+pub mod explain;
 
 /// How deep a table may name another as it is read: the content's loader holds them far under it.
 const MAX_DEPTH: u32 = 16;
@@ -89,6 +94,44 @@ pub(crate) struct Asked<'a> {
 
 /// What came out of some blocks: how many of each item.
 pub(crate) type Drawn = BTreeMap<ItemTypeId, u32>;
+
+/// An entry read: the list it is in, how deep that one was named, and its place there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Step<'a> {
+    list: usize,
+    depth: u32,
+    entry: usize,
+    came: Came<'a>,
+}
+
+/// What came of an entry.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Came<'a> {
+    /// Passed over: this, that it asks first, is not so.
+    Barred(Unmet<'a>),
+    /// Its chance missed, on this number.
+    Missed { drawn: u32 },
+    /// It gives `count`, and what its table does is read next. The numbers drawn for its chance and its count,
+    /// where one was.
+    Gave {
+        chance: Option<u32>,
+        more: Option<u32>,
+        count: u32,
+    },
+    /// It gave and is the `last`: these after it are not read.
+    Stopped { left: usize },
+}
+
+/// What an entry asks that is not so.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Unmet<'a> {
+    Way(&'a [Way]),
+    Tool(&'a BTreeSet<ItemTypeId>),
+    State(&'a str, &'a [String]),
+    Biome(&'a Places),
+    /// All that its `not` says is so.
+    Not,
+}
 
 impl LootRules {
     /// The item of the block `block`, when it has one.
@@ -171,6 +214,18 @@ impl LootRules {
         draw: &mut impl FnMut(u32) -> u32,
         drawn: &mut Drawn,
     ) {
+        self.draw_told(asked, table, draw, drawn, &mut |_| {});
+    }
+
+    /// [`draw`](Self::draw), each entry read being told to `tell`: it changes nothing to what comes out.
+    fn draw_told<'r>(
+        &'r self,
+        asked: &Asked<'_>,
+        table: Option<&str>,
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+        tell: &mut impl FnMut(Step<'r>),
+    ) {
         let Some(block) = asked.registry.block_type(asked.block) else {
             return;
         };
@@ -185,40 +240,68 @@ impl LootRules {
             },
         };
         if let Some(Given::List(list)) = given {
-            self.read((asked, block), (list, 0), draw, drawn);
+            self.read((asked, block), (list, 0), draw, drawn, tell);
         }
     }
 
-    fn read(
-        &self,
+    fn read<'r>(
+        &'r self,
         (asked, block): (&Asked<'_>, BlockType),
         (list, depth): (usize, u32),
         draw: &mut impl FnMut(u32) -> u32,
         drawn: &mut Drawn,
+        tell: &mut impl FnMut(Step<'r>),
     ) {
         if depth > MAX_DEPTH {
             return;
         }
-        for entry in self.lists.get(list).into_iter().flatten() {
-            let holds = (entry.when.as_ref()).is_none_or(|when| when.holds(asked, block));
-            if !holds || (entry.chance < ALWAYS && draw(ALWAYS.into()) >= u32::from(entry.chance)) {
+        let entries = self.lists.get(list).map_or(&[][..], Vec::as_slice);
+        for (at, entry) in entries.iter().enumerate() {
+            let mut came = |came| {
+                tell(Step {
+                    list,
+                    depth,
+                    entry: at,
+                    came,
+                });
+            };
+            if let Some(unmet) = (entry.when.as_ref()).and_then(|when| when.unmet(asked, block)) {
+                came(Came::Barred(unmet));
                 continue;
             }
-            let more = u32::from(entry.most.saturating_sub(entry.least));
-            let count = match more {
-                0 => u32::from(entry.least),
-                more => u32::from(entry.least).saturating_add(draw(more + 1)),
+            let chance = (entry.chance < ALWAYS).then(|| draw(ALWAYS.into()));
+            if let Some(drawn) = chance.filter(|&drawn| drawn >= u32::from(entry.chance)) {
+                came(Came::Missed { drawn });
+                continue;
+            }
+            let more = match u32::from(entry.most.saturating_sub(entry.least)) {
+                0 => None,
+                more => Some(draw(more + 1)),
             };
+            let count = u32::from(entry.least).saturating_add(more.unwrap_or(0));
+            came(Came::Gave {
+                chance,
+                more,
+                count,
+            });
             match entry.what {
                 What::Itself => self.add_itself(asked, block, count, drawn),
                 What::Item(item) => add(drawn, Some(&item), count),
                 What::List(list) => {
                     for _ in 0..count {
-                        self.read((asked, block), (list, depth + 1), draw, drawn);
+                        self.read((asked, block), (list, depth + 1), draw, drawn, tell);
                     }
                 }
             }
             if entry.last {
+                tell(Step {
+                    list,
+                    depth,
+                    entry: at,
+                    came: Came::Stopped {
+                        left: entries.len() - at - 1,
+                    },
+                });
                 break;
             }
         }
@@ -293,23 +376,33 @@ impl Names<'_> {
 }
 
 impl When {
-    fn holds(&self, asked: &Asked<'_>, block: BlockType) -> bool {
-        let by = self.by.is_empty() || self.by.contains(&asked.way);
-        let tool = (self.tools.as_ref())
-            .is_none_or(|tools| asked.tool.is_some_and(|tool| tools.contains(&tool)));
-        by && tool
-            && self.state.iter().all(|(property, values)| {
-                let property = asked.registry.property_id(block, property);
-                property
-                    .and_then(|property| asked.registry.value_name(asked.block, property))
-                    .is_some_and(|value| values.iter().any(|wanted| wanted == value))
-            })
-            && self.places.as_ref().is_none_or(|places| {
-                let BlockBiomes { surface, cave } = (asked.biomes)();
-                surface.is_some_and(|biome| places.surface.contains(&biome))
-                    || cave.is_some_and(|biome| places.caves.contains(&biome))
-            })
-            && !(self.not.as_ref()).is_some_and(|not| not.holds(asked, block))
+    /// The first of what it asks that is not so, the biomes last since they are worked out; `None` when all is.
+    fn unmet(&self, asked: &Asked<'_>, block: BlockType) -> Option<Unmet<'_>> {
+        if !self.by.is_empty() && !self.by.contains(&asked.way) {
+            return Some(Unmet::Way(&self.by));
+        }
+        if let Some(tools) = &self.tools
+            && !asked.tool.is_some_and(|tool| tools.contains(&tool))
+        {
+            return Some(Unmet::Tool(tools));
+        }
+        for (property, values) in &self.state {
+            let number = asked.registry.property_id(block, property);
+            let value = number.and_then(|number| asked.registry.value_name(asked.block, number));
+            if !value.is_some_and(|value| values.iter().any(|wanted| wanted == value)) {
+                return Some(Unmet::State(property, values));
+            }
+        }
+        if let Some(places) = &self.places {
+            let BlockBiomes { surface, cave } = (asked.biomes)();
+            if !surface.is_some_and(|biome| places.surface.contains(&biome))
+                && !cave.is_some_and(|biome| places.caves.contains(&biome))
+            {
+                return Some(Unmet::Biome(places));
+            }
+        }
+        let not = self.not.as_ref()?;
+        not.unmet(asked, block).is_none().then_some(Unmet::Not)
     }
 }
 

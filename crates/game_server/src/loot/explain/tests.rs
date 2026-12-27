@@ -1,0 +1,202 @@
+//! What is told of a draw is what is drawn, and names what a pack's writer looks for.
+
+use super::*;
+use crate::loot::tests::{giving, item, land};
+use game_content::blocks::{LootCount, LootEntry, LootTool, LootWhen};
+
+const GEM: &str = "mossholm_survival:amethyst_block";
+const LAMP: &str = "mossholm_survival:amber_lamp";
+const PICK: &str = "mossholm_survival:wooden_pickaxe";
+
+/// `block` goes with what held it: whatever tool it requires is not asked then.
+fn of(block: &str) -> Question {
+    Question {
+        block: block.to_owned(),
+        way: "unsupported".to_owned(),
+        tool: None,
+        biome: None,
+        table: None,
+        seed: 7,
+        times: 1,
+    }
+}
+
+/// What `question` is answered where [`GEM`] gives `entries`, and the table `ns:shared` gives `shared`.
+fn told(
+    entries: Vec<LootEntry>,
+    shared: Vec<LootEntry>,
+    question: &Question,
+) -> Result<String, String> {
+    let (loaded, rules) = giving(entries, shared);
+    Told {
+        rules: &rules,
+        registry: &loaded.registry,
+        items: &loaded.items,
+        land: &land(&loaded),
+    }
+    .explain(question)
+}
+
+fn when(when: LootWhen) -> LootEntry {
+    LootEntry {
+        when: Some(when),
+        ..item(LAMP)
+    }
+}
+
+#[test]
+fn each_entry_passed_over_says_what_it_asked() {
+    let biome = land(&game_content::test_support::shipped()).biomes[0]
+        .name
+        .clone();
+    let entries = vec![
+        when(LootWhen {
+            by: vec![Way::Washed, Way::Landed],
+            ..LootWhen::default()
+        }),
+        when(LootWhen {
+            tool: Some(LootTool::Item(PICK.to_owned())),
+            ..LootWhen::default()
+        }),
+        when(LootWhen {
+            biomes: vec![biome.clone()],
+            ..LootWhen::default()
+        }),
+        when(LootWhen {
+            not: Some(Box::new(LootWhen {
+                by: vec![Way::Unsupported],
+                ..LootWhen::default()
+            })),
+            ..LootWhen::default()
+        }),
+    ];
+    let text = told(entries.clone(), Vec::new(), &of(GEM)).unwrap();
+    for line in [
+        format!("  1. `{LAMP}`: passed over: only washed or landed"),
+        format!("  2. `{LAMP}`: passed over: asks for {PICK}"),
+        format!("  3. `{LAMP}`: passed over: only in {biome}"),
+        format!("  4. `{LAMP}`: passed over: what its `not` says is so"),
+        "gives nothing (seed 7)".to_owned(),
+    ] {
+        assert!(text.lines().any(|told| told == line), "{line}\n{text}");
+    }
+    // Asked with what the second and the third want, by the ends of their names.
+    let question = Question {
+        tool: Some("wooden_pickaxe".to_owned()),
+        biome: Some(biome),
+        ..of("amethyst_block")
+    };
+    let text = told(entries, Vec::new(), &question).unwrap();
+    assert!(
+        text.contains(&format!("gives 2 `{LAMP}` (seed 7)")),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_table_is_told_inside_what_names_it_and_the_last_says_what_it_leaves() {
+    let shared = LootEntry {
+        item: None,
+        table: Some("ns:shared".to_owned()),
+        count: LootCount { least: 2, most: 2 },
+        ..item(LAMP)
+    };
+    let last = LootEntry {
+        last: true,
+        ..item(GEM)
+    };
+    let text = told(vec![shared], vec![last, item(LAMP)], &of(GEM)).unwrap();
+    let expected = format!(
+        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. table `ns:shared`: gives 2\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\ngives 2 `{GEM}` (seed 7)\n"
+    );
+    assert_eq!(text, expected);
+}
+
+/// A chance is told in both units, and over many blocks what comes out is near it: the same each time it is asked.
+#[test]
+fn a_chance_is_told_with_its_unit_and_over_many_blocks() {
+    let rare = || {
+        vec![LootEntry {
+            chance: 50,
+            count: LootCount { least: 1, most: 3 },
+            ..item(LAMP)
+        }]
+    };
+    let question = Question {
+        times: 10_000,
+        ..of(GEM)
+    };
+    let text = told(rare(), Vec::new(), &question).unwrap();
+    assert!(text.contains("gives under 50 of 1000 (5.0 %)"), "{text}");
+    assert_eq!(told(rare(), Vec::new(), &question).unwrap(), text);
+    let nothing = text.lines().last().unwrap();
+    let empty: u32 = (nothing.trim().strip_prefix("nothing from "))
+        .and_then(|rest| rest.split(' ').next()?.parse().ok())
+        .unwrap();
+    // 9,500 is expected, give or take 22: ten times that is never met.
+    assert!((9_280..=9_720).contains(&empty), "{text}");
+}
+
+/// What breaks a block that requires a tool gives nothing without it, whatever its file says: told before all.
+#[test]
+fn the_wrong_tool_is_told_before_any_entry() {
+    let broken = Question {
+        way: "broken".to_owned(),
+        ..of("iron_ore")
+    };
+    let text = told(Vec::new(), Vec::new(), &broken).unwrap();
+    assert!(text.contains("it requires a tool of the class"), "{text}");
+    assert!(!text.contains("`drops`"), "{text}");
+    let text = told(Vec::new(), Vec::new(), &of("iron_ore")).unwrap();
+    assert!(text.contains("`drops`"), "{text}");
+}
+
+#[test]
+fn a_name_there_is_not_is_refused() {
+    let base = || of(GEM);
+    let some = |name: &str| Some(name.to_owned());
+    for (question, expected) in [
+        (of("nothing_such"), "no block `nothing_such`"),
+        (of("oak_door[open=maybe]"), "has no state `[open=maybe]`"),
+        (
+            Question {
+                way: "eaten".to_owned(),
+                ..base()
+            },
+            "no way `eaten`: broken",
+        ),
+        (
+            Question {
+                tool: some("spoon"),
+                ..base()
+            },
+            "no item `spoon`",
+        ),
+        (
+            Question {
+                biome: some("moon"),
+                ..base()
+            },
+            "no biome `moon`",
+        ),
+        (
+            Question {
+                table: some("ns:gone"),
+                ..base()
+            },
+            "no table `ns:gone`",
+        ),
+        (Question { times: 0, ..base() }, "0 times"),
+    ] {
+        let refused = told(Vec::new(), Vec::new(), &question).unwrap_err();
+        assert!(refused.contains(expected), "{refused}");
+    }
+    // A table asked for is read in place of what the block says.
+    let question = Question {
+        table: some("ns:shared"),
+        ..base()
+    };
+    let text = told(Vec::new(), vec![item(LAMP)], &question).unwrap();
+    assert!(text.contains("the table `ns:shared`:"), "{text}");
+    assert!(text.contains(&format!("gives 1 `{LAMP}`")), "{text}");
+}

@@ -156,6 +156,9 @@ first:
 - A table naming tables: at most 4 deep, never in a circle, checked at load. At most 64 entries, and
   1,024 items given at once.
 - `requires_tool` of `mining` stands before the list: the wrong tool gives nothing.
+- `cargo xtask loot <block>` shows how a list is read for a tool, a way, a biome and a seed, entry by entry, and over
+  many blocks how often each item comes. It says each chance in thousandths and in percent: a status that an item gives
+  counts its own in percent.
 
 **Item tags**: `item_tags/<name>.ron`, joined with `tags: [...]` in the item's file, as for blocks. The item
 that places a block is also in the tags of that block, so `"#mossholm_survival:planks"` works in a recipe

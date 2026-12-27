@@ -36,7 +36,7 @@ fn packs() -> (LoadedPacks, PackLoot) {
 }
 
 /// The shipped land.
-fn land(loaded: &LoadedPacks) -> WorldgenSettings {
+pub(super) fn land(loaded: &LoadedPacks) -> WorldgenSettings {
     let file = include_str!("../../../../content/mossholm_survival/worldgen.ron");
     game_content::worldgen::load_worldgen(file, &loaded.registry).unwrap()
 }
@@ -75,7 +75,7 @@ pub(crate) fn rules_giving(block: &str, name: &str, count: u16, tool: Option<&st
 }
 
 /// An item that is always given, once.
-fn item(name: &str) -> LootEntry {
+pub(super) fn item(name: &str) -> LootEntry {
     LootEntry {
         item: Some(name.to_owned()),
         chance: ALWAYS,
@@ -171,7 +171,7 @@ fn the_shipped_blocks_give_what_their_files_say() {
 }
 
 /// The content with the block [`GEM`] giving these, and the table `ns:shared`.
-fn giving(entries: Vec<LootEntry>, shared: Vec<LootEntry>) -> (LoadedPacks, LootRules) {
+pub(super) fn giving(entries: Vec<LootEntry>, shared: Vec<LootEntry>) -> (LoadedPacks, LootRules) {
     let (loaded, mut loot) = packs();
     loot.blocks.insert(GEM.to_owned(), Drops::Entries(entries));
     let shared = LootTable { entries: shared };

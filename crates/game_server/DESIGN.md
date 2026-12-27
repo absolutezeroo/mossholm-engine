@@ -663,6 +663,11 @@ way of taking blocks away calls one of the two.
 ids. `draw` is pure: it is given the block, the way, the tool, the biomes (worked out only if asked) and the numbers.
 The block's own item is given as many times as it was placed (`game_sim::placements_in`: two halves that fill a cell).
 
+`cargo xtask loot <block>` (the `loot` example, `src/loot/explain.rs`) tells a pack's writer how one is drawn: the same
+reading (`draw_told`, of which `draw` is the silent one) gives each `Step`, an entry passed over with what it asked
+first that is not so, or its numbers against its chance, or where a `last` stops. Its numbers come from a seed; a
+server's come from a secret, so it says nothing of a game. Tests: `src/loot/explain/tests.rs`.
+
 `inventory::lying::give_blocks` runs once the frame is journaled, before the tools wear:
 
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
