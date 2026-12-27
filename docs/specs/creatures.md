@@ -259,9 +259,14 @@ an animal that starves in a field is found there, not in play.
 
 ## The game's first ones
 
-Proposed, to be chosen with the owner: a horned grazer in herds (meat, hide), a small hen-like bird (eggs, feathers), a
-burrowing rabbit-like one, a hunter in packs that fears fire and leaves a fed player alone by day, and one thing of the
-dark that comes under the ground and at night. Names, shapes and sounds of our own.
+Named by the owner on 2026-12-27: pig, cow, sheep, roe deer, doe, bird, crab, wolf, boar, and more to come. Added
+beside them: a stag, a hen and a rabbit, which cost nothing more to draw. The owner also said yes that day to three
+choices: danger comes mostly from natural hunters, with one thing of the dark, and a world's option turns danger off;
+animals are saved with the world, and worlds that exist already get theirs; the models are our own.
+
+Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what has wings) are written by
+`python tools/creature_models/creatures.py` from `tools/creature_models/beasts.py`; `--sheet-only` writes them, with a
+sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
 
 ## Read on 2026-12-27
 
