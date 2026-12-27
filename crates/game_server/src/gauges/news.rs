@@ -1,6 +1,7 @@
 //! What became of a player's gauges, statuses and life: noted where it happens ([`News`]), and told
 //! once a tick as an event ([`Became`]) that whoever listens observes. What a command of a script
-//! changed is not told ([`PlayerGauges::hush`]): a script would hear itself for ever.
+//! changed is not told ([`PlayerGauges::hush`]): a script would hear itself for ever. What a harm took is said
+//! apart ([`Struck`]) for the server's own rules, whoever dealt it.
 
 use bevy::prelude::*;
 use game_sim::{GaugeNames, Gauges, Sway};
@@ -95,6 +96,21 @@ pub(crate) struct Became {
     pub what: News,
 }
 
+/// A harm of the kind `harm` took something from the player `player`, a script's included: for what the server
+/// does of it, never for the scripts.
+#[derive(Event, Clone, Copy, Debug)]
+pub(crate) struct Struck {
+    pub player: Entity,
+    pub harm: u16,
+}
+
+/// Adds the kind `harm` to those that took something, unless there are as many as one player's news.
+pub(super) fn note_struck(dealt: &mut Vec<u16>, harm: u16) {
+    if dealt.len() < MAX_NEWS {
+        dealt.push(harm);
+    }
+}
+
 /// Adds `what` to `news`, unless it holds as much as it may.
 pub(super) fn note(news: &mut Vec<News>, what: News) {
     if news.len() < MAX_NEWS {
@@ -159,13 +175,18 @@ impl PlayerGauges {
         news
     }
 
+    /// The kinds of harm that took something since the last call, one for each time.
+    pub(super) fn take_dealt(&mut self) -> Vec<u16> {
+        std::mem::take(&mut self.harmed.dealt)
+    }
+
     /// How much news it holds: what [`Self::hush`] goes back to.
     pub fn news_mark(&self) -> usize {
         self.harmed.news.len()
     }
 
     /// Forgets what was noted since `mark` and takes the gauges at an end as they are: what was done
-    /// meanwhile is not told.
+    /// meanwhile is not told. The harms that took something stay ([`Struck`]).
     pub fn hush(&mut self, rules: &Gauges, names: &GaugeNames, now: u64, mark: usize) {
         self.harmed.news.truncate(mark);
         if self.ends.is_some() {
@@ -187,6 +208,10 @@ pub(super) fn tell(
     };
     for (player, mut gauges) in &mut players {
         let gauges = gauges.bypass_change_detection();
+        // First: a death among the news takes from its player what these harms wear.
+        for harm in gauges.take_dealt() {
+            commands.trigger(Struck { player, harm });
+        }
         for what in gauges.take_news(&rules, &names, clock.ticks()) {
             commands.trigger(Became { player, what });
         }

@@ -349,7 +349,8 @@ impl ItemSystem<'_, '_> {
     }
 
     /// A tool of type `kind` broke a block (ADR 0023): what that costs, taken from the stack in
-    /// `selected` if it is one with a use left, else from the first that is. Nothing for a player
+    /// `selected` if it is one with a use left, else from the first that is, what is worn last: its use may have
+    /// put it on in the frame of the break. Nothing for a player
     /// without one, as where blocks are free: there the tool is what its client says.
     pub(super) fn wear(&mut self, player: Entity, kind: ItemTypeId, selected: u16) {
         let Some(items) = &self.items else {
@@ -374,7 +375,7 @@ impl ItemSystem<'_, '_> {
             .filter(|held| serves(held))
             .map(|held| (selected, held.item))
             .or_else(|| {
-                let mut stacks = inventory.iter();
+                let mut stacks = inventory.all();
                 stacks.find_map(|(slot, held)| serves(held).then_some((slot, held.item)))
             });
         if let Some((slot, item)) = found {

@@ -792,3 +792,22 @@ fn what_is_held_waits_for_room() {
     assert!(has(&game));
     assert_eq!(game.statuses().iter().len(), game_sim::MAX_STATUSES);
 }
+
+/// A script does not hear of the harm it deals; what its player wears against it is worn all the same.
+#[test]
+fn a_harm_a_script_deals_is_told_to_the_servers_rules_alone() {
+    let mut game = Game::new();
+    let names = game.app.world().resource::<GaugeNames>().clone();
+    let (news, dealt, again) = game.act(|on| {
+        let now = on.at.clock();
+        on.gauges.take_news(on.rules, &names, now);
+        let burn = on.bodies.touch.kind("m:burn").unwrap();
+        let mark = on.gauges.news_mark();
+        on.deal(burn, 1_000, Source::Script);
+        on.gauges.hush(on.rules, &names, now, mark);
+        let news = on.gauges.take_news(on.rules, &names, now);
+        let dealt = on.gauges.take_dealt();
+        (news, dealt == [burn], on.gauges.take_dealt())
+    });
+    assert_eq!((news, dealt, again), (vec![], true, vec![]));
+}

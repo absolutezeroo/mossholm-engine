@@ -46,7 +46,7 @@ pub(crate) use given::{GivenKinds, ItemsGive, with_given};
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
 use news::Ends;
-pub(crate) use news::{Became, News, Source, Why};
+pub(crate) use news::{Became, News, Source, Struck, Why};
 pub(crate) use status::{Lasting, Moment, StatusKinds, entering as statuses_entering};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].

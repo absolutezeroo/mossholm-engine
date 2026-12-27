@@ -46,7 +46,7 @@ Option 1.
 6. **It gives statuses** (`worn.gives`), as what is in hand does, once for each item. One may move a gauge's highest
    value, which one given in hand may not.
 7. **Harms wear it**: `durability.costs.harmed` names the harms that take uses from what is worn, when they took
-   something from its player.
+   something from its player, those a script deals included.
 8. **`by_use`** puts it on by its use, in exchange for what is there. That press does nothing else: no script is told
    of a use.
 

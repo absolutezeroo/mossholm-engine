@@ -19,7 +19,6 @@ use super::super::chances::Drawn;
 use super::super::system::Changes;
 use super::super::{ItemIds, sync};
 use super::*;
-use crate::gauges::Source;
 use crate::mechanisms::{FlowRules, TouchRules};
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
@@ -417,6 +416,20 @@ fn what_has_no_place_waits_for_room() {
     assert_eq!(game.held().get(3).unwrap().quantity, count(1));
 }
 
+/// What cannot be journaled is not moved, nor forgotten: it is put in place once the world saves again.
+#[test]
+fn what_is_astray_waits_for_the_saves() {
+    let mut game = app(&[(on(0), RING, 1)]);
+    (game.app.world_mut().resource_mut::<ChunkSaves>()).halt("test");
+    game.app.update();
+    game.app.update();
+    assert_eq!(all(game.held()), [(on(0), RING, 1)]);
+    game.app.insert_resource(ChunkSaves::default());
+    game.app.update();
+    assert_eq!(all(game.held()), [(on(1), RING, 1)]);
+    assert!(!game.app.world().entity(game.player).contains::<Unsettled>());
+}
+
 struct Game {
     app: App,
     player: Entity,
@@ -473,13 +486,8 @@ fn a_harm_wears_what_is_worn_against_it() {
     let mut game = app(&[(0, HAT, 1), (on(0), HAT, 1), (on(1), RING, 1)]);
     let strike = |game: &mut Game, harm: &str| {
         let harm = game.app.world().resource::<BodyRules>().touch.kind(harm);
-        let what = News::Dealt {
-            harm: harm.unwrap(),
-            amount: 1_000,
-            source: Source::Block,
-        };
-        let player = game.player;
-        game.app.world_mut().trigger(Became { player, what });
+        let (player, harm) = (game.player, harm.unwrap());
+        game.app.world_mut().trigger(Struck { player, harm });
         let wear = |slot| game.held().get(slot).unwrap().wear;
         (wear(0), wear(on(0)))
     };
@@ -489,6 +497,23 @@ fn a_harm_wears_what_is_worn_against_it() {
     // It has one use left: that one is its last, and it stays where it is.
     assert_eq!(strike(&mut game, "m:blow"), (0, 5));
     assert_eq!(strike(&mut game, "m:blow"), (0, 5));
+}
+
+/// Broken and put on by its use in one frame, a tool pays for the block where it is now.
+#[test]
+fn a_tool_put_on_as_it_mines_pays_all_the_same() {
+    let hat = CONTENT.items.id_of(HAT).unwrap();
+    let after = |stacks: &[(u16, &str, u16)]| {
+        let mut game = app(stacks);
+        let player = game.player;
+        let mined = move |mut items: ItemSystem<'_, '_>| items.wear(player, hat, 0);
+        game.app.world_mut().run_system_once(mined).unwrap();
+        let worn_by = |(slot, held): (u16, &HeldStack)| (slot, held.wear);
+        game.held().all().map(worn_by).collect::<Vec<_>>()
+    };
+    assert_eq!(after(&[(on(0), HAT, 1)]), [(on(0), 1)]);
+    // What is carried pays first.
+    assert_eq!(after(&[(4, HAT, 1), (on(0), HAT, 1)]), [(4, 1), (on(0), 0)]);
 }
 
 /// Each in its own slot gives, as often as it is worn, and nothing once it is worn out or elsewhere.

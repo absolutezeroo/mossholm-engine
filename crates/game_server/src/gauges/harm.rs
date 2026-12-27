@@ -147,6 +147,8 @@ pub(crate) struct Harmed {
     struck: Option<u16>,
     /// What became of the player, until it is told ([`super::news`]).
     pub(super) news: Vec<News>,
+    /// The kinds that took something, until the server's own rules are told ([`super::news::Struck`]).
+    pub(super) dealt: Vec<u16>,
     /// The last harm, one that took nothing included.
     pub(super) last: Option<LastHarm>,
 }
@@ -157,6 +159,7 @@ impl Harmed {
         *self = Self {
             resists: std::mem::take(&mut self.resists),
             news: std::mem::take(&mut self.news),
+            dealt: std::mem::take(&mut self.dealt),
             // What one died of is worth asking.
             last: self.last,
             ..Self::default()
@@ -262,6 +265,7 @@ impl Harmed {
             last.taken = taken;
             // A gauge with nothing left gives nothing more.
             if taken > 0 {
+                news::note_struck(&mut self.dealt, kind);
                 self.note(News::Dealt {
                     harm: kind,
                     amount: taken,

@@ -21,7 +21,7 @@ use game_protocol::{FIRST_WORN_SLOT, ItemId};
 use game_sim::{PlayModes, PlayerMode};
 
 use super::{HeldStack, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions};
-use crate::gauges::{Became, BodyRules, GivenKinds, ItemsGive, News};
+use crate::gauges::{BodyRules, GivenKinds, ItemsGive, Struck};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -74,14 +74,14 @@ pub(crate) fn settle(
         return false;
     }
     let mut moved = false;
-    for number in found {
+    'strays: for number in found {
         // One stack at least is in its place for good after each exchange.
         for _ in 0..=MAX_WORN_SLOTS {
             let Some(op) = home(inventory, worn, (number, owner, slots)) else {
                 break;
             };
             if !saves.record_item_op(op.clone()) {
-                return moved;
+                break 'strays;
             }
             actions::apply(inventory, &op);
             moved = true;
@@ -131,18 +131,36 @@ fn home(
     Some(ItemOp::Move { from, to })
 }
 
+/// Its inventory changed while the world saved nothing: what it wears is put in place once it does.
+#[derive(Component)]
+pub(super) struct Unsettled;
+
+/// Each player whose inventory changed, or could not be settled when it did.
+type ToSettle<'a> = (Entity, &'a SessionPlayer, &'a mut Inventory, Has<Unsettled>);
+
 /// [`settle`] for each player whose inventory changed: what it wears became another item, or came back from what
 /// it had set aside under other packs.
 pub(super) fn put_in_place(
     worn: Option<Res<'_, WornItems>>,
     limits: Res<'_, InventoryLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut players: Query<'_, '_, (&SessionPlayer, &mut Inventory), Changed<Inventory>>,
+    mut players: Query<'_, '_, ToSettle<'_>, Or<(Changed<Inventory>, With<Unsettled>)>>,
+    mut commands: Commands<'_, '_>,
 ) {
     let Some(worn) = worn else {
         return;
     };
-    for (session, mut inventory) in &mut players {
+    let saving = saves.accepts_edits();
+    for (player, session, mut inventory, waits) in &mut players {
+        if !saving {
+            if !waits {
+                commands.entity(player).try_insert(Unsettled);
+            }
+            continue;
+        }
+        if waits {
+            commands.entity(player).try_remove::<Unsettled>();
+        }
         // Marked changed only when something moved: what waits for room would be tried again for ever.
         let whose = (ItemOwner::Player(session.player), limits.slots);
         let held = inventory.bypass_change_detection();
@@ -230,26 +248,24 @@ fn putting_on(
     })
 }
 
-/// A harm took something from a player: what it wears takes the uses that this costs.
+/// A harm took something from a player, whoever dealt it: what it wears takes the uses that this costs.
 pub(super) fn wear_by_harm(
-    became: On<'_, '_, Became>,
+    struck: On<'_, '_, Struck>,
     (bodies, modes): (Option<Res<'_, BodyRules>>, PlayModes<'_>),
     players: Query<'_, '_, Option<&PlayerMode>>,
     mut items: ItemSystem<'_, '_>,
 ) {
-    let News::Dealt { harm, .. } = became.what else {
-        return;
-    };
-    let (Some(bodies), Ok(mode)) = (bodies, players.get(became.player)) else {
+    let Struck { player, harm } = *struck;
+    let (Some(bodies), Ok(mode)) = (bodies, players.get(player)) else {
         return;
     };
     if modes.rules(mode).free_items {
         return;
     }
-    for (slot, item, uses) in items.worn_by(became.player, |costs| {
+    for (slot, item, uses) in items.worn_by(player, |costs| {
         bodies.touch.nearest(harm, |name| costs.get(name).copied())
     }) {
-        items.take_uses(became.player, (slot, item), uses);
+        items.take_uses(player, (slot, item), uses);
     }
 }
 
