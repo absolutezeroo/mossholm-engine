@@ -136,7 +136,7 @@ mod tests {
     use game_persistence::IdentityProvider;
 
     use super::super::particle::tests::said;
-    use super::super::plugin;
+    use super::super::{ServerRights, plugin};
     use super::*;
     use crate::creatures::tests::{field, shipped};
 
@@ -155,6 +155,9 @@ mod tests {
             .insert_resource(Blocks(shipped.blocks))
             .insert_resource(shipped.bodies)
             .insert_resource(shipped.kinds);
+        app.world_mut()
+            .resource_mut::<ServerRights>()
+            .cheats_allowed = true;
         let owner = IdentityProvider::LocalHost;
         for (line, key, all) in [
             ("creature nobody", "unknown", 0),
@@ -163,6 +166,8 @@ mod tests {
             ("creature cow 1 2 3", "place", 0),
             // No chunk is loaded there.
             ("creature cow 1 900 0 900", "no_room", 0),
+            // Past the world, where a place in it would come round again.
+            ("creature cow 1 1048576 3 0", "no_room", 0),
             ("creature cow 1 0 3 0", "made", 1),
             ("creature mossholm_survival:hen 9 0 0 0", "made", 10),
             ("creature hen 9 20 0 20", "fewer", 12),

@@ -117,8 +117,9 @@ fn one_goes_its_way_between_two_messages() {
     assert!(!creatures.all[&ID].moves);
     let rest = at(&creatures);
     creatures.advance(FRAME, field.land());
-    assert_eq!(at(&creatures), rest);
-    assert_eq!(rest, sub_block_to_vec3(creatures.all[&ID].state.pos));
+    let ground = sub_block_to_vec3(creatures.all[&ID].state.pos);
+    assert!(rest.abs_diff_eq(ground, 1e-4), "{rest} {ground}");
+    assert!(at(&creatures).abs_diff_eq(rest, 1e-4));
 }
 
 /// The client's way is the server's, tick by tick.

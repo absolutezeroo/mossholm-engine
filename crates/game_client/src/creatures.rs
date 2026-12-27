@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
 use game_protocol::{CreatureEvent, CreatureId, CreatureName, CreatureState, MoveInput};
-use game_sim::{Aabb, Blocks, Bodies, BodyId, BodyState, PlayerState, VoxelWorld, step_player};
-use game_voxel::{BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::{Blocks, Bodies, BodyId, BodyState, PlayerState, VoxelWorld, step_player};
+use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::coords::sub_block_to_vec3;
 use crate::net::CreaturesTold;

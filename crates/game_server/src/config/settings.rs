@@ -1533,8 +1533,8 @@ server_settings! {
         creatures_moved_per_tick: u32 = DEFAULT_CREATURES_MOVED_PER_TICK,
             range(CREATURES_MOVED_PER_TICK_RANGE),
             format!(
-                "Creatures moved per tick, in all: past it they move in turn. One that stands\n\
-                 still counts for none. Range: {} to {}.",
+                "Creatures moved per tick, in all, and creatures that think: past it they do in\n\
+                 turn. One that stands still counts for none. Range: {} to {}.",
                 CREATURES_MOVED_PER_TICK_RANGE.start(),
                 CREATURES_MOVED_PER_TICK_RANGE.end()
             );

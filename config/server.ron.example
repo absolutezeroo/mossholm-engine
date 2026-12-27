@@ -581,8 +581,8 @@
     death_drop_lifetime_s: 1800,
     // Creatures there may be in the world: past it, none is added. Range: 0 to 20000.
     creatures_most: 2000,
-    // Creatures moved per tick, in all: past it they move in turn. One that stands
-    // still counts for none. Range: 16 to 16384.
+    // Creatures moved per tick, in all, and creatures that think: past it they do in
+    // turn. One that stands still counts for none. Range: 16 to 16384.
     creatures_moved_per_tick: 1000,
     // How far from a player it is told of the creatures, in chunks of 32 blocks.
     // Range: 1 to 16.

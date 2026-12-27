@@ -182,7 +182,7 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 |---|---|
 | `creatures_most` | 2,000 |
 | `creatures_alive_radius`, `creatures_told_radius` (columns) | 5, 4 |
-| `creatures_moved_per_tick`, `creature_thoughts_per_tick` | 1,000, 100 |
+| `creatures_moved_per_tick`, which bounds the thoughts too until they cost more (V2) | 1,000 |
 | `creature_ways_per_tick`, `creature_way_places` | 16, 4,000 |
 
 `world.ron` gains `dangers: true`: false, nothing strikes a player (a world to build in).

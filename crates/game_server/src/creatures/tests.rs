@@ -206,6 +206,40 @@ fn one_that_stands_is_not_stepped_until_its_ground_changes() {
     assert!(creatures.changed.contains(&id), "told where it stopped");
 }
 
+/// Past what is looked at cell by cell, all of the chunks that changed wake, and no other.
+#[test]
+fn many_changes_at_once_wake_their_chunks() {
+    let shipped = shipped_and(&[("statue.ron", r#"(body: "cow")"#)]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    for x in [2, 28, -40] {
+        shipped.put(&mut creatures, &world, "statue", x, 16);
+    }
+    for _ in 0..40 {
+        creatures.tick(&shipped.kinds, shipped.land(&world), 100);
+    }
+    let cell = BlockPos::new(15, -1, 16);
+    creatures.wake_around([cell]);
+    assert_eq!(creatures.counts(), (3, 0));
+    creatures.wake_around(std::iter::repeat_n(cell, MOST_LOOKED_AROUND + 1));
+    assert_eq!(creatures.counts(), (3, 2));
+}
+
+/// Only those around the block put down are looked at.
+#[test]
+fn a_block_asks_the_creatures_around_it() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    shipped.put(&mut creatures, &world, "cow", 0, 0);
+    let near = |x| {
+        creatures
+            .boxes_near(BlockPos::new(x, 0, 0), &shipped.kinds, &shipped.bodies)
+            .count()
+    };
+    assert_eq!((near(0), near(-3), near(60)), (1, 1, 0));
+    assert_eq!(near(i32::MAX), 0);
+}
+
 #[test]
 fn one_far_from_every_player_waits_for_them() {
     let (shipped, world) = (shipped(), field());

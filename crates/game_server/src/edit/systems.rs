@@ -14,7 +14,7 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Applied, Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
-use game_voxel::Aabb;
+use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
@@ -145,15 +145,19 @@ impl Editors<'_, '_> {
         Some((player, editor))
     }
 
-    /// Every player's box, but the dead ones', which nobody sees, and every creature's: no block is
-    /// placed in one.
+    /// Every player's box, but the dead ones', which nobody sees: no block is placed in one.
     fn bodies(&self) -> Vec<Aabb> {
         let boxes = self.players.iter().filter(|(.., dead)| !dead);
-        let players = boxes.map(|(at, body, ..)| self.bodies.of(body).aabb(at.0));
-        let creatures = (self.creatures.as_deref().zip(self.kinds.as_deref()))
+        boxes
+            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
+            .collect()
+    }
+
+    /// The boxes of the creatures around `at`, in which no block is placed either.
+    fn creatures_near(&self, at: BlockPos) -> impl Iterator<Item = Aabb> + '_ {
+        (self.creatures.as_deref().zip(self.kinds.as_deref()))
             .into_iter()
-            .flat_map(|(creatures, kinds)| creatures.boxes(kinds, &self.bodies));
-        players.chain(creatures).collect()
+            .flat_map(move |(creatures, kinds)| creatures.boxes_near(at, kinds, &self.bodies))
     }
 }
 
@@ -215,8 +219,9 @@ pub(crate) fn apply_edit_requests(
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
     frame.follow_trace(&trace);
-    // Every player's box, built at the frame's first edit request only.
-    let mut bodies: Option<Vec<Aabb>> = None;
+    // Every player's box, built at the frame's first edit request only, how many they are, and after
+    // them those of the creatures around the edit under way.
+    let mut bodies: Option<(Vec<Aabb>, usize)> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut asking = None;
         while let Some(HeldEdit {
@@ -259,7 +264,13 @@ pub(crate) fn apply_edit_requests(
                     continue;
                 }
             };
-            let bodies = bodies.get_or_insert_with(|| editors.bodies());
+            let (bodies, players) = bodies.get_or_insert_with(|| {
+                let players = editors.bodies();
+                let count = players.len();
+                (players, count)
+            });
+            bodies.truncate(*players);
+            bodies.extend(editors.creatures_near(edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
             let mut ctx = EditContext {
                 world: &mut world,

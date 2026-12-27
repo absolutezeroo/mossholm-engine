@@ -133,6 +133,8 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
             // Server -> client only: inventories and screens (ADR 0025). What a client asks of
             // them is a `ClientIntent` naming slots, sessions and indexes, never a chunk.
             "game_protocol::ui::UiToClient",
+            // Server -> client only: the creatures near the player (ADR 0095), of chunks the client holds.
+            "game_protocol::creatures::CreaturesToClient",
         ],
         "{names:#?}"
     );

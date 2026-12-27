@@ -507,7 +507,7 @@ kinds are the packs' `creatures/`, read at the start (`creatures/kinds.rs`), wit
 
 In `FixedUpdate`, after the players' movement, `Creatures::tick`: every 15 ticks, which ones have a player within
 `creatures_alive_radius` columns (the others stand still, nothing is computed for them); then those whose time it is think;
-then those that move are stepped by `game_sim::step_player`, at most `creatures_moved_per_tick`, in turn. One whose state did not
+then those that move are stepped by `game_sim::step_player`, at most `creatures_moved_per_tick`, in turn (as many think at most). One whose state did not
 change in a tick rests until it thinks, or until a cell near it changes (`edit::wake_creatures`, in the tick of the change).
 
 A mind (`creatures/mind.rs`) picks among the deeds of its kind: the highest rank that is not resting, then a draw by weight,

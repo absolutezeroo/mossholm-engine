@@ -56,13 +56,16 @@ const TOLD_AGAIN: u64 = 2 * TICK_HZ as u64;
 const MOST_LOOKED_AROUND: usize = 256;
 /// How far from its feet a changed cell may matter to a body, in blocks: sideways, and up and down.
 const BESIDE: (i32, i32) = (3, 4);
+/// How far from a block being put down a creature may stand and still be in its way, in blocks: more than a
+/// large block and a body are wide.
+const NEAR_A_BLOCK: i32 = 8;
 
 /// The limits of the creatures (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CreatureLimits {
     /// How many there are in the world at most.
     pub most: usize,
-    /// How many are moved in one tick at most: the others wait their turn.
+    /// How many are moved in one tick at most, and how many think: the others wait their turn.
     pub moved_per_tick: usize,
     /// How far from its player a client is told of them, in chunks.
     pub told_radius: i32,
@@ -234,17 +237,29 @@ impl Creatures {
         }
     }
 
-    /// The box of each, for who asks what stands somewhere.
-    pub(crate) fn boxes<'a>(
+    /// The box of each in the chunks around `at`, for who puts a block there.
+    pub(crate) fn boxes_near<'a>(
         &'a self,
+        at: BlockPos,
         kinds: &'a Kinds,
         bodies: &'a Bodies,
     ) -> impl Iterator<Item = Aabb> + 'a {
-        self.all.values().filter_map(|creature| {
-            let state = &creature.state;
-            let body = kinds.get(creature.kind)?.body_in(state.posture);
-            Some(bodies.of(Some(&body)).aabb(state.pos))
-        })
+        let corner = |by: i32| {
+            BlockPos::new(
+                at.x.saturating_add(by),
+                at.y.saturating_add(by),
+                at.z.saturating_add(by),
+            )
+            .chunk()
+        };
+        self.chunks_from((corner(-NEAR_A_BLOCK), corner(NEAR_A_BLOCK)))
+            .flat_map(|(_, ids)| ids)
+            .filter_map(move |id| {
+                let creature = self.all.get(id)?;
+                let state = &creature.state;
+                let body = kinds.get(creature.kind)?.body_in(state.posture);
+                Some(bodies.of(Some(&body)).aabb(state.pos))
+            })
     }
 
     /// The chunks where some are from the corner `low` to the corner `high`, both included.
@@ -291,7 +306,7 @@ impl Creatures {
             return;
         }
         let (aside, above) = BESIDE;
-        let (mut looked, mut woken) = (0, BTreeSet::new());
+        let (mut looked, mut woken, mut whole) = (0, BTreeSet::new(), BTreeSet::new());
         for cell in changed {
             let corner = |by: i32| {
                 BlockPos::new(
@@ -301,19 +316,24 @@ impl Creatures {
                 )
             };
             let (low, high) = (corner(-1), corner(1));
-            for (_, ids) in self.chunks_from((low.chunk(), high.chunk())) {
+            for (chunk, ids) in self.chunks_from((low.chunk(), high.chunk())) {
                 looked += 1;
-                let whole = looked > MOST_LOOKED_AROUND;
+                if looked > MOST_LOOKED_AROUND {
+                    whole.insert(chunk);
+                    continue;
+                }
                 woken.extend(ids.iter().copied().filter(|id| {
-                    whole
-                        || self.all.get(id).is_some_and(|creature| {
-                            let at = creature.state.pos.block();
-                            (low.x..=high.x).contains(&at.x)
-                                && (low.y..=high.y).contains(&at.y)
-                                && (low.z..=high.z).contains(&at.z)
-                        })
+                    self.all.get(id).is_some_and(|creature| {
+                        let at = creature.state.pos.block();
+                        (low.x..=high.x).contains(&at.x)
+                            && (low.y..=high.y).contains(&at.y)
+                            && (low.z..=high.z).contains(&at.z)
+                    })
                 }));
             }
+        }
+        for chunk in whole {
+            woken.extend(self.chunks.get(&chunk).into_iter().flatten().copied());
         }
         for id in woken {
             if self.all.get(&id).is_some_and(|it| it.thinks.is_some()) {
@@ -322,12 +342,13 @@ impl Creatures {
         }
     }
 
-    /// One tick: the minds whose time has come, then the bodies that move, `most` at most, those after the
-    /// last one moved first.
+    /// One tick: the minds whose time has come, the longest waiting first, then the bodies that move, those
+    /// after the last one moved first; `most` of each at most.
     fn tick(&mut self, kinds: &Kinds, land: Land<'_>, most: usize) {
         self.now += 1;
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
+            .take(most)
             .copied()
             .collect();
         for (at, id) in due {
@@ -427,7 +448,12 @@ pub(crate) fn floor_near(land: Land<'_>, kind: &Kind, at: BlockPos) -> Option<Su
         } else {
             step / 2 + 1
         };
-        let cell = SubBlockPos::from_block(BlockPos::new(at.x, at.y.saturating_add(up), at.z));
+        let cell = BlockPos::new(at.x, at.y.saturating_add(up), at.z);
+        // Past the world, a place in units comes round again.
+        if !cell.is_in_world() {
+            return None;
+        }
+        let cell = SubBlockPos::from_block(cell);
         let half = SUB_BLOCK_UNITS / 2;
         let feet = SubBlockPos::new(cell.x + half, cell.y, cell.z + half);
         let under = SubBlockPos::new(feet.x, feet.y - SUB_BLOCK_UNITS / 16, feet.z);

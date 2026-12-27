@@ -89,9 +89,10 @@ impl<'a> Game<'a> {
         if self.next <= self.now {
             self.think(does);
         }
+        let body = self.body();
         step_player(
             &mut self.state,
-            self.body(),
+            body,
             self.input,
             &self.world,
             &self.shipped.blocks,
