@@ -15,7 +15,7 @@ use crate::item::{ItemOp, LyingWrite, OwedChunk};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
-use crate::player::{GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
+use crate::player::{CooldownSave, GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied

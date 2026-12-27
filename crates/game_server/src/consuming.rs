@@ -64,6 +64,8 @@ struct UnderWay {
     since: Tick,
     /// In ticks.
     needed: u32,
+    /// How many ticks before the end of its cooldown it began: added to the next one.
+    early: u32,
     /// The blocks its player had broken and used by then: one more ends it.
     done: (u8, u8),
 }
@@ -241,7 +243,7 @@ fn consume(
                         // With the item, in the tick's batch: neither without the other.
                         let batch = items.saves();
                         if let Some(cooldown) = item.and_then(|item| item.cooldown.as_ref()) {
-                            cooldowns.start(way.kind, cooldown, now);
+                            cooldowns.start_after(way.kind, cooldown, now, way.early);
                             Cooldowns::save(&mut cooldowns, batch, *session, now);
                         }
                         if way.stack.is_some() {
@@ -282,9 +284,8 @@ fn consume(
             let item = kinds.get(kind).ok_or("no such item")?;
             let takes = item.consumed.as_ref().ok_or("it is not consumed")?;
             let cooldown = item.cooldown.as_ref();
-            if cooldown
-                .is_some_and(|it| cooldowns.left(&it.group, now) > limits.mining_tolerance_ticks)
-            {
+            let early = cooldown.map_or(0, |it| cooldowns.left(&it.group, now));
+            if early > limits.mining_tolerance_ticks {
                 return Err("its player still waits to use it again");
             }
             let rule: &ConsumedKind =
@@ -306,6 +307,7 @@ fn consume(
                 stack,
                 since: now,
                 needed: status_ticks(takes.takes_ms),
+                early,
                 done: (action.broken, action.used),
             })
         })();

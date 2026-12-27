@@ -78,7 +78,19 @@ impl Cooldowns {
     /// `item`, whose cooldown is `cooldown`, was used at `now`. What was left of the group's is added: a use
     /// let through a little early gains nothing.
     pub(crate) fn start(&mut self, item: ItemTypeId, cooldown: &Cooldown, now: Tick) {
-        let left = self.left(&cooldown.group, now);
+        self.start_after(item, cooldown, now, 0);
+    }
+
+    /// As [`Self::start`], for a use that took time and began `early` ticks before the last wait was over: they
+    /// are added, though that wait is over by now.
+    pub(crate) fn start_after(
+        &mut self,
+        item: ItemTypeId,
+        cooldown: &Cooldown,
+        now: Tick,
+        early: u32,
+    ) {
+        let left = self.left(&cooldown.group, now).max(early);
         let lasts = left.saturating_add(status_ticks(cooldown.lasts_ms));
         self.under_way.retain(|_, wait| wait.left(now) > 0);
         if !self.under_way.contains_key(&cooldown.group)

@@ -304,8 +304,8 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 11 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 11, 0, 0]).is_err());
-    // UiToClient variant 7, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[7, 0, 0, 0, 0, 0]).is_err());
+    // UiToClient variant 8, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[8, 0, 0, 0, 0, 0]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 5]).is_ok());
     assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 6]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());

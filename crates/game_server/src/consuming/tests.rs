@@ -534,4 +534,9 @@ fn the_next_one_begins_once_the_cooldown_is_over() {
     game.ticks(23);
     game.ask(Some("m:brew"));
     assert!(matches!(game.action().act, Act::Consuming { .. }));
+    // Begun 6 ticks early, which the next wait has more.
+    game.ticks(3);
+    assert_eq!(game.action().consumed, 3);
+    let now = *game.app.world().resource::<Tick>();
+    assert_eq!(game.get::<Cooldowns>().left("m:brew", now), 36);
 }

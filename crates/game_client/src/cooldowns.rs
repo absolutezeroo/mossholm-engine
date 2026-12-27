@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use game_content::items::Cooldown;
 use game_sim::{Items, TICK_HZ, Tick, status_ticks};
 use game_voxel::ItemTypeId;
+use lightyear::prelude::LocalTimelineShift;
 
 /// How long a use sent counts without a word of the server.
 const UNANSWERED: u32 = 2 * TICK_HZ;
@@ -55,6 +56,14 @@ impl Cooldowns {
         });
     }
 
+    /// The client's clock jumped by `delta`: what it counted itself moves with it, never what the server told.
+    fn shift(&mut self, delta: i32) {
+        for sent in self.0.values_mut().filter_map(|known| known.sent.as_mut()) {
+            sent.since = sent.since.wrapping_add_signed(delta);
+            sent.until = sent.until.wrapping_add_signed(delta);
+        }
+    }
+
     fn wait(&self, group: &str, now: Tick) -> Option<Wait> {
         let known = self.0.get(group)?;
         let sent = known
@@ -81,7 +90,11 @@ impl Cooldowns {
 
 /// Once, by who hears the server.
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<Cooldowns>();
+    app.init_resource::<Cooldowns>().add_observer(
+        |shift: On<'_, '_, LocalTimelineShift>, mut cooldowns: ResMut<'_, Cooldowns>| {
+            cooldowns.shift(shift.delta);
+        },
+    );
     crate::session::reset_on_leave::<Cooldowns>(app);
 }
 
@@ -157,5 +170,17 @@ mod tests {
         cooldowns.sent(&cooldown(), Tick(240));
         cooldowns.tell(&items(), ItemTypeId(0), (205, 235));
         assert!(waits(&cooldowns, 269));
+    }
+
+    #[test]
+    fn a_clock_that_jumps_takes_what_was_sent_along() {
+        let mut cooldowns = Cooldowns::default();
+        cooldowns.sent(&cooldown(), Tick(500));
+        cooldowns.shift(-100);
+        assert!(waits(&cooldowns, 429) && !waits(&cooldowns, 430));
+        // The server's answer, at its own ticks, counts and stays.
+        cooldowns.tell(&items(), ItemTypeId(0), (402, 432));
+        cooldowns.shift(-100);
+        assert!(waits(&cooldowns, 431) && !waits(&cooldowns, 432));
     }
 }
