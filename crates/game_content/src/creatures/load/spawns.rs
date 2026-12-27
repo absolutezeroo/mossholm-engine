@@ -20,7 +20,7 @@ impl Checks<'_> {
                     with_land.one_in
                 ));
             }
-            self.group("with_land.group", with_land.group);
+            self.group_size("with_land.group", with_land.group);
             if spawn.place.under_sky == Some(false) {
                 self.refuse(
                     "`with_land`: those come on the surface, never where `under_sky` is `false`"
@@ -37,7 +37,7 @@ impl Checks<'_> {
             self.within("over_time.every_s", over_time.every_s, SPAWN_EVERY_S_RANGE);
             self.within("over_time.near", over_time.near, SPAWN_NEAR_RANGE);
             self.span("over_time.away", over_time.away, SPAWN_AWAY_RANGE);
-            self.group("over_time.group", over_time.group);
+            self.group_size("over_time.group", over_time.group);
             if over_time.most_near == 0 {
                 self.refuse("`over_time.most_near` is 0: none ever comes".to_owned());
             }
@@ -80,7 +80,7 @@ impl Checks<'_> {
         Some(spawn)
     }
 
-    fn group(&mut self, at: &str, (least, most): (u8, u8)) {
+    fn group_size(&mut self, at: &str, (least, most): (u8, u8)) {
         if least == 0 || least > most || most > MAX_SPAWN_GROUP {
             self.refuse(format!(
                 "`{at}` is ({least}, {most}), expected the least first, 1 to {MAX_SPAWN_GROUP}"

@@ -129,7 +129,7 @@ fn bone(animator: &CreatureAnimator, name: Option<&String>) -> Option<Entity> {
 }
 
 /// What the calls made since the last frame sound like, from the mouths that made them.
-fn call(
+pub(in crate::character) fn call(
     (called, creatures, looks): (Res<'_, Called>, Res<'_, Creatures>, Res<'_, Looks>),
     (shown, bodies): (Res<'_, ShownCreatures>, Res<'_, Bodies>),
     animators: Query<'_, '_, &CreatureAnimator>,

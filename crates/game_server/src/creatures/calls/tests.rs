@@ -90,7 +90,10 @@ fn one_gets_used_to_the_same_work() {
     };
     let (first, second) = (works(0), works(3));
     assert!((first - WORK_HEARD).abs() < 0.01 && second < first);
-    let last = (0..100).map(|_| works(0)).last().unwrap();
+    for _ in 0..99 {
+        works(0);
+    }
+    let last = works(0);
     assert!((last - WORK_HEARD * NEVER_USED_TO).abs() < 0.01, "{last}");
     assert!((works(40) - WORK_HEARD).abs() < 0.01);
 }

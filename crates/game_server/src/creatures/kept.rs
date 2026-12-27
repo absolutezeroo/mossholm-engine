@@ -18,8 +18,7 @@ use game_sim::{Blocks, Bodies, Doing, TICK_HZ, VoxelWorld, overlaps_solid};
 use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 
 use super::{
-    Comes, Creature, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land,
-    floor_near,
+    Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land, floor_near,
 };
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 

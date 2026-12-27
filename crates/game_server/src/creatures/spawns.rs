@@ -450,7 +450,7 @@ impl Creatures {
         self.chunks_from(corners(at.block(), far.ceil() as i32))
             .filter_map(|(_, there)| there.get(&kind))
             .flatten()
-            .filter(|id| (self.all.get(id)).is_some_and(|other| apart(other.state.pos, at) <= far))
+            .filter(|&id| (self.all.get(id)).is_some_and(|other| apart(other.state.pos, at) <= far))
             .count()
     }
 }

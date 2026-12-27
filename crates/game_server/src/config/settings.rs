@@ -1547,7 +1547,7 @@ server_settings! {
         /// How many creatures there are in the world at most (`creatures.rs`, ADR 0096).
         creatures_most: u32 = DEFAULT_CREATURES_MOST, range(CREATURES_MOST_RANGE),
             format!(
-                "Creatures there may be in the world: past it, none is added. Range: {} to {}.",
+                "Creatures there may be in the world: past it, only saved ones still come back. Range: {} to {}.",
                 CREATURES_MOST_RANGE.start(),
                 CREATURES_MOST_RANGE.end()
             );

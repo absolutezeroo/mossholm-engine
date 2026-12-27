@@ -587,7 +587,7 @@
     // The same for what a player who dies leaves there, in the worlds where they do.
     // Range: 0 to 86400.
     death_drop_lifetime_s: 1800,
-    // Creatures there may be in the world: past it, none is added. Range: 0 to 20000.
+    // Creatures there may be in the world: past it, only saved ones still come back. Range: 0 to 20000.
     creatures_most: 2000,
     // Creatures moved per tick, in all, and creatures that think: past it they do in
     // turn. One that stands still counts for none. Range: 16 to 16384.

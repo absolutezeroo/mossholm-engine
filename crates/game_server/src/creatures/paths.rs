@@ -258,8 +258,9 @@ impl Search<'_> {
             .cycle()
             .skip(1)
             .zip(flat.iter().cycle().skip(1));
-        for (((x, z), flat), ((aside_x, aside_z), beside)) in BESIDE.iter().zip(flat).zip(turned) {
-            if flat && *beside {
+        for (((x, z), flat), ((aside_x, aside_z), next_flat)) in BESIDE.iter().zip(flat).zip(turned)
+        {
+            if flat && *next_flat {
                 let across = (x + aside_x, z + aside_z);
                 self.go(index, at, beside(middle, across), start);
             }

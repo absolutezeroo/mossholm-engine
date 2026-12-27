@@ -69,7 +69,7 @@ struct Shown {
 
 /// The creatures drawn, and the kits of their kinds.
 #[derive(Resource, Default, Debug)]
-struct ShownCreatures {
+pub(super) struct ShownCreatures {
     all: HashMap<CreatureId, Shown>,
     kits: HashMap<CreatureName, Kit>,
     /// The materials they came with, once spawned.
