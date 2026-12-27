@@ -17,7 +17,7 @@ use crate::mechanisms::{FlowRules, TouchRules};
 use crate::world::ChunkSaves;
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
-const ITEMS: [(&str, &str); 6] = [
+const ITEMS: [(&str, &str); 7] = [
     ("bowl.ron", "(stack: (max: 2))"),
     ("stick.ron", "()"),
     // A second, 30 ticks.
@@ -35,6 +35,11 @@ const ITEMS: [(&str, &str); 6] = [
     (
         "bane.ron",
         r#"(consumed: (takes_s: 1, gauges: [(gauge: "m:life", by: -50, harm: "m:bane")]))"#,
+    ),
+    // Three ticks, then thirty.
+    (
+        "brew.ron",
+        "(consumed: (takes_s: 0.1), cooldown: (lasts_s: 1))",
     ),
     // Neither ever, nor always.
     (
@@ -123,6 +128,7 @@ impl Game {
                 PlayerAction::default(),
                 gauges,
                 Statuses::default(),
+                Cooldowns::default(),
                 PaysForBlocks,
             ))
             .id();
@@ -485,4 +491,47 @@ fn nothing_is_consumed_while_the_world_saves_nothing() {
     game.ticks(40);
     assert_eq!((game.life(), game.action().consumed), (10_000, 0));
     assert_eq!(game.held(), [stack(0, "m:broth", 1)]);
+}
+
+/// The cooldown starts once it is consumed, is saved with what went, and keeps the next one from beginning; a
+/// start a little before its end is one that waited for it, and gains nothing.
+#[test]
+fn the_next_one_begins_once_the_cooldown_is_over() {
+    let mut game = Game::new();
+    game.app
+        .world_mut()
+        .resource_mut::<EditLimits>()
+        .mining_tolerance_ticks = 0;
+    game.give("m:brew", 3);
+    game.ask(Some("m:brew"));
+    game.ticks(2);
+    assert_eq!(game.action().consumed, 0);
+    game.ticks(1);
+    assert_eq!(game.action().consumed, 1);
+    let saves = game.app.world().resource::<ChunkSaves>();
+    let saved = saves.pending_cooldowns();
+    assert_eq!(saved.len(), 1);
+    let held = &saved[0].cooldowns[0];
+    assert_eq!((held.name.as_str(), held.left), ("m:brew", 30));
+
+    // Long enough after the last start, yet too soon.
+    game.ticks(28);
+    game.ask(Some("m:brew"));
+    assert_eq!(
+        (game.action().act, game.get::<Consuming>().refused),
+        (Act::Nothing, 1)
+    );
+    game.ask(Some("m:brew"));
+    assert!(matches!(game.action().act, Act::Consuming { .. }));
+
+    // What a client may be ahead by is let through.
+    game.ticks(3);
+    assert_eq!(game.action().consumed, 2);
+    game.app
+        .world_mut()
+        .resource_mut::<EditLimits>()
+        .mining_tolerance_ticks = 6;
+    game.ticks(23);
+    game.ask(Some("m:brew"));
+    assert!(matches!(game.action().act, Act::Consuming { .. }));
 }

@@ -1,7 +1,7 @@
 # What an item can do: the components of items
 
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
-improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`),
+improvements of the sections that exist. Written so far: the first part of C1 (`costs` with `mine` and `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`),
 2026-12-27, not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
@@ -208,8 +208,9 @@ share it.
 
 - It starts when a use **succeeded**: consumed, thrown, released, worked, or told to a script. Not when it was refused.
 - It is the player's, not the stack's: throwing the item away and picking it up changes nothing.
+- An item whose use puts a block down and is not consumed has none: refused at load, since nothing would wait.
 - Its end is a tick, sent to its own player only. The client starts its own at once and takes the server's when it
-  comes: this is what `interact`'s own missing cooldown lacked (ADR 0041), a refusal only the server knew.
+  comes; without a word of the server for two seconds, it forgets it: this is what `interact`'s own missing cooldown lacked (ADR 0041), a refusal only the server knew.
 - Saved with the player as a time left, like a status, so that leaving is no way round it.
 - `cooldown_left(player, group)` and `start_cooldown(player, group, seconds)` for the scripts; 0 ends it.
 
@@ -219,9 +220,11 @@ share it.
 | The button is held through it | the next use starts when it ends, for `consumed`; not for the others |
 | 64 groups under way | the one with the least left gives its place |
 | Death | it goes on |
-| The two sides disagree by a tick | the tolerance that consuming has |
+| The two sides disagree by a tick | the tolerance that consuming has; what was left is added to the next one, so that nothing is gained |
 | `/scripts reload`, a pack that changes the time | what is under way keeps its end |
-| Shown | a veil over every slot of the group that goes down with time; colour, direction or none in `slot` of the `.ron` screens |
+| Shown | a veil over every slot of the group that goes down with time: `cooldown_color` (all transparent: none) and `cooldown_edge` in `slot` of the `.ron` screens and of the bar |
+| Whoever does not pay for items | it waits all the same: a cooldown is a rule of use, not a price |
+| Its item leaves the content | what is left is kept and saved, unused, until it is over |
 
 ### Description
 

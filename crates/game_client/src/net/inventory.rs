@@ -11,9 +11,12 @@ use game_protocol::{
     ClientIntent, Container, Label, MAX_SLOT_CHANGES, RecipeStop, ScreenValue, Seen, SlotAction,
     SlotChange, SlotRef, UiToClient, WireStack,
 };
+use game_sim::Items;
 use game_voxel::ItemTypeId;
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageReceiver, MessageSender};
+
+use crate::cooldowns::Cooldowns;
 
 /// The definitions of the server's screens, from its registry snapshot: a screen's number is
 /// its place among them.
@@ -241,6 +244,8 @@ impl InventoryMirror {
                 self.labels.insert(mark, label);
                 None
             }
+            // Of the player, not of what it holds: `apply_inventory_messages` keeps it.
+            UiToClient::Cooldown { .. } => None,
             UiToClient::OpenScreen { session, screen } => {
                 // Its container, if it has one, is told after.
                 self.container = None;
@@ -292,6 +297,7 @@ impl InventoryMirror {
 pub(crate) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<InventoryMirror>(app);
     crate::session::reset_on_leave::<ServerScreens>(app);
+    crate::cooldowns::plugin(app);
     // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<InventoryMirror>()
         .init_resource::<ServerScreens>()
@@ -313,10 +319,16 @@ fn apply_inventory_messages(
     mut links: Query<'_, '_, &mut MessageReceiver<UiToClient>>,
     mut mirror: ResMut<'_, InventoryMirror>,
     mut told: MessageWriter<'_, ScreenTold>,
+    mut cooldowns: ResMut<'_, Cooldowns>,
+    items: Option<Res<'_, Items>>,
 ) {
     for mut receiver in &mut links {
         for message in receiver.receive() {
-            if let Some(screen) = mirror.apply(message) {
+            if let UiToClient::Cooldown { item, since, until } = message {
+                if let Some(items) = &items {
+                    cooldowns.tell(items, item, (since, until));
+                }
+            } else if let Some(screen) = mirror.apply(message) {
                 told.write(screen);
             }
         }

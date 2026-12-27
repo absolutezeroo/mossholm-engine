@@ -7,6 +7,7 @@
 
 mod abilities;
 mod assets;
+mod cooldowns;
 mod identity;
 mod ids;
 mod join;
@@ -21,6 +22,7 @@ use crate::schedule::ServerSet;
 
 pub(crate) use abilities::{follow_rights, move_abilities};
 pub use assets::{ServedAssets, ServedAssetsError};
+pub(crate) use cooldowns::{Cooldowns, tell_cooldowns};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
 pub use join::ticks_of_ms;
@@ -43,6 +45,7 @@ pub(crate) use saves::GaugeSaves;
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {
+    app.register_required_components::<SessionPlayer, Cooldowns>();
     app.init_resource::<JoinLimits>()
         .init_resource::<Sessions>()
         .configure_sets(

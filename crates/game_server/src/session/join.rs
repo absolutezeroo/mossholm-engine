@@ -32,8 +32,8 @@ use bevy::ecs::relationship::Relationship;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{
-    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredGauge, StoredGrants,
-    StoredStatus,
+    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredCooldown, StoredGauge,
+    StoredGrants, StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
 use game_sim::{Bodies, GaugeNames, Tick};
@@ -342,6 +342,8 @@ struct Joined {
     gauges: Vec<StoredGauge>,
     /// The statuses it had.
     statuses: Vec<StoredStatus>,
+    /// What it waited for before it used items again.
+    cooldowns: Vec<StoredCooldown>,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -378,6 +380,8 @@ enum Step {
         gauges: Vec<StoredGauge>,
         /// The statuses it had (none for a new player).
         statuses: Vec<StoredStatus>,
+        /// What it waited for before it used items again (nothing for a new player).
+        cooldowns: Vec<StoredCooldown>,
     },
 }
 
@@ -450,6 +454,7 @@ pub(crate) fn advance_joins(
                 inventory,
                 gauges,
                 statuses,
+                cooldowns,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -463,6 +468,7 @@ pub(crate) fn advance_joins(
                     inventory,
                     gauges,
                     statuses,
+                    cooldowns,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

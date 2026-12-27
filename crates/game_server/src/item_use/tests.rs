@@ -48,6 +48,8 @@ impl Game {
                     "(durability: (max: 5, costs: (use: 3), at_end: broken))",
                 ),
                 ("stick.ron", "()"),
+                ("horn.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
+                ("pipe.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
             ],
             ..engine
         };
@@ -96,6 +98,7 @@ impl Game {
                 }]),
                 PlayerAction::default(),
                 UsingItem::default(),
+                Cooldowns::default(),
                 PaysForBlocks,
             ))
             .id();
@@ -299,4 +302,53 @@ fn a_tick_far_ahead_delays_nothing() {
     using.ask(Tick(1_000_000), held, None);
     game.ticks(1);
     assert_eq!(game.told().len(), 1);
+}
+
+/// Whoever holds it back or not, whatever of its group is used, and even by one who pays for nothing.
+#[test]
+fn an_item_waits_for_the_cooldown_of_its_group() {
+    let mut game = Game::new();
+    let player = game.player;
+    (game.app.world_mut().entity_mut(player)).remove::<PaysForBlocks>();
+    let items = game.app.world().resource::<Items>();
+    let (horn, pipe) = (
+        items.id_of("m:horn").unwrap(),
+        items.id_of("m:pipe").unwrap(),
+    );
+    game.use_it(horn, None, 1);
+    let started = game.app.world().resource::<Tick>().0;
+    assert_eq!((game.told().len(), game.refused()), (1, 0));
+
+    game.use_it(pipe, None, BETWEEN_USES);
+    assert_eq!((game.told().len(), game.refused()), (1, 1));
+    game.use_it(game.other, None, BETWEEN_USES);
+    assert_eq!((game.told().len(), game.refused()), (2, 1));
+
+    // A second, 30 ticks: refused at the last one.
+    let now = game.app.world().resource::<Tick>().0;
+    game.ticks(started + 29 - now - 1);
+    game.use_it(pipe, None, 1);
+    assert_eq!((game.told().len(), game.refused()), (2, 2));
+    game.use_it(pipe, None, BETWEEN_USES);
+    assert_eq!((game.told().len(), game.refused()), (3, 2));
+
+    let saves = game.app.world().resource::<ChunkSaves>();
+    let saved = saves.pending_cooldowns();
+    let held: Vec<_> = (saved[0].cooldowns.iter())
+        .map(|held| (held.name.as_str(), held.left, held.lasts))
+        .collect();
+    assert_eq!((saved.len(), held), (1, vec![("m:horns", 30, 30)]));
+}
+
+/// A use refused for something else starts nothing.
+#[test]
+fn a_use_refused_starts_no_cooldown() {
+    let mut game = Game::new();
+    let horn = (game.app.world().resource::<Items>()).id_of("m:horn");
+    // It holds none.
+    game.use_it(horn.unwrap(), None, 1);
+    assert_eq!(game.refused(), 1);
+    let cooldowns = game.app.world().get::<Cooldowns>(game.player).unwrap();
+    let now = *game.app.world().resource::<Tick>();
+    assert_eq!(cooldowns.left("m:horns", now), 0);
 }

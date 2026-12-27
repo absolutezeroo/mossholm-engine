@@ -208,4 +208,11 @@ pub enum UiToClient {
     },
     /// What the stacks of that [`WireStack::mark`] show, sent before the slots that hold one.
     Label { mark: u32, label: Label },
+    /// This player waits from the tick `since` to the tick `until`, both of the server's, before they use
+    /// `item` again or any item of its cooldown's group. No wait is left when both are the same.
+    Cooldown {
+        item: ItemTypeId,
+        since: u32,
+        until: u32,
+    },
 }

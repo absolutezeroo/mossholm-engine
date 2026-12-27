@@ -604,6 +604,7 @@ pub(super) fn draw(
             count: recipe.gives.first().map_or(1, |&(_, count)| count),
             icon: icons.0.get(&entry.item).and_then(Option::as_ref),
             left: None,
+            cooldown: None,
         };
         let lacking = entry.elsewhere.is_some() || !held.pays(recipe, size(grid));
         commands.entity(entity).with_children(|cell| {
@@ -678,6 +679,7 @@ pub(super) fn draw_tabs(
             count: 1,
             icon: icon.and_then(Option::as_ref),
             left: None,
+            cooldown: None,
         };
         commands.entity(entity).with_children(|node| {
             draw_stack(node, &shown, style, screen.scale, &theme);
@@ -740,6 +742,7 @@ pub(super) fn ghosts(
             count: pick.count,
             icon: icons.0.get(&pick.item).and_then(Option::as_ref),
             left: None,
+            cooldown: None,
         };
         commands.entity(slot).with_children(|slot| {
             // Apart from what the slot holds, which is drawn again on its own.

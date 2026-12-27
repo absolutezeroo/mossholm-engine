@@ -17,8 +17,9 @@ use super::LoadRequest;
 use crate::item::{MAX_PLAYER_STACKS, StoredStack, stacks_of};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::{
-    MAX_GAUGE_NAME_LEN, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, StoredGauge,
-    StoredStatus, player_id_from_db,
+    MAX_COOLDOWN_NAME_LEN, MAX_GAUGE_NAME_LEN, MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES,
+    MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, StoredCooldown, StoredGauge, StoredStatus,
+    player_id_from_db,
 };
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
@@ -41,6 +42,8 @@ pub struct StoredPlayer {
     pub gauges: Vec<StoredGauge>,
     /// The statuses it has, in name order.
     pub statuses: Vec<StoredStatus>,
+    /// What it waits for before it uses items again, in name order.
+    pub cooldowns: Vec<StoredCooldown>,
 }
 
 /// What the database knows of an identity.
@@ -124,7 +127,7 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player, state, grants, items, gauges and statuses, read in **one** read transaction: they are the
+/// `identity`'s player, state, grants, items, gauges, statuses and cooldowns, read in **one** read transaction: they are the
 /// ones committed with the identity seen, never a later tick's rows beside an earlier one (the
 /// same rule as a chunk's checkpoint and journal).
 ///
@@ -186,6 +189,15 @@ pub(super) async fn load_player_with(
     .bind(i64::try_from(MAX_STATUS_NAME_LEN).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
+    let cooldowns: Vec<(Option<String>, i64, i64)> = sqlx::query_as(
+        "SELECT CASE WHEN length(CAST(name AS BLOB)) <= ?3 THEN name END, left_ticks, lasts_ticks \
+         FROM player_cooldown WHERE player = ?1 ORDER BY name LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_SAVED_COOLDOWNS + 1).unwrap_or(i64::MAX))
+    .bind(i64::try_from(MAX_COOLDOWN_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying, noclip)) = state else {
@@ -218,6 +230,19 @@ pub(super) async fn load_player_with(
             ),
         ));
     }
+    if cooldowns.len() > MAX_SAVED_COOLDOWNS {
+        return Err(DbError::corrupt(
+            "player_cooldown",
+            format!(
+                "player {} has more than {MAX_SAVED_COOLDOWNS} cooldowns",
+                player.get()
+            ),
+        ));
+    }
+    let cooldowns = cooldowns
+        .into_iter()
+        .map(StoredCooldown::from_db)
+        .collect::<Result<Vec<_>, _>>()?;
     let statuses = statuses
         .into_iter()
         .map(|row| StoredStatus::from_db("player_status", row))
@@ -241,5 +266,6 @@ pub(super) async fn load_player_with(
         items,
         gauges,
         statuses,
+        cooldowns,
     }))
 }

@@ -19,6 +19,7 @@ use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
 use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering};
 use crate::inventory::Inventory;
+use crate::session::cooldowns::Cooldowns;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
 use crate::session::saves::LastSaved;
@@ -86,6 +87,7 @@ impl JoinContext<'_> {
                 inventory: Inventory::default(),
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -256,6 +258,7 @@ impl JoinContext<'_> {
             inventory: Inventory::default(),
             gauges: Vec::new(),
             statuses: Vec::new(),
+            cooldowns: Vec::new(),
         }
     }
 
@@ -297,6 +300,7 @@ impl JoinContext<'_> {
             inventory: Inventory::from_stored(stored.items),
             gauges: stored.gauges,
             statuses: stored.statuses,
+            cooldowns: stored.cooldowns,
         }
     }
 
@@ -323,6 +327,7 @@ impl JoinContext<'_> {
             inventory,
             gauges,
             statuses,
+            cooldowns,
         } = joined;
         // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -370,6 +375,7 @@ impl JoinContext<'_> {
                     crate::emotes::AskedEmote::default(),
                 ),
                 (inventory, gauges, held),
+                Cooldowns::entering(cooldowns, *self.tick),
             ))
             .insert(abilities)
             .id();

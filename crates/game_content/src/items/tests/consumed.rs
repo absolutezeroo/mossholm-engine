@@ -178,6 +178,7 @@ fn a_registry_refuses_what_no_file_may_say() {
             takes_ms,
             while_under,
         }),
+        cooldown: None,
         holds: None,
     };
     let under = |name: &str| (name.to_owned(), 1);

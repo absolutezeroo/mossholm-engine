@@ -183,6 +183,13 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
                 stop,
             }),
         (any::<u32>(), label()).prop_map(|(mark, label)| UiToClient::Label { mark, label }),
+        (any::<u16>(), any::<u32>(), any::<u32>()).prop_map(|(item, since, until)| {
+            UiToClient::Cooldown {
+                item: ItemTypeId(item),
+                since,
+                until,
+            }
+        }),
     ]
 }
 
@@ -523,6 +530,14 @@ fn golden_wire_format() {
                     .unwrap(),
                     bar: Some(LABEL_BAR_FULL / 2),
                 },
+            },
+        ),
+        (
+            "type 200 is waited for from tick 100 to tick 1000",
+            UiToClient::Cooldown {
+                item: ItemTypeId(200),
+                since: 100,
+                until: 1000,
             },
         ),
     ];

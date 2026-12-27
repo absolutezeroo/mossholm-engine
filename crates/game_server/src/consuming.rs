@@ -11,6 +11,9 @@
 //! stack it is of is no longer in the slot it was held in. Choosing another slot does not end it here:
 //! that message comes ahead of the ticks, and a client that means it says it stops.
 //!
+//! An item with a `cooldown` starts it once it is consumed, and none of its group begins before it is over
+//! (`session::cooldowns`).
+//!
 //! Where items are paid for, the stack in the player's selected slot must be of the type the
 //! client names. Elsewhere, whatever the content has may be consumed, and nothing is taken.
 //!
@@ -30,7 +33,7 @@ use crate::gauges::{
 };
 use crate::inventory::{ItemSystem, SelectedSlot, count_stocks};
 use crate::lying::LyingTurn;
-use crate::session::{GaugeSaves, Placing, SessionPlayer};
+use crate::session::{Cooldowns, GaugeSaves, Placing, SessionPlayer};
 use crate::world::WorldClock;
 
 /// Ticks between two starts of a player: each is sent to everyone who sees it. One asked sooner waits.
@@ -146,6 +149,7 @@ type Consumer = (
     &'static mut PlayerAction,
     &'static mut PlayerGauges,
     &'static mut Statuses,
+    &'static mut Cooldowns,
     &'static SessionPlayer,
     Option<&'static SelectedSlot>,
     Has<PaysForBlocks>,
@@ -174,8 +178,18 @@ fn consume(
         return;
     };
     let now = *tick;
-    for (player, mut consuming, mut action, mut gauges, mut statuses, session, slot, pays, dead) in
-        &mut players
+    for (
+        player,
+        mut consuming,
+        mut action,
+        mut gauges,
+        mut statuses,
+        mut cooldowns,
+        session,
+        slot,
+        pays,
+        dead,
+    ) in &mut players
     {
         // Read first: most players do nothing of it, and a mutable access marks what it touches changed.
         let asked = consuming.is_due(now);
@@ -196,7 +210,8 @@ fn consume(
                 }
             }
             if turn == Turn::Done {
-                let named = kinds.get(way.kind).map(|kind| kind.name.as_str());
+                let item = kinds.get(way.kind);
+                let named = item.map(|item| item.name.as_str());
                 let kind = named.and_then(|name| bodies.consumed.get(name));
                 let took = kind.ok_or("it is not consumed").and_then(|kind| {
                     let leaves = kind.leaves.as_deref();
@@ -224,8 +239,12 @@ fn consume(
                         }
                         .consumed(kind, &mut draw);
                         // With the item, in the tick's batch: neither without the other.
+                        let batch = items.saves();
+                        if let Some(cooldown) = item.and_then(|item| item.cooldown.as_ref()) {
+                            cooldowns.start(way.kind, cooldown, now);
+                            Cooldowns::save(&mut cooldowns, batch, *session, now);
+                        }
                         if way.stack.is_some() {
-                            let batch = items.saves();
                             saves.save(batch, *session, Some(gauges.reborrow()), Some(&statuses));
                         }
                         if let Some(item) = named {
@@ -262,6 +281,12 @@ fn consume(
             }
             let item = kinds.get(kind).ok_or("no such item")?;
             let takes = item.consumed.as_ref().ok_or("it is not consumed")?;
+            let cooldown = item.cooldown.as_ref();
+            if cooldown
+                .is_some_and(|it| cooldowns.left(&it.group, now) > limits.mining_tolerance_ticks)
+            {
+                return Err("its player still waits to use it again");
+            }
             let rule: &ConsumedKind =
                 (bodies.consumed.get(&item.name)).ok_or("it is not consumed")?;
             if !rule.may_begin(&rules, &gauges, clock.ticks()) {

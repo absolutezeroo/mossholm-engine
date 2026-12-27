@@ -8,6 +8,7 @@ use crate::{
 };
 
 mod consumed;
+mod cooldown;
 mod lying;
 mod wear;
 
@@ -70,6 +71,7 @@ fn a_placeable_block_makes_the_item_that_places_it() {
             places: Some("mymod:floor".to_owned()),
             tool: None,
             consumed: None,
+            cooldown: None,
             holds: None,
         }
     );
@@ -186,6 +188,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
         places: places.map(str::to_owned),
         tool: None,
         consumed: None,
+        cooldown: None,
         holds: None,
     };
     assert_eq!(

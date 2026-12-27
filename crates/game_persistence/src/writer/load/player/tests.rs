@@ -17,9 +17,10 @@ use crate::test_support::{
 };
 use crate::writer::load::LoadRequest;
 use crate::{
-    DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer,
-    PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack, StatusSave,
-    StoredGauge, StoredGrants, StoredStack, StoredStatus, TickBatch, TryLoadError, WorldDb,
+    CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot,
+    NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack,
+    StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredStack, StoredStatus, TickBatch,
+    TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -122,6 +123,7 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         items: Vec::new(),
         gauges: Vec::new(),
         statuses: Vec::new(),
+        cooldowns: Vec::new(),
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -195,6 +197,7 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 items: Vec::new(),
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             }
         );
         // The next load sees the join.
@@ -523,9 +526,9 @@ fn a_players_stacks_come_with_it_in_slot_order() {
     }
 }
 
-/// A player comes back with what it had of its gauges, and its statuses.
+/// A player comes back with what it had of its gauges, its statuses, and what it waits for.
 #[test]
-fn a_player_is_loaded_with_its_gauges_and_its_statuses() {
+fn a_player_is_loaded_with_its_gauges_its_statuses_and_its_cooldowns() {
     let temp = TempDir::new("player-load-gauges");
     let WorldDb {
         mut client,
@@ -546,6 +549,11 @@ fn a_player_is_loaded_with_its_gauges_and_its_statuses() {
             left,
         })
         .into();
+    let waiting = vec![StoredCooldown {
+        name: "a:horn".to_owned(),
+        left: 40,
+        lasts: 900,
+    }];
     let batch = TickBatch {
         gauge_saves: vec![GaugeSave {
             player: id(1),
@@ -557,12 +565,18 @@ fn a_player_is_loaded_with_its_gauges_and_its_statuses() {
             session: PlayerSession::FIRST,
             statuses: lasting.clone(),
         }],
+        cooldown_saves: vec![CooldownSave {
+            player: id(1),
+            session: PlayerSession::FIRST,
+            cooldowns: waiting.clone(),
+        }],
         ..creating(1, 7, 10)
     };
     client.call_blocking(Request::CommitTick(batch)).unwrap();
     let dev = IdentityKey::dev_client;
     let loaded = found(load(&player_loads, dev(7)));
     assert_eq!((loaded.gauges, loaded.statuses), (held, lasting));
+    assert_eq!(loaded.cooldowns, waiting);
     drop((client, player_loads));
     writer.shutdown().unwrap();
 }

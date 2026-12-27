@@ -198,6 +198,7 @@ targeted `pub use` in `lib.rs`.
 | What players have of the gauges, `/gauge` (ADR 0086) | `src/gauges.rs`, `src/commands/gauge.rs` | Sessions and players, "Gauges" |
 | What lasts on a player, `/status` (ADR 0086) | `src/gauges/status.rs`, `src/commands/status.rs` | Sessions and players, "Statuses" |
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
+| What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
 | What harms a player, death and coming back, `/harm` (ADR 0086) | `src/gauges/`, `src/mechanisms/touch.rs`, `src/commands/harm.rs` | Sessions and players, "Harm and death" |
 | The hour, `/time` | `src/skies.rs`, `src/skies/`, `src/commands/time.rs` | The world in memory, "The hour" |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |

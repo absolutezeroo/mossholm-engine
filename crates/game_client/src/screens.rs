@@ -36,6 +36,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use bevy::ui::UiSystems;
 use game_content::screens::Screen;
 
 use crate::schedule::ClientSet;
@@ -99,6 +100,11 @@ pub fn plugin(app: &mut App) {
         .add_observer(pick::click_slot)
         .add_observer(made::click)
         .add_observer(book::click)
+        .add_systems(
+            PostUpdate,
+            // The bar's too, and those drawn this frame.
+            slots::size_veils.before(UiSystems::Layout),
+        )
         .add_systems(
             Update,
             (

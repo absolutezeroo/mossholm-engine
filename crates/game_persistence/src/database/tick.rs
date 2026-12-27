@@ -145,6 +145,7 @@ impl Database {
         players::write_saves(tx, &batch.player_saves, now_ms).await?;
         players::write_gauges(tx, &batch.gauge_saves).await?;
         players::write_statuses(tx, &batch.status_saves).await?;
+        players::write_cooldowns(tx, &batch.cooldown_saves).await?;
         // Roles and grants after them: each cites a player whose row exists by now.
         permissions::write(tx, &batch.permissions, now_ms).await?;
         // With the rows of the tick, so no time they hold is ever ahead of the stored clock.

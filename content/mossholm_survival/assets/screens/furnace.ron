@@ -9,6 +9,7 @@
         item_inset: 1,
         count_color: "ffd7a8",
         wear_color: "ffa64d",
+        cooldown_color: "ffffff70",
         tip_color: "ffd7a8",
         tip_background: "45292af2",
     ),

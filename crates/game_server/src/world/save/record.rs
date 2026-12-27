@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange, MetaKey, ModWrite,
-    NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave,
-    SurfaceWrite, WorkRecord,
+    ChunkKey, CooldownSave, GaugeSave, ItemOp, ItemOwner, JournalEdit, LyingPlace, MetaChange,
+    MetaKey, ModWrite, NewPlayer, OwedGive, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
+    StatusSave, SurfaceWrite, WorkRecord,
 };
 use game_protocol::ItemId;
 use game_sim::Tick;
@@ -163,6 +163,22 @@ impl ChunkSaves {
         }
         self.players.statuses(save);
         true
+    }
+
+    /// Records `save`, every cooldown of a player (ADR 0023), as [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_cooldowns(&mut self, save: CooldownSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.cooldowns(save);
+        true
+    }
+
+    /// The cooldowns not taken into a batch yet.
+    #[cfg(test)]
+    pub(crate) fn pending_cooldowns(&self) -> Vec<CooldownSave> {
+        self.players.pending_cooldowns()
     }
 
     /// `text`, what the world keeps under `key` and counts from its clock (the day's anchor), rides

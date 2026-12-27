@@ -172,6 +172,7 @@ impl Server {
                 Requester {
                     areas: None,
                     judge: None,
+                    cooldown: None,
                     holds: None,
                     stocked: true,
                     asked_at: Tick(100),

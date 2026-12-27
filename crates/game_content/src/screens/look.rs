@@ -308,6 +308,11 @@ pub struct SlotLook {
     pub wear_height: Option<u16>,
     /// The side of the slot the bar runs along.
     pub wear_edge: Option<Direction>,
+    /// The veil over an item that its player must wait to use again, which goes away with the time left. All
+    /// transparent (`00000000`), there is none.
+    pub cooldown_color: Option<String>,
+    /// The side of the slot the veil goes down to.
+    pub cooldown_edge: Option<Direction>,
     /// The height of the item's name, shown while the pointer is on the slot.
     pub tip_size: Option<u16>,
     /// The colour of that name.
@@ -353,6 +358,8 @@ impl SlotLook {
             wear_color: text(&self.wear_color, &base.wear_color),
             wear_height: self.wear_height.or(base.wear_height),
             wear_edge: self.wear_edge.or(base.wear_edge),
+            cooldown_color: text(&self.cooldown_color, &base.cooldown_color),
+            cooldown_edge: self.cooldown_edge.or(base.cooldown_edge),
             tip_size: self.tip_size.or(base.tip_size),
             tip_color: text(&self.tip_color, &base.tip_color),
             tip_background: text(&self.tip_background, &base.tip_background),

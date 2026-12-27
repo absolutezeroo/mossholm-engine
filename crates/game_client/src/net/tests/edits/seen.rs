@@ -158,6 +158,7 @@ fn letting_go_and_opening_a_menu_are_told() {
     app.init_resource::<TargetedBlock>()
         .init_resource::<SelectedBlock>()
         .init_resource::<Consuming>()
+        .init_resource::<crate::cooldowns::Cooldowns>()
         .init_resource::<Hotbar>();
     for menu in [false, true] {
         game.mine(0, NEAR, None);

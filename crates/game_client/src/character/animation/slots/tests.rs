@@ -16,6 +16,7 @@ fn item(name: &str, class: &str) -> ItemType {
             speed: 100,
         }),
         consumed: None,
+        cooldown: None,
         holds: None,
     }
 }

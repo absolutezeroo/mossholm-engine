@@ -21,9 +21,9 @@ use game_protocol::ItemId;
 
 use crate::{
     ColumnKey, IdentityKey, LyingPlace, OwedChunk, OwedGive, OwedWhat, PlayerLookup, PlayerSession,
-    PlayerSnapshot, SkyRow, StoredCapability, StoredCellData, StoredGauge, StoredGrants,
-    StoredLying, StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredWork, SurfaceEntry,
-    TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
+    PlayerSnapshot, SkyRow, StoredCapability, StoredCellData, StoredCooldown, StoredGauge,
+    StoredGrants, StoredLying, StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredWork,
+    SurfaceEntry, TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -44,11 +44,12 @@ const LYING_STACKS: i64 = 20_261_227_180_000;
 const CELL_DATA: i64 = 20_261_227_210_000;
 const BLOCK_WORK: i64 = 20_261_227_230_000;
 const OWED: i64 = 20_261_227_233_000;
+const PLAYER_COOLDOWNS: i64 = 20_261_227_234_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 22] = [
+const MIGRATIONS: [(i64, &str); 23] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -137,11 +138,15 @@ const MIGRATIONS: [(i64, &str); 22] = [
         OWED,
         "b553a361122cc0d8c6b4b7ee103d760816e8b5fbe9117936df80528e9e9da739f099632287560a2e6a842de02e580a42",
     ),
+    (
+        PLAYER_COOLDOWNS,
+        "5f4bcbb887184e0295b22ca270032f707c31168ab8f1c45c79d25a1e61154f234275e1d844e7f3b04884c8636bea7927",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 15] = [
+const ROWS: [(i64, &[&str]); 16] = [
     (
         WORLD,
         &[
@@ -246,6 +251,13 @@ const ROWS: [(i64, &[&str]); 15] = [
         &[
             "INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
              VALUES (4611692615496105984, 0, 2, 'mossholm_survival:stone', 70, X'0A0B')",
+        ],
+    ),
+    (
+        PLAYER_COOLDOWNS,
+        &[
+            "INSERT INTO player_cooldown (player, name, left_ticks, lasts_ticks) \
+             VALUES (1, 'ns:horn', 90, 600)",
         ],
     ),
 ];
@@ -389,6 +401,15 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                     left,
                 };
                 vec![status("ns:slow", 2, Some(90)), status("ns:wet", 1, None)]
+            } else {
+                Vec::new()
+            },
+            cooldowns: if has(PLAYER_COOLDOWNS) {
+                vec![StoredCooldown {
+                    name: "ns:horn".to_owned(),
+                    left: 90,
+                    lasts: 600,
+                }]
             } else {
                 Vec::new()
             },

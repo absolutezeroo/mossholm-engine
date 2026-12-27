@@ -11,8 +11,9 @@ use crate::test_support::{
     TempDir, block_on, commit, edit, key, open_with_info, try_commit, uniform_checkpoint,
 };
 use crate::{
-    Checkpoint, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, NewPlayer, PlayerJoin,
-    PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredGauge, StoredStatus, TickBatch,
+    Checkpoint, CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, NewPlayer,
+    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown, StoredGauge,
+    StoredStatus, TickBatch,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -778,6 +779,96 @@ fn statuses_that_cannot_be_are_refused_before_anything_is_written() {
                 },
             )
             .await;
+            assert!(
+                matches!(refused, Err(DbError::InvalidBatch(_))),
+                "{saves:?}: {refused:?}"
+            );
+        }
+        db.close().await.unwrap();
+    });
+}
+
+fn cooldowns(raw: u32, at_session: u32, held: &[(&str, u32, u32)]) -> CooldownSave {
+    CooldownSave {
+        player: id(raw),
+        session: session(at_session),
+        cooldowns: held
+            .iter()
+            .map(|&(name, left, lasts)| StoredCooldown {
+                name: name.to_owned(),
+                left,
+                lasts,
+            })
+            .collect(),
+    }
+}
+
+/// As the statuses: whole, and by the session that holds the player alone.
+#[test]
+fn cooldowns_are_replaced_whole_by_the_session_that_holds_the_player() {
+    let temp = TempDir::new("players-cooldowns");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        let first = cooldowns(1, 1, &[("a:horn", 90, 600), ("b:rod", 5, 5)]);
+        let created = TickBatch {
+            new_players: vec![new_player(1, 1)],
+            cooldown_saves: vec![first],
+            ..TickBatch::default()
+        };
+        commit(&db, created).await;
+        let next = TickBatch {
+            joins: vec![join(1, 1)],
+            cooldown_saves: vec![cooldowns(1, 2, &[("b:rod", 3, 5)])],
+            ..TickBatch::default()
+        };
+        commit(&db, next).await;
+        let stale = TickBatch {
+            cooldown_saves: vec![cooldowns(1, 1, &[])],
+            ..TickBatch::default()
+        };
+        let stale = try_commit(&db, stale).await;
+        assert!(
+            matches!(stale, Err(DbError::StaleSession { .. })),
+            "{stale:?}"
+        );
+        let held: Vec<(String, i64, i64)> =
+            sqlx::query_as("SELECT name, left_ticks, lasts_ticks FROM player_cooldown")
+                .fetch_all(db.writer())
+                .await
+                .unwrap();
+        assert_eq!(held, [("b:rod".to_owned(), 3, 5)]);
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn cooldowns_that_cannot_be_are_refused_before_anything_is_written() {
+    let long = "a:".to_owned() + &"b".repeat(crate::MAX_COOLDOWN_NAME_LEN);
+    let many: Vec<String> = (0..=crate::MAX_SAVED_COOLDOWNS)
+        .map(|number| format!("a:c{number}"))
+        .collect();
+    let many: Vec<_> = many.iter().map(|name| (name.as_str(), 1, 1)).collect();
+    let temp = TempDir::new("players-cooldowns-odd");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        for saves in [
+            vec![cooldowns(1, 1, &[("a:Horn", 1, 1)])],
+            vec![cooldowns(1, 1, &[(&long, 1, 1)])],
+            vec![cooldowns(1, 1, &[("a:horn", 0, 1)])],
+            vec![cooldowns(1, 1, &[("a:horn", 2, 1)])],
+            vec![cooldowns(1, 1, &[("a:horn", 1, u32::MAX)])],
+            vec![cooldowns(1, 1, &[("a:horn", 1, 1), ("a:horn", 2, 2)])],
+            vec![cooldowns(1, 1, &many)],
+            vec![cooldowns(1, 1, &[]), cooldowns(1, 1, &[])],
+            // Not the session the tick gives it.
+            vec![cooldowns(1, 2, &[("a:horn", 1, 1)])],
+        ] {
+            let batch = TickBatch {
+                new_players: vec![new_player(1, 1)],
+                cooldown_saves: saves.clone(),
+                ..TickBatch::default()
+            };
+            let refused = try_commit(&db, batch).await;
             assert!(
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{saves:?}: {refused:?}"

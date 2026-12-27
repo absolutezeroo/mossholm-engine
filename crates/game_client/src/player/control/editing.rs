@@ -18,6 +18,7 @@ use super::consuming::Consuming;
 use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
+use crate::cooldowns::Cooldowns;
 use crate::creatures::Creatures;
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
@@ -137,7 +138,11 @@ pub(crate) fn edit_from_mouse(
     world: Res<'_, VoxelWorld>,
     tick: Res<'_, Tick>,
     cooldown: Res<'_, LocalEditCooldown>,
-    (mut mining, mut consuming): (ResMut<'_, Mining>, ResMut<'_, Consuming>),
+    (mut mining, mut consuming, mut cooldowns): (
+        ResMut<'_, Mining>,
+        ResMut<'_, Consuming>,
+        ResMut<'_, Cooldowns>,
+    ),
     mut senders: Senders<'_, '_>,
 ) -> Option<Edit> {
     let grabbed = windows
@@ -157,6 +162,7 @@ pub(crate) fn edit_from_mouse(
                 items.as_deref(),
                 None,
                 *tick,
+                &mut cooldowns,
                 &mut senders,
             );
         }
@@ -178,6 +184,7 @@ pub(crate) fn edit_from_mouse(
                     items.as_deref(),
                     Some(hit.block),
                     *tick,
+                    &mut cooldowns,
                     &mut senders,
                 );
             }
@@ -238,22 +245,31 @@ fn used_item(held: HotbarSlot, items: Option<&Items>) -> Option<ItemTypeId> {
 }
 
 /// Tells the server, once a press, that what is in hand was used on the block `at`, or on none
-/// (`ClientIntent::UseItem`): what comes of it is a mod's.
+/// (`ClientIntent::UseItem`): what comes of it is a mod's. Nothing while it waits for its cooldown.
 fn use_in_hand(
     held: HotbarSlot,
     items: Option<&Items>,
     at: Option<BlockPos>,
     tick: Tick,
+    cooldowns: &mut Cooldowns,
     senders: &mut Senders<'_, '_>,
 ) {
-    if let Some(item) = used_item(held, items)
-        && let Ok(mut sender) = senders.single_mut()
-    {
+    let Some(item) = used_item(held, items) else {
+        return;
+    };
+    let cooldown = (items.and_then(|items| items.get(item))).and_then(|it| it.cooldown.as_ref());
+    if cooldowns.waits(cooldown, tick) {
+        return;
+    }
+    if let Ok(mut sender) = senders.single_mut() {
         sender.send::<IntentChannel>(ClientIntent::UseItem {
             tick: tick.0,
             item,
             at,
         });
+        if let Some(cooldown) = cooldown {
+            cooldowns.sent(cooldown, tick);
+        }
     }
 }
 

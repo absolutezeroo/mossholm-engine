@@ -77,6 +77,8 @@ Chosen option: **1**.
 
 **Amendment (2026-12-27, mending):** `durability` gains `mends: [(with, percent, at)]`. Each entry is a recipe like any other (ADR 0092), made when the content loads, so that grids, the recipe book, `replaces` and blocks that work need nothing of their own. With it comes the default recorded above: without `at_end`, an item that something mends is `broken` at its end, and stays to be mended; one that nothing mends, or that is consumed, is still `gone`. The shipped tools are mended by a quarter with one of what they are made of. `/repair` (capability `mossholm.repair`, a cheat) records the new `ItemOp::Mend`, which keeps the stack's id.
 
+**Amendment (2026-12-27, cooldowns, pending the owner's approval):** a section `cooldown: (lasts_s, group)`, from 0.05 to 3600 s. It is the player's and not the stack's, by the name of a group (the item's own without one), so that neither throwing the item away nor holding a second one goes round it. It starts when a use succeeded: consumed, or told to the scripts. Its start and end are ticks of the server, told to that player alone (`UiToClient::Cooldown`, protocol v56); the client waits from the moment it sends a use, so that no refusal comes as a surprise. It is saved as the ticks left (`player_cooldown`), counts only while the player is in the world, and goes on after death. The section travels in the registry snapshot, and changes the content hash.
+
 ## Open points and references
 
 - Recipes and loot tables get their own records with steps I5 and I6.

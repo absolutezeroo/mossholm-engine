@@ -91,6 +91,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
+        // Also registered by `net::inventory`, which a headless app may not have.
+        .init_resource::<crate::cooldowns::Cooldowns>()
         .add_observer(shift_edit_cooldown)
         .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()

@@ -204,6 +204,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             Requester {
                 areas: None,
                 judge: None,
+                cooldown: None,
                 holds: None,
                 stocked: true,
                 asked_at: q.now,
@@ -248,6 +249,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         Requester {
             areas: None,
             judge: None,
+            cooldown: None,
             holds: None,
             stocked: true,
             asked_at: q.now,
@@ -287,6 +289,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         Requester {
             areas: None,
             judge: None,
+            cooldown: None,
             holds: None,
             stocked: false,
             asked_at: q.now,

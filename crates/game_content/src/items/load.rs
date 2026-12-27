@@ -6,9 +6,9 @@ use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{
-    AtEnd, ConsumedItems, ConsumedRules, DEFAULT_STACK, Durability, FuelItems, FuelRules, Holds,
-    ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS,
-    MAX_USE_COST, Mend, UseCosts, check,
+    AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
+    FuelRules, Holds, ItemError, ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES,
+    MAX_MENDS, MAX_USE_COST, Mend, UseCosts, check,
 };
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
@@ -48,6 +48,9 @@ struct ItemFile {
     /// consumed when no block is aimed at.
     #[serde(default)]
     consumed: Option<ConsumedRules>,
+    /// What its player waits for after a use of it, consumed or told to the scripts, before the next.
+    #[serde(default)]
+    cooldown: Option<CooldownRules>,
     /// The stacks one of it holds, as a container does: what a mod moves in and out. It stacks to 1.
     #[serde(default)]
     holds: Option<HoldsSection>,
@@ -121,6 +124,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 places: Some(block.name.clone()),
                 tool: None,
                 consumed: None,
+                cooldown: None,
                 holds: None,
             };
             (block.name.clone(), item)
@@ -194,6 +198,15 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     });
                 }
                 lying.insert(name.clone(), lies);
+            }
+            if item.cooldown.is_some() && item.places.is_some() && item.consumed.is_none() {
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadCooldown {
+                        name: name.clone(),
+                        problem: "its use puts a block down, which waits for nothing".to_owned(),
+                    },
+                });
             }
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
@@ -326,6 +339,7 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
     } else {
         DEFAULT_STACK
     };
+    let cooldown = file.cooldown.map(|rules| rules.told(&name));
     ItemType {
         name,
         max_stack: file.stack.map_or(stack, |most| most.max),
@@ -339,6 +353,7 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
             speed: tool.speed,
         }),
         consumed: None,
+        cooldown,
         holds: file.holds.map(|holds| Holds {
             slots: holds.slots,
             per_slot: holds.per_slot,

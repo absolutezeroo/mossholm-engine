@@ -10,6 +10,7 @@ mod cells;
 mod character;
 mod console;
 pub mod content;
+mod cooldowns;
 mod coords;
 mod creatures;
 mod debug;

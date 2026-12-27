@@ -23,7 +23,7 @@ use crate::player::{GaugeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave};
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
 /// records of the cells time changes, the item operations in the order the server applied them, where
 /// those that lie in the world are, what blocks are to leave still,
-/// the player saves, their gauges, their statuses, the permission changes, what the world keeps beside
+/// the player saves, their gauges, their statuses, their cooldowns, the permission changes, what the world keeps beside
 /// its clock, then the clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
@@ -60,6 +60,8 @@ pub struct TickBatch {
     pub gauge_saves: Vec<GaugeSave>,
     /// The statuses players have (ADR 0086), each player at most once.
     pub status_saves: Vec<StatusSave>,
+    /// What players wait for before they use items again, each player at most once.
+    pub cooldown_saves: Vec<CooldownSave>,
     /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
@@ -95,6 +97,7 @@ impl TickBatch {
             && self.player_saves.is_empty()
             && self.gauge_saves.is_empty()
             && self.status_saves.is_empty()
+            && self.cooldown_saves.is_empty()
             && self.permissions.is_empty()
             && self.meta.is_empty()
             && self.mod_data.is_empty()

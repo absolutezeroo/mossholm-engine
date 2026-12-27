@@ -19,6 +19,7 @@
         // Its own, as the slots are dark whatever the theme's ink.
         count_color: "f7f5eb",
         wear_color: "f7f5eb",
+        cooldown_color: "ffffff70",
     ),
     root: (
         kind: Panel,

@@ -25,7 +25,8 @@
 //! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
 //! how each item is consumed, last of the item; version 28 (ADR 0092) the recipes, last of all; version 29
 //! (ADR 0093) the field of each state's motion, last of it; version 30 (ADR 0092) what each thing a
-//! recipe takes gives back of its uses, last of it. Aliases are never hashed nor sent (a registry and its
+//! recipe takes gives back of its uses, last of it, and what each item makes its player wait for, last of the
+//! item. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -193,8 +194,8 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 }
 
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
-/// of the uses it takes, one of the name of the block it places, one of its tool and one of how it is
-/// consumed (ADR 0086, version 27).
+/// of the uses it takes, one of the name of the block it places, one of its tool, one of how it is
+/// consumed (ADR 0086, version 27) and one of its cooldown (version 30).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -230,6 +231,14 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
                 varint(usize::try_from(consumed.takes_ms).unwrap_or(0), out);
                 // Names and numbers: nothing postcard may refuse.
                 out.extend(postcard::to_stdvec(&consumed.while_under).unwrap_or_default());
+            }
+        }
+        match &item.cooldown {
+            None => out.push(0),
+            Some(cooldown) => {
+                out.push(1);
+                varint(usize::try_from(cooldown.lasts_ms).unwrap_or(0), out);
+                string(&cooldown.group, out);
             }
         }
     }
@@ -717,11 +726,18 @@ mod tests {
         (String, u16, Option<u16>, Option<String>),
         Option<ToolTuple>,
         Option<ConsumedTuple>,
+        Option<(u32, String)>,
     );
 
     #[test]
     fn the_items_encoding_is_postcards() {
-        let shipped = crate::test_support::shipped();
+        let mut shipped = crate::test_support::shipped();
+        let mut types: Vec<_> = shipped.items.iter().map(|(_, item)| item.clone()).collect();
+        types[0].cooldown = Some(crate::items::Cooldown {
+            lasts_ms: 30_000,
+            group: "a:horns".to_owned(),
+        });
+        shipped.items = ItemRegistry::new(types, &shipped.registry).unwrap();
         let mut ours = Vec::new();
         encode_items(&shipped.items, &mut ours);
         assert!(
@@ -743,6 +759,7 @@ mod tests {
                         places,
                         tool,
                         consumed,
+                        cooldown,
                         holds: _,
                     },
                 )| {
@@ -753,7 +770,9 @@ mod tests {
                         .map(|consumed| (consumed.takes_ms, consumed.while_under.clone()));
                     let uses = durability.as_ref().map(|durability| durability.max);
                     let first = (name.clone(), *max_stack, uses, places.clone());
-                    (first, tool, consumed)
+                    let cooldown = (cooldown.as_ref())
+                        .map(|cooldown| (cooldown.lasts_ms, cooldown.group.clone()));
+                    (first, tool, consumed, cooldown)
                 },
             )
             .collect();

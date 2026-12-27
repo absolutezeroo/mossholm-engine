@@ -24,7 +24,7 @@ use game_voxel::mining::Tool;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
-    Consumed, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
+    Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
 };
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_RECIPE_KINDS, MAX_RECIPES, Recipe, RecipeKind,
@@ -591,6 +591,14 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
             consumed: match reader.take::<u8>()? {
                 0 => None,
                 1 => Some(decode_consumed(&mut reader)?),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
+            cooldown: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(Cooldown {
+                    lasts_ms: reader.take()?,
+                    group: reader.text()?,
+                }),
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
             holds: None,

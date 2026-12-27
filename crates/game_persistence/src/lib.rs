@@ -64,9 +64,10 @@ pub use permission::{
     StoredCapability, StoredGrants, valid_capability, valid_role,
 };
 pub use player::{
-    GaugeSave, IdentityKey, IdentityProvider, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE,
-    MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, MAX_SUBJECT_LEN,
-    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredGauge,
+    CooldownSave, GaugeSave, IdentityKey, IdentityProvider, MAX_COOLDOWN_NAME_LEN,
+    MAX_COOLDOWN_TICKS, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES,
+    MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, MAX_SUBJECT_LEN, NewPlayer,
+    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown, StoredGauge,
     StoredStatus,
 };
 pub use probe::{

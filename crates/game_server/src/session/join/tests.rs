@@ -233,6 +233,7 @@ fn a_player_known_under_another_identity_is_refused() {
             grants: game_persistence::StoredGrants::default(),
             gauges: Vec::new(),
             statuses: Vec::new(),
+            cooldowns: Vec::new(),
         })));
     app.update();
     let sessions = app.world().resource::<Sessions>();
@@ -449,6 +450,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                 grants,
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             })));
         app.update();
     };
@@ -526,6 +528,7 @@ fn a_player_who_left_dead_is_dead_as_it_enters() {
                 grants: game_persistence::StoredGrants::default(),
                 gauges: vec![row],
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -561,6 +564,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
             grants,
             gauges: Vec::new(),
             statuses: Vec::new(),
+            cooldowns: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -640,6 +644,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
             grants,
             gauges: Vec::new(),
             statuses: Vec::new(),
+            cooldowns: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -722,6 +727,7 @@ fn a_configured_admin_spawns_admin() {
             grants: game_persistence::StoredGrants::default(),
             gauges: Vec::new(),
             statuses: Vec::new(),
+            cooldowns: Vec::new(),
         })));
     app.update();
     assert_eq!(
@@ -763,6 +769,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                 grants,
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -834,6 +841,7 @@ fn a_player_enters_with_the_players_body() {
                 grants: StoredGrants::default(),
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -885,6 +893,7 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
                 },
                 gauges: Vec::new(),
                 statuses: Vec::new(),
+                cooldowns: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();

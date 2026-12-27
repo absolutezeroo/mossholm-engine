@@ -9,7 +9,9 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 - Mending in a grid (ADR 0092). In the registry snapshot, each thing a recipe takes ends with `mends`, a varint of 16 bits after `keeps_data`: how many of its uses are given back, in a hundred, 0 for none. The client refuses a recipe whose `mends` is over 100, or is for a thing that hands on nothing or never wears. `CONTENT_HASH_VERSION` 30.
 - No message: mending is `SlotAction::Craft` of a recipe.
-- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1e`); `PROTOCOL_VERSION` 56: the LAN token request's and announcement's version byte becomes `38` (`tests/lan_golden.rs`).
+- What a player waits for before it uses an item again (ADR 0023). In the registry snapshot, each item ends with an option of its `cooldown`: how long, a varint of milliseconds, then the name of its group, a string. The client refuses one out of 50 to 3,600,000 or whose name is none. Still `CONTENT_HASH_VERSION` 30.
+- New variant 7 of `UiToClient`, `Cooldown { item, since, until }`, three varints: from the server's tick `since` to its tick `until`, the player uses nothing of the group of `item`. Sent on the `Ui` channel to that player alone, when a use starts it and, once for each group, as it enters. Nothing is sent as time passes. `ClientIntent::UseItem` and `Consume` sent meanwhile are refused and not answered.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `1e`); `PROTOCOL_VERSION` 56: the LAN token request's and announcement's version byte becomes `38` (`tests/lan_golden.rs`); `ui_messages` (one line added).
 
 ## v55 — 2026-12-27
 

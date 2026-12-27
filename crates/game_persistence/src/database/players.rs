@@ -9,8 +9,9 @@ use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::player::{
-    GaugeSave, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, NewPlayer, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot, StatusSave, StoredGauge, StoredStatus,
+    CooldownSave, GaugeSave, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, NewPlayer,
+    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown, StoredGauge,
+    StoredStatus,
 };
 use crate::{DbError, TickBatch};
 
@@ -69,7 +70,8 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         }
     }
     check_gauges(batch, &starting)?;
-    check_statuses(batch, &starting)
+    check_statuses(batch, &starting)?;
+    check_cooldowns(batch, &starting)
 }
 
 /// The same promises for the gauges: a player's are saved at most once a tick, in the session it
@@ -120,6 +122,33 @@ fn check_statuses(
         if !sound {
             return Err(DbError::InvalidBatch(format!(
                 "the statuses of player {} are saved twice, in another session or as they cannot be",
+                save.player.get()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The same for the cooldowns.
+fn check_cooldowns(
+    batch: &TickBatch,
+    starting: &BTreeMap<PlayerId, PlayerSession>,
+) -> Result<(), DbError> {
+    let mut saved = BTreeSet::new();
+    for save in &batch.cooldown_saves {
+        let mut names = BTreeSet::new();
+        let sound = saved.insert(save.player)
+            && starting
+                .get(&save.player)
+                .is_none_or(|&session| session == save.session)
+            && save.cooldowns.len() <= MAX_SAVED_COOLDOWNS
+            && save
+                .cooldowns
+                .iter()
+                .all(|held| held.valid() && names.insert(&held.name));
+        if !sound {
+            return Err(DbError::InvalidBatch(format!(
+                "the cooldowns of player {} are saved twice, in another session or as they cannot be",
                 save.player.get()
             )));
         }
@@ -289,6 +318,34 @@ pub(super) async fn write_statuses(
             .bind(status)
             .bind(i64::from(*times))
             .bind(left.map(i64::from))
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The tick's cooldowns: each player's rows, all in place of those it had, only if the database holds its
+/// session.
+pub(super) async fn write_cooldowns(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[CooldownSave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = in_session(tx, save.player, save.session).await?;
+        sqlx::query("DELETE FROM player_cooldown WHERE player = ?1")
+            .bind(player)
+            .execute(&mut **tx)
+            .await?;
+        for StoredCooldown { name, left, lasts } in &save.cooldowns {
+            sqlx::query(
+                "INSERT INTO player_cooldown (player, name, left_ticks, lasts_ticks) \
+                 VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(player)
+            .bind(name)
+            .bind(i64::from(*left))
+            .bind(i64::from(*lasts))
             .execute(&mut **tx)
             .await?;
         }

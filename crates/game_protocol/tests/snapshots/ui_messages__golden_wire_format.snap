@@ -30,3 +30,4 @@ UiToClient value 2 goes from -5 to 100 in 300 ticks: 04 01 02 09 c8 01 ac 02
 UiToClient recipe 300 made 3 times, then no room: 05 01 ac 02 03 01 01
 UiToClient recipe 2 made once, as asked: 05 01 02 01 00
 UiToClient what stacks of mark 9 show: a line with one value, the bar half full: 06 09 01 02 61 62 01 01 37 01 88 27
+UiToClient type 200 is waited for from tick 100 to tick 1000: 07 c8 01 64 e8 07

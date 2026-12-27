@@ -608,6 +608,7 @@ impl Workload {
                     items: Vec::new(),
                     gauges: Vec::new(),
                     statuses: Vec::new(),
+                    cooldowns: Vec::new(),
                 },
                 role: None,
                 grants: BTreeMap::new(),

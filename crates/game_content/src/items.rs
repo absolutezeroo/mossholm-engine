@@ -7,6 +7,7 @@
 //! stored: a save writes the name.
 
 mod consumed;
+mod cooldown;
 mod fuel;
 mod load;
 mod lying;
@@ -25,6 +26,7 @@ pub use consumed::{
     CONSUMED_MS, Consumed, ConsumedGauge, ConsumedItems, ConsumedRules, ConsumedStatus,
     ConsumedUnder, MAX_CONSUMED_ENTRIES,
 };
+pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
@@ -56,6 +58,8 @@ pub struct ItemType {
     pub tool: Option<Tool>,
     /// How it is consumed; `None` for an item that is not (ADR 0086).
     pub consumed: Option<Consumed>,
+    /// What its player waits for after a use; `None` for an item used again at once.
+    pub cooldown: Option<Cooldown>,
     /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
     /// client is never told what is inside, so neither the snapshot nor the hash carries it.
     pub holds: Option<Holds>,
@@ -132,6 +136,8 @@ pub enum ItemError {
     BadTool(String),
     #[error("item `{name}`: `consumed`: {problem}")]
     BadConsumed { name: String, problem: String },
+    #[error("item `{name}`: `cooldown`: {problem}")]
+    BadCooldown { name: String, problem: String },
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
     LeavesNothing {
         name: String,
@@ -176,6 +182,12 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
     }
     if let Some(problem) = item.consumed.as_ref().and_then(Consumed::problem) {
         return Err(ItemError::BadConsumed {
+            name: name(),
+            problem,
+        });
+    }
+    if let Some(problem) = item.cooldown.as_ref().and_then(Cooldown::problem) {
+        return Err(ItemError::BadCooldown {
             name: name(),
             problem,
         });

@@ -116,6 +116,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
         places: None,
         tool: None,
         consumed: None,
+        cooldown: None,
         holds: None,
     };
     for (name, clip) in [("base:digger", "sip"), ("base:other", "bite")] {

@@ -266,6 +266,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and mines as a hand. Lay it in the grid with any planks: it comes back with a quarter of its uses. The book has a
     "Mending" tab; a tool with all its uses is told as not worn yet. `/repair` gives all back at once. Is a quarter
     for one the right price?
+11zk. **An item one waits for** (`cooldown`), neither built nor tested yet. No shipped item has one: add
+    `cooldown: (lasts_s: 5)` to one that is eaten (`content/mossholm_survival/items/`). Once eaten, a pale veil covers it
+    in the bar and in the inventory and goes down for five seconds; with the button held, the next one begins when it is
+    gone. Leave and come back meanwhile: what was left is still to wait. Is the veil's colour right (`cooldown_color`)?
 
 ## The player (10 minutes)
 

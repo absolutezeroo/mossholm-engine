@@ -5,14 +5,15 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_content::items::ItemType;
+use game_content::items::{Cooldown, ItemType};
 use game_content::screens::{Direction, SlotHolder, SlotLook};
 use game_protocol::{Container, FIRST_GRID_SLOT, SlotRef};
-use game_sim::Items;
+use game_sim::{Items, Tick};
 use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
 use super::view::{SlotNode, SlotStyle};
+use crate::cooldowns::Cooldowns;
 use crate::net::inventory::InventoryMirror;
 use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
@@ -56,6 +57,15 @@ pub(crate) struct Shown<'a> {
     pub icon: Option<&'a Handle<Image>>,
     /// What is left of a worn tool, from 0 to 1; `None` for what is not worn.
     pub left: Option<f32>,
+    /// What its player may have to wait for before they use it again.
+    pub cooldown: Option<&'a Cooldown>,
+}
+
+/// The veil over an item that waits for the cooldown of `group`, going down to the side `edge`.
+#[derive(Component)]
+pub(crate) struct Veil {
+    group: String,
+    edge: Direction,
 }
 
 /// Draws `shown` in a slot as `style` says, one look pixel `scale` of the window's.
@@ -93,6 +103,20 @@ pub(crate) fn draw_stack(
             )],
         ));
     }
+    if let Some(cooldown) = shown.cooldown {
+        let edge = style.cooldown_edge.unwrap_or(Direction::Down);
+        // Under the count: that is read meanwhile.
+        slot.spawn((
+            SlotContent,
+            Pickable::IGNORE,
+            BackgroundColor(colour(style.cooldown_color.as_deref(), theme.backdrop)),
+            along(edge, Val::Percent(100.0), Val::ZERO),
+            Veil {
+                group: cooldown.group.clone(),
+                edge,
+            },
+        ));
+    }
     let chars = usize::from(style.name_chars.unwrap_or(LABEL_CHARS));
     let words = label(shown.name, shown.count, shown.icon.is_some(), chars);
     if !words.is_empty() {
@@ -121,7 +145,7 @@ pub(crate) fn draw_stack(
             SlotContent,
             Pickable::IGNORE,
             BackgroundColor(colour(style.wear_color.as_deref(), theme.text)),
-            wear_bar(edge, Val::Percent(100.0 * left), height),
+            along(edge, Val::Percent(100.0 * left), height),
         ));
     }
 }
@@ -178,6 +202,7 @@ pub(super) fn fill_slots(
             count: stack.count.get(),
             icon: icons.0.get(&stack.kind).and_then(Option::as_ref),
             left: left(item.and_then(ItemType::uses), stack.wear),
+            cooldown: item.and_then(|item| item.cooldown.as_ref()),
         };
         commands.entity(entity).with_children(|slot| {
             draw_stack(slot, &shown, style, screen.scale, &theme);
@@ -185,9 +210,25 @@ pub(super) fn fill_slots(
     }
 }
 
-/// The wear bar along the `edge` of a slot, `length` of it, `thick`: from the left along the top
-/// and the bottom, from the bottom up the sides.
-fn wear_bar(edge: Direction, length: Val, thick: Val) -> Node {
+/// Gives every veil the size of what is left to wait, before the frame is laid out.
+pub(crate) fn size_veils(
+    cooldowns: Option<Res<'_, Cooldowns>>,
+    tick: Option<Res<'_, Tick>>,
+    mut veils: Query<'_, '_, (&Veil, &mut Node)>,
+) {
+    let (Some(cooldowns), Some(tick)) = (cooldowns, tick) else {
+        return;
+    };
+    for (Veil { group, edge }, mut node) in &mut veils {
+        let thick = Val::Percent(100.0 * cooldowns.left(group, *tick));
+        // Only what changes is laid out again.
+        node.set_if_neq(along(*edge, Val::Percent(100.0), thick));
+    }
+}
+
+/// A bar along the `edge` of a slot, `length` of it, `thick`: from the left along the top and the
+/// bottom, from the bottom up the sides.
+fn along(edge: Direction, length: Val, thick: Val) -> Node {
     let mut node = Node {
         position_type: PositionType::Absolute,
         width: length,

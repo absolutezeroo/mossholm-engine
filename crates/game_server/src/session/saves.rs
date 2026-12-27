@@ -15,7 +15,7 @@
 //!   player still present after the stopping frames despawned them.
 //!
 //! What it has of its gauges and its statuses (ADR 0086) is saved at the same moments, in the same transaction, when
-//! it is not what the database was last given.
+//! it is not what the database was last given; its cooldowns too, for as long as some are left.
 //!
 //! A player still waiting for its placement is never saved (its saved row stays the truth). A
 //! rejoin waits until every save of its player is confirmed (`advance_joins`), so it loads the
@@ -29,6 +29,7 @@ use bevy::prelude::*;
 use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, StatusSave};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 
+use super::cooldowns::Cooldowns;
 use super::join::{JoinLimits, SessionPlayer};
 use super::placement::{Placing, Teleported};
 use crate::gauges::{GaugeRules, Moment, PlayerGauges};
@@ -91,6 +92,18 @@ pub(crate) struct GaugeSaves<'w> {
 }
 
 impl GaugeSaves<'_> {
+    /// Records what is left of the `cooldowns` of the player of `session`.
+    fn save_cooldowns(
+        &self,
+        saves: &mut ChunkSaves,
+        session: SessionPlayer,
+        cooldowns: Option<Mut<'_, Cooldowns>>,
+    ) {
+        if let Some((tick, mut cooldowns)) = self.tick.as_ref().zip(cooldowns) {
+            Cooldowns::save(&mut cooldowns, saves, session, **tick);
+        }
+    }
+
     /// Records what the player of `session` has of its `gauges` and its `statuses`, each if the
     /// database was given something else.
     pub(crate) fn save(
@@ -146,13 +159,14 @@ pub(crate) fn save_on_leave(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
             Option<&Statuses>,
+            Option<&mut Cooldowns>,
         ),
         Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
     rules: GaugeSaves<'_>,
 ) {
-    let Ok((session, pos, input, state, mut last, gauges, statuses)) =
+    let Ok((session, pos, input, state, mut last, gauges, statuses, cooldowns)) =
         players.get_mut(trigger.entity)
     else {
         return;
@@ -161,6 +175,7 @@ pub(crate) fn save_on_leave(
         debug!(player_id = session.player.get(), "player saved as it left");
     }
     rules.save(&mut saves, *session, gauges, statuses);
+    rules.save_cooldowns(&mut saves, *session, cooldowns);
 }
 
 /// Whether a tick of the phase of player `id` (`(tick + id) % interval == 0`) lies in
@@ -185,6 +200,7 @@ pub(crate) fn save_players_on_interval(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
             Option<&Statuses>,
+            Option<&mut Cooldowns>,
         ),
         Or<(Without<Placing>, With<Teleported>)>,
     >,
@@ -198,12 +214,13 @@ pub(crate) fn save_players_on_interval(
     let now = *tick;
     let since = previous.unwrap_or(Tick(now.0.wrapping_sub(1)));
     *previous = Some(now);
-    for (session, pos, input, state, mut last, gauges, statuses) in &mut players {
+    for (session, pos, input, state, mut last, gauges, statuses, cooldowns) in &mut players {
         if !due(since, now, session.player.get(), limits.save_interval_ticks) {
             continue;
         }
         save_if_changed(&mut saves, *session, &mut last, snapshot(pos, input, state));
         rules.save(&mut saves, *session, gauges, statuses);
+        rules.save_cooldowns(&mut saves, *session, cooldowns);
     }
 }
 
@@ -222,14 +239,16 @@ pub(crate) fn save_players_on_stop(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
             Option<&Statuses>,
+            Option<&mut Cooldowns>,
         ),
         Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
     rules: GaugeSaves<'_>,
 ) {
-    for (session, pos, input, state, mut last, gauges, statuses) in &mut players {
+    for (session, pos, input, state, mut last, gauges, statuses, cooldowns) in &mut players {
         save_if_changed(&mut saves, *session, &mut last, snapshot(pos, input, state));
         rules.save(&mut saves, *session, gauges, statuses);
+        rules.save_cooldowns(&mut saves, *session, cooldowns);
     }
 }

@@ -181,6 +181,7 @@ pub(super) fn draw(
             count: made.count,
             icon: icons.0.get(&made.item).and_then(Option::as_ref),
             left: left(item.and_then(ItemType::uses), made.wear),
+            cooldown: None,
         };
         commands.entity(entity).with_children(|node| {
             draw_stack(node, &shown, style, screen.scale, &theme);

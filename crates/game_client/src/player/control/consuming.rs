@@ -1,6 +1,6 @@
 //! Holding the use button on an item that is consumed (ADR 0086). It begins when the press has nothing
 //! else to do: no block that answers a use, and no place for the block the item puts down. It goes on
-//! while the button is held, then begins again on the next one of the stack.
+//! while the button is held, then begins again on the next one of the stack, once its cooldown is over.
 //!
 //! The time and what comes of it are the server's: this client says when it starts and when it stops
 //! (`ClientIntent::Consume`), and takes it to be over when the count the server keeps of its player
@@ -16,6 +16,7 @@ use lightyear::prelude::LocalTimelineShift;
 use super::LocalPlayer;
 use super::editing::{SelectedBlock, Senders};
 use super::mining::UnderWay;
+use crate::cooldowns::Cooldowns;
 use crate::input::{Actions, action};
 use crate::player::control::Hotbar;
 use crate::session::ToldGauges;
@@ -153,7 +154,7 @@ pub(super) fn consume_in_hand(
     (selected, hotbar): (Res<'_, SelectedBlock>, Res<'_, Hotbar>),
     items: Option<Res<'_, Items>>,
     (gauges, told): (Option<Res<'_, GaugeNames>>, Option<Res<'_, ToldGauges>>),
-    tick: Res<'_, Tick>,
+    (tick, cooldowns): (Res<'_, Tick>, Res<'_, Cooldowns>),
     players: Query<'_, '_, &PlayerAction, With<LocalPlayer>>,
     mut consuming: ResMut<'_, Consuming>,
     mut senders: Senders<'_, '_>,
@@ -168,10 +169,11 @@ pub(super) fn consume_in_hand(
     });
     // Another slot, or another item come in this one: what is in hand now was not asked for.
     let same = (consuming.progress).is_none_or(|progress| Some(progress.held) == held);
+    let kind = held.and_then(|held| items.as_ref()?.get(held.item));
     let wanted = held
         .filter(|_| same && actions.pressed(action::USE) && !actions.pressed(action::BREAK))
         .and_then(|held| {
-            let consumed = items.as_ref()?.get(held.item)?.consumed.as_ref()?;
+            let consumed = kind?.consumed.as_ref()?;
             Some((held, consumed))
         });
     let Some((held, consumed)) = wanted else {
@@ -187,7 +189,7 @@ pub(super) fn consume_in_hand(
             told.as_ref()?.value(number, now, bounds)
         })();
         value.is_none_or(|value| value < *under)
-    });
+    }) && !cooldowns.waits(kind.and_then(|kind| kind.cooldown.as_ref()), now);
     let count = players.single().map_or(0, |action| action.consumed);
     if consuming.hold(held, status_ticks(consumed.takes_ms), (now, count, may))
         && let Ok(mut sender) = senders.single_mut()

@@ -212,3 +212,23 @@ fn a_snapshot_carries_the_modes_in_effect() {
     let walking = snapshot(&SimPos(feet(3)), &input, &MoveState::default());
     assert!(!walking.flying && !walking.noclip);
 }
+
+/// What is left of its cooldowns goes with it, where it stands or not.
+#[test]
+fn a_leaving_player_is_saved_with_what_it_waits_for() {
+    let mut app = app();
+    let player = spawn(&mut app, 3, 0);
+    let rows = vec![game_persistence::StoredCooldown {
+        name: "a:horn".to_owned(),
+        left: 20,
+        lasts: 30,
+    }];
+    let waits = Cooldowns::entering(rows, Tick(0));
+    app.world_mut().entity_mut(player).insert(waits);
+    app.insert_resource(Tick(5));
+    app.world_mut().despawn(player);
+    let saved = app.world().resource::<ChunkSaves>().pending_cooldowns();
+    assert_eq!((saved.len(), saved[0].player.get()), (1, 3));
+    let held = &saved[0].cooldowns[0];
+    assert_eq!((held.left, held.lasts), (15, 30));
+}

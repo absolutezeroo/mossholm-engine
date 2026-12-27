@@ -444,7 +444,18 @@ Tests `consuming/tests.rs`.
 last) and is answered at the tick after the one it names, five a second at most. Refused: dead, no
 `mossholm.interact`, the item not in the selected slot where items are paid for, a block out of reach or
 in an area that keeps the player out. Accepted: the hand moves for the others (`PlayerAction::used`) and
-the mods' scripts are told (`ItemUsed`). Nothing is changed or saved. Tests `item_use/tests.rs`.
+the mods' scripts are told (`ItemUsed`). What it costs is told under **Wear**. Tests `item_use/tests.rs`.
+
+### Cooldowns
+
+ADR 0023, `src/session/cooldowns.rs`. `Cooldowns`, on each player, keeps where the wait of each group of items
+starts and ends, in ticks. `item_use` starts one when a use is answered and `consuming` when one is consumed; both
+refuse an item whose group has more left than `mining_tolerance_ticks`, and what was left is added to the next.
+Saved in the tick's batch at each start, with the item that went, then as the statuses are while some are left
+(`session/saves.rs`); a player who enters goes on with the ticks it had left. `tell_cooldowns` (stage `Send`) tells
+the client each start, and all of them as it enters. At most `MAX_SAVED_COOLDOWNS`: the one over first gives its
+place. A group no item has any more is kept, and not told. Tests `session/cooldowns/tests.rs`, `item_use/tests.rs`,
+`consuming/tests.rs`, `session/saves/tests.rs`.
 
 ### Statuses
 

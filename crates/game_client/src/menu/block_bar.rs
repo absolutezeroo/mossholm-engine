@@ -134,6 +134,7 @@ fn fill(
                 item.and_then(ItemType::uses),
                 stack.map_or(0, |stack| stack.wear),
             ),
+            cooldown: item.and_then(|item| item.cooldown.as_ref()),
         };
         commands.entity(entity).with_children(|slot| {
             draw_stack(slot, &shown, style, 1.0, &theme);

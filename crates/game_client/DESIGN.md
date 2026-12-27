@@ -553,6 +553,14 @@ the others it is `OtherPlayer::consuming`, at the moment drawn. `animation/overl
 clip of the item in hand over the body, in first person its own; `character/particles.rs` and `sounds.rs`
 read the same moment (`Consumption`), and what comes at the end when the count of those consumed goes up.
 
+### What is waited for
+
+ADR 0023, `src/cooldowns.rs`. `Cooldowns` keeps, by group of items, where the wait starts and ends in the server's
+ticks (`UiToClient::Cooldown`). A use sent counts at once (`use_in_hand`), until the server's word replaces it or two
+seconds go by without one: it was refused. Meanwhile neither a use nor a start of consuming is sent for the group.
+Every stack drawn of such an item has a `Veil` (`screens/slots.rs`), in the screens and in the bar alike, sized each
+frame before the layout by `size_veils`; the slot's look says its colour and its side.
+
 ### Stacks lying in the world
 
 ADR 0091. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves

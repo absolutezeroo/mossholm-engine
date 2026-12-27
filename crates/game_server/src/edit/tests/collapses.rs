@@ -287,6 +287,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
         let from = Requester {
             areas: None,
             judge: None,
+            cooldown: None,
             holds: None,
             stocked: true,
             asked_at: NOW,

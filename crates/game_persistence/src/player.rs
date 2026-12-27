@@ -7,6 +7,7 @@
 //! reads through the reader lane (`writer/load/player.rs`).
 
 mod batch;
+mod cooldown;
 mod gauge;
 mod status;
 
@@ -18,13 +19,16 @@ use game_voxel::SubBlockPos;
 use crate::DbError;
 
 pub use batch::{NewPlayer, PlayerJoin, PlayerSave};
+pub use cooldown::{
+    CooldownSave, MAX_COOLDOWN_NAME_LEN, MAX_COOLDOWN_TICKS, MAX_SAVED_COOLDOWNS, StoredCooldown,
+};
 pub(crate) use gauge::MAX_STORED_GAUGES;
 pub use gauge::{GaugeSave, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_SAVED_GAUGES, StoredGauge};
 pub use status::{
     MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, StatusSave, StoredStatus,
 };
 
-/// Whether `name` may be a gauge's or a status's: `pack:name`, of at most `longest` bytes.
+/// Whether `name` may be a gauge's, a status's or a cooldown's: `pack:name`, of at most `longest` bytes.
 fn valid_name(name: &str, longest: usize) -> bool {
     (3..=longest).contains(&name.len())
         && name

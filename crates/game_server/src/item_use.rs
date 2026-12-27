@@ -1,6 +1,9 @@
 //! A player uses what it holds where nothing else answers (`ClientIntent::UseItem`): the mods'
 //! scripts are told ([`ItemUsed`]) and do the rest; the engine gives such a use no effect.
 //!
+//! One of an item with a `cooldown` starts it, and is refused while its player waits for it or for another of
+//! its group (`session::cooldowns`).
+//!
 //! The request names the last tick its client had simulated and is answered at the next one, once the
 //! edits before it are applied, as an emote is. It is refused when its player is dead or may not
 //! interact (ADR 0041), when it does not hold the item where items are paid for, and when the block
@@ -22,13 +25,13 @@ use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
-use crate::edit::{edit_rights, is_ahead, reaches, settle_edits};
+use crate::edit::{EditLimits, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{Inventory, ItemSystem, SelectedSlot, take_placed};
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
-use crate::session::{Placing, SessionPlayer};
+use crate::session::{Cooldowns, Placing, SessionPlayer};
 use crate::world::ChunkSaves;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.
@@ -113,10 +116,10 @@ type User = (
     Entity,
     &'static mut UsingItem,
     &'static mut PlayerAction,
+    &'static mut Cooldowns,
     &'static SimPos,
     Option<&'static BodyState>,
-    &'static SessionPlayer,
-    Option<&'static ControlledBy>,
+    (&'static SessionPlayer, Option<&'static ControlledBy>),
     Option<&'static Inventory>,
     Option<&'static SelectedSlot>,
     Has<PaysForBlocks>,
@@ -127,15 +130,29 @@ fn answer_uses(
     tick: Res<'_, Tick>,
     kinds: Option<Res<'_, Items>>,
     bodies: Res<'_, Bodies>,
-    (areas, saves): (Option<Res<'_, Areas>>, Option<Res<'_, ChunkSaves>>),
+    (areas, limits): (Option<Res<'_, Areas>>, Option<Res<'_, EditLimits>>),
+    mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,
     rights: Query<'_, '_, &Rights>,
     mut players: Query<'_, '_, User, Without<Placing>>,
     mut commands: Commands<'_, '_>,
 ) {
     let now = *tick;
-    for (player, mut using, mut action, pos, body, session, link, inventory, slot, pays, dead) in
-        &mut players
+    // How many ticks early a request may come: the one before may have been answered late.
+    let early = limits.map_or(0, |limits| limits.mining_tolerance_ticks);
+    for (
+        player,
+        mut using,
+        mut action,
+        mut cooldowns,
+        pos,
+        body,
+        (session, link),
+        inventory,
+        slot,
+        pays,
+        dead,
+    ) in &mut players
     {
         // Read first: a mutable access marks it changed.
         if !using.is_due(now) {
@@ -156,6 +173,10 @@ fn answer_uses(
             let item = (kinds.as_deref())
                 .and_then(|kinds| kinds.get(kind))
                 .ok_or("no such item")?;
+            let cooldown = item.cooldown.as_ref();
+            if cooldown.is_some_and(|it| cooldowns.left(&it.group, now) > early) {
+                return Err("its player still waits to use it again");
+            }
             let owed = if pays {
                 let slot = slot.map_or(0, |slot| slot.0);
                 let held = (inventory.and_then(|inventory| inventory.get(slot)))
@@ -189,13 +210,20 @@ fn answer_uses(
                     return Err("the block is in an area that keeps it out");
                 }
             }
-            Ok((item.name.clone(), owed))
+            Ok((item, owed))
         })();
         match used {
             Ok((item, owed)) => {
                 using.owed.extend(owed);
                 // The others see the hand move (ADR 0074).
                 action.used = action.used.wrapping_add(1);
+                if let Some(cooldown) = &item.cooldown {
+                    cooldowns.start(kind, cooldown, now);
+                    if let Some(saves) = saves.as_deref_mut() {
+                        Cooldowns::save(&mut cooldowns, saves, *session, now);
+                    }
+                }
+                let item = item.name.clone();
                 commands.trigger(ItemUsed { player, item, at });
             }
             Err(reason) => {
