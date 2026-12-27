@@ -61,6 +61,22 @@ fn what_a_file_leaves_out_is_a_plain_square_for_a_second() {
         (Between::one(1.0), Between::one(1.0), Between::one(0.1))
     );
     assert_eq!((effect.seen_from, effect.appears.len()), (32.0, 0));
+    assert_eq!(effect.matters, Matters::Event);
+}
+
+#[test]
+fn an_effect_may_keep_apart_from_itself() {
+    let of = |apart: &str| format!("({apart} emitters: [()])");
+    assert_eq!(one(&of("")).apart, None);
+    let read = one(&of("apart: (blocks: 4, seconds: 0.25),"));
+    let expected = Apart {
+        blocks: 4.0,
+        seconds: 0.25,
+    };
+    assert_eq!(read.apart, Some(expected));
+    let told = wrong(&of("apart: (blocks: 0, seconds: 11),"));
+    assert!(told.contains("`apart.blocks` is 0"), "{told}");
+    assert!(told.contains("`apart.seconds` is 11"), "{told}");
 }
 
 #[test]
@@ -167,6 +183,7 @@ fn an_effect_takes_the_place_of_another() {
     ])
     .unwrap();
     assert_eq!(read.effects["a:one"].seen_from, 64.0);
+    assert_eq!(read.effects["a:one"].name, "b:mine");
     assert_eq!(read.effects["b:mine"].seen_from, 64.0);
     let told = said(load(&[
         (A, &[("one.ron", PLAIN)], &[]),

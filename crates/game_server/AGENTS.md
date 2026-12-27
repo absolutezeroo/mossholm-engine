@@ -196,7 +196,7 @@ targeted `pub use` in `lib.rs`.
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Areas only some players may edit, places where nothing harms (ADR 0050, 0086) | `src/protected.rs` | Mods' scripts |
 | Particles and sounds rules and commands ask for (ADR 0083, ADR 0084) | `src/effects.rs`, `src/commands/particle.rs`, `src/commands/sound.rs` | Edits, "Particles and sounds" |
-| What players have of the gauges, `/gauge` (ADR 0086) | `src/gauges.rs`, `src/commands/gauge.rs` | Sessions and players, "Gauges" |
+| What players have of the gauges, `/gauge`; why they go as they do, `/vitals` (ADR 0086) | `src/gauges.rs`, `src/gauges/explain.rs`, `src/commands/gauge.rs`, `vitals.rs` | Sessions and players, "Gauges" |
 | What lasts on a player, `/status` (ADR 0086) | `src/gauges/status.rs`, `src/commands/status.rs` | Sessions and players, "Statuses" |
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |

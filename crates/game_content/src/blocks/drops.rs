@@ -46,7 +46,10 @@ enum DropsWord {
     Table(String),
 }
 
-/// One thing given: an `item`, a `table` or `itself`, one of them.
+/// The most a choice of a `one_of` weighs.
+pub const MAX_LOOT_WEIGHT: u16 = 1_000;
+
+/// One thing given: an `item`, a `table`, `itself` or `one_of` several, one of them.
 ///
 /// ```ron
 /// (item: "mymod:gem", count: (1, 3)),
@@ -61,6 +64,16 @@ enum DropsWord {
 /// (item: "mymod:dust", when: (by: [crushed])),
 /// (table: "mymod:wet", when: (by: [washed])),
 /// ```
+///
+/// Entries give or not each by itself: three of one time in three may give nothing, or all three. `one_of`
+/// gives exactly one, the more often the more it weighs:
+///
+/// ```ron
+/// (one_of: [
+///     (item: "mymod:seed", weight: 3),
+///     (item: "mymod:gem", count: (1, 2)),
+/// ]),
+/// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LootEntry {
@@ -74,6 +87,9 @@ pub struct LootEntry {
     /// blocks share. A cell that two halves of one block fill gives it twice.
     #[serde(default)]
     pub itself: bool,
+    /// Several things of which it gives one, 1 to 64: drawn anew for each of `count`.
+    #[serde(default)]
+    pub one_of: Vec<LootChoice>,
     /// How many: a number, or `(least, most)`, drawn between the two (1).
     #[serde(default)]
     pub count: LootCount,
@@ -90,6 +106,46 @@ pub struct LootEntry {
 
 fn always() -> u16 {
     ALWAYS
+}
+
+/// One of the things of a `one_of`: an `item`, a `table` or `itself`, one of them.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LootChoice {
+    /// The item it gives, `pack:name`.
+    #[serde(default)]
+    pub item: Option<String>,
+    /// The table it gives from, `pack:name`: read once for each of `count`.
+    #[serde(default)]
+    pub table: Option<String>,
+    /// The item of the block that goes.
+    #[serde(default)]
+    pub itself: bool,
+    /// How many: a number, or `(least, most)`, drawn between the two (1).
+    #[serde(default)]
+    pub count: LootCount,
+    /// How often it is the one, beside the others: one of 3 comes three times as often as one of 1. From 1 to
+    /// 1000 (1).
+    #[serde(default = "one")]
+    pub weight: u16,
+    /// What must be so for it to be drawn: when it is not, the one is drawn among the others, and nothing is
+    /// given when none is left.
+    #[serde(default)]
+    pub when: Option<LootWhen>,
+}
+
+fn one() -> u16 {
+    1
+}
+
+/// What an entry and a choice both say.
+#[derive(Clone, Copy)]
+pub(crate) struct Gives<'a> {
+    pub item: Option<&'a str>,
+    pub table: Option<&'a str>,
+    pub itself: bool,
+    pub count: LootCount,
+    pub when: Option<&'a LootWhen>,
 }
 
 /// How many: a number, `2`, or a pair of them, `(1, 3)`: one drawn between the two, both included.
@@ -324,28 +380,96 @@ pub(crate) fn problems(entries: &[LootEntry]) -> Vec<String> {
 }
 
 impl LootEntry {
+    pub(crate) fn gives(&self) -> Gives<'_> {
+        Gives {
+            item: self.item.as_deref(),
+            table: self.table.as_deref(),
+            itself: self.itself,
+            count: self.count,
+            when: self.when.as_ref(),
+        }
+    }
+
+    /// What it asks, and what each of its choices does.
+    pub(crate) fn whens(&self) -> impl Iterator<Item = &LootWhen> {
+        let choices = self.one_of.iter().filter_map(|choice| choice.when.as_ref());
+        (self.when.iter().chain(choices)).flat_map(LootWhen::every)
+    }
+
     fn problems(&self) -> Vec<String> {
         let mut found = Vec::new();
-        let given = [self.item.is_some(), self.table.is_some(), self.itself];
-        if given.into_iter().filter(|given| *given).count() != 1 {
-            found.push("it gives an `item`, a `table` or `itself`: one of them".to_owned());
+        let gives = self.gives();
+        if gives.named() + usize::from(!self.one_of.is_empty()) != 1 {
+            found.push(
+                "it gives an `item`, a `table`, `itself` or `one_of` several: one of them"
+                    .to_owned(),
+            );
         }
-        let LootCount { least, most } = self.count;
-        if most == 0 || least > most || u32::from(most) > MAX_LOOT_ITEMS {
-            found.push(format!(
-                "`count` goes from {least} to {most}: the most is 1 to {MAX_LOOT_ITEMS}, the least no more"
-            ));
-        }
+        gives.problems(&mut found);
         if !(1..=ALWAYS).contains(&self.chance) {
             let chance = self.chance;
             found.push(format!(
                 "`chance: {chance}` is not from 1 to {ALWAYS}, in a thousand"
             ));
         }
-        if let Some(when) = &self.when {
-            when.problems(&mut found);
+        if self.one_of.len() > MAX_LOOT_ENTRIES {
+            let count = self.one_of.len();
+            found.push(format!("`one_of` {count}, at most {MAX_LOOT_ENTRIES}"));
+            return found;
+        }
+        for (at, choice) in self.one_of.iter().enumerate() {
+            let problems = choice.problems().into_iter();
+            found.extend(problems.map(|problem| format!("choice {}: {problem}", at + 1)));
         }
         found
+    }
+}
+
+impl LootChoice {
+    pub(crate) fn gives(&self) -> Gives<'_> {
+        Gives {
+            item: self.item.as_deref(),
+            table: self.table.as_deref(),
+            itself: self.itself,
+            count: self.count,
+            when: self.when.as_ref(),
+        }
+    }
+
+    fn problems(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        let gives = self.gives();
+        if gives.named() != 1 {
+            found.push("it gives an `item`, a `table` or `itself`: one of them".to_owned());
+        }
+        gives.problems(&mut found);
+        if !(1..=MAX_LOOT_WEIGHT).contains(&self.weight) {
+            let weight = self.weight;
+            found.push(format!(
+                "`weight: {weight}` is not from 1 to {MAX_LOOT_WEIGHT}"
+            ));
+        }
+        found
+    }
+}
+
+impl Gives<'_> {
+    /// How many things it names to give.
+    fn named(&self) -> usize {
+        let named = [self.item.is_some(), self.table.is_some(), self.itself];
+        named.into_iter().filter(|named| *named).count()
+    }
+
+    fn problems(&self, found: &mut Vec<String>) {
+        let LootCount { least, most } = self.count;
+        if most == 0 || least > most || u32::from(most) > MAX_LOOT_ITEMS {
+            found.push(format!(
+                "`count` goes from {least} to {most}: the most is 1 to {MAX_LOOT_ITEMS}, the least no more"
+            ));
+        }
+        if let Some(when) = self.when {
+            when.problems(found);
+        }
     }
 }
 

@@ -46,6 +46,10 @@ fn a_gauge_that_says_nothing_of_it_starts_full_and_is_its_owners() {
     let gauges = load(&[("life.ron", "(max: 20)")]).unwrap();
     let (_, rules) = gauges.iter().next().unwrap();
     assert_eq!((rules.first(), rules.shown_to), (20_000, ShownTo::Owner));
+    assert_eq!(rules.when_max_moves, MaxMoves::Stay);
+    let gauges = load(&[("life.ron", "(max: 20, when_max_moves: share)")]).unwrap();
+    let (_, rules) = gauges.iter().next().unwrap();
+    assert_eq!(rules.when_max_moves, MaxMoves::Share);
 }
 
 #[test]

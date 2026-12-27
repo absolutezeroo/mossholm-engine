@@ -10,7 +10,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::gauges::{Dead, GaugeRules, PlayerGauges};
+use crate::gauges::{Dead, GaugeRules, PlayerGauges, shown};
 use crate::roles::GAUGE;
 use crate::session::{LinkIdentity, Sessions};
 use crate::world::WorldClock;
@@ -76,17 +76,6 @@ fn gauge(
     };
     let value = value.ok_or_else(unknown)?;
     Ok(ReplyText::new(key, &[name, &shown(value)]))
-}
-
-/// A value in thousandths as a person reads it: `12`, `12.5`, `-0.25`.
-fn shown(value: i32) -> String {
-    let (whole, part) = (value.unsigned_abs() / 1000, value.unsigned_abs() % 1000);
-    let sign = if value < 0 { "-" } else { "" };
-    if part == 0 {
-        return format!("{sign}{whole}");
-    }
-    let part = format!("{part:03}");
-    format!("{sign}{whole}.{}", part.trim_end_matches('0'))
 }
 
 #[cfg(test)]

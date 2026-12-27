@@ -164,11 +164,11 @@ Edits (`src/edit.rs`, ADR 0014; a frame's requests, what they settle and what co
 
 ### What a placement costs
 
-Unless its mode says `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. Breaking gives nothing back until there is loot.
+Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. What breaking gives back is under "What blocks give".
 
 ### What a block worked costs
 
-ADR 0041 (`worked`). For each press, `Purse::hand` says what the player may use: the stack of the selected slot as the item system last counted it (`UseStock`: none for one worn out, and none to take of one that holds stacks), or what its client says it holds where blocks are free; nothing while its cooldown runs. `check::worked` finds the rule with `game_sim::worked_by`; it then takes `mossholm.build` too, and an area judges it as a break. Granted, `Purse::work` starts the cooldown and counts the cost off; `take_placed` takes it in the tick's batch with the block (`ItemSystem::pay_work`: uses, or items and what they leave, which lies where the block is, `Gives::One`, when there is no room). What the rule `gives` comes out once that is paid, never before. The stack in the hand is in two counts, that of the placements and that of the works: what one takes of it is taken from the other (`Purse::count_off`, `InUse::places`), since several edits of one player may be accepted in a frame. A type that wears works nothing while several are stacked, from before it wore. The client does not know that, nor that a stack holds others: it may then predict a work the server refuses, undone by the ack. The mods' judge is asked `on_using`, as for any press. A block that is worked opens no screen. Tests: `edit/stock.rs`, `edit/tests/refusals.rs`, `inventory/tests.rs`, `inventory/lying/gives/tests.rs`.
+ADR 0041 (`worked`). For each press, `Purse::hand` says what the player may use: the stack of the selected slot as the item system last counted it (`UseStock`: none for one worn out, and none to take of one that holds stacks); nothing while its cooldown runs, which a mode with `free_items` (ADR 0099) never starts. `check::worked` finds the rule with `game_sim::worked_by`; it then takes `mossholm.build` too, and an area judges it as a break. Granted, `Purse::work` starts the cooldown and counts the cost off; `take_placed` takes it in the tick's batch with the block (`ItemSystem::pay_work`: uses, or items and what they leave, which lies where the block is, `Gives::One`, when there is no room). What the rule `gives` comes out once that is paid, never before. The stack in the hand is in two counts, that of the placements and that of the works: what one takes of it is taken from the other (`Purse::count_off`, `InUse::places`), since several edits of one player may be accepted in a frame. A type that wears works nothing while several are stacked, from before it wore. The client does not know that, nor that a stack holds others: it may then predict a work the server refuses, undone by the ack. The mods' judge is asked `on_using`, as for any press. A block that is worked opens no screen. Tests: `edit/stock.rs`, `edit/tests/refusals.rs`, `inventory/tests.rs`, `inventory/lying/gives/tests.rs`.
 
 ### Fluids taken and poured
 
@@ -364,7 +364,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
-Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares a player whose mode is not `harmed`, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
+Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares one whose mode is not `harmed`, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
 
 Containers (`scripts/containers.rs`): what `Containers` holds is moved into the runtime with the world and back for each handler's commands. `containers.load` asks as an edit does (`Containers::want`); the script waits in a bounded list until the cell is read. Changes go through `ItemSystem` on copies ("What mods keep on stacks"), then `Containers::note` tells the edits whether the cell is empty. Before a slot action, what it would change in the open container is worked out on copies (`ItemSystem::would_move`) and put to the judge of edits (`Judge::lets_move`). A player's slot action that changes what a container holds triggers `ContainerUsed` (`inventory/requests.rs`), one an item, which the scripts hear.
 
@@ -460,9 +460,11 @@ ADR 0086, `src/gauges.rs`. `PlayerGauges`, on each player, holds `game_sim`'s fl
 so they stand still with the world. `step` (`FixedPostUpdate`, after the movement) gives them what
 the player does; a player being placed waits, and one next to a chunk not loaded goes on as it did.
 `tell` sends `WorldToClient::Gauges` to that player's link alone, when it enters and when a value was
-set or a rate changed. `GaugeSaves` (`src/session/saves.rs`) records the values with the player's
+set, a rate changed or a status moved a highest value. `GaugeSaves` (`src/session/saves.rs`) records the values with the player's
 other rows, when they are not what the database was last given; time away does not count, and a
-gauge whose pack is gone keeps its row. `/gauge` is a cheat. Tests: `src/gauges/tests.rs`,
+gauge whose pack is gone keeps its row. `/gauge` is a cheat. `/vitals [gauge]` (`mossholm.trace`,
+`gauges/explain.rs`) says how fast each goes and by what, what a harm was asked and left (`Harmed::last`): it
+reads `Gauges::pulls`, of which the rate itself is the sum, so the two never say otherwise. Tests: `src/gauges/tests.rs`,
 `src/commands/gauge/tests.rs`, `tests/connection/gauges.rs`.
 
 ### What is consumed
@@ -502,7 +504,9 @@ world's numbers. `Lasting` is a player's with all they act on; whatever gives, e
 through it: `/status`, a fluid's `contact`, a harm that `gives` one (noted by `Harmed::take`, given at
 the next step), one that follows another. `gauges::step` runs `Lasting::step` before the gauges.
 `Statuses` is written only when something changed, as each write goes to every client that sees the
-player; `settle` then works out again the `Sway` of the gauges and what `Harmed::take` leaves out. A
+player; `settle` then works out again the `Sway` of the gauges, their highest values included, and what
+`Harmed::take` leaves out. As a player enters, that comes before anything reads its gauges
+(`settle_entering`): what it had over the file's bound is kept if the status that raised it came back. A
 fluid renews its status once a second at most. A death ends those that do not say `survives_death`.
 `Lasting::follow_gauges`, last, gives and ends those the gauges decide of (`gives`), whatever was done to them
 since; `statuses_to_save` leaves them out.
@@ -530,8 +534,7 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 `tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
 `come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
-(`session/join/steps.rs`). `/harm` alone takes from a player whose mode is not `harmed`: who types it
-asks for just that.
+(`session/join/steps.rs`). `/harm` alone takes from one whose mode is not `harmed`: it is asked for by name.
 Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
 `end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,
 bounded, and it is done after the next `step`. And where nothing harms (`Doing::SAFE`), `Harmed::take`
@@ -774,6 +777,8 @@ way of taking blocks away calls one of the two.
 `LootRules` (`src/loot.rs`, inserted by `insert_loot` in both binaries) is the packs' `drops` and tables on the world's
 ids. `draw` is pure: it is given the block, the way, the tool, the biomes (worked out only if asked) and the numbers.
 The block's own item is given as many times as it was placed (`game_sim::placements_in`: two halves that fill a cell).
+The choices of a `one_of` are a list of their own, after those of the tables: `choose` leaves out those whose `when` is
+not so, then draws one number under what the others weigh together.
 
 `cargo xtask loot <block>` (the `loot` example, `src/loot/explain.rs`) tells a pack's writer how one is drawn: the same
 reading (`draw_told`, of which `draw` is the silent one) gives each `Step`, an entry passed over with what it asked
@@ -785,7 +790,7 @@ server's come from a secret, so it says nothing of a game. Tests: `src/loot/expl
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
    (`Floor::take_all`, which the dead use too), once read. A container there again, or a chunk that left, keeps them
    with the cell.
-2. Each block gone is drawn, unless the mode of who broke it says that nothing drops. For a broken one the tool is the one that
+2. Each block gone is drawn, but for those broken by a player whose mode has no `drops` (ADR 0099). For a broken one the tool is the one that
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
 3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left

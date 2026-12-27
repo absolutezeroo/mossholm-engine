@@ -287,6 +287,20 @@ fn nothing_harms_near_a_safe_spawn_but_a_command() {
     assert!(game.life() < before);
 }
 
+/// What `/vitals` tells of the last harm: one spared by the place is told, one a cushion took all of is not.
+#[test]
+fn a_fall_that_a_cushion_takes_all_of_is_no_last_harm() {
+    for (floor, told) in [("slime_block", false), ("stone", true)] {
+        for safe in [0, 5] {
+            let mut game = Game::on(floor);
+            game.app.insert_resource(SafeSpawn(safe));
+            game.falls(4);
+            let gauges = game.app.world().get::<PlayerGauges>(game.player).unwrap();
+            assert_eq!(gauges.harmed.last.is_some(), told, "{floor}, {safe}");
+        }
+    }
+}
+
 /// The harm a block's rule does reaches the player it names, once; nothing of it is done to one who is
 /// dead, nor kept for later.
 #[test]

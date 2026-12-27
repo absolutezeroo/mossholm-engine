@@ -55,7 +55,10 @@ pub(super) fn server_told(
                 low.midpoint(high)
             }
         };
-        plays.push(Play::at(sound, at));
+        plays.push(Play {
+            from_server: true,
+            ..Play::at(sound, at)
+        });
     }
 }
 
@@ -185,6 +188,7 @@ pub(super) fn players_do(
         for (block, event, loud) in heard_of(one, settings.landing_speed) {
             for sound in looks.0.of_state(&blocks.0, block, event) {
                 plays.push(Play {
+                    own: one.own,
                     loud: loud * one.heard.0,
                     pitch: one.heard.1,
                     ..Play::at(sound, one.at)
@@ -202,6 +206,7 @@ mod tests {
     fn does(did: Did) -> PlayerDid {
         PlayerDid {
             did,
+            own: false,
             block: BLOCK,
             through: None,
             fluid: None,

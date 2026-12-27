@@ -107,7 +107,7 @@ impl Triangles {
 }
 
 #[derive(Component)]
-struct Panel;
+pub(super) struct Panel;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Triangles>()
@@ -152,7 +152,7 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
 }
 
 /// F3+T and F3+Y. The panel follows [`Triangles::shown`], which leaving a session resets.
-fn toggle(
+pub(super) fn toggle(
     mut actions: MessageReader<'_, '_, DebugAction>,
     settings: Res<'_, DebugSettings>,
     mut triangles: ResMut<'_, Triangles>,

@@ -5,4 +5,5 @@
     pitch: (1.5, 1.8),
     heard_from: 14,
     category: players,
+    says: "mossholm.heard.item_comes",
 )

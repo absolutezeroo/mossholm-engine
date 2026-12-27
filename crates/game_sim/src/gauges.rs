@@ -8,7 +8,8 @@
 //! Integers only (INV-05).
 
 use game_content::gauges::{
-    AfterDeath, AtMin, GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, PackGauges, ShownTo,
+    AfterDeath, AtMin, GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, MaxMoves, PackGauges,
+    ShownTo,
 };
 use game_protocol::MoveInput;
 use game_voxel::{BlockId, BlockRegistry, SubBlockPos};
@@ -23,6 +24,10 @@ const PARTS: i64 = TICK_HZ as i64;
 
 /// The most a gauge may go up or down in a second, in thousandths, all its changes together.
 const FASTEST: i64 = MAX_GAUGE_VALUE as i64;
+
+/// The least that stays between a gauge's bounds once statuses lowered its highest value, in thousandths,
+/// unless its file leaves less: lowering it never brings the gauge to its lowest value, which may kill.
+const LEAST_ROOM: i64 = 1000;
 
 /// What a player is doing, as far as a gauge may ask.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -178,6 +183,26 @@ fn in_parts(bounds: GaugeBounds) -> (i64, i64) {
     (i64::from(bounds.min) * PARTS, i64::from(bounds.max) * PARTS)
 }
 
+/// Whether something may be done that is for a gauge under the value `under`, of a player who has `value` of
+/// it and may have `max` at most: nobody is under what it cannot reach, so one who is full never may.
+#[must_use]
+pub const fn is_under(value: i32, under: i32, max: i32) -> bool {
+    value < under && value < max
+}
+
+/// The value that is as far between the bounds `to` as `parts` is between `from`, which have the same lowest
+/// one. What is over the lowest stays over it.
+fn as_full(parts: i64, from: GaugeBounds, to: GaugeBounds) -> i64 {
+    let ((min, old), (_, new)) = (in_parts(from), in_parts(to));
+    let over = parts - min;
+    if over <= 0 || old <= min {
+        return parts;
+    }
+    // Wider than what it multiplies: two gauges' rooms in parts do not fit in 64 bits.
+    let share = i128::from(over) * i128::from(new - min) / i128::from(old - min);
+    min + i64::try_from(share).unwrap_or(new - min).max(1)
+}
+
 /// The rules of the packs' gauges, each named by its number ([`GaugeTable`]).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Gauges(Vec<Gauge>);
@@ -193,6 +218,8 @@ struct Gauge {
     kills: bool,
     /// Its player has what it had as it comes back from death.
     kept: bool,
+    /// It stays as full as it was when its highest value moves.
+    shares: bool,
     in_every_mode: bool,
     /// Whether its player is told of it.
     told: bool,
@@ -300,6 +327,11 @@ impl Test {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct GaugesHeld {
     flows: Vec<Flow>,
+    /// Between which values each is: those of its file, but for what `sway` moves.
+    bounds: Vec<GaugeBounds>,
+    /// The flows are what was saved, which may be over bounds that the statuses saved with them have not
+    /// moved yet.
+    entering: bool,
     /// What the rates were last worked out for.
     doing: Doing,
     /// Whether each status the gauges give is held, in the order of [`Gauges::given`]; empty until worked
@@ -307,7 +339,7 @@ pub struct GaugesHeld {
     given: Vec<bool>,
     /// When they are to be worked out again if nothing else changes.
     due: Option<u64>,
-    /// What else decides how they go ([`Self::set_sway`]).
+    /// What else decides how they go ([`Gauges::set_sway`]).
     sway: Sway,
 }
 
@@ -315,6 +347,9 @@ pub struct GaugesHeld {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Sway {
     pub moves: Vec<Move>,
+    /// How much the highest value of a gauge goes up, or down under 0, in thousandths, by the gauge's number.
+    /// Those of one gauge add up.
+    pub raises: Vec<(usize, i32)>,
     /// The part of each harm that is not taken, in hundredths, by the harm's name.
     pub resists: Vec<(Box<str>, u8)>,
 }
@@ -342,6 +377,40 @@ pub struct Move {
     pub harm: Option<Box<str>>,
 }
 
+/// One thing that moves a gauge as time passes, or would: for who asks why it goes as it does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pull<'a> {
+    pub by: PulledBy,
+    /// What it would do in a second, in thousandths.
+    pub each_s: i32,
+    /// The kind of harm it is, `pack:name`.
+    pub harm: Option<&'a str>,
+    /// What is left of it: some may be resisted.
+    pub comes: i32,
+    /// Why nothing is.
+    pub stopped: Option<Stopped>,
+}
+
+/// Where what moves a gauge comes from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PulledBy {
+    /// Its own `changes`, by its place there.
+    Change(usize),
+    /// [`Sway::moves`], by its place there.
+    Move(usize),
+}
+
+/// Why what would move a gauge does not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stopped {
+    /// Its `when` does not hold.
+    When,
+    /// Its player is where nothing harms.
+    Safe,
+    /// Its player's mode spares it.
+    Mode,
+}
+
 impl GaugesHeld {
     /// Each gauge's value as time passes, by number.
     #[must_use]
@@ -355,12 +424,10 @@ impl GaugesHeld {
         self.doing
     }
 
-    /// From `now` on, `sway` counts in place of what did.
-    pub fn set_sway(&mut self, sway: Sway, now: u64) {
-        if self.sway != sway {
-            self.sway = sway;
-            self.due = Some(now);
-        }
+    /// Between which values the gauge `number` is, what moves its highest one counted.
+    #[must_use]
+    pub fn bounds(&self, number: usize) -> Option<GaugeBounds> {
+        self.bounds.get(number).copied()
     }
 }
 
@@ -399,6 +466,7 @@ impl Gauges {
                         .collect(),
                     kills: rules.at_min == Some(AtMin::Die),
                     kept: rules.after_death == AfterDeath::Keep,
+                    shares: rules.when_max_moves == MaxMoves::Share,
                     in_every_mode: rules.in_every_mode,
                     told: rules.shown_to == ShownTo::Owner,
                 })
@@ -407,23 +475,72 @@ impl Gauges {
     }
 
     /// What a player who enters the world at `now` holds: of each gauge what `saved` gives for its
-    /// number, brought within its bounds, or what a new player has.
+    /// number, or what a new player has. What was saved is brought within the gauge's bounds once
+    /// [`Self::set_sway`] says what moves them, at the first [`Self::step`] at the latest; it reads as if
+    /// it were until then.
     pub fn held(&self, now: u64, saved: impl Fn(usize) -> Option<i32>) -> GaugesHeld {
         GaugesHeld {
             flows: (0..)
                 .zip(&self.0)
                 .map(|(number, gauge)| {
                     let value = saved(number).unwrap_or(gauge.first);
-                    let value = value.min(gauge.bounds.max).max(gauge.bounds.min);
+                    let value = value.min(MAX_GAUGE_VALUE).max(gauge.bounds.min);
                     Flow::at_rest(value, now)
                 })
                 .collect(),
+            bounds: self.0.iter().map(|gauge| gauge.bounds).collect(),
+            entering: true,
             doing: Doing::default(),
             given: Vec::new(),
             // At once: the rates are not worked out yet.
             due: Some(now),
             sway: Sway::default(),
         }
+    }
+
+    /// From `now` on, `sway` counts in place of what did. `true` when it moved the highest value of a gauge:
+    /// the gauge then has what its file says (`when_max_moves`), never more than it may.
+    pub fn set_sway(&self, held: &mut GaugesHeld, sway: Sway, now: u64) -> bool {
+        let entering = std::mem::take(&mut held.entering);
+        if held.sway == sway && !entering {
+            return false;
+        }
+        let mut moved = false;
+        let flows = held.flows.iter_mut().zip(&mut held.bounds);
+        for ((number, gauge), (flow, bounds)) in (0..).zip(&self.0).zip(flows) {
+            let to = gauge.bounds_under(number, &sway);
+            if to == *bounds && !entering {
+                continue;
+            }
+            // Read before they move: what is over the old ones was never had.
+            let parts = if entering {
+                flow.parts
+            } else {
+                flow.parts_at(now, *bounds)
+            };
+            let parts = if gauge.shares && !entering {
+                as_full(parts, *bounds, to)
+            } else {
+                parts
+            };
+            let (min, max) = in_parts(to);
+            flow.parts = parts.min(max).max(min);
+            flow.since = now;
+            moved |= to != *bounds;
+            *bounds = to;
+        }
+        held.sway = sway;
+        held.due = Some(now);
+        moved
+    }
+
+    /// Each gauge with what `held` has of it and between which values.
+    fn holding<'a>(
+        &'a self,
+        held: &'a GaugesHeld,
+    ) -> impl Iterator<Item = (&'a Gauge, &'a Flow, GaugeBounds)> {
+        let flows = held.flows.iter().zip(&held.bounds);
+        (self.0.iter().zip(flows)).map(|(gauge, (flow, bounds))| (gauge, flow, *bounds))
     }
 
     /// No gauge at all.
@@ -433,30 +550,33 @@ impl Gauges {
     }
 
     /// What the player who holds `held` is told of its gauges at `now`: number, value in
-    /// thousandths, and how much it goes up in a second.
+    /// thousandths, how much it goes up in a second, and its highest value.
     pub fn told<'a>(
         &'a self,
         held: &'a GaugesHeld,
         now: u64,
-    ) -> impl Iterator<Item = (usize, i32, i32)> + 'a {
+    ) -> impl Iterator<Item = (usize, i32, i32, i32)> + 'a {
         (0..)
-            .zip(self.0.iter().zip(&held.flows))
-            .filter(|(_, (gauge, _))| gauge.told)
-            .map(move |(number, (gauge, flow))| (number, flow.value(now, gauge.bounds), flow.rate))
+            .zip(self.holding(held))
+            .filter(|(_, (gauge, ..))| gauge.told)
+            .map(move |(number, (_, flow, bounds))| {
+                (number, flow.value(now, bounds), flow.rate, bounds.max)
+            })
     }
 
     /// The value of the gauge `number` at `now`, in thousandths.
     #[must_use]
     pub fn value(&self, held: &GaugesHeld, number: usize, now: u64) -> Option<i32> {
-        let (gauge, flow) = (self.0.get(number)?, held.flows.get(number)?);
-        Some(flow.value(now, gauge.bounds))
+        let flow = held.flows.get(number)?;
+        Some(flow.value(now, held.bounds(number)?))
     }
 
     /// Sets the gauge `number` to `value` thousandths at `now`, brought within its bounds; what it
     /// holds then, or nothing for a number that is no gauge's.
     pub fn set(&self, held: &mut GaugesHeld, number: usize, value: i32, now: u64) -> Option<i32> {
-        let (gauge, flow) = (self.0.get(number)?, held.flows.get_mut(number)?);
-        let value = value.min(gauge.bounds.max).max(gauge.bounds.min);
+        let (gauge, bounds) = (self.0.get(number)?, held.bounds(number)?);
+        let flow = held.flows.get_mut(number)?;
+        let value = value.min(bounds.max).max(bounds.min);
         *flow = Flow::moving(value, flow.rate, now);
         gauge.stay_emptied(flow);
         // The rules may ask about it.
@@ -467,14 +587,15 @@ impl Gauges {
     /// Adds `amount` thousandths to the gauge `number` at `now`, as [`Self::set`] sets it. What it
     /// holds under a thousandth is kept.
     pub fn add(&self, held: &mut GaugesHeld, number: usize, amount: i32, now: u64) -> Option<i32> {
-        let (gauge, flow) = (self.0.get(number)?, held.flows.get_mut(number)?);
-        let (min, max) = in_parts(gauge.bounds);
-        let parts = flow.parts_at(now, gauge.bounds) + i64::from(amount) * PARTS;
+        let (gauge, bounds) = (self.0.get(number)?, held.bounds(number)?);
+        let flow = held.flows.get_mut(number)?;
+        let (min, max) = in_parts(bounds);
+        let parts = flow.parts_at(now, bounds) + i64::from(amount) * PARTS;
         flow.parts = parts.min(max).max(min);
         flow.since = now;
         gauge.stay_emptied(flow);
         held.due = Some(now);
-        Some(flow.value(now, gauge.bounds))
+        Some(flow.value(now, bounds))
     }
 
     /// The tick `now` of a player who is `doing` this: works out again how fast each gauge goes if
@@ -487,6 +608,12 @@ impl Gauges {
             return false;
         }
         held.doing = doing;
+        if std::mem::take(&mut held.entering) {
+            for (flow, bounds) in held.flows.iter_mut().zip(&held.bounds) {
+                flow.parts = flow.parts_at(now, *bounds);
+                flow.since = now;
+            }
+        }
         let values = self.values(held, now);
         let mut changed = false;
         let gauges = (0..).zip(self.0.iter().zip(&mut held.flows)).zip(&values);
@@ -505,8 +632,19 @@ impl Gauges {
             .flat_map(|gauge| gauge.gives.iter().map(move |given| (gauge, given)))
             .map(|(gauge, given)| !gauge.keeps(doing) && given.when.holds(doing, &values))
             .collect();
-        held.due = self.next_change(&held.flows, now);
+        held.due = self.next_change(held, now);
         changed
+    }
+
+    /// What moves the gauge `number` of the player who holds `held` at `now`, and what would.
+    #[must_use]
+    pub fn pulls<'a>(&'a self, held: &'a GaugesHeld, number: usize, now: u64) -> Vec<Pull<'a>> {
+        let Some(gauge) = self.0.get(number) else {
+            return Vec::new();
+        };
+        let values = self.values(held, now);
+        let pulls = gauge.pulls(held.doing, &values, number, &held.sway);
+        pulls.collect()
     }
 
     /// The statuses the gauges give, each with whether the player who holds `held` has it since the last
@@ -520,10 +658,8 @@ impl Gauges {
 
     /// The value of each gauge at `now`, in parts.
     fn values(&self, held: &GaugesHeld, now: u64) -> Vec<i64> {
-        self.0
-            .iter()
-            .zip(&held.flows)
-            .map(|(gauge, flow)| flow.parts_at(now, gauge.bounds))
+        self.holding(held)
+            .map(|(_, flow, bounds)| flow.parts_at(now, bounds))
             .collect()
     }
 
@@ -547,8 +683,8 @@ impl Gauges {
 
     /// The number of the first gauge that kills and is at its lowest value.
     fn killer(&self, held: &GaugesHeld, now: u64) -> Option<usize> {
-        self.0.iter().zip(&held.flows).position(|(gauge, flow)| {
-            gauge.kills && flow.parts_at(now, gauge.bounds) <= in_parts(gauge.bounds).0
+        self.holding(held).position(|(gauge, flow, bounds)| {
+            gauge.kills && flow.parts_at(now, bounds) <= in_parts(bounds).0
         })
     }
 
@@ -563,10 +699,10 @@ impl Gauges {
     /// gauge with something left that goes down by one, the change that takes the most.
     #[must_use]
     pub fn drained_by<'a>(&'a self, held: &'a GaugesHeld, now: u64) -> Option<&'a str> {
-        let gauges = (0..).zip(self.0.iter().zip(&held.flows));
+        let gauges = (0..).zip(self.holding(held));
         gauges
-            .filter(|(_, (gauge, flow))| {
-                flow.rate < 0 && flow.parts_at(now, gauge.bounds) > in_parts(gauge.bounds).0
+            .filter(|(_, (_, flow, bounds))| {
+                flow.rate < 0 && flow.parts_at(now, *bounds) > in_parts(*bounds).0
             })
             .find_map(|(number, _)| self.harm_of(held, number, now))
     }
@@ -594,11 +730,12 @@ impl Gauges {
 
     /// Holds every gauge at what it is at `now`, until [`Self::come_back`].
     pub fn stop(&self, held: &mut GaugesHeld, now: u64) {
-        for (gauge, flow) in self.0.iter().zip(&mut held.flows) {
-            flow.parts = flow.parts_at(now, gauge.bounds);
+        for (flow, bounds) in held.flows.iter_mut().zip(&held.bounds) {
+            flow.parts = flow.parts_at(now, *bounds);
             flow.rate = 0;
             flow.since = now;
         }
+        held.entering = false;
         held.due = None;
     }
 
@@ -615,7 +752,7 @@ impl Gauges {
     }
 
     /// The first tick after `now` at which a gauge passes a value a rule or a status compares it to.
-    fn next_change(&self, flows: &[Flow], now: u64) -> Option<u64> {
+    fn next_change(&self, held: &GaugesHeld, now: u64) -> Option<u64> {
         let mut next: Option<u64> = None;
         let changes = self.0.iter().flat_map(|gauge| &gauge.changes);
         let given = self.0.iter().flat_map(|gauge| &gauge.gives);
@@ -623,11 +760,9 @@ impl Gauges {
             .chain(given.map(|given| &given.when));
         for when in tests {
             when.marks(&mut |number, mark| {
-                let crossed = self
-                    .0
-                    .get(number)
-                    .zip(flows.get(number))
-                    .and_then(|(gauge, flow)| flow.crosses(mark, now, gauge.bounds));
+                let crossed = (held.flows.get(number))
+                    .zip(held.bounds(number))
+                    .and_then(|(flow, bounds)| flow.crosses(mark, now, bounds));
                 next = match (next, crossed) {
                     (Some(next), Some(crossed)) => Some(next.min(crossed)),
                     (next, crossed) => next.or(crossed),
@@ -639,6 +774,20 @@ impl Gauges {
 }
 
 impl Gauge {
+    /// Between which values it is, itself being the gauge `number`, while `sway` counts.
+    fn bounds_under(&self, number: usize, sway: &Sway) -> GaugeBounds {
+        let raises = sway.raises.iter().filter(|(gauge, _)| *gauge == number);
+        let raised: i64 = raises.map(|(_, by)| i64::from(*by)).sum();
+        let (min, max) = (i64::from(self.bounds.min), i64::from(self.bounds.max));
+        let least = (min + LEAST_ROOM).min(max);
+        let max = (max + raised).min(i64::from(MAX_GAUGE_VALUE)).max(least);
+        GaugeBounds {
+            // Between two `i32`s.
+            max: i32::try_from(max).unwrap_or(self.bounds.max),
+            ..self.bounds
+        }
+    }
+
     /// `flow`, just written, stays at its lowest where that kills, until [`Gauges::step`] works its rate
     /// out again: the death is looked for a tick later, when a gauge that goes up by itself would
     /// already hold something.
@@ -658,22 +807,59 @@ impl Gauge {
         doing.has(Doing::UNDRAINED) && !self.in_every_mode
     }
 
+    /// What moves it, itself being the gauge `number`, or would, and what comes of each.
+    fn pulls<'a>(
+        &'a self,
+        doing: Doing,
+        values: &[i64],
+        number: usize,
+        sway: &'a Sway,
+    ) -> impl Iterator<Item = Pull<'a>> {
+        let own = (0..).zip(&self.changes).map(move |(at, change)| {
+            let holds = change.holds(doing, values);
+            let by = PulledBy::Change(at);
+            (by, change.each_s, change.harm.as_deref(), holds)
+        });
+        let moves = (0..).zip(&sway.moves);
+        let moves = (moves.filter(move |(_, moved)| moved.gauge == number)).map(|(at, moved)| {
+            (
+                PulledBy::Move(at),
+                moved.each_s,
+                moved.harm.as_deref(),
+                true,
+            )
+        });
+        let (unharmed, kept) = (self.unharmed(doing), self.keeps(doing));
+        let safe = doing.has(Doing::SAFE);
+        own.chain(moves).map(move |(by, each_s, harm, holds)| {
+            let takes = each_s <= 0;
+            let stopped = if !holds {
+                Some(Stopped::When)
+            } else if takes && safe && harm.is_some() {
+                Some(Stopped::Safe)
+            } else if takes && (if harm.is_some() { unharmed } else { kept }) {
+                Some(Stopped::Mode)
+            } else {
+                None
+            };
+            Pull {
+                by,
+                each_s,
+                harm,
+                comes: if stopped.is_some() {
+                    0
+                } else {
+                    sway.left(each_s, harm)
+                },
+                stopped,
+            }
+        })
+    }
+
     /// How much it goes up in a second, in thousandths, itself being the gauge `number`.
     fn rate(&self, doing: Doing, values: &[i64], number: usize, sway: &Sway) -> i32 {
-        let own = (self.changes.iter())
-            .filter(|change| change.holds(doing, values))
-            .map(|change| (change.each_s, change.harm.as_deref()));
-        let moves = (sway.moves.iter())
-            .filter(|moved| moved.gauge == number)
-            .map(|moved| (moved.each_s, moved.harm.as_deref()));
-        let unharmed = doing.has(Doing::SAFE) || self.unharmed(doing);
-        let kept = self.keeps(doing);
-        let rate: i64 = own
-            .chain(moves)
-            .filter(|(each_s, harm)| *each_s > 0 || !(if harm.is_some() { unharmed } else { kept }))
-            .map(|(each_s, harm)| sway.left(each_s, harm))
-            .map(i64::from)
-            .sum();
+        let pulls = self.pulls(doing, values, number, sway);
+        let rate: i64 = pulls.map(|pull| i64::from(pull.comes)).sum();
         i32::try_from(rate.clamp(-FASTEST, FASTEST)).unwrap_or_default()
     }
 }

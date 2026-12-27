@@ -15,9 +15,12 @@ use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
 use super::dice::Dice;
+use super::lately::Lately;
 use super::looks::Looks;
 use super::options::ParticleSettings;
+use super::options::Shine;
 use super::paint::{Means, Paint, linear};
+use super::tally::{Lap, Row, Tally, Why};
 use crate::coords::{block_at, block_min};
 use crate::shading::particles::{MAX_DRAWN, Piece, Shown, Sprite};
 use crate::terrain::light::{TerrainLight, pack_light};
@@ -222,8 +225,66 @@ enum Shows {
     },
 }
 
+/// The rows of the tally: its own effect's, and that of the effect whose particles started it, itself
+/// otherwise.
+#[derive(Clone, Copy, Debug)]
+struct Of {
+    own: usize,
+    first: usize,
+}
+
+/// What is kept, the rest set aside, for who looks at one of them.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Only {
+    /// By its name; any when `None`.
+    pub effect: Option<String>,
+    /// What starts around a point, within so many blocks.
+    pub near: Option<(Vec3, f32)>,
+}
+
+impl Only {
+    pub fn effect(name: String) -> Self {
+        Self {
+            effect: Some(name),
+            near: None,
+        }
+    }
+
+    fn keeps(&self, start: &Start) -> bool {
+        let named = (self.effect.as_ref()).is_none_or(|name| *name == start.effect.name);
+        let there = self
+            .near
+            .is_none_or(|(at, within)| start.place.middle().distance(at) <= within);
+        named && there
+    }
+}
+
+impl std::fmt::Display for Only {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.effect.as_deref().unwrap_or("what starts"))?;
+        match self.near {
+            Some((at, within)) => write!(
+                f,
+                " within {within} blocks of {:.1} {:.1} {:.1}",
+                at.x, at.y, at.z
+            ),
+            None => Ok(()),
+        }
+    }
+}
+
+/// An effect, what it came to, and what there is of it now.
+#[derive(Clone, Debug)]
+pub(crate) struct There {
+    pub row: Row,
+    pub now: usize,
+    /// Those that wait or go on.
+    pub emitters: usize,
+}
+
 #[derive(Clone, Debug)]
 struct Particle {
+    of: Of,
     effect: Arc<Effect>,
     emitter: usize,
     block: Option<BlockId>,
@@ -257,6 +318,7 @@ impl Particle {
 /// An emitter that waits, or goes on.
 #[derive(Clone, Debug)]
 struct Source {
+    of: Of,
     start: Start,
     emitter: usize,
     wait: f32,
@@ -280,6 +342,9 @@ pub(crate) struct Pool {
     means: Means,
     dice: Dice,
     frames: u32,
+    pub tally: Tally,
+    lately: Lately,
+    only: Option<Only>,
 }
 
 impl Pool {
@@ -291,6 +356,7 @@ impl Pool {
     pub fn clear(&mut self) {
         self.all.clear();
         self.sources.clear();
+        self.lately.clear();
     }
 
     /// The blocks are painted otherwise.
@@ -298,19 +364,100 @@ impl Pool {
         self.means.forget();
     }
 
+    /// What there is of each effect that was to start in this world, those with the most particles first.
+    pub fn there(&self) -> Vec<There> {
+        let mut there: Vec<There> = (self.tally.rows().iter())
+            .map(|row| There {
+                row: row.clone(),
+                now: 0,
+                emitters: 0,
+            })
+            .collect();
+        for one in &self.all {
+            if let Some(there) = there.get_mut(one.of.own) {
+                there.now += 1;
+            }
+        }
+        for source in &self.sources {
+            if let Some(there) = there.get_mut(source.of.own) {
+                there.emitters += 1;
+            }
+        }
+        there.sort_by(|a, b| (b.now, &a.row.name).cmp(&(a.now, &b.row.name)));
+        there
+    }
+
+    pub fn only(&self) -> Option<&Only> {
+        self.only.as_ref()
+    }
+
+    /// Sets the others aside, or none. Those there are go: they are of any effect.
+    pub fn keep_only(&mut self, only: Option<Only>) {
+        if self.only != only {
+            self.clear();
+            self.only = only;
+        }
+    }
+
+    /// The effect that gave the particle nearest to where one looks from `eye` toward `ahead`, if one is there.
+    pub fn looked_at(&self, eye: Vec3, ahead: Vec3) -> Option<String> {
+        /// How far from there it may be: the cosine of ten degrees.
+        const NEAR: f32 = 0.985;
+        let how = |one: &Particle| (one.at - eye).normalize_or_zero().dot(ahead);
+        let nearest = (self.all.iter())
+            .map(|one| (how(one), one.of.first))
+            .filter(|(how, _)| *how > NEAR)
+            .max_by(|(a, _), (b, _)| a.total_cmp(b));
+        let row = self.tally.rows().get(nearest?.1)?;
+        Some(row.name.clone())
+    }
+
+    /// `count` starts of `effect` that did not come so far as here.
+    pub fn crowded_out(&mut self, effect: &Effect, count: usize) {
+        let row = self.tally.row(effect);
+        self.tally.refuse(row, Why::Crowd, count);
+    }
+
     pub fn start<G: Ground>(&mut self, start: &Start, around: &Around<'_, G>) {
-        let away = start.place.middle().distance(around.eye);
-        // No number is refused too.
-        let seen = (0.0..=start.effect.seen_from).contains(&away);
-        if !seen || around.settings.amount.share() <= 0.0 {
+        let row = self.tally.row(&start.effect);
+        if self.only.as_ref().is_some_and(|only| !only.keeps(start)) {
+            self.tally.refuse(row, Why::SetAside, 1);
             return;
         }
+        let of = Of {
+            own: row,
+            first: row,
+        };
+        self.begin(start, of, around);
+    }
+
+    fn begin<G: Ground>(&mut self, start: &Start, of: Of, around: &Around<'_, G>) {
+        let away = start.place.middle().distance(around.eye);
+        // No number is refused too.
+        if !(0.0..=start.effect.seen_from).contains(&away) {
+            self.tally.refuse(of.own, Why::TooFar, 1);
+            return;
+        }
+        if around.settings.amount.share() <= 0.0 {
+            self.tally.refuse(of.own, Why::Off, 1);
+            return;
+        }
+        let at = start.place.middle();
+        if (start.effect.apart).is_some_and(|apart| !self.lately.takes(of.own, at, apart)) {
+            self.tally.refuse(of.own, Why::Beside, 1);
+            return;
+        }
+        self.tally.starts(of.own);
+        let room = (around.settings).room(MOST_SOURCES, &start.effect, away);
         for (i, emitter) in start.effect.emitters.iter().enumerate() {
             let wait = emitter.delay_s.at(self.dice.share());
             if wait <= 0.0 && emitter.per_s <= 0.0 {
-                self.burst(start, i, around);
-            } else if self.sources.len() < MOST_SOURCES {
+                self.burst(start, of, i, around);
+            } else if self.sources.len() >= room {
+                self.tally.refuse(of.own, Why::Emitters, 1);
+            } else {
                 self.sources.push(Source {
+                    of,
                     start: start.clone(),
                     emitter: i,
                     wait,
@@ -322,27 +469,45 @@ impl Pool {
     }
 
     /// Those an emitter gives off at once.
-    fn burst<G: Ground>(&mut self, start: &Start, emitter: usize, around: &Around<'_, G>) {
+    fn burst<G: Ground>(&mut self, start: &Start, of: Of, emitter: usize, around: &Around<'_, G>) {
         if let Some(says) = start.effect.emitters.get(emitter) {
             let count = says.count.at(self.dice.share());
-            self.give(start, emitter, count, around);
+            self.give(start, of, emitter, count, around);
         }
     }
 
-    fn give<G: Ground>(&mut self, start: &Start, i: usize, count: f32, around: &Around<'_, G>) {
-        let settings = around.settings;
-        let count = (self.dice).whole(count * start.amount * settings.amount.share());
-        let most = settings.most.min(MOST);
-        for _ in 0..count.min(most.saturating_sub(self.all.len())) {
-            if let Some(one) = self.make(start, i, around) {
+    fn give<G: Ground>(
+        &mut self,
+        start: &Start,
+        of: Of,
+        i: usize,
+        count: f32,
+        around: &Around<'_, G>,
+    ) {
+        let (settings, effect) = (around.settings, &start.effect);
+        let count = (self.dice).whole(count * start.amount * settings.share(effect.matters));
+        if count == 0 {
+            return;
+        }
+        let away = start.place.middle().distance(around.eye);
+        let room = settings.room(settings.most.min(MOST), effect, away);
+        let comes = count.min(room.saturating_sub(self.all.len()));
+        let before = self.all.len();
+        for _ in 0..comes {
+            if let Some(one) = self.make(start, of, i, around) {
                 self.all.push(one);
             }
         }
+        let born = self.all.len() - before;
+        self.tally.born(of.own, born);
+        self.tally.refuse(of.own, Why::Room, count - comes);
+        self.tally.refuse(of.own, Why::Nothing, comes - born);
     }
 
     fn make<G: Ground>(
         &mut self,
         start: &Start,
+        of: Of,
         i: usize,
         around: &Around<'_, G>,
     ) -> Option<Particle> {
@@ -407,6 +572,7 @@ impl Pool {
             }
         };
         Some(Particle {
+            of,
             effect: start.effect.clone(),
             emitter: i,
             block: start.block,
@@ -431,14 +597,21 @@ impl Pool {
     pub fn advance<G: Ground>(&mut self, seconds: f32, around: &Around<'_, G>) {
         let seconds = seconds.min(LONGEST);
         self.frames = self.frames.wrapping_add(1);
+        self.tally.frame(seconds);
+        self.lately.pass(seconds);
         self.go_on(seconds, around);
 
         let frames = self.frames;
-        let mut started: Vec<Start> = Vec::new();
+        let tally = &mut self.tally;
+        let mut lap = tally.timed.then(Lap::begin);
+        let mut started: Vec<(Start, usize)> = Vec::new();
         let mut all = std::mem::take(&mut self.all);
         let mut number = 0_u32;
         all.retain_mut(|one| {
             number = number.wrapping_add(1);
+            if let Some(lap) = &mut lap {
+                tally.lap(lap, Some(one.of.own));
+            }
             let before = block_at(one.at);
             let fate = step(one, seconds, around.ground);
             let cell = block_at(one.at);
@@ -450,10 +623,15 @@ impl Pool {
             };
             let mut start = |names: &[String]| {
                 for name in names {
-                    if let Some(effect) = around.looks.particles.effects.get(name)
-                        && started.len() < MOST_STARTED
-                    {
-                        started.push(Start::new(effect, Place::point(one.at), one.block));
+                    let Some(effect) = around.looks.particles.effects.get(name) else {
+                        continue;
+                    };
+                    if started.len() < MOST_STARTED {
+                        let start = Start::new(effect, Place::point(one.at), one.block);
+                        started.push((start, one.of.first));
+                    } else {
+                        let row = tally.row(effect);
+                        tally.refuse(row, Why::Crowd, 1);
                     }
                 }
             };
@@ -468,9 +646,14 @@ impl Pool {
             one.met |= first;
             !ended
         });
+        if let Some(lap) = &mut lap {
+            tally.lap(lap, None);
+        }
         self.all = all;
-        for start in &started {
-            self.start(start, around);
+        for (start, first) in &started {
+            // Of the effect that began it: kept with it when the others are set aside.
+            let own = self.tally.row(&start.effect);
+            self.begin(start, Of { own, first: *first }, around);
         }
     }
 
@@ -484,12 +667,13 @@ impl Pool {
             }
             if !source.begun {
                 source.begun = true;
-                self.burst(&source.start, source.emitter, around);
+                self.burst(&source.start, source.of, source.emitter, around);
             }
             let says = source.start.effect.emitters.get(source.emitter);
             let per_s = says.map_or(0.0, |says| says.per_s);
             let time = seconds.min(source.left);
-            self.give(&source.start, source.emitter, per_s * time, around);
+            let count = per_s * time;
+            self.give(&source.start, source.of, source.emitter, count, around);
             source.left -= seconds;
             per_s > 0.0 && source.left > 0.0
         });
@@ -497,14 +681,14 @@ impl Pool {
     }
 
     /// What is drawn of them, seen from `eye`.
-    pub fn shown(&self, eye: Vec3) -> Shown {
+    pub fn shown(&self, eye: Vec3, shine: Shine) -> Shown {
         let mut shown = Shown::default();
         let mut blended: Vec<(f32, Sprite)> = Vec::new();
         for one in &self.all {
             let Some(says) = one.emitter() else {
                 continue;
             };
-            let sprite = sprite(one, says);
+            let sprite = sprite(one, says, shine);
             if says.drawn == Blending::Cut {
                 shown.cut.push(sprite);
             } else {
@@ -629,7 +813,7 @@ fn step(one: &mut Particle, seconds: f32, ground: &impl Ground) -> Fate {
 }
 
 /// How `one` is drawn now.
-fn sprite(one: &Particle, says: &Emitter) -> Sprite {
+fn sprite(one: &Particle, says: &Emitter, shine: Shine) -> Sprite {
     let life = (one.age / one.life).clamp(0.0, 1.0);
     let size = one.size
         * says
@@ -661,7 +845,7 @@ fn sprite(one: &Particle, says: &Emitter) -> Sprite {
             let shown = match plays {
                 FramesPlayed::OverLife => life * f32::from(images),
                 FramesPlayed::One => one.own * f32::from(images),
-                FramesPlayed::PerSecond(rate) => (one.age * rate) % f32::from(images),
+                FramesPlayed::PerSecond(rate) => (one.age * shine.images(rate)) % f32::from(images),
             };
             let shown = (shown as u16).min(images - 1);
             let piece = Piece {
@@ -690,18 +874,23 @@ fn sprite(one: &Particle, says: &Emitter) -> Sprite {
         Facing::Flat => 0.01,
         _ => 0.0,
     };
+    let adds = says.drawn == Blending::Add;
     Sprite {
         at: one.at + Vec3::Y * up,
         size,
         axis,
         turn: one.turn,
         color,
-        opacity,
+        opacity: if adds {
+            opacity * shine.added()
+        } else {
+            opacity
+        },
         light: one.light,
-        glow: says.glow,
+        glow: shine.glow(says.glow),
         piece,
         facing: says.facing,
-        adds: says.drawn == Blending::Add,
+        adds: adds && shine != Shine::Steady,
     }
 }
 

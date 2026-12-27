@@ -4,4 +4,6 @@
     volume: (0.6, 0.8),
     pitch: (0.8, 1.0),
     category: players,
+    warns: true,
+    says: "mossholm_survival.heard.falls_hard",
 )

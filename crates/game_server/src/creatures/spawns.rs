@@ -463,7 +463,7 @@ fn first_place(
     site: Site<'_>,
     draws: &mut Draws,
 ) -> Ground {
-    let side = CHUNK_SIZE as i32;
+    let side = CHUNK_SIZE;
     for _ in 0..TRIES {
         // Its group is in the same column of chunks: loaded with it.
         let mut along = |chunk: i32| {

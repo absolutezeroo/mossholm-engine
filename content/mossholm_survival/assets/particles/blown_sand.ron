@@ -1,6 +1,7 @@
 // Grains of sand the wind carries, over a desert by day.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 40,
     emitters: [(
         count: (2, 4),

@@ -3,7 +3,7 @@
 //! changed is not told ([`PlayerGauges::hush`]): a script would hear itself for ever.
 
 use bevy::prelude::*;
-use game_sim::{GaugeNames, Gauges};
+use game_sim::{GaugeNames, Gauges, Sway};
 
 use super::{GaugeRules, PlayerGauges};
 use crate::world::WorldClock;
@@ -115,8 +115,9 @@ const _: () = assert!(game_content::gauges::MAX_GAUGES <= 64);
 impl PlayerGauges {
     fn ends_at(&self, rules: &Gauges, names: &GaugeNames, now: u64) -> Ends {
         let mut ends = Ends::default();
-        for (number, (_, bounds)) in names.iter().enumerate().take(64) {
-            let Some(value) = self.value(rules, number, now) else {
+        for number in 0..names.iter().len().min(64) {
+            let value = self.value(rules, number, now);
+            let Some((value, bounds)) = value.zip(self.held.bounds(number)) else {
                 break;
             };
             ends.low |= u64::from(value <= bounds.min) << number;
@@ -125,12 +126,27 @@ impl PlayerGauges {
         ends
     }
 
+    /// From `now` on, `sway` counts in what its gauges do: what its statuses do to them, all together.
+    pub(super) fn sway(&mut self, rules: &Gauges, sway: Sway, now: u64) {
+        let count = self.held.flows().len();
+        let before: Vec<Option<i32>> = (0..count).map(|number| self.max(number)).collect();
+        if !rules.set_sway(&mut self.held, sway, now) {
+            return;
+        }
+        self.told = false;
+        for (number, before) in before.into_iter().enumerate().take(64) {
+            self.lowered |= u64::from(self.max(number) < before) << number;
+        }
+    }
+
     /// What became of its player since the last call, the gauges that arrived at an end included.
-    fn take_news(&mut self, rules: &Gauges, names: &GaugeNames, now: u64) -> Vec<News> {
+    pub(super) fn take_news(&mut self, rules: &Gauges, names: &GaugeNames, now: u64) -> Vec<News> {
         let mut news = std::mem::take(&mut self.harmed.news);
         let ends = self.ends_at(rules, names, now);
+        // A bound that comes down to what a gauge holds is no arrival: it did not go up.
+        let lowered = std::mem::take(&mut self.lowered);
         if let Some(before) = self.ends.replace(ends) {
-            let new = (ends.low & !before.low) | (ends.high & !before.high);
+            let new = (ends.low & !before.low) | (ends.high & !before.high & !lowered);
             for number in (0..64_usize).filter(|number| new & (1 << number) != 0) {
                 if let Some(value) = self.value(rules, number, now) {
                     news.push(News::Reached {

@@ -2,22 +2,28 @@
 //!
 //! What happens (`crate::happened`) starts effects ([`Starts`]): the blocks and the players ([`events`]), the blocks that
 //! give some off by themselves ([`given`]), the air around the camera ([`air`]), and the characters
-//! (`character::particles`). [`play`] starts them in the [`pool`], which moves them, and says what is
-//! drawn (`shading::particles`). All of it is only seen: nothing here changes the world, and nothing is
+//! (`character::particles`). [`play`] starts them in the [`pool`], which moves them, says what is
+//! drawn (`shading::particles`), and counts what each effect comes to ([`tally`]). All of it is only seen: nothing here changes the world, and nothing is
 //! sent; the server only tells what a rule or a command has start. What the player lets show is [`ParticleSettings`](options::ParticleSettings).
 
 pub(crate) mod air;
 mod dice;
 pub(crate) mod events;
 pub(crate) mod given;
+mod lately;
 pub(crate) mod looks;
 pub mod options;
 pub(crate) mod paint;
 pub(crate) mod pool;
+pub(crate) mod tally;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use bevy::prelude::*;
+use game_content::particles::Effect;
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::appearance::BlockAppearances;
 
@@ -40,13 +46,22 @@ const MOST_STARTS: usize = 512;
 
 /// The effects to start this frame.
 #[derive(Resource, Default)]
-pub(crate) struct Starts(Vec<Start>);
+pub(crate) struct Starts {
+    all: Vec<Start>,
+    /// Those past [`MOST_STARTS`], by the effect's name: at most as many as the packs have.
+    crowded_out: BTreeMap<String, (Arc<Effect>, usize)>,
+}
 
 impl Starts {
     /// Past [`MOST_STARTS`] in a frame, it does not start.
     pub fn push(&mut self, start: Start) {
-        if self.0.len() < MOST_STARTS {
-            self.0.push(start);
+        if self.all.len() < MOST_STARTS {
+            self.all.push(start);
+        } else if let Some((_, count)) = self.crowded_out.get_mut(&start.effect.name) {
+            *count += 1;
+        } else {
+            let name = start.effect.name.clone();
+            self.crowded_out.insert(name, (start.effect, 1));
         }
     }
 }
@@ -122,7 +137,7 @@ pub(crate) fn play(
     if appearances.as_ref().is_some_and(DetectChanges::is_changed) {
         pool.repaint();
     }
-    let starts = std::mem::take(&mut starts.0);
+    let starts = std::mem::take(&mut *starts);
     let Some(eye) = cameras.iter().next().map(GlobalTransform::translation) else {
         return;
     };
@@ -143,10 +158,13 @@ pub(crate) fn play(
         eye,
     };
     pool.advance(time.delta_secs(), &around);
-    for start in &starts {
+    for start in &starts.all {
         pool.start(start, &around);
     }
-    let now = pool.shown(eye);
+    for (effect, count) in starts.crowded_out.values() {
+        pool.crowded_out(effect, *count);
+    }
+    let now = pool.shown(eye, settings.shine);
     if !(now.is_empty() && shown.0.is_empty()) {
         shown.0 = now;
     }

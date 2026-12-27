@@ -76,10 +76,10 @@ pub(crate) fn follow(
     mut fills: Query<'_, '_, (&HudFill, &mut Node), Without<HudShown>>,
     mut texts: Query<'_, '_, (&HudText, &mut Text)>,
 ) {
-    // The value and the bounds of a gauge.
+    // The value of a gauge, and between which it is for this player now.
     let gauge = |number: usize| {
         let (_, bounds) = gauges.get(number)?;
-        Some((told.value(number, *tick, bounds)?, bounds))
+        told.value(number, *tick, bounds)
     };
     for (condition, mut node) in &mut shown {
         let holds = match *condition {
@@ -102,8 +102,10 @@ pub(crate) fn follow(
             node.height = height;
         }
     }
-    for (HudText(number), mut text) in &mut texts {
-        let words = gauge(*number).map_or_else(String::new, |(value, _)| written(value));
+    for (says, mut text) in &mut texts {
+        let words = gauge(says.gauge).map_or_else(String::new, |(value, bounds)| {
+            written(if says.max { bounds.max } else { value })
+        });
         if text.0 != words {
             text.0 = words;
         }

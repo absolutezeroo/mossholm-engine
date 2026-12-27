@@ -1,6 +1,7 @@
 // A spark over a torch that is lit.
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
+    matters: decor,
     seen_from: 24,
     emitters: [(
         from: ball(radius: 0.07),

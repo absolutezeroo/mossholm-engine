@@ -26,6 +26,7 @@ pub use accepted::SlotRules;
 pub use definition::{Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
 pub use hud::{
     Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,
+    said_of_gauge,
 };
 pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};

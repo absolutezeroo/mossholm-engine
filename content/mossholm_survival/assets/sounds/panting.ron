@@ -5,4 +5,5 @@
     pitch: (0.92, 1.08),
     category: players,
     heard_from: 12,
+    says: "mossholm_survival.heard.panting",
 )

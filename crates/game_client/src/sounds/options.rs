@@ -47,6 +47,8 @@ pub struct SoundSettings {
     pub only_in_front: bool,
     /// The most at once: the faintest give way.
     pub most: usize,
+    /// The share of them that only what warns takes.
+    pub kept_for_warnings: f32,
 }
 
 impl Default for SoundSettings {
@@ -64,6 +66,7 @@ impl Default for SoundSettings {
             walls: true,
             only_in_front: true,
             most: 48,
+            kept_for_warnings: 0.1,
         }
     }
 }
@@ -74,6 +77,13 @@ fn heard(slider: f32) -> f32 {
 }
 
 impl SoundSettings {
+    /// How many sounds that do not warn are heard at once at most.
+    #[must_use]
+    pub fn most_others(&self) -> usize {
+        let kept = (self.most as f32 * self.kept_for_warnings).round();
+        self.most.saturating_sub(kept as usize)
+    }
+
     /// How loud everything is, 0 to 1.
     #[must_use]
     pub fn whole(&self) -> f32 {

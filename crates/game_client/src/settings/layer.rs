@@ -17,7 +17,7 @@ use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, FallLayer,
     FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer,
     MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer,
-    SoundsLayer, StatusesLayer, VideoLayer, WindowLayer,
+    SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -37,6 +37,7 @@ use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::SkySettings;
 use crate::sounds::options::SoundSettings;
+use crate::sounds::subtitles::SubtitleSettings;
 use crate::statuses::StatusSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
@@ -229,6 +230,7 @@ sections! {
     creatures: CreaturesLayer => CreatureSettings;
     statuses: StatusesLayer => StatusSettings;
     sounds: SoundsLayer => SoundSettings;
+    subtitles: SubtitlesLayer => SubtitleSettings;
     far_view: FarViewLayer => FarViewSettings;
     fall: FallLayer => FallSettings;
     connection: ConnectionLayer => ConnectionSettings;

@@ -18,7 +18,7 @@ use game_content::{
     pack::PackManifest,
     screens::{
         Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS, ScreenLook, SlotLook,
-        check_hud, check_menu, gauge_name, hud_name, menu_texture_ids,
+        check_hud, check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
     },
 };
 
@@ -718,8 +718,10 @@ impl Builder<'_> {
                 color,
             } => {
                 let words = match value {
-                    Some(gauge) if self.gauges.is_some() => {
-                        says = Some(self.gauge(gauge)?);
+                    Some(value) if self.gauges.is_some() => {
+                        let (gauge, max) = said_of_gauge(value);
+                        let gauge = self.gauge(gauge)?;
+                        says = Some(HudText { gauge, max });
                         Some(String::new())
                     }
                     // An item's text, else the menu's; nothing to show is not built.
@@ -787,8 +789,8 @@ impl Builder<'_> {
         if let Some(name) = shows {
             entity.insert(MenuValue(name));
         }
-        if let Some(gauge) = says {
-            entity.insert(HudText(gauge));
+        if let Some(says) = says {
+            entity.insert(says);
         }
         if self.over_game
             && matches!(

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use super::file::{AppearsFile, EmitterFile, ParticleFile};
 use super::{
-    Appears, AtBlocks, AtFluids, Between, Blending, Effect, EffectPlace, Emitter, FramesPlayed,
-    MAX_APPEARS, MAX_EFFECT_NAME_BYTES, MAX_EFFECTS, MAX_EMITTERS, MAX_LIFE_KEYS,
+    Apart, Appears, AtBlocks, AtFluids, Between, Blending, Effect, EffectPlace, Emitter,
+    FramesPlayed, MAX_APPEARS, MAX_EFFECT_NAME_BYTES, MAX_EFFECTS, MAX_EMITTERS, MAX_LIFE_KEYS,
     MAX_PARTICLE_FILE_BYTES, MAX_PICTURE_IMAGES, MAX_STARTED, OverLife, ParticleLook, Particles,
 };
 use crate::appearance::AppearanceEntry;
@@ -123,6 +123,10 @@ impl Load {
         let seen_from = checks.within("seen_from", read.seen_from, 4.0..=128.0);
         checks.count("emitters", read.emitters.len(), 1..=MAX_EMITTERS);
         checks.count("appears", read.appears.len(), 0..=MAX_APPEARS);
+        let apart = read.apart.map(|apart| Apart {
+            blocks: checks.within("apart.blocks", apart.blocks, 0.5..=32.0),
+            seconds: checks.within("apart.seconds", apart.seconds, 0.05..=10.0),
+        });
         let replaces = read.replaces.and_then(|other| checks.replaces(&other));
         let emitters = (read.emitters.into_iter().enumerate())
             .map(|(i, emitter)| {
@@ -139,7 +143,10 @@ impl Load {
         Some(Read {
             file: file.to_owned(),
             effect: Effect {
+                name: name.to_owned(),
                 seen_from,
+                matters: read.matters,
+                apart,
                 emitters,
                 appears,
             },

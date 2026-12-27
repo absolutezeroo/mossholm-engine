@@ -40,6 +40,7 @@ mod scripts;
 mod sound;
 mod status;
 mod time;
+mod vitals;
 mod weather;
 mod why;
 
@@ -477,6 +478,7 @@ pub(crate) fn plugin(app: &mut App) {
     sound::register(app);
     scripts::register(app);
     why::register(app);
+    vitals::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

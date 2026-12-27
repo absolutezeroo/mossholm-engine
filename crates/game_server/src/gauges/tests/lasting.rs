@@ -23,7 +23,7 @@ const HARMS: [(&str, &str); 3] = [
     ),
     ("cold.ron", r#"(takes_from: "m:life")"#),
 ];
-const STATUSES: [(&str, &str); 11] = [
+const STATUSES: [(&str, &str); 12] = [
     ("weak.ron", "(body: (walk: -10))"),
     (
         "fire.ron",
@@ -41,6 +41,10 @@ const STATUSES: [(&str, &str); 11] = [
     ("long.ron", "(lasts_s: 2, again: extend)"),
     ("once.ron", "(lasts_s: 2, again: ignore)"),
     ("wet.ron", "()"),
+    (
+        "hearty.ron",
+        r#"(lasts_s: 9, again: stack(2), gauges: [(gauge: "m:life", max: 4, once: 4)])"#,
+    ),
     ("upright.ron", "(cannot: [sneak])"),
     (
         "blow.ron",
@@ -567,4 +571,132 @@ fn the_shipped_statuses_name_what_is_there() {
             assert!(bodies.statuses.number(name).is_some(), "{name}");
         }
     }
+}
+
+/// A status that raises a gauge's highest value has it told, counts as many times as it is held, and leaves
+/// no more than the gauge may have once it goes. Its player comes back with what it had over the file's bound.
+#[test]
+fn a_status_moves_the_highest_value_of_a_gauge_and_gives_it_back() {
+    let mut game = Game::new();
+    let gauges = |game: &mut Game| game.act(|on| (on.gauges.max(0), on.gauges.told));
+    game.act(|on| on.gauges.told = true);
+    assert!(game.give("hearty"));
+    // The bound first: what it gives at once has room.
+    assert_eq!(
+        (game.life(), gauges(&mut game)),
+        (24_000, (Some(24_000), false))
+    );
+    assert!(game.give("hearty"));
+    assert_eq!((game.life(), gauges(&mut game).0), (28_000, Some(28_000)));
+
+    let now = game.now();
+    let (rows, statuses) = game.act(|on| {
+        let names = [StoredGauge {
+            gauge: "m:life".to_owned(),
+            value: on.gauges.value(on.rules, 0, on.at.clock()).unwrap(),
+        }];
+        (names, rows(on.statuses, &[], on.at))
+    });
+    assert_eq!(rows[0].value, 28_000);
+    let world = game.app.world();
+    let (rules, bodies) = (
+        world.resource::<GaugeRules>(),
+        world.resource::<BodyRules>(),
+    );
+    let names = world.resource::<GaugeNames>();
+    let back = PlayerGauges::entering(rules, names, &rows, now.clock());
+    let (held, _) = statuses_entering(&bodies.statuses, &statuses, false, now);
+    let mut other = World::new();
+    let entity = other.spawn((back, held)).id();
+    let mut players = other.query::<(&mut PlayerGauges, &mut Statuses)>();
+    let (mut back, mut held) = players.get_mut(&mut other, entity).unwrap();
+    Lasting {
+        bodies,
+        rules,
+        gauges: &mut back,
+        statuses: &mut held,
+        at: now,
+    }
+    .settle();
+    assert_eq!(back.value(rules, 0, now.clock()), Some(28_000));
+
+    game.act(|on| on.gauges.told = true);
+    game.act(|on| on.end_all());
+    assert_eq!(
+        (game.life(), gauges(&mut game)),
+        (20_000, (Some(20_000), false))
+    );
+}
+
+/// A gauge is told full as it goes up to its highest value, not as that value comes down to it.
+#[test]
+fn a_bound_that_comes_down_is_no_arrival() {
+    let mut game = Game::new();
+    let names = game.app.world().resource::<GaugeNames>().clone();
+    let reached = |game: &mut Game| {
+        let news = game.act(|on| (on.gauges).take_news(on.rules, &names, on.at.clock()));
+        news.iter()
+            .filter(|news| matches!(news, News::Reached { .. }))
+            .count()
+    };
+    assert_eq!(reached(&mut game), 0);
+    assert!(game.give("hearty"));
+    game.harm("burn", 2_000);
+    assert_eq!((game.life(), reached(&mut game)), (22_000, 0));
+    game.act(|on| on.end_all());
+    assert_eq!((game.life(), reached(&mut game)), (20_000, 0));
+    game.harm("burn", 1_000);
+    assert_eq!(reached(&mut game), 0);
+    game.act(|on| on.rules.set(&mut on.gauges.held, 0, 20_000, on.at.clock()));
+    assert_eq!(reached(&mut game), 1);
+}
+
+/// `/vitals`: what moves a gauge by its name, what is left of a harm, and what struck last.
+#[test]
+fn what_gauges_do_is_told_in_words() {
+    let mut game = Game::new();
+    assert!(game.give("tough") && game.give("fire"));
+    game.ticks(u64::from(S));
+    game.harm("burn", 4_000);
+    let told = |game: &Game, dead| {
+        let world = game.app.world();
+        let explains = Explains {
+            names: world.resource::<GaugeNames>(),
+            rules: world.resource::<GaugeRules>(),
+            bodies: world.resource::<BodyRules>(),
+            gauges: world.get::<PlayerGauges>(game.player).unwrap(),
+            statuses: world.get::<Statuses>(game.player),
+            dead,
+            at: game.now(),
+        };
+        (explains.all(), explains.one(0))
+    };
+    let (all, life) = told(&game, false);
+    assert!(all[0].starts_with("life 17."), "{}", all[0]);
+    assert!(all[0].ends_with(" of 20 -0.5/s"), "{}", all[0]);
+    let expected = [
+        "power 20 of 20",
+        "doing: still",
+        "it has tough for 8.0 s, fire for 3.0 s",
+        "it resists 50% of burn, 50% of lava",
+        "last struck by burn (block) 0.0 s ago: 4 asked, 50% resisted, 2 taken",
+    ];
+    assert_eq!(all[1..], expected);
+    assert_eq!(
+        life[1..],
+        ["fire: -0.5/s as burn, the rest of -1/s resisted"]
+    );
+    assert!(game.give("hearty"));
+    let (all, life) = told(&game, false);
+    assert!(all[0].contains(" of 24 "), "{}", all[0]);
+    assert_eq!(life[1], "hearty: its highest value +4");
+    // One that took nothing is told too.
+    game.give("proof");
+    game.harm("lava", 3_000);
+    let (all, _) = told(&game, true);
+    assert_eq!(
+        all.last().unwrap(),
+        "last struck by lava (block) 0.0 s ago: 3 asked, 100% resisted, 0 taken"
+    );
+    assert!(all.contains(&"dead: all of them stand still".to_owned()));
 }

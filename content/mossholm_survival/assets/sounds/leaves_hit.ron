@@ -8,4 +8,5 @@
     ],
     volume: (0.45, 0.6),
     pitch: (0.92, 1.08),
+    says: "mossholm.heard.struck",
 )

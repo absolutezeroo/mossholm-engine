@@ -4,4 +4,5 @@
     volume: (0.35, 0.5),
     pitch: (0.55, 0.7),
     heard_from: 16,
+    says: "mossholm.heard.item_destroyed",
 )

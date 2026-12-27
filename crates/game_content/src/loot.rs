@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::blocks::{
-    BlockDrops, Drops, LoadedPacks, LootEntry, LootTool, LootWhen, MAX_LOOT_ITEMS, loot_problems,
+    BlockDrops, Drops, Gives, LoadedPacks, LootEntry, LootTool, LootWhen, MAX_LOOT_ITEMS,
+    loot_problems,
 };
 use crate::gauges::may_name;
 use crate::items::ItemTags;
@@ -172,10 +173,8 @@ pub fn unknown_biomes(loot: &PackLoot, lands: &[&WorldgenSettings]) -> Vec<Conte
     let named = of_tables
         .chain(of_blocks)
         .flat_map(|(what, name, entries)| {
-            let whens = entries.iter().filter_map(|entry| entry.when.as_ref());
-            let biomes = whens
-                .flat_map(LootWhen::every)
-                .flat_map(|when| &when.biomes);
+            let whens = entries.iter().flat_map(LootEntry::whens);
+            let biomes = whens.flat_map(|when| &when.biomes);
             biomes.map(move |biome| (format!("{what} `{name}`"), biome))
         });
     named
@@ -230,27 +229,43 @@ impl Names<'_> {
     ) -> Vec<String> {
         let mut found = Vec::new();
         for (at, entry) in entries.iter().enumerate() {
-            let mut wrong: Vec<String> = Vec::new();
-            let item = entry.item.as_ref();
-            wrong.extend(item.and_then(|item| self.item_problem(pack, item)));
-            let table = entry.table.as_ref();
-            wrong.extend(table.and_then(|table| self.table_problem(pack, table)));
-            let own = block.filter(|_| entry.itself);
-            wrong.extend(own.and_then(|block| self.itself_problem(block)));
-            for when in entry.when.iter().flat_map(LootWhen::every) {
-                let tool = when.tool.as_ref();
-                wrong.extend(tool.and_then(|tool| self.tool_problem(pack, tool)));
-                for (property, accepted) in &when.state {
-                    let values = accepted.0.iter();
-                    wrong.extend(
-                        values.filter_map(|value| self.state_problem(block, property, value)),
-                    );
-                }
-            }
-            let wrong = wrong.into_iter();
+            let wrong = self.given_problems(pack, entry.gives(), block).into_iter();
             found.extend(wrong.map(|message| format!("entry {}: {message}", at + 1)));
+            for (choice, one) in entry.one_of.iter().enumerate() {
+                let wrong = self.given_problems(pack, one.gives(), block).into_iter();
+                found.extend(
+                    wrong.map(|message| {
+                        format!("entry {}: choice {}: {message}", at + 1, choice + 1)
+                    }),
+                );
+            }
         }
         found
+    }
+
+    /// What is wrong with the names of one thing given, an entry or a choice.
+    fn given_problems(
+        &self,
+        pack: &PackManifest,
+        gives: Gives<'_>,
+        block: Option<&str>,
+    ) -> Vec<String> {
+        let mut wrong: Vec<String> = Vec::new();
+        let item = gives.item;
+        wrong.extend(item.and_then(|item| self.item_problem(pack, item)));
+        let table = gives.table;
+        wrong.extend(table.and_then(|table| self.table_problem(pack, table)));
+        let own = block.filter(|_| gives.itself);
+        wrong.extend(own.and_then(|block| self.itself_problem(block)));
+        for when in gives.when.into_iter().flat_map(LootWhen::every) {
+            let tool = when.tool.as_ref();
+            wrong.extend(tool.and_then(|tool| self.tool_problem(pack, tool)));
+            for (property, accepted) in &when.state {
+                let values = accepted.0.iter();
+                wrong.extend(values.filter_map(|value| self.state_problem(block, property, value)));
+            }
+        }
+        wrong
     }
 
     fn itself_problem(&self, block: &str) -> Option<String> {
@@ -347,15 +362,28 @@ fn most_items(
     tables: &BTreeMap<String, LootTable>,
     most: &BTreeMap<&str, u32>,
 ) -> Option<u32> {
-    let mut all = 0u32;
-    for entry in entries {
-        let each = match &entry.table {
+    let of = |gives: Gives<'_>| {
+        let each = match gives.table {
             // One that is not there is told where it is named.
             Some(table) if !tables.contains_key(table) => 0,
-            Some(table) => *most.get(table.as_str())?,
+            Some(table) => *most.get(table)?,
             None => 1,
         };
-        all = all.saturating_add(each.saturating_mul(u32::from(entry.count.most)));
+        Some(each.saturating_mul(u32::from(gives.count.most)))
+    };
+    let mut all = 0u32;
+    for entry in entries {
+        let each = if entry.one_of.is_empty() {
+            of(entry.gives())?
+        } else {
+            // Of the choices, the one that gives the most, as often as they are drawn.
+            let mut each = 0u32;
+            for choice in &entry.one_of {
+                each = each.max(of(choice.gives())?);
+            }
+            each.saturating_mul(u32::from(entry.count.most))
+        };
+        all = all.saturating_add(each);
     }
     Some(all)
 }

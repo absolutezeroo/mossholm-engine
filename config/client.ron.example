@@ -58,6 +58,12 @@
         // Triangles from which a chunk is red on the heat map (F3+Y).
         // Range: 100 to 1000000.
         // triangle_heat: 30000,
+        // Sounds listed by F3+S at most, of those heard and of those that are not.
+        // Range: 1 to 64.
+        // sound_lines: 14,
+        // Particle effects listed by F3+E at most, those with the most particles.
+        // Range: 1 to 64.
+        // particle_lines: 14,
         // The local player's last edits the block inspector keeps, shown by the F3 overlay
         // (read at start-up); 0 turns the edit trace off.
         // Range: 0 to 256.
@@ -384,11 +390,21 @@
     ),
     // The particles of the packs: how many show, and how often what players do gives some.
     particles: (
-        // Particles: "off", "reduced" (about a third of them) or "full".
+        // Particles: "off", "reduced" (about a third of them, and all that warn of a danger) or "full".
         // amount: "full",
+        // Particles that shine: "full", "soft" (half as bright, and none flickers fast) or "steady" (none
+        // adds its light to what is behind it, nor flickers).
+        // shine: "full",
         // Particles at once at most: the next ones do not come.
         // Range: 64 to 4096.
         // most: 4096,
+        // The share of them that what only decorates a place may fill: near, all of it, and half of it far
+        // away.
+        // Range: 0 to 1.
+        // decor_share: 0.6,
+        // The share of them kept for what warns of a danger.
+        // Range: 0 to 0.5.
+        // kept_for_warnings: 0.1,
         // Blocks a player goes on the ground between two steps that are seen and heard.
         // Range: 0.25 to 8.
         // step_blocks: 1.6,
@@ -466,6 +482,34 @@
         // Sounds at once at most: the faintest give way.
         // Range: 8 to 128.
         // most: 48,
+        // The share of them kept for what warns of a danger.
+        // Range: 0 to 0.5.
+        // kept_for_warnings: 0.1,
+    ),
+    // What is heard, in words, for who does not hear it.
+    subtitles: (
+        // Written over the game: what is heard, and from where.
+        // shown: false,
+        // Written for what happens to blocks, and what they do.
+        // blocks: true,
+        // Written for what players do.
+        // players: true,
+        // Written for what creatures do.
+        // creatures: true,
+        // Written for the places one is in.
+        // places: true,
+        // Written for the weather.
+        // weather: true,
+        // Written for the music.
+        // music: true,
+        // Written for the steps and the strikes of your own player too.
+        // own: false,
+        // How long one stays after the last time it is heard, in milliseconds.
+        // Range: 500 to 20000.
+        // stays_ms: 3000,
+        // Subtitles at once at most: the oldest gives its place.
+        // Range: 1 to 32.
+        // most: 8,
     ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (

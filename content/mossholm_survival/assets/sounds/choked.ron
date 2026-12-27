@@ -4,4 +4,6 @@
     volume: (0.8, 1.0),
     pitch: (0.6, 0.8),
     category: players,
+    warns: true,
+    says: "mossholm_survival.heard.choked",
 )

@@ -42,7 +42,6 @@ impl Speaker {
         }
     }
 
-    #[cfg(feature = "debug_remote")]
     pub fn is_open(&self) -> bool {
         matches!(self.state, State::Open(_))
     }

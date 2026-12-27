@@ -134,11 +134,18 @@ client is told values and rates.
 The statuses a gauge gives (`given`) are worked out with the rates, and only then: their tests' values are
 among those `next_change` looks ahead for. The server compares them with what the player has.
 
-`harm` takes from a gauge, unless its player's mode drains no gauge and the gauge is not `in_every_mode`;
+`harm` takes from a gauge, unless its player's mode spares it (ADR 0099) and the gauge goes by it;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
 there. Emptied by a harm or a command, one that kills stays so until its rates are worked out again: the
-server looks for the dead at the next tick, when one that heals would already hold something. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
-player's statuses add: gauges moved beside their own rules, and the part of each harm not taken.
+server looks for the dead at the next tick, when one that heals would already hold something. `stop` holds
+every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
+player's statuses add: gauges moved beside their own rules, their highest values raised or lowered, and
+the part of each harm not taken.
+
+A highest value is a player's own (`GaugesHeld::bounds`), the file's until `set_sway` moves it. That reads
+the value under the old bound before it sets the new one, so that nothing past a bound is ever caught up,
+then leaves it or shares it out (`as_full`) as the file says, and never at the lowest value. What was saved
+is kept as it is (`entering`) until the first `set_sway` or `step`: the bound that allowed it is not back yet.
 
 ### Statuses
 

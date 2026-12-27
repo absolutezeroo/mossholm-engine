@@ -384,7 +384,7 @@ impl ServerSky {
             return None;
         }
         let floor = pos.block(LocalPos::default()).y;
-        (floor..floor + CHUNK_SIZE as i32).rev().find(|&y| {
+        (floor..floor + CHUNK_SIZE).rev().find(|&y| {
             (world.cell(BlockPos::new(x, y, z))).is_some_and(|cell| cell_blocks(registry, cell))
         })
     }
@@ -397,7 +397,7 @@ impl ServerSky {
         at: BlockPos,
     ) -> bool {
         let (chunk, local) = at.split();
-        let top = chunk.block(LocalPos::default()).y + CHUNK_SIZE as i32;
+        let top = chunk.block(LocalPos::default()).y + CHUNK_SIZE;
         let stops = |y| {
             (world.cell(BlockPos::new(at.x, y, at.z)))
                 .is_some_and(|cell| cell_blocks(registry, cell))

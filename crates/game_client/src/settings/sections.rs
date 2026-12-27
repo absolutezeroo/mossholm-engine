@@ -26,13 +26,14 @@ use crate::input::{KeyBindings, KeyNames};
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
-use crate::particles::options::{Amount, ParticleSettings};
+use crate::particles::options::{Amount, ParticleSettings, Shine};
 use crate::particles::pool::MOST;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
 use crate::sounds::options::{Echoes, SoundSettings};
+use crate::sounds::subtitles::SubtitleSettings;
 use crate::statuses::StatusSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
@@ -83,6 +84,10 @@ section! {
         triangle_heat: u64 = 100..=1000000 => {
             scale: Scale::Exponential,
         },
+        /// Sounds listed by F3+S at most, of those heard and of those that are not.
+        sound_lines: usize = 1..=64,
+        /// Particle effects listed by F3+E at most, those with the most particles.
+        particle_lines: usize = 1..=64,
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
         edit_trace: usize = 0..=256 => {
@@ -564,8 +569,14 @@ section! {
 section! {
     /// The particles of the packs: how many show, and how often what players do gives some.
     "particles": ParticlesLayer => ParticleSettings {
-        /// Particles: "off", "reduced" (about a third of them) or "full".
+        /// Particles: "off", "reduced" (about a third of them, and all that warn of a danger) or "full".
         amount: Amount = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Particles that shine: "full", "soft" (half as bright, and none flickers fast) or "steady" (none
+        /// adds its light to what is behind it, nor flickers).
+        shine: Shine = Any => {
             page: Page::Video,
             level: Level::Player,
         },
@@ -573,6 +584,17 @@ section! {
         most: usize = 64..=MOST => {
             level: Level::Advanced,
             scale: Scale::Exponential,
+        },
+        /// The share of them that what only decorates a place may fill: near, all of it, and half of it far
+        /// away.
+        decor_share: f32 = 0.0..=1.0 => {
+            level: Level::Advanced,
+            percent: true,
+        },
+        /// The share of them kept for what warns of a danger.
+        kept_for_warnings: f32 = 0.0..=0.5 => {
+            level: Level::Advanced,
+            percent: true,
         },
         /// Blocks a player goes on the ground between two steps that are seen and heard.
         step_blocks: f32 = 0.25..=8.0 => {
@@ -713,6 +735,65 @@ section! {
         },
         /// Sounds at once at most: the faintest give way.
         most: usize = 8..=128 => {
+            level: Level::Advanced,
+        },
+        /// The share of them kept for what warns of a danger.
+        kept_for_warnings: f32 = 0.0..=0.5 => {
+            level: Level::Advanced,
+            percent: true,
+        },
+    }
+}
+
+section! {
+    /// What is heard, in words, for who does not hear it.
+    "subtitles": SubtitlesLayer => SubtitleSettings {
+        /// Written over the game: what is heard, and from where.
+        shown: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what happens to blocks, and what they do.
+        blocks: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what players do.
+        players: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for what creatures do.
+        creatures: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the places one is in.
+        places: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the weather.
+        weather: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the music.
+        music: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// Written for the steps and the strikes of your own player too.
+        own: bool = Any => {
+            page: Page::Audio,
+            level: Level::Player,
+        },
+        /// How long one stays after the last time it is heard, in milliseconds.
+        stays_ms: u64 = 500..=20_000 => {
+            level: Level::Advanced,
+        },
+        /// Subtitles at once at most: the oldest gives its place.
+        most: usize = 1..=32 => {
             level: Level::Advanced,
         },
     }

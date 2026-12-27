@@ -54,6 +54,8 @@ pub enum Did {
 #[derive(Clone, Copy, Debug)]
 pub struct PlayerDid {
     pub did: Did,
+    /// It is this client's own player.
+    pub own: bool,
     /// What it is done to: the ground, what is climbed, the fluid, the block struck.
     pub block: BlockId,
     /// What stops nobody and is gone through, for a step or a landing: a thin block without a body.
@@ -161,6 +163,7 @@ impl Followed {
             };
             Some(PlayerDid {
                 did,
+                own: false,
                 block: block?,
                 through: through(world, blocks, feet),
                 fluid: fluid.filter(|_| doing.in_fluid),
@@ -338,6 +341,7 @@ pub(super) fn watch(
         let body = bodies.of(now.held.as_ref());
         let seen = (time.delta_secs(), &*settings);
         let did = followed.watch((&now, &body), (&world, blocks), seen);
+        let did = did.into_iter().map(|did| PlayerDid { own: local, ..did });
         happened.players.extend(did);
         let half = half_of(&body);
         let speed = speed_of(&now);
@@ -380,6 +384,7 @@ pub(super) fn watch(
         };
         happened.players.push(PlayerDid {
             did: Did::Strikes(hit),
+            own: local,
             block,
             through: None,
             fluid: None,

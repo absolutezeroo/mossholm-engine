@@ -110,7 +110,7 @@ impl Pack {
         face: Face,
         (item, count): (&str, Option<u16>),
         clear: bool,
-    ) -> Option<&str> {
+    ) -> Option<String> {
         let registry = &self.0.registry;
         let hand = InHand {
             item: self.0.items.id_of(item).unwrap(),
@@ -126,9 +126,9 @@ impl Pack {
 fn the_first_rule_that_fits_what_is_in_hand_is_the_one() {
     let pack = Pack::new();
     let log = |item| pack.made("m:log[axis=x]", Face::PosY, (item, Some(1)), false);
-    assert_eq!(log("m:fine_saw"), Some("m:plank"));
+    assert_eq!(log("m:fine_saw").as_deref(), Some("m:plank"));
     // What both have keeps its value.
-    assert_eq!(log("m:saw"), Some("m:stripped[axis=x]"));
+    assert_eq!(log("m:saw").as_deref(), Some("m:stripped[axis=x]"));
     assert_eq!(log("m:key"), None);
     assert_eq!(
         pack.made("m:plank", Face::PosY, ("m:saw", Some(1)), true),
@@ -157,14 +157,14 @@ fn a_rule_is_for_its_faces_its_states_and_what_lies_over() {
             for key in ["m:key", "m:skeleton_key"] {
                 // The second rule leaves a locked one as it is: it answers nothing there.
                 assert_eq!(
-                    pack.made(&shut, face, (key, Some(1)), true),
+                    pack.made(&shut, face, (key, Some(1)), true).as_deref(),
                     expected,
                     "{shut} {face:?}"
                 );
             }
             assert_eq!(pack.made(&shut, face, ("m:key", Some(1)), false), None);
             assert_eq!(
-                pack.made(&open, face, ("m:key", Some(1)), false),
+                pack.made(&open, face, ("m:key", Some(1)), false).as_deref(),
                 Some(shut.as_str())
             );
             assert_eq!(
@@ -181,9 +181,12 @@ fn as_many_must_be_there_as_a_rule_takes() {
     let open = "m:lock[facing=north,locked=false]";
     let wax = |count| pack.made(open, Face::PosX, ("m:wax", count), false);
     assert_eq!(wax(Some(1)), None);
-    assert_eq!(wax(Some(2)), Some("m:lock[facing=north,locked=true]"));
     assert_eq!(
-        wax(None),
+        wax(Some(2)).as_deref(),
+        Some("m:lock[facing=north,locked=true]")
+    );
+    assert_eq!(
+        wax(None).as_deref(),
         Some("m:lock[facing=north,locked=true]"),
         "nothing is paid for"
     );

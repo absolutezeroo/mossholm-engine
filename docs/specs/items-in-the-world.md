@@ -143,6 +143,17 @@ first:
 - `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, a list, below),
   `biomes`, `not`. All of them must hold.
 - `last: true`: if it gives, the entries after it are not read.
+- `one_of: [...]` in place of the `item`: exactly one of several, where entries each give or not by themselves (three
+  of one time in three may give nothing, or all three). Each choice is an `item`, a `table` or `itself` with a `count`,
+  a `weight` (1 to 1000, 1 when left out) and a `when`; one that its `when` keeps out leaves its place to the
+  others. It is drawn anew for each of the entry's `count`, and the entry's `chance` and `when` hold for all of it:
+
+  ```ron
+  (one_of: [
+      (item: "mymod:seed", weight: 3),              // three times in four
+      (item: "mymod:gem", count: (1, 2)),
+  ])
+  ```
 - **Each way a block goes may give something of its own** (the owner's wish, 2026-12-27): broken it gives itself,
   broken by its fall it gives shards, crushed it gives dust, washed away it gives nothing:
 

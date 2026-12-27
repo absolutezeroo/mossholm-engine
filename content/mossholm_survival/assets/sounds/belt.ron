@@ -3,4 +3,5 @@
     volume: 0.6,
     pitch: 1.0,
     heard_from: 12,
+    says: "mossholm_survival.heard.belt",
 )

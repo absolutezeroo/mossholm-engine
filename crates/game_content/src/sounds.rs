@@ -63,9 +63,13 @@ pub struct Sound {
     pub category: Category,
     /// How many of it are heard at once.
     pub at_once: usize,
+    /// Room is kept for it among the others.
+    pub warns: bool,
     /// How much of it the place gives back, and how much walls take of it: 1 as any other.
     pub echoes: f32,
     pub muffled: f32,
+    /// What it is in words: the key of a text.
+    pub says: Option<String>,
 }
 
 /// What a kind of block sounds like, checked.

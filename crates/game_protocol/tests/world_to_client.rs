@@ -128,8 +128,9 @@ fn sound() -> impl Strategy<Value = SoundStarted> {
     reason = "test helper outside #[test]: the length is within the strategy's bound"
 )]
 fn gauges() -> impl Strategy<Value = GaugesNow> {
-    let one = (any::<u8>(), any::<i32>(), any::<i32>()).prop_map(|(gauge, value, rate)| GaugeNow {
+    let one = (any::<u8>(), any::<[i32; 3]>()).prop_map(|(gauge, [value, rate, max])| GaugeNow {
         gauge,
+        max,
         value,
         rate,
     });
@@ -580,7 +581,7 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 24 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 25 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
@@ -588,8 +589,8 @@ fn unknown_variants_are_rejected() {
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
     // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086; 23 `Lying`,
-    // ADR 0091).
-    assert!(postcard::from_bytes::<WorldToClient>(&[24, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ADR 0091; 24 `ItemBroke`, protocol v60).
+    assert!(postcard::from_bytes::<WorldToClient>(&[25, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A stack of one item that lies there, one of none, an event of variant 7, an end of variant 4.
     let lies = |count| [23, 1, 0, 1, 0, count, 0, 0, 0, 0, 0, 0];
     assert!(postcard::from_bytes::<WorldToClient>(&lies(1)).is_ok());
@@ -871,7 +872,7 @@ fn golden_wire_format() {
             },
         ),
         (
-            "gauges at tick 90, one at 20 and one at 7.5 that falls by 1 a second",
+            "gauges at tick 90, one at 20 of 24 and one at 7.5 of 15 that falls by 1 a second",
             WorldToClient::Gauges(GaugesNow {
                 tick: 90,
                 gauges: BoundedList::new(vec![
@@ -879,11 +880,13 @@ fn golden_wire_format() {
                         gauge: 0,
                         value: 20_000,
                         rate: 0,
+                        max: 24_000,
                     },
                     GaugeNow {
                         gauge: 1,
                         value: 7_500,
                         rate: -1_000,
+                        max: 15_000,
                     },
                 ])
                 .unwrap(),
@@ -969,6 +972,7 @@ fn gauges_are_bounded_by_their_count() {
         gauge: u8::MAX,
         value: i32::MIN,
         rate: i32::MIN,
+        max: i32::MIN,
     };
     let told = |count| (u32::MAX, vec![widest; count]);
     let message = WorldToClient::Gauges(GaugesNow {

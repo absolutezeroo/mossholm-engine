@@ -3,4 +3,5 @@
     volume: 0.7,
     pitch: (0.95, 1.05),
     echoes: 0.6,
+    says: "mossholm_survival.heard.water_runs",
 )

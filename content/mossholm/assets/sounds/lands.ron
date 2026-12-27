@@ -5,4 +5,5 @@
     pitch: (0.92, 1.08),
     heard_from: 24,
     category: players,
+    says: "mossholm.heard.lands",
 )

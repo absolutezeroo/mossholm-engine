@@ -132,10 +132,42 @@ fn drops_are_a_word_or_a_list() {
     assert_eq!(when.state["age"].0, ["0", "1"]);
 }
 
+#[test]
+fn an_entry_may_give_one_of_several() {
+    let text = r#"[(one_of: [
+        (item: "m:gem", weight: 3, count: (1, 2)),
+        (table: "m:shared", when: (by: [broken])),
+        (itself: true),
+    ], count: 2, chance: 500)]"#;
+    let Ok(Drops::Entries(entries)) = drops(text) else {
+        panic!("{:?}", drops(text));
+    };
+    let [entry] = &entries[..] else {
+        panic!("{entries:?}");
+    };
+    assert_eq!((entry.count.most, entry.chance), (2, 500));
+    let weights: Vec<u16> = entry.one_of.iter().map(|choice| choice.weight).collect();
+    assert_eq!(weights, [3, 1, 1]);
+    assert_eq!(entry.one_of[0].count, LootCount { least: 1, most: 2 });
+    assert_eq!(entry.one_of[1].table.as_deref(), Some("m:shared"));
+    assert!(entry.one_of[2].itself);
+    // The most it gives is the most of one choice, twice, not the sum of them: 800 twice is too many, 512 and
+    // 500 twice are not.
+    let of = |first: u32, second: u32| {
+        drops(&format!(
+            r#"[(one_of: [(item: "m:gem", count: {first}), (item: "m:gem", count: {second})], count: 2)]"#
+        ))
+    };
+    assert!(of(512, 500).is_ok());
+    let error = of(500, 800).unwrap_err();
+    assert!(error.contains("it may give 1600"), "{error}");
+}
+
 /// Each mistake of a block's `drops` is told, and where its file writes it.
 #[test]
 fn each_rule_of_drops_is_told() {
     let many = format!("[{}]", r#"(item: "m:gem"),"#.repeat(65));
+    let choices = format!("[(one_of: [{}])]", r#"(item: "m:gem"),"#.repeat(65));
     let long = format!(
         "[{} (item: \"m:gem\")]",
         "/* */".repeat(MAX_LOOT_FILE_BYTES)
@@ -146,6 +178,31 @@ fn each_rule_of_drops_is_told() {
         (&*many, "at most 64"),
         (&*long, "bytes, at most"),
         ("[()]", "one of them"),
+        (&*choices, "`one_of` 65, at most 64"),
+        ("[(one_of: [])]", "one of them"),
+        (
+            r#"[(item: "m:gem", one_of: [(item: "m:gem")])]"#,
+            "one of them",
+        ),
+        ("[(one_of: [()])]", "entry 1: choice 1: it gives"),
+        (
+            r#"[(one_of: [(item: "m:gem", weight: 0)])]"#,
+            "`weight: 0` is not from 1 to 1000",
+        ),
+        (
+            r#"[(one_of: [(item: "m:gem", count: 0)])]"#,
+            "choice 1: `count` goes from 0 to 0",
+        ),
+        // A choice is drawn or not: it has neither a chance nor a `last` of its own.
+        (r#"[(one_of: [(item: "m:gem", chance: 5)])]"#, "chance"),
+        (
+            r#"[(one_of: [(item: "m:gem"), (item: "m:none")])]"#,
+            "entry 1: choice 2: no loaded pack has the item `m:none`",
+        ),
+        (
+            r#"[(one_of: [(item: "m:gem", when: (state: { "age": "8" }))])]"#,
+            "`8` is not a value of `age`",
+        ),
         (r#"[(item: "m:gem", itself: true)]"#, "one of them"),
         (r#"[(item: "m:gem", count: 0)]"#, "`count` goes from 0 to 0"),
         (
@@ -244,6 +301,10 @@ fn tables_name_tables_a_few_deep() {
     ])
     .unwrap_err();
     assert!(error.contains("a.ron: it may give 1600"), "{error}");
+    // One that leads back through a choice does too.
+    let circle = r#"(entries: [(one_of: [(item: "m:gem"), (table: "m:a")])])"#;
+    let error = of(&[("a.ron", circle)]).unwrap_err();
+    assert!(error.contains("leads back to it"), "{error}");
 }
 
 #[test]
@@ -300,6 +361,19 @@ fn what_names_a_table_and_a_biome_is_checked() {
     let error = error.to_string();
     assert!(error.contains("table `m:picked`"), "{error}");
     assert!(error.contains("biome `m:cold`"), "{error}");
+    // A choice's too.
+    let loot = load(Files {
+        items: &[("gem.ron", "()")],
+        loot: &[(
+            "picked.ron",
+            r#"(entries: [(one_of: [(item: "m:gem", when: (biomes: ["m:warm"]))])])"#,
+        )],
+        ..Files::default()
+    })
+    .unwrap();
+    let errors = unknown_biomes(&loot, &[]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].to_string().contains("biome `m:warm`"));
 }
 
 /// A tag of items holds those that join it, and one of blocks the items that place its blocks.

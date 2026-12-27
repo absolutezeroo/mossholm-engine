@@ -3,4 +3,5 @@
     volume: 0.35,
     pitch: (1.0, 1.1),
     heard_from: 12,
+    says: "mossholm_survival.heard.plate",
 )

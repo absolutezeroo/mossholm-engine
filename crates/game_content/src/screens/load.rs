@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 
 use game_voxel::registry::is_valid_name;
 
-use super::hud::{HUD, HudCondition, gauge_name};
+use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
 use super::{
     Accepts, Click, Element, ElementKind, Errors, Length, MAX_ACCEPTED, MAX_GRID_KINDS,
@@ -556,7 +556,7 @@ impl<'a> LookCheck<'a> {
                     (Some(text), None) => {
                         self.text_key(text);
                     }
-                    (None, Some(value)) if self.is_hud() => self.gauge(value),
+                    (None, Some(value)) if self.is_hud() => self.gauge(said_of_gauge(value).0),
                     (None, Some(value)) if self.menu.is_some() => {
                         let of_item = self
                             .item

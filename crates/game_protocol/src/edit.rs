@@ -54,10 +54,10 @@ pub enum Edit {
         expected: BlockId,
     },
     /// Take the source of a fluid that lies in `cell`, whose state the client sees as `expected`, with what is in
-    /// hand (ADR 0047, protocol v56). What is in hand is never said: the server knows it, and so what it becomes.
+    /// hand (ADR 0047, protocol v60). What is in hand is never said: the server knows it, and so what it becomes.
     Scoop { cell: BlockPos, expected: BlockId },
-    /// Pour the `fluid` in hand, its source, by clicking `face` of the aimed cell `against` (protocol v56):
-    /// `game_sim::resolve_pour` decides whether it goes there or beside. Refused when what the server knows in
+    /// Pour the `fluid` in hand, its source, by clicking `face` of the aimed cell `against` (protocol v60):
+    /// `game_sim::resolve_poured` decides whether it goes there or beside. Refused when what the server knows in
     /// that hand holds another, or none.
     Pour {
         against: BlockPos,

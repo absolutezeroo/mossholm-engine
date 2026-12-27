@@ -3,4 +3,5 @@
     volume: (0.4, 0.5),
     pitch: (0.92, 1.08),
     heard_from: 20,
+    says: "mossholm_survival.heard.gate_opens",
 )

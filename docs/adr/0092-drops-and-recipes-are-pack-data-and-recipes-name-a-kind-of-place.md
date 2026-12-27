@@ -106,8 +106,18 @@ nearly says.
 
 ## Open points and references
 
-- `with_data` (a block's data kept by its item) and the hook `items.on_block_gives`, with the scripts.
+- The hook `items.on_block_gives`, with the scripts.
+- Settled since: a block's data follows its item without a word in the list (`with_data` is not needed). One item of
+  the block itself, among what it gives, takes the data; when it gives none, the data goes with the block
+  (`docs/specs/mod-data.md`, "Blocks: every case").
 - ADR 0011 and 0040 (packs, tags), ADR 0024 (items and the journal), ADR 0088, ADR 0091.
+
+### Amendment (2026-12-27): an entry may give exactly one of several
+
+`one_of` holds choices that weigh more or less, of which one is drawn. It is a kind of entry, not a property of the
+table: a list may give one of several beside what it always gives, in a block's own file too. A choice has no
+`chance` nor `last`, which would let nothing come out of it; what its `when` keeps out is not drawn. Nothing changes for lists
+that exist, and the client still knows none of it.
 
 ### Amendment (2026-12-27): a recipe may mend
 

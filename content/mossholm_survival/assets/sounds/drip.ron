@@ -4,4 +4,5 @@
     pitch: (0.85, 1.25),
     heard_from: 24,
     echoes: 1.6,
+    says: "mossholm_survival.heard.drips",
 )

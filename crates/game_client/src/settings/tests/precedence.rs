@@ -68,6 +68,7 @@ fn the_template_reads_back_to_the_defaults() {
         "creatures",
         "statuses",
         "sounds",
+        "subtitles",
         "far_view",
         "connection",
         "remote",

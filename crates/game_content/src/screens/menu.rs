@@ -84,7 +84,7 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
 }
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 17] = [
+pub const MENUS: [MenuSpec; 18] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -459,6 +459,30 @@ pub const MENUS: [MenuSpec; 17] = [
         cases: &[&[]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/statuses.ron"),
+    },
+    // What is heard, in words, for a player who asks for it.
+    MenuSpec {
+        name: "subtitles",
+        actions: &[],
+        required: &["list:subtitles"],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[ListSpec {
+            name: "subtitles",
+            template: false,
+            icon: false,
+            values: &["words", "way", "times"],
+            actions: &[],
+            widgets: &[],
+            required: &["value:words"],
+        }],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/subtitles.ron"),
     },
     // The emotes around the centre: the engine places them, their templates say how.
     MenuSpec {

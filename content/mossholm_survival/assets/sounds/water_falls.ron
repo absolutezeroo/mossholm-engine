@@ -4,4 +4,5 @@
     pitch: (0.97, 1.03),
     heard_from: 40,
     echoes: 0.6,
+    says: "mossholm_survival.heard.water_falls",
 )

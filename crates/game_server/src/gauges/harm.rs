@@ -100,6 +100,24 @@ pub(super) struct Where<'a> {
     pub fluid: Option<BlockId>,
 }
 
+/// What last struck a player, and what came of it: for who asks ([`super::explain`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct LastHarm {
+    pub kind: u16,
+    pub source: Source,
+    /// In thousandths, before anything was left out of it.
+    pub asked: i32,
+    pub taken: i32,
+    /// The part its statuses left out, in hundredths.
+    pub resisted: u8,
+    /// Where nothing harms.
+    pub safe: bool,
+    /// Its player's mode spared it all.
+    pub of_mode: bool,
+    /// The world's clock then.
+    pub at: u64,
+}
+
 /// What a player took, and what it may take next.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Harmed {
@@ -118,14 +136,18 @@ pub(crate) struct Harmed {
     struck: Option<u16>,
     /// What became of the player, until it is told ([`super::news`]).
     pub(super) news: Vec<News>,
+    /// The last harm, one that took nothing included.
+    pub(super) last: Option<LastHarm>,
 }
 
 impl Harmed {
-    /// What it took is behind it; what it resists stays, and what is still to be told.
+    /// What it took is behind it; what it resists stays, what is still to be told, and what struck it last.
     pub(super) fn forget(&mut self) {
         *self = Self {
             resists: std::mem::take(&mut self.resists),
             news: std::mem::take(&mut self.news),
+            // What one died of is worth asking.
+            last: self.last,
             ..Self::default()
         };
     }
@@ -183,7 +205,21 @@ impl Harmed {
             source,
             ..
         } = hit;
-        if !whoever && held.doing().has(Doing::SAFE) {
+        let mut last = LastHarm {
+            kind,
+            source,
+            asked: amount,
+            taken: 0,
+            resisted: 0,
+            safe: !whoever && held.doing().has(Doing::SAFE),
+            of_mode: false,
+            at: now,
+        };
+        // What a cushion took all of struck nobody.
+        if last.safe {
+            if last.asked > 0 {
+                self.last = Some(last);
+            }
             return false;
         }
         let resisted = (self.resists.iter())
@@ -200,6 +236,8 @@ impl Harmed {
                 gauges.harm(held, gauge, amount, now)
             }
         });
+        last.resisted = resisted;
+        last.of_mode = !whoever && !took && held.doing().has(Doing::UNHARMED);
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
             self.killer = Some(kind);
@@ -210,6 +248,7 @@ impl Harmed {
             let taken = before
                 .zip(after)
                 .map_or(0, |(before, after)| before - after);
+            last.taken = taken;
             // A gauge with nothing left gives nothing more.
             if taken > 0 {
                 self.note(News::Dealt {
@@ -218,6 +257,9 @@ impl Harmed {
                     source,
                 });
             }
+        }
+        if last.asked > 0 {
+            self.last = Some(last);
         }
         if took
             && let Some(status) = rules.gives.get(usize::from(kind)).copied().flatten()

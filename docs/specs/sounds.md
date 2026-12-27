@@ -2,7 +2,10 @@
 
 Decision: ADR 0084 (Proposed). The owner's references are two mods for another game: Sound Physics Remastered (echo, walls, openings) and AmbientSounds (the ambience of a place). Their ideas are taken from what their public sources do; no code and no recording of theirs is.
 
-In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log.
+In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log. F3+S shows each
+sound that is heard, its recording, how far it carries and what its file, the distance, the walls and the player's
+settings make of it; those that were to start and are not heard, with why; and how many the server told of that the
+client had started by itself, which is a rule to take away.
 
 ## The files of a pack
 
@@ -29,6 +32,8 @@ In game, F3+A reads every file below again; a wrong one keeps the last good set 
     pitch: (0.9, 1.1),
     heard_from: 16,
     category: players,
+    says: "mymod.heard.steps", // the key of a text, for who reads the sounds
+    // warns: true,          // who does not hear it comes to harm: room is kept for it
 )
 ```
 
@@ -122,6 +127,10 @@ What a client sees happen, it sounds by itself; the server sends nothing for it.
 A hostile pack or server may ask for anything: the client keeps to these.
 
 - 48 sounds at once at most (a setting), the faintest given up first; the same sound twice in 40 ms is one.
+- A tenth of them (`kept_for_warnings`, a setting) is kept for the sounds that say `warns: true`: a hall of machines does not
+  cover the crack of what is about to fall. Past it, one that warns takes the place of the faintest that does not; it
+  gives way only to a louder one that warns. F3+S counts the warnings lost for want of room: none is what to aim for,
+  before `most` is raised. Few sounds should warn: when all do, none does.
 - 256 of what the server asks for in a frame, each only as far as it is heard. The server itself tells a player the 16 nearest of a tick, at most 5 chunks away.
 - A recording: 1 MiB, 120 seconds, 8 to 48 kHz, one or two channels. Its file is judged before the decoder sees it (`recordings/judge.rs`): one stream of whole pages, headers that ask for no more than a real recording does. Four are read at once at most. Up to 10 seconds it is decoded once and kept, 64 MiB of them; past that, as it is heard. One its decoder fails on is silent from there on.
 - At most 2 echoes worked out in a frame; the next sounds take that of the nearest place already known.
@@ -132,9 +141,24 @@ A hostile pack or server may ask for anything: the client keeps to these.
 
 An Audio page: everything, blocks, players, places, weather, interface, music; the quality of the echo (off, reduced, full); mute when the window is not in front.
 
+## Subtitles
+
+For who does not hear them, or plays without the sound. Off unless asked for (Options, Audio).
+
+- **What is written**: the text a sound `says`, as it starts, an arrow toward where it is heard from (the opening it
+  comes through, not the wall), and how many times in a row. One that goes on is written as it begins. One that says
+  nothing is not written: the menus' never are.
+- **Shut off or not**: a sound that the player shut off is written all the same if it would have been heard, walls and
+  distance counted. One too faint to be noticed is not.
+- **Same words, one line**: a hundred steps are one line that stays. Give the same key to sounds that are the same
+  event to a reader, whatever they are made of: steps on grass and on stone.
+- **What the player chooses**: each category, its own steps and strikes (left out at first: it knows what it does), how
+  long a line stays (3 seconds) and how many there are (8, the oldest goes).
+- **The look** is a pack's, `assets/ui/menus/subtitles.ron`: a list whose items have `words`, `way` (the arrow) and
+  `times`.
+
 ## Left for later
 
-- Words shown for sounds, for who does not hear them.
 - Sounds by item held, by damage and by creature: with those mechanics.
 - Music: a pack may already have some, as an ambience of the category `music`; none ships.
 - The voice of players.

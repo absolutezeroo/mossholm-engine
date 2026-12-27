@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v62 — 2026-12-27
+
+- The highest value of a gauge as a player has it (ADR 0086). In `WorldToClient::Gauges`, each gauge ends with `max`, a zigzag `i32` in thousandths: a status may move it from the registry's. The client takes one under the gauge's lowest value for that value. Sent with the values, when it moves too. `CONTENT_HASH_VERSION` does not move.
+- Goldens, for the owner's review: `world_to_client` (the line of `Gauges`: each ends with its highest value); `PROTOCOL_VERSION` 62: the LAN token request's and announcement's version byte becomes `3e` (`tests/lan_golden.rs`).
+
 ## v61 — 2026-12-27
 
 - Game modes (ADR 0099). A new component, `PlayerMode`, one raw byte: the number of the mode a player is in, its place among the modes of the registry snapshot. Set by the server alone, replicated to everyone and predicted by its owner. Registered last (component 12). A client that reads a number of no mode plays by the rules of a mode that says nothing.

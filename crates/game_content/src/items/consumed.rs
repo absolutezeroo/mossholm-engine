@@ -79,7 +79,8 @@ pub struct ConsumedRules {
     /// How long its use must be held, in seconds, from 0.1 to 60.
     #[serde(deserialize_with = "thousandths")]
     pub takes_s: i32,
-    /// It can only begin while every one of these gauges is under its value: without this, at any time.
+    /// It can only begin while every one of these gauges is under its value, and not full if a status brought
+    /// its highest value lower: without this, at any time.
     #[serde(default)]
     pub while_under: Vec<ConsumedUnder>,
     /// What it adds to gauges, or takes from them, at once.

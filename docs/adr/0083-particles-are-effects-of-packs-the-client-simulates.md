@@ -50,6 +50,7 @@ Chosen option: **1**. On the graphics card (2), a particle does not know the blo
 ### Confirmation
 
 - Tests: caps hold whatever a file or a server asks, nothing goes through the ground, every shipped file loads, the shader compiles.
+- Too many at once (2026-12-27): an effect says what it `matters` (`decor`, `event`, `warning`), and each may fill a share of the pool, decoration less from afar. Particles there are never evicted.
 - The criterion to look again: a frame where particles take more than 0.5 ms on the owner's machine at the full amount.
 
 ## Pros and cons of the options

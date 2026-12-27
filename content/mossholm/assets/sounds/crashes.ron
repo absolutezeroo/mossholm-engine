@@ -4,4 +4,5 @@
     volume: 1.0,
     pitch: (0.55, 0.7),
     heard_from: 48,
+    says: "mossholm.heard.crashes",
 )

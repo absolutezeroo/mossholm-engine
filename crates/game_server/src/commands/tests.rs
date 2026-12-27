@@ -153,7 +153,7 @@ fn help_lists_and_describes_only_runnable_commands() {
         CommandOutcome::Done(ReplyText::new(
             "mossholm.help.list",
             &[
-                "boom, grant, help, kick, particle, remember, revoke, role, scripts, sound, whoami, why"
+                "boom, grant, help, kick, particle, remember, revoke, role, scripts, sound, vitals, whoami, why"
             ]
         ))
     );

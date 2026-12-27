@@ -3,4 +3,6 @@
     volume: 1.0,
     pitch: (0.75, 0.9),
     heard_from: 64,
+    warns: true,
+    says: "mossholm_survival.heard.cracks_wood",
 )

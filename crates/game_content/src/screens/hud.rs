@@ -111,6 +111,16 @@ pub fn gauge_name(pack: &str, name: &str) -> String {
     }
 }
 
+/// What a text of a display says of a gauge: the gauge, and whether it is the highest value the gauge may
+/// have now (`life max`) in place of the one it has (`life`).
+#[must_use]
+pub fn said_of_gauge(value: &str) -> (&str, bool) {
+    match value.strip_suffix(" max") {
+        Some(gauge) => (gauge, true),
+        None => (value, false),
+    }
+}
+
 /// When an element of a display is shown.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum HudCondition {
@@ -228,6 +238,7 @@ mod tests {
     fn a_display_reads_the_gauges_of_its_pack_and_of_those_it_needs() {
         for child in [
             r#"(kind: Text(value: "life"))"#,
+            r#"(kind: Text(value: "life max"))"#,
             r#"(kind: Text(value: "b:heat"), visible_if: "b:heat > 50%")"#,
             r#"(kind: Progress(value: "life"), layout: (width: Px(90), height: Px(6)))"#,
             r#"(kind: Image(texture: "bar", fill: (value: "life", toward: Right)), layout: (width: Px(90), height: Px(9)), visible_if: "harmed")"#,
@@ -243,6 +254,8 @@ mod tests {
         for (child, expected) in [
             (r#"(kind: Text(value: "c:life"))"#, "c:life"),
             (r#"(kind: Text(value: "Life"))"#, "Life"),
+            (r#"(kind: Text(value: "life min"))"#, "life min"),
+            (r#"(kind: Progress(value: "life max"))"#, "life max"),
             (r#"(kind: Progress())"#, "value"),
             (r#"(kind: Button(on_click: []))"#, "only"),
             (r#"(kind: Slot(group: "bar", index: 0))"#, "only"),

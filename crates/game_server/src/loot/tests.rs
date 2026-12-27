@@ -234,6 +234,86 @@ fn a_last_that_does_not_give_stops_nothing() {
     assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[500]), one(LAMP));
 }
 
+/// A choice of an item, once, of this weight.
+pub(super) fn choice(name: &str, weight: u16) -> LootChoice {
+    LootChoice {
+        item: Some(name.to_owned()),
+        weight,
+        ..LootChoice::default()
+    }
+}
+
+/// One of `choices`, always.
+pub(super) fn one_of(choices: Vec<LootChoice>) -> LootEntry {
+    LootEntry {
+        item: None,
+        one_of: choices,
+        ..item(LAMP)
+    }
+}
+
+/// Exactly one comes, whatever is drawn, as often as it weighs, and drawn anew for each of the count.
+#[test]
+fn one_of_several_gives_exactly_one() {
+    let choices = || vec![choice(LAMP, 3), choice(GEM, 1)];
+    let (loaded, rules) = giving(vec![one_of(choices())], Vec::new());
+    let of = |number| given(&loaded, &rules, GEM, &BY_HAND, &[number]);
+    let found = [0, 1, 2, 3].map(of);
+    assert_eq!(found, [one(LAMP), one(LAMP), one(LAMP), one(GEM)]);
+
+    let twice = LootEntry {
+        count: LootCount { least: 2, most: 2 },
+        ..one_of(choices())
+    };
+    let (loaded, rules) = giving(vec![twice], Vec::new());
+    let found = given(&loaded, &rules, GEM, &BY_HAND, &[0, 3]);
+    let sorted: BTreeMap<String, u32> = found.into_iter().collect();
+    let expected = [(LAMP.to_owned(), 1), (GEM.to_owned(), 1)];
+    assert_eq!(sorted, BTreeMap::from(expected));
+}
+
+/// One whose `when` is not so leaves its place to the others, and none left gives nothing, without a draw.
+#[test]
+fn a_choice_that_may_not_be_is_drawn_among_no_others() {
+    let washed = |name: &str| LootChoice {
+        when: Some(LootWhen {
+            by: vec![Way::Washed],
+            ..LootWhen::default()
+        }),
+        ..choice(name, 100)
+    };
+    let (loaded, rules) = giving(vec![one_of(vec![washed(LAMP), choice(GEM, 1)])], Vec::new());
+    // `given` checks that 0 is under what is left: 1.
+    assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[0]), one(GEM));
+    let by_water = Asks {
+        way: Way::Washed,
+        ..BY_HAND
+    };
+    assert_eq!(given(&loaded, &rules, GEM, &by_water, &[99]), one(LAMP));
+    assert_eq!(given(&loaded, &rules, GEM, &by_water, &[100]), one(GEM));
+
+    let (loaded, rules) = giving(vec![one_of(vec![washed(LAMP)])], Vec::new());
+    assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[]), []);
+}
+
+/// The lists of choices do not take the numbers of the tables: one in a table, named by a choice of a block.
+#[test]
+fn a_choice_names_a_table_that_has_choices() {
+    let shared = LootChoice {
+        item: None,
+        table: Some("ns:shared".to_owned()),
+        ..choice(LAMP, 1)
+    };
+    let inner = one_of(vec![choice(LAMP, 1), choice(GEM, 1)]);
+    let (loaded, rules) = giving(vec![one_of(vec![shared])], vec![inner]);
+    assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[0, 0]), one(LAMP));
+    assert_eq!(given(&loaded, &rules, GEM, &BY_HAND, &[0, 1]), one(GEM));
+    // The shipped tables are still at their names: no stick (20), then an apple (4).
+    let leaves = "mossholm_survival:oak_leaves";
+    let found = given(&loaded, &rules, leaves, &BY_HAND, &[20, 4]);
+    assert_eq!(found, one("mossholm_survival:apple"));
+}
+
 /// Whether [`GEM`], or the block `key` when given, gives under `when`.
 fn holds(when: LootWhen, key: Option<&str>, asks: &Asks<'_>) -> bool {
     let entry = LootEntry {

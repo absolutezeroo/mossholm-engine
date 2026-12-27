@@ -5,7 +5,7 @@
 //! `crate::happened`), what blocks make by themselves ([`given`]), the place one is in ([`places`]), the
 //! strikes of a storm ([`weather`]), the menus ([`interface`]) and the characters (`character::sounds`).
 //! [`voices`] follows each until it ends, as the place lets it through and gives it back
-//! ([`acoustics`]), and has the [`engine`] play it. All of it is only heard: nothing here changes the
+//! ([`acoustics`]), and has the [`engine`] play it; [`subtitles`] writes it for who asks. All of it is only heard: nothing here changes the
 //! world, and nothing is sent; the server only tells what a rule or a command has start.
 
 pub(crate) mod acoustics;
@@ -18,6 +18,7 @@ pub mod options;
 pub(crate) mod places;
 pub(crate) mod recordings;
 pub(crate) mod speaker;
+pub mod subtitles;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod voices;
@@ -31,7 +32,9 @@ use self::looks::{Files, Looks};
 use self::options::SoundSettings;
 use self::places::Surroundings;
 use self::speaker::Speaker;
+use self::subtitles::{SubtitleSettings, Subtitles};
 use self::voices::{Ear, Frame, Place, Plays, Voices};
+use crate::ClientPhase;
 use crate::happened::Watches;
 use crate::net::SoundsTold;
 use crate::schedule::ClientSet;
@@ -46,6 +49,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Files>()
         .init_resource::<looks::Reading>()
         .init_resource::<SoundSettings>()
+        .init_resource::<SubtitleSettings>()
+        .init_resource::<Subtitles>()
         .init_resource::<SoundsTold>()
         .init_resource::<Plays>()
         .init_resource::<Voices>()
@@ -84,7 +89,12 @@ pub(crate) fn plugin(app: &mut App) {
         // After the menus: what they start is heard in the frame it is pressed.
         .add_systems(
             Update,
-            (interface::sound, speaker::open, play)
+            (
+                interface::sound,
+                speaker::open,
+                play,
+                subtitles::follow.run_if(in_state(ClientPhase::InGame)),
+            )
                 .chain()
                 .in_set(ClientSet::Debug),
         );
@@ -93,6 +103,7 @@ pub(crate) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<places::Ambiences>(app);
     crate::session::reset_on_leave::<Surroundings>(app);
     crate::session::reset_on_leave::<weather::Struck>(app);
+    crate::session::reset_on_leave::<Subtitles>(app);
     let left = OnExit(crate::app_state::AppState::Session);
     app.add_systems(
         left,
@@ -104,7 +115,8 @@ pub(crate) fn plugin(app: &mut App) {
 fn play(
     time: Res<'_, Time<Real>>,
     (blocks, world): (Option<Res<'_, Blocks>>, Option<Res<'_, VoxelWorld>>),
-    (settings, around): (Res<'_, SoundSettings>, Res<'_, Surroundings>),
+    (settings, subtitles): (Res<'_, SoundSettings>, Res<'_, SubtitleSettings>),
+    around: Res<'_, Surroundings>,
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
     windows: Query<'_, '_, &Window, With<bevy::window::PrimaryWindow>>,
     mut files: ResMut<'_, Files>,
@@ -140,6 +152,7 @@ fn play(
             room: &around.room,
         },
         settings: &settings,
+        in_words: subtitles.shown,
     };
     let mut engine = speaker.engine();
     if let Some(engine) = engine.as_deref_mut() {

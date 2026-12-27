@@ -82,6 +82,7 @@ pub(super) struct OpenContainer<'a> {
 
 const NOT_SAVING: &str = "the world is not being saved";
 const NO_ROOM: &str = "no room for what it leaves";
+const NO_ID: &str = "no id for what it leaves";
 
 /// A container as whoever asks for an item and a count changes it.
 pub(crate) struct ContainerSlots<'a> {
@@ -1094,7 +1095,7 @@ impl ItemSystem<'_, '_> {
                         let slot =
                             (freed.or_else(|| next.free_slot(self.limits.slots))).ok_or(NO_ROOM)?;
                         let stack = SavedStack {
-                            item: ids.allocate().ok_or("no id for what it leaves")?,
+                            item: ids.allocate().ok_or(NO_ID)?,
                             at: ItemSlot { owner, slot },
                             quantity: NonZeroU16::MIN,
                         };
@@ -1119,7 +1120,8 @@ impl ItemSystem<'_, '_> {
     }
 
     /// Takes what a block worked costs. What then comes out of the block: its rule's table, and the item its player
-    /// is left when it has no room for it. Nothing for what could not be paid.
+    /// is left when it has no room for it, or no id is left for it: that one waits for an id. Nothing for what could
+    /// not be paid.
     pub(super) fn pay_work(&mut self, worked: &Worked) -> Vec<Gives> {
         let (player, stack, cost) = (worked.player, worked.stack, worked.cost);
         let table = worked.gives.clone().map(Gives::Table);
@@ -1135,7 +1137,7 @@ impl ItemSystem<'_, '_> {
         };
         let name = leaves.and_then(|kind| Some(self.items.as_ref()?.get(kind)?.name.clone()));
         let taken = self.spend(player, stack, Some(count), name.as_deref());
-        let (taken, left) = if taken == Err(NO_ROOM) {
+        let (taken, left) = if matches!(taken, Err(NO_ROOM | NO_ID)) {
             (self.spend(player, stack, Some(count), None), leaves)
         } else {
             (taken, None)

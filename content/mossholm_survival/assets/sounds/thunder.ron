@@ -7,4 +7,5 @@
     echoes: 0.4,
     muffled: 0.5,
     at_once: 3,
+    says: "mossholm_survival.heard.thunder",
 )

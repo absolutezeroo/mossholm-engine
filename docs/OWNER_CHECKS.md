@@ -324,6 +324,26 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     from within; pour it against a wall, on a ladder, on a cobweb, beside lava; the same with lava. A stack of several:
     each full one goes in a slot of its own, and with the bag full only the last can be filled. Nothing flickers? Lava in
     hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?
+11zv. **What is heard, and what is not**, neither built nor tested yet: F3+S. Is the panel readable at the bottom left, and are
+    its numbers those you hear, behind a wall, from afar, with a volume turned down? A sound you miss: does it say why?
+11zw. **Subtitles**, neither built nor tested yet. Options, Audio: Subtitles on. At the bottom right, are they easy to read
+    and out of the way of the bar? Turn: do the arrows follow? Everything at 0: are they still written? Are the words
+    right (`mossholm.heard.*` and `mossholm_survival.heard.*` in the `en.ron` files), and are there too many in a forest?
+11zx. **Particles, told and shared out**, neither built nor tested yet. F3+E: is the panel readable, and does it say why
+    what you miss does not come? Look at a torch and press F3+O: only its sparks and smoke? In a forest full of leaves, does
+    a broken block still give all its pieces? Options, Video, Shining particles: is "steady" calm, and still clear?
+    Then, in a copy of the game pack, have the lamp's `responds` give an effect as it is lit (`do: [particles(effect: ..)]`), switch a hundred at once in
+    the world `lamps`, and again with `apart: (blocks: 4, seconds: 0.25)` in the effect: does it look as well, and what does F3+E say
+    of both? None of the shipped effects says `apart`: which should?
+11zy. **What your gauges do**, neither built nor tested yet: `/vitals`, then `/vitals life`, poisoned, under water, hungry,
+    after a fall with and without a resistance. Does it tell what you need to balance a pack, and is it short enough to read?
+11zz. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S
+    open, then be struck, burn, and stand under a roof that cracks. Are these heard through the noise, and does
+    `Warnings lost for want of room` stay away?
+11zza. **More hearts for a while**, neither built nor tested yet: in a copy of the game pack, a file `statuses/hearty.ron` with
+    `(lasts_s: 60, gauges: [(gauge: "mossholm_survival:life", max: 4, once: 4)])`, then `/status` to have it. Ten hearts
+    then stand for 24: does that read well, or should there be more hearts on the screen? Leave and come back with it, let it
+    end: is what is lost what you expect? With `when_max_moves: share` in `gauges/life.ron`, which do you prefer?
 
 ## The player (10 minutes)
 

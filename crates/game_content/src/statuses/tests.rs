@@ -78,6 +78,7 @@ fn a_file_is_a_status_and_what_it_leaves_out_does_nothing() {
         gauge: "m:life".to_owned(),
         each_s: -500,
         once: -1_000,
+        max: 0,
         harm: Some("m:cold".to_owned()),
     };
     assert_eq!(numb.gauges, [moved]);
@@ -97,6 +98,16 @@ fn a_file_is_a_status_and_what_it_leaves_out_does_nothing() {
         ("m:tired", None, Again::Replace)
     );
     assert!(tired.gauges.is_empty() && !tired.survives_death);
+}
+
+/// How far a gauge goes is enough for a status to say of it.
+#[test]
+fn a_status_may_only_move_the_highest_value_of_a_gauge() {
+    let hearty = r#"(gauges: [(gauge: "m:life", max: 4.5)])"#;
+    let statuses = load(&[], &[("hearty.ron", hearty)]).unwrap();
+    let (_, hearty) = statuses.iter().next().unwrap();
+    let moved = &hearty.gauges[0];
+    assert_eq!((moved.max, moved.each_s, moved.once), (4_500, 0, 0));
 }
 
 #[test]
@@ -159,6 +170,10 @@ fn a_gauge_gives_a_status_there_is_and_that_lasts() {
     );
     let error = load(&[("weak.ron", "(lasts_s: 3)")]).unwrap_err();
     assert!(error.contains("it has no `lasts_s`"), "{error}");
+    // It is not saved with its player, whose value would be cut as it comes back.
+    let less = r#"(gauges: [(gauge: "m:life", max: -4)])"#;
+    let error = load(&[("weak.ron", less)]).unwrap_err();
+    assert!(error.contains("it moves no gauge's `max`"), "{error}");
     assert!(load(&[("weak.ron", "()")]).is_ok());
 }
 

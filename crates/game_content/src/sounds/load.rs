@@ -15,6 +15,7 @@ use super::{
 use crate::appearance::AppearanceEntry;
 use crate::between::Between;
 use crate::checks::{Checks, replaced};
+use crate::lang::is_text_key;
 use crate::pack::{PackManifest, pack_set};
 use crate::{ContentError, LoadError, file_stem, line_of, parse_ron_with};
 
@@ -205,6 +206,11 @@ impl<T> All<T> {
 fn sound(file: SoundFile, name: &str, checks: &mut Checks<'_>) -> (Sound, Option<String>) {
     checks.count("files", file.files.len(), 1..=MAX_RECORDINGS);
     checks.count("at_once", file.at_once, 1..=16);
+    if let Some(key) = file.says.as_deref().filter(|key| !is_text_key(key)) {
+        checks.refuse(format!(
+            "`says`: `{key}`, expected the key of a text, `pack.path`"
+        ));
+    }
     let files = file
         .files
         .iter()
@@ -217,8 +223,10 @@ fn sound(file: SoundFile, name: &str, checks: &mut Checks<'_>) -> (Sound, Option
         heard_from: checks.within("heard_from", file.heard_from, 1.0..=128.0),
         category: file.category,
         at_once: file.at_once,
+        warns: file.warns,
         echoes: checks.within("echoes", file.echoes, 0.0..=2.0),
         muffled: checks.within("muffled", file.muffled, 0.0..=2.0),
+        says: file.says,
     };
     (sound, file.replaces)
 }

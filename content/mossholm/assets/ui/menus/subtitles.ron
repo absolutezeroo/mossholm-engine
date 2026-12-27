@@ -1,0 +1,36 @@
+// What is heard, in words, over the game, for a player who asks for it (Options, Audio: Subtitles). A pack after
+// this one replaces it with its own `assets/ui/menus/subtitles.ron`. Lengths are logical pixels.
+//
+// The list "subtitles": one item for each thing heard, the latest that came last. An item has:
+//   value "words" (required): what the sound `says` (`assets/sounds/<name>.ron`).
+//   value "way": an arrow toward where it comes from; empty for what is here or all around.
+//   value "times": how many times in a row, `x2`; empty for once.
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Panel,
+                layout: (at: (x: 12, y: 96), from: BottomRight, direction: Column),
+                children: [
+                    (
+                        kind: List(of: "subtitles"),
+                        layout: (direction: Column, gap: 2),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (width: Px(230), padding: 5, gap: 8),
+                                frame: (background: "backdrop", radius: 3),
+                                children: [
+                                    (kind: Text(value: "way", size: 15), layout: (width: Px(14))),
+                                    (kind: Text(value: "words", size: 15)),
+                                    (kind: Text(value: "times", size: 13, color: "faint_text")),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

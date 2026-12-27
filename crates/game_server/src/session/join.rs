@@ -364,6 +364,10 @@ pub(crate) type LinkControls = <ControlledBy as Relationship>::RelationshipTarge
 
 /// What a join does next.
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one at a time, on the stack of the join it is of: a `Box` would save nothing"
+)]
 enum Step {
     Wait,
     Refuse(JoinRefusal),

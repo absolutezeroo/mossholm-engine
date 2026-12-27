@@ -16,7 +16,7 @@ use game_sim::mining_outcome;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 use game_worldgen::splitmix64;
 
-use super::{Asked, Came, Drawn, Entry, Given, LootRules, Places, Step, Unmet, What};
+use super::{Asked, Came, Drawn, Entry, Given, LootRules, Place, Places, Step, Unmet, What};
 use crate::world::{BlockBiomes, PackWorldgen};
 
 /// The most blocks one question draws.
@@ -223,19 +223,28 @@ impl Told<'_> {
     }
 
     fn step(&self, text: &mut String, step: &Step<'_>) {
-        let list = self.rules.lists.get(step.list);
-        let Some(entry) = list.and_then(|list| list.get(step.entry)) else {
+        let Place { list, depth, entry } = step.at;
+        let number = entry + 1;
+        let list = self.rules.lists.get(list);
+        let Some(entry) = list.and_then(|list| list.get(entry)) else {
             return;
         };
-        let margin = "  ".repeat(step.depth as usize + 1);
+        let margin = "  ".repeat(depth as usize + 1);
         let what = match entry.what {
             What::Itself => "itself".to_owned(),
             What::Item(item) => format!("`{}`", self.name(item)),
             What::List(list) => format!("table `{}`", self.table(list).unwrap_or_default()),
+            What::OneOf(list) => {
+                let choices = self.rules.lists.get(list).map_or(0, Vec::len);
+                format!("one of {choices}")
+            }
         };
         let line = match step.came {
             Came::Barred(unmet) => format!("passed over: {}", self.unmet(unmet)),
             Came::Missed { drawn } => format!("missed: drew {drawn}, {}", chance_of(entry)),
+            Came::Chosen { drawn, of } => {
+                format!("the one: drew {drawn} of {of}, it weighs {}", entry.weight)
+            }
             Came::Gave {
                 chance,
                 more,
@@ -258,7 +267,7 @@ impl Told<'_> {
                 return;
             }
         };
-        let _ = writeln!(text, "{margin}{}. {what}: {line}", step.entry + 1);
+        let _ = writeln!(text, "{margin}{number}. {what}: {line}");
     }
 
     fn unmet(&self, unmet: Unmet<'_>) -> String {

@@ -5,4 +5,5 @@
     heard_from: 48,
     category: places,
     echoes: 2.0,
+    says: "mossholm_survival.heard.cave_stones",
 )

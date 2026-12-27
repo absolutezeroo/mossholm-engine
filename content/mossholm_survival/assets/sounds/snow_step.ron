@@ -3,4 +3,5 @@
     volume: (0.6, 0.75),
     pitch: (0.92, 1.08),
     category: players,
+    says: "mossholm.heard.step",
 )

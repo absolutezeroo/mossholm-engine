@@ -5,4 +5,5 @@
     heard_from: 48,
     category: places,
     echoes: 0.3,
+    says: "mossholm_survival.heard.waves",
 )
