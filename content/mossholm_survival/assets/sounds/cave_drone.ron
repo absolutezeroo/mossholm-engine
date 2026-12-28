@@ -1,6 +1,7 @@
 (
-    files: ["cave_drone"],
-    volume: 0.7,
+    files: ["mhx_cave_drone_1"],
+    volume: 0.2,
+    pitch: 1.0,
     category: places,
     echoes: 0,
     muffled: 0,

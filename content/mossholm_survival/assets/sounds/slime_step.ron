@@ -1,7 +1,7 @@
 (
-    files: ["slime_1", "slime_2", "slime_3", "slime_4", "slime_5"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_slime_step_1", "mhx_slime_step_2", "mhx_slime_step_3", "mhx_slime_step_4", "mhx_slime_step_5", "mhx_slime_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

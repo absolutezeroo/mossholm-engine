@@ -1,9 +1,9 @@
-// A snout that says it is there.
 (
-    files: ["grunt_1", "grunt_2", "grunt_3", "grunt_4"],
-    volume: (0.35, 0.55),
-    pitch: (0.9, 1.12),
-    heard_from: 20,
+    files: ["wild_grunts_1", "wild_grunts_2", "wild_grunts_3", "wild_grunts_4", "wild_grunts_5"],
+    volume: (0.361, 0.430),
+    pitch: (0.97, 1.035),
+    heard_from: 17,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.grunts",
 )

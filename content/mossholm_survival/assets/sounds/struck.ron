@@ -1,8 +1,8 @@
 // A body that is struck.
 (
-    files: ["cloth_1", "cloth_2", "cloth_3", "cloth_4"],
-    volume: (0.8, 1.0),
-    pitch: (0.55, 0.7),
+    files: ["mhx_struck_1", "mhx_struck_2", "mhx_struck_3", "mhx_struck_4"],
+    volume: (0.519, 0.616),
+    pitch: (0.964, 1.038),
     category: players,
     warns: true,
     says: "mossholm_survival.heard.hurt",

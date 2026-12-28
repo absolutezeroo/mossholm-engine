@@ -1,6 +1,6 @@
 (
-    files: ["wood_hit_1", "wood_hit_2", "wood_hit_3", "wood_hit_4"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["grove_wood_hit_1", "grove_wood_hit_2", "grove_wood_hit_3", "grove_wood_hit_4", "grove_wood_hit_5"],
+    volume: (0.48, 0.60),
+    pitch: (0.965, 1.035),
     says: "mossholm.heard.struck",
 )

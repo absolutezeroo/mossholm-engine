@@ -1,6 +1,6 @@
 (
-    files: ["knock_1", "knock_2", "knock_3"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_knock_1", "mhx_knock_2", "mhx_knock_3", "mhx_knock_4"],
+    volume: (0.419, 0.497),
+    pitch: (0.964, 1.038),
     says: "mossholm.heard.struck",
 )

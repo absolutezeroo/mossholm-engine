@@ -1,6 +1,6 @@
 (
-    files: ["cloth_1", "cloth_2", "cloth_3", "cloth_4"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_cloth_hit_1", "mhx_cloth_hit_2", "mhx_cloth_hit_3", "mhx_cloth_hit_4"],
+    volume: (0.391, 0.464),
+    pitch: (0.964, 1.038),
     says: "mossholm.heard.struck",
 )

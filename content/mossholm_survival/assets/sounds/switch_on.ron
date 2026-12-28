@@ -1,7 +1,7 @@
 (
-    files: ["switch_1", "switch_2"],
-    volume: 0.8,
-    pitch: (1.05, 1.15),
+    files: ["mhx_switch_on_1", "mhx_switch_on_2"],
+    volume: (0.373, 0.443),
+    pitch: (0.964, 1.038),
     heard_from: 12,
     says: "mossholm_survival.heard.switch",
 )

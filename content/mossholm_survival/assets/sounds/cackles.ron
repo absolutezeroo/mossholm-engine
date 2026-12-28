@@ -1,9 +1,9 @@
-// A hen that saw something.
 (
-    files: ["cackle_1", "cackle_2"],
-    volume: (0.5, 0.7),
-    pitch: (0.95, 1.08),
-    heard_from: 36,
+    files: ["wild_cackles_1", "wild_cackles_2"],
+    volume: (0.353, 0.420),
+    pitch: (0.97, 1.035),
+    heard_from: 29,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.cackles",
 )

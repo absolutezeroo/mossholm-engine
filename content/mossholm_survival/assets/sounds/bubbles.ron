@@ -1,6 +1,6 @@
 (
-    files: ["bubbles_1", "bubbles_2", "bubbles_3", "bubbles_4"],
-    volume: (0.4, 0.7),
-    pitch: (0.7, 1.1),
+    files: ["mhx_bubbles_1", "mhx_bubbles_2", "mhx_bubbles_3", "mhx_bubbles_4"],
+    volume: (0.255, 0.302),
+    pitch: (0.964, 1.038),
     says: "mossholm_survival.heard.bubbles",
 )

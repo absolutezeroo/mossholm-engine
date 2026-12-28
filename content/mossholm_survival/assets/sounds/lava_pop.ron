@@ -1,7 +1,7 @@
 (
-    files: ["lava_pop_1", "lava_pop_2"],
-    volume: (0.4, 0.7),
-    pitch: (0.7, 1.1),
+    files: ["mhx_lava_pop_1", "mhx_lava_pop_2", "mhx_lava_pop_3", "mhx_lava_pop_4"],
+    volume: (0.382, 0.454),
+    pitch: (0.964, 1.038),
     heard_from: 20,
     says: "mossholm_survival.heard.lava_pop",
 )

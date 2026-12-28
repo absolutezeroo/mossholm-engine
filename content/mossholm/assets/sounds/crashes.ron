@@ -1,8 +1,8 @@
 // What came down reaches the ground.
 (
-    files: ["thud_1", "thud_2", "thud_3"],
-    volume: 1.0,
-    pitch: (0.55, 0.7),
+    files: ["mhx_crashes_1", "mhx_crashes_2"],
+    volume: (0.646, 0.767),
+    pitch: (0.964, 1.038),
     heard_from: 48,
     says: "mossholm.heard.crashes",
 )

@@ -1,8 +1,8 @@
 // What a stack lay in destroys it.
 (
-    files: ["splash_small_1", "splash_small_2", "splash_small_3"],
-    volume: (0.35, 0.5),
-    pitch: (0.55, 0.7),
+    files: ["mhx_item_destroyed_1", "mhx_item_destroyed_2", "mhx_item_destroyed_3"],
+    volume: (0.373, 0.443),
+    pitch: (0.964, 1.038),
     heard_from: 16,
     says: "mossholm.heard.item_destroyed",
 )

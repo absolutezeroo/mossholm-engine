@@ -1,14 +1,7 @@
 (
-    files: [
-        "stone_step_1",
-        "stone_step_2",
-        "stone_step_3",
-        "stone_step_4",
-        "stone_step_5",
-        "stone_step_6",
-    ],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_crystal_step_1", "mhx_crystal_step_2", "mhx_crystal_step_3", "mhx_crystal_step_4", "mhx_crystal_step_5", "mhx_crystal_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

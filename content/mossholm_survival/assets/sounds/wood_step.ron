@@ -1,14 +1,7 @@
 (
-    files: [
-        "wood_step_1",
-        "wood_step_2",
-        "wood_step_3",
-        "wood_step_4",
-        "wood_step_5",
-        "wood_step_6",
-    ],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_wood_step_1", "mhx_wood_step_2", "mhx_wood_step_3", "mhx_wood_step_4", "mhx_wood_step_5", "mhx_wood_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

@@ -1,9 +1,9 @@
-// A hen at its day.
 (
-    files: ["cluck_1", "cluck_2", "cluck_3", "cluck_4"],
-    volume: (0.3, 0.45),
-    pitch: (0.92, 1.1),
-    heard_from: 18,
+    files: ["wild_clucks_1", "wild_clucks_2", "wild_clucks_3", "wild_clucks_4"],
+    volume: (0.269, 0.320),
+    pitch: (0.97, 1.035),
+    heard_from: 16,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.clucks",
 )

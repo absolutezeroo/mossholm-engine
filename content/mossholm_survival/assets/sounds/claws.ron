@@ -1,9 +1,9 @@
-// The claws of a crab.
 (
-    files: ["claws_1", "claws_2", "claws_3"],
-    volume: (0.25, 0.4),
-    pitch: (0.9, 1.15),
-    heard_from: 12,
+    files: ["wild_claws_1", "wild_claws_2", "wild_claws_3"],
+    volume: (0.160, 0.190),
+    pitch: (0.97, 1.035),
+    heard_from: 7,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.claws",
 )

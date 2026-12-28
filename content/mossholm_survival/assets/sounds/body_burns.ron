@@ -1,8 +1,8 @@
 // A body on fire.
 (
-    files: ["flame"],
-    volume: 0.6,
-    pitch: (1.0, 1.2),
+    files: ["mhx_body_burns_1", "mhx_body_burns_2", "mhx_body_burns_3"],
+    volume: (0.491, 0.583),
+    pitch: (0.964, 1.038),
     category: players,
     heard_from: 12,
     warns: true,

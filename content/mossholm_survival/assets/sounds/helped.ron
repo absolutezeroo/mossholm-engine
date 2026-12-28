@@ -1,8 +1,8 @@
 // A status that does good, as it is given.
 (
-    files: ["crystal_chime_1", "crystal_chime_2", "crystal_chime_3"],
-    volume: (0.25, 0.35),
-    pitch: (1.2, 1.4),
+    files: ["mhx_helped_1", "mhx_helped_2"],
+    volume: (0.282, 0.335),
+    pitch: (0.964, 1.038),
     category: players,
     echoes: 1.6,
     says: "mossholm_survival.heard.helped",
