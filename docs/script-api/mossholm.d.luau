@@ -383,7 +383,7 @@ export type TimersFiredEvent = {
 	value: Value?,
 }
 
---- A player pressed what asks the server for one of the screen's actions.
+--- A player pressed what asks the server for one of the screen's actions. One of `confirms` can be pressed again only once every value it is `of` is set again, even to the same.
 export type ScreensPressedEvent = {
 	--- The player.
 	player: Player,
@@ -403,7 +403,7 @@ export type ScreensClosedEvent = {
 	screen: string,
 }
 
---- A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+--- A player gave an input of a screen another value, which the server took. Not heard for one a script set. It may have given another since: what is told in answer, a price for instance, goes by `input`.
 export type ScreensEnteredEvent = {
 	--- The player.
 	player: Player,
@@ -841,11 +841,11 @@ declare areas: {
 
 --- The screens of the packs (`screens/<name>.ron`), shown to a player: what each holds is in its files, a script says which one opens and what its values are.
 declare screens: {
-	--- A player pressed what asks the server for one of the screen's actions.
+	--- A player pressed what asks the server for one of the screen's actions. One of `confirms` can be pressed again only once every value it is `of` is set again, even to the same.
 	on_pressed: (handler: (event: ScreensPressedEvent) -> ()) -> (),
 	--- A player closed a screen. Not heard for one a script closed or replaced, nor for one who left.
 	on_closed: (handler: (event: ScreensClosedEvent) -> ()) -> (),
-	--- A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+	--- A player gave an input of a screen another value, which the server took. Not heard for one a script set. It may have given another since: what is told in answer, a price for instance, goes by `input`.
 	on_entered: (handler: (event: ScreensEnteredEvent) -> ()) -> (),
 	--- The screen a player has open, nothing when it has none.
 	shown: (player: Player) -> string?,
@@ -863,7 +863,7 @@ declare screens: {
 	set_text: (player: Player, screen: string, name: string, text: string) -> (),
 	--- Shows an item in the open screen: a picture, no stack of anyone's.
 	set_item: (player: Player, screen: string, name: string, item: ItemName?, count: number) -> (),
-	--- Sets an input of the open screen, also to an option refused to the player.
+	--- Sets an input of the open screen, also to an option refused to the player. As after a choice of the player, an action that commits to it waits for its values: set them after it.
 	set_input: (player: Player, screen: string, name: string, value: Value) -> (),
 	--- Refuses the player an option of the open screen, from now on. If it is the one made it stays made, but no action that commits to it can be pressed.
 	refuse_option: (player: Player, screen: string, name: string, option: string, reason: string) -> (),
