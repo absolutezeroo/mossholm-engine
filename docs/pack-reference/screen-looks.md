@@ -88,7 +88,7 @@ drawn as `menus/choices.ron` says.
 
 ### `Popup`
 
-What a `Dropdown` opens over the menu: its children, once for each choice, in a column that scrolls. A Button that does
+What a `Dropdown` opens over the menu, or `Actions`. Of a `Dropdown`: its children, once for each choice, in a column that scrolls. A Button that does
 `choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. At least as
 wide as the Dropdown; its `height` is the most it takes.
 
@@ -100,6 +100,12 @@ The same choice as a `Cycler` of this name, all in sight. A menu's only. Its chi
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `of` | text | refused | The name of what it chooses, among the cyclers the menu has. |
+
+### `Actions`
+
+What may be done with the item it is in, in a list that opens: a world of `worlds`, so far. Its children: a Button that does
+`open`, and a `Popup` that holds, once, any element that the item may have, its actions first of all. A right click on
+the item and the Menu key open it too.
 
 ### `List`
 
