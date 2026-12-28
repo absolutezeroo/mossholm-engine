@@ -16,6 +16,14 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 use crate::streaming::ChunkStream;
 
 mod inputs;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the messages and the scripts that use the lists are to come"
+    )
+)]
+mod lists;
 
 pub(crate) use inputs::Taken;
 
