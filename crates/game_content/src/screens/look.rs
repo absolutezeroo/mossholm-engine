@@ -67,6 +67,10 @@ pub struct Element {
     /// Usable only while this flag is true.
     #[serde(default)]
     pub enabled_if: Option<String>,
+    /// A menu's only: what is said of the element beside it, while the pointer rests on it or the keyboard is on it.
+    /// Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone.
+    #[serde(default)]
+    pub tip: Option<Tip>,
     /// Shown when the screen opens (a click may change it).
     #[serde(default = "shown")]
     pub visible: bool,
@@ -93,6 +97,17 @@ pub struct Frame {
     pub border_width: Option<u16>,
     /// How round its corners are; the theme's buttons' without.
     pub radius: Option<u16>,
+}
+
+/// What an element's `tip` says.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Tip {
+    /// A key of the language files.
+    Text(String),
+    /// A value of the item of the `List`, the `Template` or the choice the element is in, as in a Text; no tip while
+    /// it has nothing to say.
+    Value(String),
 }
 
 /// The closed catalogue: a new element is added when a real screen needs it.

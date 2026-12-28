@@ -93,6 +93,7 @@ impl Builder<'_> {
             holder.despawn();
             return;
         };
+        self.tip(&mut holder, element, within.item);
         if within.row {
             holder.insert(UiRow);
         }
@@ -284,9 +285,9 @@ fn ready(world: &mut World, of: Entity) {
     }
 }
 
-/// What a popup is built from.
+/// What is built after its menu is built from.
 #[derive(bevy::ecs::system::SystemParam)]
-struct Sources<'w> {
+pub(super) struct Sources<'w> {
     menus: Res<'w, Menus>,
     theme: Res<'w, UiTheme>,
     texts: Res<'w, Texts>,
@@ -294,7 +295,7 @@ struct Sources<'w> {
 }
 
 impl Sources<'_> {
-    fn parts(&self) -> Parts<'_> {
+    pub(super) fn parts(&self) -> Parts<'_> {
         Parts {
             menus: &self.menus,
             theme: &self.theme,

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::load::{error_at, is_name, parse};
-use super::super::look::{Click, Element, ElementKind};
+use super::super::look::{Click, Element, ElementKind, Tip};
 use super::super::motion::ButtonStates;
 use super::super::style::{Author, Styles, Vouched};
 use super::super::{
@@ -357,6 +357,9 @@ impl Reading<'_> {
         {
             let problem = format!("the Image `{texture}` holds nothing: it may be turned off");
             self.problems.push(problem);
+        }
+        if let Some(Tip::Text(text)) = &element.tip {
+            self.is_given("texts", text);
         }
         self.kind(&mut element.kind, depth);
         if let Some(image) = &mut element.image {

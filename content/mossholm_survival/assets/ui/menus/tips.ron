@@ -1,0 +1,16 @@
+// Mossholm | tips: what is said beside an element with a `tip`.
+(
+    root: (
+        kind: Panel,
+        layout: (width: Px(300)),
+        children: [
+            (
+                kind: Panel,
+                image: "mh_info",
+                slice: 8,
+                layout: (direction: Column, padding: 10),
+                children: [(kind: Text(value: "tip", size: 16, color: "d2eef4"))],
+            ),
+        ],
+    ),
+)

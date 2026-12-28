@@ -2,7 +2,7 @@
 
 **The owner accepted the five recommendations on 2026-12-28** (at the end), with these points: reuse the components, let packs change all of
 how they look, keep them responsive and old looks as they were; **messages are typed**; the context menu stays on the roadmap; the engine imposes
-nothing of the survival pack's style. Sections 1 and 2 are written (amendment of ADR 0079); tooltips and messages are to come. After
+nothing of the survival pack's style. Sections 1, 2 and 3 are written (amendments of ADR 0079); messages are to come. After
 `docs/specs/ui-long-lists.md`.
 
 ## Why
@@ -72,12 +72,15 @@ One mechanism for the dropdown now, for a context menu one day (`ui::popup`):
     (kind: Button(on_click: [Do("reverse-order")]), tip: Text("mossholm.solo.reverse_tip"), children: [..]),
     (kind: Button(on_click: [Do("play")]), tip: Value("status"), children: [..]),
 
-- On any element of a menu: a text of the language files, or a value of the menu or of the item it is in. A value with nothing to say has no tooltip.
+- On any element of a menu but a `Scroll`, a `Popup`, a `Template` and a `Slot`: a text of the language files, or a value of the item it is in (of a list, a
+  template or a choice). A value with nothing to say has no tooltip. Not a value of the menu itself: some are written anew where they are shown, and
+  no menu needs one said twice.
 - Shown after half a second under the pointer, or with the keyboard's focus there as long; gone at the first key, click or scroll.
 - **On a disabled button too**: that is where it is most needed.
-- It takes no click, never the focus, holds no button. Words wrap at 320 pixels. It turns to the side with room.
+- It takes no click, never the focus, holds no button. Words wrap at the width its look gives. It is under the element, or over it where there is more room.
 - It is never the only place of what a player must know: `required` does not count it.
-- Its look is the theme's, `tip` in `theme.ron`: one for the whole game.
+- Its look is `assets/ui/menus/tips.ron`, with the value `tip`: one for the whole game, made of ordinary elements and replaced whole by any pack. Not the
+  theme as first proposed: a pack could not have given it a texture.
 
 ## 4. Messages
 

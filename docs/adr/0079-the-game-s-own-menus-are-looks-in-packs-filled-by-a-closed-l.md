@@ -174,3 +174,13 @@ A choice among many was made one arrow press at a time. The owner chose other dr
 - A setting with more than five choices is drawn so by itself: only the engine knows how many there are.
 
 Packs depend on this format: a value or a condition may be added, none renamed or removed. Details: `docs/specs/ui-popups.md`.
+
+## Amendment of 2026-12-28: what is said beside an element
+
+An element of a menu may have a `tip`: `Text` with a key of the language files, or `Value` with a value of the item it is in. It shows while the pointer rests on the element or the keyboard is on it, on a disabled button too.
+
+- How it is drawn is the look `tips`, with the value `tip`, replaced whole by any pack. The engine's names only the theme's colours.
+- It takes no click and no focus, and nothing a player has to know is there alone: `required` does not count it.
+- When it shows and where it goes are the engine's.
+
+Details: `docs/specs/ui-popups.md`.

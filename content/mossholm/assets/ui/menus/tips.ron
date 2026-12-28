@@ -1,0 +1,20 @@
+// What is said beside an element with a `tip`, while the pointer rests on it or the keyboard is on
+// it. A pack after this one replaces it with its own `assets/ui/menus/tips.ron`. Lengths are logical
+// pixels.
+//
+// The value "tip" is the words, required. The `width` of the root is the most it takes: longer words
+// go on the next line. It is placed under the element, or over it where there is more room.
+(
+    root: (
+        kind: Panel,
+        layout: (width: Px(320)),
+        children: [
+            (
+                kind: Panel,
+                frame: (background: "button_border", border: "faint_text", border_width: 1, radius: 4),
+                layout: (direction: Column, padding: 8),
+                children: [(kind: Text(value: "tip", size: 16))],
+            ),
+        ],
+    ),
+)

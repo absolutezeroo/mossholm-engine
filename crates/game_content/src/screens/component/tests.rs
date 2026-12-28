@@ -1083,3 +1083,22 @@ fn the_shipped_components_are_what_the_menus_had_written_out() {
         )
     );
 }
+
+/// What is said of an element of a component is given as its other words are.
+#[test]
+fn a_component_is_given_what_its_tips_say() {
+    let src = r#"(
+        texts: ["why"],
+        root: (kind: Panel, tip: Text("$why"), children: [(kind: Text(text: "a.b"), tip: Text("a.c"))]),
+    )"#;
+    let components = sound(&[("a", "", "one.ron", src)]);
+    assert_same(
+        &components,
+        r#"(kind: Component(of: "one", texts: {"why": "a.why"}))"#,
+        r#"(kind: Panel, tip: Text("a.why"), children: [(kind: Text(text: "a.b"), tip: Text("a.c"))])"#,
+    );
+    let unknown = refused(r#"(root: (kind: Panel, tip: Text("$why")))"#);
+    assert_tells(&unknown, &["$why"]);
+    let astray = r#"(kind: Component(of: "one", texts: {"why": "a.why"}), tip: Text("a.c"))"#;
+    assert_tells(&problems(&components, astray), &["says nothing else"]);
+}

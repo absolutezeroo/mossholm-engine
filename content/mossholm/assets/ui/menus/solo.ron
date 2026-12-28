@@ -42,6 +42,7 @@
                     (kind: Cycler(of: "sort")),
                     (
                         kind: Button(on_click: [Do("reverse-order")]),
+                        tip: Text("mossholm.solo.reverse_tip"),
                         layout: (width: Px(200)),
                         children: [(kind: Text(value: "direction", size: 20))],
                     ),
@@ -186,6 +187,7 @@
                                     ),
                                     (
                                         kind: Button(on_click: [Do("play")]),
+                                        tip: Value("status"),
                                         layout: (width: Px(140)),
                                         children: [(kind: Text(text: "mossholm.solo.play"))],
                                     ),

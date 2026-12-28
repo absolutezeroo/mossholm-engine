@@ -69,7 +69,7 @@ fn place(button: Rect, window: Vec2, (most, needs): (f32, f32)) -> Place {
 }
 
 /// The rectangle of the node `entity`, in the interface's pixels.
-fn rect(world: &World, entity: Entity) -> Option<Rect> {
+pub(crate) fn rect(world: &World, entity: Entity) -> Option<Rect> {
     let node = world.get::<ComputedNode>(entity)?;
     let at = world.get::<UiGlobalTransform>(entity)?;
     let rect = Rect::from_center_size(at.translation, node.size());
@@ -110,16 +110,39 @@ pub(crate) fn put(world: &mut World, shield: Entity) {
     let Some(over) = world.get::<Over>(shield).copied() else {
         return;
     };
-    let root = root_of(world, shield);
-    let (Some(button), Some(window)) = (rect(world, over.beside), rect(world, root)) else {
+    let size = Size {
+        most: over.most,
+        needs: over.needs,
+        widest: f32::INFINITY,
+        as_wide: true,
+    };
+    put_beside(world, over.shown, over.beside, size);
+}
+
+/// How large what is put beside an element may be.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Size {
+    /// The most it takes in height, and about what it needs.
+    pub most: f32,
+    pub needs: f32,
+    /// The most it takes in width.
+    pub widest: f32,
+    /// At least as wide as the element.
+    pub as_wide: bool,
+}
+
+/// Puts `shown` beside the element `beside` of the same menu, as that was last laid out.
+pub(crate) fn put_beside(world: &mut World, shown: Entity, beside: Entity, size: Size) {
+    let root = root_of(world, shown);
+    let (Some(button), Some(window)) = (rect(world, beside), rect(world, root)) else {
         return;
     };
     let button = Rect {
         min: button.min - window.min,
         max: button.max - window.min,
     };
-    let place = place(button, window.size(), (over.most, over.needs));
-    let Some(node) = world.get::<Node>(over.shown) else {
+    let place = place(button, window.size(), (size.most, size.needs));
+    let Some(node) = world.get::<Node>(shown) else {
         return;
     };
     let side = |at: Option<f32>| at.map_or(Val::Auto, Val::Px);
@@ -129,17 +152,17 @@ pub(crate) fn put(world: &mut World, shield: Entity) {
         right: side(place.right),
         top: side(place.top),
         bottom: side(place.bottom),
-        min_width: if node.width == Val::Auto {
+        min_width: if size.as_wide && node.width == Val::Auto {
             px(place.least_width)
         } else {
             Val::Auto
         },
-        max_width: px(place.most_width),
+        max_width: px(place.most_width.min(size.widest)),
         max_height: px(place.most_height),
         ..node.clone()
     };
     if *node != wanted {
-        world.entity_mut(over.shown).insert(wanted);
+        world.entity_mut(shown).insert(wanted);
     }
 }
 

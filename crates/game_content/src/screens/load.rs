@@ -20,7 +20,7 @@ use super::{
     MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
     MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
-    ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, ValueKind, is_color,
+    ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
 };
 use crate::{
     ContentError, LoadError, file_stem,
@@ -515,6 +515,7 @@ impl<'a> LookCheck<'a> {
             }
         }
         self.kind(&element.kind);
+        self.tip(element);
         self.drawing(element);
         self.frame(element);
         if element.children.is_empty() {
@@ -540,6 +541,36 @@ impl<'a> LookCheck<'a> {
             self.element(child, depth + 1);
         }
         (self.item, self.menu) = (outer, menu);
+    }
+
+    fn tip(&mut self, element: &Element) {
+        let Some(tip) = &element.tip else {
+            return;
+        };
+        if self.menu.is_none() || self.is_hud() {
+            self.error("a `tip` is of a menu's element".to_owned());
+            return;
+        }
+        if matches!(
+            element.kind,
+            ElementKind::Scroll
+                | ElementKind::Popup
+                | ElementKind::Template { .. }
+                | ElementKind::Slot { .. }
+        ) {
+            self.error("no `tip` on a Scroll, a Popup, a Template nor a Slot".to_owned());
+        }
+        match tip {
+            Tip::Text(text) => self.text_key(text),
+            Tip::Value(value) => {
+                let of_item = (self.item).is_some_and(|list| list.values.contains(&value.as_str()));
+                if !of_item {
+                    self.error(format!(
+                        "tip: `{value}` is no value of the item the element is in"
+                    ));
+                }
+            }
+        }
     }
 
     /// Whether what is checked is a display over the game, which reads gauges.

@@ -113,6 +113,7 @@
                                                             (
                                                                 style: "soft",
                                                                 kind: Button(on_click: [Do("reverse-order")]),
+                                                                tip: Text("mossholm.solo.reverse_tip"),
                                                                 layout: (width: Percent(100)),
                                                                 children: [(kind: Text(value: "direction", size: 16))],
                                                             ),
@@ -285,6 +286,7 @@
                                                                     (
                                                                         style: "action",
                                                                         kind: Button(on_click: [Do("play")]),
+                                                                        tip: Value("status"),
                                                                         layout: (width: Px(132), gap: 8),
                                                                         children: [
                                                                             (kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))),

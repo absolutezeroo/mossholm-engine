@@ -48,6 +48,7 @@ use crate::ui::theme::UiTheme;
 
 pub(crate) mod choices;
 mod gauges;
+pub(crate) mod tips;
 
 pub(crate) use gauges::{HudFill, HudShown, HudText};
 
@@ -942,7 +943,9 @@ impl Builder<'_> {
             ElementKind::TextField { of, size, hint } => {
                 let field = (of.as_str(), *size);
                 let Some(hint) = hint else {
-                    self.text_field(parent, node, element, field, within);
+                    if let Some(field) = self.text_field(parent, node, element, field, within) {
+                        self.tip(&mut parent.commands().entity(field), element, within.item);
+                    }
                     return None;
                 };
                 // Over the field, which holds nothing but what is typed.
@@ -955,7 +958,9 @@ impl Builder<'_> {
                     ..default()
                 };
                 node.padding = UiRect::ZERO;
-                parent.spawn(node).with_children(|holder| {
+                let mut holder = parent.spawn(node);
+                self.tip(&mut holder, element, within.item);
+                holder.with_children(|holder| {
                     if let Some(field) = self.text_field(holder, inside, element, field, within) {
                         self.hint(holder, (field, *size), element.layout.padding, hint);
                     }
@@ -963,7 +968,7 @@ impl Builder<'_> {
                 return None;
             }
             ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
-                self.widget(parent, node, of, within, false);
+                self.widget(parent, node, (element, of), within);
                 return None;
             }
             ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
@@ -974,7 +979,7 @@ impl Builder<'_> {
             ElementKind::Popup => return None,
             // Named by its row alone: tools and tests find a setting by its name.
             ElementKind::Setting { of } => {
-                self.widget(parent, node, of, within, true);
+                self.widget(parent, node, (element, of), within);
                 return None;
             }
             // The engine builds these, one for each of its things ([`row`]).
@@ -1223,6 +1228,7 @@ impl Builder<'_> {
         if self.over_game {
             entity.insert(Pickable::IGNORE);
         }
+        self.tip(&mut entity, element, within.item);
         let inside = Within {
             button: in_button || matches!(element.kind, ElementKind::Button { .. }),
             item: within.item,
@@ -1415,20 +1421,21 @@ impl Builder<'_> {
         ));
     }
 
-    /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it. A `setting` with many
-    /// choices is a list that opens ([`choices`]).
+    /// The switch, cycler, slider, field or tab strip `of` of the kit, inside `node`, which places it. A setting
+    /// with many choices is a list that opens ([`choices`]).
     fn widget(
         &self,
         parent: &mut ChildSpawnerCommands<'_>,
         node: Node,
-        of: &str,
+        (element, of): (&Element, &str),
         within: Within<'_>,
-        setting: bool,
     ) {
         let theme = self.parts.theme;
+        let setting = matches!(element.kind, ElementKind::Setting { .. });
         // Named as a button of an item is; a setting by its own name, the item's.
         let name = choices::named(of, within.item);
         let mut holder = parent.spawn(node);
+        self.tip(&mut holder, element, within.item);
         if within.row {
             holder.insert(UiRow);
         }

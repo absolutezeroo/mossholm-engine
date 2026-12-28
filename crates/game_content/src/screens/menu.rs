@@ -117,8 +117,11 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
     }
 }
 
+/// The look that draws what is said beside an element.
+pub const TIPS: &str = "tips";
+
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 19] = [
+pub const MENUS: [MenuSpec; 20] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -623,6 +626,22 @@ pub const MENUS: [MenuSpec; 19] = [
         cases: &[&[]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/choices.ron"),
+    },
+    // How the `tip` of an element is drawn, in every menu.
+    MenuSpec {
+        name: TIPS,
+        actions: &[],
+        required: &["value:tip"],
+        answers: &[],
+        values: &["tip"],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/tips.ron"),
     },
     // The command console, over the game while it is open.
     MenuSpec {
@@ -1399,5 +1418,29 @@ mod tests {
             let error = check(bar, &grid(fields)).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
+    }
+    /// A tip says a text or a value of the item it is in, on what a menu shows and can point at.
+    #[test]
+    fn a_tip_says_a_text_or_a_value_of_its_item() {
+        let solo = MENUS.iter().find(|menu| menu.name == "solo").unwrap();
+        let of_play = r#"tip: Value("status"),"#;
+        assert_eq!(solo.built_in.matches(of_play).count(), 1);
+        let with = |tip: &str| check(solo, &solo.built_in.replace(of_play, tip));
+        with(r#"tip: Text("a.why"),"#).expect("a text");
+        with("").expect("none");
+        for (tip, expected) in [
+            (r#"tip: Value("state"),"#, "no value of the item"),
+            // The menu's, not the world's.
+            (r#"tip: Value("found"),"#, "no value of the item"),
+            (r#"tip: Text("Not a key"),"#, "a key of the language files"),
+        ] {
+            let error = with(tip).expect_err(expected);
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        let scroll = "kind: Scroll,";
+        assert_eq!(solo.built_in.matches(scroll).count(), 1);
+        let on_it = format!(r#"{scroll} tip: Text("a.why"),"#);
+        let error = check(solo, &solo.built_in.replace(scroll, &on_it)).expect_err("a Scroll");
+        assert!(error.contains("no `tip` on a Scroll"), "{error}");
     }
 }

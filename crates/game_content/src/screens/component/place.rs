@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use super::super::look::{Click, Element, ElementKind, ScreenLook};
+use super::super::look::{Click, Element, ElementKind, ScreenLook, Tip};
 use super::super::style::{Author, Vouched};
 use super::super::{MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS};
 use super::{Component, Components, Origin, Origins, Use, Visual, misused, slot_look, told};
@@ -149,6 +149,9 @@ impl Scope<'_> {
         if let Some(name) = &mut element.name {
             *name = self.name(name);
         }
+        if let Some(Tip::Text(text)) = &mut element.tip {
+            *text = filled(&self.texts, text);
+        }
         match &mut element.kind {
             ElementKind::Text {
                 text: Some(text), ..
@@ -260,6 +263,7 @@ impl<'a> Placing<'a> {
             frame: written.frame.clone(),
             visible_if: written.visible_if.clone(),
             enabled_if: written.enabled_if.clone(),
+            tip: written.tip.clone(),
             visible: written.visible,
             children: Vec::new(),
         };

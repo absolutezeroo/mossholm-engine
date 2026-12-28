@@ -48,6 +48,7 @@
         "mossholm.solo.no_match": "No world has these words.",
         // How many worlds are found, of how many.
         "mossholm.solo.found": "{0} of {1}",
+        "mossholm.solo.reverse_tip": "Turns the order round",
         // Which way the list is ordered: by last played, by name, by trouble.
         "mossholm.solo.latest_first": "Latest first",
         "mossholm.solo.oldest_first": "Oldest first",

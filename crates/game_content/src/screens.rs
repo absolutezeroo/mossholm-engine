@@ -40,9 +40,10 @@ pub(crate) use load::{check_definition, load_definitions};
 pub(crate) use look::is_color;
 pub use look::{
     ButtonTextures, Click, Corner, Direction, Element, ElementKind, Fill, Flow, Focus, Frame,
-    ImageFit, Layout, Length, MAX_PREVIEW_FALLBACKS, Margin, Offset, ScreenLook, SlotLook, TipFact,
+    ImageFit, Layout, Length, MAX_PREVIEW_FALLBACKS, Margin, Offset, ScreenLook, SlotLook, Tip,
+    TipFact,
 };
-pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
+pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, TIPS, check_menu, menu_texture_ids};
 pub use motion::{
     ButtonMotion, ButtonStates, Curve, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     StateLook,
