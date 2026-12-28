@@ -27,6 +27,10 @@ const WAITING: usize = 16;
 pub enum PlayerMessage {
     /// The world of this name was deleted, as asked.
     WorldDeleted { name: String },
+    /// A world was copied; this is the name of the copy.
+    WorldCopied { name: String },
+    /// The system's file explorer could not be started on this folder.
+    FolderNotShown { path: String },
     /// The order chosen for the worlds is lost when the game closes.
     OrderNotKept,
     /// `client.ron` could not be written.
@@ -64,14 +68,20 @@ impl Kind {
 impl PlayerMessage {
     const fn kind(&self) -> Kind {
         match self {
-            Self::WorldDeleted { .. } => Kind::Done,
-            Self::OrderNotKept | Self::SettingsNotSaved { .. } => Kind::Error,
+            Self::WorldDeleted { .. } | Self::WorldCopied { .. } => Kind::Done,
+            Self::FolderNotShown { .. } | Self::OrderNotKept | Self::SettingsNotSaved { .. } => {
+                Kind::Error
+            }
         }
     }
 
     fn said(&self) -> Said {
         match self {
             Self::WorldDeleted { name } => Said::with("mossholm.message.world_deleted", &[name]),
+            Self::WorldCopied { name } => Said::with("mossholm.message.world_copied", &[name]),
+            Self::FolderNotShown { path } => {
+                Said::with("mossholm.message.folder_not_shown", &[path])
+            }
             Self::OrderNotKept => Said::text("mossholm.message.order_not_kept"),
             Self::SettingsNotSaved { reason } => {
                 Said::with("mossholm.message.settings_not_saved", &[reason])

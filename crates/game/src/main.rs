@@ -3,6 +3,7 @@
 //! (`game_server`) and the standalone network client (`game_client`) stay separate binaries.
 
 mod contents;
+mod folder;
 mod integrated;
 mod lan;
 mod log_file;
@@ -143,7 +144,12 @@ fn run(
     // with the reason), generates, runs, saves and closes it (ADR 0018 amendment of
     // 2026-12-12).
     client
-        .add_plugins((integrated::plugin, solo::plugin, lan::client_plugin))
+        .add_plugins((
+            integrated::plugin,
+            solo::plugin,
+            folder::plugin,
+            lan::client_plugin,
+        ))
         .insert_resource(game_client::SoloAvailable)
         .insert_resource(contents::installed_games(&packs, &modes, game.as_deref()))
         .insert_resource(solo::SoloWorld {

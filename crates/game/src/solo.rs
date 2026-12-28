@@ -57,14 +57,21 @@ pub struct SoloWorld {
 struct StoreQueue {
     pending: VecDeque<SoloRequest>,
     task: Option<Task<StoreAnswer>>,
-    /// What the player is told once the call running is done, if it did what was asked.
-    tells: Option<PlayerMessage>,
 }
 
-/// What a store task brings back: the list read after it, and why it failed if it did.
+/// What a store task brings back: the list read after it, and what it did, or why it failed.
 struct StoreAnswer {
     worlds: Result<Vec<WorldEntry>, String>,
-    error: Option<String>,
+    done: Result<Done, String>,
+}
+
+/// What a request that went well did, beyond the list read again.
+#[derive(Default)]
+struct Done {
+    /// What the player is told.
+    tells: Option<PlayerMessage>,
+    /// The world made, to bring in sight.
+    made: Option<String>,
 }
 
 /// The picture being read, and what it came to.
@@ -97,6 +104,10 @@ fn queue_request(
     mut list: ResMut<'_, WorldList>,
 ) {
     let request = request.event().clone();
+    // It neither reads nor changes the list.
+    if matches!(request, SoloRequest::ShowFolder(_)) {
+        return;
+    }
     if request == SoloRequest::Refresh && queue.pending.contains(&request) {
         return;
     }
@@ -115,9 +126,7 @@ fn run_store(world: &mut World) {
         .as_mut()
         .and_then(check_ready);
     if let Some(answer) = answer {
-        let mut queue = world.resource_mut::<StoreQueue>();
-        queue.task = None;
-        let tells = queue.tells.take().filter(|_| answer.error.is_none());
+        world.resource_mut::<StoreQueue>().task = None;
         let mut list = world.resource_mut::<WorldList>();
         match answer.worlds {
             Ok(worlds) => {
@@ -126,11 +135,15 @@ fn run_store(world: &mut World) {
             }
             Err(error) => list.error = Some(error.clone()),
         }
-        if answer.error.is_some() {
-            list.error = answer.error;
-        }
-        if let Some(message) = tells {
-            world.trigger(Tell(message));
+        list.copying = false;
+        match answer.done {
+            Ok(done) => {
+                list.made = done.made;
+                if let Some(message) = done.tells {
+                    world.trigger(Tell(message));
+                }
+            }
+            Err(error) => list.error = Some(error),
         }
     }
     let idle = world.resource::<StoreQueue>().task.is_none();
@@ -161,7 +174,9 @@ fn run_store(world: &mut World) {
             SoloRequest::Refresh => {
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
-                    (None, listed(&worlds_dir, &contents, &installed))
+                    world_store::remove_stale_copies(&worlds_dir);
+                    let done = Ok(Done::default());
+                    (done, listed(&worlds_dir, &contents, &installed))
                 });
             }
             SoloRequest::Create {
@@ -179,7 +194,7 @@ fn run_store(world: &mut World) {
                         game,
                         add_ons: packs.into_iter().collect(),
                     };
-                    let error = match contents.of(&choice) {
+                    let done = match contents.of(&choice) {
                         Ok(content) => world_store::create(&world_store::NewWorld {
                             worlds_dir: &worlds_dir,
                             name: &name,
@@ -190,11 +205,11 @@ fn run_store(world: &mut World) {
                             registry: &content.0,
                             pack: &content.1,
                         })
-                        .err()
-                        .map(|error| format!("{error}")),
-                        Err(error) => Some(format!("{error:#}")),
+                        .map(|_| Done::default())
+                        .map_err(|error| format!("{error}")),
+                        Err(error) => Err(format!("{error:#}")),
                     };
-                    (error, listed(&worlds_dir, &contents, &installed))
+                    (done, listed(&worlds_dir, &contents, &installed))
                 });
             }
             SoloRequest::Delete(id) => {
@@ -202,15 +217,41 @@ fn run_store(world: &mut World) {
                 list.error = None;
                 let deleted = list.worlds.iter().find(|world| world.id == id);
                 let name = deleted.map_or_else(|| id.clone(), |world| world.name.clone());
-                world.resource_mut::<StoreQueue>().tells =
-                    Some(PlayerMessage::WorldDeleted { name });
                 spawn_task(world, move || {
-                    let error = world_store::delete(&worlds_dir, &id)
-                        .err()
-                        .map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir, &contents, &installed))
+                    let done = world_store::delete(&worlds_dir, &id)
+                        .map(|()| Done {
+                            tells: Some(PlayerMessage::WorldDeleted { name }),
+                            made: None,
+                        })
+                        .map_err(|error| format!("{error}"));
+                    (done, listed(&worlds_dir, &contents, &installed))
                 });
             }
+            SoloRequest::Rename { id, name } => {
+                world.resource_mut::<WorldList>().error = None;
+                spawn_task(world, move || {
+                    let done = world_store::rename(&worlds_dir, &id, &name)
+                        .map(|()| Done::default())
+                        .map_err(|error| format!("{error}"));
+                    (done, listed(&worlds_dir, &contents, &installed))
+                });
+            }
+            SoloRequest::Copy(id) => {
+                let mut list = world.resource_mut::<WorldList>();
+                list.error = None;
+                list.copying = true;
+                spawn_task(world, move || {
+                    let done = world_store::copy(&worlds_dir, &id)
+                        .map(|copied| Done {
+                            tells: Some(PlayerMessage::WorldCopied { name: copied.name }),
+                            made: Some(copied.id),
+                        })
+                        .map_err(|error| format!("{error}"));
+                    (done, listed(&worlds_dir, &contents, &installed))
+                });
+            }
+            // Asked of `folder`, never queued.
+            SoloRequest::ShowFolder(_) => {}
         }
     }
     // Written only when it changes: the screen rebuilds its rows on every change.
@@ -270,11 +311,11 @@ fn play(world: &mut World, id: String, consent: Option<Consent>) {
 
 fn spawn_task(
     world: &mut World,
-    call: impl FnOnce() -> (Option<String>, Result<Vec<WorldEntry>, String>) + Send + 'static,
+    call: impl FnOnce() -> (Result<Done, String>, Result<Vec<WorldEntry>, String>) + Send + 'static,
 ) {
     let task = IoTaskPool::get().spawn(async move {
-        let (error, worlds) = call();
-        StoreAnswer { worlds, error }
+        let (done, worlds) = call();
+        StoreAnswer { worlds, done }
     });
     world.resource_mut::<StoreQueue>().task = Some(task);
 }

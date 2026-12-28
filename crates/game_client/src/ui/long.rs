@@ -750,8 +750,7 @@ fn step(world: &mut World, key: KeyCode) {
 }
 
 /// Brings the row of the item `id` in sight, built or not, in whichever list has it; whether one does. The focus stays
-/// where it is. For what goes to an item by its id: the tools (`game/menu`), and any menu that shows one.
-#[cfg(any(test, feature = "debug_remote"))]
+/// where it is. For what goes to an item by its id: a menu that shows one, and the tools (`game/menu`).
 pub(crate) fn reach(world: &mut World, id: &str) -> bool {
     let mut lists = world.query::<(Entity, &LongList)>();
     let found = (lists.iter(world)).find_map(|(list, long)| Some((list, long.row_of(id)?)));

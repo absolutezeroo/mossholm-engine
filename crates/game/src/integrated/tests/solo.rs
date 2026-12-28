@@ -121,15 +121,43 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
             told.0.push(tell.event().0.clone());
         },
     );
+    // Another name, then a copy of it: a world of its own, told and to be brought in sight.
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Rename {
+            id: id.clone(),
+            name: " Chez moi ".to_owned(),
+        });
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Copy(id.clone()));
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds.len() == 2)
+    });
+    let copied = game_client::PlayerMessage::WorldCopied {
+        name: "Chez moi (2)".to_owned(),
+    };
+    assert_eq!(client.world().resource::<Told>().0, [copied]);
+    client.world_mut().resource_mut::<Told>().0.clear();
+    let two = listed(&mut client).unwrap();
+    let copy = two.iter().find(|world| world.id != id).unwrap();
+    assert_eq!(copy.name, "Chez moi (2)");
+    assert_eq!(copy.status, game_client::WorldStatus::Ready);
+    let list = client.world().resource::<game_client::WorldList>();
+    assert_eq!(
+        (list.made.as_ref(), list.copying, &list.error),
+        (Some(&copy.id), false, &None)
+    );
     client
         .world_mut()
         .trigger(game_client::SoloRequest::Delete(id.clone()));
     update_until(&mut client, |app| {
-        listed(app).is_some_and(|worlds| worlds.is_empty())
+        listed(app).is_some_and(|worlds| worlds.len() == 1)
     });
+    assert_eq!(listed(&mut client).unwrap()[0].id, copy.id);
     // Once, by the name the player knows it by.
     let deleted = game_client::PlayerMessage::WorldDeleted {
-        name: "Mon Monde".to_owned(),
+        name: "Chez moi".to_owned(),
     };
     assert_eq!(client.world().resource::<Told>().0, [deleted]);
     assert!(

@@ -58,6 +58,8 @@
         "mossholm.solo.trouble_last": "Trouble last",
         "mossholm.solo.play": "Play",
         "mossholm.solo.delete": "Delete",
+        "mossholm.solo.copying": "Copying the world... This may take a while.",
+        "mossholm.solo.rename_question": "The new name of \"{0}\"",
         "mossholm.solo.delete_question": "Delete \"{0}\"? This cannot be undone.",
         "mossholm.solo.cheats_allowed": "Cheats allowed",
         "mossholm.solo.cheats_used": "Cheats used",
@@ -156,6 +158,8 @@
         "mossholm.display.go_back": "Go back",
         // What just happened, told for a few seconds.
         "mossholm.message.world_deleted": "\"{0}\" is deleted.",
+        "mossholm.message.world_copied": "\"{0}\" is made: a copy of the world.",
+        "mossholm.message.folder_not_shown": "The file explorer did not open. The folder is {0}",
         "mossholm.message.order_not_kept": "This order is for now only: it cannot be saved.",
         "mossholm.message.settings_not_saved": "The settings are not saved: {0}",
         // What the player is told in a world.

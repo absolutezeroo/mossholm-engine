@@ -12,13 +12,18 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bevy::input::ButtonState;
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input_focus::FocusedInput;
 use bevy::prelude::*;
+use bevy::text::EditableText;
 use bevy::ui::InteractionDisabled;
-use bevy::ui_widgets::{Activate, ValueChange};
+use bevy::ui_widgets::{Activate, SelectAllOnFocus, ValueChange};
 use game_content::pack::OnDeath;
 
 use self::view::{Built, Order, Standing, WorldView};
 use super::MenuScreen;
+use super::create::NAME_CHARS;
 use super::escape::EscapePresses;
 use super::search::{self, SearchField};
 use crate::looks::{
@@ -135,8 +140,12 @@ pub struct WorldList {
     pub loaded: bool,
     /// A request is being answered: the actions wait.
     pub busy: bool,
+    /// That request copies a world: it may last.
+    pub copying: bool,
     /// Why the last request failed.
     pub error: Option<String>,
+    /// The world a request just made, to bring in sight.
+    pub made: Option<String>,
 }
 
 /// What the Solo screen asks of the binary.
@@ -148,6 +157,12 @@ pub enum SoloRequest {
     Play(String),
     /// Delete the world `id`, then read the folder again.
     Delete(String),
+    /// Give the world `id` the name `name` to show (the binary checks it), then read the folder again.
+    Rename { id: String, name: String },
+    /// Copy the world `id`, then read the folder again.
+    Copy(String),
+    /// Show the folder of the world `id` in the system's file explorer.
+    ShowFolder(String),
     /// Back up the world `id`, remove its missing content (the player confirmed the panel),
     /// then play it. `token` is the one the list showed: the server refuses it if the content
     /// changed since.
@@ -205,6 +220,12 @@ enum SoloAction {
     Delete(String, String),
     ConfirmDelete,
     CancelDelete,
+    /// Asks for the new name first (the world's id and name).
+    Rename(String, String),
+    ConfirmRename,
+    CancelRename,
+    Copy(String),
+    ShowFolder(String),
     NewWorld,
     Back,
     /// Turns the order of the list round.
@@ -220,6 +241,22 @@ struct WorldSearch(String);
 #[derive(Component)]
 struct OrderChooser;
 
+/// The field of a world's new name.
+#[derive(Component, Default)]
+struct NewName {
+    /// Enter or the button: to send once the keys of the frame are in the text.
+    ended: bool,
+}
+
+/// The world being given another name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Renaming {
+    id: String,
+    name: String,
+    /// In the field, for one built again.
+    typed: String,
+}
+
 /// The screen's own state. `played` is written at once by the observer (its commands apply
 /// later), so a second Play in the same frame asks nothing.
 #[derive(Resource, Default)]
@@ -232,6 +269,8 @@ struct SoloScreen {
     repair: Option<(String, String, DamagedSummary)>,
     /// The world whose new land awaits a decision (id, name, its token).
     new_land: Option<(String, String, NewLandSummary)>,
+    /// The world whose new name is asked for.
+    rename: Option<Renaming>,
     played: bool,
 }
 
@@ -247,6 +286,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
+                send_new_name
+                    .run_if(any_with_component::<NewName>)
+                    .before(show_worlds)
+                    .in_set(crate::schedule::ClientSet::Ui),
                 show_worlds
                     .run_if(in_state(MenuScreen::Solo))
                     .run_if(list_or_screen_changed)
@@ -261,6 +304,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_observer(on_typed)
         .add_observer(on_ordered)
+        .add_observer(end_name_on_enter)
         .add_observer(see_the_new_world);
 }
 
@@ -282,6 +326,69 @@ fn on_typed(
 ) {
     if fields.contains(typed.source) && screen.is_some_and(|on| *on.get() == MenuScreen::Solo) {
         search.0.clone_from(&typed.value);
+    }
+}
+
+/// Whether the store takes `typed` for a name: something to see, nothing hidden. The field holds no more characters than it
+/// takes.
+fn is_a_name(typed: &str) -> bool {
+    let name = typed.trim();
+    !name.is_empty() && !name.chars().any(game_protocol::is_hidden)
+}
+
+fn end_name_on_enter(
+    input: On<'_, '_, FocusedInput<KeyboardInput>>,
+    mut fields: Query<'_, '_, &mut NewName>,
+) {
+    let key = &input.input;
+    if matches!(key.key_code, KeyCode::Enter | KeyCode::NumpadEnter)
+        && key.state == ButtonState::Pressed
+        && !key.repeat
+        && let Ok(mut field) = fields.get_mut(input.event_target())
+    {
+        field.ended = true;
+    }
+}
+
+/// Follows the name typed, once the keys of the frame are in it: its button waits for one that can be, and it is sent when
+/// it is ended.
+fn send_new_name(
+    mut fields: Query<'_, '_, (&mut NewName, &EditableText)>,
+    buttons: Query<'_, '_, (Entity, &SoloAction, Has<InteractionDisabled>)>,
+    mut state: ResMut<'_, SoloScreen>,
+    list: Res<'_, WorldList>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (mut field, text) in &mut fields {
+        if !text.pending_edits.is_empty() {
+            continue;
+        }
+        let typed = text.value().to_string();
+        let can_be = is_a_name(&typed) && !list.busy && !state.played;
+        // What is typed is there already: nothing is to be built again for it.
+        if let Some(renaming) = &mut state.bypass_change_detection().rename {
+            renaming.typed.clone_from(&typed);
+        }
+        for (button, action, disabled) in &buttons {
+            if *action != SoloAction::ConfirmRename || disabled != can_be {
+                continue;
+            }
+            if can_be {
+                commands.entity(button).remove::<InteractionDisabled>();
+            } else {
+                commands.entity(button).insert(InteractionDisabled);
+            }
+        }
+        if std::mem::take(&mut field.ended)
+            && can_be
+            && let Some(Renaming { id, name, .. }) = state.rename.take()
+        {
+            let new = typed.trim();
+            if new != name {
+                let name = new.to_owned();
+                commands.trigger(SoloRequest::Rename { id, name });
+            }
+        }
     }
 }
 
@@ -537,6 +644,12 @@ fn show_worlds(
         keys: &view.keys,
     };
     draw(&mut commands, Draws::Column(column), &shown, parts);
+    commands.queue(|world: &mut World| {
+        let mut list = world.resource_mut::<WorldList>();
+        if let Some(id) = list.bypass_change_detection().made.take() {
+            crate::ui::long::reach(world, &id);
+        }
+    });
 }
 
 /// Builds the rows that come near what is in sight, in a list too long to be built whole.
@@ -642,6 +755,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
         // A first reading that failed shows its error, not a load that never ends.
         "loading" => asked.is_none() && !list.loaded && list.error.is_none(),
         "list" => listed,
+        "copying" => list.copying,
         "empty" => listed && list.worlds.is_empty(),
         "searching" => listed && built.searching,
         "no-match" => listed && built.worlds.is_empty() && !list.worlds.is_empty(),
@@ -668,6 +782,12 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
             }
             "confirm-delete" => (SoloAction::ConfirmDelete, idle),
             "cancel-delete" => (SoloAction::CancelDelete, true),
+            "confirm-rename" => {
+                let typed = state.rename.as_ref().map(|renaming| &renaming.typed);
+                let can_be = typed.is_some_and(|typed| is_a_name(typed));
+                (SoloAction::ConfirmRename, idle && can_be)
+            }
+            "cancel-rename" => (SoloAction::CancelRename, true),
             "confirm-remove-missing" => (SoloAction::ConfirmRemoveMissing, idle),
             "cancel-remove-missing" => (SoloAction::CancelRemoveMissing, true),
             "confirm-repair" => (SoloAction::ConfirmRepair, idle),
@@ -687,10 +807,29 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
                 let delete = SoloAction::Delete(world.id.clone(), world.name.clone());
                 (delete, idle && world.status != WorldStatus::Locked)
             }
+            "rename" | "copy" | "show-folder" => {
+                let Some(world) = world() else {
+                    return false;
+                };
+                let id = world.id.clone();
+                match action {
+                    "rename" => (
+                        SoloAction::Rename(id, world.name.clone()),
+                        idle && may_be_renamed(&world.status),
+                    ),
+                    "copy" => (SoloAction::Copy(id), idle && may_be_copied(&world.status)),
+                    // Whatever its state: that is where it is mended.
+                    _ => (SoloAction::ShowFolder(id), true),
+                }
+            }
             _ => return false,
         };
         if action.starts_with("cancel-") {
-            button.insert((EscapePresses::Question, SafeAnswer));
+            button.insert(EscapePresses::Question);
+            // The keyboard begins in the field of a name.
+            if action != "cancel-rename" {
+                button.insert(SafeAnswer);
+            }
         }
         if !enabled {
             button.insert(InteractionDisabled);
@@ -706,6 +845,14 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
     };
     let widget = |entity: &mut EntityCommands<'_>, of: &str, _: Option<&Item>| match of {
         "search" => Some(search::field(entity, typed)),
+        "new-name" => {
+            let renaming = state.rename.as_ref()?;
+            entity.insert((NewName::default(), SafeAnswer, SelectAllOnFocus));
+            Some(Widget::TextField {
+                initial: renaming.typed.clone(),
+                max: NAME_CHARS,
+            })
+        }
         "sort" => {
             entity.insert(OrderChooser);
             let key = SettingKey::new("interface", "world_order").text_key();
@@ -778,6 +925,10 @@ fn question(state: &SoloScreen, texts: &Texts) -> Option<(&'static str, Vec<Stri
         let line = texts.say("mossholm.solo.delete_question", &[name]);
         return Some(("ask-delete", vec![line]));
     }
+    if let Some(Renaming { name, .. }) = &state.rename {
+        let line = texts.say("mossholm.solo.rename_question", &[name]);
+        return Some(("ask-rename", vec![line]));
+    }
     if let Some((_, name, missing)) = &state.remove {
         return Some((
             "ask-remove-missing",
@@ -847,6 +998,20 @@ fn conditions(world: &WorldEntry, has_preview: bool) -> Vec<&'static str> {
         holds.push("cheats-used");
     }
     holds
+}
+
+/// Whether a world of this status can be given another name: its `world.ron` is there, and nobody holds it.
+fn may_be_renamed(status: &WorldStatus) -> bool {
+    !matches!(
+        status,
+        WorldStatus::Locked | WorldStatus::PartlyDeleted | WorldStatus::Unreadable(_)
+    )
+}
+
+/// Whether a world of this status can be copied (the store refuses the others). One that asks something first can: that is
+/// when a copy is most useful.
+fn may_be_copied(status: &WorldStatus) -> bool {
+    may_be_renamed(status) && *status != WorldStatus::RemovalInterrupted
 }
 
 /// All that is known of a world in one line.
@@ -955,6 +1120,22 @@ fn on_activate(
             }
         }
         SoloAction::CancelDelete => state.confirm = None,
+        SoloAction::Rename(id, name) => {
+            state.rename = Some(Renaming {
+                id,
+                typed: name.clone(),
+                name,
+            });
+        }
+        SoloAction::ConfirmRename => commands.queue(|world: &mut World| {
+            let mut fields = world.query::<&mut NewName>();
+            for mut field in fields.iter_mut(world) {
+                field.ended = true;
+            }
+        }),
+        SoloAction::CancelRename => state.rename = None,
+        SoloAction::Copy(id) => commands.trigger(SoloRequest::Copy(id)),
+        SoloAction::ShowFolder(id) => commands.trigger(SoloRequest::ShowFolder(id)),
         SoloAction::PlayMissing(id, name, missing) => state.remove = Some((id, name, missing)),
         SoloAction::ConfirmRemoveMissing => {
             if !state.played

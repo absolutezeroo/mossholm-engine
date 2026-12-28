@@ -97,6 +97,10 @@ pub(super) const PLAIN: ListSpec = ListSpec {
 
 /// The field of a menu whose list is searched, typed in while the list changes.
 const SEARCH: &str = "field:search";
+/// What a world's `rename` leads to: a question with a field.
+const RENAME: &str = "rename";
+const ASK_RENAME: &str = "ask-rename";
+const NEW_NAME: &str = "field:new-name";
 /// Nothing of such a list has what is typed.
 const NO_MATCH: &str = "no-match";
 
@@ -240,6 +244,8 @@ pub const MENUS: [MenuSpec; 21] = [
             "cancel-repair",
             "confirm-new-land",
             "cancel-new-land",
+            "confirm-rename",
+            "cancel-rename",
             "clear-search",
             "reverse-order",
         ],
@@ -261,7 +267,7 @@ pub const MENUS: [MenuSpec; 21] = [
             ("ask-new-land", "cancel-new-land"),
         ],
         values: &["error", "found", "direction"],
-        widgets: &[SEARCH, "cycler:sort"],
+        widgets: &[SEARCH, "cycler:sort", NEW_NAME],
         anywhere: &["found", "direction"],
         lists: &[
             ListSpec {
@@ -279,7 +285,7 @@ pub const MENUS: [MenuSpec; 21] = [
                     "cheats-used",
                     "status",
                 ],
-                actions: &["play", "delete"],
+                actions: &["play", "delete", RENAME, "copy", "show-folder"],
                 widgets: &[],
                 required: &["value:name"],
                 conditions: &[
@@ -321,6 +327,8 @@ pub const MENUS: [MenuSpec; 21] = [
             "list",
             "searching",
             NO_MATCH,
+            "copying",
+            ASK_RENAME,
             "ask-delete",
             "ask-remove-missing",
             "ask-repair",
@@ -787,6 +795,7 @@ pub fn check_menu(
         }
     }
     check_search(&look.root, file, &mut errors);
+    check_rename(&look.root, file, &mut errors);
     choice::check(&look.root, spec.name == choice::CHOICES, file, &mut errors);
     // What the game shows anew is what it fills again: the rest is built once.
     if spec.scrolls {
@@ -850,6 +859,25 @@ fn placed(element: &Element, group: &str, count: u16) -> u32 {
     element.children.iter().fold(own, |sum, child| {
         sum.saturating_add(placed(child, group, count))
     })
+}
+
+/// A look that renames asks for the name, and lets go of it. One without is as it was before there was any.
+fn check_rename(root: &Element, file: &str, errors: &mut Errors) {
+    let renames = |element: &Element| {
+        matches!(&element.kind, ElementKind::Button { on_click, .. }
+            if on_click.iter().any(|click| matches!(click, Click::Do(does) if does == RENAME)))
+    };
+    if count(root, &renames) == 0 {
+        return;
+    }
+    for required in [NEW_NAME, "confirm-rename", "cancel-rename"] {
+        if !offers(root, &[ASK_RENAME], required) {
+            errors.push(error_at(
+                file,
+                format!("with `{RENAME}`, nothing offers `{required}` when `{ASK_RENAME}` holds"),
+            ));
+        }
+    }
 }
 
 /// Whether what is shown in `case` offers `required`: a button's action, `list:name` or

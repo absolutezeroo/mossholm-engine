@@ -48,8 +48,7 @@ fn open_solo(app: &mut App) {
             world("c", WorldStatus::PartlyDeleted),
         ],
         loaded: true,
-        busy: false,
-        error: None,
+        ..WorldList::default()
     };
     app.update();
     app.world_mut().resource_mut::<Requests>().0.clear();
@@ -227,8 +226,7 @@ fn missing_app() -> App {
             world("r", WorldStatus::RemovalInterrupted),
         ],
         loaded: true,
-        busy: false,
-        error: None,
+        ..WorldList::default()
     };
     app.update();
     app

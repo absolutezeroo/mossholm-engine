@@ -39,8 +39,7 @@ fn solo_app() -> App {
             preview: None,
         }],
         loaded: true,
-        busy: false,
-        error: None,
+        ..WorldList::default()
     };
     app.update();
     app
