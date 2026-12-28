@@ -121,7 +121,7 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
 pub const TIPS: &str = "tips";
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 20] = [
+pub const MENUS: [MenuSpec; 21] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -518,6 +518,29 @@ pub const MENUS: [MenuSpec; 20] = [
         cases: &[&[]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/notices.ron"),
+    },
+    // What just happened, told for a few seconds over everything.
+    MenuSpec {
+        name: "messages",
+        actions: &[],
+        required: &["list:messages"],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[ListSpec {
+            name: "messages",
+            values: &["message"],
+            required: &["value:message"],
+            conditions: &["error", "done"],
+            cases: &[&["error"], &["done"]],
+            ..PLAIN
+        }],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/messages.ron"),
     },
     // The player's statuses over the game, all of them, or those that harm it and the others apart.
     MenuSpec {

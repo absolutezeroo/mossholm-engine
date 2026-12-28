@@ -24,8 +24,9 @@ use super::search::{self, SearchField};
 use crate::looks::{
     self, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts, RowLook, Widget,
 };
+use crate::messages::{PlayerMessage, Tell};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
-use crate::settings::{FieldValue, Save, SettingKey, change_setting};
+use crate::settings::{FieldValue, Save, SettingKey, SettingsStore, change_setting};
 use crate::texts::{InterfaceSettings, Said, Texts, WorldOrder};
 use crate::ui::long::{KnownHeights, LongList, LongLists, RowKey};
 use crate::ui::recall::{Arranges, SafeAnswer, Step};
@@ -299,7 +300,8 @@ fn on_ordered(
     }
 }
 
-/// Keeps `value` for the next time, in the file of the settings; where that cannot be, for this one, by `set`.
+/// Keeps `value` for the next time, in the file of the settings; where that cannot be, for this one, by `set`, and
+/// the player is told.
 fn remember(
     world: &mut World,
     field: &'static str,
@@ -310,6 +312,11 @@ fn remember(
     if let Err(error) = change_setting(world, key, Some(value), Save::Now) {
         debug!("the order of the worlds is not remembered: {error}");
         set(&mut world.resource_mut::<InterfaceSettings>());
+        world.trigger(Tell(PlayerMessage::OrderNotKept));
+    } else if (world.get_resource::<SettingsStore>())
+        .is_some_and(|store| store.read_only().is_some())
+    {
+        world.trigger(Tell(PlayerMessage::OrderNotKept));
     }
 }
 

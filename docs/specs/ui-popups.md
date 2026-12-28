@@ -2,7 +2,7 @@
 
 **The owner accepted the five recommendations on 2026-12-28** (at the end), with these points: reuse the components, let packs change all of
 how they look, keep them responsive and old looks as they were; **messages are typed**; the context menu stays on the roadmap; the engine imposes
-nothing of the survival pack's style. Sections 1, 2 and 3 are written (amendments of ADR 0079); messages are to come. After
+nothing of the survival pack's style. All but the context menu is written (amendments of ADR 0079). After
 `docs/specs/ui-long-lists.md`.
 
 ## Why
@@ -87,7 +87,7 @@ One mechanism for the dropdown now, for a context menu one day (`ui::popup`):
 - What happened, once: "The world was deleted", "The settings could not be saved". **What lasts stays in `notices`**, in game.
 - A look of its own, `assets/ui/menus/messages.ron`, over every screen and menu, picked by nothing: a list `messages`, its value `message`, its
   conditions `error` and `done`.
-- Four seconds, eight for an error; three at once, the others wait, sixteen at most. The same message again starts its time over rather than being
+- Four seconds, eight for an error; three at once, the others wait, sixteen at most. The same message again, while it is there, starts its time over rather than being
   told twice. "Less motion" changes nothing of these times.
 - **Typed**: a message is a variant of one enum, with what it names; its kind (`error`, `done`), its text's key and its time follow from the variant.
   No free string is ever shown.

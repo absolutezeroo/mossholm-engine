@@ -214,6 +214,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Searching a list, its field and its keys; the worlds found and their order | `src/search.rs`, `src/menu/search.rs`, `src/menu/solo/view.rs` | Menus and console |
 | A long list: which rows are built, their heights, its keys, `reach` | `src/ui/long.rs`, `src/ui/window.rs` | Menus and console |
 | A choice in a list that opens or in radio buttons; what is open over a menu; what is said beside an element | `src/ui/choice.rs`, `src/ui/popup.rs`, `src/looks/choices.rs`, `src/looks/tips.rs` | Menus and console |
+| What just happened, told for a few seconds (`Tell`) | `src/messages.rs` | Menus and console |
 | The picture of a world, taken as the pause opens | `src/world_picture.rs`, `src/world_picture/` | Menus and console |
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |

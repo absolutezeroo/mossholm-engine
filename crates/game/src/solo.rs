@@ -26,8 +26,8 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
     AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, NewLandSummary,
-    PreviewKey, PreviewPicture, PreviewStamp, Said, SoloRequest, WorldEntry, WorldList,
-    WorldPreviews, WorldStatus, decode_preview,
+    PlayerMessage, PreviewKey, PreviewPicture, PreviewStamp, Said, SoloRequest, Tell, WorldEntry,
+    WorldList, WorldPreviews, WorldStatus, decode_preview,
 };
 use game_content::{blocks::PackChoice, missing::ConsentToken};
 use game_server::ServerConfig;
@@ -57,6 +57,8 @@ pub struct SoloWorld {
 struct StoreQueue {
     pending: VecDeque<SoloRequest>,
     task: Option<Task<StoreAnswer>>,
+    /// What the player is told once the call running is done, if it did what was asked.
+    tells: Option<PlayerMessage>,
 }
 
 /// What a store task brings back: the list read after it, and why it failed if it did.
@@ -113,7 +115,9 @@ fn run_store(world: &mut World) {
         .as_mut()
         .and_then(check_ready);
     if let Some(answer) = answer {
-        world.resource_mut::<StoreQueue>().task = None;
+        let mut queue = world.resource_mut::<StoreQueue>();
+        queue.task = None;
+        let tells = queue.tells.take().filter(|_| answer.error.is_none());
         let mut list = world.resource_mut::<WorldList>();
         match answer.worlds {
             Ok(worlds) => {
@@ -124,6 +128,9 @@ fn run_store(world: &mut World) {
         }
         if answer.error.is_some() {
             list.error = answer.error;
+        }
+        if let Some(message) = tells {
+            world.trigger(Tell(message));
         }
     }
     let idle = world.resource::<StoreQueue>().task.is_none();
@@ -191,7 +198,12 @@ fn run_store(world: &mut World) {
                 });
             }
             SoloRequest::Delete(id) => {
-                world.resource_mut::<WorldList>().error = None;
+                let mut list = world.resource_mut::<WorldList>();
+                list.error = None;
+                let deleted = list.worlds.iter().find(|world| world.id == id);
+                let name = deleted.map_or_else(|| id.clone(), |world| world.name.clone());
+                world.resource_mut::<StoreQueue>().tells =
+                    Some(PlayerMessage::WorldDeleted { name });
                 spawn_task(world, move || {
                     let error = world_store::delete(&worlds_dir, &id)
                         .err()

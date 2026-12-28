@@ -10,6 +10,10 @@ use super::{DEADLINE, TempWorlds, take_server, update_until};
 use crate::contents::Contents;
 use crate::integrated::ServerSlot;
 
+/// What the player was told.
+#[derive(Resource, Default)]
+struct Told(Vec<game_client::PlayerMessage>);
+
 fn shipped_contents() -> Contents {
     Contents::new(std::path::PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -112,12 +116,22 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
         .finish()
         .unwrap();
 
+    client.init_resource::<Told>().add_observer(
+        |tell: On<'_, '_, game_client::Tell>, mut told: ResMut<'_, Told>| {
+            told.0.push(tell.event().0.clone());
+        },
+    );
     client
         .world_mut()
         .trigger(game_client::SoloRequest::Delete(id.clone()));
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| worlds.is_empty())
     });
+    // Once, by the name the player knows it by.
+    let deleted = game_client::PlayerMessage::WorldDeleted {
+        name: "Mon Monde".to_owned(),
+    };
+    assert_eq!(client.world().resource::<Told>().0, [deleted]);
     assert!(
         client
             .world()

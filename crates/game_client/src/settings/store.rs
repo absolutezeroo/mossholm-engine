@@ -29,6 +29,7 @@ use super::packs::PackSetting;
 use super::top_level;
 use super::view::ViewDistance;
 use super::writer::{SettingsWriter, WriteFn};
+use crate::messages::{PlayerMessage, Tell};
 use crate::schedule::ClientSet;
 
 /// How long the last frame waits for the settings to be written when the game exits. Not a
@@ -80,6 +81,8 @@ pub struct SettingsStore {
     /// The backup was asked for (the writer owes it until a write succeeds).
     backup_asked: bool,
     status: SaveStatus,
+    /// A save failed, and the player was not told.
+    untold: bool,
 }
 
 /// The outcome of the saves, for the options menu (stage O-4) and the log.
@@ -110,6 +113,7 @@ impl SettingsStore {
             write,
             writer: None,
             status: SaveStatus::default(),
+            untold: false,
         }
     }
 
@@ -361,6 +365,7 @@ impl SettingsStore {
             );
         }
         self.status.error = Some(error);
+        self.untold = true;
     }
 
     /// Waits for the writer, then writes once more what it still owes (a change left for later,
@@ -391,7 +396,7 @@ pub(crate) fn plugin(app: &mut App) {
     )
     .add_systems(
         Update,
-        (save_view_distance, collect_outcomes)
+        (save_view_distance, collect_outcomes, tell_failure)
             .chain()
             .in_set(ClientSet::Send)
             .run_if(resource_exists::<SettingsStore>),
@@ -423,6 +428,16 @@ fn save_view_distance(view: Res<'_, ViewDistance>, mut store: ResMut<'_, Setting
 fn collect_outcomes(mut store: ResMut<'_, SettingsStore>) {
     if store.bypass_change_detection().collect() {
         store.set_changed();
+    }
+}
+
+/// Each save that fails is told, not only the first: the player just changed something.
+fn tell_failure(mut store: ResMut<'_, SettingsStore>, mut commands: Commands<'_, '_>) {
+    let store = store.bypass_change_detection();
+    if std::mem::take(&mut store.untold)
+        && let Some(reason) = store.status.error.clone()
+    {
+        commands.trigger(Tell(PlayerMessage::SettingsNotSaved { reason }));
     }
 }
 

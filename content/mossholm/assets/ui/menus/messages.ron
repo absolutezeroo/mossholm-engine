@@ -1,0 +1,28 @@
+// What just happened, told once for a few seconds over every menu and the game: a world was deleted,
+// a setting could not be saved. What lasts is in `notices.ron`. A pack after this one replaces it with
+// its own `assets/ui/menus/messages.ron`. Lengths are logical pixels.
+//
+// The list "messages" (required): one item each, the oldest first, three at most. Its value "message"
+// (required) is the words, its conditions are "error" and "done". Nothing of it is picked.
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: List(of: "messages"),
+                layout: (at: (x: 14, y: 14), from: BottomRight, direction: Column, gap: 8),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (direction: Column, padding: 12, max_width: Px(420)),
+                        frame: (background: "button_border", border: "faint_text", border_width: 1, radius: 4),
+                        children: [
+                            (kind: Text(value: "message", size: 18), visible_if: "done"),
+                            (kind: Text(value: "message", size: 18, color: "notice_text"), visible_if: "error"),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

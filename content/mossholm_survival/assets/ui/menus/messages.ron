@@ -1,0 +1,36 @@
+// Mossholm | messages: what just happened, for a few seconds.
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: List(of: "messages"),
+                layout: (at: (x: 14, y: 14), from: BottomRight, direction: Column, gap: 7),
+                children: [
+                    (
+                        visible_if: "done",
+                        kind: Panel,
+                        image: "mh_info",
+                        slice: 8,
+                        layout: (padding: 12, gap: 10, center: true, max_width: Px(400)),
+                        children: [
+                            (kind: Image(texture: "gv_info"), layout: (width: Px(24), height: Px(24))),
+                            (kind: Text(value: "message", size: 17, color: "edfaff"), layout: (grow: true)),
+                        ],
+                    ),
+                    (
+                        visible_if: "error",
+                        kind: Panel,
+                        image: "mh_failure",
+                        slice: 8,
+                        layout: (padding: 12, gap: 10, center: true, max_width: Px(400)),
+                        children: [
+                            (kind: Image(texture: "gv_error"), layout: (width: Px(24), height: Px(24))),
+                            (kind: Text(value: "message", size: 17, color: "ffc1b4"), layout: (grow: true)),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

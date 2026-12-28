@@ -22,6 +22,7 @@ mod lan;
 mod looks;
 mod lying;
 mod menu;
+mod messages;
 mod net;
 mod particles;
 mod player;
@@ -81,6 +82,8 @@ pub use menu::{
     WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text, parse_address,
     read_form,
 };
+/// What just happened, for the player to read.
+pub use messages::{PlayerMessage, Tell};
 /// The client's phase with the server.
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};

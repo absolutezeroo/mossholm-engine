@@ -56,6 +56,10 @@ fn flush(app: &mut App) -> SaveStatus {
     store.status().clone()
 }
 
+/// What the player was told.
+#[derive(Resource, Default)]
+struct Told(Vec<PlayerMessage>);
+
 /// A view distance changed in game is written to the file, and nothing is written before a
 /// change (the start-up value is not one).
 #[test]
@@ -194,10 +198,26 @@ fn a_failed_save_is_reported_until_one_succeeds() {
         }
     });
     let mut app = app(&path, false, false, None, write);
+    app.init_resource::<Told>().add_observer(
+        |tell: On<'_, '_, Tell>, mut told: ResMut<'_, Told>| told.0.push(tell.event().0.clone()),
+    );
     set_view(&mut app, 20);
     let status = flush(&mut app);
     assert_eq!(status.saved, 0);
     assert!(status.error.unwrap().contains("disk full"));
+    // The player is told why, then nothing more until another save fails.
+    app.update();
+    let told = app.world().resource::<Told>().0.clone();
+    assert!(
+        !told.is_empty()
+            && told.iter().all(|told| matches!(
+                told,
+                PlayerMessage::SettingsNotSaved { reason } if reason.contains("disk full")
+            )),
+        "{told:?}"
+    );
+    app.update();
+    assert_eq!(app.world().resource::<Told>().0, told);
     fail.store(false, std::sync::atomic::Ordering::SeqCst);
     set_view(&mut app, 24);
     assert_eq!(

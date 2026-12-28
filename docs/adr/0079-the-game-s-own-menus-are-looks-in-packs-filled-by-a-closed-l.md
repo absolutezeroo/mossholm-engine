@@ -184,3 +184,12 @@ An element of a menu may have a `tip`: `Text` with a key of the language files, 
 - When it shows and where it goes are the engine's.
 
 Details: `docs/specs/ui-popups.md`.
+
+## Amendment of 2026-12-28: what just happened
+
+What passes is told apart from what lasts (`notices`): a look `messages`, over every menu and the game, with the list `messages`, its value `message` and its conditions `error` and `done`.
+
+- What may be told is a closed enum of the client (`PlayerMessage`), each with its words in the language files; never a free string, and nothing from the server or a mod, which have `notices`.
+- Three at once, sixteen waiting at most; four seconds, eight for an error. These are the engine's, not the look's.
+
+Details: `docs/specs/ui-popups.md`.
