@@ -347,6 +347,50 @@ fn the_scheduler_indexes_follow_the_journals() {
     assert_eq!(saves.journal.total(), 0);
 }
 
+/// Edits of a tick that go from one chunk to another and back count as they do one by one: the same
+/// rows, the same order, the same checkpoints due.
+#[test]
+fn edits_recorded_together_count_as_they_do_one_by_one() {
+    const CHECKPOINT_EDITS: usize = 5;
+    let known = || {
+        let mut saves = ChunkSaves::default();
+        // After the edits below, one row short of a checkpoint, and exactly at one.
+        saves.mark_on_disk(chunk_x(0), 1);
+        saves.mark_on_disk(chunk_x(1), 3);
+        saves
+    };
+    let cell = |chunk: i32| chunk_x(chunk).block(LocalPos::default());
+    // Chunk 2 has nothing on disk: due at its first edit.
+    let edits: Vec<_> = [(0, 1), (0, 2), (1, 1), (1, 2), (0, 3), (2, 1)]
+        .map(|(chunk, revision)| record(cell(chunk), revision))
+        .into();
+
+    let mut together = known();
+    together.record(edits.iter().copied(), CHECKPOINT_EDITS, Tick(5));
+    let mut alone = known();
+    for &edit in &edits {
+        alone.record([edit], CHECKPOINT_EDITS, Tick(5));
+    }
+
+    let rows = |saves: &ChunkSaves| saves.journal.longest_first().collect::<Vec<_>>();
+    assert_eq!(
+        rows(&together),
+        [(5, chunk_x(1)), (4, chunk_x(0)), (1, chunk_x(2))]
+    );
+    assert_eq!(rows(&together), rows(&alone));
+    assert_eq!(together.journal.total(), 10);
+    assert!(
+        together
+            .journal
+            .dirty_order()
+            .eq(alone.journal.dirty_order())
+    );
+    let due: Vec<ChunkPos> = together.due.iter().copied().collect();
+    assert_eq!(due, [chunk_x(1), chunk_x(2)]);
+    assert_eq!(together.due, alone.due);
+    assert_eq!(together.edits.len(), edits.len());
+}
+
 /// A chunk on disk edited this tick without a due checkpoint, and given one by the age rule
 /// in the same tick: the real writer accepts the batch (its journal row and the checkpoint
 /// at that row's revision), and the chunk reads back at that revision with no journal left.

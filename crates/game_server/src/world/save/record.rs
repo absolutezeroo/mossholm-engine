@@ -322,6 +322,9 @@ impl ChunkSaves {
         now: Tick,
     ) {
         self.now = now;
+        // The chunk of the edits being read and the rows it comes to: a tick changes many cells of
+        // a chunk one after the other, and what is kept of a chunk is written once for them all.
+        let mut run: Option<(ChunkPos, usize)> = None;
         for EditRecord {
             pos,
             revision,
@@ -339,13 +342,15 @@ impl ChunkSaves {
                 self.halt("an applied edit is outside the saved world");
                 continue;
             };
-            let rows = self.journal.rows(chunk).saturating_add(1);
-            self.journal.set_rows(chunk, Some(rows));
-            self.journal.mark_dirty(chunk, now);
-            self.confirmations.recorded(chunk);
-            if !self.on_disk.contains(&chunk) || rows >= checkpoint_edits {
-                self.due.insert(chunk);
-            }
+            run = match run {
+                Some((same, rows)) if same == chunk => Some((same, rows.saturating_add(1))),
+                ended => {
+                    if let Some((ended, rows)) = ended {
+                        self.journaled(ended, rows, checkpoint_edits, now);
+                    }
+                    Some((chunk, self.journal.rows(chunk).saturating_add(1)))
+                }
+            };
             self.edits.push(JournalEdit {
                 chunk: key,
                 revision,
@@ -354,6 +359,20 @@ impl ChunkSaves {
                 second,
                 fluid,
             });
+        }
+        if let Some((ended, rows)) = run {
+            self.journaled(ended, rows, checkpoint_edits, now);
+        }
+    }
+
+    /// The journal of `chunk` is `rows` long after edits of the tick `now`: its checkpoint is due
+    /// when it has nothing on disk or that many rows.
+    fn journaled(&mut self, chunk: ChunkPos, rows: usize, checkpoint_edits: usize, now: Tick) {
+        self.journal.set_rows(chunk, Some(rows));
+        self.journal.mark_dirty(chunk, now);
+        self.confirmations.recorded(chunk);
+        if !self.on_disk.contains(&chunk) || rows >= checkpoint_edits {
+            self.due.insert(chunk);
         }
     }
 

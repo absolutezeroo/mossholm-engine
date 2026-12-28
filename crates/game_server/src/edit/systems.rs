@@ -53,6 +53,10 @@ static SETTLE: Measure = Measure::new("edits.settle");
 static WAKE: Measure = Measure::new("edits.wake");
 static TELL: Measure = Measure::new("edits.tell");
 static KEEP: Measure = Measure::new("edits.keep");
+/// Parts of what is kept: the far view's surface, what blocks held that went, and the journal.
+static KEEP_SURFACE: Measure = Measure::new("edits.keep.surface");
+static KEEP_BLOCKS: Measure = Measure::new("edits.keep.blocks");
+static KEEP_JOURNAL: Measure = Measure::new("edits.keep.journal");
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>()
@@ -755,16 +759,18 @@ pub(crate) fn settle_edits(
         tick.0,
     );
     drop(told);
-    let _scope = KEEP.scope();
+    let _kept = KEEP.scope();
     // Their stored rows ride this tick's batch, with the edits that changed them.
     saves.record_sky(sky.take_rows());
     saves.record_timed(updates.timed.take_writes());
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {
+        let _scope = KEEP_SURFACE.scope();
         frame.update_surface(surface, &world, &blocks, &sky, *tick);
         saves.record_surface(surface.take_writes());
     }
+    let blocks_kept = KEEP_BLOCKS.scope();
     if let Some(data) = data.as_deref_mut() {
         frame.follow_block_data(data, &blocks, &mut saves);
     }
@@ -774,6 +780,8 @@ pub(crate) fn settle_edits(
     if let Some(fluids) = fluids.as_deref_mut() {
         frame.follow_block_fluids(fluids, &blocks, &mut saves);
     }
+    drop(blocks_kept);
+    let _scope = KEEP_JOURNAL.scope();
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
 }
 

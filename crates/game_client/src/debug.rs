@@ -15,6 +15,7 @@ pub mod inspector;
 pub mod overlay;
 pub mod particles;
 pub mod profiler;
+mod refresh;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
 pub mod remote_settings;

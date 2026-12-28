@@ -10,8 +10,10 @@
 pub(super) mod lines;
 
 use bevy::prelude::*;
+use bevy::time::Real;
 use game_sim::SimPos;
 
+use super::refresh::Refresh;
 pub use super::status::ConnectionState;
 use super::status::StatusSource;
 use super::{DebugAction, DebugSettings};
@@ -100,11 +102,17 @@ fn toggle(
     }
 }
 
+/// Writes the panel a few times a second, at once when it has just been shown.
 pub(super) fn update_text(
     source: StatusSource<'_, '_>,
+    time: Res<'_, Time<Real>>,
     (state, settings): (Res<'_, OverlayState>, Res<'_, DebugSettings>),
     mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,
+    mut refresh: Local<'_, Refresh>,
 ) {
+    if !refresh.is_due(time.elapsed(), state.is_changed()) {
+        return;
+    }
     let mut lines = status_lines(&source.gather());
     if state.help {
         lines.push(String::new());

@@ -20,9 +20,11 @@ use bevy::{
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
+    time::Real,
 };
 
 use super::diagnostics::{MESH_QUEUE, MESH_UPLOADS};
+use super::refresh::Refresh;
 use super::server_metrics::TICK_MS;
 use super::{DebugAction, DebugSettings, GraphScale};
 use crate::terrain::meshing::MeshingSettings;
@@ -231,14 +233,17 @@ pub(super) fn toggle_graphs(
     }
 }
 
-/// Copies each visible graph's history into its buffer and refreshes its label.
+/// Copies each visible graph's history into its buffer, each frame, and refreshes its label a few
+/// times a second, at once when the graph has just been shown.
 pub(super) fn update_graphs(
-    graphs: Query<'_, '_, (&Graph, &Visibility)>,
-    store: Res<'_, DiagnosticsStore>,
+    graphs: Query<'_, '_, (&Graph, Ref<'_, Visibility>)>,
+    (store, time): (Res<'_, DiagnosticsStore>, Res<'_, Time<Real>>),
     mut materials: ResMut<'_, Assets<GraphMaterial>>,
     mut buffers: ResMut<'_, Assets<ShaderBuffer>>,
     mut texts: Query<'_, '_, &mut Text>,
+    mut refresh: Local<'_, Refresh>,
 ) {
+    let is_due = refresh.is_due(time.elapsed(), false);
     for (graph, visibility) in &graphs {
         if *visibility == Visibility::Hidden {
             continue;
@@ -269,7 +274,9 @@ pub(super) fn update_graphs(
                 buffer.extend([0.0_f32]);
             }
         }
-        if let Ok(mut text) = texts.get_mut(graph.label) {
+        if (is_due || visibility.is_changed())
+            && let Ok(mut text) = texts.get_mut(graph.label)
+        {
             text.0 = label(
                 graph.title,
                 graph.unit,
