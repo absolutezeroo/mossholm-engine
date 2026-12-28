@@ -9,7 +9,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
-use crate::looks::{self, Facts, Item, Menus, Parts};
+use crate::looks::{self, DrawAgain, DrawnAgain, Facts, Item, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
 use crate::ui::recall::Step;
@@ -31,6 +31,7 @@ pub enum TitleAction {
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(MenuScreen::Main), spawn_title)
+        .add_systems(DrawAgain, spawn_title.run_if(in_state(MenuScreen::Main)))
         .add_observer(on_activate);
 }
 
@@ -76,7 +77,7 @@ fn spawn_title(
     looks::spawn(
         &mut commands,
         "title",
-        (DespawnOnExit(MenuScreen::Main), Step("title")),
+        (DespawnOnExit(MenuScreen::Main), Step("title"), DrawnAgain),
         parts,
         facts,
     );

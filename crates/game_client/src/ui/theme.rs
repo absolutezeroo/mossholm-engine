@@ -361,7 +361,7 @@ impl ThemeFile {
 
 /// The theme of the packs of `content_dir`: the engine pack's file first, any other's over it.
 /// With it, what was left out.
-fn load(content_dir: &Path) -> (UiTheme, Vec<String>) {
+pub(crate) fn load(content_dir: &Path) -> (UiTheme, Vec<String>) {
     let mut theme = UiTheme::default();
     let mut errors = Vec::new();
     let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {

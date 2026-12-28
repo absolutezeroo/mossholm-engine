@@ -28,7 +28,8 @@ use super::escape::EscapePresses;
 use super::search::{self, SearchField};
 use crate::looks::actions::{ItemActions, Opening};
 use crate::looks::{
-    self, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts, RowLook, Widget,
+    self, DrawAgain, DrawnAgain, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts,
+    RowLook, Widget,
 };
 use crate::messages::{PlayerMessage, Tell};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
@@ -282,7 +283,13 @@ pub fn plugin(app: &mut App) {
         .init_resource::<WorldView>()
         .init_resource::<InterfaceSettings>()
         .add_systems(OnEnter(MenuScreen::Main), forget_search)
-        .add_systems(OnEnter(MenuScreen::Solo), open_solo)
+        .add_systems(OnEnter(MenuScreen::Solo), (start, open_solo).chain())
+        .add_systems(
+            DrawAgain,
+            (forget_heights, open_solo)
+                .chain()
+                .run_if(in_state(MenuScreen::Solo)),
+        )
         .add_systems(OnExit(MenuScreen::Solo), previews::forget)
         .add_systems(
             Update,
@@ -433,9 +440,27 @@ fn remember(
     }
 }
 
-fn open_solo(
+/// Nothing is asked yet, and the worlds are listed again.
+fn start(
     mut commands: Commands<'_, '_>,
     mut state: ResMut<'_, SoloScreen>,
+    mut view: ResMut<'_, WorldView>,
+) {
+    *state = SoloScreen::default();
+    view.before = None;
+    commands.trigger(SoloRequest::Refresh);
+}
+
+/// The rows are drawn from other files: they may have other heights.
+fn forget_heights(known: Option<ResMut<'_, KnownHeights>>) {
+    if let Some(mut known) = known {
+        known.forget(WORLDS);
+    }
+}
+
+fn open_solo(
+    mut commands: Commands<'_, '_>,
+    state: Res<'_, SoloScreen>,
     list: Res<'_, WorldList>,
     refused: Res<'_, RefusedPreviews>,
     (search, settings): (Res<'_, WorldSearch>, Res<'_, InterfaceSettings>),
@@ -445,8 +470,6 @@ fn open_solo(
     texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
 ) {
-    *state = SoloScreen::default();
-    commands.trigger(SoloRequest::Refresh);
     let parts = Parts {
         menus: &menus,
         theme: &theme,
@@ -457,7 +480,6 @@ fn open_solo(
     view.look_for(&search.0);
     let found = view.found();
     view.show(found);
-    view.before = None;
     let shown = Shown {
         list: &list,
         refused: &refused,
@@ -968,7 +990,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
             }
         }
         Draws::Menu => {
-            let despawn = (DespawnOnExit(MenuScreen::Solo), Step("solo"));
+            let despawn = (DespawnOnExit(MenuScreen::Solo), Step("solo"), DrawnAgain);
             looks::spawn(commands, "solo", despawn, parts, facts);
         }
     }

@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 
 use crate::ClientPhase;
-use crate::looks::{self, Facts, Menus, Parts};
+use crate::looks::{self, DrawAgain, DrawnAgain, Facts, Menus, Parts};
 use crate::player::input_gate::PlayerControls;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -25,6 +25,10 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Menus>()
         .init_resource::<Texts>()
         .add_systems(OnEnter(ClientPhase::InGame), spawn_crosshair)
+        .add_systems(
+            DrawAgain,
+            spawn_crosshair.run_if(in_state(ClientPhase::InGame)),
+        )
         .add_systems(
             Update,
             show_crosshair
@@ -54,7 +58,7 @@ fn spawn_crosshair(
         texts: &texts,
         server: server.as_deref(),
     };
-    let despawn = (Crosshair, DespawnOnExit(ClientPhase::InGame));
+    let despawn = (Crosshair, DespawnOnExit(ClientPhase::InGame), DrawnAgain);
     let facts = Facts::quiet(Color::NONE);
     looks::spawn_over_game(&mut commands, "crosshair", despawn, parts, facts);
 }

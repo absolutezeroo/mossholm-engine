@@ -33,7 +33,7 @@ use bevy::ui_widgets::Activate;
 
 use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
-use crate::looks::{self, Facts, Item, Menus, Parts, Status};
+use crate::looks::{self, DrawAgain, DrawnAgain, Facts, Item, Menus, Parts, Status};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
@@ -113,6 +113,7 @@ pub fn plugin(app: &mut App) {
             },
             picture_the_world,
         )
+        .add_systems(DrawAgain, open_pause.run_if(in_state(Pause::Paused)))
         .add_observer(on_activate)
         .add_systems(
             Update,
@@ -222,7 +223,7 @@ fn open_pause(
     looks::spawn(
         &mut commands,
         "pause",
-        (DespawnOnExit(Pause::Paused), Step("pause")),
+        (DespawnOnExit(Pause::Paused), Step("pause"), DrawnAgain),
         parts,
         facts,
     );

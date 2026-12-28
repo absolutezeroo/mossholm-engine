@@ -113,11 +113,11 @@ fn is_enabled(world: &World, entity: Entity) -> bool {
     world.get::<InteractionDisabled>(entity).is_none()
 }
 
-fn focused(world: &World) -> Option<Entity> {
+pub(crate) fn focused(world: &World) -> Option<Entity> {
     world.get_resource::<InputFocus>()?.get()
 }
 
-fn focus(world: &mut World, entity: Entity) {
+pub(crate) fn focus(world: &mut World, entity: Entity) {
     if let Some(mut focus) = world.get_resource_mut::<InputFocus>()
         && focus.get() != Some(entity)
     {
@@ -169,14 +169,26 @@ pub(crate) fn arrived(world: &mut World, root: Entity) -> Before {
     let Some((name, scroll)) = way.last_mut().and_then(|stop| stop.used.take()) else {
         return before;
     };
+    settle(world, root, Some(name), scroll);
+    before
+}
+
+/// The first scrolled area among `all`.
+fn area_of(world: &World, all: &[Entity]) -> Option<Entity> {
+    let mut all = all.iter().copied();
+    all.find(|entity| world.get::<ScrollArea>(*entity).is_some())
+}
+
+/// Scrolls the menu `root` as far as `scroll`, the focus on its button `name`.
+fn settle(world: &mut World, root: Entity, name: Option<String>, scroll: Vec2) {
     let all = inside(world, root);
-    let area = all
-        .iter()
-        .copied()
-        .find(|entity| world.get::<ScrollArea>(*entity).is_some());
+    let area = area_of(world, &all);
     if let Some(area) = area {
         scroll_to(world, area, scroll);
     }
+    let Some(name) = name else {
+        return;
+    };
     if let Some(button) = named(world, &all, &name) {
         focus(world, button);
     } else if let Some(area) = area.filter(|area| long::is_unfilled(world, *area)) {
@@ -190,7 +202,50 @@ pub(crate) fn arrived(world: &mut World, root: Entity) -> Before {
             });
         }
     }
-    before
+}
+
+/// Where the player was in a menu that goes, to be built again whole.
+#[derive(Debug)]
+pub(crate) struct Leaving {
+    menu: &'static str,
+    /// The button with the focus.
+    name: Option<String>,
+    scroll: Vec2,
+    /// Its list gave way to a question.
+    asks: bool,
+}
+
+/// Where the player is in the menu `root`; `None` for one that is no [`Step`].
+pub(crate) fn leave(world: &World, root: Entity) -> Option<Leaving> {
+    let Step(menu) = *world.get::<Step>(root)?;
+    let all = inside(world, root);
+    let area = area_of(world, &all);
+    let scroll = area.and_then(|area| world.get::<ScrollPosition>(area));
+    let name = focused(world)
+        .filter(|entity| all.contains(entity))
+        .and_then(|entity| name_of(world, entity));
+    Some(Leaving {
+        menu,
+        name: name.map(str::to_owned),
+        scroll: scroll.map_or(Vec2::ZERO, |scroll| scroll.0),
+        asks: area.is_some_and(|area| world.get::<Holds>(area).is_some()),
+    })
+}
+
+/// The menu left was built again: the player is where they were.
+pub(crate) fn come_back(world: &mut World, left: &Leaving) {
+    let mut roots = world.query::<(Entity, &Step)>();
+    let root = (roots.iter(world)).find(|(_, step)| step.0 == left.menu);
+    if let Some((root, _)) = root {
+        let area = area_of(world, &inside(world, root)).filter(|_| left.asks);
+        if let Some(area) = area {
+            // As [`after_filling`] left it: the answer gives the focus back to what asked.
+            world
+                .entity_mut(area)
+                .insert((Holds::default(), TabGroup::modal()));
+        }
+        settle(world, root, left.name.clone(), left.scroll);
+    }
 }
 
 /// The button that takes the focus once a list is filled.

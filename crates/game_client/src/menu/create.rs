@@ -25,7 +25,9 @@ use game_content::pack::OnDeath;
 use super::MenuScreen;
 use super::escape::EscapePresses;
 use super::solo::SoloRequest;
-use crate::looks::{self, Facts, Item, MenuValue, Menus, Parts, Widget, show_value};
+use crate::looks::{
+    self, DrawAgain, DrawnAgain, Facts, Item, MenuValue, Menus, Parts, Widget, show_value,
+};
 use crate::texts::{Said, Texts};
 use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
@@ -189,26 +191,37 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Submitted>()
         .init_resource::<Choices>()
         .add_plugins(packs::plugin)
-        .add_systems(OnEnter(MenuScreen::CreateWorld), open_form)
+        .add_systems(OnEnter(MenuScreen::CreateWorld), (start, open_form).chain())
+        .add_systems(
+            DrawAgain,
+            open_form.run_if(in_state(MenuScreen::CreateWorld)),
+        )
         .add_observer(on_activate)
         .add_observer(submit_on_enter);
 }
 
-fn open_form(
-    mut commands: Commands<'_, '_>,
+/// Nothing is chosen yet, but the first game.
+fn start(
     mut submitted: ResMut<'_, Submitted>,
     mut choices: ResMut<'_, Choices>,
     installed: Res<'_, InstalledGames>,
-    menus: Res<'_, Menus>,
-    theme: Res<'_, UiTheme>,
-    texts: Res<'_, Texts>,
-    server: Option<Res<'_, AssetServer>>,
 ) {
     submitted.0 = false;
     *choices = Choices {
         game: installed.0.first().map(|game| game.id.clone()),
         ..Choices::default()
     };
+}
+
+fn open_form(
+    mut commands: Commands<'_, '_>,
+    choices: Res<'_, Choices>,
+    installed: Res<'_, InstalledGames>,
+    menus: Res<'_, Menus>,
+    theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
+) {
     let parts = Parts {
         menus: &menus,
         theme: &theme,
@@ -326,7 +339,11 @@ fn draw(
     match column {
         Some(column) => looks::refill(commands, column, "create", parts, facts),
         None => {
-            let despawn = (DespawnOnExit(MenuScreen::CreateWorld), Step("create"));
+            let despawn = (
+                DespawnOnExit(MenuScreen::CreateWorld),
+                Step("create"),
+                DrawnAgain,
+            );
             looks::spawn(commands, "create", despawn, parts, facts);
         }
     }
