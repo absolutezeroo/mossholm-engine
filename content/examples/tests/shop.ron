@@ -80,6 +80,9 @@
     Typed(player: 1, name: "restock"),
     Asks(["players.tell"]),
     Typed(player: 1, name: "restock", admin: true),
+    // Those at a stall are told one at a time, from the next tick on.
+    Asks([]),
+    Wait(1),
     Asks([
         "screens.allow_option",
         "screens.allow_option",
@@ -95,6 +98,7 @@
     Entered(player: 2, name: "quantity", value: "five"),
     Pressed(player: 1, screen: "examples:stall", action: "buy"),
     Entered(player: 1, name: "quantity", value: "one", refused: true),
+    Wait(1),
     Entered(player: 2, name: "quantity", value: "one", refused: true),
     // Who left its stall is told nothing more.
     Closed(player: 1, screen: "examples:stall"),

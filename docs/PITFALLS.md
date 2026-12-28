@@ -252,6 +252,14 @@ after each edit, choosing the chunks to generate 3 ms per tick).
   Bevy marks the root of a skeleton only in a model that has clips. What reads a file is tested at
   least once from a file, one that lacks all it may lack.
 
+**A flag that excuses the next event is cleared on every way out.** The client let the next change of a price
+through without its pause after a choice of the player, and only a change cleared the flag: a choice the server
+refused left it set for a change that came minutes later (UI-08). Test the flag with each answer there may be.
+
+**A script's loop over players is tried with a full server.** One event asks 64 commands at most, and one
+more stops the script for everyone: six commands for each player at a stall failed at eleven players (UI-08).
+Spread them, one player an event, and keep a scenario with as many players as a server takes.
+
 ## 7. Docs follow the code in the same commit
 
 Several reviews found stale sentences (a removed function still documented, a default folder

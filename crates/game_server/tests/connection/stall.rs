@@ -225,22 +225,23 @@ fn break_block(net: &Net, block: BlockPos) -> ClientIntent {
     }
 }
 
-/// The stall's own script and screen file. Both players read the price of the last ticket, and both press twice: one pays
-/// once and has it, the other keeps its coins and reads why.
-#[test]
-fn the_last_ticket_is_sold_once_and_the_other_player_keeps_its_coins() {
+/// The stall's own script and screen file, run by the server of `net` with `stock` tickets: the names of what stands for
+/// the coins and for the tickets.
+///
+/// A broken block stands for a used stall, and gives who breaks it `coins`: the blocks and items of `examples` are not in
+/// this world. A ticket costs three.
+fn run_stall(net: &mut Net, stock: u32, coins: u32) -> [String; 2] {
     let shipped = game_content::test_support::shipped();
-    let mut stacks = (shipped.items.iter()).filter(|(_, item)| item.max_stack >= 8);
-    let mut name = || stacks.next().expect("items that stack").1.name.clone();
+    let mut stacks =
+        (shipped.items.iter()).filter(|(_, item)| u32::from(item.max_stack) >= coins.max(8));
+    let mut name = || stacks.next().unwrap().1.name.clone();
     let (coin, ticket) = (name(), name());
-    // A broken block stands for a used stall, and what breaks it gives coins: the blocks and items of `examples` are
-    // not in this world.
     let stands_in = format!(
         r#"local engine = blocks
         local blocks = {{
             on_used = function(heard)
                 engine.on_broken(function(event)
-                    items.give(event.player, "{coin}", 5)
+                    items.give(event.player, "{coin}", {coins})
                     heard(event)
                 end)
             end,
@@ -251,22 +252,61 @@ fn the_last_ticket_is_sold_once_and_the_other_player_keeps_its_coins() {
         "#
     );
     let shop = include_str!("../../../../content/examples/scripts/shop.luau");
-    let stock = "local STOCK = 20";
-    assert!(shop.contains(stock));
-    let shop = (shop.replace(stock, "local STOCK = 1"))
+    let shipped_stock = "local STOCK = 20";
+    assert!(shop.contains(shipped_stock));
+    let shop = (shop.replace(shipped_stock, &format!("local STOCK = {stock}")))
         .replace("examples:coin", &coin)
         .replace("examples:ticket", &ticket);
     let file = include_str!("../../../../content/examples/screens/stall.ron");
+    let source = stands_in + &shop;
+    run(net, "examples:shop", source, ("examples:stall", file));
+    [coin, ticket]
+}
 
+/// Buys at the price the client was last told.
+fn press(app: &App) -> ClientIntent {
+    ClientIntent::ScreenConfirm {
+        session: 1,
+        action: BUY,
+        offer: offered(app).unwrap(),
+    }
+}
+
+/// Coins and tickets for three sales: only the offer keeps the second click from being the second sale.
+#[test]
+fn two_clicks_are_one_sale() {
+    let mut net = Net::new();
+    net.own_player();
+    let [coin, ticket] = run_stall(&mut net, 3, 9);
+    let [block, _] = two_blocks(&mut net);
+    let client = net.client_entity;
+    let asked = break_block(&net, block);
+    send(&mut net.client, client, asked);
+    net.step_until(|net| offered(&net.client).is_some());
+    let read = offered(&net.client);
+    let pressed = press(&net.client);
+    for _ in 0..2 {
+        send(&mut net.client, client, pressed.clone());
+    }
+    net.step_until(|net| offered(&net.client).is_some_and(|now| Some(now) != read));
+    // Nor does the same press, sent again later.
+    send(&mut net.client, client, pressed);
+    net.steps(30);
+    assert_eq!(held(&mut net, [&coin, &ticket]), [[6, 1]]);
+    // Pressed for what it reads now, it buys again.
+    let again = press(&net.client);
+    send(&mut net.client, client, again);
+    net.step_until(|net| held(net, [&coin, &ticket]) == [[3, 2]]);
+}
+
+/// Both players read the price of the last ticket, and both press twice: one pays once and has it, the other keeps its
+/// coins and reads why.
+#[test]
+fn the_last_ticket_is_sold_once_and_the_other_player_keeps_its_coins() {
     let mut net = Net::new();
     net.own_player();
     let mut guest = Guest::join(&mut net);
-    run(
-        &mut net,
-        "examples:shop",
-        stands_in + &shop,
-        ("examples:stall", file),
-    );
+    let [coin, ticket] = run_stall(&mut net, 1, 5);
     let [first, second] = two_blocks(&mut net);
     guest.step_until(&mut net, "the second player has the land", |_, guest| {
         let received = guest.app.world().resource::<Received>();
@@ -281,11 +321,6 @@ fn the_last_ticket_is_sold_once_and_the_other_player_keeps_its_coins() {
     });
     assert_eq!(held(&mut net, [&coin, &ticket]), [[5, 0], [5, 0]]);
 
-    let press = |app: &App| ClientIntent::ScreenConfirm {
-        session: 1,
-        action: BUY,
-        offer: offered(app).unwrap(),
-    };
     let (own, other) = (press(&net.client), press(&guest.app));
     for _ in 0..2 {
         send(&mut net.client, client, own.clone());
@@ -320,8 +355,8 @@ fn a_confirmation_is_of_anything_and_is_heard_once() {
         screens.on_pressed(function(event)
             assert(event.action == "leave" and event.inputs.way == "right")
             presses += 1
-            assert(presses == 1, "heard twice")
-            screens.set_input(event.player, "ns:gate", "way", "left")
+            -- The client is told which press was heard last.
+            screens.set_input(event.player, "ns:gate", "way", if presses == 1 then "left" else "back")
             local at = storage.get("at")
             blocks.set({ x = at.x - 2, y = at.y, z = at.z }, "mossholm:air")
         end)
@@ -388,6 +423,6 @@ fn a_confirmation_is_of_anything_and_is_heard_once() {
     ask(&mut net, press(now));
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
     net.steps(30);
-    // Set by the script, which is still running: it answers nothing.
+    // What the script set at the first press: it heard no other.
     assert_eq!(answers(&net).last(), Some(&(left, None)));
 }

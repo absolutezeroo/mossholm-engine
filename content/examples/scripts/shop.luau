@@ -45,11 +45,19 @@ local function refresh(player)
     end
 end
 
-local function refresh_all()
+-- Has the others at a stall told what is left, a player an event: an event asks 64 commands at
+-- most, and there may be any number of players.
+local function refresh_later(but)
     for player in stalls do
-        refresh(player)
+        if player ~= but then
+            timers.start("stall/" .. player, 0, player)
+        end
     end
 end
+
+timers.on_fired(function(event)
+    refresh(event.value)
+end)
 
 blocks.on_used(function(event)
     local params = blocks.params(event.block)
@@ -64,8 +72,13 @@ blocks.on_used(function(event)
 end)
 
 screens.on_entered(function(event)
-    if SCREENS[event.screen] then
+    if not SCREENS[event.screen] then
+        return
+    end
+    if stalls[event.player] then
         refresh(event.player)
+    else
+        screens.close(event.player, event.screen)
     end
 end)
 
@@ -76,7 +89,7 @@ screens.on_pressed(function(event)
     end
     local stall = stalls[player]
     if not stall then
-        -- Opened before the scripts were read again: nothing says what it sold.
+        -- Opened before the scripts were read again, as above: nothing says what it sells.
         screens.close(player, event.screen)
         return
     end
@@ -105,8 +118,12 @@ transactions.on_ended(function(event)
             players.tell(event.player, "No sale: " .. (event.why or "refused"))
         end
     end
-    -- What is left is less for everyone at a stall.
-    refresh_all()
+    if event.player then
+        refresh(event.player)
+    end
+    if event.done then
+        refresh_later(event.player)
+    end
 end)
 
 screens.on_closed(function(event)
@@ -126,5 +143,5 @@ commands.on_typed(function(event)
         return
     end
     storage.set("left", STOCK)
-    refresh_all()
+    refresh_later(nil)
 end)

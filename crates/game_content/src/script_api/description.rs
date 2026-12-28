@@ -1349,7 +1349,8 @@ pub const API: &[Module] = &[
         events: &[
             Event {
                 name: "pressed",
-                doc: "A player pressed what asks the server for one of the screen's actions.",
+                doc: "A player pressed what asks the server for one of the screen's actions. One of `confirms` can be \
+                      pressed again only once every value it is `of` is set again, even to the same.",
                 fields: &[
                     PLAYER,
                     SCREEN,
@@ -1375,7 +1376,8 @@ pub const API: &[Module] = &[
             Event {
                 name: "entered",
                 doc: "A player gave an input of a screen another value, which the server took. Not heard \
-                      for one a script set.",
+                      for one a script set. It may have given another since: what is told in answer, a price for \
+                      instance, goes by `input`.",
                 fields: &[
                     PLAYER,
                     SCREEN,
@@ -1461,7 +1463,8 @@ pub const API: &[Module] = &[
             },
             Command {
                 name: "set_input",
-                doc: "Sets an input of the open screen, also to an option refused to the player.",
+                doc: "Sets an input of the open screen, also to an option refused to the player. As after a choice of the \
+                      player, an action that commits to it waits for its values: set them after it.",
                 takes: &[
                     PLAYER,
                     SCREEN,
