@@ -596,7 +596,8 @@ fn what_a_player_would_put_on_or_take_off_is_asked_before_and_told_after() {
         to: here(on(2)),
         count: count(1),
     });
-    assert_eq!(game.held().worn().next().unwrap().0, 2);
+    let worn: Vec<u16> = game.held().worn().map(|(slot, _)| slot).collect();
+    assert_eq!(worn, [0, 2], "the hat, then the ring");
     assert_eq!((taken(&asked), game.heard()), (vec![], vec![]));
     // In the place of another, which is asked and told first.
     game.swap(0, on(2));
