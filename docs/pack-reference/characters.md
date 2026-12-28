@@ -121,6 +121,7 @@ A movement of a character's whole body. The engine says which one it is in; one 
 | `sneak_idle` | Stands, sneaking. |
 | `fly` |  |
 | `climb` |  |
+| `glide` | Glides, as a status allows: down slowly, and across. |
 
 ## PartClip
 

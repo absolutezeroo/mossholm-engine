@@ -24,6 +24,7 @@ engine's own.
 | `swim` | [BodySwim](#bodyswim) | allowed | How it moves in a fluid. |
 | `climb` | [BodyClimb](#bodyclimb) | allowed | How it moves on a block that is climbed. |
 | `fly` | [BodyFly](#bodyfly) | allowed | How it moves flying. |
+| `glide` | [BodyGlide](#bodyglide) | allowed | How it moves gliding, which only a status allows it. |
 | `feels` | [BodyFeels](#bodyfeels) | allowed | How much of what blocks do to a body it feels. |
 | `can` | [BodyCan](#bodycan) | allowed | What it is capable of. |
 
@@ -142,6 +143,16 @@ Flying at the base speed level, which the others scale (ADR 0026).
 | `vertical` | number | allowed | The speed it reaches going up or down, in blocks per second. |
 | `half_life_ms` | whole number, 0 to 65535 | allowed | How long it takes to lose half of the difference with the speed it aims for. |
 
+## BodyGlide
+
+Gliding (ADR 0086): holding JUMP off the ground, where a status allows it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `speed` | number | allowed | The speed it reaches across, in blocks per second. |
+| `fall` | number | allowed | The fastest it comes down, in blocks per second. One that falls faster is slowed to it, over about half a second from the fastest fall. |
+| `half_life_ms` | whole number, 0 to 65535 | allowed | How long it takes to lose half of the difference with the speed it aims for: the longer, the wider it turns. |
+
 ## BodyFeels
 
 How much of what blocks do to a body it feels (ADR 0051); 0: nothing of it.
@@ -169,3 +180,4 @@ that can fly gives nobody the right to.
 | `swim` | `true` or `false` | allowed |
 | `fly` | `true` or `false` | allowed |
 | `noclip` | `true` or `false` | allowed |
+| `glide` | `true` or `false` | allowed |
