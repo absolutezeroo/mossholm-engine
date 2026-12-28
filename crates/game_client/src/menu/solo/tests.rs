@@ -552,6 +552,111 @@ fn a_pack_without_textures_is_drawn_as_before() {
     }
 }
 
+/// One of each status.
+fn every_status() -> Vec<WorldStatus> {
+    vec![
+        WorldStatus::Ready,
+        WorldStatus::Locked,
+        WorldStatus::Unreadable("damaged".to_owned().into()),
+        WorldStatus::PartlyDeleted,
+        WorldStatus::MissingContent(missing(2)),
+        WorldStatus::RemovalInterrupted,
+        WorldStatus::DamagedSpawn(DamagedSummary {
+            chunks: 2,
+            token: "t".to_owned(),
+        }),
+        WorldStatus::NewLand(NewLandSummary {
+            token: "t".to_owned(),
+        }),
+    ]
+}
+
+/// What a row may ask of its world agrees with what its buttons do, and is one of the cases the looks
+/// are checked against.
+#[test]
+fn the_conditions_of_a_world_are_those_of_its_buttons() {
+    let solo = (game_content::screens::MENUS.iter())
+        .find(|spec| spec.name == "solo")
+        .unwrap();
+    let worlds = solo
+        .lists
+        .iter()
+        .find(|list| list.name == "worlds")
+        .unwrap();
+    for status in every_status() {
+        let world = world("a", status);
+        let holds = conditions(&world);
+        assert!(worlds.cases.contains(&holds.as_slice()), "{holds:?}");
+        let (does, enabled) = play(&world, true);
+        let asks = !matches!(does, SoloAction::Play(_));
+        assert_eq!(holds.contains(&"can-play"), enabled, "{holds:?}");
+        assert_eq!(holds.contains(&"asks"), asks, "{holds:?}");
+        let locked = world.status == WorldStatus::Locked;
+        assert_eq!(holds.contains(&"can-delete"), !locked, "{holds:?}");
+    }
+}
+
+/// Allowed and used are two facts, each told, and what is not known is left out.
+#[test]
+fn a_world_says_each_thing_apart() {
+    let texts = crate::texts::Texts::default();
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+    let mut world = world("a", WorldStatus::Ready);
+    let names = |world: &WorldEntry| -> Vec<&'static str> {
+        let values = values(world, now, &texts);
+        values.into_iter().map(|(name, _)| name).collect()
+    };
+    assert_eq!(names(&world), ["name", "details"], "nothing known");
+    world.allow_cheats = true;
+    world.cheats_used = true;
+    world.last_played = Some(now);
+    world.mode = Some("ns:hard".to_owned());
+    world.packs = vec!["Forest".to_owned()];
+    world.status = WorldStatus::Locked;
+    assert_eq!(
+        names(&world),
+        [
+            "name",
+            "details",
+            "last-played",
+            "mode",
+            "packs",
+            "cheats-allowed",
+            "cheats-used",
+            "status"
+        ]
+    );
+    assert_eq!(
+        conditions(&world),
+        ["blocked", "cheats-allowed", "cheats-used"]
+    );
+}
+
+/// A pack may leave out the button of a world that cannot be played, and word its trouble apart.
+#[test]
+fn a_row_shows_what_holds_of_its_world() {
+    let hidden = format!(r#"visible_if: "can-play", kind: {PLAY}"#);
+    let mut app = restyled(
+        "conditions",
+        &[
+            (format!("kind: {PLAY}").as_str(), hidden.as_str()),
+            (
+                r#"(kind: Text(value: "details", size: 16))"#,
+                r#"(visible_if: "blocked", kind: Text(value: "status"))"#,
+            ),
+        ],
+    );
+    assert!(button(&mut app, "play:a").is_some());
+    assert!(button(&mut app, "play:b").is_none(), "open elsewhere");
+    assert!(button(&mut app, "delete:b").is_some());
+    let rows = texts(&mut app);
+    let locked = rows.iter().filter(|text| *text == "open in another game");
+    assert_eq!(locked.count(), 1, "{rows:?}");
+    app.world_mut().resource_mut::<WorldList>().worlds[1].status = WorldStatus::Ready;
+    app.update();
+    assert!(button(&mut app, "play:b").is_some(), "closed there");
+}
+
 /// Solo as the packs of the content folder lay it out, over thirty worlds.
 fn shipped_solo() -> App {
     let mut app = menu_app(true, None);

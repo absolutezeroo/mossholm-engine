@@ -67,7 +67,29 @@ pub struct ListSpec {
     pub widgets: &'static [&'static str],
     /// What the children of the list must offer, as `MenuSpec::required` names it.
     pub required: &'static [&'static str],
+    /// What `visible_if` may name inside an item beside the menu's own: what holds of that item.
+    /// Never the name of a condition of the menu.
+    pub conditions: &'static [&'static str],
+    /// What the children must offer too, whichever of `cases` holds, for the items a condition holds of.
+    pub answers: &'static [(&'static str, &'static str)],
+    /// The sets of conditions that may hold of one item. A condition in none of them may hold or not:
+    /// nothing required may depend on it.
+    pub cases: &'static [&'static [&'static str]],
 }
+
+/// A list whose items all have the same, without a picture.
+const PLAIN: ListSpec = ListSpec {
+    name: "",
+    template: false,
+    icon: false,
+    values: &[],
+    actions: &[],
+    widgets: &[],
+    required: &[],
+    conditions: &[],
+    answers: &[],
+    cases: &[&[]],
+};
 
 /// The places of the block bar shown at once: what the keys of the places pick among.
 pub const BLOCK_BAR_PLACES: u16 = 9;
@@ -82,6 +104,7 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
         actions: &[],
         widgets: &[],
         required: &[],
+        ..PLAIN
     }
 }
 
@@ -231,10 +254,37 @@ pub const MENUS: [MenuSpec; 18] = [
                 name: "worlds",
                 template: false,
                 icon: false,
-                values: &["name", "details"],
+                values: &[
+                    "name",
+                    // All of the next in one line.
+                    "details",
+                    "last-played",
+                    "mode",
+                    "packs",
+                    "cheats-allowed",
+                    "cheats-used",
+                    "status",
+                ],
                 actions: &["play", "delete"],
                 widgets: &[],
-                required: &["value:name", "play", "delete"],
+                required: &["value:name"],
+                conditions: &[
+                    "ready",
+                    "asks",
+                    "blocked",
+                    "can-play",
+                    "can-delete",
+                    "cheats-allowed",
+                    "cheats-used",
+                ],
+                answers: &[("can-play", "play"), ("can-delete", "delete")],
+                cases: &[
+                    &["ready", "can-play", "can-delete"],
+                    &["asks", "can-play", "can-delete"],
+                    &["blocked", "can-delete"],
+                    &["blocked"],
+                ],
+                ..PLAIN
             },
             // The lines of a question before it is answered.
             ListSpec {
@@ -245,6 +295,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &[],
                 widgets: &[],
                 required: &["value:line"],
+                ..PLAIN
             },
         ],
         scrolls: true,
@@ -288,6 +339,7 @@ pub const MENUS: [MenuSpec; 18] = [
             actions: &[],
             widgets: &["switch:pack"],
             required: &["switch:pack"],
+            ..PLAIN
         }],
         scrolls: true,
         conditions: &["games", "add-ons"],
@@ -318,6 +370,7 @@ pub const MENUS: [MenuSpec; 18] = [
             widgets: &[],
             // A world to pick, and a host of another version told apart.
             required: &["lan-world", "value:other"],
+            ..PLAIN
         }],
         scrolls: true,
         conditions: &["looking", "worlds", "lan-error"],
@@ -349,6 +402,7 @@ pub const MENUS: [MenuSpec; 18] = [
                     "setting:value",
                     "reset",
                 ],
+                ..PLAIN
             },
             // A pack's name, or a section's, over its rows.
             ListSpec {
@@ -359,6 +413,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &[],
                 widgets: &[],
                 required: &["value:section"],
+                ..PLAIN
             },
             // An action of the Keys page and its first two keys.
             ListSpec {
@@ -369,6 +424,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &["keep-here", "key-1", "key-2", "reset"],
                 widgets: &[],
                 required: &["value:label", "key-1", "key-2", "reset"],
+                ..PLAIN
             },
             ListSpec {
                 name: "keys-help",
@@ -378,6 +434,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &["reset-keys"],
                 widgets: &[],
                 required: &["reset-keys"],
+                ..PLAIN
             },
         ],
         scrolls: true,
@@ -435,6 +492,7 @@ pub const MENUS: [MenuSpec; 18] = [
             actions: &[],
             widgets: &[],
             required: &["value:notice"],
+            ..PLAIN
         }],
         scrolls: false,
         conditions: &[],
@@ -479,6 +537,7 @@ pub const MENUS: [MenuSpec; 18] = [
             actions: &[],
             widgets: &[],
             required: &["value:words"],
+            ..PLAIN
         }],
         scrolls: false,
         conditions: &[],
@@ -504,6 +563,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &[],
                 widgets: &[],
                 required: &["value:hint"],
+                ..PLAIN
             },
             ListSpec {
                 name: "emote",
@@ -513,6 +573,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &[],
                 widgets: &[],
                 required: &["value:emote"],
+                ..PLAIN
             },
             ListSpec {
                 name: "picked",
@@ -522,6 +583,7 @@ pub const MENUS: [MenuSpec; 18] = [
                 actions: &[],
                 widgets: &[],
                 required: &["value:emote"],
+                ..PLAIN
             },
         ],
         scrolls: false,
@@ -752,14 +814,21 @@ fn check_list(element: &Element, list: &ListSpec, file: &str, errors: &mut Error
                 errors.push(error_at(file, format!("`{widget}` is shown twice")));
             }
         }
-        for required in list.required {
-            let offered = element
-                .children
-                .iter()
-                .any(|child| offers(child, &[], required));
-            if !offered {
-                let message = format!("the list `{}` offers no `{required}`", list.name);
-                errors.push(error_at(file, message));
+        for case in list.cases {
+            let answers = (list.answers.iter())
+                .filter(|(condition, _)| case.contains(condition))
+                .map(|(_, required)| required);
+            for required in list.required.iter().chain(answers) {
+                let offered = (element.children.iter()).any(|child| offers(child, case, required));
+                if !offered {
+                    let when = if case.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" when {case:?} holds of an item")
+                    };
+                    let message = format!("the list `{}` offers no `{required}`{when}", list.name);
+                    errors.push(error_at(file, message));
+                }
             }
         }
     }
@@ -933,6 +1002,93 @@ mod tests {
             assert!(solo.built_in.contains(from), "no `{from}`");
             let error = check(solo, &solo.built_in.replace(from, to)).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    /// What holds of one world is asked inside its row alone, and may hide a button only where it has
+    /// nothing to do.
+    #[test]
+    fn a_row_of_the_world_list_asks_what_its_world_is() {
+        let solo = MENUS
+            .iter()
+            .find(|spec| spec.name == "solo")
+            .expect("the world list");
+        let details = r#"(kind: Text(value: "details", size: 16))"#;
+        let play = r#"kind: Button(on_click: [Do("play")])"#;
+        let delete = r#"kind: Button(on_click: [Do("delete")])"#;
+        let with = |from: &str, to: String| {
+            assert!(solo.built_in.contains(from), "no `{from}`");
+            check(solo, &solo.built_in.replacen(from, &to, 1))
+        };
+        for value in [
+            "last-played",
+            "mode",
+            "packs",
+            "cheats-allowed",
+            "cheats-used",
+            "status",
+        ] {
+            with(details, format!(r#"(kind: Text(value: "{value}"))"#)).expect(value);
+        }
+        for condition in [
+            "ready",
+            "asks",
+            "blocked",
+            "can-play",
+            "can-delete",
+            "cheats-allowed",
+            "cheats-used",
+        ] {
+            let to = format!(r#"(visible_if: "{condition}", kind: Text(value: "details"))"#);
+            with(details, to).expect(condition);
+        }
+        with(play, format!(r#"visible_if: "can-play", {play}"#)).expect("nothing to play");
+        with(delete, format!(r#"visible_if: "can-delete", {delete}"#)).expect("not to delete");
+        for (from, to, expected) in [
+            (
+                details,
+                r#"(visible_if: "rich", kind: Text(value: "details"))"#.to_owned(),
+                "unknown condition `rich`",
+            ),
+            (
+                r#"visible_if: "empty""#,
+                r#"visible_if: "ready""#.to_owned(),
+                "unknown condition `ready`",
+            ),
+            (
+                play,
+                format!(r#"visible_if: "ready", {play}"#),
+                "offers no `play` when [\"asks\"",
+            ),
+            (
+                delete,
+                format!(r#"visible_if: "can-play", {delete}"#),
+                "offers no `delete` when [\"blocked\"",
+            ),
+            (
+                play,
+                format!(r#"visible_if: "cheats-used", {play}"#),
+                "offers no `play`",
+            ),
+        ] {
+            let error = with(from, to).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    /// A list's conditions are told from the menu's by their names alone.
+    #[test]
+    fn the_conditions_of_items_are_named_once() {
+        for spec in &MENUS {
+            for list in spec.lists {
+                let own = |name: &&str| list.conditions.contains(name);
+                for condition in list.conditions {
+                    assert!(!spec.conditions.contains(condition), "{condition}");
+                }
+                assert!(list.cases.iter().copied().flatten().all(own));
+                assert!(list.answers.iter().map(|(name, _)| name).all(own));
+                assert!(!list.cases.is_empty(), "{}: nothing is checked", list.name);
+            }
         }
     }
 

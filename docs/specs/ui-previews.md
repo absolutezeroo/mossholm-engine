@@ -1,7 +1,7 @@
 # World previews and typed data in Solo (UI-05)
 
-**Proposal, 2026-12-28: nothing of it is coded.** After `docs/specs/ui-motion.md`. Would amend ADR 0079 (a
-new element, more values), and ADR 0020 (one more file in a world's folder).
+After `docs/specs/ui-motion.md`. Validated by the owner on 2026-12-28, with the precisions written here. Amends
+ADR 0079 (a new element, more values).
 
 ## Why
 
@@ -22,11 +22,12 @@ pack can neither show the world nor place its mode, its last game or its trouble
 
 - **When**: each time the pause opens over a world of this process (`LocalWorld`), its first frame. "Save and quit"
   is behind it, so the picture is the last place seen. Never on a remote server.
-- **What**: the world as the camera draws it, the hand included, without display, menu, chat nor F3 panels.
-- **How**: a pass between `PostProcess` and `ui_pass` draws the image, cut to 16:9 at its middle, into a texture of
-  **480 x 270**; Bevy's `ReadbackOnce` brings it back some frames later, and a background task makes a PNG of
+- **What**: the world as the camera draws it, the hand, what is worn and the character included, without display, menu, chat nor F3 panels.
+- **How**: a pass between `PostProcess` and `ui_pass` draws the image, cut to 16:9 at its middle (never stretched), into a texture of
+  **480 x 270**: it is made small on the graphics card, before anything is read back; Bevy's `ReadbackOnce` brings it back some frames later, and a background task makes a PNG of
   it. The frame only pays that small pass, and only on that frame.
-- **Memory**: one picture waiting at most; a newer one replaces it.
+- **One at a time**: a pause opened while a picture is on its way takes no other. Each carries the number of its
+  session: one that arrives after its world was left for another is dropped.
 
 ## 2. Keeping it
 
@@ -36,7 +37,7 @@ pack can neither show the world nor place its mode, its last game or its trouble
   mailbox it never waits on. A failure is logged and changes nothing of what the thread returns: the world is saved
   already. The same path serves a closed window.
 - To `preview.png.tmp`, then renamed: whole or absent. No flush forced to the disk: a lost picture is not a lost world.
-- Not ready in time (paused and left at once, or a crash): the picture before stays.
+- **Never waited for**: the save ends as if there were no pictures. Not ready in time (paused and left at once, or a crash): the picture before stays.
 
 ## 3. Reading it
 
@@ -49,7 +50,7 @@ pack can neither show the world nor place its mode, its last game or its trouble
 - **Rows in sight first**, then those one height of the list away. Others are not read.
 - An answer is for a world **and its stamp**. If the row is gone, or its stamp changed, it is dropped. A list
   read again with the same stamp keeps the picture: no blink.
-- At most **32** kept (about 16 MB), the furthest from sight going first; all given back when Solo closes.
+- At most **32** kept (about 16 MB), the least recently in sight going first, never one in sight; all given back when Solo closes.
 
 ## 4. Showing it: an element
 
@@ -74,7 +75,8 @@ pack can neither show the world nor place its mode, its last game or its trouble
 | `last-played` | "5 min ago" | the file system gives no time |
 | `mode` | the mode's name | the world's file cannot be read, or it has none |
 | `packs` | its game if several are installed, its added packs | there are none |
-| `cheats` | allowed, or already used | neither |
+| `cheats-allowed` | cheats are allowed in it | they are not |
+| `cheats-used` | one was used in it | none was |
 | `status` | what is wrong, as today | it is ready |
 
 An absent value is not built, as today: no empty line, and nothing invented.
@@ -87,7 +89,19 @@ What a row may ask in `visible_if`, new for the items of a list (`ListSpec::cond
 | `asks` | Play asks something first (missing content, damaged spawn, new land) |
 | `blocked` | it cannot be played (open elsewhere, unreadable, partly deleted) |
 
-Exactly one holds. An interrupted removal resumes without asking: `ready`, with its `status`. They are computed from the typed
+Exactly one of these holds. Beside them, each on its own:
+
+| Condition | Holds when |
+|---|---|
+| `can-play` | its Play button does something |
+| `can-delete` | it can be deleted: all but one open elsewhere |
+| `has-preview` | it has a picture, not refused so far |
+| `cheats-allowed`, `cheats-used` | as the values |
+
+A look may hide Play or Delete only where `can-play` or `can-delete` does not hold: elsewhere the file is refused. They say what the world
+is, not whether the game is busy: a button that waits is disabled, as today.
+
+An interrupted removal resumes without asking: `ready`, with its `status`. They are computed from the typed
 status, never from its words. **No expression** in looks: names from a closed list, so their cost is
 known and a typing mistake is refused at loading.
 
@@ -106,11 +120,13 @@ database, nor in the screens of servers.
    condition); the old looks still load; exactly one condition for each status.
 2. File: absent, empty, cut, too big, too wide, another format, a link, a folder of that name: always the fallback, never a
    panic nor a missing world.
+   Old worlds, without the file, are as before.
 3. Writing: a failure at each step leaves the world saved, closed and unlocked, and the old picture whole; with
    nothing in the mailbox nothing waits; a world deleted right after leaving is gone whole.
 4. Menu: rows in sight asked first; a late answer dropped after a deletion, after a new stamp and after Solo closed; the
-   cap of 32; the same stamp asked once.
-5. Taking: once a pause, never on a remote server; the pass and its shader compiled by the shader tests. That the
+   cap of 32; the same stamp asked once; a list of 1,000 worlds asks only for what is near.
+5. Taking: once a pause, never on a remote server; one world left for another at once; the cut of windows wider and
+   narrower than 16:9; the pass and its shader compiled by the shader tests. That the
    interface is not in the picture is seen in the real game, without a window (`menu-check --offscreen`).
 
 ## First user
@@ -118,29 +134,24 @@ database, nor in the screens of servers.
 The survival pack's `solo.ron`: the picture in place of the cube, then name, `last-played` with `mode`, and `status` in
 the colour of notices.
 
+## Room left for later
+
+A picture the player takes by hand, and one kept from being replaced. Taking it is one function that does not know the
+pause asked, and one place decides whether a picture is written (`Keep`, in the `game` binary): a lock would
+be a file beside it, read there. Nothing of either is written now.
+
 ## Out of scope
 
-A picture chosen or taken by the player, sorting and searching the list, pictures of servers in Multiplayer, a preview turning in
+Sorting and searching the list, pictures of servers in Multiplayer, a preview turning in
 3D (UI-06), building again only the rows that changed.
 
 ## Order of work
 
 1. Values and conditions (useful alone). 2. The element, its fallback, reading. 3. Taking and writing. One commit each.
 
-## Decisions for the owner
-
-1. **When**: as the pause opens (recommended). A timer as well would cover a game closed without a pause, for a pass and
-   a PNG each time.
-2. **The hand in the picture**: kept (recommended, it is what the player sees). Without it, the world must be drawn once
-   more.
-3. **Size**: 480 x 270, some hundreds of KB a world.
-4. **Where**: in the world's folder (recommended), so who receives a copied world sees its picture. Else a client's
-   folder, with names to keep in step.
-5. **Conditions**: three names (recommended) rather than comparisons written in looks.
-
 ## Approaches weighed
 
-1. A copy before the interface is drawn (**proposed**).
+1. A copy before the interface is drawn (**chosen**).
 2. An ordinary screenshot, the interface hidden for a frame: less code, but a blink at each pause.
 3. A second camera into a small image: simple to write, but a whole world drawn again on that frame, and each system that
    expects one camera to be told of two.

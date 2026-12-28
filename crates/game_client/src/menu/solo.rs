@@ -374,10 +374,8 @@ fn draw(
                 .iter()
                 .map(|world| Item {
                     id: world.id.clone(),
-                    values: vec![
-                        ("name", world.name.clone()),
-                        ("details", details(world, now, texts)),
-                    ],
+                    values: values(world, now, texts),
+                    holds: conditions(world),
                     ..Item::default()
                 })
                 .collect(),
@@ -432,7 +430,64 @@ fn question(state: &SoloScreen, texts: &Texts) -> Option<(&'static str, Vec<Stri
     Some(("ask-new-land", new_land_panel_text(name, texts)))
 }
 
-/// What a world's row says under its name.
+/// The values of a world's row: one without anything to say is left out, so that no line is built
+/// for it.
+fn values(world: &WorldEntry, now: SystemTime, texts: &Texts) -> Vec<(&'static str, String)> {
+    let said = |of: bool, key: &str| of.then(|| texts.get(key));
+    let parts = [
+        (
+            "last-played",
+            Some(last_played_text(world.last_played, now, texts)),
+        ),
+        (
+            "mode",
+            (world.mode.as_ref()).map(|mode| texts.name("mode", mode)),
+        ),
+        ("packs", Some(world.packs.join(", "))),
+        (
+            "cheats-allowed",
+            said(world.allow_cheats, "mossholm.solo.cheats_allowed"),
+        ),
+        (
+            "cheats-used",
+            said(world.cheats_used, "mossholm.solo.cheats_used"),
+        ),
+        ("status", status_text(&world.status, texts)),
+    ];
+    let parts = (parts.into_iter())
+        .filter_map(|(name, words)| Some((name, words.filter(|words| !words.is_empty())?)));
+    [
+        ("name", world.name.clone()),
+        ("details", details(world, now, texts)),
+    ]
+    .into_iter()
+    .chain(parts)
+    .collect()
+}
+
+/// What holds of a world, for the `visible_if` of its row: from its typed status, never its words.
+/// The match names every status, so that a new one does not compile until it is judged here.
+fn conditions(world: &WorldEntry) -> Vec<&'static str> {
+    let mut holds = match &world.status {
+        WorldStatus::Ready | WorldStatus::RemovalInterrupted => {
+            vec!["ready", "can-play", "can-delete"]
+        }
+        WorldStatus::MissingContent(_) | WorldStatus::DamagedSpawn(_) | WorldStatus::NewLand(_) => {
+            vec!["asks", "can-play", "can-delete"]
+        }
+        WorldStatus::Unreadable(_) | WorldStatus::PartlyDeleted => vec!["blocked", "can-delete"],
+        WorldStatus::Locked => vec!["blocked"],
+    };
+    if world.allow_cheats {
+        holds.push("cheats-allowed");
+    }
+    if world.cheats_used {
+        holds.push("cheats-used");
+    }
+    holds
+}
+
+/// All that is known of a world in one line.
 fn details(world: &WorldEntry, now: SystemTime, texts: &Texts) -> String {
     [
         Some(last_played_text(world.last_played, now, texts)),

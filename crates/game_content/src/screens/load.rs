@@ -543,7 +543,8 @@ impl<'a> LookCheck<'a> {
 
     fn is_condition(&self, menu: &MenuSpec, condition: &str) -> bool {
         if !self.is_hud() {
-            return menu.conditions.contains(&condition);
+            let of_item = (self.item).is_some_and(|list| list.conditions.contains(&condition));
+            return of_item || menu.conditions.contains(&condition);
         }
         match HudCondition::parse(self.pack, condition) {
             Some(HudCondition::Gauge(gauge, ..)) => self.is_gauge(&gauge),

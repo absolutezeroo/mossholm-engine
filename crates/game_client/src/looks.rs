@@ -445,6 +445,8 @@ pub(crate) struct Item {
     pub names: Vec<(&'static str, String)>,
     /// Its picture, `pack:name` of `assets/textures/gui/`.
     pub icon: Option<String>,
+    /// The conditions its list declares that hold of it.
+    pub holds: Vec<&'static str>,
 }
 
 /// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
@@ -778,6 +780,11 @@ impl Builder<'_> {
         self.gauges?.number(&gauge_name(self.pack, name))
     }
 
+    /// Whether `condition` holds, of the item it is in or of the menu.
+    fn holds(&self, condition: &str, item: Option<&Item>) -> bool {
+        item.is_some_and(|item| item.holds.contains(&condition)) || (self.facts.holds)(condition)
+    }
+
     /// The look of a slot whose element says `own`.
     fn style(&self, own: Option<&SlotLook>) -> SlotLook {
         own.map_or_else(|| self.look.slot.clone(), |own| own.over(&self.look.slot))
@@ -809,7 +816,7 @@ impl Builder<'_> {
         } else if element
             .visible_if
             .as_deref()
-            .is_some_and(|condition| !(self.facts.holds)(condition))
+            .is_some_and(|condition| !self.holds(condition, within.item))
         {
             return None;
         }
