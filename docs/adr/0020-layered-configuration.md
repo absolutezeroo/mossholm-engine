@@ -139,3 +139,11 @@ Rejected: **every old generator shipped** (each correction would keep its defect
 - The ranges of server settings are proposals until measured with bots.
 - User config directory: `dirs` 7.0.0 (amendment of 2026-12-09).
 - Sources: `reports/Configuration system.md`; Luanti `settingtypes.txt` and `map_settings_manager.cpp`; Minecraft `server.properties`, `level.dat`, `options.txt`; Veloren `settings/editable.rs`; Vintage Story world configuration; `ron` 0.12.3 errors; `secrecy` 0.10.3.
+
+## Amendment of 2026-12-28: a name that may change, and copies
+
+- **`world.ron` is still written once.** A name given to a world later goes in `world.name`, a file of its own beside it, that holds the name alone. It is shown and announced instead of the one of `world.ron`; missing, damaged or not a valid name, it is as if there were none. An older build ignores it.
+- **The folder never changes its name**: it is what the world is, for its backups, the tokens of consent and a server's settings.
+- **A world is copied by the server's code alone** (`world_store::copy`): the database as a backup is (`VACUUM INTO`, read back and counted), `world.ron` word for word and last, a marker `world.copying` until then. Its backups are not copied, and it asks its own consents again.
+
+Details: `docs/specs/world-actions.md`.

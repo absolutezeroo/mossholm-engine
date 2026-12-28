@@ -1,7 +1,7 @@
 # Renaming, copying and showing a world's folder, in a context menu (UI-06)
 
-**Proposed on 2026-12-28, awaiting the owner's decisions** (at the end). Nothing is coded. After `docs/specs/ui-popups.md`, whose section 5 waited
-for these actions. Would amend ADR 0020 (the name of a world) and ADR 0079 (the element that opens actions).
+**The owner accepted the five recommendations on 2026-12-28** (at the end). After `docs/specs/ui-popups.md`, whose section 5 waited
+for these actions. Amends ADR 0020 (the name of a world) and ADR 0079 (the element that opens actions).
 
 ## Why
 

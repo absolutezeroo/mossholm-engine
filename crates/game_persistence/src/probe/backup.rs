@@ -166,6 +166,14 @@ impl WorldProbe {
         }
     }
 
+    /// Copies the database into `folder`, which has none, as [`BACKUP_DATABASE`]: verified and flushed to the disk as a backup's,
+    /// its entry in the folder too. What a failure left there is the caller's to remove.
+    pub fn copy_into(&mut self, folder: &Path) -> Result<BackupCounts, BackupError> {
+        let counts = self.write_backup(folder, |_| Vec::new())?;
+        sync_dir(folder)?;
+        Ok(counts)
+    }
+
     /// Writes and verifies the backup in `tmp`.
     fn write_backup(
         &mut self,

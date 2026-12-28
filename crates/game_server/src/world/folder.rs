@@ -513,6 +513,8 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 game_pack: request.pack.pack.clone(),
                 packs: request.pack.packs.add_ons.clone(),
                 mode: (meta.mode.as_deref()).map(|mode| request.pack.packs.former.renamed(mode)),
+                // As the player calls it now.
+                name: super::label::read(&dir).unwrap_or(meta.name),
                 ..meta
             };
             Ok(OpenedWorld {
@@ -691,7 +693,7 @@ fn refuse_foreign_files(dir: &Path) -> Result<(), WorldFolderError> {
 
 /// Writes `dir/world.ron` all at once: the whole text to `world.ron.tmp`, flushed to the disk,
 /// then renamed over the final name, so `world.ron` is either absent or complete.
-fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
+pub(super) fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
     let temp = dir.join(TEMP_FILE);
     let mut file = File::create(&temp).map_err(io_error("creating", &temp))?;
     file.write_all(text.as_bytes())

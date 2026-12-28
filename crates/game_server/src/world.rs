@@ -26,6 +26,7 @@ mod clock;
 mod database;
 mod folder;
 mod generation;
+mod label;
 mod limits;
 mod missing_content;
 mod new_land;
@@ -92,6 +93,7 @@ pub use generation::{
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
     MAX_GENERATION_THREADS, MAX_LOAD_RETRY_TICKS, WorldBlocks, integrated_generation_threads,
 };
+pub use label::NAME_FILE;
 pub use limits::WorldLimits;
 pub use missing_content::{
     BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
@@ -130,8 +132,9 @@ pub(crate) use stale::{ChunkBytes, CurrentBytes, StaleChunks};
 pub(crate) use stale::{MAX_ENCODES_PER_TICK, refresh_cached_payload};
 pub use started::STARTED_FILE;
 pub use store::{
-    DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
-    delete, display_name_or, folder_ids, list, slug, validate_display_name,
+    COPYING_FILE, CopiedWorld, DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError,
+    WorldEntry, WorldStatus, copy, create, delete, display_name_or, folder_ids, list,
+    remove_stale_copies, rename, slug, validate_display_name, world_folder,
 };
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,

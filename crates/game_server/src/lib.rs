@@ -183,13 +183,14 @@ pub mod new_land {
     pub use crate::world::{NewLand, NewLandError, accept_new_land, new_land};
 }
 
-/// The world store the menus use: the worlds of a worlds folder listed, created
+/// The world store the menus use: the worlds of a worlds folder listed, created, renamed, copied
 /// and deleted, without Bevy.
 pub mod world_store {
     pub use crate::world::{
-        DELETING_FILE, MAX_DISPLAY_NAME_CHARS, MAX_PREVIEW_BYTES, NewWorld, PREVIEW_FILE,
-        PreviewError, PreviewStamp, StoreError, WorldEntry, WorldStatus, create, delete,
-        display_name_or, folder_ids, list, read_preview, slug, validate_display_name,
+        COPYING_FILE, CopiedWorld, DELETING_FILE, MAX_DISPLAY_NAME_CHARS, MAX_PREVIEW_BYTES,
+        NAME_FILE, NewWorld, PREVIEW_FILE, PreviewError, PreviewStamp, StoreError, WorldEntry,
+        WorldStatus, copy, create, delete, display_name_or, folder_ids, list, read_preview,
+        remove_stale_copies, rename, slug, validate_display_name, world_folder,
     };
 }
 

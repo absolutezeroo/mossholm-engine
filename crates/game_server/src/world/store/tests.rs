@@ -11,7 +11,7 @@ use crate::world::folder::{
     OpenedWorld, SETTINGS_RENAMED, SETTINGS_WRITTEN, WorldMeta, open_or_create,
 };
 
-fn new_world<'a>(
+pub(super) fn new_world<'a>(
     dir: &'a Path,
     name: &'a str,
     seed: Option<u64>,
@@ -290,7 +290,7 @@ fn delete_refuses_a_held_world_and_foreign_folders_then_removes_a_free_one() {
 }
 
 /// Opens world `id` as a server's start with seed 42 does (made when the folder holds none).
-fn start(
+pub(super) fn start(
     dir: &Path,
     id: &str,
     content: &(BlockRegistry, PackWorldgen),
@@ -310,7 +310,7 @@ fn start(
     })
 }
 
-/// The child: makes or deletes the world `killed` of a worlds folder, parked at a pass of a kill
+/// The child: makes, deletes, copies or renames the world `killed` of a worlds folder, parked at a pass of a kill
 /// point.
 #[test]
 #[ignore = "the child process of the world store's kill tests, started by them"]
@@ -328,12 +328,14 @@ fn store_child() {
             create(&new_world(dir, "Killed", Some(42), &content)).unwrap();
         }
         "delete" => delete(dir, "killed").unwrap(),
+        "copy" => drop(copy(dir, "killed").unwrap()),
+        "rename" => rename(dir, "killed", "Other").unwrap(),
         other => panic!("{other}: not an action"),
     }
 }
 
 /// Runs [`store_child`] on `dir` until the `pass`-th pass of `point`.
-fn kill_store(action: &str, point: &str, pass: u32, dir: &Path) -> ChildEnd {
+pub(super) fn kill_store(action: &str, point: &str, pass: u32, dir: &Path) -> ChildEnd {
     run_and_kill(
         "world::store::tests::store_child",
         &format!("{action} {point} {pass} {}", dir.display()),
@@ -604,4 +606,92 @@ fn the_list_says_whether_a_cheat_was_used() {
     assert!(used(&temp));
     db.writer.shutdown().unwrap();
     assert!(used(&temp));
+}
+
+/// A name given later is the one shown and announced; the folder and `world.ron` stay as they were, and so does a held world.
+#[test]
+fn a_renamed_world_shows_its_new_name_and_keeps_its_folder() {
+    let temp = TempDir::new("store", "rename");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Frist", Some(42), &content)).unwrap();
+    let settings = fs::read(temp.0.join(&id).join(WORLD_FILE)).unwrap();
+    for name in ["  First  ", "Premier été"] {
+        rename(&temp.0, &id, name).unwrap();
+        let worlds = list(&temp.0).unwrap();
+        assert_eq!(worlds.len(), 1);
+        assert_eq!(
+            (worlds[0].id.as_str(), worlds[0].name.as_str()),
+            (id.as_str(), name.trim())
+        );
+        assert_eq!(
+            start(&temp.0, &id, &content).unwrap().meta.name,
+            name.trim()
+        );
+    }
+    assert_eq!(
+        fs::read(temp.0.join(&id).join(WORLD_FILE)).unwrap(),
+        settings
+    );
+
+    let shown = || list(&temp.0).unwrap().remove(0).name;
+    for wrong in ["", "  ", "a\nb", &"x".repeat(MAX_DISPLAY_NAME_CHARS + 1)] {
+        assert!(matches!(
+            rename(&temp.0, &id, wrong),
+            Err(StoreError::InvalidName(_))
+        ));
+    }
+    assert!(matches!(
+        rename(&temp.0, "gone", "A"),
+        Err(StoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        rename(&temp.0, "../first", "A"),
+        Err(StoreError::InvalidName(_))
+    ));
+    let held = folder::lock(&temp.0.join(&id), &id).unwrap();
+    assert!(matches!(
+        rename(&temp.0, &id, "A"),
+        Err(StoreError::Folder(WorldFolderError::Locked { .. }))
+    ));
+    drop(held);
+    assert_eq!(shown(), "Premier été");
+    delete(&temp.0, &id).unwrap();
+}
+
+/// What is no name is as if there were none, and is replaced by the next one.
+#[test]
+fn a_damaged_name_shows_the_first_one() {
+    let temp = TempDir::new("store", "bad-name");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "First", Some(42), &content)).unwrap();
+    let file = temp.0.join(&id).join(label::NAME_FILE);
+    let shown = || list(&temp.0).unwrap().remove(0).name;
+    let long = vec![b'a'; 2_000_000];
+    for bytes in [&b""[..], b"  ", b"a\nb", b"\xff\xfe", &long] {
+        fs::write(&file, bytes).unwrap();
+        assert_eq!(shown(), "First");
+        assert_eq!(start(&temp.0, &id, &content).unwrap().meta.name, "First");
+    }
+    rename(&temp.0, &id, "Second").unwrap();
+    assert_eq!(shown(), "Second");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert_eq!(shown(), "First");
+    assert!(rename(&temp.0, &id, "Third").is_err());
+    assert!(!temp.0.join(&id).join(label::TEMP_FILE).exists());
+}
+
+/// The game killed while it renames: the name before, and the next one goes through.
+#[test]
+fn a_kill_during_a_renaming_keeps_the_name_before() {
+    let temp = TempDir::new("store", "kill-rename");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Killed", Some(42), &content)).unwrap();
+    assert_eq!(
+        kill_store("rename", label::NAME_WRITTEN, 1, &temp.0),
+        ChildEnd::Killed
+    );
+    assert_eq!(list(&temp.0).unwrap()[0].name, "Killed");
+    rename(&temp.0, &id, "Other").unwrap();
+    assert_eq!(list(&temp.0).unwrap()[0].name, "Other");
 }

@@ -101,7 +101,7 @@ pub(super) fn mark_started(dir: &Path, client: &mut DbClient) {
     }
 }
 
-fn write_mark(dir: &Path, path: &Path) -> Result<(), WorldFolderError> {
+pub(super) fn write_mark(dir: &Path, path: &Path) -> Result<(), WorldFolderError> {
     File::create(path)
         .and_then(|mut file| {
             file.write_all(STARTED_TEXT.as_bytes())?;
