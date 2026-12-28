@@ -19,7 +19,7 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together,
+    Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PlayerMode, PrevSimPos, Recipes,
@@ -32,6 +32,7 @@ use super::containers::ScriptContainers;
 use super::items::{self, Hands, Written, label_bytes};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
+use super::screens::{self, Shown};
 use super::sky::Sky;
 use super::tell::Lines;
 use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
@@ -91,11 +92,8 @@ impl Present<'_, '_> {
             .map(
                 |(entity, session, at, _, slot, gauges, statuses, screen, _, input, mode)| {
                     let feet = at.0.block();
-                    let shown = screen.and_then(ScreenSession::current);
                     let seen = Seen {
-                        screen: shown
-                            .and_then(|screen| self.screens.defs.get(screen))
-                            .map(|(name, _)| name.to_owned()),
+                        screen: Shown::of(&self.screens.defs, screen),
                         entity,
                         feet: (feet.x, feet.y, feet.z),
                         slot: slot.map(|slot| slot.0),
@@ -247,6 +245,28 @@ impl Present<'_, '_> {
         ask(number, definition, &mut session)
     }
 
+    /// As [`Self::with_screen`], if the player has that screen open.
+    fn with_open(
+        &mut self,
+        player: u32,
+        name: &str,
+        ask: impl FnOnce(&ScreenDef, &mut ScreenSession) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.with_screen(player, name, |number, definition, session| {
+            if session.current() != Some(number) {
+                return Err("the player does not have that screen open".to_owned());
+            }
+            ask(definition, session)
+        })
+    }
+
+    /// The screen that `seen` has open, copied again after a change.
+    fn read_screen(&self, seen: &mut Seen) {
+        if let Ok((.., screen, _, _, _)) = self.players.get(seen.entity) {
+            seen.screen = Shown::of(&self.screens.defs, screen);
+        }
+    }
+
     /// Puts `player` in the mode named `name`: its number, and whether a screen is still open: a change closes
     /// it. Nothing of it is told to the scripts.
     fn set_mode(
@@ -290,10 +310,7 @@ impl Present<'_, '_> {
         name: &str,
         make: impl FnOnce(ValueKind) -> Option<ScreenValue>,
     ) -> Result<(), String> {
-        self.with_screen(player, screen, |number, definition, session| {
-            if session.current() != Some(number) {
-                return Err("the player does not have that screen open".to_owned());
-            }
+        self.with_open(player, screen, |definition, session| {
             let found = (definition.values.iter())
                 .position(|value| value.name == name)
                 .and_then(|at| Some((u8::try_from(at).ok()?, definition.values.get(at)?.kind)));
@@ -690,21 +707,15 @@ pub(super) fn run_scripts(
                         if done.is_ok()
                             && let Some(seen) = looked.players.get_mut(&open.player)
                         {
-                            seen.screen = Some(open.screen.clone());
+                            present.read_screen(seen);
                         }
                         done.err()
                     }
                     Command::ScreensClose(close) => {
-                        let done =
-                            present.with_screen(close.player, &close.screen, |number, _, on| {
-                                if on.current() != Some(number) {
-                                    return Err(
-                                        "the player does not have that screen open".to_owned()
-                                    );
-                                }
-                                on.dismiss();
-                                Ok(())
-                            });
+                        let done = present.with_open(close.player, &close.screen, |_, on| {
+                            on.dismiss();
+                            Ok(())
+                        });
                         if done.is_ok()
                             && let Some(seen) = looked.players.get_mut(&close.player)
                         {
@@ -751,6 +762,30 @@ pub(super) fn run_scripts(
                                 .err(),
                         }
                     }
+                    Command::ScreensSetInput(set) => {
+                        let to = read_scalar(&set.value);
+                        let done = present.with_open(set.player, &set.screen, |definition, on| {
+                            screens::set((definition, on), &set.name, to.as_ref())
+                        });
+                        if done.is_ok()
+                            && let Some(seen) = looked.players.get_mut(&set.player)
+                        {
+                            present.read_screen(seen);
+                        }
+                        done.err()
+                    }
+                    Command::ScreensRefuseOption(set) => present
+                        .with_open(set.player, &set.screen, |definition, on| {
+                            let option = (set.name.as_str(), set.option.as_str());
+                            screens::refuse((definition, on), option, Some(&set.reason))
+                        })
+                        .err(),
+                    Command::ScreensAllowOption(set) => present
+                        .with_open(set.player, &set.screen, |definition, on| {
+                            let option = (set.name.as_str(), set.option.as_str());
+                            screens::refuse((definition, on), option, None)
+                        })
+                        .err(),
                     Command::ContainersLoad(load) => containers
                         .load(
                             &asked.script,
@@ -1079,6 +1114,18 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ScreensSetItem(set) => {
             (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
             "screens.set_item"
+        }
+        Command::ScreensSetInput(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.set_input"
+        }
+        Command::ScreensRefuseOption(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.refuse_option"
+        }
+        Command::ScreensAllowOption(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
+            "screens.allow_option"
         }
         Command::ContainersRefuse(_) => "containers.refuse",
         Command::ItemsRefuse(_) => "items.refuse",

@@ -1,5 +1,5 @@
-//! What the host says of a block, its `params` or its properties, as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the
-//! host writes it, the script reads a table.
+//! What the host says of a block, its `params` or its properties, and of the inputs of a screen, as the guest reads a
+//! kept value (`guest/mossholm.cpp`, format 1): the host writes it, the script reads a table.
 
 use game_content::blocks::ScriptParam;
 
@@ -10,11 +10,41 @@ const NUMBER: u8 = 3;
 const TEXT: u8 = 4;
 const TABLE: u8 = 5;
 
-/// `param` as the bytes a kept value has.
-pub(crate) fn value(param: &ScriptParam) -> Vec<u8> {
+/// `param` as the bytes a kept value has, for an event that carries one.
+#[must_use]
+pub fn value(param: &ScriptParam) -> Vec<u8> {
     let mut out = vec![FORMAT];
     write(param, &mut out);
     out
+}
+
+/// The text, the whole number or the boolean that `kept` holds, as the guest wrote it; `None` for a table, for a
+/// number with a fraction and for damaged bytes.
+#[must_use]
+pub fn scalar(kept: &[u8]) -> Option<ScriptParam> {
+    let &[FORMAT, tag, ref rest @ ..] = kept else {
+        return None;
+    };
+    match tag {
+        NO | YES if rest.is_empty() => Some(ScriptParam::Bool(tag == YES)),
+        NUMBER => {
+            let number = f64::from_le_bytes(rest.try_into().ok()?);
+            // All that an input may hold is far within them.
+            if number.fract() != 0.0 || number.abs() > f64::from(u32::MAX) {
+                return None;
+            }
+            #[expect(clippy::cast_possible_truncation, reason = "whole, and small enough")]
+            let number = number as i64;
+            Some(ScriptParam::Int(number))
+        }
+        TEXT => {
+            let (length, words) = rest.split_first_chunk::<4>()?;
+            let whole = usize::try_from(u32::from_le_bytes(*length)) == Ok(words.len());
+            let words = whole.then(|| String::from_utf8(words.to_vec()).ok())??;
+            Some(ScriptParam::Text(words))
+        }
+        _ => None,
+    }
 }
 
 fn write(param: &ScriptParam, out: &mut Vec<u8>) {

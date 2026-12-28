@@ -277,13 +277,6 @@ impl ScreenSession {
 impl ScreenSession {
     /// Sets an input of the open screen; `false` if it does not take `value`, or too much is told in this tick. A script
     /// may set what it refuses the player.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the scripts, whose API of the inputs is to come"
-        )
-    )]
     pub(crate) fn set_input(
         &mut self,
         definition: &ScreenDef,
@@ -305,13 +298,6 @@ impl ScreenSession {
 
     /// Refuses an option of an input, for the reason of that place, or allows it again; `false` for one there is not, or
     /// too much told in this tick. The option made stays made.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the scripts, whose API of the inputs is to come"
-        )
-    )]
     pub(crate) fn refuse_option(
         &mut self,
         definition: &ScreenDef,

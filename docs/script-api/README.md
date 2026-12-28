@@ -405,13 +405,20 @@ The screens of the packs (`screens/<name>.ron`), shown to a player: what each ho
   - `player: Player`: The player.
   - `screen: string`: The screen, `pack:name`.
   - `action: string`: The action's name in the screen's file.
+  - `inputs: Value?`: What each input held as it was pressed, by name; nothing for a screen without any.
 - `screens.on_closed(handler)`: A player closed a screen. Not heard for one a script closed or replaced, nor for one who left. The handler gets a `ScreensClosedEvent`:
   - `player: Player`: The player.
   - `screen: string`: The screen, `pack:name`.
+- `screens.on_entered(handler)`: A player gave an input of a screen another value, which the server took. Not heard for one a script set. The handler gets a `ScreensEnteredEvent`:
+  - `player: Player`: The player.
+  - `screen: string`: The screen, `pack:name`.
+  - `name: string`: The input's name in the screen's file.
+  - `value: Value`: What it holds now, as its kind is: the key of the option, for a choice.
 
 ### Answered at once
 
 - `screens.shown(player: Player) -> string?`: The screen a player has open, nothing when it has none.
+- `screens.input(player: Player, screen: string, name: string) -> Value?`: What an input of the open screen holds, as `on_entered` tells it; nothing if the player does not have that screen open.
 
 ### Commands
 
@@ -421,6 +428,9 @@ The screens of the packs (`screens/<name>.ron`), shown to a player: what each ho
 - `screens.set_flag(player: Player, screen: string, name: string, flag: boolean)`: Sets a yes or no of the open screen.
 - `screens.set_text(player: Player, screen: string, name: string, text: string)`: Sets a text of the open screen, no longer than its file says.
 - `screens.set_item(player: Player, screen: string, name: string, item: ItemName?, count: number)`: Shows an item in the open screen: a picture, no stack of anyone's.
+- `screens.set_input(player: Player, screen: string, name: string, value: Value)`: Sets an input of the open screen, also to an option refused to the player.
+- `screens.refuse_option(player: Player, screen: string, name: string, option: string, reason: string)`: Refuses the player an option of the open screen, from now on. If it is the one made it stays made, but no action that commits to it can be pressed.
+- `screens.allow_option(player: Player, screen: string, name: string, option: string)`: Allows an option of the open screen again.
 
 ## `gauges`
 

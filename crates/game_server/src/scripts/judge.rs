@@ -21,6 +21,7 @@ use game_sim::{
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
+use super::screens::Shown;
 use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
@@ -340,15 +341,12 @@ pub(super) fn look(
         .map(
             |(entity, session, at, slot, screen, inventory, gauges, statuses, input, mode)| {
                 let feet = at.0.block();
-                let shown = screen.and_then(ScreenSession::current);
                 let seen = Seen {
                     entity,
                     feet: (feet.x, feet.y, feet.z),
                     slot: slot.map(|slot| slot.0),
                     look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
-                    screen: shown
-                        .and_then(|screen| screens.defs.get(screen))
-                        .map(|(name, _)| name.to_owned()),
+                    screen: Shown::of(&screens.defs, screen),
                     inventory: inventory.cloned(),
                     vitals: Vitals::of(gauges, statuses, rules, at_tick),
                     mode: mode.map(|mode| mode.0),

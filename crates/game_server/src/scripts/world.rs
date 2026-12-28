@@ -25,6 +25,7 @@ use crate::mechanisms::reservoirs::Reservoir;
 use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::containers::BlockSlots;
+use super::screens::Shown;
 use super::sky::SkyView;
 
 /// A player as scripts see it.
@@ -36,8 +37,8 @@ pub(super) struct Seen {
     pub slot: Option<u16>,
     /// The heading and the pitch its client last sent.
     pub look: (u16, i8),
-    /// The screen it has open, `pack:name`.
-    pub screen: Option<String>,
+    /// The screen it has open.
+    pub screen: Option<Shown>,
     /// What it holds, lent for the length of the calls: `None` for a player without one.
     pub inventory: Option<Inventory>,
     pub vitals: Vitals,
@@ -564,7 +565,14 @@ impl ScriptWorld for Looked {
     }
 
     fn screen(&self, player: u32) -> Option<String> {
-        self.players.get(&player)?.screen.clone()
+        let shown = self.players.get(&player)?.screen.as_ref()?;
+        Some(shown.name.clone())
+    }
+
+    fn screen_input(&self, player: u32, screen: &str, input: &str) -> Option<ScriptParam> {
+        let shown = self.players.get(&player)?.screen.as_ref()?;
+        let open = shown.name == screen;
+        open.then(|| shown.inputs.get(input).cloned())?
     }
 
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {

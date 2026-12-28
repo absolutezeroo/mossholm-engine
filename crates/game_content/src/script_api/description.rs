@@ -96,6 +96,12 @@ const FLUID: Field = field("fluid", Kind::Block, "The fluid.");
 const FLUID_AMOUNT: Field = field("amount", Kind::Count, "Thousandths of a source, 1 or more.");
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
+const INPUT: Field = field("name", Kind::Text, "The input's name in the screen's file.");
+const OPTION: Field = field(
+    "option",
+    Kind::Text,
+    "The option's key in the screen's file.",
+);
 /// Of an item that is worn.
 const PLACE: Field = field(
     "place",
@@ -1352,6 +1358,12 @@ pub const API: &[Module] = &[
                         Kind::Text,
                         "The action's name in the screen's file.",
                     ),
+                    Field {
+                        name: "inputs",
+                        of: Type::Optional(Kind::Value),
+                        doc: "What each input held as it was pressed, by name; nothing for a screen \
+                              without any.",
+                    },
                 ],
             },
             Event {
@@ -1360,13 +1372,37 @@ pub const API: &[Module] = &[
                       nor for one who left.",
                 fields: &[PLAYER, SCREEN],
             },
+            Event {
+                name: "entered",
+                doc: "A player gave an input of a screen another value, which the server took. Not heard \
+                      for one a script set.",
+                fields: &[
+                    PLAYER,
+                    SCREEN,
+                    INPUT,
+                    field(
+                        "value",
+                        Kind::Value,
+                        "What it holds now, as its kind is: the key of the option, for a choice.",
+                    ),
+                ],
+            },
         ],
-        reads: &[Read {
-            name: "shown",
-            doc: "The screen a player has open, nothing when it has none.",
-            takes: &[PLAYER],
-            gives: Type::Optional(Kind::Text),
-        }],
+        reads: &[
+            Read {
+                name: "shown",
+                doc: "The screen a player has open, nothing when it has none.",
+                takes: &[PLAYER],
+                gives: Type::Optional(Kind::Text),
+            },
+            Read {
+                name: "input",
+                doc: "What an input of the open screen holds, as `on_entered` tells it; nothing if the \
+                      player does not have that screen open.",
+                takes: &[PLAYER, SCREEN, INPUT],
+                gives: Type::Optional(Kind::Value),
+            },
+        ],
         commands: &[
             Command {
                 name: "open",
@@ -1422,6 +1458,41 @@ pub const API: &[Module] = &[
                     },
                     field("count", Kind::Count, "How many, 1 or more."),
                 ],
+            },
+            Command {
+                name: "set_input",
+                doc: "Sets an input of the open screen, also to an option refused to the player.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    INPUT,
+                    field(
+                        "value",
+                        Kind::Value,
+                        "What it is to hold, as its kind is: the key of an option, for a choice.",
+                    ),
+                ],
+            },
+            Command {
+                name: "refuse_option",
+                doc: "Refuses the player an option of the open screen, from now on. If it is the one made it \
+                      stays made, but no action that commits to it can be pressed.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    INPUT,
+                    OPTION,
+                    field(
+                        "reason",
+                        Kind::Text,
+                        "Why, one of the `reasons` of the input in the screen's file.",
+                    ),
+                ],
+            },
+            Command {
+                name: "allow_option",
+                doc: "Allows an option of the open screen again.",
+                takes: &[PLAYER, SCREEN, INPUT, OPTION],
             },
         ],
     },
