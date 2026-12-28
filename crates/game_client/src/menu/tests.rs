@@ -306,8 +306,9 @@ fn quick_ways_back_and_forth_leave_one_menu() {
     wait(&mut app, 35);
     assert!(opening(&mut app).is_empty());
     let world = app.world_mut();
-    let veils = world.query::<&ZIndex>().iter(world);
-    assert_eq!(veils.filter(|z| z.0 == i32::MAX).count(), 0);
+    let mut layers = world.query::<&ZIndex>();
+    let veils = layers.iter(world).filter(|z| z.0 == i32::MAX);
+    assert_eq!(veils.count(), 0);
 }
 
 /// The veil and the place are apart; between two menus with the same behind them there is no veil at all.
