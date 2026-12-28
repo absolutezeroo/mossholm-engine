@@ -46,6 +46,7 @@ use crate::net::connection::{
 use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
 use crate::texts::{Said, Texts};
+use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 
 /// Longest address typed (an IPv6 address with its port is under 50).
@@ -278,7 +279,7 @@ fn draw(
     match column {
         Some(column) => looks::refill(commands, column, "multiplayer", parts, facts),
         None => {
-            let despawn = DespawnOnExit(MenuScreen::Multiplayer);
+            let despawn = (DespawnOnExit(MenuScreen::Multiplayer), Step("multiplayer"));
             looks::spawn(commands, "multiplayer", despawn, parts, facts);
         }
     }

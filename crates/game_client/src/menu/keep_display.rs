@@ -16,6 +16,7 @@ use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
 use crate::texts::Texts;
+use crate::ui::recall::{self, SafeAnswer};
 use crate::ui::theme::UiTheme;
 use crate::video::screens::ScreenSize;
 use crate::video::{DisplayMode, VideoSettings};
@@ -99,7 +100,7 @@ fn follow_display(
     let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
             "keep-display" => button.insert(Answer::Keep),
-            "revert-display" => button.insert((Answer::Revert, EscapePresses::Overlay)),
+            "revert-display" => button.insert((Answer::Revert, EscapePresses::Overlay, SafeAnswer)),
             _ => return false,
         };
         true
@@ -126,6 +127,7 @@ fn follow_display(
         commands
             .entity(question)
             .insert((GlobalZIndex(1), Question { left: WAIT }));
+        commands.queue(move |world: &mut World| recall::ask_over(world, question));
     }
 }
 

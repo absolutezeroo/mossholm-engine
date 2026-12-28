@@ -40,6 +40,7 @@ use crate::settings::{
 };
 use crate::texts::Texts;
 use crate::ui::focus::RowNavigation;
+use crate::ui::recall::Step;
 use crate::ui::tabs::UiTab;
 use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
@@ -283,7 +284,8 @@ fn spawn_screen(
         widget: &widget,
         ..Facts::quiet(theme.backdrop)
     };
-    if let Some(root) = looks::spawn(&mut commands, "options", OptionsRoot, parts, facts) {
+    let marks = (OptionsRoot, Step("options"));
+    if let Some(root) = looks::spawn(&mut commands, "options", marks, parts, facts) {
         commands.entity(root).insert(RowNavigation);
     }
 }

@@ -16,6 +16,7 @@
 //! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus; as a list, no
 //!   taller than its rows.
 //! - `focus`: Up and Down between rows, and the outline of the focused widget.
+//! - `recall`: the focus of a menu come back to, of a question, of a list filled again.
 
 pub mod button;
 pub mod cycler;
@@ -23,6 +24,7 @@ pub mod fit;
 pub mod focus;
 pub mod font;
 pub mod look;
+pub(crate) mod recall;
 pub mod responsive;
 pub mod scale;
 pub mod scroll;
@@ -50,6 +52,7 @@ pub fn plugin(app: &mut App) {
         .add_plugins((
             scroll::plugin,
             focus::plugin,
+            recall::plugin,
             scale::plugin,
             fit::plugin,
             responsive::plugin,

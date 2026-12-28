@@ -20,6 +20,7 @@ use super::MenuScreen;
 use super::escape::EscapePresses;
 use crate::looks::{self, Facts, Item, MenuScroll, Menus, Parts};
 use crate::texts::{Said, Texts};
+use crate::ui::recall::{SafeAnswer, Step};
 use crate::ui::theme::UiTheme;
 
 /// A world as the list shows it.
@@ -357,7 +358,7 @@ fn draw(
             _ => return false,
         };
         if action.starts_with("cancel-") {
-            button.insert(EscapePresses::Question);
+            button.insert((EscapePresses::Question, SafeAnswer));
         }
         if !enabled {
             button.insert(InteractionDisabled);
@@ -406,7 +407,7 @@ fn draw(
     match column {
         Some(column) => looks::refill(commands, column, "solo", parts, facts),
         None => {
-            let despawn = DespawnOnExit(MenuScreen::Solo);
+            let despawn = (DespawnOnExit(MenuScreen::Solo), Step("solo"));
             looks::spawn(commands, "solo", despawn, parts, facts);
         }
     }

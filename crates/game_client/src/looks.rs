@@ -33,6 +33,7 @@ use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
+use crate::ui::recall;
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
 use crate::ui::scroll::{spawn_list, spawn_scroll};
@@ -518,7 +519,9 @@ pub(super) fn spawn(
             builder.element(screen, child, Within::default());
         }
     });
-    Some(spawned.id())
+    let root = spawned.id();
+    commands.queue(move |world: &mut World| recall::arrived(world, root));
+    Some(root)
 }
 
 /// Spawns the look `name` over the game, despawned as `despawn` says: the whole window, under
@@ -592,7 +595,8 @@ fn over_game(
     spawned.id()
 }
 
-/// Builds what changes of the menu `name` again, in its scrolled column `scroll`.
+/// Builds what changes of the menu `name` again, in its scrolled column `scroll`; the focus stays on what
+/// it was on, or goes to the question asked instead ([`recall`]).
 pub(super) fn refill(
     commands: &mut Commands<'_, '_>,
     scroll: Entity,
@@ -616,12 +620,14 @@ pub(super) fn refill(
         over_game: false,
         gauges: None,
     };
+    commands.queue(move |world: &mut World| recall::before_filling(world, scroll));
     commands.entity(scroll).despawn_children();
     commands.entity(scroll).with_children(|rows| {
         for child in &column.children {
             builder.element(rows, child, Within::default());
         }
     });
+    commands.queue(move |world: &mut World| recall::after_filling(world, scroll));
 }
 
 /// Builds one row of the menu `name` under `list`, from its `Template` of `of`: the row's node.

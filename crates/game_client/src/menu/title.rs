@@ -12,6 +12,7 @@ use super::MenuScreen;
 use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
+use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 
 /// Inserted by a binary that can start a single-player world (the `game` binary): the title
@@ -74,7 +75,7 @@ fn spawn_title(
     looks::spawn(
         &mut commands,
         "title",
-        DespawnOnExit(MenuScreen::Main),
+        (DespawnOnExit(MenuScreen::Main), Step("title")),
         parts,
         facts,
     );

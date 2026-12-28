@@ -38,6 +38,7 @@ use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
 use crate::texts::Texts;
+use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 
 /// Whether the game is paused: a sub-state of [`ClientPhase::InGame`] (ADR 0028's state
@@ -205,7 +206,7 @@ fn open_pause(
     looks::spawn(
         &mut commands,
         "pause",
-        DespawnOnExit(Pause::Paused),
+        (DespawnOnExit(Pause::Paused), Step("pause")),
         parts,
         facts,
     );

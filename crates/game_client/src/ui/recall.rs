@@ -1,0 +1,372 @@
+//! Where the keyboard is when a menu comes back, is asked something, or is filled again.
+//!
+//! - **Back on the way**: the menus the player goes through ([`Step`]) are remembered in order, each with
+//!   the button that opened the next one. A menu come back to gives the focus to that button, and its
+//!   list is where it was. One opened anew starts as it says itself.
+//! - **A question holds the keyboard** ([`Holds`]): Tab stays among its answers, and the focus starts on the
+//!   one that changes nothing ([`SafeAnswer`]), where it returns when a click takes it away. The mouse
+//!   may still use the rest of the menu. Once answered, the focus is back where it was.
+//! - **A list filled again** keeps the focus on the same button, by its name. When its row is gone, the same
+//!   button of the next row takes it, or of the one before; then the first button of the menu.
+//!
+//! Widgets are known by their [`UiButton`] names, which are of what they act on (`delete:<id>`), so a list in
+//! another order changes nothing. All is done as menus are built and buttons used: nothing runs each frame.
+
+use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
+use bevy::input_focus::{FocusCause, FocusGained, FocusLost, InputFocus};
+use bevy::prelude::*;
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::{Activate, ScrollArea};
+
+use super::button::UiButton;
+
+/// The root of a menu the player goes through, and comes back to, by its name.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct Step(pub &'static str);
+
+/// The answer of a question that leaves everything as it was.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct SafeAnswer;
+
+/// What asks something: the keyboard stays in it.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct Holds {
+    /// What had the focus, for a question over a menu that stays as it is.
+    before: Option<Entity>,
+}
+
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Recall {
+    /// The menus gone through, the one shown last.
+    way: Vec<Stop>,
+    /// The focused button of the list being filled again.
+    focused: Option<Left>,
+    /// What had the focus when the list gave way to a question.
+    asked_from: Option<Left>,
+}
+
+#[derive(Debug)]
+struct Stop {
+    menu: &'static str,
+    /// The button used last, and how far the list was scrolled then.
+    used: Option<(String, Vec2)>,
+}
+
+/// A button about to go.
+#[derive(Clone, Debug)]
+struct Left {
+    name: String,
+    /// The buttons that do the same in the other rows: those after it, then those before, nearest first.
+    others: Vec<String>,
+    scroll: Vec2,
+}
+
+impl Recall {
+    /// No menu is come back to from here on.
+    pub(crate) fn forget(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// `root` and everything inside it, in the order it is drawn.
+fn inside(world: &World, root: Entity) -> Vec<Entity> {
+    let mut found = Vec::new();
+    let mut left = vec![root];
+    while let Some(entity) = left.pop() {
+        found.push(entity);
+        if let Some(children) = world.get::<Children>(entity) {
+            let children: &[Entity] = children;
+            left.extend(children.iter().rev().copied());
+        }
+    }
+    found
+}
+
+fn is_inside(world: &World, entity: Entity, root: Entity) -> bool {
+    let mut at = Some(entity);
+    while let Some(entity) = at {
+        if entity == root {
+            return true;
+        }
+        at = world.get::<ChildOf>(entity).map(ChildOf::parent);
+    }
+    false
+}
+
+fn name_of(world: &World, entity: Entity) -> Option<&str> {
+    let button = world.get::<UiButton>(entity)?;
+    Some(button.name.as_str())
+}
+
+fn named(world: &World, among: &[Entity], name: &str) -> Option<Entity> {
+    let mut among = among.iter().copied();
+    among.find(|entity| name_of(world, *entity) == Some(name))
+}
+
+fn is_enabled(world: &World, entity: Entity) -> bool {
+    world.get::<InteractionDisabled>(entity).is_none()
+}
+
+fn focused(world: &World) -> Option<Entity> {
+    world.get_resource::<InputFocus>()?.get()
+}
+
+fn focus(world: &mut World, entity: Entity) {
+    if let Some(mut focus) = world.get_resource_mut::<InputFocus>()
+        && focus.get() != Some(entity)
+    {
+        focus.set(entity, FocusCause::Navigated);
+    }
+}
+
+fn scroll_to(world: &mut World, area: Entity, to: Vec2) {
+    if let Some(mut scroll) = world.get_mut::<ScrollPosition>(area) {
+        scroll.0 = to;
+    }
+}
+
+/// The menu `root` was just built, all of it. Nothing for one that is no [`Step`].
+pub(crate) fn arrived(world: &mut World, root: Entity) {
+    let Some(Step(menu)) = world.get::<Step>(root).copied() else {
+        return;
+    };
+    let Some(mut recall) = world.get_resource_mut::<Recall>() else {
+        return;
+    };
+    let way = &mut recall.way;
+    let Some(at) = way.iter().position(|stop| stop.menu == menu) else {
+        way.push(Stop { menu, used: None });
+        return;
+    };
+    // The one shown, built again: whoever does it knows what has the focus.
+    if at + 1 == way.len() {
+        return;
+    }
+    way.truncate(at + 1);
+    let Some((name, scroll)) = way.last_mut().and_then(|stop| stop.used.take()) else {
+        return;
+    };
+    let all = inside(world, root);
+    let area = all
+        .iter()
+        .copied()
+        .find(|entity| world.get::<ScrollArea>(*entity).is_some());
+    if let Some(area) = area {
+        scroll_to(world, area, scroll);
+    }
+    if let Some(button) = named(world, &all, &name) {
+        focus(world, button);
+    }
+}
+
+/// Notes the button used in the menu shown: it may open another.
+fn note_used(
+    activate: On<'_, '_, Activate>,
+    buttons: Query<'_, '_, &UiButton>,
+    parents: Query<'_, '_, &ChildOf>,
+    steps: Query<'_, '_, &Step>,
+    areas: Query<'_, '_, (Entity, &ScrollPosition), With<ScrollArea>>,
+    mut recall: ResMut<'_, Recall>,
+) {
+    let Ok(button) = buttons.get(activate.entity) else {
+        return;
+    };
+    let root = parents
+        .iter_ancestors(activate.entity)
+        .find_map(|parent| steps.get(parent).ok().map(|step| (parent, step.0)));
+    let Some((root, menu)) = root else {
+        return;
+    };
+    let scroll = areas
+        .iter()
+        .find(|(area, _)| parents.iter_ancestors(*area).any(|parent| parent == root))
+        .map_or(Vec2::ZERO, |(_, scroll)| scroll.0);
+    if let Some(stop) = recall.way.last_mut().filter(|stop| stop.menu == menu) {
+        stop.used = Some((button.name.clone(), scroll));
+    }
+}
+
+/// The list `column` is about to be emptied.
+pub(crate) fn before_filling(world: &mut World, column: Entity) {
+    let left = focused(world)
+        .filter(|entity| is_inside(world, *entity, column))
+        .and_then(|entity| name_of(world, entity))
+        .map(|name| {
+            let scroll = world.get::<ScrollPosition>(column);
+            Left {
+                name: name.to_owned(),
+                others: others(world, column, name),
+                scroll: scroll.map_or(Vec2::ZERO, |scroll| scroll.0),
+            }
+        });
+    let held = world.get::<Holds>(column).is_some();
+    let Some(mut recall) = world.get_resource_mut::<Recall>() else {
+        return;
+    };
+    if !held {
+        recall.asked_from.clone_from(&left);
+    }
+    recall.focused = left;
+}
+
+/// The buttons of `column` that do what `name` does, in the other rows: [`Left::others`].
+fn others(world: &World, column: Entity, name: &str) -> Vec<String> {
+    let Some((action, _)) = name.split_once(':') else {
+        return Vec::new();
+    };
+    let same: Vec<String> = inside(world, column)
+        .into_iter()
+        .filter_map(|entity| name_of(world, entity))
+        .filter(|other| {
+            other
+                .split_once(':')
+                .is_some_and(|(does, _)| does == action)
+        })
+        .map(str::to_owned)
+        .collect();
+    let at = same.iter().position(|other| other == name);
+    let (before, after) = same.split_at(at.unwrap_or_default());
+    let after = after.iter().skip(1);
+    after.chain(before.iter().rev()).cloned().collect()
+}
+
+/// The list `column` was just filled again.
+pub(crate) fn after_filling(world: &mut World, column: Entity) {
+    let all = inside(world, column);
+    let asks = all
+        .iter()
+        .any(|entity| world.get::<SafeAnswer>(*entity).is_some());
+    let held = world.get::<Holds>(column).is_some();
+    let Some(mut recall) = world.get_resource_mut::<Recall>() else {
+        return;
+    };
+    let answered = held && !asks;
+    let left = if answered {
+        recall.asked_from.take()
+    } else {
+        recall.focused.take()
+    };
+    if asks != held {
+        let mut column = world.entity_mut(column);
+        if asks {
+            column.insert((Holds::default(), TabGroup::modal()));
+        } else {
+            column.remove::<(Holds, TabGroup)>();
+        }
+    }
+    if let Some(left) = left {
+        if answered {
+            scroll_to(world, column, left.scroll);
+        }
+        // Even one that waits: it is the same row, and it may not wait for long.
+        let same = named(world, &all, &left.name);
+        let found = same.or_else(|| {
+            let mut others = left.others.iter();
+            others.find_map(|name| {
+                named(world, &all, name).filter(|entity| is_enabled(world, *entity))
+            })
+        });
+        let found = found.or_else(|| (!asks).then(|| first_of_the_menu(world, column)).flatten());
+        if let Some(found) = found {
+            focus(world, found);
+        }
+    }
+    if asks {
+        hold(world);
+    }
+}
+
+/// The first button that can be used in the menu `column` is in.
+fn first_of_the_menu(world: &World, column: Entity) -> Option<Entity> {
+    let mut root = column;
+    while let Some(parent) = world.get::<ChildOf>(root) {
+        root = parent.parent();
+    }
+    inside(world, root).into_iter().find(|entity| {
+        world.get::<UiButton>(*entity).is_some()
+            && world
+                .get::<TabIndex>(*entity)
+                .is_some_and(|index| index.0 >= 0)
+            && is_enabled(world, *entity)
+    })
+}
+
+/// `question` was just built over a menu that stays under it.
+pub(crate) fn ask_over(world: &mut World, question: Entity) {
+    let before = focused(world);
+    if let Ok(mut question) = world.get_entity_mut(question) {
+        question.insert((Holds { before }, TabGroup::modal()));
+        hold(world);
+    }
+}
+
+/// Puts the focus on the safe answer of the question in front, unless it is in that question already.
+fn hold(world: &mut World) {
+    let mut holders = world.query_filtered::<(Entity, Option<&GlobalZIndex>), With<Holds>>();
+    let front = holders
+        .iter(world)
+        .max_by_key(|(_, z)| z.map_or(0, |z| z.0))
+        .map(|(entity, _)| entity);
+    let Some(front) = front else {
+        return;
+    };
+    if focused(world).is_some_and(|entity| is_inside(world, entity, front)) {
+        return;
+    }
+    let safe = inside(world, front)
+        .into_iter()
+        .find(|entity| world.get::<SafeAnswer>(*entity).is_some());
+    if let Some(safe) = safe {
+        focus(world, safe);
+    }
+}
+
+/// The focus went somewhere else.
+fn hold_on_gained(
+    gained: On<'_, '_, FocusGained>,
+    holders: Query<'_, '_, (), With<Holds>>,
+    mut commands: Commands<'_, '_>,
+) {
+    // Once: the event then bubbles up the parents.
+    if gained.event_target() == gained.original_event_target() && !holders.is_empty() {
+        commands.queue(hold);
+    }
+}
+
+/// The focus went nowhere: a click beside the buttons.
+fn hold_on_lost(
+    lost: On<'_, '_, FocusLost>,
+    holders: Query<'_, '_, (), With<Holds>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if lost.event_target() == lost.original_event_target() && !holders.is_empty() {
+        commands.queue(hold);
+    }
+}
+
+/// A question over a menu goes: the focus is back where it was, if that is still there.
+fn give_back(
+    gone: On<'_, '_, Remove<Holds>>,
+    holders: Query<'_, '_, &Holds>,
+    mut commands: Commands<'_, '_>,
+) {
+    if let Ok(Holds {
+        before: Some(before),
+    }) = holders.get(gone.entity)
+    {
+        let before = *before;
+        commands.queue(move |world: &mut World| {
+            if world.get_entity(before).is_ok() {
+                focus(world, before);
+            }
+        });
+    }
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<Recall>()
+        .add_observer(note_used)
+        .add_observer(hold_on_gained)
+        .add_observer(hold_on_lost)
+        .add_observer(give_back);
+}

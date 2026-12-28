@@ -60,6 +60,7 @@ pub use title::{SoloAvailable, TitleAction};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::ui::recall::Recall;
 
 /// The screen shown while on the title.
 #[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -82,5 +83,18 @@ pub fn plugin(app: &mut App) {
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin))
-        .add_plugins((crosshair::plugin, death::plugin));
+        .add_plugins((crosshair::plugin, death::plugin))
+        .add_systems(OnExit(AppState::Title), forget_the_way)
+        // As the game starts, and each time the pause is left for it.
+        .add_systems(OnEnter(Pause::Running), forget_the_way);
 }
+
+/// The title and the pause opened from here on start anew.
+fn forget_the_way(recall: Option<ResMut<'_, Recall>>) {
+    if let Some(mut recall) = recall {
+        recall.forget();
+    }
+}
+
+#[cfg(test)]
+mod tests;
