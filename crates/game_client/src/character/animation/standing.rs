@@ -18,7 +18,7 @@ impl<'a> Standing<'a> {
     pub fn of(clips: &'a Clips) -> Self {
         let mut pose = Pose::default();
         pose.rest(&clips.skeleton);
-        pose.lay(&clips.of(BodySlot::Idle).clip, 0.0, 1.0);
+        pose.lay(&clips.slots.of(BodySlot::Idle).clip, 0.0, 1.0);
         Self { clips, pose }
     }
 
