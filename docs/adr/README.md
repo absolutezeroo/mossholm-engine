@@ -108,3 +108,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0099 | [A mode is a file of rules, and each player is in one](0099-a-mode-is-a-file-of-rules-and-each-player-is-in-one.md) | Proposed (2026-12-27) |
 | 0100 | [What is worn lies in slots of the player that packs declare](0100-what-is-worn-lies-in-slots-of-the-player-that-packs-declare.md) | Proposed (2026-12-27) |
 | 0101 | [Who is struck is found by the server, in what the attacker saw](0101-who-is-struck-is-found-by-the-server-in-what-the-attacker-saw.md) | Proposed (2026-12-28) |
+| 0102 | [What a player does to a creature is a rule of its file, and what comes of it is saved with it](0102-what-a-player-does-to-a-creature-is-a-rule-of-its-file.md) | Proposed (2026-12-28) |
