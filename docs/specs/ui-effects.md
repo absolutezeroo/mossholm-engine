@@ -1,6 +1,6 @@
 # Visual effects of the interface: tint, gradient, shadow, breathing (UI-06)
 
-**Proposed on 2026-12-28, waits for the owner** (the five decisions are at the end). After `docs/specs/ui-motion.md`, which left loops for
+**The owner accepted the five recommendations on 2026-12-28** (at the end). After `docs/specs/ui-motion.md`, which left loops for
 later. Will amend ADR 0079.
 
 ## Why
@@ -51,8 +51,8 @@ later. Will amend ADR 0079.
 
 - The opacity of the element's own picture or box goes from whole to `least` percent of it, and back, in `ms` milliseconds: 1000 to 60000. **Never
   faster than once a second**: nothing in a menu may flash.
-- On an Image or a Panel with a `frame`, out of a list and of a `Scroll`, **four at most in a menu**: it costs each frame.
-- What the player reads or uses does not breathe: refused on a Text, a Button, and an element that holds one.
+- On an Image, or a Panel with a `frame` or an `image`, that holds nothing, out of a list and of a `Scroll`, **four at most in a menu**: it costs each frame.
+- What the player reads or uses does not breathe: refused on every other element, on one that holds something, and in a look without buttons (those drawn over the game).
 - **It stops** with its menu, while the window does not have the focus, and with `interface.less_motion`: then it is whole, as if the look said nothing.
 - All in a menu follow one clock, begun when the menu opens, so that two of the same length stay together.
 
@@ -75,8 +75,8 @@ older clients, as any field they do not know.
 
 ## Refused, with the file and the element
 
-Fewer than two colours or more than four; `toward` with `round`; an `at` or a `blur` too long; an unknown colour; `breathes` out of a menu, in a list or
-a `Scroll`, on what is read or used, a fifth one, on a Panel without a `frame`; a time or a `least` out of its bounds.
+Fewer than two colours or more than four; `toward` with `round`; an `at` or a `blur` too long; an unknown colour; `breathes` out of a menu with buttons, in a list or
+a `Scroll`, on what is read or used, a fifth one, on a Panel that paints nothing; a time or a `least` out of its bounds.
 
 ## Tests
 
@@ -88,8 +88,8 @@ a `Scroll`, on what is read or used, a fifth one, on a Panel without a `frame`; 
 
 ## First users
 
-The survival pack: a gradient in the place of the flat veil in its title, a shadow under its large words, and a warm light that breathes on the landscape of the title
-alone. The engine's own looks use none.
+The survival pack's title: a warm light that breathes over the landscape, from the side its sun is on, and a shadow under the box that says why the last session ended. No
+gradient under its buttons: its landscape is already painted darker there. The flat veil of the six other menus is what a gradient would replace, once the owner has seen this one. The engine's own looks use none.
 
 ## Later, each when a real look needs it
 

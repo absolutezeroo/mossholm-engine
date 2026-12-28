@@ -264,6 +264,7 @@ impl<'a> Placing<'a> {
             visible_if: written.visible_if.clone(),
             enabled_if: written.enabled_if.clone(),
             tip: written.tip.clone(),
+            breathes: written.breathes,
             visible: written.visible,
             children: Vec::new(),
         };

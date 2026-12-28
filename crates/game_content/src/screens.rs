@@ -17,6 +17,7 @@ mod accepted;
 mod choice;
 mod component;
 mod definition;
+mod effects;
 mod hud;
 mod load;
 mod look;
@@ -31,6 +32,10 @@ pub use accepted::SlotRules;
 pub use choice::CHOICES;
 pub use component::{ComponentSource, Components, MAX_COMPONENT_DEPTH, MAX_COMPONENTS, Place};
 pub use definition::{Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
+pub use effects::{
+    BREATH_MS, BoxGradient, Breathing, FrameShadow, MAX_BOX_SHADOW, MAX_BREATHING,
+    MAX_GRADIENT_COLORS, MAX_WORD_SHADOW, WordShadow,
+};
 pub use hud::{
     Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,
     said_of_gauge,

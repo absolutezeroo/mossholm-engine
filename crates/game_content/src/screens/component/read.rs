@@ -421,12 +421,20 @@ impl Reading<'_> {
                     self.problems.push(format!("Part `{of}` is placed twice"));
                 }
             }
-            ElementKind::Text { text, color, .. } => {
+            ElementKind::Text {
+                text,
+                color,
+                shadow,
+                ..
+            } => {
                 if let Some(text) = text {
                     self.is_given("texts", text);
                 }
                 if let Some(color) = color {
                     self.color(color);
+                }
+                if let Some(shadow) = shadow {
+                    self.color(&mut shadow.color);
                 }
             }
             ElementKind::TextField {

@@ -285,9 +285,10 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             // After the menus are filled, so that a row built again has its picture from its first frame;
-            // both this and the buttons write pictures.
+            // this, the buttons and what breathes write pictures.
             follow
                 .after(crate::ui::button::ButtonsPainted)
+                .after(crate::ui::breathing::Breathed)
                 .in_set(crate::schedule::ClientSet::Motion),
         );
 }

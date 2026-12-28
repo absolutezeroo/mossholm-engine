@@ -173,7 +173,7 @@ pub(super) fn box_of(
     mut place: Node,
 ) {
     if let Some(frame) = &element.frame {
-        entity.insert(framed(frame, parts.theme, &mut place, 1.0));
+        framed(frame, parts.theme, &mut place, 1.0).paint(entity);
     }
     if let Some(texture) = &element.image {
         let texture = image(parts.server, "", pack, texture);

@@ -376,3 +376,82 @@ fn a_component_of_another_pack_reaches_every_use() {
         "{errors:?}"
     );
 }
+
+/// The effects of a look on what is built, and none on what says none.
+#[test]
+fn what_a_look_says_of_its_effects_is_on_its_nodes() {
+    let mut app = App::new();
+    app.init_resource::<Texts>()
+        .init_resource::<UiTheme>()
+        .init_resource::<Menus>();
+    let build = |app: &mut App, src: &'static str| -> Entity {
+        let build = move |menus: Res<'_, Menus>,
+                          theme: Res<'_, UiTheme>,
+                          texts: Res<'_, Texts>,
+                          mut commands: Commands<'_, '_>| {
+            let title = &menus.0["title"];
+            let mut builder = Builder {
+                parts: Parts {
+                    menus: &menus,
+                    theme: &theme,
+                    texts: &texts,
+                    server: None,
+                },
+                facts: Facts::quiet(Color::NONE),
+                look: &title.look,
+                pack: &title.pack,
+                focused: false,
+                over_game: false,
+                gauges: None,
+            };
+            let element: Element = ron::Options::default()
+                .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+                .from_str(src)
+                .unwrap();
+            let mut built = None;
+            commands.spawn(Node::default()).with_children(|root| {
+                built = builder.element(root, &element, Within::default());
+            });
+            built.unwrap()
+        };
+        app.world_mut().run_system_once(build).unwrap()
+    };
+    let boxed = build(
+        &mut app,
+        r#"(kind: Panel, frame: (
+            gradient: (toward: Right, colors: ["ff0000", "00ff0000"]),
+            shadow: (color: "00000080", at: (x: 1, y: 4), blur: 12),
+        ), breathes: (ms: 1000, least: 0))"#,
+    );
+    let world = app.world();
+    let Gradient::Linear(gradient) = &world.get::<BackgroundGradient>(boxed).unwrap().0[0] else {
+        panic!("another gradient");
+    };
+    assert_eq!(gradient.angle, LinearGradient::TO_RIGHT);
+    let colors: Vec<Color> = gradient.stops.iter().map(|stop| stop.color).collect();
+    let red = Color::from(Srgba::hex("ff0000").unwrap());
+    assert_eq!(colors[0], red);
+    assert_eq!(colors[1].alpha(), 0.0);
+    let shadow = world.get::<BoxShadow>(boxed).unwrap().0[0];
+    assert_eq!((shadow.x_offset, shadow.y_offset), (px(1), px(4)));
+    assert_eq!(shadow.blur_radius, px(12));
+    assert!(world.get::<Breathes>(boxed).is_some());
+
+    let words = build(
+        &mut app,
+        r#"(kind: Text(text: "a.b", shadow: (color: "ff0000", at: (x: 1, y: 2))))"#,
+    );
+    let shadow = app.world().get::<TextShadow>(words).unwrap();
+    assert_eq!((shadow.offset, shadow.color), (Vec2::new(1.0, 2.0), red));
+    let picture = build(
+        &mut app,
+        r#"(kind: Image(texture: "sun", tint: "ff0000"), layout: (width: Px(9), height: Px(9)))"#,
+    );
+    assert_eq!(app.world().get::<ImageNode>(picture).unwrap().color, red);
+
+    let plain = build(&mut app, r#"(kind: Panel, frame: (background: "ff0000"))"#);
+    let world = app.world();
+    assert!(world.get::<BackgroundGradient>(plain).is_none());
+    assert!(world.get::<BoxShadow>(plain).is_none());
+    assert!(world.get::<Breathes>(plain).is_none());
+}

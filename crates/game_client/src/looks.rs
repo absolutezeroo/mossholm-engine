@@ -30,12 +30,15 @@ use crate::previews::{PreviewKey, Previewed, stands_for};
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::appear;
+use crate::ui::breathing::Breathes;
 use crate::ui::button::{ButtonPictures, UiButton, passage};
 use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
-use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
+use crate::ui::look::{
+    colour, framed, image, length, node, picture, revealed, text_colour, word_shadow,
+};
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
@@ -1005,6 +1008,7 @@ impl Builder<'_> {
                 value,
                 size,
                 color,
+                ..
             } => {
                 let words = match value {
                     Some(value) if self.gauges.is_some() => {
@@ -1073,7 +1077,7 @@ impl Builder<'_> {
             .map(|frame| framed(frame, theme, &mut node, 1.0));
         let mut entity = parent.spawn(node.clone());
         if let Some(frame) = frame {
-            entity.insert(frame);
+            frame.paint(&mut entity);
         }
         if let Some(responsive) = Responsive::of(&element.layout) {
             entity.insert(responsive);
@@ -1156,6 +1160,13 @@ impl Builder<'_> {
                 }),
             ));
         }
+        if let ElementKind::Text {
+            shadow: Some(shadow),
+            ..
+        } = &element.kind
+        {
+            entity.insert(word_shadow(shadow, theme, 1.0));
+        }
         match &element.kind {
             ElementKind::Status { .. } => {
                 if let Some(status) = &self.facts.status {
@@ -1217,8 +1228,10 @@ impl Builder<'_> {
                 fill,
                 fit,
                 focus,
+                tint,
             } => {
-                let picture = picture(self.image(texture), element.slice, 1.0);
+                let mut picture = picture(self.image(texture), element.slice, 1.0);
+                picture.color = text_colour(tint.as_deref(), theme, picture.color);
                 if let (Some(fill), Some(gauge)) = (fill, fills) {
                     let toward = fill.toward;
                     let layout = &element.layout;
@@ -1244,6 +1257,10 @@ impl Builder<'_> {
             entity.insert(Pickable::IGNORE);
         }
         self.tip(&mut entity, element, within.item);
+        // Once all it is painted with is there.
+        if let Some(breathes) = element.breathes {
+            entity.insert(Breathes::new(breathes));
+        }
         let inside = Within {
             button: in_button || matches!(element.kind, ElementKind::Button { .. }),
             item: within.item,
@@ -1400,7 +1417,7 @@ impl Builder<'_> {
             BorderColor::all(theme.button_border_color),
         ));
         if let Some(frame) = frame {
-            entity.insert(frame);
+            frame.paint(&mut entity);
         }
         Some(entity.id())
     }

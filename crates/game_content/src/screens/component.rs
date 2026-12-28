@@ -317,6 +317,7 @@ fn misused(element: &Element) -> Option<&'static str> {
         visible_if,
         enabled_if,
         tip,
+        breathes,
         visible,
         children,
     } = element;
@@ -329,6 +330,7 @@ fn misused(element: &Element) -> Option<&'static str> {
         && frame.is_none()
         && enabled_if.is_none()
         && tip.is_none()
+        && breathes.is_none()
         && *visible
         && children.is_empty();
     match kind {

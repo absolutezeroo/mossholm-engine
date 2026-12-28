@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::registry::is_valid_name;
 
+use super::super::effects::WordShadow;
 use super::super::load::{error_at, is_text_color, parse};
 use super::super::look::Offset;
 use super::super::motion::{MAX_STATE_SHIFT, ms_problem, shift_problem};
@@ -147,6 +148,13 @@ impl<'a> Author<'a> {
         if let Said::Is(text) = &mut style.text {
             settle(&mut text.color, |said| self.color(said, colors), problems);
             settle(&mut text.size, |&size| text_size(size), problems);
+            let shadow = |said: &WordShadow| {
+                let color = self.color(&said.color, colors)?;
+                let shadow = WordShadow { color, at: said.at };
+                let problem = shadow.problem();
+                fine(shadow, problem)
+            };
+            settle(&mut text.shadow, shadow, problems);
         }
         if let Said::Is(states) = &mut style.states {
             for state in [&mut states.hover, &mut states.pressed, &mut states.disabled] {

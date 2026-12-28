@@ -8,6 +8,7 @@ use game_voxel::registry::is_valid_name;
 
 use super::choice;
 use super::component::{Origins, written_name};
+use super::effects::{BoxGradient, FrameShadow, MAX_BREATHING, WordShadow};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
 use super::motion::{
@@ -364,6 +365,10 @@ pub(super) struct LookCheck<'a> {
     menu: Option<&'a MenuSpec>,
     /// The list whose item the elements checked are of.
     item: Option<&'a ListSpec>,
+    /// Inside a `Scroll`, whose elements are built again and again.
+    scrolled: bool,
+    /// The elements that breathe.
+    breathing: usize,
     /// Inside an `Actions`, beside its Popup: a button may open it.
     opens: bool,
     names: BTreeSet<String>,
@@ -410,6 +415,8 @@ impl<'a> LookCheck<'a> {
             definition,
             menu,
             item: None,
+            scrolled: false,
+            breathing: 0,
             opens: false,
             names: BTreeSet::new(),
             referred: Vec::new(),
@@ -448,6 +455,13 @@ impl<'a> LookCheck<'a> {
             check.catalogue,
             ["Catalogue", "CatalogueSearch", "CatalogueTabs"],
         );
+        if check.breathing > MAX_BREATHING {
+            let message = format!(
+                "{} elements breathe, at most {MAX_BREATHING}",
+                check.breathing
+            );
+            check.error(message);
+        }
         if check.discards > 1 {
             check.error("one Discard at most".to_owned());
         }
@@ -518,6 +532,7 @@ impl<'a> LookCheck<'a> {
         }
         self.kind(&element.kind);
         self.tip(element);
+        self.breathes(element);
         self.drawing(element);
         self.frame(element);
         if element.children.is_empty() {
@@ -528,6 +543,8 @@ impl<'a> LookCheck<'a> {
             return;
         }
         let (outer, menu, opens) = (self.item, self.menu, self.opens);
+        let scrolled = self.scrolled;
+        self.scrolled |= element.kind == ElementKind::Scroll;
         match element.kind {
             ElementKind::Actions => self.opens = true,
             ElementKind::Popup => self.opens = false,
@@ -548,6 +565,23 @@ impl<'a> LookCheck<'a> {
             self.element(child, depth + 1);
         }
         (self.item, self.menu, self.opens) = (outer, menu, opens);
+        self.scrolled = scrolled;
+    }
+
+    fn breathes(&mut self, element: &Element) {
+        let Some(breathes) = element.breathes else {
+            return;
+        };
+        self.breathing += 1;
+        // Those without actions are drawn over the game, whose player looks elsewhere.
+        if !self.menu.is_some_and(|menu| !menu.actions.is_empty()) {
+            self.error("only an element of a menu with buttons `breathes`".to_owned());
+        } else if self.scrolled || self.item.is_some() {
+            self.error("nothing `breathes` in a Scroll nor in a List".to_owned());
+        }
+        for problem in breathes.problems(element) {
+            self.error(problem);
+        }
     }
 
     fn tip(&mut self, element: &Element) {
@@ -695,9 +729,16 @@ impl<'a> LookCheck<'a> {
                 value,
                 size,
                 color,
+                shadow,
             } => {
                 self.text_size(*size);
                 self.text_color(color.as_deref());
+                if let Some(shadow) = shadow {
+                    self.text_color(Some(shadow.color.as_str()));
+                    if let Some(problem) = WordShadow::problem(shadow) {
+                        self.error(problem);
+                    }
+                }
                 match (text, value) {
                     (Some(text), None) => {
                         self.text_key(text);
@@ -730,8 +771,10 @@ impl<'a> LookCheck<'a> {
                 fill,
                 fit,
                 focus,
+                tint,
             } => {
                 self.texture(texture);
+                self.text_color(tint.as_deref());
                 self.fit(*fit, *focus, fill.is_some());
                 if let Some(fill) = fill
                     && self.is_hud()
@@ -1022,6 +1065,20 @@ impl<'a> LookCheck<'a> {
         }
         for color in [&frame.background, &frame.border] {
             self.text_color(color.as_deref());
+        }
+        if let Some(gradient) = &frame.gradient {
+            for color in &gradient.colors {
+                self.text_color(Some(color.as_str()));
+            }
+            for problem in BoxGradient::problems(gradient) {
+                self.error(problem);
+            }
+        }
+        if let Some(shadow) = &frame.shadow {
+            self.text_color(Some(shadow.color.as_str()));
+            for problem in FrameShadow::problems(shadow) {
+                self.error(problem);
+            }
         }
         if frame.border_width.is_some_and(|width| width > 16) {
             self.error("border_width: expected at most 16".to_owned());

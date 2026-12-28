@@ -204,3 +204,14 @@ A row held one button for each action, and three more were wanted (rename, copy,
 - `rename`, `copy`, `show-folder` and the condition `copying` are optional; with `rename`, a look must have its question. A look made before is as it was.
 
 Packs depend on this format: an action may be added, none renamed or removed. Details: `docs/specs/world-actions.md`.
+
+## Amendment of 2026-12-28: visual effects
+
+The same picture in another colour was another file, words over a picture needed a flat veil, and nothing of a menu lived. The owner chose four named effects over Bevy's own components rather than shaders written by packs.
+
+- `tint` on an Image; `gradient` and `shadow` in a `frame`, so in mods' screens and over the game too; `shadow` on a Text and in the `text` of a style.
+- `breathes`: the opacity of an element's own picture and box goes down and back. In a menu with buttons alone, on what holds nothing, four at most, once a second at the fastest. It is whole with `less_motion` and while the window is not in use.
+- None changes a size nor a place, and there is no setting for the still ones.
+- Blur, masks and pictures in several frames wait for a look that needs them.
+
+Packs depend on this format: an effect may be added, none renamed or removed. Details: `docs/specs/ui-effects.md`.

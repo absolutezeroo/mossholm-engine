@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer};
 
 use super::component::Origins;
+use super::effects::WordShadow;
 use super::look::{ButtonTextures, Element, ElementKind, Offset, ScreenLook};
 use super::motion::{ButtonMotion, ButtonStates, Curve, StateLook};
 use crate::named::unique_names;
@@ -128,6 +129,8 @@ pub struct StyleText {
     pub color: Said<String>,
     /// How high the letters are, in look pixels.
     pub size: Said<u16>,
+    /// The shadow under them, whole: its colour written as `color`, 8 pixels away at most each way.
+    pub shadow: Said<WordShadow>,
 }
 
 /// A property that may be left out, which keeps what was said before, or `None`, which turns it off.
@@ -313,9 +316,14 @@ impl StyleMotion {
 
 impl StyleText {
     fn wear(&mut self, above: &Self) {
-        let Self { color, size } = above;
+        let Self {
+            color,
+            size,
+            shadow,
+        } = above;
         self.color.wear(color);
         self.size.wear(size);
+        self.shadow.wear(shadow);
     }
 }
 
@@ -442,7 +450,12 @@ impl Dressing<'_> {
                     }
                 }
             }
-            ElementKind::Text { size, color, .. } => {
+            ElementKind::Text {
+                size,
+                color,
+                shadow,
+                ..
+            } => {
                 if style.textures.get().is_some() {
                     self.problem(name.as_deref(), "`textures` are of a Button, not of a Text");
                 }
@@ -460,7 +473,13 @@ impl Dressing<'_> {
                         }
                     }
                 }
+                if let Some(shadow) = shadow {
+                    self.color(&mut shadow.color);
+                }
                 if let Some(words) = words.get() {
+                    if shadow.is_none() {
+                        *shadow = words.shadow.get().cloned();
+                    }
                     if size.is_none() {
                         *size = words.size.get().copied();
                     }

@@ -10,6 +10,13 @@
                 kind: Image(texture: "mh_lake", fit: Cover),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
+            // The light of the evening, from the side the sun is on, that comes and goes.
+            (
+                kind: Panel,
+                frame: (gradient: (toward: Right, colors: ["ffc98000", "ffc98008", "ffc98040"]), radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+                breathes: (ms: 8000, least: 25),
+            ),
             (
                 kind: Panel,
                 layout: (width: Percent(100), max_width: Px(1800), height: Percent(100)),
@@ -82,7 +89,7 @@
                             (
                                 kind: Notice(size: 17, color: "ffd5c8"),
                                 layout: (max_width: Px(560), margin: (bottom: 14), padding: 10),
-                                frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0),
+                                frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0, shadow: (color: "00000090", at: (x: 0, y: 4), blur: 12)),
                             ),
                             (kind: Panel, layout: (grow: true)),
                         ],

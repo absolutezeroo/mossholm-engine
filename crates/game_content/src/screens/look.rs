@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::component::Place;
+use super::effects::{BoxGradient, Breathing, FrameShadow, WordShadow};
 use super::motion::{ButtonMotion, ButtonStates, Opening};
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
@@ -71,6 +72,10 @@ pub struct Element {
     /// Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone.
     #[serde(default)]
     pub tip: Option<Tip>,
+    /// A menu's Image or Panel only, that holds nothing, out of its lists and its `Scroll`, four in a menu: its picture and its box
+    /// fade and come back, again and again.
+    #[serde(default)]
+    pub breathes: Option<Breathing>,
     /// Shown when the screen opens (a click may change it).
     #[serde(default = "shown")]
     pub visible: bool,
@@ -97,6 +102,10 @@ pub struct Frame {
     pub border_width: Option<u16>,
     /// How round its corners are; the theme's buttons' without.
     pub radius: Option<u16>,
+    /// Colours that pass one into the next, over `background`.
+    pub gradient: Option<BoxGradient>,
+    /// Its shadow, on what is behind it.
+    pub shadow: Option<FrameShadow>,
 }
 
 /// What an element's `tip` says.
@@ -185,6 +194,9 @@ pub enum ElementKind {
         /// Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`.
         #[serde(default)]
         color: Option<String>,
+        /// The shadow under the words.
+        #[serde(default)]
+        shadow: Option<WordShadow>,
     },
     /// A texture, the whole of it or the part a number reveals.
     Image {
@@ -200,6 +212,9 @@ pub enum ElementKind {
         /// With `fit: Cover`, the point kept in sight; its middle without.
         #[serde(default)]
         focus: Option<Focus>,
+        /// Its colours are multiplied by this one, its opacity too: `RRGGBB`, `RRGGBBAA`, or one of the theme's by its name.
+        #[serde(default)]
+        tint: Option<String>,
     },
     /// The picture of the item of the `List` it is in, where the game gives its items one. In a menu
     /// only; it needs a width and a height.
@@ -708,7 +723,7 @@ pub enum Flow {
     Column,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Offset {
     /// To the right.

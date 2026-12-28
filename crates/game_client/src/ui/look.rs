@@ -6,7 +6,9 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use game_content::screens::{Corner, Direction, Flow, Frame, Layout, Length};
+use game_content::screens::{
+    BoxGradient, Corner, Direction, Flow, Frame, Layout, Length, WordShadow,
+};
 
 use super::theme::UiTheme;
 
@@ -33,12 +35,7 @@ pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Co
 
 /// Gives `node` the border of `frame`, one of its pixels `scale` of the window's, and answers
 /// what paints it.
-pub(crate) fn framed(
-    frame: &Frame,
-    theme: &UiTheme,
-    node: &mut Node,
-    scale: f32,
-) -> (BackgroundColor, BorderColor) {
+pub(crate) fn framed(frame: &Frame, theme: &UiTheme, node: &mut Node, scale: f32) -> Framed {
     if frame.border.is_some() {
         let width = frame.border_width.map_or(theme.button_border, f32::from);
         node.border = UiRect::all(Val::Px(width * scale));
@@ -46,10 +43,68 @@ pub(crate) fn framed(
     let radius = frame.radius.map_or(theme.button_radius, f32::from);
     node.border_radius = BorderRadius::all(Val::Px(radius * scale));
     let colour = |own: &Option<String>| text_colour(own.as_deref(), theme, Color::NONE);
-    (
-        BackgroundColor(colour(&frame.background)),
-        BorderColor::all(colour(&frame.border)),
-    )
+    Framed {
+        background: BackgroundColor(colour(&frame.background)),
+        border: BorderColor::all(colour(&frame.border)),
+        gradient: frame.gradient.as_ref().map(|said| gradient(said, theme)),
+        shadow: frame.shadow.as_ref().map(|said| {
+            let px = |pixels: i16| Val::Px(f32::from(pixels) * scale);
+            BoxShadow::new(
+                text_colour(Some(said.color.as_str()), theme, Color::NONE),
+                px(said.at.x),
+                px(said.at.y),
+                Val::ZERO,
+                Val::Px(f32::from(said.blur) * scale),
+            )
+        }),
+    }
+}
+
+/// What paints a box.
+pub(crate) struct Framed {
+    background: BackgroundColor,
+    border: BorderColor,
+    gradient: Option<BackgroundGradient>,
+    shadow: Option<BoxShadow>,
+}
+
+impl Framed {
+    /// Paints `entity`. What its frame does not say is not there at all.
+    pub(crate) fn paint(self, entity: &mut EntityCommands<'_>) {
+        entity.insert((self.background, self.border));
+        if let Some(gradient) = self.gradient {
+            entity.insert(gradient);
+        }
+        if let Some(shadow) = self.shadow {
+            entity.insert(shadow);
+        }
+    }
+}
+
+fn gradient(said: &BoxGradient, theme: &UiTheme) -> BackgroundGradient {
+    let stops: Vec<ColorStop> = (said.colors.iter())
+        .map(|color| ColorStop::auto(text_colour(Some(color.as_str()), theme, Color::NONE)))
+        .collect();
+    let angle = said.toward.map(|toward| match toward {
+        Direction::Up => LinearGradient::TO_TOP,
+        Direction::Down => LinearGradient::TO_BOTTOM,
+        Direction::Left => LinearGradient::TO_LEFT,
+        Direction::Right => LinearGradient::TO_RIGHT,
+    });
+    let gradient = match angle {
+        Some(angle) => Gradient::Linear(LinearGradient::new(angle, stops)),
+        // Its usual shape: an ellipse as wide and as high as the box.
+        None => Gradient::Radial(RadialGradient { stops, ..default() }),
+    };
+    BackgroundGradient(vec![gradient])
+}
+
+/// The shadow under words, one of its pixels `scale` of the window's.
+pub(crate) fn word_shadow(said: &WordShadow, theme: &UiTheme, scale: f32) -> TextShadow {
+    TextShadow {
+        offset: Vec2::new(f32::from(said.at.x), f32::from(said.at.y)) * scale,
+        color: text_colour(Some(said.color.as_str()), theme, Color::NONE),
+    }
 }
 
 /// `length`, one of its pixels `scale` of the window's.

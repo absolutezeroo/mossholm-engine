@@ -26,7 +26,7 @@ use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::fit::Covering;
 use crate::ui::look::{
-    colour, framed, image, length, node, opened, picture, revealed, text_colour,
+    colour, framed, image, length, node, opened, picture, revealed, text_colour, word_shadow,
 };
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
@@ -269,7 +269,7 @@ impl Skin<'_> {
             _ => parent.spawn((node, view)),
         };
         if let Some(frame) = frame {
-            entity.insert(frame);
+            frame.paint(&mut entity);
         }
         if let Some(texture) = &element.image {
             entity.insert(self.picture(texture, element.slice));
@@ -280,7 +280,11 @@ impl Skin<'_> {
                 value,
                 size,
                 color,
+                shadow,
             } => {
+                if let Some(shadow) = shadow {
+                    entity.insert(word_shadow(shadow, self.theme, self.scale));
+                }
                 let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let words = text.as_ref().map(|key| self.texts.get(key));
@@ -392,8 +396,10 @@ impl Skin<'_> {
                 fill,
                 fit,
                 focus,
+                tint,
             } => {
-                let picture = self.picture(texture, element.slice);
+                let mut picture = self.picture(texture, element.slice);
+                picture.color = text_colour(tint.as_deref(), self.theme, picture.color);
                 let Some(fill) = fill else {
                     let mut drawn = parent.spawn((covering(), picture));
                     if let Some(cut) = Covering::of(*fit, *focus) {

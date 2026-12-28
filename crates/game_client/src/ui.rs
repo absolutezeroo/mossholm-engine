@@ -23,6 +23,7 @@
 //! - `recall`: the focus of a menu come back to, of a question, of a list filled again.
 
 pub(crate) mod appear;
+pub(crate) mod breathing;
 pub mod button;
 pub(crate) mod choice;
 pub mod cycler;
@@ -63,6 +64,7 @@ pub fn plugin(app: &mut App) {
             focus::plugin,
             recall::plugin,
             appear::plugin,
+            breathing::plugin,
             scale::plugin,
             fit::plugin,
             responsive::plugin,

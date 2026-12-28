@@ -469,6 +469,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     which it does not press) and the Menu key open the same list, whole in the window. Rename: the old name is selected, Enter
     renames, a name of spaces leaves the button grey. Copy a large world: a line says it is being copied, then "... (2)" is
     in the list and opens with the same land. Show the folder: the file explorer opens on it.
+    **The light on the title** (`docs/specs/ui-effects.md`): a warm light comes from the right, where the sun is, goes down and comes back in
+    eight seconds. Is it too much, or not seen? It stops with less motion, and when another window is in front. The words stay
+    readable at its brightest. If it suits, a gradient may take the place of the flat dark veil of the other menus.
     **What just happened**: a world deleted is told at the bottom right for four seconds, with the pack's own textures, and a click goes
     through it. In game, look whether that corner suits it, beside the subtitles.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
