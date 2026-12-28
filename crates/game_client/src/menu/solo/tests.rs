@@ -1053,13 +1053,15 @@ fn an_emptied_search_goes_back_to_the_same_world() {
     assert_ne!(scrolled(&app), to, "it is elsewhere in the list");
 }
 
-/// Solo as the packs lay it out, over the worlds `0` to `count`, each with its picture.
+/// Solo as the packs lay it out, over the worlds `0` to `count`, the last played first, each with its picture.
 fn many_worlds(count: usize) -> App {
     let mut app = shipped_solo();
     let worlds = (0..count).map(|id| {
         let mut world = world(&id.to_string(), WorldStatus::Ready);
         world.packs = vec!["Forest".to_owned()];
         world.preview = Some(STAMP);
+        let minutes = u64::try_from(count - id).unwrap();
+        world.last_played = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(minutes * 60));
         world
     });
     app.world_mut().resource_mut::<WorldList>().worlds = worlds.collect();

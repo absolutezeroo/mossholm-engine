@@ -104,6 +104,21 @@ of more than 32 is not among the buttons until it is scrolled to or searched. A 
   promised: the search itself (its words, the sort) is then what is left, and is measured apart.
 - Reading the worlds from the disk is the `game` binary's, in a task: not part of this.
 
+Measured on 2026-12-28 (`profiling` profile, second run of two that agree; the desktop's programs open, a load of 8 on 8 cores; the
+interface laid out, not drawn), in milliseconds:
+
+| A frame | 100: p50 / p95 / p99 | 1,000: p50 / p95 / p99 | 10,000: p50 / p95 / p99 |
+|---|---|---|---|
+| At rest | 0.34 / 0.47 / 0.69 | 0.34 / 0.43 / 0.70 | 0.33 / 0.46 / 0.72 |
+| Scrolled by the wheel | 1.97 / 2.63 / 3.32 | 1.99 / 2.42 / 2.98 | 2.04 / 2.57 / 3.15 |
+| A jump of the bar | 4.11 / 5.03 / 6.56 | 4.08 / 5.01 / 6.22 | 4.00 / 4.49 / 5.07 |
+| A letter that finds all | 7.07 / 8.36 / 10.65 | 7.65 / 9.46 / 11.88 | 7.79 / 9.49 / 11.30 |
+| Words that find a tenth | 6.74 / 7.77 / 10.14 | 4.74 / 6.77 / 8.39 | 5.34 / 7.15 / 8.48 |
+| The list read again | 4.79 / 5.57 / 5.57 | 5.69 / 6.51 / 6.51 | 12.84 / 17.39 / 17.39 |
+
+471 entities alive for all three at rest, 659 at most. **Both targets are met with 1,000 worlds**, and with 10,000 but for the list read
+again. Rows need not be recycled. The order turned round is still to be measured: the worlds of that run had no date, so nothing moved.
+
 ## Failure modes, each a test first
 
 1. Pure: no row, one, all of one height, of any; a scroll past the end; rows required far apart; rows of height 0; the sum of rows and gaps

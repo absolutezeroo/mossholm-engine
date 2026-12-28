@@ -202,7 +202,8 @@ pub(crate) const WINDOWS: [UVec2; 8] = [
 
 /// Gives the app the menus and the theme of the content folder, for the menus opened from here on.
 pub(crate) fn wear_shipped(app: &mut App) {
-    let content = crate::content::default_content_dir();
+    // Not the default one: a release build, which measures, knows nothing of the sources.
+    let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let (menus, _, errors) = crate::looks::load(&content);
     assert_eq!(errors, Vec::<String>::new());
     app.insert_resource(menus);
