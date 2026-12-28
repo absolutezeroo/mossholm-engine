@@ -774,10 +774,15 @@ fn every_action_is_in_the_window_or_in_the_list() {
                 "{case}"
             );
             if factor == 1.0 {
-                let beside = size != UVec2::new(640, 360) && size != UVec2::new(800, 900);
                 let new_world = at(&mut app, "new-world");
-                assert_eq!(new_world.max.x <= list.min.x, beside, "{case}");
-                assert_eq!(new_world.max.y <= list.min.y, !beside, "{case}");
+                let beside = new_world.max.x <= list.min.x;
+                assert_ne!(beside, new_world.max.y <= list.min.y, "{case}");
+                // At which width between the two it turns is the look's to say.
+                if size.x >= 1024 {
+                    assert!(beside, "{case}");
+                } else if size.x <= 640 {
+                    assert!(!beside, "{case}");
+                }
             }
         }
     }
@@ -849,10 +854,24 @@ fn solo_turns_without_building_anything_again() {
         .unwrap()
         .0
         .y = 40.0;
+    // The widest where the actions are above the list, whatever room the look asks for: it is beside at the next.
+    let (mut turn, mut beside) = (720, 1280);
+    while beside - turn > 1 {
+        let width = u32::midpoint(turn, beside);
+        show_in(&mut app, UVec2::new(width, 720), 1.0);
+        if at(&mut app, "new-world").max.y <= bounds(&app, column).min.y {
+            turn = width;
+        } else {
+            beside = width;
+        }
+    }
     let mut seen = std::collections::BTreeMap::new();
     let mut sides = std::collections::BTreeSet::new();
-    // At a scale of 0.8 the content is 94 % of a room of width / 0.8, less 44: 900 at 803.5.
-    for width in [1280, 804, 803, 804, 803, 720, 803, 1280, 720, 804].repeat(3) {
+    for width in [
+        1280, beside, turn, beside, turn, 720, turn, 1280, 720, beside,
+    ]
+    .repeat(3)
+    {
         show_in(&mut app, UVec2::new(width, 720), 1.0);
         let places = names.map(|name| at(&mut app, name));
         assert_eq!(*seen.entry(width).or_insert(places), places, "{width}");
@@ -864,7 +883,7 @@ fn solo_turns_without_building_anything_again() {
         );
         let list = bounds(&app, column);
         let above = places[0].max.y <= list.min.y;
-        assert_eq!(above, width <= 803, "{width}");
+        assert_eq!(above, width <= turn, "{width}");
         sides.insert(above);
     }
     assert_eq!(sides.len(), 2, "it turned");
