@@ -127,6 +127,7 @@ pub(super) fn show(
     };
     let facts = Facts {
         items: &items,
+        long: None,
         ..Facts::quiet(Color::NONE)
     };
     let despawn = DespawnOnExit(ClientPhase::InGame);

@@ -246,6 +246,7 @@ pub(crate) fn follow(
     };
     let facts = Facts {
         items: &items,
+        long: None,
         ..Facts::quiet(Color::NONE)
     };
     let despawn = DespawnOnExit(ClientPhase::InGame);

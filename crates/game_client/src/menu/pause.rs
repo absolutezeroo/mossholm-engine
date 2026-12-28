@@ -208,6 +208,7 @@ fn open_pause(
         act: &act,
         value: &|_| None,
         items: &|_| Vec::new(),
+        long: None,
         widget: &|_, _, _| None,
         notice: None,
         // Only a world this binary runs may be opened to the LAN.

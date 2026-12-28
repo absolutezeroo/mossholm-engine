@@ -133,6 +133,7 @@ fn show_notices(
     };
     let facts = Facts {
         items: &items,
+        long: None,
         ..Facts::quiet(Color::NONE)
     };
     // Behind every other screen (the pause menu, the console, the debug overlay).

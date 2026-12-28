@@ -59,6 +59,7 @@ fn open_leaving(
         act: &|_, _, _| false,
         value: &|_| None,
         items: &|_| Vec::new(),
+        long: None,
         widget: &|_, _, _| None,
         notice: None,
         status: Some(Status {

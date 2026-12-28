@@ -16,6 +16,7 @@
 //!   stops on the widgets of a panel hidden with `Display::None`, Bevy 0.20.1).
 //! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus; as a list, no
 //!   taller than its rows.
+//! - `long`: a list of which only the rows near what is in sight are built; `window` says which.
 //! - `focus`: Up and Down between rows, and the outline of the focused widget.
 //! - `recall`: the focus of a menu come back to, of a question, of a list filled again.
 
@@ -25,6 +26,7 @@ pub mod cycler;
 pub mod fit;
 pub mod focus;
 pub mod font;
+pub(crate) mod long;
 pub mod look;
 pub(crate) mod recall;
 pub mod responsive;
@@ -35,6 +37,7 @@ pub mod switch;
 pub mod tabs;
 pub mod text_field;
 pub mod theme;
+pub(crate) mod window;
 
 use bevy::input_focus::tab_navigation::TabNavigationPlugin;
 use bevy::prelude::*;

@@ -455,3 +455,105 @@ fn the_order_of_the_worlds_is_remembered() {
     let settings = app.world().resource::<crate::texts::InterfaceSettings>();
     assert!(settings.world_order_reversed);
 }
+
+/// Solo over the worlds `0` to 999, the focus on the button `name`, which its list was brought to.
+fn far_down(name: &str) -> App {
+    let mut app = app();
+    enter(&mut app, "solo");
+    let ids: Vec<String> = (0..1_000).map(|id| id.to_string()).collect();
+    show_worlds(
+        &mut app,
+        &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    let (_, id) = name.split_once(':').unwrap();
+    assert!(crate::ui::long::reach(app.world_mut(), id));
+    app.update();
+    let button = named(&mut app, name);
+    focus_on(&mut app, button);
+    app
+}
+
+fn is_there(app: &mut App, name: &str) -> bool {
+    let world = app.world_mut();
+    let mut buttons = world.query::<&UiButton>();
+    buttons.iter(world).any(|button| button.name == name)
+}
+
+/// The question about a world far down a long list, answered no, then yes: its row, then the next.
+#[test]
+fn a_question_far_down_a_long_list_comes_back_to_its_row() {
+    let mut app = far_down("delete:500");
+    tap(&mut app, KeyCode::Enter);
+    app.update();
+    assert_eq!(on(&app), "cancel-delete");
+    assert!(!is_there(&mut app, "play:500"), "the question alone");
+    escape(&mut app);
+    assert_eq!(on(&app), "delete:500");
+    enter(&mut app, "delete:500");
+    enter(&mut app, "confirm-delete");
+    assert_eq!(on(&app), "delete:500", "until it is gone");
+    let list = &mut app.world_mut().resource_mut::<WorldList>().worlds;
+    list.retain(|world| world.id != "500");
+    app.update();
+    assert_eq!(on(&app), "delete:501");
+    assert!(is_there(&mut app, "play:502"));
+}
+
+/// The keys of a list, short or long, go to the same button of another world, and play none.
+#[test]
+fn the_keys_go_from_world_to_world() {
+    let mut app = far_down("delete:500");
+    for (key, to) in [
+        (KeyCode::ArrowDown, "delete:501"),
+        (KeyCode::ArrowUp, "delete:500"),
+        (KeyCode::End, "delete:999"),
+        (KeyCode::ArrowDown, "delete:999"),
+        (KeyCode::Home, "delete:0"),
+        (KeyCode::ArrowUp, "delete:0"),
+    ] {
+        tap(&mut app, key);
+        app.update();
+        assert_eq!(on(&app), to, "{key:?}");
+    }
+    show_worlds(&mut app, &["a", "b", "c"]);
+    let button = named(&mut app, "play:a");
+    focus_on(&mut app, button);
+    for (key, to) in [
+        (KeyCode::ArrowDown, "play:b"),
+        (KeyCode::End, "play:c"),
+        (KeyCode::Home, "play:a"),
+        (KeyCode::PageDown, "play:c"),
+        (KeyCode::PageUp, "play:a"),
+    ] {
+        tap(&mut app, key);
+        app.update();
+        assert_eq!(on(&app), to, "{key:?}");
+    }
+    assert_eq!(screen(&app), MenuScreen::Solo);
+}
+
+/// A menu that still opens and a button that still passes to another state do not mind rows that come and go; the
+/// button built again starts as any other.
+#[test]
+fn rows_come_and_go_while_things_move() {
+    use bevy::picking::hover::Hovered;
+    let mut app = opening_app();
+    enter(&mut app, "solo");
+    let ids: Vec<String> = (0..1_000).map(|id| id.to_string()).collect();
+    show_worlds(
+        &mut app,
+        &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    assert!(!opening(&mut app).is_empty(), "it opens still");
+    for id in ["400", "10", "900", "400"] {
+        assert!(crate::ui::long::reach(app.world_mut(), id));
+        app.update();
+        let play = named(&mut app, &format!("play:{id}"));
+        assert_eq!(app.world().get::<Hovered>(play), Some(&Hovered(false)));
+        app.world_mut().entity_mut(play).insert(Hovered(true));
+        wait(&mut app, 3);
+    }
+    wait(&mut app, 35);
+    assert!(opening(&mut app).is_empty());
+    assert!(is_there(&mut app, "play:400") && !is_there(&mut app, "play:900"));
+}

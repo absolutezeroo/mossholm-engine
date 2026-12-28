@@ -12,6 +12,7 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, ScrollArea, ScrollIntoView, Scrollbar, ScrollbarThumb};
 
 use super::focus::UiRow;
+use super::long;
 use super::theme::UiTheme;
 
 /// Spawns an empty scrolled column carrying `marker`, filling what its parent leaves; its rows
@@ -145,7 +146,12 @@ fn follow_focus(
         return;
     }
     if let Some(entity) = rows.to_show(focused) {
-        commands.trigger(ScrollIntoView { entity });
+        commands.queue(move |world: &mut World| {
+            // A long list does it itself.
+            if !long::reveals(world, focused) {
+                world.trigger(ScrollIntoView { entity });
+            }
+        });
     }
 }
 
@@ -158,14 +164,14 @@ pub(crate) struct RowOf(pub String);
 /// the others; nothing moves when there is no such row any more.
 #[derive(Component, Clone, PartialEq, Debug)]
 pub(crate) struct Anchor {
-    of: String,
-    at: f32,
+    pub(super) of: String,
+    pub(super) at: f32,
     /// How far the column was scrolled then: right at once where its rows are the same as then.
     pub scrolled: f32,
 }
 
 /// How far the top of `row` is under that of `column`, in the pixels a layout is written in.
-fn under(
+pub(super) fn under(
     row: (&ComputedNode, &UiGlobalTransform),
     column: (&ComputedNode, &UiGlobalTransform),
 ) -> f32 {
@@ -186,6 +192,10 @@ fn rows_of(world: &World, column: Entity) -> Vec<(Entity, &RowOf, f32, f32)> {
     let mut rows = Vec::new();
     let mut left = vec![column];
     while let Some(entity) = left.pop() {
+        // Those that wait for their height are not where they are to be.
+        if world.get::<long::Apart>(entity).is_some() {
+            continue;
+        }
         if let Some(row) = world.get::<RowOf>(entity)
             && let Some(own) = laid(entity)
         {

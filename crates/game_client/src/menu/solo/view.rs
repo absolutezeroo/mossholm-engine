@@ -4,10 +4,14 @@
 //! Worlds are known here by their place in [`WorldList`](super::WorldList), read again with it.
 
 use std::cmp::Ordering;
+use std::fmt::{self, Write as _};
+use std::hash::{DefaultHasher, Hasher as _};
+use std::sync::Arc;
 
 use super::{WorldEntry, WorldStatus};
 use crate::search::{Words, folded, natural};
 use crate::texts::{Texts, WorldOrder};
+use crate::ui::long::RowKey;
 use crate::ui::scroll::Anchor;
 
 /// What can be done of a world, the most in need of the player first.
@@ -42,6 +46,22 @@ struct Indexed {
     name: String,
     /// All that is searched, a line each: no word goes over two.
     text: String,
+    key: RowKey,
+}
+
+/// What a world says, as a number: another one may make its row of another height.
+fn stamp(world: &WorldEntry) -> u64 {
+    struct Hashed(DefaultHasher);
+    impl fmt::Write for Hashed {
+        fn write_str(&mut self, words: &str) -> fmt::Result {
+            self.0.write(words.as_bytes());
+            Ok(())
+        }
+    }
+    let mut hashed = Hashed(DefaultHasher::new());
+    // Into a number, which takes everything.
+    let _ = write!(hashed, "{world:?}");
+    hashed.0.finish()
 }
 
 /// An order, and whether it is turned round.
@@ -62,6 +82,8 @@ pub(super) struct WorldView {
     order: Order,
     words: Words,
     pub(super) built: Built,
+    /// Its worlds, as their list knows its rows.
+    pub(super) keys: Arc<[RowKey]>,
     /// Where the list was before the search.
     pub(super) before: Option<Anchor>,
 }
@@ -78,7 +100,11 @@ impl WorldView {
                     text.push('\n');
                     text.push_str(&folded(more));
                 }
-                Indexed { name, text }
+                let key = RowKey {
+                    id: Arc::from(world.id.as_str()),
+                    stamp: stamp(world),
+                };
+                Indexed { name, text, key }
             })
             .collect();
         self.sort(worlds, order);
@@ -110,6 +136,16 @@ impl WorldView {
         let others = words != self.words;
         self.words = words;
         others
+    }
+
+    /// The list shows `found`, from here on.
+    pub(super) fn show(&mut self, found: Built) {
+        let worlds = found.worlds.iter();
+        self.keys = worlds
+            .filter_map(|world| self.indexed.get(*world))
+            .map(|world| world.key.clone())
+            .collect();
+        self.built = found;
     }
 
     /// What the list is to show.

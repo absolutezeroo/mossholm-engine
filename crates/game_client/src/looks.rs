@@ -34,6 +34,7 @@ use crate::ui::button::{ButtonPictures, UiButton, passage};
 use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
+use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
@@ -340,6 +341,8 @@ pub(crate) struct Facts<'a> {
     pub value: &'a dyn Fn(&str) -> Option<String>,
     /// What the list of this name shows.
     pub items: &'a dyn Fn(&str) -> Vec<Item>,
+    /// The list that may be long, whose items are made one by one, as their rows are built; not in `items`.
+    pub long: Option<LongItems<'a>>,
     /// The widget of this name, and what marks it for the menu to read; `None` where it has none
     /// now. The item is that of the list it is in.
     pub widget: &'a dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> Option<Widget>,
@@ -352,6 +355,19 @@ pub(crate) struct Facts<'a> {
     /// What is behind it, where the look says nothing.
     pub backdrop: Color,
 }
+
+/// The items of a list that may be long ([`crate::ui::long`]).
+#[derive(Clone, Copy)]
+pub(crate) struct LongItems<'a> {
+    /// The list of the menu.
+    pub of: &'static str,
+    pub keys: &'a Arc<[RowKey]>,
+    pub item: &'a dyn Fn(usize) -> Option<Item>,
+}
+
+/// On a long list: the element of the look its rows are made from.
+#[derive(Component)]
+pub(crate) struct RowLook(Arc<Element>);
 
 /// How a widget of a menu starts.
 pub(crate) enum Widget {
@@ -392,6 +408,7 @@ impl Facts<'static> {
             act: &|_, _, _| false,
             value: &|_| None,
             items: &|_| Vec::new(),
+            long: None,
             widget: &|_, _, _| None,
             notice: None,
             status: None,
@@ -450,6 +467,8 @@ pub(crate) struct Item {
     pub preview: Option<PreviewKey>,
     /// The conditions its list declares that hold of it.
     pub holds: Vec<&'static str>,
+    /// Its place in what the menu lists, for the menu to find it again.
+    pub at: usize,
 }
 
 /// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
@@ -658,10 +677,78 @@ pub(super) fn refill(
     commands.entity(scroll).despawn_children();
     commands.entity(scroll).with_children(|rows| {
         for child in &column.children {
-            builder.element(rows, child, Within::default());
+            builder.element(rows, child, IN_SCROLL);
         }
     });
-    commands.queue(move |world: &mut World| recall::after_filling(world, scroll));
+    commands.queue(move |world: &mut World| {
+        let unfilled = long::is_unfilled(world, scroll);
+        let Ok(mut column) = world.get_entity_mut(scroll) else {
+            return;
+        };
+        if unfilled {
+            // Once its rows are there.
+            column.insert(Filling);
+        } else {
+            column.remove::<Filling>();
+            recall::after_filling(world, scroll);
+        }
+    });
+}
+
+/// Builds the rows that `list`, a long list of the menu `name`, asks for.
+pub(super) fn long_rows(
+    commands: &mut Commands<'_, '_>,
+    (list, long, look): (Entity, &LongList, &RowLook),
+    name: &str,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return;
+    };
+    let Some(items) = facts.long else {
+        return;
+    };
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: false,
+        gauges: None,
+    };
+    let mut built = Vec::new();
+    for row in long.asked() {
+        // Its nodes go from this one to the list, whatever the look makes of them.
+        let mut holder = commands.spawn(Node::default());
+        if let Some(item) = (items.item)(row) {
+            let within = Within {
+                item: Some(&item),
+                row: true,
+                ..IN_SCROLL
+            };
+            holder.with_children(|nodes| {
+                for child in &look.0.children {
+                    builder.element(nodes, child, within);
+                }
+            });
+        }
+        built.push((row, holder.id()));
+    }
+    commands.queue(move |world: &mut World| long::take(world, list, built));
+}
+
+/// Whether rows may be left out of `list` with nothing else changing: a plain column, as high as they are.
+fn may_be_windowed(list: &Element) -> bool {
+    let layout = &list.layout;
+    layout.direction == Some(Flow::Column)
+        && layout.at.is_none()
+        && layout.height.is_none()
+        && !layout.grow
+        && !layout.clip
+        && layout.responsive.is_empty()
 }
 
 /// Builds one row of the menu `name` under `list`, from its `Template` of `of`: the row's node.
@@ -746,7 +833,18 @@ struct Within<'a> {
     in_row: bool,
     /// Its words start at the left, as in a template's row.
     left: bool,
+    /// It is in the menu's scrolled column.
+    scrolled: bool,
 }
+
+const IN_SCROLL: Within<'static> = Within {
+    button: false,
+    item: None,
+    row: false,
+    in_row: false,
+    left: false,
+    scrolled: true,
+};
 
 impl Builder<'_> {
     /// The place `index` of `group`, at `node`'s place, as `own` says over the look's slots.
@@ -1122,10 +1220,30 @@ impl Builder<'_> {
             row: false,
             in_row: within.row || within.in_row,
             left: within.left,
+            scrolled: within.scrolled,
         };
+        let long = match &element.kind {
+            ElementKind::List { of } => self.facts.long.filter(|long| long.of == of),
+            _ => None,
+        };
+        let windowed = long.is_some_and(|long| long.keys.len() > WHOLE)
+            && within.scrolled
+            && may_be_windowed(element);
+        if let Some(long) = long {
+            entity.insert(LongList::new(long.of, long.keys.clone(), windowed));
+            if windowed {
+                entity.insert(RowLook(Arc::new(element.clone())));
+            }
+        }
         entity.with_children(|children| {
             if let ElementKind::List { of } = &element.kind {
-                for item in (self.facts.items)(of) {
+                let items = match long {
+                    // Its rows are asked for later ([`long_rows`]).
+                    Some(_) if windowed => Vec::new(),
+                    Some(long) => (0..long.keys.len()).filter_map(long.item).collect(),
+                    None => (self.facts.items)(of),
+                };
+                for item in items {
                     let row = Within {
                         item: Some(&item),
                         row: true,
@@ -1198,7 +1316,7 @@ impl Builder<'_> {
     fn fill(&mut self, parent: &mut ChildSpawnerCommands<'_>, column: Entity, element: &Element) {
         parent.commands().entity(column).with_children(|rows| {
             for child in &element.children {
-                self.element(rows, child, Within::default());
+                self.element(rows, child, IN_SCROLL);
             }
         });
     }

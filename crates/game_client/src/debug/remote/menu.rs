@@ -6,7 +6,9 @@
 //! "90"}`: the options' row of that setting takes the value, as if typed), `activate` (a button's `UiButton` name, e.g.
 //! `"solo"`, or the pause menu's `resume` and `quit-to-title`: triggers its `Activate`,
 //! exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or missing button is
-//! an error), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu's quit
+//! an error), `reach` (the id of an item of a list, such as a world's folder: its row comes in sight. A long list
+//! builds only the rows near what is in sight, so the button of another is not `on screen` until then; the
+//! next answer has it), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu's quit
 //! button does). The pause menu opens with Escape: `game/key {"key": "Escape"}`.
 //!
 //! Returns `{state, screen, phase, notice, buttons, settings}`: the `AppState` (`title`, `session`,
@@ -33,6 +35,7 @@ use crate::console::ConsoleField;
 use crate::menu::{MenuScreen, Pause, SettingRow, UiField};
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
+use crate::ui::long::{self, LongList};
 
 pub const METHOD: &str = "game/menu";
 /// The name `fill` gives to the line of the open console.
@@ -48,6 +51,7 @@ pub struct Params {
     pub fill: Option<Fill>,
     pub set: Option<SetRow>,
     pub activate: Option<String>,
+    pub reach: Option<String>,
     #[serde(default)]
     pub leave: bool,
 }
@@ -97,6 +101,8 @@ pub enum MenuError {
     Disabled(String),
     #[error("not in a session: nothing to leave")]
     NotInSession,
+    #[error("no list on screen has `{0}`")]
+    NotListed(String),
     #[error("no field named `{0}` on screen")]
     NoField(String),
     #[error("the text is longer than the field `{0}` takes")]
@@ -163,6 +169,7 @@ fn menu(
     mut fields: Query<'_, '_, (&UiField, &mut EditableText)>,
     mut console: Query<'_, '_, &mut EditableText, (With<ConsoleField>, Without<UiField>)>,
     rows: Query<'_, '_, (Entity, &SettingRow)>,
+    lists: Query<'_, '_, &LongList>,
     mut commands: Commands<'_, '_>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
@@ -210,6 +217,14 @@ fn menu(
             return Err(MenuError::Forced(setting).into());
         }
         commands.queue(move |world: &mut World| SettingRow::set(world, row, &value));
+    }
+    if let Some(id) = params.reach {
+        if !lists.iter().any(|list| list.has(&id)) {
+            return Err(MenuError::NotListed(id).into());
+        }
+        commands.queue(move |world: &mut World| {
+            long::reach(world, &id);
+        });
     }
     if let Some(name) = &params.activate {
         let (entity, _, disabled) = buttons
@@ -352,6 +367,7 @@ mod tests {
         for params in [
             json!({"activate": "multiplayer"}),
             json!({"activate": "quit"}),
+            json!({"reach": "nowhere"}),
             json!({"leave": true}),
             json!({"press": "solo"}),
             json!({"set": {"setting": "video.fov_degrees", "value": "90"}}),

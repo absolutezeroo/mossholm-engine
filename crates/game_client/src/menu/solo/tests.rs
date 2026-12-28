@@ -1053,37 +1053,208 @@ fn an_emptied_search_goes_back_to_the_same_world() {
     assert_ne!(scrolled(&app), to, "it is elsewhere in the list");
 }
 
-/// What a letter costs with many worlds, layout included, printed for the owner to judge: whether the list has to
-/// build only what is in sight (`docs/specs/ui-search.md`).
+/// Solo as the packs lay it out, over the worlds `0` to `count`, each with its picture.
+fn many_worlds(count: usize) -> App {
+    let mut app = shipped_solo();
+    let worlds = (0..count).map(|id| {
+        let mut world = world(&id.to_string(), WorldStatus::Ready);
+        world.packs = vec!["Forest".to_owned()];
+        world.preview = Some(STAMP);
+        world
+    });
+    app.world_mut().resource_mut::<WorldList>().worlds = worlds.collect();
+    settle(&mut app);
+    app
+}
+
+const STAMP: PreviewStamp = PreviewStamp {
+    modified: None,
+    bytes: 9,
+};
+
+fn settle(app: &mut App) {
+    for _ in 0..5 {
+        app.update();
+    }
+}
+
+fn is_in_sight(app: &mut App, name: &str) -> bool {
+    let column = column_of_worlds(app);
+    let (list, place) = (bounds(app, column), at(app, name));
+    place.min.y >= list.min.y - 1.0 && place.max.y <= list.max.y + 1.0
+}
+
+/// 32 worlds are built whole and 33 are not: typed back and forth, the worlds found are the same as if there
+/// were no such number, each time from the first.
+#[test]
+fn a_search_goes_over_the_number_built_whole_and_back() {
+    let mut app = many_worlds(60);
+    let list = &mut app.world_mut().resource_mut::<WorldList>().worlds;
+    for (id, world) in list.iter_mut().enumerate() {
+        if id < 33 {
+            world.packs.push("Edge".to_owned());
+        }
+        if id < 32 {
+            world.packs.push("Whole".to_owned());
+        }
+    }
+    settle(&mut app);
+    for _ in 0..3 {
+        for (typed, found) in [("edge", 33), ("edge whole", 32), ("edge", 33), ("", 60)] {
+            look_for(&mut app, typed);
+            settle(&mut app);
+            let ids = ids(&mut app);
+            assert_eq!(ids[..3], ["0", "1", "2"], "{typed}");
+            assert_eq!(ids.last().unwrap(), &(found - 1).to_string(), "{typed}");
+            assert_eq!(ids.len() == found, found == 32, "{typed}: {}", ids.len());
+            if !typed.is_empty() {
+                assert!(says(&mut app, &format!("{found} of 60")), "{typed}");
+            }
+            assert!(is_in_sight(&mut app, "play:0"), "{typed}");
+        }
+    }
+}
+
+/// Far down a thousand worlds: a search, then its clearing, and another order, keep the place.
+#[test]
+fn far_down_a_long_list_the_place_is_kept() {
+    let mut app = many_worlds(1_000);
+    assert!(button(&mut app, "play:500").is_none(), "not built");
+    assert!(crate::ui::long::reach(app.world_mut(), "500"));
+    settle(&mut app);
+    assert!(is_in_sight(&mut app, "play:500"));
+    let before = at(&mut app, "play:500");
+    look_for(&mut app, "world 7");
+    settle(&mut app);
+    assert_eq!(ids(&mut app)[0], "7");
+    assert!(is_in_sight(&mut app, "play:7"));
+    look_for(&mut app, "");
+    settle(&mut app);
+    let after = at(&mut app, "play:500");
+    assert!(
+        (after.min.y - before.min.y).abs() <= 1.5,
+        "{before:?} {after:?}"
+    );
+    assert!(rows(&mut app).len() <= 128);
+}
+
+/// In each window, the buttons of the rows in the middle of a long list can be used, and it turns with the window
+/// around the same world.
+#[test]
+fn a_long_list_is_used_in_any_window() {
+    let mut app = many_worlds(1_000);
+    assert!(crate::ui::long::reach(app.world_mut(), "500"));
+    settle(&mut app);
+    for size in WINDOWS {
+        show_in(&mut app, size, 1.0);
+        let column = column_of_worlds(&mut app);
+        let list = bounds(&app, column);
+        let near = rows(&mut app).into_iter().any(|(id, play)| {
+            let id: usize = id.parse().unwrap();
+            (480..=520).contains(&id) && !bounds(&app, play).intersect(list).is_empty()
+        });
+        assert!(near, "{size}");
+    }
+}
+
+/// The picture of a world no longer near what is in sight is dropped as it comes; those in sight are asked for.
+#[test]
+fn a_picture_that_comes_after_its_row_is_gone_is_dropped() {
+    use crate::previews::WorldPreviews;
+    let mut app = many_worlds(300);
+    let key = |id: &str| PreviewKey {
+        id: id.to_owned(),
+        stamp: STAMP,
+    };
+    app.world_mut()
+        .resource_mut::<WorldPreviews>()
+        .expect(key("3"));
+    assert!(crate::ui::long::reach(app.world_mut(), "150"));
+    settle(&mut app);
+    assert!(button(&mut app, "play:3").is_none());
+    let mut previews = app.world_mut().resource_mut::<WorldPreviews>();
+    previews.answer(key("3"), Err("late".to_owned()));
+    app.update();
+    let refused = app.world().resource::<RefusedPreviews>();
+    assert!(!refused.contains(&key("3")), "nothing showed it");
+    app.update();
+    let mut previews = app.world_mut().resource_mut::<WorldPreviews>();
+    let wanted: usize = previews.take_wanted().unwrap().id.parse().unwrap();
+    assert!((130..=170).contains(&wanted), "{wanted}");
+}
+
+/// The time of many frames in milliseconds: the middle one, then those only 5 % and 1 % go over, then the longest.
+fn told(mut times: Vec<f64>) -> String {
+    times.sort_by(f64::total_cmp);
+    let at = |percent: usize| times[(times.len() * percent / 100).min(times.len() - 1)];
+    format!(
+        "{:>8.2} {:>8.2} {:>8.2} {:>8.2}",
+        at(50),
+        at(95),
+        at(99),
+        times[times.len() - 1]
+    )
+}
+
+/// What Solo costs with many worlds, layout included, without drawing: `docs/specs/ui-long-lists.md`, "Cost". In
+/// the `profiling` profile, on a machine at rest.
 #[test]
 #[ignore = "measurement: run it by hand, with --nocapture"]
 fn measure_the_search_over_many_worlds() {
+    println!(
+        "{:>6} {:<30} {:>8} {:>8} {:>8} {:>8}  entities",
+        "worlds", "a frame, in ms", "p50", "p95", "p99", "max"
+    );
     for count in [100, 1_000, 10_000] {
-        let mut app = shipped_solo();
-        let worlds: Vec<WorldEntry> = (0..count)
-            .map(|id| {
-                let mut world = world(&id.to_string(), WorldStatus::Ready);
-                world.packs = vec!["Forest".to_owned(), "Rivers".to_owned()];
-                world
-            })
-            .collect();
-        let mut timed = |what: &str, run: &mut dyn FnMut(&mut App)| {
-            let start = std::time::Instant::now();
-            run(&mut app);
-            println!("{count:>6} worlds, {what:<28} {:>10.2?}", start.elapsed());
+        let mut app = many_worlds(count);
+        let column = column_of_worlds(&mut app);
+        let many = i16::try_from(count).unwrap();
+        let end = f32::from(many) * 100.0;
+        let scroll = |app: &mut App, to: f32| {
+            let mut at = app.world_mut().get_mut::<ScrollPosition>(column).unwrap();
+            at.0.y = to;
+            app.update();
         };
-        let mut worlds = Some(worlds);
-        timed("the list read", &mut |app| {
-            app.world_mut().resource_mut::<WorldList>().worlds = worlds.take().unwrap();
+        let mut measured = |what: &str, frames: usize, run: &mut dyn FnMut(&mut App, usize)| {
+            let times = (0..frames).map(|frame| {
+                let start = std::time::Instant::now();
+                run(&mut app, frame);
+                start.elapsed().as_secs_f64() * 1_000.0
+            });
+            let times = told(times.collect());
+            let entities = app.world().entities().count_spawned();
+            println!("{count:>6} {what:<30} {times}  {entities}");
+        };
+        measured("at rest", 1_000, &mut |app, _| app.update());
+        measured("scrolled by the wheel", 1_000, &mut |app, frame| {
+            // Down, then up, over the same rows.
+            let step = u16::try_from(frame.min(1_000 - frame)).unwrap();
+            scroll(app, f32::from(step) * 60.0 % end);
+        });
+        measured("a jump of the bar", 200, &mut |app, frame| {
+            let place = u16::try_from(frame * 37 % 100).unwrap();
+            scroll(app, end * f32::from(place) / 100.0);
+        });
+        measured("a letter that finds all", 100, &mut |app, frame| {
+            look_for(app, if frame % 2 == 0 { "w" } else { "" });
+        });
+        measured("one that finds the same", 100, &mut |app, frame| {
+            look_for(app, if frame % 2 == 0 { "wo" } else { "wor" });
+        });
+        measured("words that find a tenth", 100, &mut |app, frame| {
+            look_for(app, if frame % 2 == 0 { "world 9" } else { "world 8" });
+        });
+        measured("words that find nothing", 100, &mut |app, frame| {
+            look_for(app, if frame % 2 == 0 { "zzz" } else { "w" });
+        });
+        measured("the order turned round", 100, &mut |app, frame| {
+            let mut settings = app.world_mut().resource_mut::<InterfaceSettings>();
+            settings.world_order_reversed = frame % 2 == 0;
             app.update();
         });
-        timed("a frame where nothing changes", &mut |app| app.update());
-        timed("a letter that finds all", &mut |app| look_for(app, "w"));
-        timed("one more, the same found", &mut |app| look_for(app, "wo"));
-        timed("words that find a tenth", &mut |app| {
-            look_for(app, "world 9")
+        measured("the list read again", 20, &mut |app, _| {
+            app.world_mut().resource_mut::<WorldList>().set_changed();
+            app.update();
         });
-        timed("words that find nothing", &mut |app| look_for(app, "zzz"));
-        timed("the search emptied", &mut |app| look_for(app, ""));
     }
 }

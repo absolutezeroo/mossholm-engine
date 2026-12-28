@@ -70,6 +70,10 @@ pub(super) fn open_world(
                 if done(&view) {
                     return Ok(view);
                 }
+                if view.screen.as_deref() == Some("solo") {
+                    // Among many worlds, its row is built once it is in sight. Refused where it is not listed.
+                    let _ = client.call("game/menu", &format!(r#"{{"reach":"{world}"}}"#));
+                }
                 last = view;
             }
             sleep(Duration::from_millis(250));

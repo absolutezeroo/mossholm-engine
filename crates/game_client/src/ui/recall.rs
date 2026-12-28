@@ -19,6 +19,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ScrollArea};
 
 use super::button::UiButton;
+use super::long;
 
 /// The root of a menu the player goes through, and comes back to, by its name.
 #[derive(Component, Clone, Copy, Debug)]
@@ -177,8 +178,42 @@ pub(crate) fn arrived(world: &mut World, root: Entity) -> Before {
     }
     if let Some(button) = named(world, &all, &name) {
         focus(world, button);
+    } else if let Some(area) = area.filter(|area| long::is_unfilled(world, *area)) {
+        // Its row is not built yet.
+        world.entity_mut(area).insert(long::Filling);
+        if let Some(mut recall) = world.get_resource_mut::<Recall>() {
+            recall.focused = Some(Left {
+                name,
+                others: Vec::new(),
+                scroll,
+            });
+        }
     }
     before
+}
+
+/// The button that takes the focus once a list is filled.
+pub(super) struct Awaited {
+    /// Its name, then those of the buttons that would do, nearest first.
+    pub names: Vec<String>,
+    /// Where the list is scrolled then, if not where it is.
+    pub scrolled: Option<f32>,
+}
+
+/// What [`after_filling`] is to look for in `column`.
+pub(super) fn awaited(world: &World, column: Entity) -> Option<Awaited> {
+    let recall = world.get_resource::<Recall>()?;
+    let answered = world.get::<Holds>(column).is_some();
+    let left = if answered {
+        recall.asked_from.as_ref()
+    } else {
+        recall.focused.as_ref()
+    }?;
+    let others = left.others.iter().cloned();
+    Some(Awaited {
+        names: std::iter::once(left.name.clone()).chain(others).collect(),
+        scrolled: answered.then_some(left.scroll.y),
+    })
 }
 
 /// Notes the button used in the menu shown: it may open another.
@@ -222,9 +257,12 @@ pub(crate) fn before_filling(world: &mut World, column: Entity) {
             }
         });
     let held = world.get::<Holds>(column).is_some();
+    let unfilled = world.get::<long::Filling>(column).is_some();
     let Some(mut recall) = world.get_resource_mut::<Recall>() else {
         return;
     };
+    // Filled twice before it had a row: the button awaited still is.
+    let left = left.or_else(|| recall.focused.take().filter(|_| unfilled));
     if !held {
         recall.asked_from.clone_from(&left);
     }

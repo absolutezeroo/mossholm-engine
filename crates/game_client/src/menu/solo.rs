@@ -9,7 +9,7 @@
 //! refills the list. Where each piece is and how it looks is `assets/ui/menus/solo.ron`
 //! (ADR 0079): the rows and the panels are its lists, filled here.
 
-use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bevy::prelude::*;
@@ -21,10 +21,13 @@ use self::view::{Built, Order, Standing, WorldView};
 use super::MenuScreen;
 use super::escape::EscapePresses;
 use super::search::{self, SearchField};
-use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
+use crate::looks::{
+    self, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts, RowLook, Widget,
+};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
 use crate::settings::{FieldValue, Save, SettingKey, change_setting};
 use crate::texts::{InterfaceSettings, Said, Texts, WorldOrder};
+use crate::ui::long::{KnownHeights, LongList, LongLists, RowKey};
 use crate::ui::recall::{Arranges, SafeAnswer, Step};
 use crate::ui::scroll;
 use crate::ui::theme::UiTheme;
@@ -242,11 +245,17 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnExit(MenuScreen::Solo), previews::forget)
         .add_systems(
             Update,
-            show_worlds
-                .run_if(in_state(MenuScreen::Solo))
-                .run_if(list_or_screen_changed)
-                .after(search::tell)
-                .in_set(crate::schedule::ClientSet::Ui),
+            (
+                show_worlds
+                    .run_if(in_state(MenuScreen::Solo))
+                    .run_if(list_or_screen_changed)
+                    .after(search::tell)
+                    .before(LongLists::Plan)
+                    .in_set(crate::schedule::ClientSet::Ui),
+                build_rows
+                    .run_if(in_state(MenuScreen::Solo))
+                    .in_set(LongLists::Build),
+            ),
         )
         .add_observer(on_activate)
         .add_observer(on_typed)
@@ -326,7 +335,8 @@ fn open_solo(
     };
     view.read(&list.worlds, &texts, order_of(&settings));
     view.look_for(&search.0);
-    view.built = view.found();
+    let found = view.found();
+    view.show(found);
     view.before = None;
     let shown = Shown {
         list: &list,
@@ -335,8 +345,9 @@ fn open_solo(
         typed: &search.0,
         order: order_of(&settings),
         built: &view.built,
+        keys: &view.keys,
     };
-    draw(&mut commands, None, &shown, parts);
+    draw(&mut commands, Draws::Menu, &shown, parts);
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
@@ -455,6 +466,13 @@ fn show_worlds(
     };
     let order = order_of(&settings);
     let sorted = view.is_sorted_by(order);
+    if texts.is_changed() {
+        commands.queue(|world: &mut World| {
+            if let Some(mut known) = world.get_resource_mut::<KnownHeights>() {
+                known.forget(WORLDS);
+            }
+        });
+    }
     if list.is_changed() || texts.is_changed() {
         view.read(&list.worlds, &texts, order);
     } else if !sorted {
@@ -491,7 +509,7 @@ fn show_worlds(
         _ => Place::Same,
     };
     commands.queue(move |world: &mut World| keep_place(world, column, place));
-    view.built = found;
+    view.show(found);
     // An error is told above the worlds: never out of sight.
     if list.is_changed() && list.error.is_some() {
         scroll.0 = Vec2::ZERO;
@@ -509,8 +527,47 @@ fn show_worlds(
         typed: &search.0,
         order,
         built: &view.built,
+        keys: &view.keys,
     };
-    draw(&mut commands, Some(column), &shown, parts);
+    draw(&mut commands, Draws::Column(column), &shown, parts);
+}
+
+/// Builds the rows that come near what is in sight, in a list too long to be built whole.
+fn build_rows(
+    lists: Query<'_, '_, (Entity, &LongList, &RowLook)>,
+    list: Res<'_, WorldList>,
+    refused: Res<'_, RefusedPreviews>,
+    state: Res<'_, SoloScreen>,
+    (search, settings): (Res<'_, WorldSearch>, Res<'_, InterfaceSettings>),
+    view: Res<'_, WorldView>,
+    menus: Res<'_, Menus>,
+    theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (entity, long, look) in &lists {
+        if !long.asks() {
+            continue;
+        }
+        let parts = Parts {
+            menus: &menus,
+            theme: &theme,
+            texts: &texts,
+            server: server.as_deref(),
+        };
+        let shown = Shown {
+            list: &list,
+            refused: &refused,
+            state: &state,
+            typed: &search.0,
+            order: order_of(&settings),
+            built: &view.built,
+            keys: &view.keys,
+        };
+        let rows = Draws::Rows(entity, long, look);
+        draw(&mut commands, rows, &shown, parts);
+    }
 }
 
 /// "3 of 100", while something is looked for.
@@ -542,15 +599,23 @@ struct Shown<'a> {
     typed: &'a str,
     order: Order,
     built: &'a Built,
+    keys: &'a Arc<[RowKey]>,
 }
 
-/// Builds the screen from its look, or only what changes of it in `column`.
-fn draw(
-    commands: &mut Commands<'_, '_>,
-    column: Option<Entity>,
-    shown: &Shown<'_>,
-    parts: Parts<'_>,
-) {
+/// The list of the worlds, in its look.
+const WORLDS: &str = "worlds";
+
+/// What is built.
+enum Draws<'a> {
+    Menu,
+    /// What changes of it, in its scrolled column.
+    Column(Entity),
+    /// The rows a long list asks for.
+    Rows(Entity, &'a LongList, &'a RowLook),
+}
+
+/// Builds the screen from its look, or a part of it.
+fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, parts: Parts<'_>) {
     let &Shown {
         list,
         refused,
@@ -558,12 +623,9 @@ fn draw(
         typed,
         order,
         built,
+        keys,
     } = shown;
     let texts = parts.texts;
-    // Each button asks for its world: found at once, however many there are.
-    let by_id: HashMap<&str, &WorldEntry> = (list.worlds.iter())
-        .map(|world| (world.id.as_str(), world))
-        .collect();
     let now = SystemTime::now();
     let idle = !list.busy && !state.played;
     let asked = question(state, texts);
@@ -579,7 +641,10 @@ fn draw(
         other => asked.as_ref().is_some_and(|(name, _)| *name == other),
     };
     let act = |button: &mut EntityCommands<'_>, action: &str, item: Option<&Item>| {
-        let world = || by_id.get(item?.id.as_str()).copied();
+        let world = || {
+            let item = item?;
+            list.worlds.get(item.at).filter(|world| world.id == item.id)
+        };
         if action == "clear-search" {
             search::clears(button, typed);
             return true;
@@ -645,21 +710,21 @@ fn draw(
         }
         _ => None,
     };
+    let world = |row: usize| -> Option<Item> {
+        let at = *built.worlds.get(row)?;
+        let world = list.worlds.get(at)?;
+        let preview = (world.preview_key()).filter(|key| !refused.contains(key));
+        Some(Item {
+            id: world.id.clone(),
+            values: values(world, now, texts),
+            holds: conditions(world, preview.is_some()),
+            preview,
+            at,
+            ..Item::default()
+        })
+    };
     let items = |name: &str| -> Vec<Item> {
         match name {
-            "worlds" => (built.worlds.iter())
-                .filter_map(|world| list.worlds.get(*world))
-                .map(|world| {
-                    let preview = (world.preview_key()).filter(|key| !refused.contains(key));
-                    Item {
-                        id: world.id.clone(),
-                        values: values(world, now, texts),
-                        holds: conditions(world, preview.is_some()),
-                        preview,
-                        ..Item::default()
-                    }
-                })
-                .collect(),
             "question" => asked
                 .iter()
                 .flat_map(|(_, lines)| lines)
@@ -677,15 +742,23 @@ fn draw(
         act: &act,
         value: &value,
         items: &items,
+        long: Some(LongItems {
+            of: WORLDS,
+            keys,
+            item: &world,
+        }),
         widget: &widget,
         notice: None,
         status: None,
         focus: false,
         backdrop: parts.theme.backdrop,
     };
-    match column {
-        Some(column) => looks::refill(commands, column, "solo", parts, facts),
-        None => {
+    match what {
+        Draws::Column(column) => looks::refill(commands, column, "solo", parts, facts),
+        Draws::Rows(list, long, look) => {
+            looks::long_rows(commands, (list, long, look), "solo", parts, facts);
+        }
+        Draws::Menu => {
             let despawn = (DespawnOnExit(MenuScreen::Solo), Step("solo"));
             looks::spawn(commands, "solo", despawn, parts, facts);
         }

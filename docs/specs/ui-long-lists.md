@@ -1,7 +1,21 @@
 # Lists that build only what is in sight (UI-06, second part)
 
-**Proposed on 2026-12-28, awaiting the owner's decisions** (at the end). Nothing is coded. After
-`docs/specs/ui-search.md`, whose measure asks for it. Would amend ADR 0079: no change of the format of a look.
+**Validated by the owner on 2026-12-28**, the five decisions as recommended, with the precisions below. After
+`docs/specs/ui-search.md`, whose measure asks for it. No change of the format of a look (ADR 0079), and no new key.
+
+What the owner asked for beyond the proposal, and what was settled while it was written:
+
+- Rows are not recycled, but could be one day without another design: between the plan (what goes) and the building (what comes).
+- **Heights are remembered** by item, from one filling to the next and one opening to the next (`KnownHeights`). A height is dropped
+  alone when its world changes (a stamp of all it says), all of them for another width or language.
+- **Up, Down, Page Up, Page Down, Home and End** go from row to row, to the same button, in the list of Solo, short or long. The proposal
+  thought Up and Down already did: in Solo, only Tab moved.
+- **`reach`** brings the row of an item in sight by its id, without taking the focus. `game/menu` has it (`{"reach": "<world>"}`), and
+  `menu-check` and `fly-bench` use it when the world they wait for is not among the buttons.
+- The targets are 16.7 ms for what is done now and then with 1,000 worlds, and **4 ms** for the wheel and at rest (proposed here: a
+  quarter of a frame).
+- The measure tells p50, p95, p99, the longest and the entities alive. **Allocations are not counted yet**: a counting allocator is `unsafe` code,
+  which the workspace forbids, or a new dependency. That is the owner's to choose.
 
 ## Why
 
@@ -42,7 +56,9 @@ the rows, built and laid out. They also cost while nothing happens: 22 ms a fram
   ahead leaves the time for it; a jump of the bar, which has nothing to keep in place, puts its rows in at once.
 - The bar's thumb may move by a few pixels as the mean becomes true.
 - Another width of the column, scale, language or menu forgets them all, and the first row in sight stays in sight (`scroll::Anchor`).
-- A list as wide as its rows (`spawn_list`) keeps the greatest width it had, or it would change while it is scrolled.
+- A list as wide as its rows (`spawn_list`) keeps the greatest width it had in this window, or it would change while it is scrolled.
+- When the width itself changes, the first row in sight is back where it was one or two frames later: the layout answers to the
+  room of the frame before, as every `responsive` element does.
 
 ## 3. Rows are not recycled
 
@@ -52,8 +68,8 @@ passage of its buttons go on.
 
 ## 4. The keyboard and the way back
 
-- Up and Down **never cross a gap**. With eight rows ready on each side it is not met; if it were (many presses in one
-  frame), the focus stays where it is rather than jump over worlds.
+- Up and Down **never jump over a gap**: a key names a row by its number, and that row is built in the frame if it was not.
+  Several presses in one frame each count.
 - The wheel does not move the focus. The next key starts from the focused row, and brings it back in sight, as today.
 - Before a list is filled again, it is told which rows must be there: that of the focus, that of the `Anchor`, that of the button
   used last (`Recall`), and, for a row that is gone, the next that is left. The rules of `ui-search.md` stay word for word: a cleared
@@ -63,7 +79,7 @@ passage of its buttons go on.
 ## 5. Where it is
 
 - `ui::window` (new): which rows, from the heights, the scroll and the rows required. **Pure**, without Bevy, tested alone.
-- `ui::scroll`: the gaps, the measured heights, the correction.
+- `ui::long` (new): the gaps, the measured heights, the correction, the keys, `reach`.
 - `looks`: a menu gives a list as a **count, the ids, and one item on request**, so that nothing is prepared for 10,000 worlds of which
   twenty are seen. The lists that exist go on as they are.
 - `menu::solo` is the first to use it. It decides in `ClientSet::Ui`, once the wheel and the keys are read and before the layout: a jump
@@ -83,7 +99,8 @@ of more than 32 is not among the buttons until it is scrolled to or searched. A 
 - **By count, in the ordinary tests**: with 100, 1,000 and 10,000 worlds, at most 128 rows are built and the same number of nodes for all
   three; a frame where nothing changes builds, despawns and writes nothing.
 - **By time, by hand**, with the machine idle and the `profiling` profile: `measure_the_search_over_many_worlds` again, with a scroll and a jump
-  of the bar added. Aimed at: **under 16.7 ms** for a letter, a scroll and a jump with 1,000 worlds. 10,000 is measured and written down, not
+  of the bar added:
+  `cargo test -p game_client --profile profiling --lib measure_the_search -- --ignored --nocapture`. Aimed at: **under 16.7 ms** for a letter, a scroll and a jump with 1,000 worlds. 10,000 is measured and written down, not
   promised: the search itself (its words, the sort) is then what is left, and is measured apart.
 - Reading the worlds from the disk is the `game` binary's, in a task: not part of this.
 
@@ -105,14 +122,14 @@ of more than 32 is not among the buttons until it is scrolled to or searched. A 
 
 ## Out of scope
 
-Page Up, Page Down, Home and End; lists that scroll sideways; the catalogue; favourites and filters.
+Lists that scroll sideways; the catalogue; favourites and filters.
 
 ## Order of work
 
 1. `ui::window` and its tests. 2. The gaps, heights and correction, over a test list. 3. The keyboard and `Recall`. 4. Solo. 5. The measure.
 Each step is a commit that builds alone.
 
-## Decisions for the owner
+## Decisions for the owner (all as recommended)
 
 1. **Rows built and thrown away** (recommended), or recycled: quicker while scrolling, but each part of a row (focus, picture, state of
    its buttons, action) must then be reset without fault, or a click plays the wrong world.

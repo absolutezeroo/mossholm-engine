@@ -129,6 +129,7 @@ fn follow_death(
         act: &act,
         value: &|value| (value == "words").then(|| words.clone()),
         items: &|_| Vec::new(),
+        long: None,
         widget: &|_, _, _| None,
         notice: None,
         status: None,

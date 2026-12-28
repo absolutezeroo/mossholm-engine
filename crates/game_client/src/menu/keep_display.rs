@@ -113,6 +113,7 @@ fn follow_display(
         act: &act,
         value: &|_| None,
         items: &|_| Vec::new(),
+        long: None,
         widget: &|_, _, _| None,
         notice: None,
         status: Some(Status {

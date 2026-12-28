@@ -400,6 +400,10 @@ impl Run<'_> {
                     println!("  ok: {what}");
                     return Ok(());
                 }
+                if view.screen.as_deref() == Some("solo") {
+                    // Among many worlds, its row is built once it is in sight. Refused where it is not listed.
+                    let _ = self.call("game/menu", &format!(r#"{{"reach":"{WORLD}"}}"#));
+                }
                 last = view;
             }
             self.game.check_alive()?;
