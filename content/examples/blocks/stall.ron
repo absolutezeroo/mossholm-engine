@@ -1,8 +1,8 @@
-// Sells a ticket at each press: see `scripts/shop.luau`.
+// Asks how many tickets, on a screen with every choice in sight: see `scripts/shop.luau`.
 (
     color: (200, 150, 60),
     components: [
         interact(action: use),
-        script(id: "examples:shop", params: { "price": 3 }),
+        script(id: "examples:shop", params: { "screen": "examples:stall", "price": 3 }),
     ],
 )
