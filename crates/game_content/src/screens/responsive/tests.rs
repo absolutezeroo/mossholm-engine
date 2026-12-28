@@ -14,7 +14,7 @@ fn layout(src: &str) -> Layout {
 /// What is wrong with a menu's root of this source.
 fn problems(src: &str) -> Vec<String> {
     let mut found = Vec::new();
-    check(&element(src), true, &mut |message| found.push(message));
+    check(&element(src), true, &mut |_, message| found.push(message));
     found
 }
 
@@ -254,7 +254,7 @@ fn the_root_a_button_and_a_mods_screen_have_no_rules() {
     assert_eq!(nested("layout: (width: Px(9))", &button).len(), 1);
     let screen = element(&format!("(kind: Panel, children: [(kind: Panel, {rule})])"));
     let mut found = Vec::new();
-    check(&screen, false, &mut |message| found.push(message));
+    check(&screen, false, &mut |_, message| found.push(message));
     assert_eq!(found, ["only a menu has `responsive` rules"]);
 }
 

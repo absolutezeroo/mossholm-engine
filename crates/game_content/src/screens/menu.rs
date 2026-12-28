@@ -580,15 +580,15 @@ pub fn check_menu(
     let mut look: ScreenLook = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
     let author = Author::new(manifest, textures);
     // Without all of its components, the rest would be told of a look that is not the file's.
-    let placed = components.place(&author, &mut look).map_err(|problems| {
+    let filled = components.place(&author, &mut look).map_err(|problems| {
         let told = |problem: String| error_at(file, problem);
         LoadError::Invalid(problems.into_iter().map(told).collect())
     })?;
-    let author = author.vouching(placed.vouched.clone());
-    let (mut styled, problems) = styles.dress(&author, &placed.origins, &mut look);
+    let author = author.vouching(filled.vouched.clone());
+    let (mut styled, problems) = styles.dress(&author, &filled.origins, &mut look);
     errors.extend(problems.into_iter().map(|problem| error_at(file, problem)));
     styled.extend(
-        (placed.vouched.into_iter())
+        (filled.vouched.into_iter())
             .filter(|(what, _)| *what == "texture")
             .map(|(_, id)| id),
     );
@@ -614,7 +614,7 @@ pub fn check_menu(
         manifest,
         (textures, &styled),
         (&definition, Some(spec)),
-        (&look, &placed.origins),
+        (&look, &filled.origins),
         &mut errors,
     );
     for case in spec.cases {
