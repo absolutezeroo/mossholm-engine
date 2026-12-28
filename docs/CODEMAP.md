@@ -1832,8 +1832,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `debug::remote`, `terrain::chunks::entities`
   - used by: `debug::remote`
 - **`debug::remote::menu`** `crates/game_client/src/debug/remote/menu.rs`: `game/menu`: the menus as a player sees them, and their buttons pressed as a click would: `cargo xtask menu-check` drives the real game through it.
-  - uses: `app_state`, `console`, `debug::remote`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`, `ui::long`
+  - uses: `app_state`, `console`, `debug::remote`, `debug::remote::misplaced`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`, `ui::long`
   - used by: `debug::remote`
+- **`debug::remote::misplaced`** `crates/game_client/src/debug/remote/misplaced.rs`: The buttons a player sees and cannot use well, for `game/menu`: out of the window, cut by what holds them, or under another.
+  - uses: `ui::button`
+  - used by: `debug::remote::menu`
 - **`debug::remote::offscreen`** `crates/game_client/src/debug/remote/offscreen.rs`: The game without a window (`remote.offscreen` in `client.ron`, ADR 0054): the same client, drawing into an image, so that an agent plays and takes screenshots while someone else uses the computer.
   - uses: `debug::remote_settings`
   - used by: `(crate root)`, `debug::remote`, `debug::remote::screenshot`
@@ -2586,7 +2589,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `looks`, `previews`, `ui`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::button::face`, `ui::button::passage`, `ui::theme`
-  - used by: `debug::remote::menu`, `looks`, `menu::options::keys`, `previews`, `screens`, `screens::view`, `sounds::interface`, `ui`, `ui::appear`, `ui::button::face`, `ui::cycler`, `ui::long` and 3 more
+  - used by: `debug::remote::menu`, `debug::remote::misplaced`, `looks`, `menu::options::keys`, `previews`, `screens`, `screens::view`, `sounds::interface`, `ui`, `ui::appear`, `ui::button::face`, `ui::cycler` and 4 more
 - **`ui::button::face`** `crates/game_client/src/ui/button/face.rs`: What a button shows of its state, in a menu as in a screen of a pack: `ButtonFace` is that state, read from the widget and then painted, as the theme's colour and as the texture a look gives it.
   - uses: `game_content::screens::look`, `ui::button`, `ui::button::passage`, `ui::theme`
   - used by: `looks`, `screens::view`, `ui::button`, `ui::button::passage`
