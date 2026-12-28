@@ -619,7 +619,10 @@ As written, C5b says this, which the plan left open:
 
 ## C6: striking
 
-A decision record first: it is the first rule in which one player acts on another. Proposed there:
+**ADR 0101, Proposed 2026-12-28, waits for the owner; no code before.** Where it differs from what follows, it wins: the time a blow
+lands is the item's (`lands_s`), not the clip's; the client says how late it saw the others; `arc` and `lands_s` are sent too; creatures, which
+exist by now, are struck from the start.
+
 
 ```ron
 // items/wooden_sword.ron
