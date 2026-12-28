@@ -894,7 +894,9 @@ impl Checks<'_> {
             }
             CreatureTest::On(blocks) => self.blocks_of(at, blocks, known),
             CreatureTest::InFluid | CreatureTest::UnderSky => {}
-            CreatureTest::HarmedWithin(s) => self.within(at, *s, HARMED_S_RANGE),
+            CreatureTest::HarmedWithin(s) => {
+                self.within(at, *s, HARMED_S_RANGE);
+            }
             CreatureTest::GroupOf(count) => {
                 if own.group.is_empty() {
                     self.refuse(format!("`{at}`: it keeps to nobody without `group`"));
