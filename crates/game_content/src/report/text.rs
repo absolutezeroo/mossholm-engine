@@ -208,8 +208,14 @@ impl TypeReport {
         for (component, written) in &self.components {
             let _ = writeln!(out, "  component {component}: {written}");
         }
+        if let Some(slots) = self.slots {
+            let _ = writeln!(out, "  holds stacks: {slots} slots");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
+        }
+        for alias in &self.property_aliases {
+            let _ = writeln!(out, "  property alias: {} -> {}", alias.from, alias.to);
         }
         for alias in &self.value_aliases {
             let _ = writeln!(

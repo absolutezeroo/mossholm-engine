@@ -461,7 +461,7 @@ impl BlockRegistry {
     }
 
     /// This registry without its types' aliases: what a snapshot carries, so what
-    /// a network client runs with. Aliases (`aliases`, `value_aliases`) only serve the
+    /// a network client runs with. Aliases (`aliases`, `property_aliases`, `value_aliases`) only serve the
     /// resolution of a world's rows (`game_content::blocks::assign_block_ids`); a world's registry
     /// keeps the content's, read by nothing, so it equals a snapshot's registry only
     /// `without_aliases`.
@@ -470,6 +470,7 @@ impl BlockRegistry {
         let mut registry = self.clone();
         for entry in &mut registry.types {
             entry.aliases.clear();
+            entry.property_aliases.clear();
             entry.value_aliases.clear();
         }
         registry

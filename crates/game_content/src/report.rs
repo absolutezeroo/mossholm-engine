@@ -23,12 +23,13 @@
 
 mod compare;
 mod size;
+mod stored;
 #[cfg(test)]
 mod tests;
 mod text;
 mod types;
 
-pub use compare::{Change, compare_reports, render_changes};
+pub use compare::{Capacity, Change, compare_reports, render_changes};
 
 use std::collections::BTreeMap;
 
@@ -42,7 +43,7 @@ use crate::content_hash::{
 use crate::gauges::GaugeTable;
 use crate::modes::ModeTable;
 use crate::recipes::RecipeTable;
-use crate::screens::ScreenDefs;
+use crate::screens::{ScreenDefs, SlotHolder};
 use crate::skies::PackSkies;
 use crate::{
     ParseError,
@@ -67,8 +68,9 @@ use types::{keep_longest, type_report};
 /// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
 /// each body says; 21: each type's components as written, and a shape digest of shapes alone;
 /// 22: the screen definitions, ADR 0071; 23: the skies' rules, ADR 0080;
-/// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092; 26: the modes, ADR 0099).
-pub const REPORT_FORMAT: u32 = 26;
+/// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092; 26: the modes, ADR 0099; 27: former names of properties, how much
+/// each block keeps, and a digest of each state's shapes).
+pub const REPORT_FORMAT: u32 = 27;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -244,8 +246,15 @@ pub struct TypeReport {
     /// `light when lit=true` in a permutation); empty when the report was made from a registry
     /// alone. Since format 17.
     pub components: BTreeMap<String, String>,
+    /// The most its `reservoir` keeps (ADR 0098), in thousandths of a source; `None`: it has none, or the
+    /// report was made from a registry alone.
+    pub reservoir: Option<u32>,
+    /// The slots its `container` shows (ADR 0088); `None` likewise.
+    pub slots: Option<u32>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
+    /// Former names of its properties, sorted.
+    pub property_aliases: Vec<PropertyAliasReport>,
     /// Removed values mapped to current ones, sorted.
     pub value_aliases: Vec<ValueAliasReport>,
     /// Each of its states, in state index order (not a world's alias rows of them).
@@ -269,6 +278,10 @@ pub struct StateReport {
     pub key: String,
     /// Its flags' names, in bit order ([`flag_names`](crate::describe::flag_names)).
     pub flags: Vec<String>,
+    /// BLAKE3 (12 hex digits) of what bodies meet of it, its corner and connected variants included.
+    pub collision: String,
+    /// The same of its other shapes: what is aimed at, offered to neighbours, hidden, and needed to stand.
+    pub shapes: String,
     /// What each face offers (`none`, `full`, `footprint`), in `Face::ALL` order (west, east,
     /// down, up, north, south: [`FACE_NAMES`](crate::describe::FACE_NAMES)).
     pub support: Vec<String>,
@@ -295,6 +308,14 @@ pub struct PropertyReport {
     pub name: String,
     pub values: Vec<String>,
     pub default: String,
+}
+
+/// A property alias: keys that write `from` name the property `to`.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PropertyAliasReport {
+    pub from: String,
+    pub to: String,
 }
 
 /// A value alias: `property`'s removed value `from` resolves to `to`.
@@ -543,6 +564,10 @@ impl ContentReport {
                 .get(&block.name)
                 .cloned()
                 .unwrap_or_default();
+            block.reservoir = (packs.rules.reservoirs.get(&block.name)).map(|rule| rule.holds);
+            block.slots = (packs.rules.containers.get(&block.name))
+                .and_then(|screen| packs.screens.get(packs.screens.number_of(screen)?))
+                .map(|(_, screen)| u32::from(screen.slots_of(SlotHolder::Block)));
         }
         report.tags = packs
             .tags

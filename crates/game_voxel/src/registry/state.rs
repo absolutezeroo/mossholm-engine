@@ -47,8 +47,8 @@ pub struct PropertyDef {
 
 /// One block type, as the content declares it: its name (`namespace:path`), its properties
 /// sorted by name, the value number of each in its default state, and how keys of older
-/// packs resolve to it: the block names it replaces (`aliases`) and removed
-/// values mapped to current ones (`value_aliases`). The registry only keeps the aliases for
+/// packs resolve to it: the block names it replaces (`aliases`), former names of its
+/// properties (`property_aliases`) and removed values mapped to current ones (`value_aliases`). The registry only keeps the aliases for
 /// the resolution (`game_content::blocks::assign_block_ids`); it never reads them.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct BlockTypeDef {
@@ -56,6 +56,7 @@ pub struct BlockTypeDef {
     pub properties: Vec<PropertyDef>,
     pub default: Vec<u16>,
     pub aliases: Vec<String>,
+    pub property_aliases: Vec<PropertyAlias>,
     pub value_aliases: Vec<ValueAlias>,
     /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
     /// one group connect to each other (connected blocks; their shapes come with B3).
@@ -181,6 +182,13 @@ pub struct Branching {
 
 /// The most groups a type's sides may join (ADR 0041; the snapshot's bound).
 pub const MAX_JOINS: usize = 16;
+
+/// A former name of a property and the name it has today.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PropertyAlias {
+    pub from: String,
+    pub to: String,
+}
 
 /// A removed value of a property and the current value its keys resolve to.
 #[derive(Clone, PartialEq, Eq, Debug)]

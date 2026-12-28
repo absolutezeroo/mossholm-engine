@@ -197,7 +197,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 26
+content report, format 27
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -285,10 +285,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 26: write a new one with --out")
+            .starts_with("report format 1, this build reads format 27: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 26)"),
+        ContentReport::from_ron("(format: 27)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -374,8 +374,8 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     for change in &expected {
         assert!(changes.contains(change), "{change:?} not in {changes:#?}");
     }
-    // The lamp's states changed, not its shapes (states are compared one by one only when
-    // their number is kept).
+    // The lamp's states changed, not its shapes (each is compared with the one its key
+    // names now).
     assert!(!changes.contains(&Change::ShapesChanged {
         block: "mossholm:lamp".to_owned()
     }));
@@ -456,7 +456,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 26\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 27\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -823,9 +823,10 @@ fn a_branching_changed_is_a_note() {
     );
     let changes = compare_reports(&new, &later);
     assert!(
-        changes
-            .iter()
-            .any(|change| matches!(change, Change::ShapesChanged { .. }) && change.is_risk()),
+        changes.iter().any(
+            |change| matches!(change, Change::CollisionChanged { states: 2, .. })
+                && change.is_risk()
+        ),
         "{changes:#?}"
     );
     assert!(changes.contains(&Change::BranchingChanged {
@@ -973,4 +974,231 @@ fn what_a_sky_says_is_written_and_compared() {
         .map(ToString::to_string)
         .collect();
     assert_eq!(told, ["worlds' sky: a:a -> none", "sky removed: a:a"]);
+}
+
+/// The blocks of the engine pack and `file`, compared with those and `later`.
+fn compared(file: (&str, &str), later: (&str, &str)) -> Vec<Change> {
+    let report = |file| ContentReport::of_pack(&load_pack(&[AIR, STONE, file]), None);
+    let (old, new) = (report(file), report(later));
+    assert_eq!(
+        ContentReport::from_ron(&new.to_ron().unwrap()).unwrap(),
+        new
+    );
+    compare_reports(&old, &new)
+        .into_iter()
+        .filter(|change| !matches!(change, Change::Total { .. } | Change::LongestKey { .. }))
+        .collect()
+}
+
+/// The lines of `changes`, each marked as the report does.
+fn marked(changes: &[Change]) -> Vec<String> {
+    render_changes(changes)
+        .lines()
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A property renamed with its alias is no risk and changes no state; without it, its values are lost.
+#[test]
+fn a_property_renamed_is_no_risk_when_its_alias_says_so() {
+    let door = |property: &str, aliases: &str| {
+        format!(
+            r#"(color: (1, 1, 1), properties: {{ "{property}": bool }}, {aliases}
+                permutations: [(when: {{ "{property}": true }}, components: [light(level: 3)])])"#
+        )
+    };
+    let old = door("open", "");
+    let new = door("opened", r#"property_aliases: { "open": "opened" },"#);
+    assert_eq!(
+        marked(&compared(("door.ron", &old), ("door.ron", &new))),
+        ["note  mossholm:door: property renamed: open -> opened; stored keys keep its value"]
+    );
+    let report = ContentReport::of_pack(&load_pack(&[AIR, ("door.ron", &new)]), None);
+    assert!(
+        report
+            .to_text()
+            .contains("  property alias: open -> opened\n")
+    );
+    // Both are placed closed, and one of them was open.
+    assert_eq!(
+        marked(&compared(
+            ("door.ron", &old),
+            ("door.ron", &door("opened", ""))
+        )),
+        [
+            "note  mossholm:door: property added: opened; stored keys take its default false",
+            "risk  mossholm:door: property removed: open; stored keys lose its value",
+            "note  mossholm:door: 1 state(s) fewer among those placed: mossholm:door[open=false] \
+             is mossholm:door[opened=false] now",
+            "note  mossholm:door: light changed on 1 state(s)",
+        ]
+    );
+    // The next version forgets the oldest name: worlds not opened since lose it.
+    assert_eq!(
+        marked(&compared(
+            ("door.ron", &new),
+            ("door.ron", &door("opened", ""))
+        )),
+        ["risk  mossholm:door: property alias removed: open; keys that write it lose its value"]
+    );
+}
+
+/// A block renamed is compared with the one that claims it, state by state.
+#[test]
+fn a_renamed_block_is_compared_with_the_one_that_claims_it() {
+    let plate = |height: u8, alias: &str| {
+        format!(
+            r#"(color: (1, 1, 1), aliases: [{alias}], properties: {{ "wet": bool }}, components: [
+                shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))], permutations: [(when: {{ "wet": true }},
+                components: [shape(collision: boxes([(0, 0, 0, 16, {height}, 16)]))])])"#
+        )
+    };
+    let claims = r#""mossholm:plate", "core:plate""#;
+    let old = plate(8, "");
+    let same = compared(("plate.ron", &old), ("tile.ron", &plate(8, claims)));
+    assert_eq!(
+        marked(&same),
+        [
+            "note  block type removed: mossholm:plate; its rows resolve to mossholm:tile through \
+             an alias",
+            "note  block type added: mossholm:tile",
+        ]
+    );
+    let lower = compared(("plate.ron", &old), ("tile.ron", &plate(4, claims)));
+    let block = "mossholm:tile (was mossholm:plate)".to_owned();
+    assert!(
+        lower.contains(&Change::CollisionChanged {
+            block: block.clone(),
+            states: 1,
+            first: "mossholm:plate[wet=true]".to_owned(),
+        }),
+        "{lower:#?}"
+    );
+    assert!(lower.iter().any(Change::is_risk));
+    // The names the old one answered to are to be claimed too.
+    let forgets = compared(
+        ("plate.ron", &old),
+        ("tile.ron", &plate(8, r#""mossholm:plate""#)),
+    );
+    assert!(forgets.contains(&Change::AliasRemoved {
+        block,
+        alias: "core:plate".to_owned(),
+    }));
+}
+
+/// A former value that comes to another one than it did is a risk; one that follows its target is not.
+#[test]
+fn an_alias_that_moves_is_a_risk() {
+    let lamp = |values: &str, pink: &str, more: &str| {
+        format!(
+            r#"(color: (1, 1, 1), properties: {{ "tint": enum([{values}]), "lit": bool, "wet": bool }},
+                value_aliases: {{ "tint": {{ "pink": "{pink}"{more} }} }})"#
+        )
+    };
+    let old = lamp(r#""red", "blue""#, "red", "");
+    let moved = compared(
+        ("lamp.ron", &old),
+        ("lamp.ron", &lamp(r#""red", "blue""#, "blue", "")),
+    );
+    assert_eq!(
+        marked(&moved),
+        ["risk  mossholm:lamp: alias moved: tint=pink came to red, and comes to blue now"]
+    );
+    // The value it came to is gone, and comes to the same one.
+    let follows = lamp(r#""green", "blue""#, "blue", r#", "red": "blue""#);
+    let followed = compared(("lamp.ron", &old), ("lamp.ron", &follows));
+    assert!(!followed.iter().any(Change::is_risk), "{followed:#?}");
+    // The same of a property.
+    let named = |target: &str| {
+        old.replace(
+            "value_aliases",
+            &format!(r#"property_aliases: {{ "on": "{target}" }}, value_aliases"#),
+        )
+    };
+    let moved = compared(("lamp.ron", &named("lit")), ("lamp.ron", &named("wet")));
+    assert_eq!(
+        marked(&moved),
+        ["risk  mossholm:lamp: alias moved: on came to lit, and comes to wet now"]
+    );
+}
+
+/// A value alias taken away is a risk, unless the value is back.
+#[test]
+fn a_value_alias_removed_is_a_risk() {
+    let lamp = |values: &str, aliases: &str| {
+        format!(
+            r#"(color: (1, 1, 1), properties: {{ "tint": enum([{values}]) }},
+                value_aliases: {{ {aliases} }})"#
+        )
+    };
+    let old = lamp(r#""red", "blue""#, r#""tint": { "pink": "red" }"#);
+    let removed = |later: &str| {
+        compared(("lamp.ron", &old), ("lamp.ron", later))
+            .iter()
+            .any(|change| matches!(change, Change::ValueAliasRemoved { .. }) && change.is_risk())
+    };
+    assert!(removed(&lamp(r#""red", "blue""#, "")));
+    assert!(!removed(&lamp(r#""red", "blue", "pink""#, "")));
+}
+
+/// Less room in a block is a risk that says how much is over, more is a note, and none left leaves what was
+/// there out of reach.
+#[test]
+fn a_smaller_store_says_what_is_over() {
+    let report = |components: &str| {
+        let block =
+            format!("(color: (1, 1, 1), components: [push(reaction: stays), {components}])");
+        let mut files: Vec<(&str, &str)> = GAME_BLOCK_FILES.to_vec();
+        files.push(("probe.ron", &block));
+        ContentReport::of_packs(&shipped_with(&files).unwrap(), None)
+    };
+    let changed = |old: &str, new: &str| -> Vec<String> {
+        let changes = compare_reports(&report(old), &report(new));
+        let stores = changes
+            .iter()
+            .filter(|change| matches!(change, Change::CapacityChanged { .. }))
+            .cloned()
+            .collect::<Vec<_>>();
+        marked(&stores)
+    };
+    let (large, small) = ("reservoir(holds: 8000)", "reservoir(holds: 4000)");
+    let probe = "mossholm_survival:probe";
+    assert_eq!(
+        changed(large, small),
+        [format!(
+            "risk  {probe}: reservoir: 8000 -> 4000 thousandths of a source; a full one keeps 4000 \
+             too many, and takes no more before it has room"
+        )]
+    );
+    assert_eq!(
+        changed(small, large),
+        [format!(
+            "note  {probe}: reservoir: 4000 -> 8000 thousandths of a source"
+        )]
+    );
+    assert_eq!(
+        changed(small, ""),
+        [format!(
+            "risk  {probe}: reservoir: 4000 -> none thousandths of a source; what those placed hold \
+             stays stored, out of reach"
+        )]
+    );
+    let chest = r#"interact(action: use), container(screen: "mossholm_survival:chest")"#;
+    let dropper = r#"interact(action: use), container(screen: "mossholm_survival:dropper")"#;
+    let slots = |components: &str| {
+        let report = report(components);
+        let probe = report.blocks.iter().find(|block| block.name == probe);
+        probe.unwrap().slots.unwrap()
+    };
+    let (many, few) = (slots(chest), slots(dropper));
+    assert!(many > few, "{many} {few}");
+    assert_eq!(
+        changed(chest, dropper),
+        [format!(
+            "risk  {probe}: container: {many} -> {few} slots; what lies in the last {} is kept and \
+             not shown, until the block is broken",
+            many - few
+        )]
+    );
 }

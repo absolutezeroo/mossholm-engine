@@ -332,7 +332,7 @@ const KINDS: [Kind; 48] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 21] = [
+const NOT_IN_PACKS: [(&str, &str); 22] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -341,6 +341,7 @@ const NOT_IN_PACKS: [(&str, &str); 21] = [
     ("ContentReport", REPORT),
     ("Format", REPORT),
     ("PackReport", REPORT),
+    ("PropertyAliasReport", REPORT),
     ("PropertyReport", REPORT),
     ("SkyReport", REPORT),
     ("StateReport", REPORT),

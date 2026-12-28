@@ -547,6 +547,33 @@ the order, since none may look every tick (INV-30). **The first four are written
 
 Left out: how fast a stack goes, and by which side it came; a script told of the count itself.
 
+## B1: what an update of a pack does to placed blocks
+
+Asked by the owner in `docs/design/gameplay/MOSSHOLM_BLOCK_COMPONENTS.md`. Written 2026-12-28, not built nor run yet.
+`cargo xtask content-report --out old.ron` before the update, `--against old.ron` after: nothing is read of a world,
+nor written to it.
+
+| Case | What the report says |
+|---|---|
+| A block renamed with `aliases` | compared with the one that claims it, called `new (was old)`; nothing more when all is the same |
+| Renamed without | risk: its blocks become placeholders |
+| A property renamed with `property_aliases` | note: the values are kept |
+| Renamed without | risk: the property is removed, and how many states are left fewer |
+| Its values changed too | read by today's name of the property, then by `value_aliases` |
+| Two properties made one | the first former name in byte order is kept, the other is a property removed |
+| An alias of a block, a property or a value taken away | risk: worlds not opened since lose it; none when the name or the value is back |
+| An alias that comes to another value or property than it did | risk; none when its target was itself renamed that way |
+| Another collision | risk, with how many states and the first |
+| Selection, support or occlusion alone | risk, said apart |
+| A tank of 8,000 made one of 4,000 | risk: a full one keeps 4,000 too many and takes no more before it has room. Nothing is lost |
+| A container with fewer slots | risk: what lies past them is kept and not shown, until the block is broken |
+| Either taken off the block | risk: what is in it stays stored, out of reach |
+| More room | note |
+| Another texture | nothing but the count of texture layers |
+
+Left out: how many blocks of a world it touches (`world-check` reads a world, this does not); which fluids a tank no
+longer accepts, said as a change of its component.
+
 ## Hostile use
 
 `/why`, `game/blocks` and the trace tell where things are: a right of its own, never in what a visitor or a plain

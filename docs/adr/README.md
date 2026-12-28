@@ -48,7 +48,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0030 | [Load-test bots in a `game_bots` crate, measured through server tick histograms](0030-load-test-bots-and-server-tick-histograms.md) | Accepted (2026-12-23) |
 | 0031 | [Commands, capabilities and ranked roles, noclip and spectator](0031-commands-capabilities-and-ranked-roles-noclip-and-spectator.md) | Accepted |
 | 0032 | [Player interest management: a server grid of chunk columns drives replication visibility, then distance bands and a visible cap for crowds](0032-player-interest-management-by-cell-grid.md) | Accepted (2026-12-23) |
-| 0033 | [Block states as resolved ids, blocks composed of typed components, placement by inputs](0033-block-states-and-components.md) | Accepted (2026-12-23) (its component schema is refined by `reports/Modular block components.md`; `becomes` amendment Proposed 2026-12-23) |
+| 0033 | [Block states as resolved ids, blocks composed of typed components, placement by inputs](0033-block-states-and-components.md) | Accepted (2026-12-23) (its component schema is refined by `reports/Modular block components.md`; `becomes` amendment Proposed 2026-12-23, `property_aliases` amendment Proposed 2026-12-28) |
 | 0034 | [Block shapes per consumer on a 1/16 grid, one local frame](0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md) | Accepted (2026-12-17) |
 | 0035 | [Placement resolved from the aimed cell by one shared function](0035-placement-resolved-from-the-aimed-cell.md) | Accepted (2026-12-17) |
 | 0036 | [Two-part cells: halves as states, a second layer per chunk](0036-two-part-cells-halves-as-states-a-second-layer-per-chunk.md) | Accepted (2026-12-17) |
