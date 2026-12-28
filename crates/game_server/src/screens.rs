@@ -242,7 +242,7 @@ pub(crate) fn send_screens(
         if session.is_unsettled()
             && let Some((_, open)) = (session.current()).and_then(|open| screens.defs.get(open))
         {
-            session.settle(open);
+            session.settle_offers(open);
         }
         if session.untold.is_empty() {
             continue;
