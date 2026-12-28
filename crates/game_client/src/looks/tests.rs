@@ -344,7 +344,8 @@ fn a_component_of_another_pack_reaches_every_use() {
     );
 
     let more = changed.replace(r#"["yes"],"#, r#"["yes", "more"],"#);
-    let more = more.replace(r#"(text: "$yes")"#, r#"(text: "$more")"#);
+    let words = r#"(kind: Text(text: "$yes"))"#;
+    let more = more.replace(words, &format!(r#"{words}, (kind: Text(text: "$more"))"#));
     std::fs::write(&file, more).unwrap();
     let (menus, _, errors) = load(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
