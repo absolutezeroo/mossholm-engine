@@ -437,6 +437,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **Named styles** (`content/mossholm_survival/assets/ui/styles.ron`, `docs/specs/ui-styles.md`): every menu's
     bright and dark buttons look as they did. Another texture written once in `action` shows, at the next
     start, on Solo's Play, the creation form's Create and the pause's Resume alike.
+    **Components** (`content/mossholm_survival/assets/ui/components/`, `docs/specs/ui-components.md`): Solo's four
+    questions (delete, remove what is missing, repair, new land) and the options' rows look as they did, in wide
+    and narrow windows; only Delete has its bin and its red word, and the other questions have no empty room there.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

@@ -55,15 +55,10 @@
                                     (
                                         kind: Template(of: "setting"),
                                         children: [(
-                                            kind: Panel,
-                                            image: "mh_page", slice: 8, layout: (gap: 12, center: true, padding: 12, width: Percent(100), responsive: [
-                                                (when: (max_width: 760), direction: Column),
-                                            ]),
-                                            children: [
-                                                (
-                                                    kind: Panel,
-                                                    layout: (direction: Column, width: Percent(100), grow: true),
-                                                    children: [
+                                            kind: Component(
+                                                of: "row",
+                                                parts: {
+                                                    "words": [
                                                         (
                                                             kind: Panel,
                                                             layout: (gap: 14),
@@ -75,11 +70,7 @@
                                                         (kind: Text(value: "explanation", size: 16, color: "faint_text")),
                                                         (kind: Text(value: "error", size: 15, color: "notice_text")),
                                                     ],
-                                                ),
-                                                (
-                                                    kind: Panel,
-                                                    layout: (gap: 12, center: true),
-                                                    children: [
+                                                    "controls": [
                                                         (
                                                             kind: Panel,
                                                             layout: (direction: Column, center: true),
@@ -92,58 +83,40 @@
                                                             children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
                                                         ),
                                                     ],
-                                                ),
-                                            ],
+                                                },
+                                            ),
                                         )],
                                     ),
                                     (
                                         kind: Template(of: "keys-help"),
                                         children: [(
-                                            kind: Panel,
-                                            image: "mh_page", slice: 8, layout: (gap: 12, center: true, padding: 12, width: Percent(100), responsive: [
-                                                (when: (max_width: 760), direction: Column),
-                                            ]),
-                                            children: [
-                                                (
-                                                    kind: Panel,
-                                                    layout: (direction: Column, width: Percent(100), grow: true),
-                                                    children: [(kind: Text(text: "mossholm.options.keys.help", size: 16, color: "faint_text"))],
-                                                ),
-                                                (
-                                                    kind: Panel,
-                                                    layout: (gap: 12, center: true),
-                                                    children: [
+                                            kind: Component(
+                                                of: "row",
+                                                parts: {
+                                                    "words": [(kind: Text(text: "mossholm.options.keys.help", size: 16, color: "faint_text"))],
+                                                    "controls": [
                                                         (
                                                             kind: Button(on_click: [Do("reset-keys")]),
                                                             layout: (width: Px(140), height: Px(38)),
                                                             children: [(kind: Text(text: "mossholm.options.keys.reset_all", size: 20))],
                                                         ),
                                                     ],
-                                                ),
-                                            ],
+                                                },
+                                            ),
                                         )],
                                     ),
                                     (
                                         kind: Template(of: "key"),
                                         children: [(
-                                            kind: Panel,
-                                            image: "mh_page", slice: 8, layout: (gap: 12, center: true, padding: 12, width: Percent(100), responsive: [
-                                                (when: (max_width: 760), direction: Column),
-                                            ]),
-                                            children: [
-                                                (
-                                                    kind: Panel,
-                                                    layout: (direction: Column, width: Percent(100), grow: true),
-                                                    children: [
+                                            kind: Component(
+                                                of: "row",
+                                                parts: {
+                                                    "words": [
                                                         (kind: Text(value: "label", size: 20)),
                                                         (kind: Text(value: "shared", size: 15, color: "notice_text")),
                                                         (kind: Text(value: "taken", size: 15, color: "notice_text")),
                                                     ],
-                                                ),
-                                                (
-                                                    kind: Panel,
-                                                    layout: (gap: 12, center: true),
-                                                    children: [
+                                                    "controls": [
                                                         (
                                                             kind: Button(on_click: [Do("keep-here")]),
                                                             layout: (width: Px(140), height: Px(38)),
@@ -165,8 +138,8 @@
                                                             children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
                                                         ),
                                                     ],
-                                                ),
-                                            ],
+                                                },
+                                            ),
                                         )],
                                     ),
                                 ],

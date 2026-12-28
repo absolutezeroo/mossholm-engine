@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::component::Components;
 use super::load::{LookCheck, error_at, parse};
 use super::style::{Author, Styles};
 use super::{
@@ -556,8 +557,8 @@ pub fn menu_texture_ids<S: AsRef<str>>(pack: &str, names: &[S]) -> Vec<String> {
         .collect()
 }
 
-/// A pack's look of the menu `spec`, from the text of `file`: whole, or refused whole. Its styles are
-/// already in its elements, as if each had been written out by hand.
+/// A pack's look of the menu `spec`, from the text of `file`: whole, or refused whole. The
+/// components it uses and its styles are already in it, as if each element had been written out by hand.
 ///
 /// # Errors
 ///
@@ -568,6 +569,7 @@ pub fn check_menu(
     src: &str,
     manifest: &PackManifest,
     textures: &BTreeSet<String>,
+    components: &Components,
     styles: &Styles,
 ) -> Result<ScreenLook, LoadError> {
     let mut errors = Errors::new();
@@ -576,8 +578,20 @@ pub fn check_menu(
         return Err(LoadError::Invalid(vec![error_at(file, message)]));
     }
     let mut look: ScreenLook = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
-    let (styled, problems) = styles.dress(&Author::new(manifest, textures), &mut look);
+    let author = Author::new(manifest, textures);
+    // Without all of its components, the rest would be told of a look that is not the file's.
+    let placed = components.place(&author, &mut look).map_err(|problems| {
+        let told = |problem: String| error_at(file, problem);
+        LoadError::Invalid(problems.into_iter().map(told).collect())
+    })?;
+    let author = author.vouching(placed.vouched.clone());
+    let (mut styled, problems) = styles.dress(&author, &placed.origins, &mut look);
     errors.extend(problems.into_iter().map(|problem| error_at(file, problem)));
+    styled.extend(
+        (placed.vouched.into_iter())
+            .filter(|(what, _)| *what == "texture")
+            .map(|(_, id)| id),
+    );
     let definition = ScreenDef {
         slots: spec
             .slots
@@ -600,7 +614,7 @@ pub fn check_menu(
         manifest,
         (textures, &styled),
         (&definition, Some(spec)),
-        &look,
+        (&look, &placed.origins),
         &mut errors,
     );
     for case in spec.cases {
@@ -799,6 +813,7 @@ mod tests {
             src,
             &manifest,
             &textures,
+            &Components::default(),
             &Styles::default(),
         )
         .map_err(|error| error.to_string())

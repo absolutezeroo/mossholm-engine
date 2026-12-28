@@ -1,0 +1,43 @@
+// What a menu asks before it does something: the lines of the question, then the two answers.
+(
+    texts: ["yes"],
+    actions: ["yes", "no"],
+    images: {
+        // Before the word of the first answer.
+        "icon": Optional(None),
+    },
+    styles: {
+        // Of that word.
+        "yes": Optional(None),
+    },
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 7),
+        children: [
+            (
+                kind: List(of: "question"),
+                layout: (direction: Column, gap: 7),
+                children: [(kind: Text(value: "line", color: "notice_text"))],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 14),
+                children: [
+                    (
+                        kind: Button(on_click: [Do("$yes")]),
+                        layout: (width: Px(132), gap: 8),
+                        children: [
+                            (kind: Image(texture: "$icon"), layout: (width: Px(16), height: Px(16))),
+                            (kind: Text(text: "$yes"), style: "$yes"),
+                        ],
+                    ),
+                    (
+                        kind: Button(on_click: [Do("$no")]),
+                        layout: (width: Px(132), gap: 8),
+                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

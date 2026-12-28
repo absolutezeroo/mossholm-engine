@@ -573,6 +573,17 @@ pack's words. `Said` tells a property left out (inherited) from one written `Non
 `Styles::dress`, called by `check_menu` before its checks, puts them into the elements and leaves no `style` nor
 `set`. Screens and displays refuse both, so far. Tests: `src/screens/style/tests.rs`.
 
+**Components** (`src/screens/component.rs`, `component/read.rs`, `component/place.rs`, spec `docs/specs/ui-components.md`):
+`Components::read` reads the `assets/ui/components/` of a set of packs. Each file is judged by what its author may
+name, and its names made whole; then `settled` takes off what cannot be used until nothing is wrong, so that
+placing never meets a cycle. `Components::place`, called by `check_menu` before the styles, writes the elements of
+each use in the menu, counted as they are written.
+
+What it hands on: `Vouched`, the names a component's author may use and the menu's may not, which `Author::vouching`
+then accepts; and `Origins`, the components each element came from, in the order the checks meet them, for their
+messages. A check that walks a look keeps that order. A look without components has neither.
+Tests: `src/screens/component/tests.rs`.
+
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the

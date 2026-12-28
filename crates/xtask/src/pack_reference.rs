@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 47] = [
+const KINDS: [Kind; 48] = [
     kind(
         "pack",
         "pack.ron",
@@ -304,6 +304,12 @@ const KINDS: [Kind; 47] = [
         "assets/screens/<name>.ron",
         "ScreenLook",
         "A screen, on the client's side: its layout.",
+    ),
+    kind(
+        "ui-components",
+        "assets/ui/components/<name>.ron",
+        "ComponentFile",
+        "Elements put together once, for the menus that use them.",
     ),
     kind(
         "catalogue",

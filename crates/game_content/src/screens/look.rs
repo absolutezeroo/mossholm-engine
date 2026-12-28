@@ -1,9 +1,13 @@
 //! `assets/screens/<name>.ron`: how a screen looks: [`Element`]s nested in one another.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
+use super::component::Place;
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
+use crate::named::unique_names;
 
 /// Contents of a look file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
@@ -342,6 +346,33 @@ pub enum ElementKind {
     /// where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
     /// menu only.
     Template { of: String },
+    /// The elements of a file of `assets/ui/components/`, in the place of this one. In a menu, or in another
+    /// component. The element says nothing else but its `visible_if`.
+    Component {
+        /// The name of the file: `stem` of this pack, or `pack:stem`.
+        of: String,
+        /// The key of the language files of each of its texts.
+        #[serde(default, deserialize_with = "unique_names")]
+        texts: BTreeMap<String, String>,
+        /// What each of its actions is, as in a `Do`.
+        #[serde(default, deserialize_with = "unique_names")]
+        actions: BTreeMap<String, String>,
+        /// Its textures. One left out is the component's own choice, `None` turns it off.
+        #[serde(default, deserialize_with = "unique_names")]
+        images: BTreeMap<String, Option<String>>,
+        /// Its styles, left out or turned off in the same way.
+        #[serde(default, deserialize_with = "unique_names")]
+        styles: BTreeMap<String, Option<String>>,
+        /// The elements that go in each of its parts, written as anywhere in this file.
+        #[serde(default, deserialize_with = "unique_names")]
+        parts: BTreeMap<String, Vec<Element>>,
+        /// What it says of where it stands, over what the component says.
+        #[serde(default)]
+        place: Place,
+    },
+    /// Where a component puts the elements it is given under the name `of`. In a file of
+    /// `assets/ui/components/` only. The element says nothing else.
+    Part { of: String },
 }
 
 fn one_row() -> u16 {

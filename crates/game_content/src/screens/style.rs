@@ -18,12 +18,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer};
 
+use super::component::Origins;
 use super::look::{ButtonTextures, Element, ElementKind, ScreenLook};
 use crate::named::unique_names;
 
 mod read;
 
-pub(super) use read::Author;
+pub(super) use read::{Author, Vouched};
 pub use read::{MAX_STYLE_DEPTH, MAX_STYLE_ENTRIES, StylePack};
 
 /// Contents of `assets/ui/styles.ron`.
@@ -147,7 +148,7 @@ impl Style {
     }
 
     /// Every texture it draws.
-    fn pictures(&self) -> impl Iterator<Item = &String> {
+    pub(super) fn pictures(&self) -> impl Iterator<Item = &String> {
         let states = self.textures.get().map(|textures| {
             [
                 &textures.normal,
@@ -215,16 +216,40 @@ pub struct Styles {
 }
 
 impl Styles {
+    /// The whole name of the style `author` calls `name`, when there is one.
+    pub(super) fn whole_name(&self, author: &Author<'_>, name: &str) -> Result<String, String> {
+        self.named(author, name)?;
+        author.id("style", name)
+    }
+
+    /// The colour `author` writes `said`.
+    pub(super) fn color(&self, author: &Author<'_>, said: &str) -> Result<String, String> {
+        author.color(said, &self.colors)
+    }
+
+    /// `set` as [`Author::settled`] leaves it.
+    pub(super) fn settled(
+        &self,
+        author: &Author<'_>,
+        set: Style,
+        problems: &mut Vec<String>,
+    ) -> Style {
+        author.settled(set, &self.colors, problems)
+    }
+
     /// Puts the styles of a menu of `author` into its elements, which say none after that. The textures
-    /// they brought, and every problem.
+    /// they brought, and every problem, with where the element came from (`origins`).
     pub(super) fn dress(
         &self,
         author: &Author<'_>,
+        origins: &Origins,
         look: &mut ScreenLook,
     ) -> (BTreeSet<String>, Vec<String>) {
         let mut dressing = Dressing {
             styles: self,
             author,
+            origins,
+            elements: 0,
             brought: BTreeSet::new(),
             problems: Vec::new(),
         };
@@ -249,6 +274,9 @@ impl Styles {
 struct Dressing<'a> {
     styles: &'a Styles,
     author: &'a Author<'a>,
+    origins: &'a Origins,
+    /// Those met so far.
+    elements: usize,
     brought: BTreeSet<String>,
     problems: Vec<String>,
 }
@@ -257,6 +285,8 @@ impl Dressing<'_> {
     /// Dresses `element` and those inside it. `words`: what the nearest Button with a style around it
     /// says of its texts.
     fn element(&mut self, element: &mut Element, words: &Said<StyleText>) {
+        let (index, told) = (self.elements, self.problems.len());
+        self.elements += 1;
         let (name, set) = (element.style.take(), element.set.take());
         let styled = name.is_some() || set.is_some();
         let style = self.style(name.as_deref(), set);
@@ -317,6 +347,9 @@ impl Dressing<'_> {
             );
         if element.slice.is_none() && textured {
             element.slice = style.slice.get().copied();
+        }
+        for problem in self.problems.iter_mut().skip(told) {
+            *problem = self.origins.tell(index, std::mem::take(problem));
         }
         for child in &mut element.children {
             self.element(child, &words);

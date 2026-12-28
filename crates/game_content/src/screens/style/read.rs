@@ -24,6 +24,9 @@ pub struct StylePack<'a> {
     pub src: &'a str,
 }
 
+/// Whole names that were judged where they were written, with what each is of (`texture`, `style`).
+pub(in crate::screens) type Vouched = BTreeSet<(&'static str, String)>;
+
 /// Who wrote a file: what its bare names mean, and what it may name.
 pub(in crate::screens) struct Author<'a> {
     pack: &'a str,
@@ -31,6 +34,8 @@ pub(in crate::screens) struct Author<'a> {
     reach: BTreeSet<&'a str>,
     /// The screen textures of every pack, by `pack:stem`.
     textures: &'a BTreeSet<String>,
+    /// What it may name beside those.
+    vouched: Vouched,
 }
 
 impl<'a> Author<'a> {
@@ -44,7 +49,13 @@ impl<'a> Author<'a> {
             pack: own,
             reach: std::iter::once(own).chain(needed).collect(),
             textures,
+            vouched: Vouched::new(),
         }
+    }
+
+    /// The same, who may name `vouched` too, of whatever pack.
+    pub(in crate::screens) fn vouching(self, vouched: Vouched) -> Self {
+        Self { vouched, ..self }
     }
 
     /// Whether the entry it calls `name` is of its own pack.
@@ -54,7 +65,7 @@ impl<'a> Author<'a> {
     }
 
     /// The whole name of what it calls `name`; `what` it is, for the error.
-    pub(super) fn id(&self, what: &str, name: &str) -> Result<String, String> {
+    pub(in crate::screens) fn id(&self, what: &'static str, name: &str) -> Result<String, String> {
         let id = if name.contains(':') {
             name.to_owned()
         } else {
@@ -66,7 +77,7 @@ impl<'a> Author<'a> {
             ));
         }
         let pack = id.split_once(':').map_or("", |(pack, _)| pack);
-        if self.reach.contains(pack) {
+        if self.reach.contains(pack) || self.vouched.contains(&(what, id.clone())) {
             Ok(id)
         } else {
             Err(format!(
@@ -75,7 +86,7 @@ impl<'a> Author<'a> {
         }
     }
 
-    fn texture(&self, name: &str) -> Result<String, String> {
+    pub(in crate::screens) fn texture(&self, name: &str) -> Result<String, String> {
         let id = self.id("texture", name)?;
         if self.textures.contains(&id) {
             Ok(id)
@@ -189,7 +200,7 @@ struct Layer<'a, T> {
 /// Everything said of each entry by its whole name: what its own pack says, then what the others change,
 /// in their order. `what` they are, for the errors.
 fn gather<'a, T>(
-    what: &str,
+    what: &'static str,
     written: Vec<Written<'a, T>>,
     errors: &mut Errors,
 ) -> BTreeMap<String, Vec<Layer<'a, T>>> {

@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 
 use game_voxel::registry::is_valid_name;
 
+use super::component::{Origins, written_name};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
 use super::responsive;
@@ -74,7 +75,7 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
                         pack.manifest,
                         (&textures, &BTreeSet::new()),
                         (&screen.definition, None),
-                        &look,
+                        (&look, &Origins::default()),
                         &mut errors,
                     );
                     screen.look = Some(look);
@@ -172,8 +173,13 @@ pub(super) fn parse<T: DeserializeOwned>(file: &str, src: &str) -> Result<T, Con
     })
 }
 
+/// Whether a screen may call something `name`.
+pub(super) fn is_name(name: &str) -> bool {
+    is_valid_pack_id(name) && name.len() <= MAX_SCREEN_NAME_BYTES
+}
+
 fn check_name(file: &str, name: &str, seen: &mut BTreeSet<String>, errors: &mut Errors) {
-    if !is_valid_pack_id(name) || name.len() > MAX_SCREEN_NAME_BYTES {
+    if !is_name(name) {
         let message = format!("`{name}`: expected 1 to {MAX_SCREEN_NAME_BYTES} of `[a-z0-9_]`");
         errors.push(error_at(file, message));
     } else if !seen.insert(name.to_owned()) {
@@ -360,6 +366,9 @@ pub(super) struct LookCheck<'a> {
     /// The slots already placed, by group.
     placed: BTreeMap<&'a str, BTreeSet<u16>>,
     elements: usize,
+    origins: &'a Origins,
+    /// The components the element checked came from.
+    origin: Option<&'a str>,
     book: Shelf,
     catalogue: Shelf,
     discards: usize,
@@ -380,7 +389,7 @@ impl<'a> LookCheck<'a> {
         manifest: &'a PackManifest,
         (textures, styled): (&'a BTreeSet<String>, &'a BTreeSet<String>),
         (definition, menu): (&'a ScreenDef, Option<&'a MenuSpec>),
-        look: &'a ScreenLook,
+        (look, origins): (&'a ScreenLook, &'a Origins),
         errors: &'a mut Errors,
     ) {
         let own = manifest.id.as_str();
@@ -399,6 +408,8 @@ impl<'a> LookCheck<'a> {
             referred: Vec::new(),
             placed: BTreeMap::new(),
             elements: 0,
+            origins,
+            origin: None,
             book: Shelf::default(),
             catalogue: Shelf::default(),
             discards: 0,
@@ -407,11 +418,14 @@ impl<'a> LookCheck<'a> {
         check.color(look.backdrop.as_deref());
         check.slot_look(&look.slot);
         check.element(&look.root, 1);
+        check.origin = None;
         let takes_rules = menu.is_some() && !check.is_hud();
         if let Some(room) = look.least_room {
             responsive::check_least(room, takes_rules, &mut |message| check.error(message));
         }
-        responsive::check(&look.root, takes_rules, &mut |message| check.error(message));
+        responsive::check(&look.root, takes_rules, &mut |index, message| {
+            check.error(origins.tell(index, message));
+        });
         if menu.is_some() && look.root.kind != ElementKind::Panel {
             check.error("a menu's root is a Panel".to_owned());
         }
@@ -435,13 +449,30 @@ impl<'a> LookCheck<'a> {
     }
 
     fn error(&mut self, message: String) {
+        let message = match self.origin {
+            Some(origin) => format!("in {origin}: {message}"),
+            None => message,
+        };
         self.errors.push(error_at(self.file, message));
     }
 
     fn element(&mut self, element: &'a Element, depth: usize) {
+        self.origin = self.origins.of(self.elements);
         self.elements += 1;
         if let Some(name) = &element.name {
-            check_name(self.file, name, &mut self.names, self.errors);
+            // That of a component's element has more before it.
+            let written = if self.origin.is_some() {
+                written_name(name)
+            } else {
+                name
+            };
+            if !is_name(written) {
+                self.error(format!(
+                    "`{written}`: expected 1 to {MAX_SCREEN_NAME_BYTES} of `[a-z0-9_]`"
+                ));
+            } else if !self.names.insert(name.clone()) {
+                self.error(format!("`{written}` is already used"));
+            }
         }
         for length in [element.layout.width, element.layout.height] {
             if let Some(Length::Percent(percent @ 101..)) = length {
@@ -563,6 +594,9 @@ impl<'a> LookCheck<'a> {
             ElementKind::Setting { of } => self.widget("setting", of),
             ElementKind::List { of } => self.list(of, false),
             ElementKind::Template { of } => self.list(of, true),
+            // In a menu, others are in their place before it is checked.
+            ElementKind::Component { .. } => self.error("a Component is of a menu".to_owned()),
+            ElementKind::Part { .. } => self.error("a Part is of a component's file".to_owned()),
             ElementKind::Progress { value, color, back } => {
                 if self.menu.is_none() {
                     self.error("only a menu has the engine's elements".to_owned());

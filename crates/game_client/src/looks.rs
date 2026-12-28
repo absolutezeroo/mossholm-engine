@@ -17,9 +17,9 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS,
-        ScreenLook, SlotLook, StylePack, Styles, check_hud, check_menu, gauge_name, hud_name,
-        menu_texture_ids, said_of_gauge,
+        ButtonTextures, Click, ComponentSource, Components, Direction, Element, ElementKind, Fill,
+        Flow, MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
+        check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
     },
 };
 
@@ -110,6 +110,7 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
         }
     }
     let styles = read_styles(&read, &textures, &mut errors);
+    let components = read_components(&read, &textures, &styles, &mut errors);
     let mut huds = Vec::new();
     let mut replaced = BTreeSet::new();
     for (dir, manifest) in &read {
@@ -128,7 +129,7 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
             let file = path.display().to_string();
             // Bounded as a language file is.
             let checked = content::read_language_file(&path).and_then(|src| {
-                check_menu(spec, &file, &src, manifest, &textures, &styles)
+                check_menu(spec, &file, &src, manifest, &textures, &components, &styles)
                     .map_err(anyhow::Error::from)
             });
             match checked {
@@ -180,6 +181,66 @@ fn read_styles(
     styles
 }
 
+/// The components of every pack (`assets/ui/components/`), read before the first menu as the styles are, and
+/// after them: what a component names is judged once, here.
+fn read_components(
+    packs: &[(PathBuf, PackManifest)],
+    textures: &BTreeSet<String>,
+    styles: &Styles,
+    errors: &mut Vec<String>,
+) -> Components {
+    let mut files = Vec::new();
+    for (dir, manifest) in packs {
+        let folder = dir.join("assets/ui/components");
+        let names = component_names(&folder).unwrap_or_else(|error| {
+            errors.push(format!("{error:#}"));
+            Vec::new()
+        });
+        if names.len() > MAX_COMPONENTS {
+            let count = names.len();
+            errors.push(format!(
+                "{}: {count} files, at most {MAX_COMPONENTS}",
+                folder.display()
+            ));
+        }
+        for name in names.into_iter().take(MAX_COMPONENTS) {
+            let path = folder.join(&name);
+            // Bounded as a language file is.
+            match content::read_language_file(&path) {
+                Ok(src) => files.push((path.display().to_string(), name, manifest, src)),
+                Err(error) => errors.push(format!("{error:#}")),
+            }
+        }
+    }
+    let files: Vec<ComponentSource<'_>> = files
+        .iter()
+        .map(|(file, name, manifest, src)| ComponentSource {
+            file,
+            name,
+            manifest,
+            src,
+        })
+        .collect();
+    let (components, refused) = Components::read(&files, textures, styles);
+    errors.extend(refused.iter().map(ToString::to_string));
+    components
+}
+
+/// The files of a pack's `folder` of components: its own, and in a folder named after another pack those
+/// that take the place of that pack's.
+fn component_names(folder: &Path) -> anyhow::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for name in content::read_optional_folder(folder, content::list_files)? {
+        if name.ends_with('/') {
+            let inside = content::list_files(&folder.join(&name))?;
+            names.extend(inside.into_iter().map(|file| format!("{name}{file}")));
+        } else {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
 /// A pack's manifest and the screen textures that may be drawn.
 fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<String>)> {
     let dir = content_dir.join(id);
@@ -198,7 +259,9 @@ fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<Strin
 pub(crate) fn install(app: &mut App, content: &Path) {
     let (menus, huds, errors) = load(content);
     for error in &errors {
-        warn!("a menu is left as the engine has it, or a style or a display is left out: {error}");
+        warn!(
+            "a menu is left as the engine has it, or a style, a component or a display is left out: {error}"
+        );
     }
     app.insert_resource(menus).insert_resource(huds);
 }

@@ -63,116 +63,38 @@
                                         children: [
                                             (kind: Text(value: "error", color: "notice_text"), visible_if: "error"),
                                             (
-                                                kind: Panel,
+                                                kind: Component(
+                                                    of: "question",
+                                                    texts: {"yes": "mossholm.solo.delete"},
+                                                    actions: {"yes": "confirm-delete", "no": "cancel-delete"},
+                                                    images: {"icon": "mh_trash"},
+                                                    styles: {"yes": "danger"},
+                                                ),
                                                 visible_if: "ask-delete",
-                                                layout: (direction: Column, gap: 7),
-                                                children: [
-                                                    (
-                                                        kind: List(of: "question"),
-                                                        layout: (direction: Column, gap: 7),
-                                                        children: [(kind: Text(value: "line", color: "notice_text"))],
-                                                    ),
-                                                    (
-                                                        kind: Panel,
-                                                        layout: (gap: 14),
-                                                        children: [
-                                                            (
-                                                                kind: Button(on_click: [Do("confirm-delete")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Image(texture: "mh_trash"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.delete", color: "ffb5af"))],
-                                                            ),
-                                                            (
-                                                                kind: Button(on_click: [Do("cancel-delete")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
-                                                            ),
-                                                        ],
-                                                    ),
-                                                ],
                                             ),
                                             (
-                                                kind: Panel,
+                                                kind: Component(
+                                                    of: "question",
+                                                    texts: {"yes": "mossholm.solo.remove"},
+                                                    actions: {"yes": "confirm-remove-missing", "no": "cancel-remove-missing"},
+                                                ),
                                                 visible_if: "ask-remove-missing",
-                                                layout: (direction: Column, gap: 7),
-                                                children: [
-                                                    (
-                                                        kind: List(of: "question"),
-                                                        layout: (direction: Column, gap: 7),
-                                                        children: [(kind: Text(value: "line", color: "notice_text"))],
-                                                    ),
-                                                    (
-                                                        kind: Panel,
-                                                        layout: (gap: 14),
-                                                        children: [
-                                                            (
-                                                                kind: Button(on_click: [Do("confirm-remove-missing")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.solo.remove"))],
-                                                            ),
-                                                            (
-                                                                kind: Button(on_click: [Do("cancel-remove-missing")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
-                                                            ),
-                                                        ],
-                                                    ),
-                                                ],
                                             ),
                                             (
-                                                kind: Panel,
+                                                kind: Component(
+                                                    of: "question",
+                                                    texts: {"yes": "mossholm.solo.repair"},
+                                                    actions: {"yes": "confirm-repair", "no": "cancel-repair"},
+                                                ),
                                                 visible_if: "ask-repair",
-                                                layout: (direction: Column, gap: 7),
-                                                children: [
-                                                    (
-                                                        kind: List(of: "question"),
-                                                        layout: (direction: Column, gap: 7),
-                                                        children: [(kind: Text(value: "line", color: "notice_text"))],
-                                                    ),
-                                                    (
-                                                        kind: Panel,
-                                                        layout: (gap: 14),
-                                                        children: [
-                                                            (
-                                                                kind: Button(on_click: [Do("confirm-repair")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.solo.repair"))],
-                                                            ),
-                                                            (
-                                                                kind: Button(on_click: [Do("cancel-repair")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
-                                                            ),
-                                                        ],
-                                                    ),
-                                                ],
                                             ),
                                             (
-                                                kind: Panel,
+                                                kind: Component(
+                                                    of: "question",
+                                                    texts: {"yes": "mossholm.solo.new_land.accept"},
+                                                    actions: {"yes": "confirm-new-land", "no": "cancel-new-land"},
+                                                ),
                                                 visible_if: "ask-new-land",
-                                                layout: (direction: Column, gap: 7),
-                                                children: [
-                                                    (
-                                                        kind: List(of: "question"),
-                                                        layout: (direction: Column, gap: 7),
-                                                        children: [(kind: Text(value: "line", color: "notice_text"))],
-                                                    ),
-                                                    (
-                                                        kind: Panel,
-                                                        layout: (gap: 14),
-                                                        children: [
-                                                            (
-                                                                kind: Button(on_click: [Do("confirm-new-land")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.solo.new_land.accept"))],
-                                                            ),
-                                                            (
-                                                                kind: Button(on_click: [Do("cancel-new-land")]),
-                                                                layout: (width: Px(132), gap: 8),
-                                                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
-                                                            ),
-                                                        ],
-                                                    ),
-                                                ],
                                             ),
                                             (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
                                             (kind: Panel, visible_if: "empty", layout: (width: Percent(100), padding: 28, gap: 16, center: true, direction: Column), children: [(kind: Image(texture: "mh_sprout"), layout: (width: Px(56), height: Px(56))), (kind: Text(text: "mossholm.solo.none"))]),

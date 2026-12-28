@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use crate::{ContentError, pack::PackManifest};
 
 mod accepted;
+mod component;
 mod definition;
 mod hud;
 mod load;
@@ -25,6 +26,7 @@ mod style;
 mod tests;
 
 pub use accepted::SlotRules;
+pub use component::{ComponentSource, Components, MAX_COMPONENT_DEPTH, MAX_COMPONENTS, Place};
 pub use definition::{Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
 pub use hud::{
     Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,

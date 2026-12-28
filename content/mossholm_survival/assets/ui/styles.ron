@@ -19,5 +19,7 @@
             slice: 4,
             textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
         ),
+        // The word of what cannot be undone.
+        "danger": (text: (color: "ffb5af")),
     },
 )

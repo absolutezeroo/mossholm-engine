@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
+use super::component::Origins;
 use super::load::{LookCheck, error_at, parse};
 use super::{Element, Errors, MAX_SCREEN_FILE_BYTES, MenuSpec, ScreenDef, ScreenLook, SlotLook};
 use crate::gauges::{GaugeBounds, MAX_GAUGE_VALUE};
@@ -92,7 +93,7 @@ pub fn check_hud(
         manifest,
         (textures, &BTreeSet::new()),
         (&ScreenDef::default(), Some(&HUD)),
-        &look,
+        (&look, &Origins::default()),
         &mut errors,
     );
     if errors.is_empty() {

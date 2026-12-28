@@ -139,37 +139,43 @@ pub(super) fn check_least(room: RoomSize, menu: bool, problem: &mut dyn FnMut(St
     }
 }
 
-/// Tells `problem` what is wrong with the rules of a look. `menu`: only a menu has any.
-pub(super) fn check(root: &Element, menu: bool, problem: &mut dyn FnMut(String)) {
+/// Tells `problem` what is wrong with the rules of a look, and of which element: how many come before it,
+/// each before those inside it. `menu`: only a menu has any.
+pub(super) fn check(root: &Element, menu: bool, problem: &mut dyn FnMut(usize, String)) {
     if !root.layout.responsive.is_empty() {
-        problem("`responsive` goes on an element inside the root, which has no parent".to_owned());
+        problem(
+            0,
+            "`responsive` goes on an element inside the root, which has no parent".to_owned(),
+        );
     }
     // The engine gives the root the whole window.
     let window = Settled {
         width: true,
         height: true,
     };
-    children(root, window, true, menu, problem);
+    children(root, window, (true, menu), &mut 0, problem);
 }
 
 fn children(
     parent: &Element,
     room: Settled,
-    root: bool,
-    menu: bool,
-    problem: &mut dyn FnMut(String),
+    (root, menu): (bool, bool),
+    met: &mut usize,
+    problem: &mut dyn FnMut(usize, String),
 ) {
     let flows = flows(parent, root);
     for child in &parent.children {
+        *met += 1;
+        let index = *met;
         if !child.layout.responsive.is_empty() {
             if menu {
-                rules(child, room, problem);
+                rules(child, room, &mut |message| problem(index, message));
             } else {
-                problem("only a menu has `responsive` rules".to_owned());
+                problem(index, "only a menu has `responsive` rules".to_owned());
             }
         }
         let own = settled(parent, room, &flows, child);
-        children(child, own, false, menu, problem);
+        children(child, own, (false, menu), met, problem);
     }
 }
 

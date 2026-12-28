@@ -1,6 +1,7 @@
 //! What an element is drawn with in the end: the same look with styles and written out by hand are
 //! equal. And what is refused, by whom, and what stays then.
 
+use super::super::component::Components;
 use super::super::load::parse;
 use super::super::{MENUS, check_menu};
 use super::*;
@@ -70,7 +71,11 @@ fn look(element: &str) -> ScreenLook {
 fn dressed(styles: &Styles, (id, depends): (&str, &str), element: &str) -> (ScreenLook, String) {
     let (manifest, textures) = (manifest(id, depends), textures());
     let mut look = look(element);
-    let (_, problems) = styles.dress(&Author::new(&manifest, &textures), &mut look);
+    let (_, problems) = styles.dress(
+        &Author::new(&manifest, &textures),
+        &Origins::default(),
+        &mut look,
+    );
     (look, problems.join("\n"))
 }
 
@@ -494,8 +499,17 @@ fn a_menu_is_read_with_its_styles() {
     let read = |element: &str| {
         let src = title.built_in.replace(quit, element);
         let (manifest, textures) = (manifest("a", ""), textures());
-        check_menu(title, "menu.ron", &src, &manifest, &textures, &styles)
-            .map_err(|error| error.to_string())
+        let components = Components::default();
+        check_menu(
+            title,
+            "menu.ron",
+            &src,
+            &manifest,
+            &textures,
+            &components,
+            &styles,
+        )
+        .map_err(|error| error.to_string())
     };
     read(&format!(r#"{quit}, style: "action""#)).expect("a style");
     // By hand, a texture of `b` is still none of this pack's.

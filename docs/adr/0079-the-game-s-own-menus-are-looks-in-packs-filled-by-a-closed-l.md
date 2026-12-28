@@ -115,3 +115,16 @@ A pack says once how its buttons are drawn, in `assets/ui/styles.ron`, and an el
 - So far: the Button and the Text of menus. The engine's own menus use none, as the program reads them without a pack.
 
 Packs depend on this format: a property, a table or a kind of element may be added, none renamed or removed, and the order does not change. Details: `docs/specs/ui-styles.md`.
+
+## Amendment of 2026-12-28: reusable components
+
+A pack says once how a few elements are put together, in `assets/ui/components/<name>.ron`, and a menu puts them in its look with `kind: Component(of: "question", ...)`. The owner chose typed things given, all put in place when the packs are read, and a component replaced whole.
+
+- It lists what it is given: `texts`, `actions` and `parts` (whole elements), always needed; `images` and `styles`, which may be optional with a default. Left out, a value and `None` are three things. An Image turned off is no element.
+- The element that uses it says `visible_if` and `place`, a closed list (`at`, `from`, `width`, `height`, `max_width`, `margin`, `grow`), which wins over the component's own layout and `responsive` rules one property at a time.
+- What a component names is of its author's pack, what it is given is of the giver's. The names of its elements are of one use, always the same for the same files; actions, lists, fields and values are common.
+- A later pack takes its place with `components/<pack>/<name>.ron`, which must be usable exactly as the first was; otherwise the first stays.
+- Components, then styles, then every check there was, on the whole look. Elements are counted while they are written, and a problem names the components it came through.
+- So far: menus. The engine's own use none.
+
+Packs depend on this format: a table, a placed property or an optional thing may be added, none renamed or removed. Details: `docs/specs/ui-components.md`.

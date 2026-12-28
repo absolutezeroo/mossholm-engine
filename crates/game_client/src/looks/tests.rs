@@ -194,12 +194,11 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// A pack that holds one style file and no menu gives Solo's Play, the creation form's Create and the
-/// pause's Resume another texture, and leaves the other buttons alone.
-#[test]
-fn one_change_of_a_style_reaches_every_menu() {
+/// What the menus are read from, copied in a folder of the test `name`, with a pack `a_change` that needs the
+/// survival pack and says nothing yet. It is read before that pack, in the order of the folders.
+fn with_a_change(name: &str) -> PathBuf {
     let content = content::default_content_dir();
-    let dir = std::env::temp_dir().join(format!("game_client_styles_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for id in ["mossholm", "mossholm_survival"] {
         for part in ["assets/ui", "assets/textures/gui"] {
@@ -214,9 +213,6 @@ fn one_change_of_a_style_reaches_every_menu() {
         )
         .unwrap();
     }
-    let before = dressed(&load(&dir).0);
-
-    // Before the pack it changes, in the order of the folders.
     let other = dir.join("a_change");
     std::fs::create_dir_all(other.join("assets/ui")).unwrap();
     std::fs::create_dir_all(other.join("assets/textures/gui")).unwrap();
@@ -226,12 +222,21 @@ fn one_change_of_a_style_reaches_every_menu() {
             depends: [(id: "mossholm_survival", version: "*")])"#,
     )
     .unwrap();
+    image_of_one_pixel(&other.join("assets/textures/gui/mine.png"));
+    dir
+}
+
+/// A pack that holds one style file and no menu gives Solo's Play, the creation form's Create and the
+/// pause's Resume another texture, and leaves the other buttons alone.
+#[test]
+fn one_change_of_a_style_reaches_every_menu() {
+    let dir = with_a_change("styles");
+    let before = dressed(&load(&dir).0);
     std::fs::write(
-        other.join("assets/ui/styles.ron"),
+        dir.join("a_change/assets/ui/styles.ron"),
         r#"(styles: {"mossholm_survival:action": (textures: (normal: "mine"))})"#,
     )
     .unwrap();
-    image_of_one_pixel(&other.join("assets/textures/gui/mine.png"));
     let (menus, _, errors) = load(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(errors, Vec::<String>::new());
@@ -254,4 +259,100 @@ fn one_change_of_a_style_reaches_every_menu() {
 
 fn image_of_one_pixel(path: &Path) {
     ::image::RgbaImage::new(1, 1).save(path).unwrap();
+}
+
+/// Solo's four questions, by the condition each is shown on: the actions of its buttons, and its pictures.
+fn questions(menus: &Menus) -> Vec<(String, Vec<String>, Vec<String>)> {
+    fn inside(element: &Element, does: &mut Vec<String>, pictures: &mut Vec<String>) {
+        match &element.kind {
+            ElementKind::Button { on_click, .. } => {
+                does.extend(on_click.iter().filter_map(|click| match click {
+                    Click::Do(action) => Some(action.clone()),
+                    _ => None,
+                }));
+            }
+            ElementKind::Image { texture, .. } => pictures.push(texture.clone()),
+            _ => {}
+        }
+        for child in &element.children {
+            inside(child, does, pictures);
+        }
+    }
+    fn gather(element: &Element, found: &mut Vec<(String, Vec<String>, Vec<String>)>) {
+        if let Some(asked) = element.visible_if.as_deref()
+            && asked.starts_with("ask-")
+        {
+            let (mut does, mut pictures) = (Vec::new(), Vec::new());
+            inside(element, &mut does, &mut pictures);
+            found.push((asked.to_owned(), does, pictures));
+        }
+        for child in &element.children {
+            gather(child, found);
+        }
+    }
+    let mut found = Vec::new();
+    gather(&menus.0["solo"].look.root, &mut found);
+    found
+}
+
+/// A pack that holds one component and no menu changes Solo's four questions, each with its own answers.
+/// One that could not be used as the first was changes nothing, and is told.
+#[test]
+fn a_component_of_another_pack_reaches_every_use() {
+    let dir = with_a_change("components");
+    let (menus, _, errors) = load(&dir);
+    assert_eq!(errors, Vec::<String>::new());
+    let before = questions(&menus);
+    let asked = |name: &str, pictures: &[&str]| {
+        (
+            format!("ask-{name}"),
+            vec![format!("confirm-{name}"), format!("cancel-{name}")],
+            pictures
+                .iter()
+                .map(|&name| name.to_owned())
+                .collect::<Vec<String>>(),
+        )
+    };
+    let names = ["delete", "remove-missing", "repair", "new-land"];
+    let as_shipped = names.map(|name| {
+        let trash: &[&str] = if name == "delete" { &["mh_trash"] } else { &[] };
+        asked(name, trash)
+    });
+    assert_eq!(before, as_shipped);
+
+    let folder = dir.join("a_change/assets/ui/components/mossholm_survival");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("question.ron");
+    let changed = r#"(
+        texts: ["yes"],
+        actions: ["yes", "no"],
+        images: {"icon": Optional(None)},
+        styles: {"yes": Optional(None)},
+        root: (kind: Panel, image: "mine", children: [
+            (kind: Image(texture: "mine"), layout: (width: Px(9), height: Px(9))),
+            (kind: List(of: "question"), children: [(kind: Text(value: "line"))]),
+            (kind: Button(on_click: [Do("$yes")]), children: [(kind: Text(text: "$yes"))]),
+            (kind: Button(on_click: [Do("$no")]), children: [(kind: Text(text: "mossholm.menu.cancel"))]),
+        ]),
+    )"#;
+    std::fs::write(&file, changed).unwrap();
+    let (menus, _, errors) = load(&dir);
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(
+        questions(&menus),
+        names.map(|name| asked(name, &["a_change:mine"]))
+    );
+
+    let more = changed.replace(r#"["yes"],"#, r#"["yes", "more"],"#);
+    let more = more.replace(r#"(text: "$yes")"#, r#"(text: "$more")"#);
+    std::fs::write(&file, more).unwrap();
+    let (menus, _, errors) = load(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(questions(&menus), before);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("nothing gives it `more` of its `texts`")),
+        "{errors:?}"
+    );
 }
