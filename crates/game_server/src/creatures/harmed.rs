@@ -44,6 +44,7 @@ impl Attacker {
             sneaks: false,
             is_nothing: !self.sensed,
             lit: None,
+            holds: self.with,
         }
     }
 }

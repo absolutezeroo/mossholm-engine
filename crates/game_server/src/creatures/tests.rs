@@ -17,6 +17,7 @@ const U: i32 = SUB_BLOCK_UNITS;
 /// The game's own content, as the server reads it.
 pub(crate) struct Shipped {
     pub blocks: BlockRegistry,
+    pub items: game_content::items::ItemRegistry,
     pub bodies: Bodies,
     pub creatures: PackCreatures,
     pub kinds: Kinds,
@@ -44,7 +45,8 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns,
     };
-    let creatures = load_creatures(&[source], &loaded).unwrap();
+    let items = game_content::test_support::shipped_item_tags(&loaded);
+    let creatures = load_creatures(&[source], &loaded, &items).unwrap();
     let bodies = Bodies::of_packs(&loaded.bodies).unwrap();
     let harms = HarmSource {
         dir: GAME_DIR,
@@ -57,8 +59,14 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
     let hurts = what_hurts(blocks, (&flow, &touch));
     Shipped {
-        kinds: Kinds::new(&creatures, Some(&bodies), Some(blocks), &hurts),
+        kinds: Kinds::new(
+            &creatures,
+            Some(&bodies),
+            (Some(blocks), Some(&loaded.items)),
+            &hurts,
+        ),
         blocks: loaded.registry,
+        items: loaded.items,
         bodies,
         creatures,
     }
@@ -391,7 +399,7 @@ fn a_place_is_found_on_the_ground_near_the_one_asked_for() {
 }
 
 /// A player that walks at `feet`.
-fn player(feet: SubBlockPos) -> Met {
+pub(super) fn player(feet: SubBlockPos) -> Met {
     Met {
         who: Other::Player(PlayerId::new(1).unwrap()),
         kind: None,
@@ -401,6 +409,7 @@ fn player(feet: SubBlockPos) -> Met {
         sneaks: false,
         is_nothing: false,
         lit: None,
+        holds: None,
     }
 }
 

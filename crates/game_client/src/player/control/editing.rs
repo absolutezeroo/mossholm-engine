@@ -19,6 +19,7 @@ use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
 use super::mode::OwnMode;
+use super::touching::Touching;
 use crate::cooldowns::Cooldowns;
 use crate::creatures::Creatures;
 use crate::input::{Actions, action};
@@ -126,7 +127,8 @@ pub(crate) fn mine_nothing(
 /// (`aim::place_edit`; where it goes is the shared resolver's call, ADR 0035): the edit for
 /// [`predict_edit`]. Reach was already checked by the aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
 /// used (`use_in_hand`). Between the block's own press and the placement, a hand that takes the source of a fluid
-/// under the crosshair takes it, and one that holds a fluid pours it (`aim::fluid_edit`).
+/// under the crosshair takes it, and one that holds a fluid pours it (`aim::fluid_edit`). A creature nearer than the block that takes
+/// what is in hand has the press before all of it (`touching`).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -151,6 +153,7 @@ pub(crate) fn edit_from_mouse(
         ResMut<'_, Consuming>,
         ResMut<'_, Cooldowns>,
     ),
+    mut touching: Touching<'_>,
     mut senders: Senders<'_, '_>,
 ) -> Option<Edit> {
     let grabbed = windows
@@ -166,6 +169,13 @@ pub(crate) fn edit_from_mouse(
         stop_mining(&mut mining, *tick, &mut senders);
     }
     let uses = actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK);
+    if uses
+        && grabbed
+        && !breaking
+        && touching.press(hotbar.get(selected.0).item, *tick, &mut senders)
+    {
+        return None;
+    }
     // What waits for its cooldown works nothing, and pours nothing.
     let hand = hotbar.in_use(selected.0).filter(|hand| {
         let kind = items.as_deref().and_then(|items| items.get(hand.item));

@@ -1,11 +1,13 @@
 """What each animal is made of: its boxes, its colours, how it stands and moves. Drawn and written by `creatures.py`.
 
-Texels at 16 per block, the animal facing -Z, its right side +X, its feet at y = 0, as the player's character
+Units of 16 per block, painted with 32 texels per block as the blocks are, the animal facing -Z, its right side +X, its feet at y = 0, as the player's character
 (`tools/character_models/blocky.py`). Boxes only. A painter says which colour a texel is; the light and the grain of the
 coat (locks of hair, curls, feathers) are laid over it by `creatures.py`.
 Our own shapes: proportions of the real animals, no other game's model or texture.
 """
 import math
+
+FINE = 2  # texels for each unit
 
 
 class Box:
@@ -73,7 +75,7 @@ COATS = {
 
 # ------------------------------------------------------------------ painting
 # A painter: texel -> (ramp, shade). A texel has its box, face, column and row (from the top left of the face),
-# the face's size `w`, `h`, its place `x`, `y`, `z` in the animal at rest, `front`, the column counted from the front.
+# the face's size `w`, `h`, all in units (`fcol`, `frow`, `ffront`: in texels), its place `x`, `y`, `z` in the animal at rest, `front`, the column counted from the front.
 PLAIN = {"eye", "glint", "iris"}  # neither shaded nor grained
 
 
@@ -91,7 +93,7 @@ def across(t):
     along = {"up": t.x, "down": t.x, "north": t.x, "south": t.x}.get(t.face, t.z)
     down = t.z if t.face in ("up", "down") else -t.y
     side = {"up": 1, "down": 2, "north": 3, "south": 4, "east": 5, "west": 6}[t.face]
-    return math.floor(along), math.floor(down), side
+    return math.floor(FINE * along), math.floor(FINE * down), side
 
 
 def soft(a, b, side, size):
@@ -105,26 +107,39 @@ def soft(a, b, side, size):
 
 
 def hair(strong=0.07, long=3):
-    """Locks: strokes one texel wide, lying down the body, each a little lighter or darker, its tip darker."""
+    """Locks: strokes one texel wide and `long` units long, lying down the body, in tufts of a few of them that go the same
+    way; each a little lighter or darker, lighter at its root, its tip darker."""
+    long = FINE * long - 1
+
     def grain(t):
         a, b, side = across(t)
         start = b + int(chance(a, side, 5) * long * 2)
         lock, at = start // long, start % long
         v = chance(a, lock, side)
-        return strong * ((1.2 if v > 0.72 else -1.1 if v < 0.24 else 0.0) - (0.5 if at == long - 1 and v > 0.4 else 0)) + 0.05 * soft(a, b, side, 5)
+        tuft = chance(a // 3, (b + 3 * (a // 3 % 2)) // (long + 2), side, 21)
+        stroke = (1.0 if v > 0.74 else -1.0 if v < 0.24 else 0.0) + (0.35 if at == 0 and v > 0.5 else -0.55 if at == long - 1 and v > 0.4 else 0.0)
+        return strong * (stroke + 0.9 * (tuft - 0.5)) + 0.05 * soft(a, b, side, 5 * FINE)
     return grain
 
 
 def curls(t):
-    """Wool: rounded tufts three texels wide, light on top, dark in between."""
-    a, b, side = across(t)
-    row = b // 3
-    a += 2 * (row % 2) + int(chance(row, side) * 2)
-    col, x, y = a // 4, a % 4, b % 3
+    """Wool: rounded tufts that overlap as they go down, light on top, dark in between, each with the turn of its curl."""
     if t.box.name.startswith(("face", "muzzle", "ear", "front", "hind")):
         return hair(0.05)(t)
-    tuft = 0.05 * (2 * chance(col, row, side) - 1)
-    return tuft + {(0, 0): -0.12, (3, 0): -0.04, (1, 0): 0.08, (2, 0): 0.05, (0, 2): -0.10, (1, 2): -0.07, (2, 2): -0.09, (3, 2): -0.13}.get((x, y), 0.02)
+    a, b, side = across(t)
+    best = None
+    # Each tuft has its middle a little off a grid; the nearest one is on top.
+    for row in (b // 5 - 1, b // 5, b // 5 + 1):
+        shift = 3 * (row % 2) + int(3 * chance(row, side, 13))
+        for col in ((a + shift) // 6 - 1, (a + shift) // 6, (a + shift) // 6 + 1):
+            x = a - (6 * col - shift + 2.5 + 2.6 * (chance(col, row, side) - 0.5))
+            y = b - (5 * row + 2 + 3.2 * (chance(col, row, side, 3) - 0.5))
+            far = (x / 3.2) ** 2 + (y / 3.0) ** 2
+            if best is None or far < best[0]:
+                best = (far, x, y, chance(col, row, side, 7))
+    far, x, y, v = best
+    curl = -0.10 if 0.12 < far < 0.5 and (x > 0) == (v > 0.5) and y > -0.6 else 0.0
+    return 0.12 - 0.27 * max(min(far, 1.1) - 0.15, 0.0) - 0.035 * y + curl + 0.08 * (v - 0.5)
 
 
 def feathers(t):
@@ -132,27 +147,29 @@ def feathers(t):
     if t.box.name.startswith(("beak", "comb", "wattle", "leg")):
         return 0.0
     a, b, side = across(t)
-    row = b // 2
-    x, y = (a + row) % 2, b % 2
-    return (0.07 if (x, y) == (0, 0) else -0.08 if (x, y) == (1, 1) else 0.0) + 0.04 * soft(a, b, side, 4)
+    row = b // 3
+    a += 2 * (row % 2)
+    x, y = a % 4, b % 3
+    rim = y == 2 and x in (1, 2) or y == 1 and x in (0, 3)
+    return (-0.09 if rim else 0.07 if y == 0 and x in (1, 2) else 0.0) + 0.05 * (chance(a // 4, row, side) - 0.5) + 0.04 * soft(a, b, side, 4 * FINE)
 
 
 def skin(t):
     """Bare or nearly: soft patches, a few bristles."""
     a, b, side = across(t)
-    return 0.06 * soft(a, b, side, 4) + (0.05 if chance(a, b // 2, side) > 0.88 else 0.0)
+    return 0.06 * soft(a, b, side, 4 * FINE) + 0.03 * soft(a, b, side, 3) + (0.05 if chance(a, b // 3, side) > 0.92 else 0.0)
 
 
 def shell_grain(t):
     a, b, side = across(t)
     v = chance(a, b, side)
-    return 0.05 * soft(a, b, side, 3) + (0.10 if v > 0.9 else -0.08 if v < 0.12 else 0.0)
+    return 0.05 * soft(a, b, side, 3 * FINE) + 0.04 * soft(a, b, side, 2) + (0.09 if v > 0.93 else -0.07 if v < 0.08 else 0.0)
 
 
 def ragged(t, deep=2.0):
     """How far a border between two colours is moved here, so that it follows the locks: 0 to `deep`."""
     a, _, side = across(t)
-    return deep * (0.65 * chance(a, side, 9) + 0.35 * chance(a // 2, side, 11))
+    return deep * (0.4 * chance(a, side, 9) + 0.6 * chance(a // 3, side, 11))
 
 
 def plain(ramp, shade=0.55):
@@ -160,16 +177,19 @@ def plain(ramp, shade=0.55):
 
 
 def eye(t, col, row, lid="dark", iris=None):
-    """An eye two texels wide on the side of a head: a glint, a dark lid above, the coat's light ring below."""
-    c, r = t.front - col, t.row - row
-    if 0 <= c < 2:
-        if r == -1:
-            return lid, 0.38
-        if r == 0:
-            return ("glint", 0.95) if c == 0 else ("eye", 0.3)
-        if r == 1:
-            return ("eye", 0.2) if c == 0 else ((iris, 0.6) if iris else ("eye", 0.45))
-    return None
+    """An eye two units wide on the side of a head: round, a glint, a dark lid above."""
+    c, r = t.ffront - FINE * col, t.frow - FINE * row
+    drawn = {-1: "llll", 0: "egge", 1: "eiie", 2: "eiie"}.get(r, "    ") if iris else {-1: "llll", 0: "egee", 1: "eeee", 2: "eiie"}.get(r, "    ")
+    at = drawn[c] if 0 <= c < 4 else " "
+    return {"l": (lid, 0.3), "e": ("eye", 0.25), "g": ("glint", 0.95), "i": (iris, 0.62) if iris else ("eye", 0.6)}.get(at)
+
+
+def bead(t, col, row):
+    """A small bird's eye, one unit wide, with a glint."""
+    c, r = t.ffront - FINE * col, t.frow - FINE * row
+    if not (0 <= c < 2 and 0 <= r < 2):
+        return None
+    return ("glint", 0.9) if (c, r) == (0, 0) else ("eye", 0.25)
 
 
 def side(t):
@@ -180,7 +200,7 @@ def leg_paint(coat, sock, hoof, sock_to=0.5, hoof_rows=2):
     def paint(t):
         if t.y < hoof_rows:
             # The cleft of the hoof.
-            return hoof, 0.34 if t.face == "north" and t.w > 1 and t.col == t.w // 2 else 0.5
+            return hoof, 0.3 if t.face == "north" and t.w > 1 and abs(t.fcol - (t.fw - 1) / 2) < 1 else 0.5
         if sock and t.y < sock_to * t.box.h - ragged(t):
             return sock, 0.52
         # The back of a leg is in its own shade.
@@ -501,7 +521,8 @@ def wolf():
         if t.face == "north":
             # Slanted eyes under dark brows, and the pale mask of the cheeks.
             if t.row == 2 and t.col in (0, 5):
-                return "iris", 0.6
+                # The lid comes down towards the nose.
+                return ("deep", 0.4) if t.frow == 2 * FINE and t.fcol in (1, t.fw - 2) else ("iris", 0.6)
             if t.row == 2 and t.col in (1, 4):
                 return "eye", 0.3
             if t.row == 1 and t.col in (0, 1, 4, 5):
@@ -586,8 +607,8 @@ def hen():
 
     def head(t):
         if side(t):
-            if (t.front, t.row) == (1, 1):
-                return "eye", 0.2
+            if found := bead(t, 1, 1):
+                return found
             if t.front <= 1 and t.row <= 1:
                 return "red", 0.62
         return "pale", 0.56
@@ -617,8 +638,8 @@ def bird():
 
     def head(t):
         if side(t):
-            if (t.front, t.row) == (1, 1):
-                return "eye", 0.2
+            if found := bead(t, 1, 1):
+                return found
             if (t.front, t.row) == (2, 1):
                 return "deep", 0.6
             return ("cap" if t.row == 0 else "belly" if t.front < 2 and t.row == 2 else "coat"), 0.64

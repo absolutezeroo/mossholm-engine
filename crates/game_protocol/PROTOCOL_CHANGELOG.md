@@ -5,12 +5,18 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v69 — 2026-12-28
+## v70 — 2026-12-28
 
-- A player strikes (ADR 0101). Variant 20 appended to `ClientIntent`, `Strike { tick, players_behind, creatures_behind }` on the edits' channel: a varint of 32 bits, then two raw bytes, how many ticks before it the others were drawn. The server alone finds who is struck; it answers nothing.
+- A player strikes (ADR 0101). A variant appended to `ClientIntent`: 21, `Strike { tick, players_behind, creatures_behind }` on the edits' channel: a varint of 32 bits, then two raw bytes, how many ticks before it the others were drawn. The server alone finds who is struck; it answers nothing.
 - `PlayerAction` (replicated) ends with `struck`, one raw byte that goes up by one at each blow its player begins.
 - Two variants appended to `CreatureEvent`: 5, `Hurt { id, by }`, the last a string, the kind of harm; 6, `Dies { id }`, after which it is no more.
-- Goldens, for the owner's review: `edit_messages__golden_wire_format` and `creature_messages__golden_wire_format` (one line added each); `golden_component_bytes` (the four lines of `PlayerAction`: one byte more); `PROTOCOL_VERSION` 69: the LAN token request's and announcement's version byte becomes `45` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `edit_messages__golden_wire_format` and `creature_messages__golden_wire_format` (one line added each); `golden_component_bytes` (the four lines of `PlayerAction`: one byte more); `PROTOCOL_VERSION` 70: the LAN token request's and announcement's version byte becomes `46` (`tests/lan_golden.rs`).
+
+## v69 — 2026-12-28
+
+- What a player does to a creature (ADR 0102). A variant appended to `ClientIntent`: 20, `UseOn { tick, item, creature }`, a varint of 32 bits, an option of a varint of 16 bits, a varint of 32 bits. No answer: the creature's own events tell what comes of it.
+- A variant appended to `CreaturesToClient`: 1, `Takes { kind, items, bare }`, a string, a count of varints of 16 bits, 256 at most, and one raw byte, 0 or 1. It comes before the first creature of a kind on which something may be used.
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` and `edit_messages__golden_wire_format` (two lines added to each); `PROTOCOL_VERSION` 69: the LAN token request's and announcement's version byte becomes `45` (`tests/lan_golden.rs`).
 
 ## v68 — 2026-12-28
 

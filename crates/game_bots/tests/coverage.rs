@@ -50,6 +50,7 @@ actions! {
     "come back" = ClientIntent::ComeBack,
     "consume" = ClientIntent::Consume { .. },
     "use item" = ClientIntent::UseItem { .. },
+    "use on" = ClientIntent::UseOn { .. },
     "strike" = ClientIntent::Strike { .. },
     "screen input" = ClientIntent::ScreenInput { .. },
     "screen confirm" = ClientIntent::ScreenConfirm { .. },
@@ -65,6 +66,7 @@ const EXCUSED: &[(&str, &str)] = &[
         "use item",
         "what it costs is what a mod's script does of it, and the bots' content has none",
     ),
+    ("use on", "names a creature it sees: a bot follows none"),
     (
         "chunk ack",
         "the bot's own (`bot.rs`); `tests/one_bot.rs` counts them",

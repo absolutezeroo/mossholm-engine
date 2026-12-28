@@ -624,7 +624,7 @@ lands is the item's (`lands_s`), not the clip's; the client says how late it saw
 exist by now, are struck from the start; a weapon is a chain of blows. Steps: **C6a** who is struck, and the item's section; **C6b** the message and
 creatures struck, that flee, die and give; **C6c** the client's button, swing and what is seen; **C6d** the push; **C6e** between players.
 
-As written, C6b (protocol 69): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
+As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
 `at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. Left for the next ones: a mode's
 rule `strikes` and `hand.ron`, which the client's button has to know (C6c; until then who may not `interact` strikes nobody, and
 nobody strikes with a bare hand); `push`, read and not used (C6d); `players_behind`, told and not used (C6e); scripts told of blows

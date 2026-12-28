@@ -49,7 +49,8 @@ pub use chunk::{
 };
 pub use creature::{
     CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, LandGiven, MAX_CHUNK_CREATURES,
-    MAX_CREATURE_NAME_LEN, MAX_CREATURE_SAVED_GAUGES, StoredCreatures,
+    MAX_CREATURE_NAME_LEN, MAX_CREATURE_SAVED_GAUGES, MAX_CREATURE_TRUSTS, MAX_TRUST,
+    StoredCreatures, StoredTrust,
 };
 pub use database::OpenInfo;
 pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};

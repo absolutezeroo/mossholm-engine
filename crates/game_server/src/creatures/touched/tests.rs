@@ -1,0 +1,334 @@
+//! What players use on creatures, in a headless app: what comes of it, what it costs, and what a client may not do.
+
+use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack, StoredTrust};
+use game_voxel::BlockPos;
+use lightyear::prelude::Lifetime;
+
+use super::super::senses::Met;
+use super::super::tests::{self, MORNING, Shipped, feet, field, shipped};
+use super::*;
+use crate::inventory::{Inventory, InventoryLimits, ItemIds};
+use crate::protected::{Area, AreaRules};
+use crate::world::ChunkSaves;
+
+const HAY: &str = "mossholm_survival:hay";
+
+fn player() -> PlayerId {
+    PlayerId::new(1).unwrap()
+}
+
+/// A sheep on a field, and a player two blocks from it who holds ten of an item.
+struct Game {
+    app: App,
+    shipped: Shipped,
+    player: Entity,
+    link: Entity,
+    sheep: CreatureId,
+}
+
+impl Game {
+    fn new(holds: Option<&str>) -> Self {
+        let (shipped, world) = (shipped(), field());
+        let mut creatures = Creatures::default();
+        let sheep = shipped.put(&mut creatures, &world, "sheep", 0, 0);
+        let server = ServerRights::builtin();
+        let rights = server.rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0);
+        let mut app = App::new();
+        app.insert_resource(Items(shipped.items.clone()))
+            .insert_resource(Blocks(shipped.blocks.clone()))
+            .insert_resource(shipped.bodies.clone())
+            .insert_resource(shipped.kinds.clone())
+            .insert_resource(world)
+            .insert_resource(creatures)
+            .insert_resource(server)
+            .init_resource::<ItemIds>()
+            .init_resource::<InventoryLimits>()
+            .init_resource::<ChunkSaves>()
+            .insert_resource(Tick(0))
+            .add_systems(Update, answer_touches);
+        let link = app
+            .world_mut()
+            .spawn((rights, KnownCreatures::of([sheep])))
+            .id();
+        let stacks = holds.map(|name| StoredStack {
+            item: ItemId::new(1).unwrap(),
+            name: name.to_owned(),
+            quantity: NonZeroU16::new(10).unwrap(),
+            slot: 0,
+            wear: 0,
+            data: None,
+            inside: Vec::new(),
+        });
+        let player = app
+            .world_mut()
+            .spawn((
+                SessionPlayer {
+                    player: player(),
+                    session: PlayerSession::FIRST,
+                },
+                ControlledBy {
+                    owner: link,
+                    lifetime: Lifetime::SessionBased,
+                },
+                SimPos(feet(2, 0, 0)),
+                Inventory::from_stored(stacks.into_iter().collect()),
+                PlayerAction::default(),
+                TouchesCreature::default(),
+            ))
+            .id();
+        Self {
+            app,
+            shipped,
+            player,
+            link,
+            sheep,
+        }
+    }
+
+    fn item(&self, name: &str) -> Option<ItemTypeId> {
+        Some(self.shipped.items.id_of(name).unwrap())
+    }
+
+    /// Uses `item` on `creature`, then lets the time between two uses go by.
+    fn press(&mut self, item: Option<ItemTypeId>, creature: CreatureId) {
+        self.ask(item, creature);
+        self.frames(BETWEEN_TOUCHES + 1);
+    }
+
+    fn ask(&mut self, item: Option<ItemTypeId>, creature: CreatureId) {
+        let now = *self.app.world().resource::<Tick>();
+        let world = self.app.world_mut();
+        let mut asks = world.get_mut::<TouchesCreature>(self.player).unwrap();
+        asks.ask(now, item, creature);
+    }
+
+    fn frames(&mut self, frames: u32) {
+        for _ in 0..frames {
+            self.app.world_mut().resource_mut::<Tick>().0 += 1;
+            self.app.world_mut().run_schedule(Update);
+        }
+    }
+
+    /// The creatures live a tick.
+    fn lives(&mut self) {
+        let Self { app, shipped, .. } = self;
+        app.world_mut()
+            .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
+                let land = shipped.land(world.resource::<VoxelWorld>());
+                creatures.tick(&shipped.kinds, land, MORNING, 100);
+            });
+    }
+
+    fn creatures(&self) -> &Creatures {
+        self.app.world().resource()
+    }
+
+    fn trusts(&self) -> &[StoredTrust] {
+        self.creatures().all[&self.sheep].mind.trusts()
+    }
+
+    fn gauge(&self, name: &str) -> i32 {
+        let creatures = self.creatures();
+        let creature = &creatures.all[&self.sheep];
+        let rules = &self.shipped.kinds.get(creature.kind).unwrap().rules;
+        let gauges = &rules.measures;
+        let number = gauges.iter().position(|(gauge, _)| gauge.ends_with(name));
+        creature.mind.gauge(rules, number.unwrap(), creatures.now)
+    }
+
+    /// The deed it is at.
+    fn deed(&self) -> &str {
+        let creature = &self.creatures().all[&self.sheep];
+        let rules = &self.shipped.kinds.get(creature.kind).unwrap().rules;
+        creature
+            .mind
+            .at_it()
+            .map_or("", |(deed, _)| &*rules.does[deed].name)
+    }
+
+    fn left(&self) -> u16 {
+        let inventory = self.app.world().get::<Inventory>(self.player).unwrap();
+        inventory.get(0).map_or(0, |held| held.quantity.get())
+    }
+
+    fn refused(&self) -> u32 {
+        let world = self.app.world();
+        world.get::<TouchesCreature>(self.player).unwrap().refused
+    }
+}
+
+#[test]
+fn one_that_is_fed_eats_trusts_who_fed_it_and_is_saved_so() {
+    let mut game = Game::new(Some(HAY));
+    assert_eq!((game.gauge(":hunger"), game.left()), (60_000, 10));
+    game.press(game.item(HAY), game.sheep);
+    assert_eq!((game.gauge(":hunger"), game.left()), (90_000, 9));
+    let [trust] = game.trusts() else {
+        panic!("{:?}", game.trusts());
+    };
+    assert_eq!((trust.player, trust.value), (player(), 5000));
+    let action = game.app.world().get::<PlayerAction>(game.player).unwrap();
+    assert_eq!((action.used, game.refused()), (1, 0));
+
+    // Its row says so in the same frame.
+    let kinds = game.shipped.kinds.clone();
+    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let now = creatures.now;
+    let chunk = creatures.all[&game.sheep].chunk;
+    let write = creatures.write(game.sheep, chunk, &kinds).unwrap();
+    let (_, record) = write.now.unwrap();
+    assert_eq!(now, 0, "no tick went by");
+    assert_eq!(record.trusts.len(), 1);
+}
+
+/// It turns to the hand and eats, once a player it can feel is there.
+#[test]
+fn it_does_what_the_rule_asks_for() {
+    let mut game = Game::new(Some(HAY));
+    let hay = game.item(HAY).unwrap();
+    let at = game.app.world().get::<SimPos>(game.player).unwrap().0;
+    let kinds = game.shipped.kinds.clone();
+    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let holds = Some(hay);
+    creatures.meet(
+        vec![Met {
+            holds,
+            ..tests::player(at)
+        }],
+        &kinds,
+    );
+    // It lives from the next ticks on.
+    for _ in 0..10 {
+        game.lives();
+    }
+    game.press(game.item(HAY), game.sheep);
+    for _ in 0..2 {
+        game.lives();
+    }
+    assert_eq!(game.deed(), "eat_from_hand");
+    // Now it has enough: nothing is taken, and it turns away.
+    game.press(game.item(HAY), game.sheep);
+    for _ in 0..2 {
+        game.lives();
+    }
+    assert_eq!((game.deed(), game.left()), ("turn_away", 9));
+    assert_eq!(game.trusts().len(), 1);
+    assert_eq!(
+        game.refused(),
+        0,
+        "it does not want it: no fault of the client"
+    );
+}
+
+/// An empty hand is for one it knows already.
+#[test]
+fn a_stranger_does_not_stroke_it() {
+    let mut game = Game::new(None);
+    game.press(None, game.sheep);
+    assert_eq!((game.trusts().len(), game.refused()), (0, 0));
+    let sheep = game.sheep;
+    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mind = &mut creatures.all.get_mut(&sheep).unwrap().mind;
+    mind.remembers(vec![StoredTrust {
+        player: player(),
+        value: 10_000,
+        seen: 0,
+    }]);
+    game.press(None, game.sheep);
+    assert_eq!(game.trusts()[0].value, 13_000);
+    // Not again before its company is wanted.
+    game.press(None, game.sheep);
+    assert_eq!(game.trusts()[0].value, 13_000);
+}
+
+#[test]
+fn two_presses_at_once_are_one() {
+    let mut game = Game::new(Some(HAY));
+    for _ in 0..3 {
+        game.ask(game.item(HAY), game.sheep);
+    }
+    game.frames(1);
+    game.ask(game.item(HAY), game.sheep);
+    game.frames(1);
+    assert_eq!((game.left(), game.trusts()[0].value), (9, 5000));
+}
+
+/// Each is refused and counted, and changes neither the creature nor the hand.
+#[test]
+fn what_a_client_may_not_do_is_refused() {
+    type Change = fn(&mut Game);
+    let changes: [(&str, Change); 9] = [
+        ("dead", |game| {
+            let dead = Dead::default();
+            game.app.world_mut().entity_mut(game.player).insert(dead);
+        }),
+        ("far", |game| {
+            let mut entity = game.app.world_mut().entity_mut(game.player);
+            entity.insert(SimPos(feet(9, 0, 0)));
+        }),
+        ("hidden", |game| {
+            let stone = game.shipped.stone();
+            let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+            for (y, z) in (0..3).flat_map(|y| (-1..=1).map(move |z| (y, z))) {
+                world.set_block(BlockPos::new(1, y, z), stone);
+            }
+        }),
+        ("never told of it", |game| {
+            let mut entity = game.app.world_mut().entity_mut(game.link);
+            entity.insert(KnownCreatures::default());
+        }),
+        ("gone", |game| {
+            let sheep = game.sheep;
+            let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+            creatures.remove(sheep);
+        }),
+        ("another in hand", |game| {
+            let mut entity = game.app.world_mut().entity_mut(game.player);
+            entity.insert(SelectedSlot(3));
+        }),
+        ("in an area of others", |game| {
+            let rules = AreaRules {
+                usable: false,
+                harmless: false,
+            };
+            let corners = (BlockPos::new(-1, -1, -1), BlockPos::new(1, 2, 1));
+            let mut areas = Areas::default();
+            assert!(areas.protect(1, "ns", "pen", Area::new(corners.0, corners.1, &[2], rules)));
+            game.app.insert_resource(areas);
+        }),
+        ("without the right to interact", |game| {
+            let mut link = game.app.world_mut().entity_mut(game.link);
+            link.remove::<Rights>();
+        }),
+        ("while nothing can be saved", |game| {
+            let mut saves = game.app.world_mut().resource_mut::<ChunkSaves>();
+            saves.halt("a test");
+        }),
+    ];
+    for (what, change) in changes {
+        let mut game = Game::new(Some(HAY));
+        change(&mut game);
+        game.press(game.item(HAY), game.sheep);
+        assert_eq!((game.refused(), game.left()), (1, 10), "{what}");
+        if what != "gone" {
+            assert_eq!(game.trusts(), [], "{what}");
+            assert_eq!(game.gauge(":hunger"), 60_000, "{what}");
+        }
+    }
+    // It says its hand is empty, and it is not.
+    let mut game = Game::new(Some(HAY));
+    game.press(None, game.sheep);
+    assert_eq!(game.refused(), 1);
+}
+
+/// What no rule names does nothing, and costs nothing.
+#[test]
+fn it_takes_nothing_that_its_file_does_not_say() {
+    let apple = "mossholm_survival:apple";
+    let mut game = Game::new(Some(apple));
+    game.press(game.item(apple), game.sheep);
+    assert_eq!(
+        (game.left(), game.trusts().len(), game.refused()),
+        (10, 0, 0)
+    );
+}

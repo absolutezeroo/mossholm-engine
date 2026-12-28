@@ -4,7 +4,7 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
-use game_protocol::ItemId;
+use game_protocol::{ItemId, PlayerId};
 use game_voxel::{
     BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SubBlockPos,
     chunk::MAX_COMPRESSED_CHUNK_LEN,
@@ -19,8 +19,9 @@ use crate::test_support::{
 };
 use crate::{
     ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
-    DbSettings, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace, LyingWrite,
-    Outcome, Request, Stack, StoredChunk, StoredGauge, TickBatch, WorldDb,
+    DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace,
+    LyingWrite, NewPlayer, Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge,
+    StoredTrust, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -636,6 +637,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
                 value,
             })
             .collect(),
+        trusts: Vec::new(),
     };
     let puts = |at, chunk, record| CreatureWrite {
         key: key(at),
@@ -692,6 +694,88 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
         ..Default::default()
     }));
     assert!(matches!(refused, Err(DbError::InvalidBatch(_))));
+    drop(client);
+    writer.shutdown().unwrap();
+}
+
+/// Whom a creature trusts is written whole each time; a player the world does not have stops no commit.
+#[test]
+fn whom_a_creature_trusts_is_read_with_it() {
+    let temp = TempDir::new("creature-trust");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let trust = |player, value| StoredTrust {
+        player: PlayerId::new(player).unwrap(),
+        value,
+        seen: 7,
+    };
+    let puts = |trusts: Vec<StoredTrust>| CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: Vec::new(),
+        now: Some((
+            here,
+            CreatureRecord {
+                kind: "ns:walker".to_owned(),
+                at: SubBlockPos::new(1, 2, 3),
+                yaw: 0,
+                born: 1,
+                saved: 8,
+                gauges: Vec::new(),
+                trusts,
+            },
+        )),
+    };
+    let new_players = [1, 2].map(|raw| NewPlayer {
+        player: PlayerId::new(raw).unwrap(),
+        identity: IdentityKey::dev_client(raw.into()),
+        snapshot: PlayerSnapshot {
+            pos: SubBlockPos::new(0, 0, 0),
+            yaw: 0,
+            flying: false,
+            noclip: false,
+        },
+    });
+    let mut commit = |batch| {
+        let done = client.call_blocking(Request::CommitTick(batch));
+        assert!(matches!(done, Ok(Outcome::TickCommitted(_))), "{done:?}");
+        let mut pending = loads.try_load_creatures(here).expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer.expect("read").creatures[0].1.trusts.clone(),
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let kept = commit(TickBatch {
+        new_players: new_players.into(),
+        creatures: vec![puts(vec![trust(1, 5000), trust(2, 100_000), trust(9, 1)])],
+        ..Default::default()
+    });
+    assert_eq!(kept, [trust(1, 5000), trust(2, 100_000)]);
+    let kept = commit(TickBatch {
+        creatures: vec![puts(vec![trust(2, 40)])],
+        ..Default::default()
+    });
+    assert_eq!(kept, [trust(2, 40)]);
+    for refused in [
+        vec![trust(1, 0)],
+        vec![trust(1, 100_001)],
+        vec![trust(1, 1); 9],
+    ] {
+        let refused = client.call_blocking(Request::CommitTick(TickBatch {
+            creatures: vec![puts(refused)],
+            ..Default::default()
+        }));
+        assert!(matches!(refused, Err(DbError::InvalidBatch(_))));
+    }
     drop(client);
     writer.shutdown().unwrap();
 }

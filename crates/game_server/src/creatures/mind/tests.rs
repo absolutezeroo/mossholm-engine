@@ -7,6 +7,8 @@ use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
 
 use super::super::paths::{self, Goal, search};
+use super::super::rules::Whom;
+use super::super::senses::trust_in;
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 
@@ -240,6 +242,7 @@ fn player(feet: game_voxel::SubBlockPos) -> Met {
         sneaks: false,
         is_nothing: false,
         lit: None,
+        holds: None,
     }
 }
 
@@ -1112,4 +1115,108 @@ fn it_steps_out_of_the_body_of_another() {
     let far = apart(game.state.pos, over);
     assert!((0.3..3.0).contains(&far), "{far}");
     assert_eq!((game.does(), game.input.buttons), ("wait", 0));
+}
+
+/// A stranger is feared, one that is trusted is not, and who is which changes with the trust alone.
+#[test]
+fn it_fears_strangers_alone() {
+    let shipped = with(
+        r#"gauges: { "fear": (max: 100, start: 0) }, senses: (sees: (range: 20)),
+            feels: [(of: stranger(30), gauge: "fear", within: 10, each_s: 0, at_once: 20)],"#,
+        r#"(name: "greets", when: knows(who: trusted(30)), do: look_at(who: trusted(30), s: 5)),
+            (name: "stands", weight: 0.1, do: stand(s: 1))"#,
+    );
+    for (trust, fear, greets) in [
+        (0, 20_000, false),
+        (29_999, 20_000, false),
+        (30_000, 0, true),
+    ] {
+        let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+        let who = PlayerId::new(1).unwrap();
+        game.mind.inner.trust(who, trust, 7);
+        game.near = vec![player(feet(0, 0, -4))];
+        game.think();
+        assert_eq!(game.mind.gauge(game.rules(), 0, game.now), fear, "{trust}");
+        let knows = game.asked(|mind, ask| {
+            let trusted = Whom::Trusted(30_000);
+            mind.inner.find(&trusted, ask).is_some()
+        });
+        assert_eq!(knows, greets, "{trust}");
+    }
+}
+
+/// Trust stays within its bounds; one of whom nothing is left is forgotten, and past the most, who is trusted least.
+#[test]
+fn it_trusts_a_few_players_and_forgets_the_least() {
+    let shipped = one(r#"(name: "stands", do: stand(s: 1))"#);
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let inner = &mut game.mind.inner;
+    let id = |number| PlayerId::new(number).unwrap();
+    inner.trust(id(1), 90_000, 1);
+    inner.trust(id(1), 90_000, 2);
+    assert_eq!(trust_in(&inner.trusts, id(1)), 100_000);
+    inner.trust(id(1), -100_000, 3);
+    inner.trust(id(2), -5, 3);
+    assert_eq!(inner.trusts, []);
+    for number in 1..=8 {
+        inner.trust(id(number), 1000 + 10 * number as i32, number.into());
+    }
+    // Less than all of them: it still comes in, for the least of those that were there.
+    inner.trust(id(9), 5, 50);
+    assert_eq!(inner.trusts.len(), 8);
+    assert_eq!(
+        (
+            trust_in(&inner.trusts, id(1)),
+            trust_in(&inner.trusts, id(9))
+        ),
+        (0, 5)
+    );
+}
+
+/// A deed that is asked for is never drawn, and cuts none of a higher rank.
+#[test]
+fn what_is_asked_for_begins_unless_it_is_at_something_graver() {
+    let shipped = with(
+        r#"takes: [(name: "fed", does: "chews")],"#,
+        r#"(name: "stands", rank: 3, do: stand(s: 60)),
+            (name: "chews", rank: 5, asked: true, do: act(name: "graze", s: 2)),
+            (name: "grave", rank: 9, asked: false, when: in_fluid, do: stand(s: 60))"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let who = PlayerId::new(1).unwrap();
+    game.think();
+    assert_eq!(game.mind.doing.unwrap().deed, 0);
+    let rule = &game.rules().takes[0];
+    let touch = |game: &mut Game<'_>| {
+        let rules = game.rules();
+        game.mind.touched(rules, rule, (who, None), (game.now, 0));
+        game.think();
+    };
+    touch(&mut game);
+    assert_eq!(game.mind.doing.unwrap().deed, 1);
+    // As if it were at the graver one.
+    let doing = game.mind.doing.as_mut().unwrap();
+    (doing.deed, doing.until) = (2, game.now + 1000);
+    touch(&mut game);
+    assert_eq!(game.mind.doing.unwrap().deed, 2);
+}
+
+/// Who holds what it wants is told from the others, whichever is nearer.
+#[test]
+fn it_knows_who_holds_its_food() {
+    let shipped = with(
+        "senses: (sees: (range: 20)),",
+        r##"(name: "comes", do: approach(who: holding(["mossholm_survival:hay"]), stops: 2))"##,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let hay = shipped.items.id_of("mossholm_survival:hay");
+    let holds = Met {
+        who: Other::Player(PlayerId::new(2).unwrap()),
+        holds: hay,
+        ..player(feet(0, 0, -9))
+    };
+    game.near = vec![player(feet(0, 0, -3)), holds];
+    game.think();
+    let doing = game.mind.doing.unwrap();
+    assert_eq!(doing.about, Some(holds.who));
 }

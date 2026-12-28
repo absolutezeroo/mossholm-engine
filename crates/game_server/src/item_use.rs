@@ -39,6 +39,7 @@ use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
+use crate::creatures::{TouchesCreature, answer_touches};
 use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{
@@ -117,7 +118,8 @@ pub(crate) struct Uses;
 pub(crate) struct PaysUses;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.register_required_components::<SessionPlayer, UsingItem>()
+    app.register_required_components::<SessionPlayer, UsingItem>();
+    app.register_required_components::<SessionPlayer, TouchesCreature>()
         .add_systems(
             FixedPostUpdate,
             (answer_uses, take_owed_by_dead)
@@ -129,7 +131,9 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            take_owed
+            // What was used on creatures after the uses: a use pays first.
+            (take_owed, answer_touches)
+                .chain()
                 .in_set(ServerSet::Intents)
                 .in_set(PaysUses)
                 .after(take_placed)

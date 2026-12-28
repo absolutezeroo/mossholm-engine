@@ -152,6 +152,8 @@ Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hoppe
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
 (`tools/item_pictures/consumed.py`).
 
+Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png` (Faithful `wheat_seeds.png`).
+
 Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
 `<wood>_log_side.png`):
 

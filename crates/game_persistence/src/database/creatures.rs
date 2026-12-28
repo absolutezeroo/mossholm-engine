@@ -3,7 +3,7 @@
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::chunk::time_to_db;
-use crate::creature::{CreatureIndex, CreatureRecord, CreatureWrite, LandGiven};
+use crate::creature::{CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, StoredTrust};
 use crate::{ChunkKey, DbError, StoredGauge, TickBatch};
 
 /// Checked before anything is written, as the rest of the batch.
@@ -27,7 +27,7 @@ pub(super) async fn write(
         match &write.now {
             Some((chunk, record)) => put(tx, write.key.get(), *chunk, record).await?,
             None => {
-                // Its gauges go with it.
+                // Its gauges and its trusts go with it.
                 sqlx::query("DELETE FROM creature WHERE creature_id = ?1")
                     .bind(write.key.get())
                     .execute(&mut **tx)
@@ -60,6 +60,7 @@ async fn put(
         born,
         saved,
         gauges,
+        trusts,
     } = record;
     sqlx::query(
         "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
@@ -87,6 +88,28 @@ async fn put(
         .bind(key)
         .bind(gauge)
         .bind(i64::from(*value))
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM creature_trust WHERE creature = ?1")
+        .bind(key)
+        .execute(&mut **tx)
+        .await?;
+    for StoredTrust {
+        player,
+        value,
+        seen,
+    } in trusts
+    {
+        // Of a player the world has: one it has no more is forgotten, and stops no commit.
+        sqlx::query(
+            "INSERT INTO creature_trust (creature, player, value, seen) \
+             SELECT ?1, id, ?3, ?4 FROM player WHERE id = ?2",
+        )
+        .bind(key)
+        .bind(i64::from(player.get()))
+        .bind(i64::from(*value))
+        .bind(time_to_db(*seen))
         .execute(&mut **tx)
         .await?;
     }

@@ -5,10 +5,13 @@
 //! only: a crowd costs no more than a handful.
 
 use game_content::creatures::{CreatureSenses, Sight};
+use game_persistence::{MAX_CREATURE_TRUSTS, MAX_TRUST, StoredTrust};
 use game_protocol::{CreatureId, MoveInput, PlayerId};
 use game_sim::{GaugesHeld, MoveState, SimVel, TICK_HZ, VoxelWorld};
 use game_voxel::spatial::raycast_cells;
-use game_voxel::{BlockFlags, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos, spatial::RayCell};
+use game_voxel::{
+    BlockFlags, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos, spatial::RayCell,
+};
 
 use super::KindId;
 use super::herd::Herd;
@@ -61,6 +64,8 @@ pub(crate) struct Met {
     pub is_nothing: bool,
     /// The light where it is, from 0 to 15, when that says whether it is seen.
     pub lit: Option<u8>,
+    /// What a player has in hand.
+    pub holds: Option<ItemTypeId>,
 }
 
 /// How far the body that moved so is heard.
@@ -125,6 +130,11 @@ pub(super) fn reach(senses: &CreatureSenses) -> f32 {
     sees.max(senses.smells).max(senses.hears * WORK_HEARD)
 }
 
+/// How much one that has `trusts` trusts `player`, in thousandths.
+pub(super) fn trust_in(trusts: &[StoredTrust], player: PlayerId) -> i32 {
+    (trusts.iter().find(|trust| trust.player == player)).map_or(0, |trust| trust.value)
+}
+
 /// How much one at `far` blocks counts for a feeling that reaches `within`: whole in the nearer half.
 fn share(far: f32, within: f32) -> f32 {
     let half = within / 2.0;
@@ -145,6 +155,8 @@ pub(super) struct Inner {
     pub needs: GaugesHeld,
     pub knows: Vec<Known>,
     pub band: Band,
+    /// The players it trusts, each once; the others are strangers.
+    pub trusts: Vec<StoredTrust>,
     pub harmed: Option<LastHarm>,
     /// The tick of its last look about it, and of the next.
     pub looked: u64,
@@ -255,6 +267,7 @@ impl Inner {
             needs,
             knows: Vec::new(),
             band: Band::default(),
+            trusts: Vec::new(),
             harmed: None,
             looked: 0,
             looks: 0,
@@ -335,6 +348,31 @@ impl Inner {
         }
     }
 
+    /// It trusts `player` that much more, or less, at the time `clock` of the world. It forgets one it trusts no more,
+    /// and past [`MAX_CREATURE_TRUSTS`] the one it trusts the least, then the one it has not seen for the longest.
+    pub fn trust(&mut self, player: PlayerId, by: i32, clock: u64) {
+        let was = trust_in(&self.trusts, player);
+        let value = was.saturating_add(by).clamp(0, MAX_TRUST);
+        self.trusts.retain(|trust| trust.player != player);
+        if value == 0 {
+            return;
+        }
+        if self.trusts.len() >= MAX_CREATURE_TRUSTS {
+            let least = (self.trusts.iter().enumerate())
+                .min_by_key(|(_, trust)| (trust.value, trust.seen))
+                .map(|(at, _)| at);
+            if let Some(least) = least {
+                self.trusts.remove(least);
+            }
+        }
+        self.trusts.push(StoredTrust {
+            player,
+            value,
+            seen: clock,
+        });
+        self.trusts.sort_by_key(|trust| trust.player);
+    }
+
     /// Its group is `herd` at the tick `now`.
     pub fn keep_to(&mut self, herd: &Herd, now: u64) {
         let known = |met: Option<Met>| met.map(|met| Known::new(met, now));
@@ -359,7 +397,7 @@ impl Inner {
                 if known.at != ask.now
                     || known.met.is_nothing
                     || far >= feels.within
-                    || !feels.of.names(&known.met)
+                    || !feels.of.names(&known.met, &self.trusts)
                 {
                     continue;
                 }
@@ -397,11 +435,11 @@ impl Inner {
         ask: &Ask<'_>,
     ) -> Option<&Known> {
         let kept = about.and_then(|who| self.knows.iter().find(|known| known.met.who == who));
-        if let Some(kept) = kept.filter(|kept| whom.names(&kept.met)) {
+        if let Some(kept) = kept.filter(|kept| whom.names(&kept.met, &self.trusts)) {
             return Some(kept);
         }
         let found = self.find(whom, ask)?;
-        if kept.is_none() && whom.names(&found.met) {
+        if kept.is_none() && whom.names(&found.met, &self.trusts) {
             *about = Some(found.met.who);
         }
         Some(found)
@@ -411,8 +449,12 @@ impl Inner {
     pub fn find(&self, whom: &Whom, ask: &Ask<'_>) -> Option<&Known> {
         let far = |known: &Known| apart(known.met.feet, ask.state.pos);
         match whom {
-            Whom::Player | Whom::Kinds(_) => (self.knows.iter())
-                .filter(|known| whom.names(&known.met))
+            Whom::Player
+            | Whom::Kinds(_)
+            | Whom::Trusted(_)
+            | Whom::Stranger(_)
+            | Whom::Holding(_) => (self.knows.iter())
+                .filter(|known| whom.names(&known.met, &self.trusts))
                 .min_by(|one, other| far(one).total_cmp(&far(other))),
             Whom::Leader => self.band.leader.as_ref(),
             Whom::Group => self.band.mate.as_ref(),
@@ -423,7 +465,7 @@ impl Inner {
                     let feels = ask.rules.feels.iter().filter(|feels| {
                         feels.gauge == *gauge
                             && (feels.each_s > 0 || feels.at_once > 0)
-                            && feels.of.names(&known.met)
+                            && feels.of.names(&known.met, &self.trusts)
                     });
                     // Those it may feel it for, by how much; the farther ones after all of them.
                     feels
@@ -446,11 +488,18 @@ impl Inner {
 }
 
 impl Whom {
-    /// Whether `met` is one of these; nobody is a cause, nor of a group, by itself.
-    fn names(&self, met: &Met) -> bool {
+    /// Whether `met` is one of these, for one that has `trusts`; nobody is a cause, nor of a group, by itself.
+    fn names(&self, met: &Met, trusts: &[StoredTrust]) -> bool {
+        let trust = || match met.who {
+            Other::Player(player) => Some(trust_in(trusts, player)),
+            Other::Creature(_) => None,
+        };
         match self {
             Self::Player => met.kind.is_none(),
             Self::Kinds(kinds) => met.kind.is_some_and(|kind| kinds.contains(&kind)),
+            Self::Trusted(least) => trust().is_some_and(|trust| trust >= *least),
+            Self::Stranger(under) => trust().is_some_and(|trust| trust < *under),
+            Self::Holding(items) => met.holds.is_some_and(|item| items.contains(&item)),
             Self::Cause(_) | Self::Leader | Self::Group | Self::Striker => false,
         }
     }

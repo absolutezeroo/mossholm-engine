@@ -258,7 +258,18 @@ pub enum ClientIntent {
         action: u8,
         offer: u32,
     },
-    /// The player strikes with what is in its hand (protocol v69, ADR 0101). Once a press, and again and again while
+    /// It used what is in its hand, `item`, or its empty hand, on the creature `creature`, which it draws under its
+    /// crosshair nearer than any block (protocol v69, ADR 0102). Once a press, on the edits' channel, and only with
+    /// what [`crate::CreaturesToClient::Takes`] says of its kind. `tick`: the last one the client simulated, as
+    /// [`Self::Emote`]'s. The server checks that this client was told of the creature, its reach, that no block hides
+    /// it, the right to interact, the areas and the stack in the selected slot; the latest one of a tick counts, and
+    /// one sent too soon after another waits. No answer: what the creature does of it is told as all it does.
+    UseOn {
+        tick: u32,
+        item: Option<ItemTypeId>,
+        creature: crate::CreatureId,
+    },
+    /// The player strikes with what is in its hand (protocol v70, ADR 0101). Once a press, and again and again while
     /// the button is held down, on the edits' channel. `tick`: the last one the client simulated, as
     /// [`Self::Emote`]'s. The two others say how many ticks before it the other players and the creatures were
     /// drawn as they then were; the server puts them back by no more than its own bound. It names nobody: the

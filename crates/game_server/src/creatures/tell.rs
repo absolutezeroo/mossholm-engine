@@ -16,7 +16,7 @@ use lightyear::prelude::MessageSender;
 
 use super::mind::Shown;
 use super::senses::Other;
-use super::{Creature, CreatureLimits, Creatures, Kinds};
+use super::{Creature, CreatureLimits, Creatures, Kind, KindId, Kinds};
 use crate::player_interest::PlayerInterest;
 use crate::session::{LinkControls, Sessions};
 use crate::streaming::{ChunkStream, distance_squared};
@@ -28,12 +28,30 @@ const LOOKED_AT_EVERY: u32 = 8;
 #[derive(Component, Default, Debug)]
 pub(crate) struct KnownCreatures {
     known: BTreeSet<CreatureId>,
+    /// The kinds it was told what may be used on.
+    kinds: BTreeSet<KindId>,
+    /// Those of them it is to be told so, before anything else.
+    new_kinds: Vec<KindId>,
     centre: Option<ChunkPos>,
     /// Ticks until it is looked at again.
     wait: u32,
 }
 
 impl KnownCreatures {
+    /// Whether the client was told of `id`, and not since that it is gone.
+    pub(super) fn knows(&self, id: CreatureId) -> bool {
+        self.known.contains(&id)
+    }
+
+    /// A client that was told of `known`.
+    #[cfg(test)]
+    pub(super) fn of(known: impl IntoIterator<Item = CreatureId>) -> Self {
+        Self {
+            known: known.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
     /// The events of this tick for a client whose player is in `centre`, which may be told of the chunks for
     /// which `holds` is true, and where the players are for which `sees` is; `room` is whether more of them may
     /// be told now.
@@ -126,6 +144,9 @@ impl KnownCreatures {
                 continue;
             };
             if self.known.insert(id) {
+                if self.kinds.insert(creature.kind) {
+                    self.new_kinds.push(creature.kind);
+                }
                 events.push(CreatureEvent::Here {
                     id,
                     kind: kind.name.clone(),
@@ -225,6 +246,14 @@ pub(super) fn tell_creatures(
                 .is_some_and(|(own, other)| own == other || interest.sees(own, other))
         };
         let events = known.follow((&creatures, &kinds), near, (holds, sees), room);
+        for kind in std::mem::take(&mut known.new_kinds) {
+            if let Some(takes) = kinds.get(kind).and_then(Kind::takes) {
+                if let CreaturesToClient::Takes { items, .. } = &takes {
+                    stream.spend(CreaturesToClient::takes_bytes(items.as_slice().len()));
+                }
+                sender.send::<CreatureChannel>(takes);
+            }
+        }
         for part in events.chunks(MAX_CREATURE_EVENTS) {
             // `chunks` gives no more than the list takes.
             let Some(events) = BoundedList::new(part.to_vec()) else {

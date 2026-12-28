@@ -379,6 +379,8 @@ The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeat
 
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns an `InputValue` into what a script has and back); `on_pressed` carries what the inputs held as the action was pressed.
 
+**Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`; no message nor script uses them yet): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
+
 ### What mods keep on stacks
 
 `docs/specs/mod-data.md`. A stack's data (`inventory/data.rs`) is one value of bytes, each pack's compartment in the order of the packs' names, so that equal compartments are equal bytes: `HeldStack::stacks_with` (name, wear and data) is what every merge asks, in the slot actions, `inventory/moves.rs` and new items. A whole stack put onto one of its type that carries something else changes places with it: the client sees one kind and asks a move. What is taken by name (`items.take`, `containers.take`, a placement's payment) and what `count` counts are the stacks without data. `stack_data_bytes` (`server.ron`) bounds one stack's; a pack writes at most `script_storage_tick_kib` of data a tick.
@@ -711,6 +713,15 @@ are there and where; the top of a column is asked of `ServerSky::top_of`, never 
 loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
 full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
+
+**What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
+`TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
+player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
+hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::spend` or `take_uses`), and only then done
+(`Mind::touched`): gauges, trust, and the deed that it asks for, which the next thought begins (`do_what_is_wanted`) unless one of a higher rank is on. The creature's row is
+recorded in the same frame as the item, so both are in one batch. No rule that fits is no refusal. Trust is `Inner::trusts`: 8 players at most, saved with
+the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
+Tests: `touched/tests.rs`, `mind/tests.rs`.
 
 `Creatures::remove` is the end of one, its row with it.
 

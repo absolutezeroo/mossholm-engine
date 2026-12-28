@@ -257,6 +257,7 @@ fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
             sneaks: false,
             is_nothing: false,
             lit: None,
+            holds: None,
         });
     }
     for (player, told) in [(seen, true), (hidden, false)] {
@@ -273,4 +274,33 @@ fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
         let place = game_voxel::SubBlockPos { x: 1, ..feet };
         assert_eq!(*looks_at, told.then_some(Looked::Player(place)));
     }
+}
+
+/// A client is told what may be used on a kind once, with the first of it, and nothing of a kind that takes nothing.
+#[test]
+fn a_client_is_told_what_a_kind_takes_with_its_first() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    shipped.put(&mut creatures, &world, "crab", 9, 9);
+    shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    client.hears((&creatures, &shipped), near, |_| true, true);
+    let named = |client: &mut Client| -> Vec<_> {
+        std::mem::take(&mut client.known.new_kinds)
+            .into_iter()
+            .filter_map(|kind| shipped.kinds.get(kind)?.takes())
+            .collect()
+    };
+    let told = named(&mut client);
+    let [CreaturesToClient::Takes { kind, items, bare }] = &told[..] else {
+        panic!("{told:?}");
+    };
+    let hay = shipped.items.id_of("mossholm_survival:hay").unwrap();
+    assert_eq!(kind.as_str(), "mossholm_survival:cow");
+    assert_eq!((items.as_slice(), *bare), (&[hay][..], true));
+    heard(&mut creatures);
+    shipped.put(&mut creatures, &world, "cow", 1, 5);
+    client.hears((&creatures, &shipped), near, |_| true, true);
+    assert_eq!(named(&mut client), []);
 }

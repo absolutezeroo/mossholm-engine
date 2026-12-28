@@ -38,7 +38,8 @@ Chosen: **1**.
    it names it: nothing is won by naming another within reach. The server checks reach, with a margin for how late it is drawn, and that no block
    is between; that the player may interact; the area's rules; the item in hand.
 2. **`takes`** is a list in the creature's file; the first rule that fits the item, the creature and the player is done. It moves gauges and trust, takes the
-   item, leaves another in its place, gives from a loot table, makes the creature another kind.
+   item, leaves another in its place, gives from a loot table, makes the creature another kind, and begins a deed that only such a rule may begin (`asked`).
+   It is no use of the item elsewhere: no cooldown of the item, no script.
 3. **What fills with time is a gauge**: milk, wool, an egg, the wish to breed. Gauges are already worked out from the clock, bounded and saved.
 4. **Trust** is a number from 0 to 100 for one creature and one player, kept for 8 players at most, saved. Files read it by whom they speak of:
    `trusted(least)` and `stranger(under)`.

@@ -423,8 +423,8 @@ pub fn load_content(
     loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     loaded.rules.structures = load_structures(content_dir, &structure_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
-    let creatures = load_creatures(content_dir, &creature_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
+    let creatures = load_creatures(content_dir, &creature_files, &loaded, &tags)?;
     loaded.rules.holders = game_content::items::load_holders(&loaded, &tags)
         .context("loading what goes into the packs' items that hold stacks")?;
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
@@ -577,6 +577,7 @@ fn load_creatures(
     content_dir: &Path,
     files: &[(String, [Vec<(String, String)>; 3])],
     loaded: &game_content::blocks::LoadedPacks,
+    tags: &game_content::items::ItemTags,
 ) -> anyhow::Result<PackCreatures> {
     let packs: Vec<_> = files
         .iter()
@@ -587,15 +588,15 @@ fn load_creatures(
         .collect();
     let sources: Vec<_> = packs
         .iter()
-        .map(|(dir, manifest, [files, tags, spawns])| CreatureSource {
+        .map(|(dir, manifest, [files, groups, spawns])| CreatureSource {
             dir,
             manifest,
             files,
-            tags,
+            tags: groups,
             spawns,
         })
         .collect();
-    game_content::creatures::load_creatures(&sources, loaded)
+    game_content::creatures::load_creatures(&sources, loaded, tags)
         .context("loading the packs' creatures")
 }
 
@@ -1030,7 +1031,9 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     let hurts = (blocks.zip(rules)).map_or_else(BTreeSet::new, |(blocks, rules)| {
         what_hurts(&blocks.0, (&rules.flow, &rules.touch))
     });
-    let kinds = Kinds::new(creatures, bodies, blocks.map(|blocks| &blocks.0), &hurts);
+    let items = app.world().get_resource::<game_sim::Items>();
+    let types = (blocks.map(|blocks| &blocks.0), items.map(|items| &items.0));
+    let kinds = Kinds::new(creatures, bodies, types, &hurts);
     app.insert_resource(kinds);
 }
 

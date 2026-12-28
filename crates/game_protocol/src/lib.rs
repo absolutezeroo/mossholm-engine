@@ -39,7 +39,7 @@ pub use game_voxel::ItemTypeId;
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use creatures::{
     CreatureEvent, CreatureId, CreatureState, CreaturesToClient, Looked, MAX_CREATURE_EVENTS,
-    WirePosture,
+    MAX_TAKEN_ITEMS, WirePosture,
 };
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use far::{
@@ -85,4 +85,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 69;
+pub const PROTOCOL_VERSION: u32 = 70;

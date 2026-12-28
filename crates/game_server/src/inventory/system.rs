@@ -1099,7 +1099,7 @@ impl ItemSystem<'_, '_> {
 
     /// `count` of the stack `item` in `slot` of `player` go, or one use of it when no count is given, as
     /// [`Self::consume`] says.
-    fn spend(
+    pub(crate) fn spend(
         &mut self,
         player: Entity,
         (slot, item): (u16, ItemId),

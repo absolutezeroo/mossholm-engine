@@ -793,7 +793,7 @@ interface types {
         /// Its name.
         name: storage-key,
     }
-    /// A player pressed what asks the server for one of the screen's actions.
+    /// A player pressed what asks the server for one of the screen's actions. One of `confirms` can be pressed again only once every value it is `of` is set again, even to the same.
     record screens-pressed-event {
         /// The player.
         player: player,
@@ -811,7 +811,7 @@ interface types {
         /// The screen, `pack:name`.
         screen: string,
     }
-    /// A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+    /// A player gave an input of a screen another value, which the server took. Not heard for one a script set. It may have given another since: what is told in answer, a price for instance, goes by `input`.
     record screens-entered-event {
         /// The player.
         player: player,
@@ -882,7 +882,7 @@ interface types {
         /// How many, 1 or more.
         count: u32,
     }
-    /// Sets an input of the open screen, also to an option refused to the player.
+    /// Sets an input of the open screen, also to an option refused to the player. As after a choice of the player, an action that commits to it waits for its values: set them after it.
     record screens-set-input-command {
         /// The player.
         player: player,
@@ -902,7 +902,7 @@ interface types {
         /// The input's name in the screen's file.
         name: string,
         /// The option's key in the screen's file.
-        option: string,
+        %option: string,
         /// Why, one of the `reasons` of the input in the screen's file.
         reason: string,
     }
@@ -915,7 +915,7 @@ interface types {
         /// The input's name in the screen's file.
         name: string,
         /// The option's key in the screen's file.
-        option: string,
+        %option: string,
     }
     /// A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
     record gauges-reached-event {

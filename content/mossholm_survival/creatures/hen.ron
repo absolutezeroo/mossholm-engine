@@ -7,13 +7,17 @@
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -12)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.6)]),
+        // Full again some eight minutes after it was stroked.
+        "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
     },
     // A fence holds it; it flutters down from a roof.
     ways: (never: ["#fences"], drops: 4),
     senses: (sees: (range: 12, angle: 320, dark: 0.25), hears: 1.2),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 120, at_once: 30),
-        (of: player, gauge: "fear", within: 3, each_s: 60, at_once: 10),
+        (of: stranger(30), gauge: "fear", within: 3, each_s: 60, at_once: 10),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#grains"]), gauge: "fear", within: 3, each_s: -60),
     ],
     // Those it keeps to: the oldest leads.
     group: (within: 14, most: 6),
@@ -54,5 +58,24 @@
         (name: "look", weight: 1.5, do: look_around(s: (1, 3))),
         (name: "roam", weight: 3, do: wander(within: 4), again_s: (0.5, 3)),
         (name: "dash", weight: 0.2, do: wander(within: 6, pace: run), again_s: (30, 90)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#grains"]), within: 8), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
+        // To who fed it often, now and then.
+        (name: "greet", weight: 2, when: knows(who: trusted(60), within: 14), do: approach(who: trusted(60), stops: 2),
+            then: [look_at(who: trusted(60), s: (2, 5))], again_s: (40, 120)),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 5, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#grains"], does: "turn_away"),
+        (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
+            trust: 3, does: "enjoy"),
     ],
 )

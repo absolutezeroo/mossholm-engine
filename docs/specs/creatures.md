@@ -320,10 +320,26 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   The voices are computed by `tools/sounds/creatures.py`, but for the songs, which are recordings the game had.
 - Left for later: a call moves nothing of the body; a size by age (V7); `in_biome` (V10).
 
-## V7: raising (planned 2026-12-28, waits for the owner)
+## V7: raising (plan accepted by the owner on 2026-12-28)
 
 ADR 0102. No word of farming in the engine: rules of a press (`takes`), gauges, trust, kinds that grow into others, traits. The numbers below are
 where the game's pack starts, all of them in its files.
+
+### What V7a is (written 2026-12-28, neither compiled nor tested)
+
+A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `holding`, `/why`. Where it differs from the plan below, this is what is there:
+
+- `of` left out is an empty hand. What a rule does to gauges is `gauges: [(gauge: "hunger", by: 30)]`, 8 at most. `trusted(30)` and `stranger(30)` are plain numbers.
+- What it does then is a deed of its own: `does: "eat_from_hand"`, which says `asked: true` in the list, so that it is never drawn. It cuts what it is at, unless that is of a
+  higher rank: it goes on fleeing.
+- No `every_s`: a rest by player would be forgotten with a restart. A gauge does it (`company` in the game's files), saved as the others.
+- One that is not hungry looks away by a last rule for the same items, without a `when`, that takes nothing and asks for `turn_away`: a pack's choice, not the engine's.
+- Once a press is answered, 6 ticks go by before the next; the last one asked in between waits. No cooldown is started and no script is told.
+- A creature may be 1.5 blocks farther than the player reaches, for it is drawn late and may run. A block hides it when neither its eyes nor its middle are in sight.
+- The client is told what a kind takes (`Takes`) before the first of that kind, once for each link. An older world's creatures trust nobody yet.
+- The game's: `hay` and `seeds` from grass cut with a hoe; the tags of items `fodder`, `grains`, `fruits`. Cow, sheep, pig, hen and rabbit are fed, and stroked once they
+  trust; doe, stag, roebuck, boar and songbird are only fed. Wolf and crab take nothing.
+- Left for the steps after: `gives`, `leaves`, `becomes`, `ages_s`, a class of tool in `of` (a tag of items does it).
 
 ### What the player lives
 
@@ -537,6 +553,7 @@ animals are saved with the world, and worlds that exist already get theirs; the 
 Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what has wings) are written by
 `python tools/creature_models/creatures.py` from `tools/creature_models/beasts.py`; `--sheet-only` writes them, with a
 sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
+Boxes are measured in sixteenths of a block and painted with 32 texels a block, as the blocks are (`FINE`).
 
 ## Read on 2026-12-27
 

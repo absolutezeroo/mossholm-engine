@@ -58,6 +58,14 @@ pub const WITHIN_RANGE: RangeInclusive<f32> = 1.0..=64.0;
 pub const SEEKS_RANGE: RangeInclusive<f32> = 1.0..=32.0;
 /// The most calls a creature has, and the most it does by itself with them, or makes of those of others.
 pub const MAX_CALLS: usize = 16;
+/// The most rules of what may be done to a creature.
+pub const MAX_TAKES: usize = 16;
+/// The most items that one kind of creature takes (`game_protocol::MAX_TAKEN_ITEMS`).
+pub const MAX_TAKEN_ITEMS: usize = 256;
+/// The most gauges one rule moves.
+pub const MAX_TAKES_GAUGES: usize = 8;
+/// The most a creature trusts a player, in thousandths.
+pub const MAX_TRUST: i32 = 100_000;
 /// How far the others of its group may be, in blocks.
 pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
 /// How many one group may hold.
@@ -129,6 +137,11 @@ pub struct CreatureTagFile {
 ///         ]),
 ///         (name: "rejoin", weight: 4, when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
 ///         (name: "roam", weight: 0.3, do: wander(within: 10), again_s: (4, 12)),
+///         (name: "chew", asked: true, do: look_at(who: player, s: 1), then: [act(name: "graze", s: 3)]),
+///     ],
+///     takes: [
+///         (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
+///             gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
 ///     ],
 /// )
 /// ```
@@ -169,6 +182,11 @@ pub struct CreatureFile {
     /// What it does by itself, 64 deeds at most. It stands still without any.
     #[serde(default)]
     pub does: Vec<Deed>,
+    /// What a player who uses what is in hand on it does to it, 16 rules at most: the first that fits is done. An
+    /// item that none names is used as if the creature were not there; one that a rule names, while none fits,
+    /// does nothing.
+    #[serde(default)]
+    pub takes: Vec<Takes>,
     /// What it makes of the ground on its way.
     #[serde(default)]
     pub ways: CreatureWays,
@@ -177,6 +195,48 @@ pub struct CreatureFile {
     /// died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
     #[serde(default)]
     pub gives: Option<String>,
+}
+
+/// Something a player may do to a creature with what is in hand.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Takes {
+    /// What it is called, `[a-z0-9_]+`, once in the file: `/why` says it.
+    pub name: String,
+    /// What must be in hand, 64 names at most: items, `pack:name`, or their tags, `"#pack:name"`. An empty hand
+    /// without it.
+    #[serde(default)]
+    pub of: Vec<String>,
+    /// How many of the item go, 0 to 64. With 0, the item stays, and one that wears pays its `use`.
+    #[serde(default)]
+    pub takes: u16,
+    /// When it may be done; always without it.
+    #[serde(default)]
+    pub when: Option<CreatureTest>,
+    /// How much it must trust that player at least, 0 to 100.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub trusts: i32,
+    /// What it does to its gauges, 8 at most.
+    #[serde(default)]
+    pub gauges: Vec<TakesGauge>,
+    /// How much more it trusts that player from then on, or less under 0. Trust goes from 0 to 100, is kept with the
+    /// creature, and only what is done to it moves it.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub trust: i32,
+    /// The deed it begins, one of its `does`, about that player; it goes on with what it does without it, or when
+    /// that is of a higher rank.
+    #[serde(default)]
+    pub does: Option<String>,
+}
+
+/// What a rule does to a gauge.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TakesGauge {
+    pub gauge: String,
+    /// What it goes up by, or down under 0.
+    #[serde(deserialize_with = "thousandths")]
+    pub by: i32,
 }
 
 /// What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
@@ -350,6 +410,12 @@ pub enum Who {
     Leader,
     /// The nearest of its group.
     Group,
+    /// A player it trusts this much at least, above 0, to 100.
+    Trusted(#[serde(deserialize_with = "thousandths")] i32),
+    /// A player it trusts less than this, above 0, to 100: one it never met is trusted 0.
+    Stranger(#[serde(deserialize_with = "thousandths")] i32),
+    /// A player who has one of these in hand: items, `pack:name`, or their tags, `"#pack:name"`.
+    Holding(Vec<String>),
     /// The one that harmed it last, for as long as it knows where that one is.
     Striker,
 }
@@ -358,7 +424,7 @@ pub enum Who {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Feeling {
-    /// Whom it feels this for: `player` or `one_of([..])`. A player whose mode is not `sensed` is
+    /// Whom it feels this for: `player`, `trusted(..)`, `stranger(..)`, `holding([..])` or `one_of([..])`. A player whose mode is not `sensed` is
     /// seen and moves nothing.
     pub of: Who,
     /// The gauge it moves.
@@ -465,6 +531,9 @@ pub struct Deed {
     /// How long before it may do this again, in seconds: a number, or the least and the most, 0 to 3600.
     #[serde(default)]
     pub again_s: Option<Between>,
+    /// It is never drawn: it begins only when a rule of `takes` asks for it, whatever `when` and `by` say.
+    #[serde(default)]
+    pub asked: bool,
 }
 
 /// What a deed is worth now, from 0 to 1.
@@ -645,6 +714,8 @@ pub struct Creature {
     /// `of` is no [`Who::Group`] left: the kinds of its group, by name.
     pub heeds: Vec<Heeds>,
     pub does: Vec<Deed>,
+    /// `of` holds items by their whole names, those of the tags too, sorted.
+    pub takes: Vec<Takes>,
     pub ways: CreatureWays,
     /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
     pub gives: Option<String>,

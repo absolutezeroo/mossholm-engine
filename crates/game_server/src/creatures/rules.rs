@@ -7,11 +7,13 @@ use std::sync::Arc;
 
 use game_content::creatures::{
     self as files, Between, Creature, CreatureSenses, CreatureTest, CreatureWays, Feeling, Pace,
+    TakesGauge,
 };
 use game_content::gauges::GaugeBounds;
+use game_content::items::ItemRegistry;
 use game_protocol::ActName;
 use game_sim::{HOUR, TICK_HZ};
-use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, registry::BlockType};
+use game_voxel::{BlockId, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType};
 
 use super::KindId;
 use super::way::Ground;
@@ -32,6 +34,41 @@ pub(super) enum Whom {
     Group,
     /// The one that harmed it last.
     Striker,
+    /// A player it trusts so much at least, in thousandths.
+    Trusted(i32),
+    /// A player it trusts less than this, in thousandths.
+    Stranger(i32),
+    /// A player who has one of these in hand.
+    Holding(BTreeSet<ItemTypeId>),
+}
+
+/// Something a player may do to one with what is in hand.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Takes {
+    pub name: Box<str>,
+    /// `None`: an empty hand.
+    pub of: Option<BTreeSet<ItemTypeId>>,
+    /// How many of the item go; 0: it stays, and is worn.
+    pub takes: u16,
+    pub when: Option<Test>,
+    /// In thousandths, as all that follows.
+    pub trusts: i32,
+    /// Each with what it moves by.
+    pub gauges: Vec<(usize, i32)>,
+    pub trust: i32,
+    /// Among its deeds.
+    pub does: Option<usize>,
+}
+
+impl Takes {
+    /// Whether it is about `item`, or an empty hand.
+    pub fn is_of(&self, item: Option<ItemTypeId>) -> bool {
+        match (&self.of, item) {
+            (None, None) => true,
+            (Some(of), Some(item)) => of.contains(&item),
+            _ => false,
+        }
+    }
 }
 
 /// Those a kind keeps to.
@@ -232,6 +269,8 @@ pub(super) struct Deed {
     pub when: Option<Test>,
     pub lasts: Option<Test>,
     pub again_s: Option<Between>,
+    /// Only one of its `takes` begins it.
+    pub asked: bool,
 }
 
 /// Whom a kind's file speaks of: the others are not looked for.
@@ -254,6 +293,8 @@ pub(super) struct Rules {
     pub voice: Vec<Voice>,
     pub heeds: Vec<Heeds>,
     pub does: Vec<Deed>,
+    /// The first that fits is done.
+    pub takes: Vec<Takes>,
     pub matters: Matters,
     /// Shared with the searches of its ways.
     pub ground: Arc<Ground>,
@@ -266,12 +307,12 @@ pub(super) struct Rules {
 }
 
 impl Rules {
-    /// Those of `creature`, among the `kinds` of the world and its `blocks`, of which `hurts` says those that harm
+    /// Those of `creature`, among the `kinds` of the world, its `items` and its `blocks`, of which `hurts` says those that harm
     /// who touches them.
     pub fn new(
         creature: &Creature,
         kinds: &BTreeMap<&str, KindId>,
-        blocks: Option<&BlockRegistry>,
+        (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
         hurts: &BTreeSet<BlockId>,
     ) -> Self {
         let measures: Vec<(Box<str>, GaugeBounds)> = (creature.gauges.iter())
@@ -281,6 +322,7 @@ impl Rules {
             measures: &measures,
             kinds,
             blocks,
+            items,
             calls: &(creature.calls.keys())
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
@@ -290,6 +332,9 @@ impl Rules {
             .collect();
         let does: Vec<Deed> = (creature.does.iter())
             .filter_map(|deed| maker.deed(deed))
+            .collect();
+        let takes: Vec<Takes> = (creature.takes.iter())
+            .filter_map(|rule| maker.takes(rule, &does))
             .collect();
         // All of them, or the numbers of its steps and voices would name others.
         let calls: Vec<Call> = (creature.calls.iter())
@@ -323,6 +368,7 @@ impl Rules {
             voice,
             heeds,
             does,
+            takes,
             asks,
             gives: creature.gives.as_deref().map(Into::into),
             ..Self::default()
@@ -340,6 +386,7 @@ impl Rules {
         (self.feels.iter().flat_map(|feels| &feels.when))
             .chain(self.voice.iter().flat_map(|voice| &voice.when))
             .chain(self.heeds.iter().flat_map(|heeds| &heeds.when))
+            .chain(self.takes.iter().flat_map(|takes| &takes.when))
             .chain(deeds)
     }
 }
@@ -367,6 +414,7 @@ struct Maker<'a> {
     measures: &'a [(Box<str>, GaugeBounds)],
     kinds: &'a BTreeMap<&'a str, KindId>,
     blocks: Option<&'a BlockRegistry>,
+    items: Option<&'a ItemRegistry>,
     /// The names of its calls, in the order of their numbers.
     calls: &'a [&'a str],
 }
@@ -383,6 +431,9 @@ impl Maker<'_> {
             files::Who::Cause(gauge) => Whom::Cause(self.gauge(gauge)?),
             files::Who::Leader => Whom::Leader,
             files::Who::Group => Whom::Group,
+            files::Who::Trusted(trust) => Whom::Trusted(*trust),
+            files::Who::Stranger(trust) => Whom::Stranger(*trust),
+            files::Who::Holding(names) => Whom::Holding(self.items(names)),
             files::Who::Striker => Whom::Striker,
         })
     }
@@ -390,6 +441,28 @@ impl Maker<'_> {
     fn kinds(&self, names: &[String]) -> BTreeSet<KindId> {
         let named = names.iter().filter_map(|name| self.kinds.get(&**name));
         named.copied().collect()
+    }
+
+    fn items(&self, names: &[String]) -> BTreeSet<ItemTypeId> {
+        let named = |name: &String| self.items?.id_of(name);
+        names.iter().filter_map(named).collect()
+    }
+
+    /// `does`: its deeds, made ready.
+    fn takes(&self, rule: &files::Takes, does: &[Deed]) -> Option<Takes> {
+        let deed = |name: &String| does.iter().position(|deed| *deed.name == **name);
+        Some(Takes {
+            name: rule.name.as_str().into(),
+            of: (!rule.of.is_empty()).then(|| self.items(&rule.of)),
+            takes: rule.takes,
+            when: self.maybe(rule.when.as_ref())?,
+            trusts: rule.trusts,
+            gauges: (rule.gauges.iter())
+                .map(|TakesGauge { gauge, by }| Some((self.gauge(gauge)?, *by)))
+                .collect::<Option<_>>()?,
+            trust: rule.trust,
+            does: rule.does.as_ref().and_then(deed),
+        })
     }
 
     fn call_of(&self, name: &str) -> Option<usize> {
@@ -542,6 +615,7 @@ impl Maker<'_> {
             when: self.maybe(deed.when.as_ref())?,
             lasts: self.maybe(deed.lasts.as_ref())?,
             again_s: deed.again_s,
+            asked: deed.asked,
         })
     }
 
@@ -639,7 +713,9 @@ fn matters(rules: &Rules) -> Matters {
     }
     fn whom(matters: &mut Matters, who: &Whom) {
         match who {
-            Whom::Player => matters.players = true,
+            Whom::Player | Whom::Trusted(_) | Whom::Stranger(_) | Whom::Holding(_) => {
+                matters.players = true;
+            }
             Whom::Kinds(kinds) => matters.kinds.extend(kinds),
             // To know where that one goes from then on.
             Whom::Striker => matters.players = true,

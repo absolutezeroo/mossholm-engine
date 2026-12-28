@@ -12,7 +12,9 @@
     senses: (sees: (range: 12, angle: 280, dark: 0.8), hears: 1.2, smells: 16),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 10, each_s: 40, at_once: 0),
-        (of: player, gauge: "fear", within: 6, each_s: 28, at_once: 8),
+        (of: stranger(60), gauge: "fear", within: 6, each_s: 28, at_once: 8),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fruits", "#grains"]), gauge: "fear", within: 6, each_s: -28),
     ],
     // Those it keeps to: the oldest leads.
     group: (within: 24, most: 6),
@@ -47,5 +49,18 @@
         ]),
         (name: "look", do: look_around(s: (1, 3))),
         (name: "roam", weight: 3, do: wander(within: 12), again_s: (1, 5)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#fruits", "#grains"]), within: 8), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#fruits", "#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 3, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#fruits", "#grains"], does: "turn_away"),
     ],
 )

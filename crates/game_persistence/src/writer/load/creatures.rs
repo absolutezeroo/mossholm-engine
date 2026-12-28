@@ -10,7 +10,8 @@ use sqlx::sqlite::SqliteConnection;
 
 use super::{ChunkLoads, LoadRequest, TryLoadError};
 use crate::creature::{
-    CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, StoredCreatures, creature_from_db,
+    CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, MAX_CREATURE_TRUSTS,
+    StoredCreatures, StoredTrust, creature_from_db,
 };
 use crate::{ChunkKey, DbError, StoredGauge};
 
@@ -52,7 +53,7 @@ impl ChunkLoads {
     }
 }
 
-/// The creatures of `chunk` and their gauges, from one snapshot.
+/// The creatures of `chunk`, their gauges and whom they trust, from one snapshot.
 pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> CreatureLoadAnswer {
     let bound = |most: usize| i64::try_from(most).unwrap_or(i64::MAX);
     let mut tx = connection.begin().await?;
@@ -80,7 +81,28 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
     .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_SAVED_GAUGES))
     .fetch_all(&mut *tx)
     .await?;
+    let trusts: Vec<(i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT creature, player, value, seen \
+         FROM creature_trust WHERE creature IN \
+         (SELECT creature_id FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2) \
+         ORDER BY creature, player LIMIT ?3",
+    )
+    .bind(chunk.get())
+    .bind(bound(MAX_CHUNK_CREATURES))
+    .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_TRUSTS))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
+    let mut trusted: BTreeMap<i64, Vec<StoredTrust>> = BTreeMap::new();
+    for (creature, player, value, seen) in trusts {
+        // One that cannot be read is a stranger again.
+        if let Some(trust) = StoredTrust::from_db((player, value, seen)) {
+            let trusts = trusted.entry(creature).or_default();
+            if trusts.len() < MAX_CREATURE_TRUSTS {
+                trusts.push(trust);
+            }
+        }
+    }
     let mut held: BTreeMap<i64, Vec<StoredGauge>> = BTreeMap::new();
     for (creature, gauge, value) in gauges {
         // One that cannot be read begins again as its file says.
@@ -92,6 +114,7 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
         .filter_map(creature_from_db)
         .map(|(key, mut record)| {
             record.gauges = held.remove(&key.get()).unwrap_or_default();
+            record.trusts = trusted.remove(&key.get()).unwrap_or_default();
             (key, record)
         })
         .collect();
