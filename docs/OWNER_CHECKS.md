@@ -372,6 +372,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     last instant: it still hurts; open them earlier: it does not. Glide over what blows upward, into water, onto a ladder.
     Then the feather in hand: the jump key twice, you fly slowly; choose another slot in the air: you fall. Leave while you
     fly, come back: you still fly. A second player sees the wings open. The world is not marked as cheated.
+11zzf. **A satchel** (ADR 0088, `docs/specs/item-components.md`, C5), neither built nor tested yet: in the same world, `/give
+    examples_worn:satchel`. Dig earth, sand and stone: they go into it and not into the inventory; a log goes to the
+    inventory. Use it in hand: it opens on what it holds. Move, drag, Shift-click and sort both ways: 250 a slot inside, 99
+    outside; a log is refused and comes back to its slot. Throw it while it is open: it closes; pick it up: all is still
+    there. Put it on the back (it stays closed) and dig again: it still takes in. Leave right after digging and come back:
+    nothing is missing or doubled. Do the picture and the screen's colours suit you?
 
 ## The player (10 minutes)
 

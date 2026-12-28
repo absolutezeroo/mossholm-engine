@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::UiChannel;
-use game_protocol::{RecipeStop, ScreenValue, UiToClient};
+use game_protocol::{ItemId, RecipeStop, ScreenValue, UiToClient};
 use game_voxel::BlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -41,6 +41,8 @@ pub struct ScreenSession {
     opening: Option<BlockPos>,
     /// The cell of the block that the open screen came with and shows nothing of: a place to work at.
     block: Option<BlockPos>,
+    /// The slot and the stack of the player that the open screen shows the inside of.
+    holder: Option<(u16, ItemId)>,
     /// Whether what lay in the grid of the screen before may still be there ([`Self::settle`]).
     just_opened: bool,
 }
@@ -56,12 +58,17 @@ pub(crate) struct ScreenUsed {
 }
 
 impl ScreenSession {
+    fn shows_nothing(&mut self) {
+        (self.container, self.opening, self.block) = (None, None, None);
+        self.holder = None;
+    }
+
     /// Opens the screen of that number in place of the open one: the new session's number.
     pub(crate) fn open(&mut self, screen: u16) -> u16 {
         // Back to 1 after 65,535 openings: a request that old cannot still travel.
         self.last = self.last.checked_add(1).unwrap_or(1);
         self.open = Some((self.last, screen));
-        (self.container, self.opening, self.block) = (None, None, None);
+        self.shows_nothing();
         self.just_opened = true;
         // What was still to be said of the screen before is moot: this one replaces it.
         self.untold.clear();
@@ -84,6 +91,20 @@ impl ScreenSession {
         let session = self.open(screen);
         self.block = Some(cell);
         session
+    }
+
+    /// Opens `screen` on what is inside the stack `item` of its player, in `slot`, as [`Self::open`].
+    pub(crate) fn open_holder(&mut self, screen: u16, (slot, item): (u16, ItemId)) -> u16 {
+        let session = self.open(screen);
+        self.holder = Some((slot, item));
+        session
+    }
+
+    /// The open session, with the slot and the stack of its player that it shows the inside of.
+    pub(crate) fn holder(&self) -> Option<(u16, u16, ItemId)> {
+        let (session, _) = self.open?;
+        let (slot, item) = self.holder?;
+        Some((session, slot, item))
     }
 
     /// The cell of the block that the open screen came with, when it shows nothing of it.
@@ -128,7 +149,7 @@ impl ScreenSession {
         let open = self.screen(session).is_some();
         if open {
             self.open = None;
-            (self.container, self.opening, self.block) = (None, None, None);
+            self.shows_nothing();
             self.untold.clear();
         }
         open
@@ -139,7 +160,7 @@ impl ScreenSession {
         let Some((session, _)) = self.open.take() else {
             return false;
         };
-        (self.container, self.opening, self.block) = (None, None, None);
+        self.shows_nothing();
         // After its opening, when that is still to be told: the client may be showing the
         // screen it replaced, which only this closes.
         self.untold.push(UiToClient::CloseScreen { session });

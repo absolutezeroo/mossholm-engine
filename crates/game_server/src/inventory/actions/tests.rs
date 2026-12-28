@@ -638,6 +638,15 @@ fn act_both(
     theirs: &mut Inventory,
     action: &SlotAction,
 ) -> Result<Vec<ItemOp>, Rejected> {
+    act_with((mine, theirs), (cell(), None), action)
+}
+
+/// The same with what is open being `open`'s, whose slots hold so many each where that is said.
+fn act_with(
+    (mine, theirs): (&mut Inventory, &mut Inventory),
+    (open, per_slot): (ItemOwner, Option<u16>),
+    action: &SlotAction,
+) -> Result<Vec<ItemOp>, Rejected> {
     let takes = Takes::default();
     let rules = Rules {
         items: &ITEMS,
@@ -654,8 +663,9 @@ fn act_both(
             takes: &takes,
             session: SHOWN,
             inventory: theirs,
-            owner: cell(),
+            owner: open,
             slots: 6,
+            per_slot,
         }),
         ground: None,
     };
@@ -670,7 +680,7 @@ fn act_both(
     };
     let mut sides = Sides {
         own: (owner(), mine),
-        other: Some((cell(), theirs)),
+        other: Some((open, theirs)),
         ground: None,
     };
     for op in &ops {
@@ -749,9 +759,13 @@ proptest! {
     #[test]
     fn actions_across_two_holders_keep_every_item(
         asked in proptest::collection::vec((0..6_u8, 0..9_u16, 0..9_u16, 1..99_u16, any::<bool>()), 1..40),
+        // A container, or what is inside the stack in the slot 6, whose slots hold fewer or more.
+        per_slot in proptest::option::of(prop_oneof![Just(40_u16), Just(300)]),
     ) {
-        let mut mine = inventory(&[(0, BLOCK, 50), (1, OTHER, 70), (5, BLOCK, 99)]);
+        let mut mine = inventory(&[(0, BLOCK, 50), (1, OTHER, 70), (5, BLOCK, 99), (6, PICK, 1)]);
         let mut theirs = stored(&[(0, BLOCK, 20), (3, OTHER, 40), (4, PICK, 1)]);
+        let holder = mine.get(6).unwrap().item;
+        let open = per_slot.map_or(cell(), |_| ItemOwner::Item(holder));
         let before = together(&mine, &theirs);
         for (kind, a, b, n, from_theirs) in asked {
             let (source, make): (&Inventory, fn(u16) -> SlotRef) = if from_theirs {
@@ -780,11 +794,17 @@ proptest! {
                 },
                 _ => SlotAction::Sort { container: make(0).container },
             };
-            let _ = act_both(&mut mine, &mut theirs, &action);
+            let _ = act_with((&mut mine, &mut theirs), (open, per_slot), &action);
             prop_assert_eq!(together(&mine, &theirs), before.clone());
-            for (_, stack) in mine.iter().chain(theirs.iter()) {
-                let kind = ITEMS.id_of(&stack.name).unwrap();
-                prop_assert!(stack.quantity.get() <= ITEMS.get(kind).unwrap().max_stack);
+            prop_assert!(per_slot.is_none() || mine.iter().any(|(_, stack)| stack.item == holder));
+            let sides = [(&mine, None), (&theirs, per_slot)];
+            for (side, per_slot) in sides {
+                for (_, stack) in side.iter() {
+                    let kind = ITEMS.id_of(&stack.name).unwrap();
+                    let usual = ITEMS.get(kind).unwrap().max_stack;
+                    let most = per_slot.filter(|_| usual > 1).unwrap_or(usual);
+                    prop_assert!(stack.quantity.get() <= most);
+                }
             }
         }
     }

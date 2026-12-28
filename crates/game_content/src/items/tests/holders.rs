@@ -114,3 +114,65 @@ fn a_list_is_bounded_and_names_each_once() {
         assert!(found.contains("each once"), "{says}: {found}");
     }
 }
+
+/// What is wrong with `mymod:pouch`, of two slots, whose `holds` says `screen: "mymod:inside"`, beside the screen
+/// of these slot groups and with these other sections.
+fn shown_by(groups: &str, sections: &str) -> String {
+    let pouch = format!(r#"(holds: (slots: 2, per_slot: 9, screen: "mymod:inside"){sections})"#);
+    let screen = format!("(slots: [{groups}])");
+    let engine = PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &ENGINE_BLOCK_FILES[..],
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+        mode_files: &[],
+    };
+    let pack = PackSource {
+        dir: MOD_DIR,
+        manifest: MOD_MANIFEST,
+        block_files: &[],
+        item_files: &[("pouch.ron", &*pouch)],
+        screen_files: &[("inside.ron", &*screen)],
+        ..engine
+    };
+    match crate::blocks::load_packs(&[engine, pack]) {
+        Ok(loaded) => {
+            let screen = loaded.rules.holders.screen("mymod:pouch");
+            assert_eq!(screen, Some("mymod:inside"));
+            String::new()
+        }
+        Err(LoadError::Invalid(errors)) => {
+            let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            lines.join("\n")
+        }
+        Err(other) => panic!("{other}"),
+    }
+}
+
+#[test]
+fn its_screen_shows_what_is_held_and_no_more_than_it_holds() {
+    let held = |count: u16| format!(r#"(name: "in", count: {count}, from: Held)"#);
+    let mine = r#"(name: "mine", count: 9)"#;
+    assert_eq!(shown_by(&format!("{}, {mine}", held(2)), ""), "");
+    assert_eq!(shown_by(&held(1), ""), "", "the other slot is kept unseen");
+    assert!(shown_by(&held(3), "").contains("shows 3 slots `from: Held`, and it holds 2"));
+    assert!(shown_by(mine, "").contains("no screen with a `from: Held` slot group"));
+    let both = format!(r#"{}, (name: "block", count: 1, from: Block)"#, held(2));
+    assert!(shown_by(&both, "").contains("not both"));
+    for section in [
+        ", consumed: (takes_s: 1)",
+        r#", worn: (slot: "mymod:back", by_use: true)"#,
+        r#", places: "mossholm:air""#,
+    ] {
+        let found = shown_by(&held(2), section);
+        assert!(found.contains("one use for one item"), "{section}: {found}");
+    }
+    // Worn otherwise, it is both.
+    let worn = shown_by(&held(2), r#", worn: (slot: "mymod:back")"#);
+    assert!(!worn.contains("one use"), "{worn}");
+}

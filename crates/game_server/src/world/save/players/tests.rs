@@ -224,14 +224,14 @@ fn gathered(item: u64) -> ItemOp {
 #[test]
 fn what_is_gathered_keeps_its_player_unconfirmed_until_its_commit() {
     let mut saves = ChunkSaves::default();
-    assert!(saves.record_gathered(gathered(1), id(8)));
+    assert!(saves.record_inside(gathered(1), id(8)));
     assert!(saves.is_player_unconfirmed(id(8)));
     saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
         Err(SendError::Full(Box::new(request)))
     });
     assert!(saves.is_player_unconfirmed(id(8)), "the batch is carried");
-    assert!(saves.record_gathered(gathered(2), id(8)));
-    assert!(saves.record_gathered(gathered(3), id(9)));
+    assert!(saves.record_inside(gathered(2), id(8)));
+    assert!(saves.record_inside(gathered(3), id(9)));
     assert_eq!(send(&mut saves, 7).unwrap().items, [gathered(1)]);
     assert!(saves.on_reply(&committed(7)));
     assert!(saves.is_player_unconfirmed(id(8)), "the second is not sent");

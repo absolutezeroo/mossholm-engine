@@ -15,6 +15,7 @@ mod inside;
 mod lying;
 mod movers;
 mod moves;
+mod opened;
 mod requests;
 mod sensed;
 mod sync;

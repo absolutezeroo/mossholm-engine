@@ -169,7 +169,7 @@ impl Judge<'_> {
             if !held.stacks_with(other) {
                 continue;
             }
-            let Some(count) = self.fitting(other, from.quantity) else {
+            let Some(count) = self.fitting(&self.own(), other, from.quantity) else {
                 continue;
             };
             making.does(ItemOp::Merge {

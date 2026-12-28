@@ -83,7 +83,7 @@ impl Judge<'_> {
         };
         let stack = own.stack(slot, there);
         if there.takes_new(name, None) {
-            let count = self.fitting(there, count).ok_or(Rejected::NoRoom)?;
+            let count = self.fitting(&own, there, count).ok_or(Rejected::NoRoom)?;
             return Ok(vec![ItemOp::Add { into: stack, count }]);
         }
         let away = match self.free_slot() {
@@ -117,7 +117,7 @@ impl Judge<'_> {
             if slot >= own.slots || !there.takes_new(name, None) {
                 continue;
             }
-            if let Some(count) = self.fitting(there, wanted) {
+            if let Some(count) = self.fitting(&own, there, wanted) {
                 let into = own.stack(slot, there);
                 ops.push(ItemOp::Add { into, count });
                 left = NonZeroU16::new(wanted.get().saturating_sub(count.get()));

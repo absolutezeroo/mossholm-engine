@@ -1,0 +1,9 @@
+// What is inside the satchel in hand (`from: Held`), then the player's slots. Its look is
+// `assets/screens/satchel.ron`.
+(
+    slots: [
+        (name: "satchel", count: 9, from: Held),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+)

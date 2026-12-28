@@ -684,7 +684,7 @@ impl ItemSystem<'_, '_> {
         let mut taken = false;
         for (slot, op) in gathered {
             // As below, never refused here. Nothing in the operation names its player.
-            if !self.saves.record_gathered(op.clone(), session.player) {
+            if !self.saves.record_inside(op.clone(), session.player) {
                 break;
             }
             apply_gathered(floor.inventory(chunk), &mut inventory, (slot, &op));

@@ -1,4 +1,5 @@
-//! What goes into an item that holds stacks, `holds`' `accepts`, `rejects` and `collects`
+//! What goes into an item that holds stacks, and the screen that shows it: `holds`' `accepts`, `rejects`,
+//! `collects` and `screen`
 //! (`docs/specs/item-components.md`): read by the server alone, and neither hashed nor sent. Its items and
 //! tags are looked up once the packs' tags of items are read ([`load_holders`]).
 //!
@@ -22,12 +23,14 @@ pub(crate) struct HolderRules {
     /// Those that do not, whatever `accepts` says.
     pub(super) rejects: Vec<String>,
     pub(super) collects: bool,
+    /// The screen that its use opens on what is inside, `pack:name`.
+    pub(super) screen: Option<String>,
 }
 
 impl HolderRules {
     /// Whether it says more than how much it holds.
     pub(super) fn says_something(&self) -> bool {
-        self.collects || self.accepts.is_some() || !self.rejects.is_empty()
+        self.collects || self.screen.is_some() || self.accepts.is_some() || !self.rejects.is_empty()
     }
 
     /// What its lists say that cannot be, their names aside.
@@ -82,6 +85,18 @@ impl HolderItems {
     #[must_use]
     pub fn collects(&self, holder: &str) -> bool {
         (self.written.get(holder)).is_some_and(|rules| rules.collects)
+    }
+
+    /// The name of the screen that the use of one `holder` opens on what is inside.
+    #[must_use]
+    pub fn screen(&self, holder: &str) -> Option<&str> {
+        self.written.get(holder)?.screen.as_deref()
+    }
+
+    /// Each type whose use opens a screen, with its name, sorted by the type's.
+    pub(crate) fn screens(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.written.iter())
+            .filter_map(|(name, rules)| Some((name.as_str(), rules.screen.as_deref()?)))
     }
 
     /// Whether any type collects.

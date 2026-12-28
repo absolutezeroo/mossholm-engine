@@ -34,6 +34,8 @@ pub enum SlotHolder {
     Grid,
     /// Where the player looking wears things, the slots that packs declare (`worn_slots/`).
     Worn,
+    /// The item the player looking used, which holds stacks and names this screen in its `holds`.
+    Held,
 }
 
 impl ScreenDef {
@@ -57,15 +59,16 @@ impl ScreenDef {
 
     /// Its groups, each with the slots of its holder that it shows.
     pub fn groups(&self) -> impl Iterator<Item = (&SlotGroup, Range<u16>)> {
-        let mut next = [0_u16; 4];
+        let mut next = [0_u16; 5];
         self.slots.iter().map(move |group| {
-            let [player, block, grid, worn] = &mut next;
+            let [player, block, grid, worn, held] = &mut next;
             let next = match group.from {
                 SlotHolder::Player => player,
                 SlotHolder::Block => block,
                 SlotHolder::Grid => grid,
                 // Counted, not numbered: `SlotGroup::worn` says which each is.
                 SlotHolder::Worn => worn,
+                SlotHolder::Held => held,
             };
             let first = *next;
             *next = first.saturating_add(group.count);
@@ -116,8 +119,9 @@ pub struct SlotGroup {
     #[serde(default)]
     pub count: u16,
     /// Whose they are: `Player`, the default, `Block`, the container the screen was opened on,
-    /// `Grid`, where the player lays what it makes something of, or `Worn`, where it wears things. One group
-    /// at most is a `Grid`.
+    /// `Grid`, where the player lays what it makes something of, `Worn`, where it wears things, or `Held`, what
+    /// is in the item it used, whose `holds` names this screen. One group at most is a `Grid`, and no screen has
+    /// both a `Block` and a `Held`.
     #[serde(default)]
     pub from: SlotHolder,
     /// Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them

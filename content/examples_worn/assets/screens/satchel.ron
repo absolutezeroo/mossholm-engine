@@ -1,0 +1,17 @@
+// How `screens/satchel.ron` looks: colours only, no picture.
+(
+    backdrop: "1c2026b3",
+    slot: (background: "3a2c20", border: "7a5c3d", picked: "ffd071", item_inset: 1),
+    root: (
+        kind: Panel,
+        frame: (background: "54402e", border: "a07a50"),
+        layout: (direction: Column, gap: 6, padding: 12),
+        children: [
+            (kind: Text(text: "examples_worn.item.satchel", color: "f1e6d6")),
+            (kind: SlotGrid(group: "satchel", columns: 9)),
+            (kind: Text(text: "examples_worn.screen.satchel.yours", color: "f1e6d6")),
+            (kind: SlotGrid(group: "storage", columns: 9)),
+            (kind: SlotGrid(group: "hotbar", columns: 9)),
+        ],
+    ),
+)

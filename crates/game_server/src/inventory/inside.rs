@@ -7,7 +7,7 @@
 //!
 //! An operation has one end in the inventory's own slots, which is what marks the player or the container as
 //! waiting for the write; but for what is picked up straight into a holder ([`gather`]), recorded with its
-//! player (`ChunkSaves::record_gathered`).
+//! player (`ChunkSaves::record_inside`).
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -23,7 +23,7 @@ use super::system::part;
 use super::{HeldStack, Inventory, ItemIds};
 
 /// What goes into the items that hold stacks.
-#[derive(Resource, Clone, Default, Debug)]
+#[derive(Resource, Clone, PartialEq, Eq, Default, Debug)]
 pub(crate) struct Holders(pub Arc<HolderItems>);
 
 /// Where the stacks of one inventory or container are moved about.

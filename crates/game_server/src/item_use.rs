@@ -20,6 +20,11 @@
 //! One of an item that is `worn` with `by_use` puts it on, in exchange for what is there, when the uses are paid;
 //! no script is told of it as a use. The scripts that decide what is worn are asked then, and may refuse. One who
 //! dies or leaves first puts nothing on.
+//!
+//! One of an item that holds stacks and names a `screen` opens it on what is inside (`inventory::opened`), at the
+//! same moment and in the same way: no script is told of it as a use.
+
+use std::num::NonZeroU16;
 
 use bevy::log::debug;
 use bevy::prelude::*;
@@ -37,11 +42,12 @@ use crate::consuming::Consumes;
 use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{
-    Inventory, ItemSystem, SelectedSlot, Wearing, WornItems, WornJudge, take_placed,
+    Holders, Inventory, ItemSystem, SelectedSlot, Wearing, WornItems, WornJudge, take_placed,
 };
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
+use crate::screens::{PackScreens, ScreenSession};
 use crate::session::{Cooldowns, Placing, SessionPlayer};
 use crate::world::ChunkSaves;
 
@@ -59,6 +65,8 @@ pub(crate) struct UsingItem {
     owed: Vec<Owed>,
     /// What those answered put on, until it is: the slot it lies in, and which it is.
     puts_on: Vec<(u16, ItemId)>,
+    /// The last stack answered whose screen is to open: the slot it lies in, and which it is.
+    opens: Option<(u16, ItemId)>,
     /// The requests refused so far.
     refused: u32,
 }
@@ -150,7 +158,7 @@ fn answer_uses(
     kinds: Option<Res<'_, Items>>,
     (bodies, modes): (Res<'_, Bodies>, PlayModes<'_>),
     (areas, limits): (Option<Res<'_, Areas>>, Option<Res<'_, EditLimits>>),
-    worn: Option<Res<'_, WornItems>>,
+    (worn, holders): (Option<Res<'_, WornItems>>, Option<Res<'_, Holders>>),
     mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,
     rights: Query<'_, '_, &Rights>,
@@ -205,7 +213,14 @@ fn answer_uses(
             let puts_on = (worn.as_ref())
                 .is_some_and(|worn| worn.0.worn_by_use(&item.name))
                 .then_some((slot, held.item));
-            let owed = if rules.free_items || puts_on.is_some() {
+            let opens = (holders.as_ref())
+                .is_some_and(|holders| holders.0.screen(&item.name).is_some())
+                .then_some((slot, held.item));
+            // A type that came to hold stacks may still be held in piles.
+            if opens.is_some() && held.quantity != NonZeroU16::MIN {
+                return Err("only a stack of one is opened");
+            }
+            let owed = if rules.free_items || puts_on.is_some() || opens.is_some() {
                 None
             } else {
                 let uses = (item.durability.as_ref()).map_or(0, |wears| wears.costs.told);
@@ -237,10 +252,10 @@ fn answer_uses(
                     return Err("the block is in an area that keeps it out");
                 }
             }
-            Ok((item, owed, puts_on))
+            Ok((item, owed, puts_on, opens))
         })();
         match used {
-            Ok((item, owed, puts_on)) => {
+            Ok((item, owed, puts_on, opens)) => {
                 if let Some((owed, all)) = owed.zip(all_owed.as_mut()) {
                     all.add(owed.kind, owed.uses);
                 }
@@ -254,8 +269,9 @@ fn answer_uses(
                     }
                 }
                 // One use for one press: the scripts are not told of this one.
-                if puts_on.is_some() {
+                if puts_on.is_some() || opens.is_some() {
                     using.puts_on.extend(puts_on);
+                    using.opens = opens.or(using.opens);
                     continue;
                 }
                 let item = item.name.clone();
@@ -276,13 +292,17 @@ type Owing = (
     Option<&'static mut OwedUses>,
 );
 
-/// Puts on what the uses of the frame put on, where nobody asked refuses it, and takes what they cost, in their
-/// order.
+/// Puts on what the uses of the frame put on, where nobody asked refuses it, opens the screens they open, and
+/// takes what they cost, in their order.
 fn take_owed(
     mut players: Query<'_, '_, Owing>,
     mut items: ItemSystem<'_, '_>,
     mut judge: Option<ResMut<'_, WornJudge>>,
     mut world: Option<ResMut<'_, VoxelWorld>>,
+    (screens, mut sessions): (
+        Option<Res<'_, PackScreens>>,
+        Query<'_, '_, &mut ScreenSession>,
+    ),
 ) {
     let mut lets = |wearing: &Wearing<'_>| {
         let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) else {
@@ -298,6 +318,14 @@ fn take_owed(
             for what in std::mem::take(&mut owing.1.puts_on) {
                 items.put_on(owing.0, what, &mut lets);
             }
+        }
+        if owing.1.opens.is_some()
+            && let Some(at) = owing.1.opens.take()
+            && let Some(screen) =
+                (screens.as_ref()).and_then(|screens| items.screen_of_use(owing.0, at, screens))
+            && let Ok(mut session) = sessions.get_mut(owing.0)
+        {
+            session.open_holder(screen, at);
         }
         pays(owing, &mut items);
     }
@@ -326,11 +354,12 @@ fn pays(
     items: &mut ItemSystem<'_, '_>,
 ) {
     // Read first: a mutable access marks it changed.
-    if using.owed.is_empty() && using.puts_on.is_empty() {
+    if using.owed.is_empty() && using.puts_on.is_empty() && using.opens.is_none() {
         return;
     }
-    // Put on already, or by one who died or left before it was.
+    // Put on or opened already, or by one who died or left before it was.
     using.puts_on.clear();
+    using.opens = None;
     for owed in std::mem::take(&mut using.owed) {
         items.take_uses(player, (owed.slot, owed.item), owed.uses);
         if let Some(all) = all.as_mut() {

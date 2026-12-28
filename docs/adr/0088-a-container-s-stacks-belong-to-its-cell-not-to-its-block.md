@@ -50,6 +50,17 @@ until then, and each is moved to the ground of its cell, never made anew.
   again, and when they cannot be read.
 - It may still not be moved by a rule of the content.
 
+### Amendment (2026-12-28, pending the owner's approval)
+
+A stack that holds stacks is opened as a container is, on a screen with slots `from: Held`, when its player uses it in
+hand.
+
+- What is inside belongs to the holder (`item.owner_kind` 2), and nothing of it moves to a cell or to the player by
+  opening it.
+- **Who is told what it has**: its player alone, while the screen is open, through the messages of a container, at the
+  revision of the player's inventory. Another player never opens it, and is told nothing.
+- The screen closes when the holder is no longer in the slot where it was used.
+
 ### Consequences
 
 - Positive: no mechanism, script or command needs to know of items; no id to reconcile.

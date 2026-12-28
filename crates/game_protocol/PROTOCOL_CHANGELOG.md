@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v66 — 2026-12-28
+
+- What an item in hand holds is opened as a container is (ADR 0088, amended). In the registry snapshot, a screen's group of slots may be `from: Held` (a new holder, 4, after the others), and a screen has none of it beside `from: Block`: the client refuses one that has. `CONTENT_HASH_VERSION` 35.
+- No new message. The server answers `ClientIntent::UseItem` of such an item with `UiToClient::OpenScreen`, then tells what is inside as `Slots` of `Container::Screen`, at the revision of the player's own inventory; the same `SlotAction`s move the stacks. What an item accepts, collects and shows, and how many its slots hold, are the server's alone.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `23`); `PROTOCOL_VERSION` 66: the LAN token request's and announcement's version byte becomes `42` (`tests/lan_golden.rs`).
+
 ## v65 — 2026-12-28
 
 - What a status lets a body do (ADR 0086, amended). In `Statuses` (component 10), the `body` of each status ends with three fields, after `cannot`: `glide` and `glide_fall`, zigzag varints of 16 bits, how much faster a glider goes across and comes down, in percent; `can`, one raw byte: bit 0, it flies, bit 1, it glides. `cannot` has a bit 6, it does not glide. Set by the server alone.

@@ -100,6 +100,12 @@ struct HoldsSection {
     /// carries or wears it. What does not fit goes where it would without it.
     #[serde(default)]
     collects: bool,
+    /// The screen, `pack:name` (files of `screens/`), that its use in hand opens on what is inside: its groups
+    /// `from: Held` show the first stacks, no more than `slots`. No script is told of that use. Not for an item
+    /// that is `consumed`, `places` a block, `pours` or is worn `by_use`. Without this, only scripts take out what
+    /// went in.
+    #[serde(default)]
+    screen: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -210,8 +216,25 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     accepts: holds.accepts.take(),
                     rejects: std::mem::take(&mut holds.rejects),
                     collects: holds.collects,
+                    screen: holds.screen.take(),
                 };
-                for problem in rules.problems() {
+                let mut wrong = rules.problems();
+                if let Some(screen) = &rules.screen {
+                    wrong.extend(may_name(pack.manifest, "screen", screen).err());
+                    // Its own name puts a block down too, when there is one of it.
+                    let places = read.places.is_some()
+                        || (items.get(&name)).is_some_and(|item| item.places.is_some());
+                    let by_use = read.worn.as_ref().is_some_and(|worn| worn.by_use);
+                    let used = rules_of_use.is_some() || pouring.contains_key(&name);
+                    if places || by_use || used {
+                        wrong.push(
+                            "`screen`: it is `consumed`, `places` a block, `pours` or is worn \
+                             `by_use`: one use for one item"
+                                .to_owned(),
+                        );
+                    }
+                }
+                for problem in wrong {
                     let name = name.clone();
                     errors.push(ContentError::Item {
                         at: file.clone(),

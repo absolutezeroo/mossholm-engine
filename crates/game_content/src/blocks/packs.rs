@@ -465,6 +465,29 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             message,
         }));
     }
+    for (name, screen) in holders.screens() {
+        let held = screens.get(screen);
+        let shown = held.map_or(0, |screen| screen.slots_of(SlotHolder::Held));
+        // One whose own file is wrong is no item, and told already.
+        let slots = (items.iter().find(|item| item.name == name))
+            .and_then(|item| item.holds)
+            .map_or(shown, |holds| holds.slots);
+        let problem = if shown == 0 {
+            format!("`screen`: `{screen}` is no screen with a `from: Held` slot group")
+        } else if shown > slots {
+            format!("`screen`: `{screen}` shows {shown} slots `from: Held`, and it holds {slots}")
+        } else {
+            continue;
+        };
+        let (pack, stem) = name.split_once(':').unwrap_or(("", name));
+        errors.push(ContentError::Item {
+            at: format!("{pack}/items/{stem}.ron"),
+            error: crate::items::ItemError::BadHolder {
+                name: name.to_owned(),
+                problem,
+            },
+        });
+    }
     let mut opens = BTreeMap::new();
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         let Some(screen) = super::components::type_opens(block) else {
@@ -474,6 +497,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             None => Some(format!("`opens`: no loaded pack has the screen `{screen}`")),
             Some(shown) if shown.slots_of(SlotHolder::Block) > 0 => Some(format!(
                 "`opens`: `{screen}` has a `from: Block` slot group, for a block with `container`"
+            )),
+            Some(shown) if shown.slots_of(SlotHolder::Held) > 0 => Some(format!(
+                "`opens`: `{screen}` has a `from: Held` slot group, for an item that `holds` stacks"
             )),
             Some(_) => None,
         };
