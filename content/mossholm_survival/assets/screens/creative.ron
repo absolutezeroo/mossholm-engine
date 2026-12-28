@@ -1,62 +1,64 @@
-// How `screens/creative.ron` looks: the catalogue and its search above, the storage and the hotbar below, the tabs
-// down the side. The tabs are the files of `assets/catalogue/`, of every pack. The fields of a look are written in
-// `inventory.ron` beside it.
+// Mossholm | creative
 (
-    backdrop: "06131c99",
+    backdrop: "111218aa",
     slot: (
-        background: "0b1c28",
-        border: "395360",
-        picked: "bbf77c",
+        background: "1a1a1e",
+        border: "131416",
+        picked: "cde57c",
         item_inset: 1,
         count_color: "f6fbec",
-        wear_color: "a4eb78",
-        cooldown_color: "9cdafa80",
-        tip_color: "f6fbec",
-        tip_background: "0a1922fa",
+        wear_color: "b4cf66",
+        cooldown_color: "86d3ec85",
+        tip_color: "ffe1a0",
+        tip_background: "191a1dfc",
+        image: "gr_basic",
+        tip_line_color: "d6d0be",
+        tip_bar_color: "b7cd69",
+        tip_bar_back: "494c47",
+        tip_delay: 140,
+        tip_padding: 4,
+        tip_follows: true,
+        tip_at: (x: 9, y: 10),
+        tip_bar_height: 3,
+        tip_bar_width: 68,
+        side: 16,
     ),
     root: (
         kind: Panel,
-        image: "mh_shell",
-        slice: 12,
-        layout: (gap: 4, padding: 8),
+        image: "gr_shell",
+        slice: 7,
+        layout: (gap: 4, padding: 7),
         children: [
             (
                 kind: Panel,
                 layout: (direction: Column, gap: 6),
                 children: [
-                    // Past eight tabs, the wheel goes through them.
-                    (kind: CatalogueTabs(columns: 1, rows: 8)),
-                    // What is picked up and put here is gone for good; Shift and a click, all that is held.
-                    (kind: Discard(slot: (image: "mh_trash", border: "ff9c8b"))),
+                    (kind: CatalogueTabs(columns: 1, rows: 8, slot: (image: "gr_armor", border: "363448", background: "1a1a1e"))),
+                    (kind: Discard(slot: (image: "gr_discard", border: "ff9c8b", background: "341f2a"))),
                 ],
             ),
             (
                 kind: Panel,
-                image: "mh_page",
-                slice: 8,
-                layout: (direction: Column, gap: 4, padding: 8),
+                image: "gr_page",
+                slice: 5,
+                layout: (direction: Column, gap: 3, padding: 7),
                 children: [
                     (
                         kind: Panel,
-                        layout: (direction: Row, gap: 8, center: true),
+                        layout: (direction: Row, gap: 4, center: true),
                         children: [
-                            (kind: Text(text: "mossholm_survival.screen.creative.title", color: "c2f58f")),
+                            (kind: Image(texture: "gr_creative"), layout: (width: Px(10), height: Px(10))),
+                            (kind: Text(text: "mossholm_survival.screen.creative.title", color: "ffdda2")),
                             (
-                                kind: CatalogueSearch(
-                                    size: 7,
-                                    hint: "mossholm_survival.screen.creative.search",
-                                    color: "f6fbec",
-                                    background: "0b1c28",
-                                ),
-                                layout: (width: Px(110), height: Px(13)),
+                                kind: CatalogueSearch(size: 7, hint: "mossholm_survival.screen.creative.search", color: "f6f7ed", background: "191b1d"),
+                                layout: (width: Px(82), height: Px(13)),
                             ),
                         ],
                     ),
-                    (kind: Catalogue(columns: 9, rows: 6, bar: "395360")),
-                    // Nothing is drawn while no pack has anything to wear.
-                    (kind: SlotGrid(group: "worn", columns: 9)),
+                    (kind: Catalogue(columns: 9, rows: 6, bar: "9ba35b")),
+                    (kind: SlotGrid(group: "worn", columns: 9, slot: (image: "gr_armor", border: "363448", background: "1a1a1e"))),
                     (kind: SlotGrid(group: "storage", columns: 9)),
-                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (background: "16333b", border: "598778"))),
+                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "414e2b", background: "1a1a1e"))),
                 ],
             ),
         ],

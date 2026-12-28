@@ -1,43 +1,51 @@
-// What a menu asks before it does something: the lines of the question, then the two answers.
+// Mossholm | question
 (
     texts: ["yes"],
     actions: ["yes", "no"],
-    images: {
-        // Before the word of the first answer.
-        "icon": Optional(None),
-    },
-    styles: {
-        // Of that word.
-        "yes": Optional(None),
-    },
+    images: {"icon": Optional(None)},
+    styles: {"yes": Optional(None)},
     root: (
         kind: Panel,
-        layout: (direction: Column, gap: 7),
+        layout: (direction: Column, gap: 10, width: Percent(100), padding: 12),
         children: [
             (
                 kind: List(of: "question"),
-                layout: (direction: Column, gap: 7),
-                children: [(kind: Text(value: "line", color: "notice_text"))],
+                layout: (direction: Column, gap: 4, width: Percent(100)),
+                children: [(kind: Text(value: "line", color: "ffebce", size: 17), layout: (max_width: Percent(100)))],
             ),
             (
                 kind: Panel,
-                layout: (gap: 14),
+                layout: (gap: 10),
                 children: [
                     (
-                        kind: Button(on_click: [Do("$yes")]),
-                        layout: (width: Px(132), gap: 8),
+                        kind: Button(
+                            on_click: [Do("$yes")],
+                            textures: (normal: "gv_accept", hover: "gv_accept_hover", pressed: "gv_accept_pressed", disabled: "gv_accept_disabled"),
+                            motion: (normal: 100, hover: 90, pressed: 55, disabled: 70, curve: Out),
+                            states: (pressed: (shift: (x: 0, y: 1))),
+                        ),
+                        layout: (width: Px(186), height: Px(46), gap: 8),
                         children: [
                             (kind: Image(texture: "$icon"), layout: (width: Px(16), height: Px(16))),
-                            (kind: Text(text: "$yes"), style: "$yes"),
+                            (kind: Text(text: "$yes", size: 17), style: "$yes"),
                         ],
+                        slice: 4,
                     ),
                     (
-                        kind: Button(on_click: [Do("$no")]),
-                        layout: (width: Px(132), gap: 8),
-                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                        kind: Button(
+                            on_click: [Do("$no")],
+                            textures: (normal: "gv_back", hover: "gv_back_hover", pressed: "gv_back_pressed", disabled: "gv_back_disabled"),
+                            motion: (normal: 100, hover: 90, pressed: 55, disabled: 70, curve: Out),
+                            states: (pressed: (shift: (x: 0, y: 1))),
+                        ),
+                        layout: (width: Px(150), height: Px(46), gap: 8),
+                        children: [(kind: Text(text: "mossholm.menu.cancel", size: 17))],
+                        slice: 4,
                     ),
                 ],
             ),
         ],
+        image: "mh_quest",
+        slice: 8,
     ),
 )

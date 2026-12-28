@@ -1,35 +1,66 @@
-// How `screens/hopper.ron` looks: what the block holds above, the player's storage and hotbar below. The
-// fields of a look are written in `inventory.ron` beside it.
+// Mossholm | hopper
 (
-    backdrop: "06131c99",
+    backdrop: "111218aa",
     slot: (
-        background: "0b1c28",
-        border: "395360",
-        picked: "bbf77c",
+        background: "1a1a1e",
+        border: "131416",
+        picked: "cde57c",
         item_inset: 1,
         count_color: "f6fbec",
-        wear_color: "a4eb78",
-        cooldown_color: "9cdafa80",
-        tip_color: "f6fbec",
-        tip_background: "0a1922fa",
+        wear_color: "b4cf66",
+        cooldown_color: "86d3ec85",
+        tip_color: "ffe1a0",
+        tip_background: "191a1dfc",
+        image: "gr_basic",
+        tip_line_color: "d6d0be",
+        tip_bar_color: "b7cd69",
+        tip_bar_back: "494c47",
+        tip_delay: 140,
+        tip_padding: 4,
+        tip_follows: true,
+        tip_at: (x: 9, y: 10),
+        tip_bar_height: 3,
+        tip_bar_width: 68,
     ),
     root: (
         kind: Panel,
-        image: "mh_shell",
-        slice: 12,
-        layout: (padding: 8),
+        image: "gr_shell",
+        slice: 7,
+        layout: (padding: 7),
         children: [
             (
                 kind: Panel,
-                image: "mh_page",
-                slice: 8,
-                layout: (direction: Column, gap: 6, padding: 12),
+                image: "gr_page",
+                slice: 5,
+                layout: (direction: Column, gap: 4, padding: 7),
                 children: [
-                    (kind: Text(text: "mossholm_survival.screen.hopper.title", color: "c2f58f")),
-                    (kind: SlotGrid(group: "hopper", columns: 5)),
-                    (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c2f58f")),
+                    (
+                        kind: Panel,
+                        layout: (direction: Row, center: true, gap: 4),
+                        children: [
+                            (kind: Image(texture: "gr_hopper"), layout: (width: Px(10), height: Px(10))),
+                            (kind: Text(text: "mossholm_survival.screen.hopper.title", color: "ffdda2")),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (direction: Row, center: true, gap: 4),
+                        children: [
+                            (
+                                kind: SlotGrid(group: "hopper", columns: 5, slot: (image: "gr_craft", border: "24282a", background: "1a1a1e")),
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (direction: Row, center: true, gap: 4),
+                        children: [
+                            (kind: Image(texture: "gr_bag"), layout: (width: Px(10), height: Px(10))),
+                            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c7d67a")),
+                        ],
+                    ),
                     (kind: SlotGrid(group: "storage", columns: 9)),
-                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (background: "16333b", border: "598778"))),
+                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "414e2b", background: "1a1a1e"))),
                 ],
             ),
         ],

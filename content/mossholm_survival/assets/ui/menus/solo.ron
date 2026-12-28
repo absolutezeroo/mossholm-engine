@@ -1,75 +1,98 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | solo
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 180, veil: "06151d", from: (x: 0, y: 12)),
+    appears: (ms: 180, veil: "151718", from: (x: 16, y: 0)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
-            (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
-            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Image(texture: "mh_lake", fit: Cover),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1160), height: Percent(90), gap: 14, padding: 22, responsive: [
-                    // Low: every pixel to what is in it.
-                    (when: (max_height: 520), height: Percent(100), padding: 12),
-                ]),
-                image: "mh_shell", slice: 12,
+                frame: (background: "10121796", radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
+            (
+                kind: Panel,
+                layout: (
+                    direction: Column,
+                    width: Percent(94),
+                    max_width: Px(1160),
+                    height: Percent(90),
+                    gap: 14,
+                    padding: 22,
+                    responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
+                ),
+                image: "mh_shell",
+                slice: 12,
                 children: [
                     (
                         kind: Panel,
                         layout: (center: true, gap: 16),
                         children: [
                             (kind: Image(texture: "mh_cube"), layout: (width: Px(32), height: Px(32))),
-                            (kind: Text(text: "mossholm.menu.solo", size: 28)),
+                            (kind: Text(text: "mossholm.menu.solo"), style: "heading"),
                             (kind: Text(value: "found", size: 18, color: "faint_text")),
                         ],
                     ),
                     (
                         kind: Panel,
-                        // Side by side, or the actions above the list where there is no room for both.
-                        layout: (width: Percent(100), grow: true, gap: 14, responsive: [
-                            (when: (max_width: 900), direction: Column),
-                        ]),
+                        layout: (width: Percent(100), grow: true, gap: 14, responsive: [(when: (max_width: 900), direction: Column)]),
                         children: [
                             (
                                 kind: Panel,
-                                layout: (direction: Column, gap: 14, padding: 14, width: Px(298), height: Percent(100), responsive: [
-                                    (when: (max_width: 900), direction: Row, width: Percent(100), height: Px(76)),
-                                ]),
-                                image: "mh_page", slice: 8,
-                                children: [
-                                    (kind: Image(texture: "mh_dawn"), layout: (width: Px(270), height: Px(210), responsive: [
-                                        // Not enough for it and the two buttons.
-                                        (when: (max_height: 334), hidden: true),
-                                    ])),
-                                    (
-                                        style: "action",
-                                        kind: Button(on_click: [Do("new-world")]),
-                                        layout: (width: Px(270), gap: 10), children: [(kind: Image(texture: "mh_plus"), layout: (width: Px(18), height: Px(18))), (kind: Text(text: "mossholm.solo.new_world"))],
-                                    ),
-                                    (
-                                        style: "soft",
-                                        kind: Button(on_click: [Do("back")]),
-                                        layout: (width: Px(270), gap: 10), children: [(kind: Text(text: "mossholm.menu.back"))],
-                                    ),
-                                ],
-                            ),
-                            (
-                                kind: Panel,
-                                layout: (direction: Column, gap: 8, width: Percent(100), grow: true, height: Percent(100)),
+                                layout: (
+                                    direction: Column,
+                                    gap: 14,
+                                    padding: 10,
+                                    width: Px(294),
+                                    height: Percent(100),
+                                    responsive: [(when: (max_width: 900), direction: Row, width: Percent(100), height: Px(128), padding: 6, gap: 8)],
+                                ),
+                                image: "mh_page",
+                                slice: 8,
                                 children: [
                                     (
                                         kind: Panel,
-                                        layout: (gap: 10, center: true, width: Percent(100), responsive: [
-                                            (when: (max_width: 700), direction: Column),
-                                        ]),
+                                        layout: (direction: Column, gap: 8, width: Px(270)),
+                                        children: [
+                                            (
+                                                style: "action",
+                                                kind: Button(on_click: [Do("new-world")]),
+                                                layout: (width: Px(270), gap: 10),
+                                                children: [
+                                                    (kind: Image(texture: "mh_plus"), layout: (width: Px(18), height: Px(18))),
+                                                    (kind: Text(text: "mossholm.solo.new_world")),
+                                                ],
+                                            ),
+                                            (
+                                                style: "soft",
+                                                kind: Button(on_click: [Do("back")]),
+                                                layout: (width: Px(270), gap: 10),
+                                                children: [(kind: Text(text: "mossholm.menu.back"))],
+                                            ),
+                                        ],
+                                    ),
+                                    (
+                                        kind: Image(texture: "mh_flourish"),
+                                        layout: (width: Px(270), height: Px(13), responsive: [(when: (max_height: 326), hidden: true)]),
+                                    ),
+                                    (
+                                        kind: Panel,
+                                        layout: (direction: Column, gap: 8, width: Px(274), responsive: [(when: (min_width: 600), width: Px(410))]),
                                         children: [
                                             (
                                                 kind: Panel,
-                                                layout: (gap: 8, center: true),
+                                                layout: (gap: 8, center: true, width: Percent(100)),
                                                 children: [
-                                                    (kind: TextField(of: "search", hint: "mossholm.solo.search", size: 16), layout: (width: Px(190))),
+                                                    (
+                                                        kind: Panel,
+                                                        layout: (width: Px(188), responsive: [(when: (min_width: 390), width: Px(326))]),
+                                                        children: [(kind: TextField(of: "search", hint: "mossholm.solo.search", size: 16), layout: (width: Percent(100)))],
+                                                    ),
                                                     (
                                                         style: "soft",
                                                         kind: Button(on_click: [Do("clear-search")]),
@@ -80,24 +103,56 @@
                                             ),
                                             (
                                                 kind: Panel,
-                                                layout: (gap: 8, center: true),
+                                                layout: (direction: Column, gap: 8, width: Percent(100), responsive: [(when: (min_width: 390), direction: Row)]),
                                                 children: [
                                                     (kind: Cycler(of: "sort")),
                                                     (
-                                                        style: "soft",
-                                                        kind: Button(on_click: [Do("reverse-order")]),
-                                                        layout: (width: Px(130)),
-                                                        children: [(kind: Text(value: "direction", size: 16))],
+                                                        kind: Panel,
+                                                        layout: (width: Px(270), responsive: [(when: (min_width: 390), width: Px(130))]),
+                                                        children: [
+                                                            (
+                                                                style: "soft",
+                                                                kind: Button(on_click: [Do("reverse-order")]),
+                                                                layout: (width: Percent(100)),
+                                                                children: [(kind: Text(value: "direction", size: 16))],
+                                                            ),
+                                                        ],
                                                     ),
                                                 ],
                                             ),
                                         ],
                                     ),
                                     (
+                                        kind: Image(texture: "mh_arch"),
+                                        layout: (
+                                            at: (x: 12, y: 12),
+                                            from: BottomLeft,
+                                            width: Px(270),
+                                            height: Px(126),
+                                            responsive: [(when: (max_height: 470), hidden: true)],
+                                        ),
+                                    ),
+                                ],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (direction: Column, gap: 8, width: Percent(100), grow: true, height: Percent(100)),
+                                children: [
+                                    (
                                         kind: Scroll,
                                         layout: (grow: true),
                                         children: [
-                                            (kind: Text(value: "error", color: "notice_text"), visible_if: "error"),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_error"), layout: (width: Px(24), height: Px(24))),
+                                                    (kind: Text(value: "error", color: "ffc1b4", size: 17), layout: (grow: true, width: Percent(100))),
+                                                ],
+                                                visible_if: "error",
+                                                image: "mh_failure",
+                                                slice: 8,
+                                            ),
                                             (
                                                 kind: Component(
                                                     of: "question",
@@ -132,9 +187,45 @@
                                                 ),
                                                 visible_if: "ask-new-land",
                                             ),
-                                            (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
-                                            (kind: Panel, visible_if: "empty", layout: (width: Percent(100), padding: 28, gap: 16, center: true, direction: Column), children: [(kind: Image(texture: "mh_sprout"), layout: (width: Px(56), height: Px(56))), (kind: Text(text: "mossholm.solo.none"))]),
-                                            (kind: Text(text: "mossholm.solo.no_match"), visible_if: "no-match"),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_clock"), layout: (width: Px(24), height: Px(24))),
+                                                    (
+                                                        kind: Text(text: "mossholm.solo.loading", size: 17, color: "c5edfa"),
+                                                        layout: (grow: true, width: Percent(100)),
+                                                    ),
+                                                ],
+                                                visible_if: "loading",
+                                                image: "mh_info",
+                                                slice: 8,
+                                            ),
+                                            (
+                                                kind: Panel,
+                                                visible_if: "empty",
+                                                layout: (width: Percent(100), padding: 16, gap: 8, center: true, direction: Column),
+                                                children: [
+                                                    (kind: Image(texture: "mh_sprout"), layout: (width: Px(56), height: Px(56))),
+                                                    (kind: Text(text: "mossholm.solo.none", color: "d2eef4", size: 18)),
+                                                ],
+                                                image: "mh_info",
+                                                slice: 8,
+                                            ),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_search"), layout: (width: Px(24), height: Px(24))),
+                                                    (
+                                                        kind: Text(text: "mossholm.solo.no_match", size: 17, color: "c5edfa"),
+                                                        layout: (grow: true, width: Percent(100)),
+                                                    ),
+                                                ],
+                                                visible_if: "no-match",
+                                                image: "mh_info",
+                                                slice: 8,
+                                            ),
                                             (
                                                 kind: List(of: "worlds"),
                                                 visible_if: "list",
@@ -142,55 +233,77 @@
                                                 children: [
                                                     (
                                                         kind: Panel,
-                                                        frame: (background: "1a323d", border: "334f5c", border_width: 1, radius: 4),
-                                                        layout: (gap: 14, padding: 14, center: true, width: Percent(100), responsive: [
-                                                            (when: (max_width: 620), direction: Column),
-                                                        ]),
+                                                        layout: (
+                                                            gap: 12,
+                                                            padding: 12,
+                                                            center: true,
+                                                            width: Percent(100),
+                                                            responsive: [(when: (max_width: 620), direction: Column)],
+                                                        ),
                                                         children: [
                                                             (
                                                                 kind: Panel,
                                                                 layout: (gap: 14, center: true, width: Percent(100), grow: true),
                                                                 children: [
-                                                                    (kind: Preview(fallback: ["mh_lake", "mh_dawn"]), layout: (width: Px(128), height: Px(72))),
+                                                                    (
+                                                                        kind: Preview(fallback: ["mh_vista0", "mh_vista1", "mh_vista2", "mh_vista3", "mh_vista4", "mh_vista5"]),
+                                                                        layout: (width: Px(192), height: Px(108)),
+                                                                    ),
                                                                     (
                                                                         kind: Panel,
                                                                         layout: (direction: Column, grow: true),
                                                                         children: [
-                                                                            (kind: Text(value: "name", size: 22, color: "d3f4ac")),
+                                                                            (
+                                                                                kind: Panel,
+                                                                                layout: (gap: 8, center: true),
+                                                                                children: [
+                                                                                    (kind: Image(texture: "mh_asks"), visible_if: "asks", layout: (width: Px(18), height: Px(18))),
+                                                                                    (kind: Image(texture: "mh_blocked"), visible_if: "blocked", layout: (width: Px(18), height: Px(18))),
+                                                                                    (kind: Text(value: "name", size: 23, color: "f4ebcb")),
+                                                                                ],
+                                                                            ),
                                                                             (
                                                                                 kind: Panel,
                                                                                 layout: (gap: 10),
                                                                                 children: [
                                                                                     (kind: Text(value: "last-played", size: 16, color: "faint_text")),
-                                                                                    (kind: Text(value: "mode", size: 16, color: "9fc3c9")),
-                                                                                    (kind: Text(value: "cheats-allowed", size: 16, color: "faint_text")),
-                                                                                    (kind: Text(value: "cheats-used", size: 16, color: "faint_text")),
+                                                                                    (kind: Text(value: "mode", size: 16, color: "f6d38e")),
                                                                                 ],
                                                                             ),
+                                                                            (kind: Text(value: "cheats-allowed", size: 16, color: "faint_text")),
+                                                                            (kind: Text(value: "cheats-used", size: 16, color: "faint_text")),
                                                                             (kind: Text(value: "packs", size: 16, color: "faint_text")),
-                                                                            (kind: Text(value: "status", size: 16, color: "notice_text")),
+                                                                            (kind: Text(value: "status", size: 16, color: "ffca9f")),
                                                                         ],
                                                                     ),
                                                                 ],
                                                             ),
                                                             (
                                                                 kind: Panel,
-                                                                layout: (gap: 14),
+                                                                layout: (gap: 8, direction: Column),
                                                                 children: [
                                                                     (
                                                                         style: "action",
                                                                         kind: Button(on_click: [Do("play")]),
                                                                         layout: (width: Px(132), gap: 8),
-                                                                        children: [(kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.play"))],
+                                                                        children: [
+                                                                            (kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))),
+                                                                            (kind: Text(text: "mossholm.solo.play")),
+                                                                        ],
                                                                     ),
                                                                     (
                                                                         kind: Button(on_click: [Do("delete")]),
-                                                                        layout: (width: Px(132), gap: 8),
-                                                                        children: [(kind: Image(texture: "mh_trash"), layout: (width: Px(16), height: Px(16))), (kind: Text(text: "mossholm.solo.delete", color: "ffb5af"))],
+                                                                        layout: (width: Px(132), gap: 8, height: Px(40)),
+                                                                        children: [
+                                                                            (kind: Image(texture: "mh_trash"), layout: (width: Px(18), height: Px(18))),
+                                                                            (kind: Text(text: "mossholm.solo.delete", color: "ffaf96", size: 16)),
+                                                                        ],
                                                                     ),
                                                                 ],
                                                             ),
                                                         ],
+                                                        image: "mh_card",
+                                                        slice: 8,
                                                     ),
                                                 ],
                                             ),

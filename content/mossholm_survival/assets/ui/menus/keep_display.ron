@@ -1,4 +1,4 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | keep_display
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -7,21 +7,48 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(788), padding: 32),
-                image: "mh_shell", slice: 12,
+                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(710), padding: 24),
+                image: "mh_shell",
+                slice: 12,
                 children: [
-                    (kind: Text(text: "mossholm.display.question", size: 38)),
-                    (kind: Status(color: "notice_text")),
+                    (kind: Text(text: "mossholm.display.question", size: 30, color: "fff0ca"), layout: (max_width: Percent(100))),
+                    (kind: Image(texture: "gv_clock"), layout: (width: Px(34), height: Px(34))),
                     (
-                        kind: Button(on_click: [Do("keep-display")]),
-                        children: [(kind: Text(text: "mossholm.display.keep"))],
+                        kind: Status(color: "ffe1a3", size: 18),
+                        frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
+                        layout: (padding: 9, max_width: Percent(100)),
                     ),
                     (
-                        kind: Button(on_click: [Do("revert-display")]),
-                        children: [(kind: Text(text: "mossholm.display.go_back"))],
+                        kind: Panel,
+                        layout: (direction: Row, center: true, gap: 12),
+                        children: [
+                            (
+                                kind: Button(
+                                    on_click: [Do("keep-display")],
+                                    textures: (normal: "gv_keep", hover: "gv_keep_hover", pressed: "gv_keep_pressed", disabled: "gv_keep_disabled"),
+                                    motion: (normal: 100, hover: 90, pressed: 55, disabled: 70, curve: Out),
+                                    states: (pressed: (shift: (x: 0, y: 1))),
+                                ),
+                                children: [(kind: Text(text: "mossholm.display.keep", color: "c9ffbd", size: 18))],
+                                slice: 4,
+                                layout: (width: Px(260), height: Px(46), gap: 8),
+                            ),
+                            (
+                                kind: Button(
+                                    on_click: [Do("revert-display")],
+                                    textures: (normal: "gv_back", hover: "gv_back_hover", pressed: "gv_back_pressed", disabled: "gv_back_disabled"),
+                                    motion: (normal: 100, hover: 90, pressed: 55, disabled: 70, curve: Out),
+                                    states: (pressed: (shift: (x: 0, y: 1))),
+                                ),
+                                children: [(kind: Text(text: "mossholm.display.go_back", size: 18))],
+                                slice: 4,
+                                layout: (width: Px(260), height: Px(46), gap: 8),
+                            ),
+                        ],
                     ),
                 ],
             ),
         ],
     ),
+    appears: (ms: 110, from: (x: 0, y: 5)),
 )

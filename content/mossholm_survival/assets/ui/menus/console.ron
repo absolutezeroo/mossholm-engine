@@ -1,0 +1,30 @@
+// Mossholm | console
+(
+    least_room: (width: 800, height: 450),
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Panel,
+                layout: (
+                    at: (x: 14, y: 14),
+                    from: BottomLeft,
+                    direction: Column,
+                    gap: 4,
+                    width: Percent(64),
+                    height: Percent(50),
+                    end: true,
+                ),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (direction: Column, width: Percent(100), padding: 10, clip: true, end: true),
+                        frame: (background: "1b1c20ee", border: "6a665b", border_width: 1, radius: 0),
+                        children: [(kind: Text(value: "log", size: 18))],
+                    ),
+                    (kind: TextField(of: "line", size: 18), layout: (width: Percent(100), padding: 7)),
+                ],
+            ),
+        ],
+    ),
+)

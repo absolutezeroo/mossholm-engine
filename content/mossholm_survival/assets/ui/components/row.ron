@@ -1,23 +1,24 @@
-// A row of the options: what it is about, then what changes it, below in a narrow window.
+// Mossholm | row
 (
     parts: ["words", "controls"],
     root: (
         kind: Panel,
-        image: "mh_page", slice: 8,
-        layout: (gap: 12, center: true, padding: 12, width: Percent(100), responsive: [
-            (when: (max_width: 760), direction: Column),
-        ]),
+        image: "mh_page",
+        slice: 8,
+        layout: (
+            gap: 12,
+            center: true,
+            padding: 12,
+            width: Percent(100),
+            responsive: [(when: (max_width: 760), direction: Column)],
+        ),
         children: [
             (
                 kind: Panel,
                 layout: (direction: Column, width: Percent(100), grow: true),
                 children: [(kind: Part(of: "words"))],
             ),
-            (
-                kind: Panel,
-                layout: (gap: 12, center: true),
-                children: [(kind: Part(of: "controls"))],
-            ),
+            (kind: Panel, layout: (gap: 12, center: true), children: [(kind: Part(of: "controls"))]),
         ],
     ),
 )

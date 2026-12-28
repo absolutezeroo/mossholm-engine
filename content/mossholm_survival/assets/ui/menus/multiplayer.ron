@@ -1,45 +1,75 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | multiplayer
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 180, veil: "06151d", from: (x: 0, y: 12)),
+    appears: (ms: 175, veil: "151718", from: (x: 14, y: 0)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
-            (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
-            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Image(texture: "mh_lake", fit: Cover),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1090), height: Percent(94), gap: 10, padding: 22, responsive: [
-                    // Low: every pixel to what is in it.
-                    (when: (max_height: 520), height: Percent(100), padding: 12),
-                ]),
-                image: "mh_shell", slice: 12,
+                frame: (background: "10121796", radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
+            (
+                kind: Panel,
+                layout: (
+                    direction: Column,
+                    width: Percent(94),
+                    max_width: Px(1090),
+                    height: Percent(94),
+                    gap: 10,
+                    padding: 22,
+                    responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
+                ),
+                image: "mh_shell",
+                slice: 12,
                 children: [
+                    (kind: Component(of: "heading", texts: {"label": "mossholm.menu.multiplayer"}, images: {"icon": "mh_multi"})),
                     (
                         kind: Panel,
-                        layout: (center: true, gap: 16, responsive: [(when: (max_height: 440), hidden: true)]),
-                        children: [
-                            (kind: Image(texture: "mh_multi"), layout: (width: Px(24), height: Px(24))),
-                            (kind: Text(text: "mossholm.menu.multiplayer", size: 28)),
-                        ],
-                    ),
-                    (
-                        kind: Panel,
-                        layout: (width: Percent(100), gap: 28, grow: true),
+                        layout: (width: Percent(100), gap: 18, grow: true),
                         children: [
                             (
                                 kind: Panel,
                                 layout: (direction: Column, gap: 12, grow: true, height: Percent(100), padding: 12),
-                                image: "mh_page", slice: 8,
+                                image: "mh_page",
+                                slice: 8,
                                 children: [
-                                    (kind: Text(text: "mossholm.join.worlds")),
+                                    (kind: Text(text: "mossholm.join.worlds"), style: "section"),
                                     (
                                         kind: Scroll,
                                         layout: (grow: true),
                                         children: [
-                                            (kind: Text(value: "lan-error", color: "notice_text"), visible_if: "lan-error"),
-                                            (kind: Text(text: "mossholm.join.looking"), visible_if: "looking"),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_error"), layout: (width: Px(24), height: Px(24))),
+                                                    (kind: Text(value: "lan-error", color: "ffc1b4", size: 17), layout: (grow: true, width: Percent(100))),
+                                                ],
+                                                visible_if: "lan-error",
+                                                image: "mh_failure",
+                                                slice: 8,
+                                            ),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_signal"), layout: (width: Px(24), height: Px(24))),
+                                                    (
+                                                        kind: Text(text: "mossholm.join.looking", size: 17, color: "c5edfa"),
+                                                        layout: (grow: true, width: Percent(100)),
+                                                    ),
+                                                ],
+                                                visible_if: "looking",
+                                                image: "mh_info",
+                                                slice: 8,
+                                            ),
                                             (
                                                 kind: List(of: "worlds"),
                                                 visible_if: "worlds",
@@ -48,13 +78,19 @@
                                                     (
                                                         kind: Panel,
                                                         layout: (width: Percent(100), max_width: Px(440)),
-                                                        children: [(
-                                                            kind: Button(on_click: [Do("lan-world")]),
-                                                            layout: (width: Percent(100)),
-                                                            children: [(kind: Text(value: "world"))],
-                                                        )],
+                                                        children: [
+                                                            (
+                                                                kind: Button(on_click: [Do("lan-world")]),
+                                                                layout: (width: Percent(100)),
+                                                                children: [(kind: Text(value: "world"))],
+                                                            ),
+                                                        ],
                                                     ),
-                                                    (kind: Text(value: "other", color: "notice_text")),
+                                                    (
+                                                        kind: Text(value: "other", color: "ffe1a3", size: 16),
+                                                        frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
+                                                        layout: (padding: 7, max_width: Percent(100)),
+                                                    ),
                                                 ],
                                             ),
                                         ],
@@ -63,19 +99,23 @@
                             ),
                             (
                                 kind: Panel,
-                                layout: (direction: Column, gap: 10, width: Px(400), height: Percent(100), responsive: [
-                                    (when: (max_width: 900), width: Px(340)),
-                                ]),
+                                layout: (
+                                    direction: Column,
+                                    gap: 10,
+                                    width: Px(400),
+                                    height: Percent(100),
+                                    responsive: [(when: (max_width: 900), width: Px(340))],
+                                ),
                                 children: [
-                                    (kind: Image(texture: "mh_night", fit: Cover), layout: (width: Percent(100), height: Px(180), responsive: [
-                                        // Not enough for it, the two fields and what went wrong.
-                                        (when: (max_height: 410), hidden: true),
-                                    ])),
-                                    (kind: Text(text: "mossholm.join.address")),
+                                    (
+                                        kind: Image(texture: "mh_night", fit: Cover),
+                                        layout: (width: Percent(100), height: Px(140), responsive: [(when: (max_height: 450), hidden: true)]),
+                                    ),
+                                    (kind: Text(text: "mossholm.join.address"), style: "section"),
                                     (kind: TextField(of: "server-address"), layout: (width: Percent(100))),
                                     (kind: Text(text: "mossholm.join.code")),
                                     (kind: TextField(of: "access-code"), layout: (width: Percent(100))),
-                                    (kind: Text(value: "error", color: "notice_text"), layout: (max_width: Percent(100))),
+                                    (kind: Text(value: "error", color: "ffad99", size: 18), layout: (max_width: Percent(100))),
                                 ],
                             ),
                         ],
@@ -84,16 +124,8 @@
                         kind: Panel,
                         layout: (width: Percent(100), center: true, gap: 18),
                         children: [
-                            (
-                                style: "soft",
-                                kind: Button(on_click: [Do("back")]),
-                                children: [(kind: Text(text: "mossholm.menu.back"))],
-                            ),
-                            (
-                                style: "action",
-                                kind: Button(on_click: [Do("join")]),
-                                children: [(kind: Text(text: "mossholm.join.join"))],
-                            ),
+                            (style: "soft", kind: Button(on_click: [Do("back")]), children: [(kind: Text(text: "mossholm.menu.back"))]),
+                            (style: "action", kind: Button(on_click: [Do("join")]), children: [(kind: Text(text: "mossholm.join.join"))]),
                         ],
                     ),
                 ],

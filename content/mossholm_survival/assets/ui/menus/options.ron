@@ -1,151 +1,173 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | options
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 180, veil: "06151d", from: (x: 0, y: 12)),
+    appears: (ms: 155, veil: "151718", from: (x: 0, y: 10)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
-            (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
-            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Image(texture: "mh_lake", fit: Cover),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
             (
                 kind: Panel,
-                layout: (direction: Column, width: Percent(94), max_width: Px(1160), height: Percent(94), gap: 10, padding: 22, responsive: [
-                    // Low: every pixel to what is in it.
-                    (when: (max_height: 520), height: Percent(100), padding: 12),
-                ]),
-                image: "mh_shell", slice: 12,
+                frame: (background: "10121796", radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
+            (
+                kind: Panel,
+                layout: (
+                    direction: Column,
+                    width: Percent(94),
+                    max_width: Px(1160),
+                    height: Percent(94),
+                    gap: 10,
+                    padding: 22,
+                    responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
+                ),
+                image: "mh_shell",
+                slice: 12,
                 children: [
-                    (
-                        kind: Panel,
-                        layout: (center: true, gap: 16, responsive: [(when: (max_height: 440), hidden: true)]),
-                        children: [
-                            (kind: Image(texture: "mh_options"), layout: (width: Px(24), height: Px(24))),
-                            (kind: Text(text: "mossholm.options.title", size: 28)),
-                        ],
-                    ),
+                    (kind: Component(of: "heading", texts: {"label": "mossholm.options.title"}, images: {"icon": "mh_options"})),
                     (kind: Tabs(of: "page"), layout: (direction: Column, width: Percent(100), center: true)),
-                    (kind: Text(value: "save-notice", size: 15, color: "notice_text")),
+                    (
+                        kind: Text(value: "save-notice", size: 16, color: "ffc1b4"),
+                        frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0),
+                        layout: (padding: 7, max_width: Percent(100)),
+                    ),
                     (
                         kind: Panel,
-                        layout: (
-                            direction: Column,
-                            gap: 14,
-                            width: Percent(100),
-                            max_width: Px(1110),
-                            grow: true,
-                        ),
+                        layout: (direction: Column, gap: 8, width: Percent(100), max_width: Px(1110), grow: true, padding: 10),
                         children: [
                             (
                                 kind: Panel,
                                 visible_if: "advanced",
                                 layout: (gap: 14, center: true),
-                                children: [
-                                    (kind: Text(text: "mossholm.options.show", size: 20)),
-                                    (kind: Cycler(of: "level")),
-                                ],
+                                children: [(kind: Text(text: "mossholm.options.show", size: 20)), (kind: Cycler(of: "level"))],
                             ),
                             (
                                 kind: Scroll,
                                 layout: (grow: true),
                                 children: [
-                                    (
-                                        kind: Template(of: "section"),
-                                        children: [(kind: Text(value: "section", size: 21, color: "bcf379"))],
-                                    ),
+                                    (kind: Template(of: "section"), children: [(kind: Text(value: "section", size: 21, color: "c1d678"))]),
                                     (
                                         kind: Template(of: "setting"),
-                                        children: [(
-                                            kind: Component(
-                                                of: "row",
-                                                parts: {
-                                                    "words": [
-                                                        (
-                                                            kind: Panel,
-                                                            layout: (gap: 14),
-                                                            children: [
-                                                                (kind: Text(value: "label", size: 20)),
-                                                                (kind: Text(value: "badge", size: 15, color: "notice_text")),
-                                                            ],
-                                                        ),
-                                                        (kind: Text(value: "explanation", size: 16, color: "faint_text")),
-                                                        (kind: Text(value: "error", size: 15, color: "notice_text")),
-                                                    ],
-                                                    "controls": [
-                                                        (
-                                                            kind: Panel,
-                                                            layout: (direction: Column, center: true),
-                                                            children: [(kind: Text(value: "value", size: 19, color: "bcf379"))],
-                                                        ),
-                                                        (kind: Setting(of: "value")),
-                                                        (
-                                                            kind: Button(on_click: [Do("reset")]),
-                                                            layout: (width: Px(142), height: Px(40)),
-                                                            children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
-                                                        ),
-                                                    ],
-                                                },
+                                        children: [
+                                            (
+                                                kind: Component(
+                                                    of: "row",
+                                                    parts: {
+                                                        "words": [
+                                                            (
+                                                                kind: Panel,
+                                                                layout: (gap: 14),
+                                                                children: [
+                                                                    (kind: Text(value: "label", size: 20)),
+                                                                    (
+                                                                        kind: Text(value: "badge", size: 15, color: "c5edfa"),
+                                                                        frame: (background: "2b3030", border: "686f62", border_width: 1, radius: 0),
+                                                                        layout: (padding: 4, max_width: Percent(100)),
+                                                                    ),
+                                                                ],
+                                                            ),
+                                                            (kind: Text(value: "explanation", size: 16, color: "faint_text")),
+                                                            (
+                                                                kind: Text(value: "error", size: 15, color: "ffe1a3"),
+                                                                frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
+                                                                layout: (padding: 4, max_width: Percent(100)),
+                                                            ),
+                                                        ],
+                                                        "controls": [
+                                                            (
+                                                                kind: Panel,
+                                                                layout: (direction: Column, center: true),
+                                                                children: [(kind: Text(value: "value", size: 19, color: "c1d678"))],
+                                                            ),
+                                                            (kind: Setting(of: "value")),
+                                                            (
+                                                                kind: Button(on_click: [Do("reset")]),
+                                                                layout: (width: Px(142), height: Px(40)),
+                                                                children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
+                                                            ),
+                                                        ],
+                                                    },
+                                                ),
                                             ),
-                                        )],
+                                        ],
                                     ),
                                     (
                                         kind: Template(of: "keys-help"),
-                                        children: [(
-                                            kind: Component(
-                                                of: "row",
-                                                parts: {
-                                                    "words": [(kind: Text(text: "mossholm.options.keys.help", size: 16, color: "faint_text"))],
-                                                    "controls": [
-                                                        (
-                                                            kind: Button(on_click: [Do("reset-keys")]),
-                                                            layout: (width: Px(140), height: Px(38)),
-                                                            children: [(kind: Text(text: "mossholm.options.keys.reset_all", size: 20))],
-                                                        ),
-                                                    ],
-                                                },
+                                        children: [
+                                            (
+                                                kind: Component(
+                                                    of: "row",
+                                                    parts: {
+                                                        "words": [(kind: Text(text: "mossholm.options.keys.help", size: 16, color: "faint_text"))],
+                                                        "controls": [
+                                                            (
+                                                                kind: Button(on_click: [Do("reset-keys")]),
+                                                                layout: (width: Px(140), height: Px(38)),
+                                                                children: [(kind: Text(text: "mossholm.options.keys.reset_all", size: 20))],
+                                                            ),
+                                                        ],
+                                                    },
+                                                ),
                                             ),
-                                        )],
+                                        ],
                                     ),
                                     (
                                         kind: Template(of: "key"),
-                                        children: [(
-                                            kind: Component(
-                                                of: "row",
-                                                parts: {
-                                                    "words": [
-                                                        (kind: Text(value: "label", size: 20)),
-                                                        (kind: Text(value: "shared", size: 15, color: "notice_text")),
-                                                        (kind: Text(value: "taken", size: 15, color: "notice_text")),
-                                                    ],
-                                                    "controls": [
-                                                        (
-                                                            kind: Button(on_click: [Do("keep-here")]),
-                                                            layout: (width: Px(140), height: Px(38)),
-                                                            children: [(kind: Text(text: "mossholm.options.keys.keep_here", size: 20))],
-                                                        ),
-                                                        (
-                                                            kind: Button(on_click: [Do("key-1")]),
-                                                            layout: (width: Px(140), height: Px(38)),
-                                                            children: [(kind: Text(value: "key-1", size: 20))],
-                                                        ),
-                                                        (
-                                                            kind: Button(on_click: [Do("key-2")]),
-                                                            layout: (width: Px(140), height: Px(38)),
-                                                            children: [(kind: Text(value: "key-2", size: 20))],
-                                                        ),
-                                                        (
-                                                            kind: Button(on_click: [Do("reset")]),
-                                                            layout: (width: Px(142), height: Px(40)),
-                                                            children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
-                                                        ),
-                                                    ],
-                                                },
+                                        children: [
+                                            (
+                                                kind: Component(
+                                                    of: "row",
+                                                    parts: {
+                                                        "words": [
+                                                            (kind: Text(value: "label", size: 20)),
+                                                            (
+                                                                kind: Text(value: "shared", size: 15, color: "ffe1a3"),
+                                                                frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
+                                                                layout: (padding: 4, max_width: Percent(100)),
+                                                            ),
+                                                            (
+                                                                kind: Text(value: "taken", size: 15, color: "ffc1b4"),
+                                                                frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0),
+                                                                layout: (padding: 4, max_width: Percent(100)),
+                                                            ),
+                                                        ],
+                                                        "controls": [
+                                                            (
+                                                                kind: Button(on_click: [Do("keep-here")]),
+                                                                layout: (width: Px(140), height: Px(38)),
+                                                                children: [(kind: Text(text: "mossholm.options.keys.keep_here", size: 20))],
+                                                            ),
+                                                            (
+                                                                kind: Button(on_click: [Do("key-1")]),
+                                                                layout: (width: Px(140), height: Px(38)),
+                                                                children: [(kind: Text(value: "key-1", size: 20))],
+                                                            ),
+                                                            (
+                                                                kind: Button(on_click: [Do("key-2")]),
+                                                                layout: (width: Px(140), height: Px(38)),
+                                                                children: [(kind: Text(value: "key-2", size: 20))],
+                                                            ),
+                                                            (
+                                                                kind: Button(on_click: [Do("reset")]),
+                                                                layout: (width: Px(142), height: Px(40)),
+                                                                children: [(kind: Text(text: "mossholm.options.reset", size: 17))],
+                                                            ),
+                                                        ],
+                                                    },
+                                                ),
                                             ),
-                                        )],
+                                        ],
                                     ),
                                 ],
                             ),
                         ],
+                        image: "mh_page",
+                        slice: 8,
                     ),
                     (
                         kind: Panel,

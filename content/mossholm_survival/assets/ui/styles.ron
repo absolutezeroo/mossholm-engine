@@ -13,17 +13,20 @@
             slice: 4,
             textures: (normal: "mh_action", hover: "mh_action_hover", pressed: "mh_action_pressed", disabled: "mh_action_disabled"),
             text: (color: "$ink"),
-            states: (pressed: (shift: (x: 0, y: 1))),
-            motion: (normal: 100, hover: 100, pressed: 70, disabled: 100),
+            states: (pressed: (shift: (x: 0, y: 2))),
+            motion: (normal: 100, hover: 115, pressed: 60, disabled: 90, curve: Out),
         ),
         // The other ways on, and the way back.
         "soft": (
             slice: 4,
             textures: (normal: "mh_soft", hover: "mh_soft_hover", pressed: "mh_soft_pressed", disabled: "mh_soft_disabled"),
-            states: (pressed: (shift: (x: 0, y: 1))),
-            motion: (normal: 100, hover: 100, pressed: 70, disabled: 100),
+            states: (pressed: (shift: (x: 0, y: 2))),
+            motion: (normal: 100, hover: 115, pressed: 60, disabled: 90, curve: Out),
         ),
+         "hero": (base: "action", text: (size: 24)),
+        "section": (text: (color: "c6d879", size: 19)),
+        "heading": (text: (color: "fff5da", size: 30)),
         // The word of what cannot be undone.
-        "danger": (text: (color: "ffb5af")),
+        "danger": (text: (color: "ffaf96")),
     },
 )

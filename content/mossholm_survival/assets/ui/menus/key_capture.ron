@@ -1,4 +1,4 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | key_capture
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -7,14 +7,17 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(788), padding: 32),
-                image: "mh_shell", slice: 12,
+                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(710), padding: 24),
+                image: "mh_shell",
+                slice: 12,
                 children: [
-                    (kind: Text(value: "asked", size: 28)),
-                    (kind: Text(text: "mossholm.options.keys.press_help", size: 20, color: "faint_text")),
-                    (kind: Text(value: "refused", size: 20, color: "notice_text")),
+                    (kind: Text(value: "asked", size: 28, color: "fff0ca"), layout: (max_width: Percent(100))),
+                    (kind: Image(texture: "gv_key"), layout: (width: Px(42), height: Px(42))),
+                    (kind: Text(text: "mossholm.options.keys.press_help", size: 18, color: "faint_text")),
+                    (kind: Text(value: "refused", size: 18, color: "ffad99"), layout: (max_width: Percent(100))),
                 ],
             ),
         ],
     ),
+    appears: (ms: 110, from: (x: 0, y: 5)),
 )

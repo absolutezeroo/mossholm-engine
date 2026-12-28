@@ -1,27 +1,31 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | pause
 (
     least_room: (width: 800, height: 450),
-    // No veil: it would hide the world.
-    appears: (ms: 180, from: (x: 0, y: 12)),
+    appears: (ms: 120, from: (x: 0, y: 6)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(568), padding: 32, responsive: [
-                    (when: (max_height: 520), gap: 8, padding: 18),
-                ]),
-                image: "mh_shell", slice: 12,
+                layout: (
+                    direction: Column,
+                    gap: 14,
+                    center: true,
+                    width: Percent(90),
+                    max_width: Px(568),
+                    padding: 32,
+                    responsive: [(when: (max_height: 520), gap: 8, padding: 18)],
+                ),
+                image: "mh_shell",
+                slice: 12,
                 children: [
-                    (
-                        kind: Text(text: "mossholm.pause.title", size: 38),
-                        layout: (margin: (bottom: 14)),
-                    ),
+                    (kind: Text(text: "mossholm.pause.title", size: 38), layout: (margin: (bottom: 0))),
+                    (kind: Image(texture: "mh_flourish"), layout: (width: Px(320), height: Px(15))),
                     (
                         style: "action",
                         kind: Button(on_click: [Do("resume")]),
-                        layout: (width: Px(440)),
+                        layout: (width: Px(440), height: Px(56)),
                         children: [(kind: Text(text: "mossholm.pause.resume"))],
                     ),
                     (
@@ -30,7 +34,7 @@
                         layout: (width: Px(440)),
                         children: [(kind: Text(text: "mossholm.pause.open_lan"))],
                     ),
-                    (kind: Status()),
+                    (kind: Status(size: 17, color: "d9d5bd")),
                     (
                         style: "soft",
                         kind: Button(on_click: [Do("options")]),

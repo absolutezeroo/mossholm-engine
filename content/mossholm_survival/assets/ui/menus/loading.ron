@@ -1,21 +1,29 @@
-// Mossholm Sanctuary. Native pack layout, ADR 0079.
+// Mossholm | loading
 (
     least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
         children: [
-            (kind: Image(texture: "mh_lake", fit: Cover), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
-            (kind: Panel, frame: (background: "06151d94", radius: 0), layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100))),
+            (
+                kind: Image(texture: "mh_lake", fit: Cover),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(788), padding: 32),
-                image: "mh_shell", slice: 12,
+                frame: (background: "10121796", radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
+            (
+                kind: Panel,
+                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(788), padding: 32),
+                image: "mh_shell",
+                slice: 12,
                 children: [
                     (kind: Image(texture: "mh_sprout"), layout: (width: Px(42), height: Px(42))),
                     (kind: GameName()),
                     (kind: Status(size: 28)),
-                    (kind: Progress(color: "bcf379", back: "3b535d"), layout: (width: Px(424), height: Px(10))),
+                    (kind: Progress(color: "c1d678", back: "41423d"), layout: (width: Px(468), height: Px(12))),
                     (
                         style: "soft",
                         kind: Button(on_click: [Do("cancel-loading")]),
