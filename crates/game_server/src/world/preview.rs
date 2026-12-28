@@ -103,7 +103,8 @@ pub(super) fn write(dir: &Path, bytes: &[u8]) -> Result<(), PreviewError> {
         // The first error is the one to tell.
         let _ = fs::remove_file(&temp);
     }
-    Ok(written?)
+    written?;
+    Ok(())
 }
 
 #[cfg(test)]
