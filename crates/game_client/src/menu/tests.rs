@@ -699,6 +699,8 @@ fn with_actions() -> App {
     let mut app = app();
     app.insert_resource(Menus::default())
         .init_resource::<Asked>()
+        // Bevy's sliders and fields read it at each press of the mouse.
+        .init_resource::<bevy::ui::UiScale>()
         .add_observer(
             |request: On<'_, '_, SoloRequest>, mut asked: ResMut<'_, Asked>| {
                 if *request.event() != SoloRequest::Refresh {
