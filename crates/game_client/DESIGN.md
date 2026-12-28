@@ -546,7 +546,7 @@ The language is `interface.language` in `client.ron` (`InterfaceSettings`, Video
 in how many ticks, once; `run_numbers` moves it each frame (`ScreenState::run`), a gauge by fractions of a unit, a text by
 whole numbers. Any other word on that value ends it.
 
-**A slot's look** is the screen's look file's to say (`game_content::screens::SlotLook`): `slot: (…)` for every slot of the screen, or on one `Slot` or `SlotGrid` over it — its side, texture, colours and border, the picked border, the picture's inset, the count's size, colour and place, the letters of a name, the wear bar's colour, height and side; `backdrop` colours what is behind the screen. A field left out keeps the client's own.
+**A slot's look** is the screen's look file's to say (`game_content::screens::SlotLook`): `slot: (…)` for every slot of the screen, or on one `Slot` or `SlotGrid` over it — its side, texture, colours and border, the picked border, the colour over the slot under the pointer (`hover`, `src/screens/hover.rs`: a node of its own, there only meanwhile, drawn by an observer as Bevy writes `Hovered` anew), the picture's inset, the count's size, colour and place, the letters of a name, the wear bar's colour, height and side; `backdrop` colours what is behind the screen. A field left out keeps the client's own.
 
 **The catalogue** (`src/screens/catalogue.rs`, `shelf.rs`, ADR 0099): the tabs are the packs' `catalogue/*.ron`, read by the client alone; an item of no tab goes in a last one, so none is lost. The client names an item and a count (`SlotAction::Take`); the server makes the stack. `Take` and `DiscardAll` carry the revision of the inventory the player saw: at another, the server destroys nothing.
 

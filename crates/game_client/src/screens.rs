@@ -12,6 +12,7 @@
 //! - `catalogue`: every item there is, for the players of a mode that may take any (ADR 0099).
 //! - `shelf`: what the two share: the rows shown, the search, the tabs.
 //! - `figure`: where the player's character is drawn, and the drag that turns it.
+//! - `hover`: the colour over the slot under the pointer.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
@@ -23,6 +24,7 @@
 mod book;
 pub(crate) mod catalogue;
 mod figure;
+mod hover;
 mod made;
 pub(crate) mod pick;
 mod preview;
@@ -117,6 +119,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(pick::click_slot)
         .add_observer(made::click)
         .add_observer(figure::drag)
+        .add_observer(hover::highlight)
         .add_observer(book::click)
         .add_observer(catalogue::click)
         .add_systems(

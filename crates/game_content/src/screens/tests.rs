@@ -350,10 +350,24 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
     assert_eq!(merged.side, Some(8));
     assert_eq!(merged.border.as_deref(), Some("ff0000"));
     assert_eq!(merged.background.as_deref(), Some("202020"));
+    let hovered = |color: &str| SlotLook {
+        hover: Some(color.to_owned()),
+        ..SlotLook::default()
+    };
+    let screen = hovered("ffffff30");
+    assert_eq!(own.over(&screen).hover.as_deref(), Some("ffffff30"));
+    let none = hovered("00000000").over(&screen);
+    assert_eq!(none.hover.as_deref(), Some("00000000"));
+    assert_eq!(merged.hover, None);
     for (from, to, expected) in [
         (r#"border: "ff0000""#, r#"border: "red""#, "color `red`"),
         (r#"backdrop: "00000080""#, r#"backdrop: "0""#, "color `0`"),
         ("side: 20", "side: 0", "side: expected 1 to"),
+        (
+            "side: 20",
+            r#"side: 20, hover: "ffffff3""#,
+            "color `ffffff3`",
+        ),
         (
             "side: 20",
             "side: 20, tip_facts: [Uses, Cooldown, Uses]",

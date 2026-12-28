@@ -148,6 +148,10 @@ pub(crate) fn draw_stack(
     }
 }
 
+/// Where the picture of a stack is: under the colour of the slot under the pointer (`hover::HOVER`), as it is drawn again
+/// meanwhile, and under all the rest.
+const PICTURE: ZIndex = ZIndex(-2);
+
 /// Draws `picture` over a slot, `inset` from its sides.
 fn draw_picture(slot: &mut ChildSpawnerCommands<'_>, picture: Handle<Image>, inset: Val) {
     slot.spawn((
@@ -162,7 +166,7 @@ fn draw_picture(slot: &mut ChildSpawnerCommands<'_>, picture: Handle<Image>, ins
             bottom: inset,
             ..default()
         },
-        ZIndex(-1),
+        PICTURE,
         children![(
             Pickable::IGNORE,
             ImageNode::new(picture),

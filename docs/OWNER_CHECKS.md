@@ -483,6 +483,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The menus read again** (`docs/specs/ui-inspector.md`): in the form of a new world, with a name typed, change a colour or a texture of its look in the
     content folder and press F3+R: the form is in the new look, the name and the focus still there, and a message says so. Break the file: nothing changes, another
     message says it. The same in the options, in the pause and with the block bar in sight.
+    **The slot under the pointer** (`hover` of a screen's `slot`), not built yet: once a look gives it (`hover: "ffffff30"`), pass over empty and full slots, a
+    chest, the grid and what it makes, the recipes, the catalogue and its tabs, what is worn. The count stays bright, the border of the picked slot too,
+    and the name still shows. On a recipe the colour is over the count too: is it still read?
     **What an element is** (`docs/specs/ui-inspector.md`), not built yet: F3+I in the menus, in the inventory and over the block bar. The border follows the
     pointer, the panel is on the other side and readable, and says which file and which style gives a colour. Clicks still go to what is under it. F3+I again
     leaves nothing.
