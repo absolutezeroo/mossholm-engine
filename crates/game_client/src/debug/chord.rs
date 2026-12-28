@@ -199,12 +199,12 @@ mod tests {
             app.update();
             std::mem::take(&mut app.world_mut().resource_mut::<Typed>().0)
         };
-        assert_eq!(press_r(&mut app, false), [r.clone()]);
+        assert_eq!(press_r(&mut app, false), std::slice::from_ref(&r));
         release(&mut app, KeyCode::KeyR);
         press(&mut app, KeyCode::F3);
         app.world_mut().resource_mut::<Typed>().0.clear();
         let nothing = Key::Unidentified(NativeKey::Unidentified);
-        assert_eq!(press_r(&mut app, false), [nothing.clone()]);
+        assert_eq!(press_r(&mut app, false), std::slice::from_ref(&nothing));
         release(&mut app, KeyCode::F3);
         assert_eq!(press_r(&mut app, true), [nothing]);
         release(&mut app, KeyCode::KeyR);
