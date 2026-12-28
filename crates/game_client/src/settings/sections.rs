@@ -38,7 +38,7 @@ use crate::statuses::StatusSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
-use crate::texts::{InterfaceSettings, LanguageCode};
+use crate::texts::{InterfaceSettings, LanguageCode, WorldOrder};
 use crate::video::placement::{WindowPlace, WindowSettings};
 use crate::video::renderer::Renderer;
 use crate::video::screens::ScreenSize;
@@ -384,6 +384,15 @@ section! {
         less_motion: bool = Any => {
             page: Page::Video,
             level: Level::Player,
+        },
+        /// What the world list is ordered by: "played" (last played), "name" or "trouble" (those that
+        /// cannot be played as they are). The list writes it itself.
+        world_order: WorldOrder = Any => {
+            level: Level::Advanced,
+        },
+        /// The world list is in the opposite order. The list writes it itself.
+        world_order_reversed: bool = Any => {
+            level: Level::Advanced,
         },
     }
 }

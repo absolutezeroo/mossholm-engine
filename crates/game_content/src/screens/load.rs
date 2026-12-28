@@ -592,9 +592,12 @@ impl<'a> LookCheck<'a> {
                     self.error("only a menu has the engine's elements".to_owned());
                 }
             }
-            ElementKind::TextField { of, size } => {
+            ElementKind::TextField { of, size, hint } => {
                 self.widget("field", of);
                 self.text_size(*size);
+                if let Some(hint) = hint {
+                    self.text_key(hint);
+                }
             }
             ElementKind::Switch { of } => self.widget("switch", of),
             ElementKind::Cycler { of } => self.widget("cycler", of),

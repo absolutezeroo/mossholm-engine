@@ -211,6 +211,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
 | Pictures of what a menu lists: asked for, held, shown | `src/previews.rs` | Menus and console |
+| Searching a list, its field and its keys; the worlds found and their order | `src/search.rs`, `src/menu/search.rs`, `src/menu/solo/view.rs` | Menus and console |
 | The picture of a world, taken as the pause opens | `src/world_picture.rs`, `src/world_picture/` | Menus and console |
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |

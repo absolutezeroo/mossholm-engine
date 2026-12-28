@@ -9,20 +9,27 @@
 //! refills the list. Where each piece is and how it looks is `assets/ui/menus/solo.ron`
 //! (ADR 0079): the rows and the panels are its lists, filled here.
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, ValueChange};
 use game_content::pack::OnDeath;
 
+use self::view::{Built, Order, Standing, WorldView};
 use super::MenuScreen;
 use super::escape::EscapePresses;
-use crate::looks::{self, Facts, Item, MenuScroll, Menus, Parts};
+use super::search::{self, SearchField};
+use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
-use crate::texts::{Said, Texts};
-use crate::ui::recall::{SafeAnswer, Step};
+use crate::settings::{FieldValue, Save, SettingKey, change_setting};
+use crate::texts::{InterfaceSettings, Said, Texts, WorldOrder};
+use crate::ui::recall::{Arranges, SafeAnswer, Step};
+use crate::ui::scroll;
 use crate::ui::theme::UiTheme;
+
+mod view;
 
 /// A world as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,7 +203,18 @@ enum SoloAction {
     CancelDelete,
     NewWorld,
     Back,
+    /// Turns the order of the list round.
+    Reverse,
 }
+
+/// What is typed in the search. Kept while the player goes to the creation form and back, forgotten on the
+/// title and by a world just made, which is to be seen.
+#[derive(Resource, Default)]
+struct WorldSearch(String);
+
+/// The choice of the order.
+#[derive(Component)]
+struct OrderChooser;
 
 /// The screen's own state. `played` is written at once by the observer (its commands apply
 /// later), so a second Play in the same frame asks nothing.
@@ -216,6 +234,10 @@ struct SoloScreen {
 pub fn plugin(app: &mut App) {
     app.init_resource::<WorldList>()
         .init_resource::<SoloScreen>()
+        .init_resource::<WorldSearch>()
+        .init_resource::<WorldView>()
+        .init_resource::<InterfaceSettings>()
+        .add_systems(OnEnter(MenuScreen::Main), forget_search)
         .add_systems(OnEnter(MenuScreen::Solo), open_solo)
         .add_systems(OnExit(MenuScreen::Solo), previews::forget)
         .add_systems(
@@ -223,9 +245,63 @@ pub fn plugin(app: &mut App) {
             show_worlds
                 .run_if(in_state(MenuScreen::Solo))
                 .run_if(list_or_screen_changed)
+                .after(search::tell)
                 .in_set(crate::schedule::ClientSet::Ui),
         )
-        .add_observer(on_activate);
+        .add_observer(on_activate)
+        .add_observer(on_typed)
+        .add_observer(on_ordered)
+        .add_observer(see_the_new_world);
+}
+
+fn forget_search(mut search: ResMut<'_, WorldSearch>) {
+    search.0.clear();
+}
+
+fn see_the_new_world(request: On<'_, '_, SoloRequest>, mut search: ResMut<'_, WorldSearch>) {
+    if matches!(request.event(), SoloRequest::Create { .. }) {
+        search.0.clear();
+    }
+}
+
+fn on_typed(
+    typed: On<'_, '_, ValueChange<String>>,
+    fields: Query<'_, '_, (), With<SearchField>>,
+    screen: Option<Res<'_, State<MenuScreen>>>,
+    mut search: ResMut<'_, WorldSearch>,
+) {
+    if fields.contains(typed.source) && screen.is_some_and(|on| *on.get() == MenuScreen::Solo) {
+        search.0.clone_from(&typed.value);
+    }
+}
+
+fn on_ordered(
+    chosen: On<'_, '_, ValueChange<usize>>,
+    choosers: Query<'_, '_, (), With<OrderChooser>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if choosers.contains(chosen.source)
+        && let Some(&order) = WorldOrder::ALL.get(chosen.value)
+    {
+        let value = FieldValue::Text(order.name().to_owned());
+        commands.queue(move |world: &mut World| {
+            remember(world, "world_order", value, |now| now.world_order = order);
+        });
+    }
+}
+
+/// Keeps `value` for the next time, in the file of the settings; where that cannot be, for this one, by `set`.
+fn remember(
+    world: &mut World,
+    field: &'static str,
+    value: FieldValue,
+    set: impl FnOnce(&mut InterfaceSettings),
+) {
+    let key = SettingKey::new("interface", field);
+    if let Err(error) = change_setting(world, key, Some(value), Save::Now) {
+        debug!("the order of the worlds is not remembered: {error}");
+        set(&mut world.resource_mut::<InterfaceSettings>());
+    }
 }
 
 fn open_solo(
@@ -233,6 +309,8 @@ fn open_solo(
     mut state: ResMut<'_, SoloScreen>,
     list: Res<'_, WorldList>,
     refused: Res<'_, RefusedPreviews>,
+    (search, settings): (Res<'_, WorldSearch>, Res<'_, InterfaceSettings>),
+    mut view: ResMut<'_, WorldView>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
@@ -246,7 +324,19 @@ fn open_solo(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(&mut commands, None, &list, &refused, &state, parts);
+    view.read(&list.worlds, &texts, order_of(&settings));
+    view.look_for(&search.0);
+    view.built = view.found();
+    view.before = None;
+    let shown = Shown {
+        list: &list,
+        refused: &refused,
+        state: &state,
+        typed: &search.0,
+        order: order_of(&settings),
+        built: &view.built,
+    };
+    draw(&mut commands, None, &shown, parts);
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
@@ -289,16 +379,71 @@ fn list_or_screen_changed(
     list: Res<'_, WorldList>,
     refused: Res<'_, RefusedPreviews>,
     screen: Res<'_, SoloScreen>,
+    search: Res<'_, WorldSearch>,
+    settings: Res<'_, InterfaceSettings>,
+    texts: Res<'_, Texts>,
 ) -> bool {
-    list.is_changed() || refused.is_changed() || screen.is_changed()
+    list.is_changed()
+        || refused.is_changed()
+        || screen.is_changed()
+        || search.is_changed()
+        || settings.is_changed()
+        || texts.is_changed()
 }
 
-/// Builds what changes of the screen again when the list or what is asked changed.
+fn order_of(settings: &InterfaceSettings) -> Order {
+    (settings.world_order, settings.world_order_reversed)
+}
+
+/// What becomes of the place in the list as it is filled again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Place {
+    /// The list is what it was: it stays where it is scrolled.
+    Same,
+    /// A search begins: the place is noted, to come back to.
+    Leave,
+    /// Other words: the first found is in sight.
+    Top,
+    /// The search ends: back to the world with the focus, or to where it began.
+    Back,
+    /// Another order: the world with the focus, or the first in sight, stays where it is.
+    Keep,
+}
+
+fn keep_place(world: &mut World, column: Entity, place: Place) {
+    let anchor = match place {
+        Place::Same => return,
+        Place::Leave | Place::Top => None,
+        Place::Back => {
+            let before = world.resource_mut::<WorldView>().before.take();
+            scroll::focused_row(world, column).or(before)
+        }
+        Place::Keep => scroll::place_of(world, column),
+    };
+    if place == Place::Leave {
+        let before = scroll::place_of(world, column);
+        world.resource_mut::<WorldView>().before = before;
+    }
+    let to = anchor.as_ref().map_or(0.0, |anchor| anchor.scrolled);
+    if let Some(mut scroll) = world.get_mut::<ScrollPosition>(column) {
+        scroll.0.y = to;
+    }
+    if let Some(anchor) = anchor
+        && let Ok(mut column) = world.get_entity_mut(column)
+    {
+        column.insert(anchor);
+    }
+}
+
+/// Builds what changes of the screen again when the list, what is asked or what is found changed. A letter that
+/// leaves the same worlds found builds nothing.
 fn show_worlds(
     mut columns: Query<'_, '_, (Entity, &mut ScrollPosition), With<MenuScroll>>,
     list: Res<'_, WorldList>,
     refused: Res<'_, RefusedPreviews>,
     state: Res<'_, SoloScreen>,
+    (search, settings): (Res<'_, WorldSearch>, Res<'_, InterfaceSettings>),
+    mut view: ResMut<'_, WorldView>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
@@ -308,6 +453,45 @@ fn show_worlds(
     let Ok((column, mut scroll)) = columns.single_mut() else {
         return;
     };
+    let order = order_of(&settings);
+    let sorted = view.is_sorted_by(order);
+    if list.is_changed() || texts.is_changed() {
+        view.read(&list.worlds, &texts, order);
+    } else if !sorted {
+        view.sort(&list.worlds, order);
+    }
+    let other_words = view.look_for(&search.0);
+    let found = view.found();
+    let said = [
+        ("found", found_text(&list, &found, &texts)),
+        ("direction", direction_text(order, &texts)),
+    ];
+    commands.queue(move |world: &mut World| {
+        let mut values = world.query::<(&MenuValue, &mut Text)>();
+        for (value, mut text) in values.iter_mut(world) {
+            let words = said.iter().find(|(name, _)| *name == value.0);
+            if let Some((_, words)) = words.filter(|(_, words)| *words != text.0) {
+                text.0.clone_from(words);
+            }
+        }
+    });
+    let anew = list.is_changed()
+        || refused.is_changed()
+        || state.is_changed()
+        || texts.is_changed()
+        || found != view.built;
+    if !anew {
+        return;
+    }
+    let place = match (view.built.searching, found.searching) {
+        (false, true) => Place::Leave,
+        (true, false) => Place::Back,
+        _ if other_words => Place::Top,
+        _ if !sorted => Place::Keep,
+        _ => Place::Same,
+    };
+    commands.queue(move |world: &mut World| keep_place(world, column, place));
+    view.built = found;
     // An error is told above the worlds: never out of sight.
     if list.is_changed() && list.error.is_some() {
         scroll.0 = Vec2::ZERO;
@@ -318,19 +502,68 @@ fn show_worlds(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(&mut commands, Some(column), &list, &refused, &state, parts);
+    let shown = Shown {
+        list: &list,
+        refused: &refused,
+        state: &state,
+        typed: &search.0,
+        order,
+        built: &view.built,
+    };
+    draw(&mut commands, Some(column), &shown, parts);
+}
+
+/// "3 of 100", while something is looked for.
+fn found_text(list: &WorldList, found: &Built, texts: &Texts) -> String {
+    if !found.searching {
+        return String::new();
+    }
+    let (some, all) = (found.worlds.len(), list.worlds.len());
+    texts.say("mossholm.solo.found", &[&some, &all])
+}
+
+fn direction_text(order: Order, texts: &Texts) -> String {
+    texts.get(match order {
+        (WorldOrder::Played, false) => "mossholm.solo.latest_first",
+        (WorldOrder::Played, true) => "mossholm.solo.oldest_first",
+        (WorldOrder::Name, false) => "mossholm.solo.a_to_z",
+        (WorldOrder::Name, true) => "mossholm.solo.z_to_a",
+        (WorldOrder::Trouble, false) => "mossholm.solo.trouble_first",
+        (WorldOrder::Trouble, true) => "mossholm.solo.trouble_last",
+    })
+}
+
+/// What the screen is built from.
+struct Shown<'a> {
+    list: &'a WorldList,
+    refused: &'a RefusedPreviews,
+    state: &'a SoloScreen,
+    /// In the search.
+    typed: &'a str,
+    order: Order,
+    built: &'a Built,
 }
 
 /// Builds the screen from its look, or only what changes of it in `column`.
 fn draw(
     commands: &mut Commands<'_, '_>,
     column: Option<Entity>,
-    list: &WorldList,
-    refused: &RefusedPreviews,
-    state: &SoloScreen,
+    shown: &Shown<'_>,
     parts: Parts<'_>,
 ) {
+    let &Shown {
+        list,
+        refused,
+        state,
+        typed,
+        order,
+        built,
+    } = shown;
     let texts = parts.texts;
+    // Each button asks for its world: found at once, however many there are.
+    let by_id: HashMap<&str, &WorldEntry> = (list.worlds.iter())
+        .map(|world| (world.id.as_str(), world))
+        .collect();
     let now = SystemTime::now();
     let idle = !list.busy && !state.played;
     let asked = question(state, texts);
@@ -341,15 +574,22 @@ fn draw(
         "loading" => asked.is_none() && !list.loaded && list.error.is_none(),
         "list" => listed,
         "empty" => listed && list.worlds.is_empty(),
+        "searching" => listed && built.searching,
+        "no-match" => listed && built.worlds.is_empty() && !list.worlds.is_empty(),
         other => asked.as_ref().is_some_and(|(name, _)| *name == other),
     };
     let act = |button: &mut EntityCommands<'_>, action: &str, item: Option<&Item>| {
-        let world = || {
-            let id = &item?.id;
-            list.worlds.iter().find(|world| world.id == *id)
-        };
+        let world = || by_id.get(item?.id.as_str()).copied();
+        if action == "clear-search" {
+            search::clears(button, typed);
+            return true;
+        }
         let (does, enabled) = match action {
             "new-world" => (SoloAction::NewWorld, true),
+            "reverse-order" => {
+                button.insert(Arranges);
+                (SoloAction::Reverse, true)
+            }
             "back" => {
                 button.insert(EscapePresses::Screen);
                 (SoloAction::Back, true)
@@ -386,12 +626,29 @@ fn draw(
         button.insert(does);
         true
     };
-    let value = |name: &str| list.error.clone().filter(|_| name == "error");
+    let value = |name: &str| match name {
+        "error" => list.error.clone(),
+        "found" => Some(found_text(list, built, texts)),
+        "direction" => Some(direction_text(order, texts)),
+        _ => None,
+    };
+    let widget = |entity: &mut EntityCommands<'_>, of: &str, _: Option<&Item>| match of {
+        "search" => Some(search::field(entity, typed)),
+        "sort" => {
+            entity.insert(OrderChooser);
+            let key = SettingKey::new("interface", "world_order").text_key();
+            let word = |order: &WorldOrder| texts.get(&format!("{key}.choice.{}", order.name()));
+            Some(Widget::Cycler {
+                choices: WorldOrder::ALL.iter().map(word).collect(),
+                selected: (WorldOrder::ALL.iter().position(|one| *one == order.0)).unwrap_or(0),
+            })
+        }
+        _ => None,
+    };
     let items = |name: &str| -> Vec<Item> {
         match name {
-            "worlds" => list
-                .worlds
-                .iter()
+            "worlds" => (built.worlds.iter())
+                .filter_map(|world| list.worlds.get(*world))
                 .map(|world| {
                     let preview = (world.preview_key()).filter(|key| !refused.contains(key));
                     Item {
@@ -420,7 +677,7 @@ fn draw(
         act: &act,
         value: &value,
         items: &items,
-        widget: &|_, _, _| None,
+        widget: &widget,
         notice: None,
         status: None,
         focus: false,
@@ -490,18 +747,16 @@ fn values(world: &WorldEntry, now: SystemTime, texts: &Texts) -> Vec<(&'static s
 }
 
 /// What holds of a world, for the `visible_if` of its row: from its typed status, never its words.
-/// The match names every status, so that a new one does not compile until it is judged here.
 fn conditions(world: &WorldEntry, has_preview: bool) -> Vec<&'static str> {
-    let mut holds = match &world.status {
-        WorldStatus::Ready | WorldStatus::RemovalInterrupted => {
-            vec!["ready", "can-play", "can-delete"]
-        }
-        WorldStatus::MissingContent(_) | WorldStatus::DamagedSpawn(_) | WorldStatus::NewLand(_) => {
-            vec!["asks", "can-play", "can-delete"]
-        }
-        WorldStatus::Unreadable(_) | WorldStatus::PartlyDeleted => vec!["blocked", "can-delete"],
-        WorldStatus::Locked => vec!["blocked"],
+    let mut holds = match Standing::of(&world.status) {
+        Standing::Ready => vec!["ready", "can-play"],
+        Standing::Asks => vec!["asks", "can-play"],
+        Standing::Blocked => vec!["blocked"],
     };
+    // What another game holds is not to be taken from it; all else may go.
+    if world.status != WorldStatus::Locked {
+        holds.push("can-delete");
+    }
     if has_preview {
         holds.push("has-preview");
     }
@@ -659,6 +914,13 @@ fn on_activate(
             }
         }
         SoloAction::CancelNewLand => state.new_land = None,
+        SoloAction::Reverse => commands.queue(|world: &mut World| {
+            let reversed = !world.resource::<InterfaceSettings>().world_order_reversed;
+            let value = FieldValue::Bool(reversed);
+            remember(world, "world_order_reversed", value, |now| {
+                now.world_order_reversed = reversed;
+            });
+        }),
         SoloAction::NewWorld => next.set_if_different(MenuScreen::CreateWorld),
         SoloAction::Back => next.set_if_different(MenuScreen::Main),
     }

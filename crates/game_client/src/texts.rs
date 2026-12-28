@@ -21,7 +21,7 @@ use crate::content;
 use crate::debug::DebugAction;
 use crate::schedule::ClientSet;
 use crate::screens::ContentDir;
-use crate::settings::fields::{FieldKind, FieldType, FieldValue};
+use crate::settings::fields::{FieldKind, FieldType, FieldValue, choices};
 
 /// The engine's own English, for an app that read no file (the tests').
 static BUILT_IN: LazyLock<Arc<Languages>> =
@@ -190,6 +190,23 @@ impl FieldType for LanguageCode {
     }
 }
 
+choices! {
+    /// What the world list is ordered by.
+    pub enum WorldOrder {
+        /// The one played last first.
+        #[default]
+        Played = "played";
+        Name = "name";
+        /// Those that cannot be played, then those that ask something, then the others.
+        Trouble = "trouble";
+    }
+}
+
+impl WorldOrder {
+    /// As they are offered.
+    pub(crate) const ALL: [Self; 3] = [Self::Played, Self::Name, Self::Trouble];
+}
+
 /// The `interface` section (INV-22): `Default` is the code default.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct InterfaceSettings {
@@ -199,6 +216,9 @@ pub struct InterfaceSettings {
     pub scale: f32,
     /// Nothing moves nor fades in the menus: everything is at once as it ends (`ui::appear`, `ui::button`).
     pub less_motion: bool,
+    /// Chosen in the world list itself.
+    pub world_order: WorldOrder,
+    pub world_order_reversed: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -207,6 +227,8 @@ impl Default for InterfaceSettings {
             language: LanguageCode::default(),
             scale: 1.0,
             less_motion: false,
+            world_order: WorldOrder::default(),
+            world_order_reversed: false,
         }
     }
 }

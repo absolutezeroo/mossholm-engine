@@ -6,7 +6,7 @@
 
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::ecs::system::SystemParam;
-use bevy::input_focus::{FocusGained, InputFocusVisible};
+use bevy::input_focus::{FocusGained, InputFocus, InputFocusVisible};
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, ScrollArea, ScrollIntoView, Scrollbar, ScrollbarThumb};
@@ -149,6 +149,127 @@ fn follow_focus(
     }
 }
 
+/// On a row of a list: the item it is of, by the id its list gives it.
+#[derive(Component, Debug)]
+pub(crate) struct RowOf(pub String);
+
+/// Where a row is in its scrolled column: how far under the column's top its own is, in the pixels a layout is
+/// written in. On the column, its row is put back there once the column is filled again, wherever it is now among
+/// the others; nothing moves when there is no such row any more.
+#[derive(Component, Clone, PartialEq, Debug)]
+pub(crate) struct Anchor {
+    of: String,
+    at: f32,
+    /// How far the column was scrolled then: right at once where its rows are the same as then.
+    pub scrolled: f32,
+}
+
+/// How far the top of `row` is under that of `column`, in the pixels a layout is written in.
+fn under(
+    row: (&ComputedNode, &UiGlobalTransform),
+    column: (&ComputedNode, &UiGlobalTransform),
+) -> f32 {
+    let top =
+        |(node, at): (&ComputedNode, &UiGlobalTransform)| at.translation.y - node.size().y / 2.0;
+    (top(row) - top(column)) * row.0.inverse_scale_factor()
+}
+
+/// The rows of `column` that were laid out, from the first.
+fn rows_of(world: &World, column: Entity) -> Vec<(Entity, &RowOf, f32, f32)> {
+    let laid = |entity: Entity| {
+        let node = world.get::<ComputedNode>(entity)?;
+        Some((node, world.get::<UiGlobalTransform>(entity)?))
+    };
+    let Some(place) = laid(column) else {
+        return Vec::new();
+    };
+    let mut rows = Vec::new();
+    let mut left = vec![column];
+    while let Some(entity) = left.pop() {
+        if let Some(row) = world.get::<RowOf>(entity)
+            && let Some(own) = laid(entity)
+        {
+            let at = under(own, place);
+            let bottom = at + own.0.size().y * own.0.inverse_scale_factor();
+            rows.push((entity, row, at, bottom));
+        } else if let Some(children) = world.get::<Children>(entity) {
+            let children: &[Entity] = children;
+            left.extend(children.iter().rev().copied());
+        }
+    }
+    rows
+}
+
+/// The place of the row of `column` that has the focus.
+pub(crate) fn focused_row(world: &World, column: Entity) -> Option<Anchor> {
+    let focused = world.get_resource::<InputFocus>()?.get()?;
+    let scrolled = world.get::<ScrollPosition>(column)?.0.y;
+    let mut within = vec![focused];
+    while let Some(parent) = within.last().and_then(|at| world.get::<ChildOf>(*at)) {
+        within.push(parent.parent());
+    }
+    (rows_of(world, column).into_iter())
+        .find(|(entity, ..)| within.contains(entity))
+        .map(|(_, row, at, _)| Anchor {
+            of: row.0.clone(),
+            at,
+            scrolled,
+        })
+}
+
+/// The place to keep in `column`: that of the row with the focus, else of the first in sight; `None` where the
+/// player is at the top of the list, which stays its top.
+pub(crate) fn place_of(world: &World, column: Entity) -> Option<Anchor> {
+    if let Some(focused) = focused_row(world, column) {
+        return Some(focused);
+    }
+    let scrolled = world.get::<ScrollPosition>(column)?.0.y;
+    if scrolled <= 0.0 {
+        return None;
+    }
+    (rows_of(world, column).into_iter())
+        .find(|(.., bottom)| *bottom > 0.0)
+        .map(|(_, row, at, _)| Anchor {
+            of: row.0.clone(),
+            at,
+            scrolled,
+        })
+}
+
+/// Puts the rows back where [`Anchor`] says, once they are laid out: it is seen in the next frame.
+fn put_back(
+    mut columns: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &Anchor,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &mut ScrollPosition,
+        ),
+        With<ScrollArea>,
+    >,
+    rows: Query<'_, '_, (Entity, &RowOf, &ComputedNode, &UiGlobalTransform)>,
+    parents: Query<'_, '_, &ChildOf>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (column, anchor, node, at, mut scroll) in &mut columns {
+        commands.entity(column).remove::<Anchor>();
+        let row = rows.iter().find(|(row, of, ..)| {
+            of.0 == anchor.of && parents.iter_ancestors(*row).any(|parent| parent == column)
+        });
+        if let Some((_, _, row, row_at)) = row {
+            // What the layout showed: a place past the end of the list is not where it was.
+            let shown = node.scroll_position.y * node.inverse_scale_factor();
+            let to = (shown + under((row, row_at), (node, at)) - anchor.at).max(0.0);
+            if (scroll.0.y - to).abs() > 0.5 {
+                scroll.0.y = to;
+            }
+        }
+    }
+}
+
 /// A bar shows only while its column holds more than it can show.
 fn show_needed_bars(
     mut bars: Query<'_, '_, (&Scrollbar, &mut Visibility), With<Node>>,
@@ -171,9 +292,14 @@ fn show_needed_bars(
 pub fn plugin(app: &mut App) {
     app.add_observer(follow_focus).add_systems(
         PostUpdate,
-        show_needed_bars
-            .after(UiSystems::Layout)
-            .before(VisibilitySystems::VisibilityPropagate),
+        (
+            show_needed_bars
+                .after(UiSystems::Layout)
+                .before(VisibilitySystems::VisibilityPropagate),
+            put_back
+                .run_if(any_with_component::<Anchor>)
+                .after(UiSystems::Layout),
+        ),
     );
 }
 

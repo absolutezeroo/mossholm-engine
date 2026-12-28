@@ -426,6 +426,11 @@ impl Reading<'_> {
                     self.color(color);
                 }
             }
+            ElementKind::TextField {
+                hint: Some(hint), ..
+            } => {
+                self.is_given("texts", hint);
+            }
             ElementKind::Image { texture, .. } => self.visual("images", texture),
             ElementKind::Preview { fallback, .. } => {
                 for texture in fallback {

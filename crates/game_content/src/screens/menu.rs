@@ -94,6 +94,11 @@ const PLAIN: ListSpec = ListSpec {
     cases: &[&[]],
 };
 
+/// The field of a menu whose list is searched, typed in while the list changes.
+const SEARCH: &str = "field:search";
+/// Nothing of such a list has what is typed.
+const NO_MATCH: &str = "no-match";
+
 /// The places of the block bar shown at once: what the keys of the places pick among.
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
@@ -231,6 +236,8 @@ pub const MENUS: [MenuSpec; 18] = [
             "cancel-repair",
             "confirm-new-land",
             "cancel-new-land",
+            "clear-search",
+            "reverse-order",
         ],
         required: &["new-world", "back"],
         answers: &[
@@ -249,9 +256,9 @@ pub const MENUS: [MenuSpec; 18] = [
             ("ask-new-land", "confirm-new-land"),
             ("ask-new-land", "cancel-new-land"),
         ],
-        values: &["error"],
-        widgets: &[],
-        anywhere: &[],
+        values: &["error", "found", "direction"],
+        widgets: &[SEARCH, "cycler:sort"],
+        anywhere: &["found", "direction"],
         lists: &[
             ListSpec {
                 name: "worlds",
@@ -309,6 +316,8 @@ pub const MENUS: [MenuSpec; 18] = [
             "loading",
             "empty",
             "list",
+            "searching",
+            NO_MATCH,
             "ask-delete",
             "ask-remove-missing",
             "ask-repair",
@@ -319,6 +328,8 @@ pub const MENUS: [MenuSpec; 18] = [
             &["loading"],
             &["list"],
             &["list", "empty"],
+            &["list", "searching"],
+            &["list", "searching", NO_MATCH],
             &["ask-delete"],
             &["ask-remove-missing"],
             &["ask-repair"],
@@ -717,6 +728,7 @@ pub fn check_menu(
             errors.push(error_at(file, format!("`{widget}` is shown twice")));
         }
     }
+    check_search(&look.root, file, &mut errors);
     // What the game shows anew is what it fills again: the rest is built once.
     if spec.scrolls {
         if count(&look.root, &|element| element.kind == ElementKind::Scroll) != 1 {
@@ -740,6 +752,26 @@ pub fn check_menu(
         Ok(look)
     } else {
         Err(LoadError::Invalid(errors))
+    }
+}
+
+/// A look with a search keeps it out of what is filled again, where the letters typed would be lost, and says
+/// when nothing is found: an empty list alone would look like one without anything.
+fn check_search(root: &Element, file: &str, errors: &mut Errors) {
+    let is_search = |element: &Element| widget_name(element).as_deref() == Some(SEARCH);
+    if count(root, &is_search) == 0 {
+        return;
+    }
+    let scrolled =
+        |element: &Element| element.kind == ElementKind::Scroll && count(element, &is_search) > 0;
+    if count(root, &scrolled) > 0 {
+        let message = format!("`{SEARCH}` goes outside the Scroll, which is built again");
+        errors.push(error_at(file, message));
+    }
+    let says = |element: &Element| element.visible_if.as_deref() == Some(NO_MATCH);
+    if count(root, &says) == 0 {
+        let message = format!("with `{SEARCH}`, something is shown when `{NO_MATCH}` holds");
+        errors.push(error_at(file, message));
     }
 }
 
@@ -1204,6 +1236,70 @@ mod tests {
             ),
         ] {
             let error = check(of(spec), &src).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    /// The search is outside what is filled again, and a look with one says when nothing is found. One without is
+    /// as it was.
+    #[test]
+    fn a_search_is_kept_apart_and_says_when_it_finds_nothing() {
+        let solo = MENUS
+            .iter()
+            .find(|spec| spec.name == "solo")
+            .expect("the world list");
+        let look = |outside: &str, inside: &str| {
+            let src = format!(
+                r#"(root: (kind: Panel, children: [
+                    {outside}
+                    (kind: Scroll, children: [
+                        {inside}
+                        (kind: Text(value: "error"), visible_if: "error"),
+                        (kind: List(of: "question"), children: [(kind: Text(value: "line"))]),
+                        (kind: List(of: "worlds"), children: [
+                            (kind: Text(value: "name")),
+                            (kind: Button(on_click: [Do("play")])),
+                            (kind: Button(on_click: [Do("delete")])),
+                        ]),
+                        {answers}
+                    ]),
+                    (kind: Button(on_click: [Do("new-world")])),
+                    (kind: Button(on_click: [Do("back")])),
+                ]))"#,
+                answers = ["delete", "remove-missing", "repair", "new-land"]
+                    .map(|of| {
+                        format!(
+                            r#"(kind: Button(on_click: [Do("confirm-{of}")])),
+                            (kind: Button(on_click: [Do("cancel-{of}")])),"#
+                        )
+                    })
+                    .concat(),
+            );
+            check(solo, &src)
+        };
+        let field = r#"(kind: TextField(of: "search", hint: "a.b")),"#;
+        let nothing = r#"(kind: Text(text: "a.b"), visible_if: "no-match"),"#;
+        let around = r#"(kind: Cycler(of: "sort")), (kind: Text(value: "found")),
+            (kind: Text(value: "direction")), (kind: Button(on_click: [Do("clear-search")])),
+            (kind: Button(on_click: [Do("reverse-order")])),"#;
+        look("", "").expect("made before there was a search");
+        look(field, nothing).expect("a search");
+        look(&format!("{field}{around}"), nothing).expect("all of it");
+        for (outside, inside, expected) in [
+            (field, String::new(), "when `no-match` holds"),
+            ("", format!("{field}{nothing}"), "outside the Scroll"),
+            (
+                r#"(kind: TextField(of: "search", hint: "Not a key")),"#,
+                nothing.to_owned(),
+                "expected a key",
+            ),
+            (
+                r#"(kind: TextField(of: "seed")),"#,
+                String::new(),
+                "unknown field",
+            ),
+        ] {
+            let error = look(outside, &inside).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
     }

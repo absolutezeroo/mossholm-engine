@@ -80,9 +80,28 @@ pub fn show_text(commands: &mut Commands<'_, '_>, entity: Entity, text: String) 
     });
 }
 
-fn replace(editable: &mut EditableText, text: &str) {
+/// Puts `text` in the place of what is typed.
+pub(crate) fn replace(editable: &mut EditableText, text: &str) {
     editable.pending_edits.clear();
     editable.editor.set_text(text);
+}
+
+/// The words shown in the empty field it names, over it.
+#[derive(Component)]
+pub(crate) struct FieldHint(pub Entity);
+
+/// Shows the words of the fields where nothing is typed.
+fn show_hints(
+    mut hints: Query<'_, '_, (&FieldHint, &mut Node)>,
+    fields: Query<'_, '_, &EditableText>,
+) {
+    for (hint, mut node) in &mut hints {
+        let empty = (fields.get(hint.0)).is_ok_and(|text| text.value().to_string().is_empty());
+        let display = if empty { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    }
 }
 
 /// The edits not told yet, taken from every field: before a screen goes away.
@@ -151,7 +170,14 @@ fn tell_edits(
 pub fn plugin(app: &mut App) {
     app.add_observer(end_on_key)
         .add_observer(end_on_focus_lost)
-        .add_systems(Update, tell_edits.in_set(ClientSet::Ui));
+        .add_systems(
+            Update,
+            (
+                tell_edits.in_set(ClientSet::Ui),
+                // Once the fields of the frame are made.
+                show_hints.in_set(ClientSet::Motion),
+            ),
+        );
 }
 
 #[cfg(test)]

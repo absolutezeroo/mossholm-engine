@@ -1,7 +1,22 @@
 # Searching and sorting the worlds (UI-06, first part)
 
-**Proposal, 2026-12-28: nothing of it is coded.** After `docs/specs/ui-previews.md`. Would amend ADR 0079 (two
-widgets, a hint, two conditions and a value).
+**Validated by the owner on 2026-12-28**, the five decisions as recommended, with the precisions below. After
+`docs/specs/ui-previews.md`. Amends ADR 0079.
+
+What the owner asked for beyond the proposal, and what was settled while it was written:
+
+- Every order can be **turned round** (`reverse-order`, and the value `direction`: "Latest first", "A to Z"). Worlds without a
+  date stay last both ways.
+- What an order says nothing of keeps **the order of the list** the game gives (not the name, as proposed first): the last
+  played first.
+- A button empties the search (`clear-search`), disabled while there is nothing to empty; **Ctrl+F** goes to the field.
+- Escape: the question first, then the search, then the menu.
+- The parts are not of the world list: the comparison is `game_client::search`, the field and its keys
+  `menu::search`, the place kept in a list `ui::scroll::Anchor`.
+- The measure is a test run by hand over 100, 1,000 and 10,000 worlds
+  (`measure_the_search_over_many_worlds`), layout included, not `menu-check`. **Not run yet**: the list that builds only what
+  is in sight is decided from it.
+- Favourites, filters and that list are apart.
 
 ## Why
 
@@ -20,6 +35,8 @@ Solo lists every world, the last played first. With a hundred of them, one is fo
 
     (kind: TextField(of: "search", hint: "mossholm.solo.search"), layout: (width: Px(280))),
     (kind: Cycler(of: "sort")),
+    (kind: Button(on_click: [Do("reverse-order")]), children: [(kind: Text(value: "direction"))]),
+    (kind: Button(on_click: [Do("clear-search")]), children: [(kind: Text(text: "mossholm.solo.clear"))]),
     (kind: Text(value: "found")),
     (kind: Text(text: "mossholm.solo.no_match"), visible_if: "no-match"),
 
@@ -41,11 +58,11 @@ Solo lists every world, the last played first. With a hundred of them, one is fo
 
 | Order | Ties |
 |---|---|
-| Last played, the latest first (as today) | by name |
-| Name, A to Z, accents aside, numbers by their value ("World 2" before "World 10") | by folder |
+| Last played, the latest first (as today) | as the list is |
+| Name, A to Z, accents aside, numbers by their value ("World 2" before "World 10") | as the list is |
 | Trouble first: `blocked`, then `asks`, then `ready` | last played |
 
-The order chosen is kept in `client.ron` (`interface.world_order`). The search is not.
+The order chosen is kept in `client.ron` (`interface.world_order`, `interface.world_order_reversed`). The search is not.
 
 ## 4. The keyboard and the way back
 
@@ -62,9 +79,9 @@ The order chosen is kept in `client.ron` (`interface.world_order`). The search i
 
 - The list is filled again when **what is found changes**, not at each letter: "mo" then "mos" with the same worlds writes nothing.
 - One filling a frame at most, whatever was typed in it.
-- Each filling builds every row found. So it is **measured first**: a test counts fillings, and `menu-check` gets a
-  hundred, then a thousand worlds and writes the time of the slowest frame. If a thousand take more than one frame of 16.7 ms, the
-  next specification is the list that builds only what is in sight; nothing of this look would change for it.
+- Each filling builds every row found. So it is **measured first**, by the test named above. If a thousand worlds take more than
+  one frame of 16.7 ms, the next specification is the list that builds only what is in sight; nothing of this look would
+  change for it.
 
 ## Compatibility
 
@@ -95,7 +112,7 @@ recipe book and the catalogue, which could take the same comparison later.
 
 1. The comparison and the orders (no interface). 2. The widgets, the hint, the look. 3. The measure with a thousand worlds.
 
-## Decisions for the owner
+## Decisions for the owner (all as recommended)
 
 1. **What is searched**: name, mode and packs (recommended), or the name alone.
 2. **The orders**: the three above (recommended), or without "Trouble first".

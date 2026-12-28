@@ -5,13 +5,16 @@ use std::time::{Duration, SystemTime};
 
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
+use bevy::text::EditableText;
 use bevy::ui::{InteractionDisabled, Pressed};
 
 use super::super::title::tests::{Requests, button, menu_app, press, screen, texts};
 use super::*;
+use crate::ui::button::UiButton;
 use crate::ui::test_support::{
     WINDOWS, add_layout, add_layout_of_menus, assert_reachable, bounds, show_in, wear_shipped,
 };
+use crate::ui::text_field::replace;
 
 fn world(id: &str, status: WorldStatus) -> WorldEntry {
     WorldEntry {
@@ -841,5 +844,239 @@ fn solo_turns_without_building_anything_again() {
             place.min.y >= list.min.y - 1.0 && place.max.y <= list.max.y + 1.0,
             "{width}: {place:?} in {list:?}"
         );
+    }
+}
+
+/// Types `text` in the search, in the place of what is there, as Bevy's text system would.
+fn look_for(app: &mut App, text: &str) {
+    let world = app.world_mut();
+    let mut fields = world.query_filtered::<&mut EditableText, With<SearchField>>();
+    replace(&mut fields.single_mut(world).unwrap(), text);
+    app.update();
+}
+
+fn search_field(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    let mut fields = world.query_filtered::<Entity, With<SearchField>>();
+    fields.single(world).unwrap()
+}
+
+/// The worlds of the list from the first, each with the entity of its Play.
+fn rows(app: &mut App) -> Vec<(String, Entity)> {
+    let column = column_of_worlds(app);
+    let world = app.world_mut();
+    let mut children = world.query::<&Children>();
+    let mut buttons = world.query::<&UiButton>();
+    let (children, buttons) = (children.query(world), buttons.query(world));
+    children
+        .iter_descendants_depth_first(column)
+        .filter_map(|entity| {
+            let name = buttons.get(entity).ok()?.name.strip_prefix("play:")?;
+            Some((name.to_owned(), entity))
+        })
+        .collect()
+}
+
+fn ids(app: &mut App) -> Vec<String> {
+    rows(app).into_iter().map(|(id, _)| id).collect()
+}
+
+fn says(app: &mut App, words: &str) -> bool {
+    texts(app).iter().any(|text| text == words)
+}
+
+#[test]
+fn a_search_leaves_what_it_finds_and_nothing_else_moves() {
+    let mut app = solo_app();
+    let (field, new_world) = (search_field(&mut app), button(&mut app, "new-world"));
+    assert!(!enabled(&mut app, "clear-search"), "nothing to empty");
+    look_for(&mut app, "WORLD  b");
+    assert_eq!(ids(&mut app), ["b"]);
+    assert!(says(&mut app, "1 of 3"));
+    assert!(enabled(&mut app, "clear-search"));
+    assert_eq!(search_field(&mut app), field, "not built again");
+    assert_eq!(button(&mut app, "new-world"), new_world);
+
+    // Nothing found is not a list without worlds.
+    look_for(&mut app, "zzz");
+    let english = crate::texts::Texts::default();
+    let (none, no_match) = (
+        english.get("mossholm.solo.none"),
+        english.get("mossholm.solo.no_match"),
+    );
+    assert_eq!(ids(&mut app), Vec::<String>::new());
+    assert!(says(&mut app, &no_match) && !says(&mut app, &none));
+    app.world_mut().resource_mut::<WorldList>().worlds.clear();
+    app.update();
+    assert!(says(&mut app, &none) && !says(&mut app, &no_match));
+
+    press(&mut app, "clear-search");
+    app.update();
+    assert!(!enabled(&mut app, "clear-search"));
+    assert!(!says(&mut app, "0 of 0"));
+}
+
+/// Each letter that leaves the same worlds builds nothing.
+#[test]
+fn the_same_worlds_found_are_not_built_again() {
+    let mut app = solo_app();
+    look_for(&mut app, "w");
+    let found = rows(&mut app);
+    assert_eq!(found.len(), 3);
+    for typed in ["wo", "wor", "world"] {
+        look_for(&mut app, typed);
+        assert_eq!(rows(&mut app), found, "{typed}");
+    }
+    look_for(&mut app, "world c");
+    assert_eq!(ids(&mut app), ["c"]);
+}
+
+/// The search stays through a question, a list read again and the creation form; a world made, or the
+/// title, ends it.
+#[test]
+fn a_search_ends_with_a_new_world_or_on_the_title() {
+    let mut app = solo_app();
+    look_for(&mut app, "world a");
+    press(&mut app, "delete:a");
+    press(&mut app, "cancel-delete");
+    assert_eq!(ids(&mut app), ["a"]);
+    let more = world("a2", WorldStatus::Ready);
+    app.world_mut()
+        .resource_mut::<WorldList>()
+        .worlds
+        .push(more);
+    app.update();
+    assert_eq!(ids(&mut app), ["a", "a2"]);
+
+    press(&mut app, "new-world");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::CreateWorld);
+    let go = |app: &mut App, to: MenuScreen| {
+        app.world_mut()
+            .resource_mut::<NextState<MenuScreen>>()
+            .set(to);
+        app.update();
+        app.update();
+    };
+    go(&mut app, MenuScreen::Solo);
+    assert_eq!(ids(&mut app), ["a", "a2"], "come back to");
+
+    app.world_mut().trigger(SoloRequest::Create {
+        name: "New".to_owned(),
+        seed: None,
+        allow_cheats: false,
+        mode: None,
+        on_death: None,
+        game: None,
+        packs: Vec::new(),
+    });
+    app.update();
+    go(&mut app, MenuScreen::CreateWorld);
+    go(&mut app, MenuScreen::Solo);
+    assert_eq!(ids(&mut app).len(), 4, "the new one is to be seen");
+
+    look_for(&mut app, "world a");
+    go(&mut app, MenuScreen::Main);
+    go(&mut app, MenuScreen::Solo);
+    assert_eq!(ids(&mut app).len(), 4, "forgotten");
+}
+
+/// Without a file to keep it in, the order chosen still counts.
+#[test]
+fn the_order_is_chosen_and_turned_round() {
+    let mut app = solo_app();
+    let chooser = {
+        let world = app.world_mut();
+        let mut choosers = world.query_filtered::<Entity, With<OrderChooser>>();
+        choosers.single(world).unwrap()
+    };
+    assert!(says(&mut app, "Latest first"));
+    let trouble = WorldOrder::ALL
+        .iter()
+        .position(|order| *order == WorldOrder::Trouble)
+        .unwrap();
+    app.world_mut().trigger(ValueChange {
+        source: chooser,
+        value: trouble,
+        is_final: true,
+    });
+    app.update();
+    app.update();
+    assert_eq!(ids(&mut app), ["b", "c", "a"]);
+    assert!(says(&mut app, "Trouble first"));
+    press(&mut app, "reverse-order");
+    app.update();
+    assert_eq!(ids(&mut app), ["a", "b", "c"]);
+    assert!(says(&mut app, "Trouble last"));
+}
+
+/// A search begun half way down shows the first found; emptied, the same world is where it was, even in
+/// another order of the list.
+#[test]
+fn an_emptied_search_goes_back_to_the_same_world() {
+    let mut app = shipped_solo();
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    let column = column_of_worlds(&mut app);
+    let scrolled = |app: &App| app.world().get::<ScrollPosition>(column).unwrap().0.y;
+    let to = at(&mut app, "play:12").min.y - at(&mut app, "play:0").min.y;
+    app.world_mut()
+        .get_mut::<ScrollPosition>(column)
+        .unwrap()
+        .0
+        .y = to;
+    app.update();
+    app.update();
+    let before = at(&mut app, "play:12");
+    look_for(&mut app, "world 2");
+    assert_eq!(scrolled(&app), 0.0, "the first found is in sight");
+    app.world_mut()
+        .resource_mut::<WorldList>()
+        .worlds
+        .rotate_left(3);
+    app.update();
+    look_for(&mut app, "");
+    for _ in 0..3 {
+        app.update();
+    }
+    let after = at(&mut app, "play:12");
+    assert!(
+        (after.min.y - before.min.y).abs() <= 1.0,
+        "{before:?} {after:?}"
+    );
+    assert_ne!(scrolled(&app), to, "it is elsewhere in the list");
+}
+
+/// What a letter costs with many worlds, layout included, printed for the owner to judge: whether the list has to
+/// build only what is in sight (`docs/specs/ui-search.md`).
+#[test]
+#[ignore = "measurement: run it by hand, with --nocapture"]
+fn measure_the_search_over_many_worlds() {
+    for count in [100, 1_000, 10_000] {
+        let mut app = shipped_solo();
+        let worlds: Vec<WorldEntry> = (0..count)
+            .map(|id| {
+                let mut world = world(&id.to_string(), WorldStatus::Ready);
+                world.packs = vec!["Forest".to_owned(), "Rivers".to_owned()];
+                world
+            })
+            .collect();
+        let mut timed = |what: &str, run: &mut dyn FnMut(&mut App)| {
+            let start = std::time::Instant::now();
+            run(&mut app);
+            println!("{count:>6} worlds, {what:<28} {:>10.2?}", start.elapsed());
+        };
+        let mut worlds = Some(worlds);
+        timed("the list read", &mut |app| {
+            app.world_mut().resource_mut::<WorldList>().worlds = worlds.take().unwrap();
+            app.update();
+        });
+        timed("a frame where nothing changes", &mut |app| app.update());
+        timed("a letter that finds all", &mut |app| look_for(app, "w"));
+        timed("one more, the same found", &mut |app| look_for(app, "wo"));
+        timed("words that find a tenth", &mut |app| {
+            look_for(app, "world 9")
+        });
+        timed("words that find nothing", &mut |app| look_for(app, "zzz"));
+        timed("the search emptied", &mut |app| look_for(app, ""));
     }
 }

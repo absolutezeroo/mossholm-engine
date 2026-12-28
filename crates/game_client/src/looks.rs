@@ -38,11 +38,11 @@ use crate::ui::look::{colour, framed, image, length, node, picture, revealed, te
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
-use crate::ui::scroll::{spawn_list, spawn_scroll};
+use crate::ui::scroll::{RowOf, spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
 use crate::ui::tabs::spawn_tabs;
-use crate::ui::text_field::text_field;
+use crate::ui::text_field::{FieldHint, text_field};
 use crate::ui::theme::UiTheme;
 
 mod gauges;
@@ -838,8 +838,27 @@ impl Builder<'_> {
                 self.scroll(parent, element, node);
                 return None;
             }
-            ElementKind::TextField { of, size } => {
-                self.text_field(parent, node, element, (of, *size), within);
+            ElementKind::TextField { of, size, hint } => {
+                let field = (of.as_str(), *size);
+                let Some(hint) = hint else {
+                    self.text_field(parent, node, element, field, within);
+                    return None;
+                };
+                // Over the field, which holds nothing but what is typed.
+                if node.width == Val::Auto {
+                    node.width = px(theme.button_width * 1.6);
+                }
+                let inside = Node {
+                    width: percent(100),
+                    padding: node.padding,
+                    ..default()
+                };
+                node.padding = UiRect::ZERO;
+                parent.spawn(node).with_children(|holder| {
+                    if let Some(field) = self.text_field(holder, inside, element, field, within) {
+                        self.hint(holder, (field, *size), element.layout.padding, hint);
+                    }
+                });
                 return None;
             }
             ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
@@ -963,6 +982,9 @@ impl Builder<'_> {
             && element.children.iter().any(takes_focus);
         if within.row || side_by_side {
             entity.insert(UiRow);
+        }
+        if let Some(item) = within.item.filter(|item| within.row && !item.id.is_empty()) {
+            entity.insert(RowOf(item.id.clone()));
         }
         if let ElementKind::Button {
             on_click, textures, ..
@@ -1189,13 +1211,13 @@ impl Builder<'_> {
         element: &Element,
         (of, size): (&str, Option<u16>),
         within: Within<'_>,
-    ) {
+    ) -> Option<Entity> {
         let theme = self.parts.theme;
         let mut entity = parent.spawn_empty();
         let widget = (self.facts.widget)(&mut entity, of, within.item);
         let Some(Widget::TextField { initial, max }) = widget else {
             entity.despawn();
-            return;
+            return None;
         };
         if node.width == Val::Auto {
             node.width = px(theme.button_width * 1.6);
@@ -1231,6 +1253,39 @@ impl Builder<'_> {
         if let Some(frame) = frame {
             entity.insert(frame);
         }
+        Some(entity.id())
+    }
+
+    /// The words of the key `hint` over the empty `field`, where its own would begin.
+    fn hint(
+        &self,
+        holder: &mut ChildSpawnerCommands<'_>,
+        (field, size): (Entity, Option<u16>),
+        padding: u16,
+        hint: &str,
+    ) {
+        let theme = self.parts.theme;
+        let inside = if padding == 0 {
+            theme.gap * 0.6
+        } else {
+            f32::from(padding)
+        };
+        holder.spawn((
+            FieldHint(field),
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(inside + theme.button_border),
+                top: px(inside + theme.button_border),
+                ..default()
+            },
+            Text::new(self.parts.texts.get(hint)),
+            TextFont {
+                font_size: FontSize::Px(size.map_or(theme.button_font_size, f32::from)),
+                ..default()
+            },
+            TextColor(theme.faint_text),
+        ));
     }
 
     /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it.

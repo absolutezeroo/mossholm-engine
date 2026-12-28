@@ -152,6 +152,9 @@ impl Scope<'_> {
         match &mut element.kind {
             ElementKind::Text {
                 text: Some(text), ..
+            }
+            | ElementKind::TextField {
+                hint: Some(text), ..
             } => *text = filled(&self.texts, text),
             ElementKind::Image { texture, .. } => match drawn(&self.images, texture) {
                 Some(given) => *texture = given,

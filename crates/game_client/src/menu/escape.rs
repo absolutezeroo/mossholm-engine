@@ -18,6 +18,8 @@ use bevy_enhanced_input::EnhancedInputSystems;
 pub(crate) enum EscapePresses {
     /// The screen's Back or Cancel.
     Screen,
+    /// The search of its list, while something is typed there (`super::search`): emptied first.
+    Search,
     /// The Cancel of what the screen asks.
     Question,
     /// The safe answer of a question asked over every screen.

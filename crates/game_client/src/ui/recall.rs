@@ -28,6 +28,10 @@ pub(crate) struct Step(pub &'static str);
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct SafeAnswer;
 
+/// A button that only changes how a list is shown: never the one the focus falls back to when its row is gone.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct Arranges;
+
 /// What asks something: the keyboard stays in it.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct Holds {
@@ -302,6 +306,7 @@ fn first_of_the_menu(world: &World, column: Entity) -> Option<Entity> {
     }
     inside(world, root).into_iter().find(|entity| {
         world.get::<UiButton>(*entity).is_some()
+            && world.get::<Arranges>(*entity).is_none()
             && world
                 .get::<TabIndex>(*entity)
                 .is_some_and(|index| index.0 >= 0)

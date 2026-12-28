@@ -295,6 +295,11 @@
         // scale: 1.0,
         // The menus open and their buttons light up at once, without fading nor moving.
         // less_motion: false,
+        // What the world list is ordered by: "played" (last played), "name" or "trouble" (those that
+        // cannot be played as they are). The list writes it itself.
+        // world_order: "played",
+        // The world list is in the opposite order. The list writes it itself.
+        // world_order_reversed: false,
     ),
     // Your keys.
     keys: (

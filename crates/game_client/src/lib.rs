@@ -28,6 +28,7 @@ mod player;
 mod previews;
 mod schedule;
 mod screens;
+mod search;
 mod session;
 pub mod settings;
 mod shading;

@@ -22,6 +22,7 @@
                         children: [
                             (kind: Image(texture: "mh_cube"), layout: (width: Px(32), height: Px(32))),
                             (kind: Text(text: "mossholm.menu.solo", size: 28)),
+                            (kind: Text(value: "found", size: 18, color: "faint_text")),
                         ],
                     ),
                     (
@@ -56,8 +57,42 @@
                             ),
                             (
                                 kind: Panel,
-                                layout: (direction: Column, width: Percent(100), grow: true, height: Percent(100)),
+                                layout: (direction: Column, gap: 8, width: Percent(100), grow: true, height: Percent(100)),
                                 children: [
+                                    (
+                                        kind: Panel,
+                                        layout: (gap: 10, center: true, width: Percent(100), responsive: [
+                                            (when: (max_width: 700), direction: Column),
+                                        ]),
+                                        children: [
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 8, center: true),
+                                                children: [
+                                                    (kind: TextField(of: "search", hint: "mossholm.solo.search", size: 16), layout: (width: Px(190))),
+                                                    (
+                                                        style: "soft",
+                                                        kind: Button(on_click: [Do("clear-search")]),
+                                                        layout: (width: Px(74)),
+                                                        children: [(kind: Text(text: "mossholm.solo.clear", size: 16))],
+                                                    ),
+                                                ],
+                                            ),
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 8, center: true),
+                                                children: [
+                                                    (kind: Cycler(of: "sort")),
+                                                    (
+                                                        style: "soft",
+                                                        kind: Button(on_click: [Do("reverse-order")]),
+                                                        layout: (width: Px(130)),
+                                                        children: [(kind: Text(value: "direction", size: 16))],
+                                                    ),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
                                     (
                                         kind: Scroll,
                                         layout: (grow: true),
@@ -99,6 +134,7 @@
                                             ),
                                             (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
                                             (kind: Panel, visible_if: "empty", layout: (width: Percent(100), padding: 28, gap: 16, center: true, direction: Column), children: [(kind: Image(texture: "mh_sprout"), layout: (width: Px(56), height: Px(56))), (kind: Text(text: "mossholm.solo.none"))]),
+                                            (kind: Text(text: "mossholm.solo.no_match"), visible_if: "no-match"),
                                             (
                                                 kind: List(of: "worlds"),
                                                 visible_if: "list",

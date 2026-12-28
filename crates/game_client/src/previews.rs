@@ -17,8 +17,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-
-use crate::looks::MenuScroll;
+use bevy::ui_widgets::ScrollArea;
 
 /// The most pixels a side of a picture may have.
 pub const MAX_PREVIEW_SIDE: u32 = 512;
@@ -198,7 +197,7 @@ fn follow(
     mut previews: ResMut<'_, WorldPreviews>,
     mut refused: ResMut<'_, RefusedPreviews>,
     images: Option<ResMut<'_, Assets<Image>>>,
-    columns: Query<'_, '_, (&ComputedNode, &UiGlobalTransform), With<MenuScroll>>,
+    columns: Query<'_, '_, (&ComputedNode, &UiGlobalTransform), With<ScrollArea>>,
     mut shown: Query<'_, '_, Shown>,
 ) {
     let previews = &mut *previews;

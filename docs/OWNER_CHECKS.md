@@ -452,6 +452,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     last place seen, with the hand and without menu, bars nor chat, not stretched in a wide window; opening the pause
     does not hitch. The worlds never paused show the lake or the dawn, always the same one. The rows of Solo have their
     texts on several lines, and their buttons are where they were.
+    **Searching the worlds** (`docs/specs/ui-search.md`): in Solo, the search, the order and its way round are on one line above
+    the list, on two in a narrow window, and "3 of 12" is beside the title during a search. "ete" finds "Été"; Ctrl+F goes to
+    the field, Enter to the first world found, Escape empties it, then leaves. Emptied, the list is back where it was with no jump
+    that the eye catches. The order chosen is there at the next start.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

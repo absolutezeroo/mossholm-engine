@@ -2,8 +2,11 @@
 // `assets/ui/menus/solo.ron`. Lengths are pixels.
 //
 // What changes is inside the one Scroll; its `width` is the least width of the column.
-// Conditions: error, loading, list (with empty when there is no world), ask-delete,
-// ask-remove-missing, ask-repair, ask-new-land.
+// Conditions: error, loading, list (with empty when there is no world, searching while something is
+// typed, no-match when nothing is found), ask-delete, ask-remove-missing, ask-repair, ask-new-land.
+// The search and the order are above the Scroll, and may be left out: a TextField "search" (which
+// needs something shown on no-match), a Cycler "sort", the actions clear-search and reverse-order,
+// the values found ("3 of 100") and direction ("A to Z").
 // The lists: "worlds" (values name, details, and what details joins, each apart: last-played, mode,
 // packs, cheats-allowed, cheats-used, status, not shown when there is nothing to say; actions play,
 // delete) and "question" (value line: the lines of what is asked). A Text shows a value by name;
@@ -19,6 +22,31 @@
         layout: (direction: Column, gap: 14),
         children: [
             (kind: Text(text: "mossholm.menu.solo", size: 38)),
+            (
+                kind: Panel,
+                layout: (gap: 14, center: true),
+                children: [
+                    (kind: TextField(of: "search", hint: "mossholm.solo.search", size: 20), layout: (width: Px(300))),
+                    (
+                        kind: Button(on_click: [Do("clear-search")]),
+                        layout: (width: Px(100)),
+                        children: [(kind: Text(text: "mossholm.solo.clear", size: 20))],
+                    ),
+                    (kind: Text(value: "found", size: 20), layout: (width: Px(170))),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 14, center: true),
+                children: [
+                    (kind: Cycler(of: "sort")),
+                    (
+                        kind: Button(on_click: [Do("reverse-order")]),
+                        layout: (width: Px(200)),
+                        children: [(kind: Text(value: "direction", size: 20))],
+                    ),
+                ],
+            ),
             (
                 kind: Scroll,
                 layout: (width: Px(616), gap: 7),
@@ -138,6 +166,7 @@
                     ),
                     (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
                     (kind: Text(text: "mossholm.solo.none"), visible_if: "empty"),
+                    (kind: Text(text: "mossholm.solo.no_match"), visible_if: "no-match"),
                     (
                         kind: List(of: "worlds"),
                         visible_if: "list",

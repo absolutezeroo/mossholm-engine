@@ -38,7 +38,7 @@ fn listing(rows: u16) -> App {
         ..default()
     };
     app.world_mut()
-        .spawn((MenuScroll, node, at(COLUMN.y / 2.0)));
+        .spawn((ScrollArea, node, at(COLUMN.y / 2.0)));
     list(&mut app, rows);
     app
 }

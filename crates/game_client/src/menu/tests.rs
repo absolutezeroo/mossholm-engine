@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use bevy::input_focus::InputFocus;
+use bevy::text::EditableText;
 use bevy::ui::UiTransform;
 use bevy::ui_widgets::Activate;
 use game_content::screens::{Curve, Offset, Opening};
@@ -17,6 +18,7 @@ use crate::ui::appear::Appearing;
 use crate::ui::button::UiButton;
 use crate::ui::recall::Step;
 use crate::ui::test_support::{add_widgets, focus_on, focused, named, tap};
+use crate::ui::text_field::replace;
 
 fn app() -> App {
     let (store, _) = store_for_tests(Vec::new());
@@ -361,4 +363,95 @@ fn less_motion_opens_menus_at_once() {
     assert_eq!(*place, UiTransform::IDENTITY);
     escape(&mut app);
     assert!(opening(&mut app).is_empty());
+}
+
+/// The field of the search, where `text` is typed.
+fn look_for(app: &mut App, text: &str) -> Entity {
+    let world = app.world_mut();
+    let mut fields = world.query_filtered::<Entity, With<search::SearchField>>();
+    let field = fields.single(world).unwrap();
+    replace(&mut world.get_mut::<EditableText>(field).unwrap(), text);
+    app.update();
+    field
+}
+
+/// Ctrl+F goes to the search and Enter to the first world found, which it does not play.
+#[test]
+fn the_search_is_used_from_the_keyboard() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b", "c"]);
+    tap(&mut app, KeyCode::KeyF);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::ControlLeft);
+    let field = look_for(&mut app, "");
+    assert_ne!(focused(&app), Some(field), "the letter alone");
+    tap(&mut app, KeyCode::KeyF);
+    assert_eq!(focused(&app), Some(field));
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::ControlLeft);
+
+    look_for(&mut app, "world b");
+    assert_eq!(focused(&app), Some(field), "while the list changes");
+    for key in [KeyCode::Enter, KeyCode::ArrowDown] {
+        focus_on(&mut app, field);
+        tap(&mut app, key);
+        app.update();
+        assert_eq!(on(&app), "play:b", "{key:?}");
+    }
+    let play = named(&mut app, "play:b");
+    let waits = app.world().get::<bevy::ui::InteractionDisabled>(play);
+    assert!(waits.is_none(), "nothing was started");
+}
+
+/// Escape answers the question, then empties the search, then leaves; the row keeps the focus.
+#[test]
+fn escape_empties_the_search_after_the_question_and_before_the_menu() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b", "c"]);
+    let field = look_for(&mut app, "world b");
+    let typed = |app: &App| {
+        let text = app.world().get::<EditableText>(field).unwrap();
+        text.value().to_string()
+    };
+    enter(&mut app, "delete:b");
+    assert_eq!(on(&app), "cancel-delete");
+    escape(&mut app);
+    assert_eq!(
+        (on(&app).as_str(), typed(&app).as_str()),
+        ("delete:b", "world b")
+    );
+    escape(&mut app);
+    assert_eq!((on(&app).as_str(), typed(&app).as_str()), ("delete:b", ""));
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    named(&mut app, "play:a");
+    escape(&mut app);
+    assert_eq!(screen(&app), MenuScreen::Main);
+
+    // From the field itself, which keeps the keyboard.
+    enter(&mut app, "solo");
+    let field = look_for(&mut app, "world c");
+    focus_on(&mut app, field);
+    escape(&mut app);
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    assert_eq!(focused(&app), Some(field));
+}
+
+/// The way round of the order is kept in the settings, the words searched nowhere.
+#[test]
+fn the_order_of_the_worlds_is_remembered() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b"]);
+    look_for(&mut app, "world");
+    enter(&mut app, "reverse-order");
+    let key = SettingKey::new("interface", "world_order_reversed");
+    let store = app.world().resource::<crate::settings::SettingsStore>();
+    assert_eq!(store.own_value(key), Some(FieldValue::Bool(true)));
+    let settings = app.world().resource::<crate::texts::InterfaceSettings>();
+    assert!(settings.world_order_reversed);
 }

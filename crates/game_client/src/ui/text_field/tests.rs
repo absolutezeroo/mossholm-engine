@@ -81,3 +81,20 @@ fn the_edits_not_told_can_be_taken() {
     assert_eq!(take_edits(app.world_mut()), [(field, "7".to_owned())]);
     assert!(take_edits(app.world_mut()).is_empty());
 }
+
+/// The words over a field are there only while nothing is typed.
+#[test]
+fn a_hint_goes_with_the_first_letter() {
+    let (mut app, field) = field_app("");
+    let hint = app.world_mut().spawn((Node::default(), FieldHint(field)));
+    let hint = hint.id();
+    for (typed, shown) in [
+        ("", Display::Flex),
+        ("a", Display::None),
+        ("", Display::Flex),
+    ] {
+        replace(&mut editable(&mut app, field), typed);
+        app.update();
+        assert_eq!(app.world().get::<Node>(hint).unwrap().display, shown);
+    }
+}

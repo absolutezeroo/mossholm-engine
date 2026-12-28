@@ -152,3 +152,14 @@ A list may say what holds of each of its items (`visible_if` inside a row), and 
 - A world is never opened to draw its row, and nothing of a world depends on its picture.
 
 Packs depend on this format: values, conditions and fields may be added, none renamed or removed. Details: `docs/specs/ui-previews.md`.
+
+## Amendment of 2026-12-28: searching and ordering a list
+
+The world list can be searched and put in another order. The owner chose what is searched (name, mode, packs), three orders that can be turned round, and that the order is remembered and the search is not.
+
+- The widgets `field:search` and `cycler:sort`, the actions `clear-search` and `reverse-order`, the values `found` and `direction`, and the conditions `searching` and `no-match` are all optional: a look made before is as it was.
+- A look with the search keeps it outside the `Scroll`, which is built again, and shows something when `no-match` holds; otherwise it is refused.
+- A `TextField` may have a `hint`, a text shown while it is empty.
+- What is compared, how, and what the keys do are the engine's: a look only places the parts.
+
+Packs depend on this format: an order, a value or a condition may be added, none renamed or removed. Details: `docs/specs/ui-search.md`.

@@ -112,6 +112,9 @@ pub enum ElementKind {
         /// How high its letters are; the theme's buttons' without.
         #[serde(default)]
         size: Option<u16>,
+        /// A key of the language files: what is shown there while the field is empty.
+        #[serde(default)]
+        hint: Option<String>,
     },
     /// An on or off switch of the kit. A menu's only.
     Switch {
