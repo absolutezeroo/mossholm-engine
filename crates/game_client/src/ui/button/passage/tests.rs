@@ -147,7 +147,8 @@ fn a_button_lights_up_in_its_time() {
     let middle = app.world().get::<BackgroundColor>(button).unwrap().0;
     assert_ne!(middle, theme.button);
     assert_ne!(middle, theme.button_hovered);
-    frames(&mut app, 5);
+    // One frame more than its time: ten hundredths of a second add up to a little less than a tenth.
+    frames(&mut app, 6);
     assert_eq!(shares(&app, button), only(ButtonFace::Hovered));
     // Exactly the state's own, to the bit.
     assert_eq!(seen(&app, button), [0.0, 1.0, 0.0, 0.0]);
@@ -169,7 +170,8 @@ fn a_passage_left_half_way_comes_back_from_there() {
     hover(&mut app, button, false);
     frames(&mut app, 1);
     assert_near(&seen(&app, button), &[0.6, 0.4, 0.0, 0.0]);
-    frames(&mut app, 4);
+    // As above, one more.
+    frames(&mut app, 5);
     assert_eq!(shares(&app, button), only(ButtonFace::Resting));
 }
 
