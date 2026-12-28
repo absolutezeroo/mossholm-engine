@@ -25,6 +25,7 @@ ClientIntent consume item 300: 10 e8 07 01 ac 02
 ClientIntent consume no more: 10 e8 07 00
 ClientIntent use item 300 on (-2, 5, 7): 11 e8 07 ac 02 01 03 0a 0e
 ClientIntent use item 300 on nothing: 11 e8 07 ac 02 00
+ClientIntent strike, players 6 ticks behind and creatures 200: 14 e8 07 06 c8
 WorldToClient block (-2, 5, 7) changed to 3, revision 1: 02 03 0a 0e 03 01
 WorldToClient ack seq 300 accepted: 03 ac 02 00
 WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part and fluid 4: 03 01 01 00 01 00 02 03 04

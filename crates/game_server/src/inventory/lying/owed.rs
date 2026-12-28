@@ -1,5 +1,6 @@
 //! What the blocks that went are to leave on the ground still (ADR 0092): the items drawn that are no stack
-//! yet, and the containers whose stacks are to come out. [`super::give_blocks`] alone fills it and settles it.
+//! yet, and the containers whose stacks are to come out. [`super::give_blocks`] alone settles it, and fills it;
+//! what a creature gives as it dies is added before, in the same frame.
 //!
 //! What is not settled in the tick that drew it is written in that tick's batch, with the change of the block,
 //! and written again, shorter, with the stacks that are made of it: a stop of the server neither loses it nor
@@ -19,6 +20,7 @@ use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
+use crate::loot::Drawn;
 use crate::world::ChunkSaves;
 
 /// What goes within a cube of so many cells is one pile: a part of a chunk, never of two.
@@ -142,6 +144,22 @@ impl OwedGives {
         self.near += usize::from(begins);
         of.add(cell, (key.1, key.2), count);
         of.changed = true;
+    }
+
+    /// What was drawn for one that died in `cell` is to lie there.
+    pub(crate) fn leaves(&mut self, cell: BlockPos, drawn: Drawn) {
+        for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
+            self.add(cell, (item, None), count);
+        }
+    }
+
+    /// How many of each item are to lie in the chunk `chunk`.
+    #[cfg(test)]
+    pub(crate) fn owed_in(&self, chunk: ChunkPos) -> Drawn {
+        let piles = self.chunks.get(&chunk).into_iter().flat_map(|of| &of.piles);
+        piles
+            .map(|((_, item, _), pile)| (*item, pile.count))
+            .collect()
     }
 
     /// The stacks of the container that was in `cell` are to come out.

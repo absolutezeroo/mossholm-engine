@@ -15,6 +15,14 @@ use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 /// thinnest box a block has.
 const SIGHT_STEP: i32 = SUB_BLOCK_UNITS / 32;
 
+/// So many milliseconds of a blow's file in ticks, the nearest: 0 for at once. The server and the client time a blow
+/// with it.
+#[must_use]
+pub fn blow_ticks(ms: u32) -> u32 {
+    let ticks = (u64::from(ms) * u64::from(crate::TICK_HZ) + 500) / 1000;
+    u32::try_from(ticks).unwrap_or(u32::MAX)
+}
+
 /// Where a blow comes from and where it goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Blow {

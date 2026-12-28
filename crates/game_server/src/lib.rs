@@ -57,8 +57,10 @@ pub mod signals;
 mod skies;
 mod startup;
 mod streaming;
+mod striking;
 #[cfg(test)]
 mod test_support;
+mod trail;
 mod world;
 
 pub use appearance::{AppearanceRequest, DEFAULT_APPEARANCE_COOLDOWN_TICKS, PlayerLooks};
@@ -219,7 +221,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                (gaze::plugin, gauges::plugin, consuming::plugin, item_use::plugin),
+                (gaze::plugin, gauges::plugin, consuming::plugin, item_use::plugin, striking::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

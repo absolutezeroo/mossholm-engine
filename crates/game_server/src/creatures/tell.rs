@@ -49,9 +49,19 @@ impl KnownCreatures {
             centre.is_some_and(|centre| distance_squared(centre, chunk) <= reach) && holds(chunk)
         };
         let mut events = Vec::new();
-        for id in &creatures.gone {
-            if self.known.remove(id) {
-                events.push(CreatureEvent::Gone { id: *id });
+        for (id, by) in &creatures.hurt {
+            if self.known.contains(id) {
+                let (id, by) = (*id, by.clone());
+                events.push(CreatureEvent::Hurt { id, by });
+            }
+        }
+        for &id in &creatures.gone {
+            if self.known.remove(&id) {
+                events.push(if creatures.died.contains(&id) {
+                    CreatureEvent::Dies { id }
+                } else {
+                    CreatureEvent::Gone { id }
+                });
             }
         }
         let mut new = Vec::new();
@@ -168,6 +178,7 @@ impl Creatures {
         !(self.changed.is_empty()
             && self.acted.is_empty()
             && self.called.is_empty()
+            && self.hurt.is_empty()
             && self.gone.is_empty())
     }
 }
@@ -228,7 +239,9 @@ pub(super) fn tell_creatures(
         creatures.changed.clear();
         creatures.acted.clear();
         creatures.called.clear();
+        creatures.hurt.clear();
         creatures.gone.clear();
+        creatures.died.clear();
     }
 }
 

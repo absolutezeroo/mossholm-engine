@@ -74,6 +74,32 @@ pub(crate) fn rules_giving(block: &str, name: &str, count: u16, tool: Option<&st
     rules(&shipped(), &loot)
 }
 
+/// The table `name` gives one of `item`, to who has `tool` in hand alone.
+pub(crate) fn rules_with_table(name: &str, one: &str, tool: &str) -> LootRules {
+    let when = LootWhen {
+        tool: Some(LootTool::Item(tool.to_owned())),
+        ..LootWhen::default()
+    };
+    let entry = LootEntry {
+        when: Some(when),
+        ..item(one)
+    };
+    // The item of a block that is none, first: it gives nothing.
+    let itself = LootEntry {
+        item: None,
+        itself: true,
+        ..item(one)
+    };
+    let table = LootTable {
+        entries: vec![itself, entry],
+    };
+    let loot = PackLoot {
+        tables: BTreeMap::from([(name.to_owned(), table)]),
+        ..PackLoot::default()
+    };
+    rules(&shipped(), &loot)
+}
+
 /// An item that is always given, once.
 pub(super) fn item(name: &str) -> LootEntry {
     LootEntry {

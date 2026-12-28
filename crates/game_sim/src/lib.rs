@@ -69,7 +69,7 @@ pub use physics::swim::{FluidContact, fluid_at, fluid_contact};
 pub use physics::touch::{Fall, landed_on, touched};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
-pub use strike::{Blow, Struck, struck};
+pub use strike::{Blow, Struck, blow_ticks, struck};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};
 pub use world::{Blocks, GaugeNames, Items, MOST_FIELDS, Recipes, Skies, VoxelWorld, within_field};
 

@@ -292,6 +292,16 @@ fn the_settings_of_lying_stacks_reach_their_limits() {
     assert_eq!(ever.lying_limits().lifetime, None);
 }
 
+/// The nearest tick, and none when a blow is to strike the others where they are.
+#[test]
+fn how_far_a_blow_puts_the_others_back_reaches_its_limit() {
+    let of = |ms: u32| {
+        let text = format!("(strike_rewind_ms: {ms})");
+        config(Some(&text), &[]).strike_limits().rewind
+    };
+    assert_eq!([0, 100, 250, 500].map(of), [0, 3, 8, 15]);
+}
+
 /// Each setting of the creatures reaches its own limit; none stops where a client still sees it.
 #[test]
 fn the_settings_of_the_creatures_reach_their_limits() {

@@ -27,7 +27,7 @@ pub(crate) fn shipped() -> Shipped {
 }
 
 /// The game's blocks and bodies, with the creatures of `files`.
-pub(super) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
+pub(crate) fn shipped_and<S: AsRef<str>>(files: &[(S, S)]) -> Shipped {
     shipped_with(files, &[])
 }
 
@@ -94,7 +94,7 @@ impl Shipped {
     }
 }
 
-pub(super) fn feet(x: i32, y: i32, z: i32) -> SubBlockPos {
+pub(crate) fn feet(x: i32, y: i32, z: i32) -> SubBlockPos {
     SubBlockPos::new(x * U + U / 2, y * U, z * U + U / 2)
 }
 
@@ -142,12 +142,37 @@ fn agrees(creatures: &Creatures) {
     );
 }
 
+/// What `id` has of its gauge `name`, in thousandths; `None` for one that is no more.
+pub(crate) fn gauge(
+    (creatures, kinds): (&Creatures, &Kinds),
+    id: CreatureId,
+    name: &str,
+) -> Option<i32> {
+    let creature = creatures.get(id)?;
+    let rules = &kinds.get(creature.kind)?.rules;
+    let number = rules.measures.iter().position(|(it, _)| **it == *name)?;
+    Some(creature.mind.gauge(rules, number, creatures.now))
+}
+
+/// `id` left where it is `ago` ticks ago, and is at `to` since, in the same chunk.
+pub(crate) fn went(creatures: &mut Creatures, id: CreatureId, ago: u64, to: SubBlockPos) {
+    creatures.now += 100;
+    let left = creatures.now - ago;
+    let creature = creatures.all.get_mut(&id).unwrap();
+    let state = &mut creature.state;
+    assert_eq!(state.pos.block().chunk(), to.block().chunk());
+    creature.trail.leaves(left, state.pos, state.posture);
+    state.pos = to;
+}
+
 /// Hears nothing: a tick whose news were told.
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
     creatures.called.clear();
+    creatures.hurt.clear();
     creatures.gone.clear();
+    creatures.died.clear();
 }
 
 #[test]

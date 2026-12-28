@@ -70,6 +70,7 @@ impl IntentKind {
             | ClientIntent::ComeBack
             | ClientIntent::Consume { .. }
             | ClientIntent::UseItem { .. }
+            | ClientIntent::Strike { .. }
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::ScreenInput { .. }

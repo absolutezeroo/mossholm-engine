@@ -483,6 +483,19 @@ since an item may both place and be consumed. The effects are `gauges/consumed.r
 is drawn on the server. The mods' scripts are told what was consumed (`ItemConsumed`).
 Tests `consuming/tests.rs`.
 
+### Striking
+
+ADR 0101, `src/striking.rs`. `ClientIntent::Strike` says when its player pressed and how late it sees the others, nothing else.
+`Striking`, on each player, keeps one press that waits and the last blow begun: with it come the pace, the chain and
+when the blow lands. `strike` runs in `FixedPostUpdate` after what is consumed: it finds who strikes at that tick, then all who are
+struck (`Creatures::boxes_back`, `game_sim::struck`), then does it all, in the order of the players' numbers. What a blow takes
+is in `Weapons`, made from the packs once; how far, how wide and how fast is the item's own, which the client knows.
+
+A body is put back by its `Trail` (`src/trail.rs`): the places it left in the last half second, written as it moves,
+so one that stands costs nothing. The number told is cut to `strike_rewind_ms`. An area that keeps the attacker from using what is
+there, and a place where nothing harms, spare who is in them now. A use is taken once, if anybody was struck.
+Tests `striking/tests.rs`, `trail.rs`.
+
 ### Using what is in hand
 
 `src/item_use.rs`. `ClientIntent::UseItem` waits on its player (`UsingItem`, the latest in place of the
@@ -664,9 +677,15 @@ made by one that sensed it. For a second, the caller is as loud as its call to a
 
 **Gauges** are `game_sim::Gauges`, held by each creature (`GaugesHeld`) and worked out from the tick: nothing counts them down.
 
+**Harm** (`creatures/harmed.rs`, ADR 0101). `Creatures::harm` takes from the gauge that the kind of harm names, if this kind of creature has it;
+one with `senses` knows its attacker from then on, however unseen it was, and thinks at the next tick. One whose gauge that kills is
+empty, by a blow or by itself, is in `dying` until `die` (`FixedPostUpdate`, after the blows) takes it out of the world and gives what
+its file's `gives` draws to `OwedGives`. Its dropped row (`keep_creatures`) and what it gives (`give_blocks`) are recorded later in the same frame, so in
+one batch. While nothing can be saved, nobody dies.
+
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
-after `Here`, `Calls` in the tick one is made, to those that know the caller, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a
+after `Here`, `Calls` in the tick one is made, to those that know the caller, `Hurt` when a harm took something, `Dies`, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a
 client that receives that player (`PlayerInterest::sees`). It spends from the link's budget
 (`ChunkStream::budget_left`): what does not fit waits, and one that changed again meanwhile is told once, as it is.
 

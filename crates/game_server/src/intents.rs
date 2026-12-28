@@ -24,6 +24,7 @@ use crate::inventory::{UiRequest, UiRequests};
 use crate::item_use::UsingItem;
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
+use crate::striking::Striking;
 
 /// Default of `max_intents_per_frame` in `server.ron`: far more than an honest client sends in a
 /// frame (an ack of the chunks, one of the tiles, a few requests), what waited during a hung frame
@@ -102,12 +103,13 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    (mut ui_requests, mut hands, mut emotes, mut consuming, mut using, mut dead): (
+    (mut ui_requests, mut hands, mut emotes, mut consuming, mut using, mut striking, mut dead): (
         Query<'_, '_, &mut UiRequests>,
         Query<'_, '_, &mut SaidHand>,
         Query<'_, '_, &mut AskedEmote>,
         Query<'_, '_, &mut Consuming>,
         Query<'_, '_, &mut UsingItem>,
+        Query<'_, '_, &mut Striking>,
         Query<'_, '_, &mut Dead>,
     ),
 ) {
@@ -299,6 +301,21 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "an item used without a player ignored"),
                     }
                 }
+                // As an emote: `striking::strike` answers it at its tick, once the last blow is over. No
+                // player is struck yet, so how late they were seen is not kept.
+                ClientIntent::Strike {
+                    tick,
+                    players_behind: _,
+                    creatures_behind,
+                } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| striking.get_mut(player).ok()) {
+                        Some(mut striking) => striking.ask(game_sim::Tick(tick), creatures_behind),
+                        None => debug!(?link, "a blow without a player ignored"),
+                    }
+                }
                 // Only noted, on a player that is dead (`gauges::death::come_back` reads it).
                 ClientIntent::ComeBack => {
                     let player = sessions.player_of_link(link, identity, |entity| {
@@ -409,6 +426,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::ComeBack
                 | ClientIntent::Consume { .. }
                 | ClientIntent::UseItem { .. }
+                | ClientIntent::Strike { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

@@ -119,6 +119,7 @@ fn every_rule_goes_where_it_is_read() {
         consumed: _,
         held: _,
         holders: _,
+        striking: _,
         lying: _,
     } = &**rules;
     let empty = [

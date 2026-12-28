@@ -12,6 +12,7 @@ use std::ops::RangeInclusive;
 use serde::Deserialize;
 
 use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
+use crate::loot::PackLoot;
 use crate::pack::PackManifest;
 
 mod load;
@@ -69,6 +70,8 @@ pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
+/// How long ago a harm may be asked about, in seconds.
+pub const HARMED_S_RANGE: RangeInclusive<f32> = 0.1..=3600.0;
 
 /// One pack's `creatures/`, `creature_tags/` and `spawns/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
@@ -138,8 +141,9 @@ pub struct CreatureFile {
     #[serde(default)]
     pub tags: Vec<String>,
     /// What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file
-    /// of `gauges/`, without `gives`, `at_min` and `harm`. The other places of this file name one by the same
-    /// name.
+    /// of `gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm
+    /// takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"`
+    /// is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty.
     #[serde(default)]
     pub gauges: BTreeMap<String, GaugeRules>,
     /// How it knows of others; without it, of nobody.
@@ -168,6 +172,11 @@ pub struct CreatureFile {
     /// What it makes of the ground on its way.
     #[serde(default)]
     pub ways: CreatureWays,
+    /// What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table,
+    /// `tool` is what it was struck with last, `by` is `broken` for one that was struck and `changed` for one that
+    /// died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
+    #[serde(default)]
+    pub gives: Option<String>,
 }
 
 /// What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
@@ -341,6 +350,8 @@ pub enum Who {
     Leader,
     /// The nearest of its group.
     Group,
+    /// The one that harmed it last, for as long as it knows where that one is.
+    Striker,
 }
 
 /// What those it senses do to one of its gauges, for as long as it senses them.
@@ -401,6 +412,8 @@ pub enum CreatureTest {
         #[serde(default = "brightest")]
         most: u8,
     },
+    /// Something took from it by a harm in the last so many seconds, 0.1 to 3600.
+    HarmedWithin(f32),
     /// Nothing is over its head: it is rained on when it rains.
     UnderSky,
     /// The weather is one of these: names of a sky's `weathers`, `pack:name`.
@@ -633,6 +646,22 @@ pub struct Creature {
     pub heeds: Vec<Heeds>,
     pub does: Vec<Deed>,
     pub ways: CreatureWays,
+    /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
+    pub gives: Option<String>,
+}
+
+/// What `creatures` give from that is no table of `loot`, which is read after them.
+#[must_use]
+pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<ContentError> {
+    let given =
+        (creatures.iter()).filter_map(|(name, creature)| Some((name, creature.gives.as_deref()?)));
+    given
+        .filter(|(_, table)| !loot.tables.contains_key(*table))
+        .map(|(name, table)| ContentError::Creature {
+            at: format!("creature `{name}`"),
+            message: format!("`gives`: no loaded pack has the table `{table}`"),
+        })
+        .collect()
 }
 
 /// The creatures of a set of packs, by name (`pack:name`), and where they come from.

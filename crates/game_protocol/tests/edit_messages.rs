@@ -186,6 +186,16 @@ proptest! {
     }
 
     #[test]
+    fn strike_roundtrip(tick in any::<u32>(), players_behind in any::<u8>(), creatures_behind in any::<u8>()) {
+        let msg = ClientIntent::Strike { tick, players_behind, creatures_behind };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+        // Cut short, it is refused.
+        prop_assert!(postcard::from_bytes::<ClientIntent>(&bytes[..bytes.len() - 1]).is_err());
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -569,6 +579,14 @@ fn golden_wire_format() {
                 tick: 1000,
                 item: ItemTypeId(300),
                 at: None,
+            },
+        ),
+        (
+            "strike, players 6 ticks behind and creatures 200",
+            ClientIntent::Strike {
+                tick: 1000,
+                players_behind: 6,
+                creatures_behind: 200,
             },
         ),
     ];

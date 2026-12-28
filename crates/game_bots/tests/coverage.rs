@@ -50,12 +50,17 @@ actions! {
     "come back" = ClientIntent::ComeBack,
     "consume" = ClientIntent::Consume { .. },
     "use item" = ClientIntent::UseItem { .. },
+    "strike" = ClientIntent::Strike { .. },
     "screen input" = ClientIntent::ScreenInput { .. },
     "screen confirm" = ClientIntent::ScreenConfirm { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
 const EXCUSED: &[(&str, &str)] = &[
+    (
+        "strike",
+        "a bot holds nothing but blocks, which strike nobody, until it is given a weapon and someone to strike",
+    ),
     (
         "use item",
         "what it costs is what a mod's script does of it, and the bots' content has none",

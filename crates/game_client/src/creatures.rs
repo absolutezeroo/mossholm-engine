@@ -174,7 +174,7 @@ impl Creatures {
                     creature.put(state, input, part);
                 }
             }
-            CreatureEvent::Gone { id } => {
+            CreatureEvent::Gone { id } | CreatureEvent::Dies { id } => {
                 self.all.remove(&id);
             }
             CreatureEvent::Acts { id, act, looks_at } => {
@@ -188,6 +188,8 @@ impl Creatures {
             }
             // Heard, and nothing else ([`follow`]).
             CreatureEvent::Calls { .. } => {}
+            // Not shown yet.
+            CreatureEvent::Hurt { .. } => {}
         }
     }
 

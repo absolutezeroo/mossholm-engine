@@ -38,6 +38,7 @@ use crate::streaming::{
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_STREAMING_RADIUS, MAX_WINDOW,
     StreamingLimits,
 };
+use crate::striking::StrikeLimits;
 use crate::world::BlockDataLimits;
 use crate::world::{AUTO_GENERATION_THREADS, WorldLimits, integrated_generation_threads};
 
@@ -473,6 +474,11 @@ impl ServerConfig {
             ),
             self.creature_save_interval_ticks.value,
         )
+    }
+
+    /// How far back a blow puts those it strikes (validated by `load`).
+    pub fn strike_limits(&self) -> StrikeLimits {
+        StrikeLimits::of_ms(self.strike_rewind_ms.value)
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

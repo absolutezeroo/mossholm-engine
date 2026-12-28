@@ -572,7 +572,10 @@ fn told_of_recipes(recipes: &RecipeTable, loaded: &LoadedPacks) -> String {
 }
 
 /// What the packs' blocks give, and their tables, as a server reads them (ADR 0092).
-fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+fn read_loot(
+    packs: &[PackFolder],
+    loaded: &LoadedPacks,
+) -> Result<game_content::loot::PackLoot, String> {
     let tags = read_item_tags(packs, loaded)?;
     let files = read_folders(packs, "loot")?;
     let mut tables = Vec::with_capacity(packs.len());
@@ -583,7 +586,11 @@ fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, Stri
             files,
         });
     }
-    let loot = game_content::loot::load_loot(&tables, loaded, tags).map_err(|e| e.to_string())?;
+    game_content::loot::load_loot(&tables, loaded, tags).map_err(|e| e.to_string())
+}
+
+fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let loot = read_loot(packs, loaded)?;
     Ok(format!(
         "ok, {} tables, {} blocks that do not give themselves",
         loot.tables.len(),
@@ -727,6 +734,11 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         .filter(|(name, _)| !looks.contains_key(*name))
         .map(|(name, _)| format!("`{name}` has no look in `assets/creatures/`"))
         .collect();
+    // Said by its own check when it cannot be read.
+    if let Ok(loot) = read_loot(packs, loaded) {
+        let unknown = game_content::creatures::unknown_tables(&creatures, &loot);
+        wrong.extend(unknown.iter().map(ToString::to_string));
+    }
     for (name, look) in &looks {
         let pack = packs.iter().find(|pack| pack.id == look.pack);
         if !pack.is_some_and(|pack| pack.path.join(&look.model).is_file()) {

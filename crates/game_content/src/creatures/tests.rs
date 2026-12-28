@@ -102,6 +102,39 @@ fn a_file_is_a_creature_with_its_body_and_its_deeds() {
     assert_eq!(creatures.get("grazer"), None);
 }
 
+/// The gauge a harm takes from kills it, it knows who harmed it, and what it gives is held against the tables.
+#[test]
+fn a_creature_dies_and_gives_as_its_file_says() {
+    let creatures = load(&[(
+        "grazer.ron",
+        r#"(
+            body: "walker",
+            gauges: {"life": (max: 8, at_min: die)},
+            senses: (hears: 1),
+            does: [(name: "bolt", when: harmed_within(5), while: knows(who: striker), do: flee(from: striker, to: 20))],
+            gives: "carcass",
+        )"#,
+    )])
+    .unwrap();
+    let grazer = creatures.get("mymod:grazer").unwrap();
+    assert_eq!(grazer.gives.as_deref(), Some("mymod:carcass"));
+    assert_eq!(grazer.does[0].when, Some(CreatureTest::HarmedWithin(5.0)));
+    let (_, life) = grazer.gauges.iter().next().unwrap();
+    assert_eq!(life.at_min, Some(crate::gauges::AtMin::Die));
+
+    let mut loot = PackLoot::default();
+    let [unknown] = &unknown_tables(&creatures, &loot)[..] else {
+        panic!("one table is not there");
+    };
+    let said = unknown.to_string();
+    assert!(said.contains("mymod:grazer") && said.contains("mymod:carcass"));
+    let table = crate::loot::LootTable {
+        entries: Vec::new(),
+    };
+    loot.tables.insert("mymod:carcass".to_owned(), table);
+    assert_eq!(unknown_tables(&creatures, &loot), []);
+}
+
 /// Short names, groups of creatures and tags of blocks: what is loaded has none left.
 #[test]
 fn what_a_file_names_comes_out_whole() {
@@ -390,7 +423,22 @@ fn each_rule_of_a_file_is_told() {
         ),
         ("a.ron", by("near(who: player, blocks: 0)"), "`a.by.blocks`"),
         ("a.ron", gauge("max: -1"), "`min` (0) must be under `max`"),
-        ("a.ron", gauge("max: 9, at_min: die"), "`gauges.g.at_min`"),
+        (
+            "a.ron",
+            with(r#"gives: "carcass""#),
+            "never dies without a gauge of `at_min: die`",
+        ),
+        (
+            "a.ron",
+            gauge(r#"max: 9, gives: [(status: "mymod:s", when: still)]"#),
+            "`gauges.g.gives`",
+        ),
+        ("a.ron", when("harmed_within(0)"), "`a.when` is 0"),
+        (
+            "a.ron",
+            feels(r#"of: striker, gauge: "fear", within: 4, each_s: 1"#),
+            "say `player` or `one_of`",
+        ),
         ("a.ron", gauge("max: 9, shown_to: nobody"), "of players"),
         (
             "a.ron",

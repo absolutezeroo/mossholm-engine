@@ -199,6 +199,7 @@ targeted `pub use` in `lib.rs`.
 | What players have of the gauges, `/gauge`; why they go as they do, `/vitals` (ADR 0086) | `src/gauges.rs`, `src/gauges/explain.rs`, `src/commands/gauge.rs`, `vitals.rs` | Sessions and players, "Gauges" |
 | What lasts on a player, `/status` (ADR 0086) | `src/gauges/status.rs`, `src/commands/status.rs` | Sessions and players, "Statuses" |
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
+| Players that strike, how far back a body is put (ADR 0101) | `src/striking.rs`, `src/trail.rs` | Sessions and players, "Striking" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
 | The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/session/modes.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
 | What a player wears: put on, put back in its slot, worn by harms (ADR 0100). `Inventory::iter` is what is carried, `all` everything | `src/inventory/worn.rs` | "What is worn" |

@@ -68,8 +68,7 @@ fears is nobody else's, and no player has it.
 ```
 
 Every field that is read today, with its bounds: `docs/pack-reference/creatures.md`. To come, each with its step: `based_on`
-(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), `gives` (V6),
-its life (V7).
+(another creature's file, with what changes: a young, a wild and a tame one are one file and two short ones), its life (V7).
 
 ### Deciding (ADR 0097)
 
@@ -88,11 +87,11 @@ A **deed** is something the creature may do: a name, a **rank**, a **weight**, a
 has a length, a look, and may be read by any test, a script or another mod.
 
 **Tests** read today: `gauge`, `hours`, `knows(who, within)`, `on(blocks)`, `in_fluid`,
-`group_of`, `lit`, `under_sky`, `weather`, `all`, `any`, `not`.
-To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `harmed_within(s)`, `trusted`, `in_biome`, `holds`, `age`, `random`.
+`group_of`, `lit`, `under_sky`, `weather`, `harmed_within(s)`, `all`, `any`, `not`.
+To come: `sees`, `hears`, `near(who, blocks)`, `away_from`, `trusted`, `in_biome`, `holds`, `age`, `random`.
 
 **Who**, today: `player`, `one_of` (kinds and `#groups`), `cause(gauge)`, the one that moves that gauge the most: who it
-fears; `leader` and `group`, those it keeps to. To come: `prey` (what it may eat), `striker` (who harmed it last), `parent`,
+fears; `leader` and `group`, those it keeps to; `striker`, who harmed it last. To come: `prey` (what it may eat), `parent`,
 `young`, `mate`, `owner`. **Where**: `block(tag, within)`, `item(tag, within)`, `home`, `shade`, `water`,
 `shelter` (a roof), `sound` (the last heard), `last_seen(who)`.
 
@@ -230,7 +229,7 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V3 | Ways: searches off the tick, shared, checked as walked | It goes round a wall, opens nothing it should not | V1 |
 | V4 | They stay: saved with their chunk; come with the land and over time | A land that has its animals | V2, V3 |
 | V5 | Groups, calls, day and night, sounds, colours and sizes | Herds | V2 |
-| V6 | Harm: struck, dying, giving; then striking | Hunting, then being hunted | C6 of `item-components.md` |
+| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then falls, fluids and blocks that harm it, then striking | Hunting, then being hunted | C6 of `item-components.md` |
 | V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item: planned in "V7: raising", ADR 0102 | A farm | V4, V5 |
 | V8 | Scripts | A mod's own creature | V2 |
 | V9 | In water and in the air | Fish, birds | V3 |

@@ -239,6 +239,7 @@ fn golden_component_bytes() {
             broken: 200,
             used: 130,
             consumed: 7,
+            struck: 9,
         },
         PlayerAction {
             act: Act::Mining {
@@ -248,6 +249,7 @@ fn golden_component_bytes() {
             broken: u8::MAX,
             used: u8::MAX,
             consumed: u8::MAX,
+            struck: u8::MAX,
         },
         // v48 (ADR 0086).
         PlayerAction {
@@ -258,6 +260,7 @@ fn golden_component_bytes() {
             broken: 1,
             used: 2,
             consumed: 3,
+            struck: 4,
         },
     ];
     for action in actions {

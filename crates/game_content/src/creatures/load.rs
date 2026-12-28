@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use super::{
     Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureSenses, CreatureSource,
     CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling,
-    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
+    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
     MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
     MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_WORTHS,
     PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, VOICE_EVERY_S_RANGE, Voice,
@@ -19,8 +19,8 @@ use crate::between::Between;
 use crate::blocks::LoadedPacks;
 use crate::checks::Checks;
 use crate::gauges::{
-    AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges, ShownTo,
-    problems,
+    AfterDeath, AtMin, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges,
+    ShownTo, problems,
 };
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
@@ -300,6 +300,13 @@ impl Checks<'_> {
         }
         let mut ways = file.ways;
         self.ways(&mut ways, known);
+        let gives = (file.gives.as_ref()).and_then(|table| self.name("gives", table));
+        let dies = gauges
+            .values()
+            .any(|rules| rules.at_min == Some(AtMin::Die));
+        if gives.is_some() && !dies {
+            self.refuse("`gives`: it never dies without a gauge of `at_min: die`".to_owned());
+        }
         let body = self.name("body", &file.body)?;
         if !known.bodies.contains(body.as_str()) {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
@@ -316,6 +323,7 @@ impl Checks<'_> {
             heeds,
             does,
             ways,
+            gives,
         })
     }
 
@@ -388,7 +396,7 @@ impl Checks<'_> {
         self.call_name(&format!("{at}.call"), call);
         match of {
             Who::OneOf(_) | Who::Group => self.who(&format!("{at}.of"), of, known, own),
-            Who::Player | Who::Cause(_) | Who::Leader => {
+            Who::Player | Who::Cause(_) | Who::Leader | Who::Striker => {
                 self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
             }
         }
@@ -458,7 +466,6 @@ impl Checks<'_> {
             }
             let players = [
                 (!rules.gives.is_empty(), "gives"),
-                (rules.at_min.is_some(), "at_min"),
                 (rules.in_every_mode, "in_every_mode"),
                 (rules.after_death != AfterDeath::default(), "after_death"),
                 (rules.shown_to != ShownTo::default(), "shown_to"),
@@ -560,7 +567,7 @@ impl Checks<'_> {
             Who::Cause(_) => self.refuse(format!(
                 "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
             )),
-            Who::Leader | Who::Group => self.refuse(format!(
+            Who::Leader | Who::Group | Who::Striker => self.refuse(format!(
                 "`{at}.of`: it feels for a kind: say `player` or `one_of`"
             )),
         }
@@ -582,7 +589,7 @@ impl Checks<'_> {
             self.refuse(format!("`{at}`: it senses nobody without `senses`"));
         }
         match who {
-            Who::Player => {}
+            Who::Player | Who::Striker => {}
             Who::OneOf(names) => self.kinds_of(at, names, known),
             Who::Leader | Who::Group => {
                 if own.group.is_empty() {
@@ -706,6 +713,7 @@ impl Checks<'_> {
             }
             CreatureTest::On(blocks) => self.blocks_of(at, blocks, known),
             CreatureTest::InFluid | CreatureTest::UnderSky => {}
+            CreatureTest::HarmedWithin(s) => self.within(at, *s, HARMED_S_RANGE),
             CreatureTest::GroupOf(count) => {
                 if own.group.is_empty() {
                     self.refuse(format!("`{at}`: it keeps to nobody without `group`"));

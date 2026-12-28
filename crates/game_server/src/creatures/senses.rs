@@ -145,9 +145,17 @@ pub(super) struct Inner {
     pub needs: GaugesHeld,
     pub knows: Vec<Known>,
     pub band: Band,
+    pub harmed: Option<LastHarm>,
     /// The tick of its last look about it, and of the next.
     pub looked: u64,
     pub looks: u64,
+}
+
+/// The last harm that took something from a creature.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct LastHarm {
+    pub at: u64,
+    pub by: Option<Other>,
 }
 
 /// Where one senses from.
@@ -247,6 +255,7 @@ impl Inner {
             needs,
             knows: Vec::new(),
             band: Band::default(),
+            harmed: None,
             looked: 0,
             looks: 0,
         }
@@ -305,6 +314,24 @@ impl Inner {
                     ..Known::new(met, now)
                 });
             }
+        }
+    }
+
+    /// `by` struck it at the tick `now`: it felt where that one is, as surely as if it saw it.
+    pub fn struck(&mut self, by: Option<Met>, now: u64) {
+        self.harmed = Some(LastHarm {
+            at: now,
+            by: by.map(|met| met.who),
+        });
+        let Some(met) = by else {
+            return;
+        };
+        let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
+        if let Some(known) = known {
+            (known.met, known.at, known.told) = (met, now, false);
+        } else {
+            self.knows.truncate(MOST_KNOWN - 1);
+            self.knows.push(Known::new(met, now));
         }
     }
 
@@ -389,6 +416,8 @@ impl Inner {
                 .min_by(|one, other| far(one).total_cmp(&far(other))),
             Whom::Leader => self.band.leader.as_ref(),
             Whom::Group => self.band.mate.as_ref(),
+            // Whatever its mode: one does not strike unseen.
+            Whom::Striker => self.knows((self.harmed?).by?),
             Whom::Cause(gauge) => {
                 let moves = |known: &Known| {
                     let feels = ask.rules.feels.iter().filter(|feels| {
@@ -422,7 +451,7 @@ impl Whom {
         match self {
             Self::Player => met.kind.is_none(),
             Self::Kinds(kinds) => met.kind.is_some_and(|kind| kinds.contains(&kind)),
-            Self::Cause(_) | Self::Leader | Self::Group => false,
+            Self::Cause(_) | Self::Leader | Self::Group | Self::Striker => false,
         }
     }
 }

@@ -519,6 +519,10 @@ with each `#tag` replaced by its members, and what is heeded from `group` with t
 or in `heeds` must be one that somebody makes. The server's rules alone: neither hashed nor in the registry snapshot, which
 has the bodies.
 
+A creature's gauges have whole names, so a harm's `takes_from` finds its own: that is all that ties the two (ADR 0101). One of
+`at_min: die` kills it; `gives` names the table of what it leaves, held against the tables once they are read
+(`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when.
+
 `spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
 or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.

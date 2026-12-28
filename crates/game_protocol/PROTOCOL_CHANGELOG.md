@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v69 — 2026-12-28
+
+- A player strikes (ADR 0101). Variant 20 appended to `ClientIntent`, `Strike { tick, players_behind, creatures_behind }` on the edits' channel: a varint of 32 bits, then two raw bytes, how many ticks before it the others were drawn. The server alone finds who is struck; it answers nothing.
+- `PlayerAction` (replicated) ends with `struck`, one raw byte that goes up by one at each blow its player begins.
+- Two variants appended to `CreatureEvent`: 5, `Hurt { id, by }`, the last a string, the kind of harm; 6, `Dies { id }`, after which it is no more.
+- Goldens, for the owner's review: `edit_messages__golden_wire_format` and `creature_messages__golden_wire_format` (one line added each); `golden_component_bytes` (the four lines of `PlayerAction`: one byte more); `PROTOCOL_VERSION` 69: the LAN token request's and announcement's version byte becomes `45` (`tests/lan_golden.rs`).
+
 ## v68 — 2026-12-28
 
 - How an item strikes (ADR 0101). In the registry snapshot, each item ends with an option of its `strikes`, after whether it spares blocks: `reach`, a zigzag varint of 32 bits in 1/4096 of a block, `chain_ms`, a varint of 32 bits, then a count of blows, 1 to 8, each its `arc` in degrees, a varint of 16 bits, `every_ms` and `lands_ms`, varints of 32 bits. The client refuses values a pack could not say. What a blow takes, how many it strikes and how it pushes are the server's alone. `CONTENT_HASH_VERSION` 37.

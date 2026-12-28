@@ -87,7 +87,8 @@ When a new term appears in the code or in an ADR, add it here.
 | **Eased correction** | A correction shown over a few frames instead of at once (`EasedCorrection`, ADR 0070): the simulation holds the right position immediately, only the drawn one catches up. | — |
 | **Noclip** | A movement mode that passes through solid blocks (ADR 0031, protocol v13): the held bit `MoveInput::NOCLIP`, honoured by the shared simulation only while flying and with the server-granted `MoveAbilities::noclip` (a `mossholm.noclip` cheat). The world's border and unloaded chunks still stop the player; leaving it inside blocks keeps it on until out (no entombing). Not the *free camera*, which moves no player. | — |
 | **Interpolation** | Another player is drawn slightly in the past (`other_players.delay_ms`, 100 ms by default), moving between two received states, for smooth movement. Only the drawing: its `SimPos` stays the last position received. | — |
-| **Lag compensation** | *(planned)* To validate a shot or a hit, the server "rewinds" the other entities to the moment the client was seeing, within a capped window. | — |
+| **Lag compensation** | To find who a blow strikes, the server puts the others back to where the attacker saw them, within a bound (`strike_rewind_ms`, ADR 0101). Creatures so far; players and what is thrown later. | *rewind*. |
+| **Blow**, **chain** | One strike of an item, and the blows of an item one after the other (`strikes` of its file, ADR 0101): each has its pace, its width, when it lands and what it does. | — |
 | **RTT** | *Round-trip time*: network round trip in ms. | `ping`. |
 | **Snapshot** | Full (or partial) state of a set of entities at a given tick. | — |
 | **Delta** / change-based replication | Sending only what changed since the last state acknowledged by the client. | — |

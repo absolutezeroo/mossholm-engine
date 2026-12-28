@@ -315,6 +315,7 @@ fn mining(since: u32, needed: u16, broken: u8) -> PlayerAction {
         broken,
         used: 255,
         consumed: 0,
+        struck: 0,
     }
 }
 
@@ -388,6 +389,7 @@ fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
         broken: 9,
         used: 0,
         consumed: 0,
+        struck: 0,
     };
     player.actions.hear(120, gone);
     player.act(119.0, 3.0);

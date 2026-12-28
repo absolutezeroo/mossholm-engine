@@ -119,6 +119,11 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
             id,
             call: act(&name)
         }),
+        (id(), "[a-z]{1,8}:[a-z_]{1,8}").prop_map(|(id, name)| CreatureEvent::Hurt {
+            id,
+            by: kind(&name)
+        }),
+        id().prop_map(|id| CreatureEvent::Dies { id }),
     ]
 }
 
@@ -206,6 +211,11 @@ fn no_event_takes_more_than_it_counts_for() {
             id,
             call: act(&"a".repeat(MAX_ACT_NAME_BYTES)),
         },
+        CreatureEvent::Hurt {
+            id,
+            by: kind(&format!("a:{}", "b".repeat(MAX_CONTENT_NAME_BYTES - 2))),
+        },
+        CreatureEvent::Dies { id },
     ] {
         assert_eq!(encode(&event).len(), event.most_bytes(), "{event:?}");
     }
@@ -216,7 +226,7 @@ fn what_no_server_says_is_refused() {
     let refused = |bytes: &[u8]| postcard::from_bytes::<CreaturesToClient>(bytes).is_err();
     // An unknown message, an unknown event, one cut short.
     assert!(refused(&[1, 0]));
-    assert!(refused(&[0, 1, 5, 1]));
+    assert!(refused(&[0, 1, 7, 1]));
     assert!(refused(&[0, 1, 2]));
     // A kind that is no `pack:name`.
     let mut bytes = encode(&message(vec![largest()]));
@@ -236,6 +246,9 @@ fn what_no_server_says_is_refused() {
     assert!(!refused(&[0, 1, 4, 1, 1, b'a']));
     assert!(refused(&[0, 1, 4, 1, 1, b'A']));
     assert!(refused(&[0, 1, 4, 1, 0]));
+    // A harm that is no `pack:name`.
+    assert!(!refused(&[0, 1, 5, 1, 3, b'a', b':', b'b']));
+    assert!(refused(&[0, 1, 5, 1, 3, b'a', b'/', b'b']));
     // A posture there is not: the byte after the two places.
     let mut bytes = encode(&message(vec![CreatureEvent::Does {
         id: CreatureId(1),
@@ -322,6 +335,16 @@ fn golden_wire_format() {
                 id,
                 call: act("alarm"),
             }]),
+        ),
+        (
+            "a `my_mod:cut` hurts 300, which dies",
+            message(vec![
+                CreatureEvent::Hurt {
+                    id,
+                    by: kind("my_mod:cut"),
+                },
+                CreatureEvent::Dies { id },
+            ]),
         ),
     ];
     let dump: String = (messages.iter())

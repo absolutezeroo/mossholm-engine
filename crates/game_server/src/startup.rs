@@ -94,6 +94,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.slot_action_limits())
         .insert_resource(config.lying_limits())
         .insert_resource(config.creature_limits())
+        .insert_resource(config.strike_limits())
         .insert_resource(config.works_limits())
         .insert_resource(config.movers_limits())
         .insert_resource(config.slow_tick_settings())
@@ -436,6 +437,11 @@ pub fn load_content(
     loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
         .context("loading what the slots of the containers accept")?;
     let loot = load_loot(content_dir, &loot_files, &loaded, tags)?;
+    let unknown = game_content::creatures::unknown_tables(&creatures, &loot);
+    if !unknown.is_empty() {
+        return Err(game_content::LoadError::Invalid(unknown))
+            .context("loading what the packs' creatures give");
+    }
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
@@ -1092,6 +1098,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(crate::inventory::Holders(Arc::clone(&rules.holders)));
     let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
     world.insert_resource(lying);
+    let weapons = crate::striking::Weapons::new(&rules.striking, &rules.touch);
+    world.insert_resource(weapons);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));

@@ -42,7 +42,10 @@ impl Client {
                 CreatureEvent::Calls { id, .. } => {
                     assert!(self.states.contains_key(id), "{event:?}");
                 }
-                CreatureEvent::Gone { id } => {
+                CreatureEvent::Hurt { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
+                }
+                CreatureEvent::Gone { id } | CreatureEvent::Dies { id } => {
                     assert!(self.states.remove(id).is_some(), "{event:?}");
                 }
             }
@@ -55,7 +58,9 @@ fn heard(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
     creatures.called.clear();
+    creatures.hurt.clear();
     creatures.gone.clear();
+    creatures.died.clear();
 }
 
 #[test]
@@ -88,6 +93,31 @@ fn one_is_told_once_its_chunk_is_held_then_when_it_changes_then_gone() {
     creatures.unload(HOME, &shipped.kinds);
     let told = client.hears((&creatures, &shipped), near, all, true);
     assert_eq!(told, [CreatureEvent::Gone { id }]);
+}
+
+/// Who sees it is told of the harm, then that it died, never that it only left; who does not know it, nothing.
+#[test]
+fn a_harm_then_a_death_are_told_to_who_knows_it() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "cow", 5, 5);
+    let (mut client, mut other) = (Client::default(), Client::default());
+    let near = (HOME, 4);
+    client.hears((&creatures, &shipped), near, |_| true, true);
+    heard(&mut creatures);
+    let by = game_protocol::ContentName::new("mossholm_survival:blow").unwrap();
+    creatures.hurt.push((id, by.clone()));
+    creatures.remove(id);
+    creatures.died.insert(id);
+    let told = client.hears((&creatures, &shipped), near, |_| true, true);
+    assert_eq!(
+        told,
+        [CreatureEvent::Hurt { id, by }, CreatureEvent::Dies { id }]
+    );
+    assert_eq!(
+        other.hears((&creatures, &shipped), near, |_| true, true),
+        []
+    );
 }
 
 /// No room for more: what it knows goes on, and the others are told once there is.

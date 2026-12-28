@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
-use game_content::items::{ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems};
+use game_content::items::{
+    ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems, StrikingItems,
+};
 use game_content::screens::SlotRules;
 use game_content::statuses::PackStatuses;
 use game_voxel::registry::BlockType;
@@ -119,6 +121,8 @@ pub struct ContentRules {
     pub held: Arc<HeldItems>,
     /// What goes into the items that hold stacks, by name: likewise.
     pub holders: Arc<HolderItems>,
+    /// What the items that strike do (ADR 0101), by name: likewise.
+    pub striking: Arc<StrikingItems>,
     /// What becomes of the items that lie in the world (ADR 0091), by name: likewise.
     pub lying: Arc<LyingItems>,
     /// The blocks that work alone, and what slots take: likewise.
@@ -150,8 +154,7 @@ impl ContentRules {
             consumed,
             held,
             holders,
-            // Read by nothing yet: who is struck comes with the message that says one strikes (ADR 0101).
-            striking: _,
+            striking,
             lying,
             scripted,
             containers,
@@ -194,6 +197,7 @@ impl ContentRules {
             consumed: Arc::new(consumed.clone()),
             held: Arc::new(held.clone()),
             holders: Arc::new(holders.clone()),
+            striking: Arc::new(striking.clone()),
             lying: Arc::new(lying.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),

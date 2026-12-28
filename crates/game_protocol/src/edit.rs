@@ -258,6 +258,18 @@ pub enum ClientIntent {
         action: u8,
         offer: u32,
     },
+    /// The player strikes with what is in its hand (protocol v69, ADR 0101). Once a press, and again and again while
+    /// the button is held down, on the edits' channel. `tick`: the last one the client simulated, as
+    /// [`Self::Emote`]'s. The two others say how many ticks before it the other players and the creatures were
+    /// drawn as they then were; the server puts them back by no more than its own bound. It names nobody: the
+    /// server looks for who is struck from its own state of the attacker, as the blow lands, and holds the
+    /// blows to their own pace; one sent too soon waits, one at most. No answer: the swing is replicated, and
+    /// who is struck is told to all who see it.
+    Strike {
+        tick: u32,
+        players_behind: u8,
+        creatures_behind: u8,
+    },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

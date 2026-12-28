@@ -240,7 +240,8 @@ fn live(
     for tick in 0..ticks {
         creatures.tick(kinds, land, Over::at(day.hour(tick)), usize::MAX);
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
-        // Nobody is told.
+        // Nobody is told, and none leaves: how one lives is what is looked at.
+        creatures.dying.clear();
         creatures.changed.clear();
         creatures.acted.clear();
         for (id, _) in creatures.called.drain(..) {

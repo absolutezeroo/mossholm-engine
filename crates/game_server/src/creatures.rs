@@ -13,10 +13,13 @@
 //! next tick ([`calls`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
+//! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]).
+//!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
 mod calls;
+pub(crate) mod harmed;
 mod herd;
 mod kept;
 mod kinds;
@@ -37,7 +40,7 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 use game_persistence::CreatureWrite;
-use game_protocol::{ActName, CreatureId, MoveInput, PlayerId};
+use game_protocol::{ActName, ContentName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, MoveState, PlayModes, PlayerMode,
     PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld, overlaps_solid, step_player,
@@ -50,8 +53,10 @@ use crate::schedule::ServerSet;
 use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
+use crate::trail::Trail;
 use crate::world::WorldClock;
 use calls::{Called, Calls, Noise};
+use harmed::DiesOf;
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
 use mind::{About, Ask, Asked, Mind, Shown, Thought};
@@ -191,6 +196,8 @@ pub(crate) struct Creature {
     called: Called,
     /// The tick it last heard a call that it heeds.
     heard: Option<u64>,
+    /// Where it was in the last ticks, for who strikes it.
+    trail: Trail,
     /// What the database has of it; `None` for one that only passes.
     row: Option<Row>,
 }
@@ -269,7 +276,13 @@ pub struct Creatures {
     acted: BTreeSet<CreatureId>,
     /// The calls made.
     called: Vec<(CreatureId, ActName)>,
+    /// The harms that took something, each by its kind.
+    hurt: Vec<(CreatureId, ContentName)>,
     gone: Vec<CreatureId>,
+    /// Those of them that died.
+    died: BTreeSet<CreatureId>,
+    /// Those that leave at the end of the tick, dead.
+    dying: BTreeMap<CreatureId, DiesOf>,
     /// What the database has of them, and is to have.
     kept: Kept,
     /// Those that only pass.
@@ -366,6 +379,7 @@ impl Creatures {
             shown: Shown::default(),
             called: Called::default(),
             heard: None,
+            trail: Trail::default(),
             row: None,
         };
         self.all.insert(number, creature);
@@ -469,6 +483,7 @@ impl Creatures {
         self.changed.remove(&id);
         self.acted.remove(&id);
         self.passing.remove(&id);
+        self.dying.remove(&id);
         self.gone.push(id);
     }
 
@@ -880,6 +895,10 @@ impl Creatures {
         if let Some(asked) = asks {
             self.asks.insert((now, id), asked);
         }
+        // Of what its own gauges do as time passes.
+        if creature.mind.is_dead(&kind.rules, now) {
+            self.dying.entry(id).or_insert(DiesOf::Itself);
+        }
         creature.thinks = Some(next);
         self.thinks.insert((next, id));
         if shown != creature.shown {
@@ -922,6 +941,10 @@ impl Creatures {
             }
             return;
         }
+        // It was there until the tick before this one.
+        creature
+            .trail
+            .leaves(now.saturating_sub(1), was.pos, was.posture);
         // One that begins to by itself, its ground gone, is told of at once.
         let begins = self.moving.insert(id, true) == Some(false) && creature.told != now;
         if begins || now.saturating_sub(creature.told) >= TOLD_AGAIN {
@@ -1033,6 +1056,15 @@ pub(crate) fn plugin(app: &mut App) {
             .chain()
             .after(SimSet::Movement)
             .run_if(resource_exists::<Blocks>)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
+        FixedPostUpdate,
+        // Once all that strikes them did.
+        harmed::die
+            .after(crate::striking::Strikes)
+            .after(crate::item_use::Uses)
+            .before(crate::lying::LyingTurn)
             .run_if(crate::shutdown::running),
     );
     app.add_systems(

@@ -10,7 +10,7 @@ use game_content::creatures::{
 };
 use game_content::gauges::GaugeBounds;
 use game_protocol::ActName;
-use game_sim::HOUR;
+use game_sim::{HOUR, TICK_HZ};
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, registry::BlockType};
 
 use super::KindId;
@@ -30,6 +30,8 @@ pub(super) enum Whom {
     Leader,
     /// The nearest of its group.
     Group,
+    /// The one that harmed it last.
+    Striker,
 }
 
 /// Those a kind keeps to.
@@ -107,6 +109,8 @@ pub(super) enum Test {
         least: u8,
         most: u8,
     },
+    /// In ticks.
+    HarmedWithin(u64),
     UnderSky,
     Weather(BTreeSet<Box<str>>),
     All(Vec<Test>),
@@ -257,6 +261,8 @@ pub(super) struct Rules {
     pub asks: bool,
     /// Whether anything it does asks how much light there is where it is: that takes work.
     pub lit: bool,
+    /// The table it gives from as it dies.
+    pub gives: Option<Box<str>>,
 }
 
 impl Rules {
@@ -318,6 +324,7 @@ impl Rules {
             heeds,
             does,
             asks,
+            gives: creature.gives.as_deref().map(Into::into),
             ..Self::default()
         };
         // Bound first: what goes through its tests borrows it to the end of the statement.
@@ -349,6 +356,7 @@ impl Test {
             | Self::On(_)
             | Self::InFluid
             | Self::GroupOf(_)
+            | Self::HarmedWithin(_)
             | Self::UnderSky
             | Self::Weather(_) => false,
         }
@@ -375,6 +383,7 @@ impl Maker<'_> {
             files::Who::Cause(gauge) => Whom::Cause(self.gauge(gauge)?),
             files::Who::Leader => Whom::Leader,
             files::Who::Group => Whom::Group,
+            files::Who::Striker => Whom::Striker,
         })
     }
 
@@ -483,6 +492,10 @@ impl Maker<'_> {
                 least: *least,
                 most: *most,
             },
+            // `as` saturates.
+            CreatureTest::HarmedWithin(s) => {
+                Test::HarmedWithin((s * TICK_HZ as f32).round() as u64)
+            }
             CreatureTest::UnderSky => Test::UnderSky,
             CreatureTest::Weather(names) => {
                 Test::Weather(names.iter().map(|name| name.as_str().into()).collect())
@@ -619,6 +632,7 @@ fn matters(rules: &Rules) -> Matters {
             | Test::InFluid
             | Test::GroupOf(_)
             | Test::Lit { .. }
+            | Test::HarmedWithin(_)
             | Test::UnderSky
             | Test::Weather(_) => {}
         }
@@ -627,6 +641,8 @@ fn matters(rules: &Rules) -> Matters {
         match who {
             Whom::Player => matters.players = true,
             Whom::Kinds(kinds) => matters.kinds.extend(kinds),
+            // To know where that one goes from then on.
+            Whom::Striker => matters.players = true,
             // Among those it feels something for, and those looked for apart.
             Whom::Cause(_) | Whom::Leader | Whom::Group => {}
         }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::BoundedList;
 use crate::input::MoveInput;
-use crate::names::{ActName, CreatureName};
+use crate::names::{ActName, ContentName, CreatureName};
 
 /// The most events one [`CreaturesToClient::Events`] carries: 10 of at most 119 bytes keep the message under
 /// the protocol's 1,200 bytes.
@@ -61,6 +61,11 @@ pub enum CreatureEvent {
     },
     /// It makes this call now, once: a name of its look's `calls`. For the client to play, nothing else.
     Calls { id: CreatureId, call: ActName },
+    /// A harm of this kind, `pack:name`, took something from it now. How much is not said. For the client to
+    /// show, nothing else.
+    Hurt { id: CreatureId, by: ContentName },
+    /// It died where it is: it is no more, as after `Gone`.
+    Dies { id: CreatureId },
 }
 
 /// Whom a creature looks at.
@@ -79,9 +84,10 @@ impl CreatureEvent {
         match self {
             Self::Here { .. } => 119,
             Self::Does { .. } => 50,
-            Self::Gone { .. } => 6,
+            Self::Gone { .. } | Self::Dies { .. } => 6,
             Self::Acts { .. } => 57,
             Self::Calls { .. } => 39,
+            Self::Hurt { .. } => 71,
         }
     }
 }

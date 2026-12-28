@@ -215,6 +215,9 @@ impl Ask<'_> {
             Test::Lit { least, most } => {
                 (self.lit).is_some_and(|lit| (*least..=*most).contains(&lit))
             }
+            Test::HarmedWithin(ticks) => {
+                (inner.harmed).is_some_and(|harmed| self.now.saturating_sub(harmed.at) <= *ticks)
+            }
             Test::UnderSky => self.is_under_sky(),
             Test::Weather(names) => (self.over.weather).is_some_and(|name| names.contains(name)),
             Test::All(tests) => tests.iter().all(|test| self.holds(test, inner)),
@@ -452,6 +455,30 @@ impl Mind {
     pub fn gauge(&self, rules: &Rules, number: usize, now: u64) -> i32 {
         let value = rules.gauges.value(&self.inner.needs, number, now);
         value.unwrap_or_default()
+    }
+
+    /// A harm takes `amount` thousandths from its gauge `gauge` at the tick `now`, whether it took any: it knows of
+    /// `by` from then on, if it can know of anybody.
+    pub fn harm(
+        &mut self,
+        rules: &Rules,
+        (gauge, amount): (usize, i32),
+        by: Option<Met>,
+        now: u64,
+    ) -> bool {
+        let before = self.gauge(rules, gauge, now);
+        rules.gauges.harm(&mut self.inner.needs, gauge, amount, now);
+        let took = self.gauge(rules, gauge, now) < before;
+        if took {
+            let by = by.filter(|_| rules.senses.is_some());
+            self.inner.struck(by, now);
+        }
+        took
+    }
+
+    /// Whether a gauge that kills is empty at the tick `now`.
+    pub fn is_dead(&self, rules: &Rules, now: u64) -> bool {
+        rules.gauges.emptied(&self.inner.needs, now)
     }
 
     /// Its gauges go by what its body does.

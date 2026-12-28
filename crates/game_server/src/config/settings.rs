@@ -123,6 +123,7 @@ use crate::streaming::{
     DEFAULT_WINDOW, Interest, MAX_BELOW, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT,
     MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW,
 };
+use crate::striking::{DEFAULT_STRIKE_REWIND_MS, STRIKE_REWIND_MS_RANGE};
 use crate::world::{
     AUTO_GENERATION_THREADS, BLOCK_DATA_BYTES_RANGE, CHUNK_DATA_BYTES_RANGE,
     DEFAULT_BLOCK_DATA_BYTES, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
@@ -1619,6 +1620,16 @@ server_settings! {
                  saved at once. Range: {} to {}.",
                 CREATURE_SAVE_INTERVAL_RANGE.start(),
                 CREATURE_SAVE_INTERVAL_RANGE.end()
+            );
+        /// How far back a blow may put those it strikes (`striking.rs`, ADR 0101).
+        strike_rewind_ms: u32 = DEFAULT_STRIKE_REWIND_MS, range(STRIKE_REWIND_MS_RANGE),
+            format!(
+                "Milliseconds a blow may put the others back, to where its player saw them: a\n\
+                 client says how late it sees, no more than this counts. Higher is fairer to who\n\
+                 strikes on a slow link, and strikes more often who just got behind a wall.\n\
+                 Range: {} to {}.",
+                STRIKE_REWIND_MS_RANGE.start(),
+                STRIKE_REWIND_MS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

@@ -47,6 +47,8 @@ pub struct PlayerAction {
     pub used: u8,
     /// The items it consumed so far, wrapping (ADR 0086): a change is one more.
     pub consumed: u8,
+    /// The blows it began so far, wrapping (ADR 0101), whether they meet someone or not: a change is one more.
+    pub struck: u8,
 }
 
 /// What a player holds, for the others to draw.
