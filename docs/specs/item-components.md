@@ -109,7 +109,7 @@ does not start mining until it is let go.
 | C4 | Statuses given while held or worn, statuses of the hands, `worn` and its slots | armour, rings, boots, wings that carry | C1 |
 | C5 | `holds`: what goes in, collecting, supplying, a screen | quivers, belts, seed bags, backpacks | C1 |
 | C6 | `strikes` (its own decision record first) | weapons, between players until creatures exist | C4 |
-| C7 | `throws`, `projectiles/`, `drawn` | bows, spears, bombs, shields, charged spells | C6 |
+| C7 | `throws`, `projectiles/`, `drawn`, and `supplies` of `holds` | bows, spears, bombs, shields, charged spells | C6 |
 | C8 | `improvements/` | enchantments, gems, runes | C4; the strike ones, C6 |
 
 Mending in a grid comes with L3 and `fuel` with L4, wherever this plan then is. Each step builds and is tested alone;
@@ -572,7 +572,10 @@ Cut in three:
 |---|---|---|
 | C5a | `accepts`, `rejects`, `collects` | written 2026-12-28 |
 | C5b | `screen`: a holder opened from the hand | written 2026-12-28 |
-| C5c | `supplies`, and the counts its player is told | to do |
+| C5c | `supplies`, and the counts its player is told | with C7 (the owner, 2026-12-28) |
+
+`supplies` waits for C7: a placement and a `worked` rule ask for the item in hand, whose stack pays first, so that a
+holder would never pay for them. What `throws` takes is the first thing it has to give.
 
 As written, C5a says this, which the plan left open:
 
