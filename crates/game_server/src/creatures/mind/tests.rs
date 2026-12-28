@@ -998,6 +998,7 @@ fn it_follows_from_neither_too_near_nor_too_far() {
             ..player(feet(x, 0, 0))
         }),
         mate: None,
+        parent: None,
         count: 2,
         is_new: true,
     };

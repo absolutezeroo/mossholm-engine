@@ -723,6 +723,10 @@ recorded in the same frame as the item, so both are in one batch. No rule that f
 the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
 Tests: `touched/tests.rs`, `mind/tests.rs`.
 
+**Ages and families** (`creatures/grown.rs`, ADR 0102). After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
+its number: a new `CreatureId` in its place, the same row (`Creatures::hand_row`). Those that come `with` a group are placed around its first (`spawns.rs`); one that grows has one of the group
+for `Row::mother`, which `parent_of` finds by its number, if it is loaded and near.
+
 `Creatures::remove` is the end of one, its row with it.
 
 ### Stacks lying in the world

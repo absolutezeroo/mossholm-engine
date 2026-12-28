@@ -5,14 +5,14 @@
 //! Read by the client alone, checked by [`load_creature_looks`]: neither in the content hash nor sent. A
 //! creature without a look, or whose model does not load, is drawn as a box of its body's size.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
 
 use crate::animations::BodySlot;
 use crate::checks::Checks;
-use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS};
+use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_BASED_ON, MAX_CALLS};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::particles::ClipParticles;
 use crate::skins::PartClip;
@@ -65,16 +65,23 @@ pub struct CreatureLookPack<'a, S> {
 ///     sizes: (0.9, 1.1),
 /// )
 /// ```
-#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureLookFile {
+    /// The look of another creature of this pack, by its name: what it says holds here too, unless this file says
+    /// otherwise. `plays`, `acts`, `gives` and `calls` go entry by entry; any other field that is written here is the
+    /// whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model.
+    /// 8 files one on the other at most.
+    #[serde(default)]
+    pub based_on: Option<String>,
     /// The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that
     /// of this pack with the file's name.
     #[serde(default)]
     pub replaces: Option<String>,
     /// Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its
-    /// front towards −Z.
-    pub model: String,
+    /// front towards −Z. It must have one, of its own or of the look it is based on.
+    #[serde(default)]
+    pub model: Option<String>,
     /// The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`,
     /// `swim`, `tread`, `fly`... A movement left out plays the nearest that is there.
     #[serde(default)]
@@ -97,20 +104,18 @@ pub struct CreatureLookFile {
     pub calls: BTreeMap<String, Vec<ClipSounds>>,
     /// The sound of its steps, on what each ground says a step sounds like.
     #[serde(default)]
-    pub steps: CreatureSteps,
+    pub steps: Option<CreatureSteps>,
     /// The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long
     /// as it lives. As its model is painted without any.
     #[serde(default)]
     pub coats: Vec<Coat>,
     /// How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for
-    /// each creature. Its body stays that of its file in `bodies/`.
-    #[serde(default = "as_it_is")]
-    pub sizes: (f32, f32),
+    /// each creature. Its body stays that of its file in `bodies/`. As its model is without it.
+    #[serde(default)]
+    pub sizes: Option<(f32, f32)>,
 }
 
-const fn as_it_is() -> (f32, f32) {
-    (1.0, 1.0)
-}
+const AS_IT_IS: (f32, f32) = (1.0, 1.0);
 
 /// What goes with a movement of a creature.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
@@ -284,6 +289,9 @@ pub fn load_creature_looks<S: AsRef<str>>(
     for pack in packs {
         let id = pack.manifest.id.as_str();
         let needs = pack_set(&manifests, [id]);
+        let mut written: BTreeMap<&str, (String, CreatureLookFile)> = BTreeMap::new();
+        // Of every file, one that cannot be read too: what is based on it is not at fault.
+        let mut stems = BTreeSet::new();
         for (file_name, text) in pack.files {
             let file_name = file_name.as_ref();
             let file = format!("{}/assets/creatures/{file_name}", pack.dir);
@@ -294,13 +302,16 @@ pub fn load_creature_looks<S: AsRef<str>>(
                 });
                 continue;
             };
-            let written = match parsed(&file, text.as_ref()) {
-                Ok(written) => written,
-                Err(error) => {
-                    errors.push(error);
-                    continue;
+            stems.insert(stem);
+            match parsed(&file, text.as_ref()) {
+                Ok(says) => {
+                    written.insert(stem, (file, says));
                 }
-            };
+                Err(error) => errors.push(error),
+            }
+        }
+        for (&stem, (file, says)) in &written {
+            let file = file.clone();
             let mut checks = Checks {
                 at: file.clone(),
                 pack: id,
@@ -308,19 +319,28 @@ pub fn load_creature_looks<S: AsRef<str>>(
                 errors: &mut errors,
                 problem,
             };
-            checks.creature_look(&written);
+            let Some(written) = checks.look_whole(stem, says, (&written, &stems)) else {
+                continue;
+            };
+            let Some(model) = written.model.clone() else {
+                checks.refuse(
+                    "`model`: it has none, of its own or of one it is `based_on`".to_owned(),
+                );
+                continue;
+            };
+            checks.creature_look(&written, &model);
             let replaces = written.replaces.map(|other| checks.replaces(&other));
             let look = CreatureLook {
                 pack: id.to_owned(),
-                model: written.model,
+                model,
                 plays: written.plays,
                 acts: written.acts,
                 head: written.head,
                 gives: written.gives,
                 calls: written.calls,
-                steps: written.steps,
+                steps: written.steps.unwrap_or_default(),
                 coats: written.coats,
-                sizes: written.sizes,
+                sizes: written.sizes.unwrap_or(AS_IT_IS),
             };
             match replaces {
                 None => {
@@ -373,12 +393,80 @@ fn parsed(file: &str, text: &str) -> Result<CreatureLookFile, ContentError> {
     })
 }
 
+/// `whole` says what differs from `under`, and is based on what that one is.
+fn lay_under(whole: &mut CreatureLookFile, under: CreatureLookFile) {
+    let CreatureLookFile {
+        based_on,
+        // It is the look of this creature, whichever that one is of.
+        replaces: _,
+        model,
+        plays,
+        acts,
+        head,
+        gives,
+        calls,
+        steps,
+        coats,
+        sizes,
+    } = under;
+    fn each<K: Ord, V>(whole: &mut BTreeMap<K, V>, under: BTreeMap<K, V>) {
+        for (key, value) in under {
+            whole.entry(key).or_insert(value);
+        }
+    }
+    whole.based_on = based_on;
+    // Before its model is taken: they go together.
+    if whole.model.is_none() && whole.coats.is_empty() {
+        whole.coats = coats;
+    }
+    whole.model = whole.model.take().or(model);
+    each(&mut whole.plays, plays);
+    each(&mut whole.acts, acts);
+    each(&mut whole.gives, gives);
+    each(&mut whole.calls, calls);
+    whole.head = whole.head.take().or(head);
+    whole.steps = whole.steps.or(steps);
+    whole.sizes = whole.sizes.or(sizes);
+}
+
 impl Checks<'_> {
-    fn creature_look(&mut self, file: &CreatureLookFile) {
-        if !is_pack_path(&file.model, "glb") {
+    /// What `says`, the look `stem` of this pack, comes to with the ones it is based on, among `written`. `None` when
+    /// one of them is none; `stems` are those that have a file.
+    fn look_whole(
+        &mut self,
+        stem: &str,
+        says: &CreatureLookFile,
+        (written, stems): (&BTreeMap<&str, (String, CreatureLookFile)>, &BTreeSet<&str>),
+    ) -> Option<CreatureLookFile> {
+        let mut whole = says.clone();
+        let mut names = BTreeSet::from([stem.to_owned()]);
+        while let Some(base) = whole.based_on.take() {
+            let own = names.len() == 1;
+            if !names.insert(base.clone()) {
+                self.refuse(format!("`based_on`: it comes round to `{base}` again"));
+                return None;
+            }
+            if names.len() > MAX_BASED_ON + 1 {
+                self.refuse(format!(
+                    "`based_on`: more than {MAX_BASED_ON} files one on the other"
+                ));
+                return None;
+            }
+            let Some((_, under)) = written.get(&*base) else {
+                if own && !stems.contains(&*base) {
+                    self.refuse(format!("`based_on`: this pack has no look `{base}`"));
+                }
+                return None;
+            };
+            lay_under(&mut whole, under.clone());
+        }
+        Some(whole)
+    }
+
+    fn creature_look(&mut self, file: &CreatureLookFile, model: &str) {
+        if !is_pack_path(model, "glb") {
             self.refuse(format!(
-                "`model` is `{}`, expected a `.glb` file from the pack's folder",
-                file.model
+                "`model` is `{model}`, expected a `.glb` file from the pack's folder"
             ));
         }
         for (slot, played) in &file.plays {
@@ -422,7 +510,7 @@ impl Checks<'_> {
                 ));
             }
         }
-        let CreatureSteps { loud, pitch, each } = file.steps;
+        let CreatureSteps { loud, pitch, each } = file.steps.unwrap_or_default();
         self.within("steps.loud", loud, 0.0..=4.0);
         self.within("steps.pitch", pitch, 0.25..=4.0);
         self.within("steps.each", each, 0.2..=8.0);
@@ -443,7 +531,7 @@ impl Checks<'_> {
                 ));
             }
         }
-        let (least, most) = file.sizes;
+        let (least, most) = file.sizes.unwrap_or(AS_IT_IS);
         self.within("sizes.0", least, 0.8..=1.25);
         self.within("sizes.1", most, 0.8..=1.25);
         if least > most {
@@ -543,6 +631,51 @@ mod tests {
         // Those of one coat are of every size.
         let small = (0..192).filter(|&own| look.size(own) < 1.0).count();
         assert!((80..112).contains(&small), "{small}");
+    }
+
+    /// A young one, or one of the other sex, says only what differs.
+    #[test]
+    fn a_look_says_only_what_differs_from_the_one_it_is_based_on() {
+        let base = r#"(model: "m.glb", plays: { idle: (clip: "stand"), walk: (clip: "walk", stride: 1.2) },
+            acts: { "nap": (clip: "nap") }, steps: (pitch: 0.5), coats: [(weight: 1), (weight: 2)], sizes: (0.9, 1.1))"#;
+        let young = r#"(based_on: "walker", model: "young.glb", plays: { walk: (clip: "walk", stride: 0.6) }, sizes: (0.8, 0.9))"#;
+        let other =
+            r#"(based_on: "young", acts: { "nap": (clip: "sprawl") }, coats: [(weight: 4)])"#;
+        let same = r#"(based_on: "walker")"#;
+        let files = [
+            ("other.ron", other),
+            ("same.ron", same),
+            ("walker.ron", base),
+            ("young.ron", young),
+        ];
+        let looks = load(&files, &[]).unwrap();
+        let young = &looks["a:young"];
+        assert_eq!((&*young.model, young.sizes), ("young.glb", (0.8, 0.9)));
+        assert_eq!(young.plays[&BodySlot::Walk].stride, Some(0.6));
+        assert_eq!(young.plays[&BodySlot::Idle].clip, "stand");
+        assert_eq!((young.steps.pitch, young.coats.len()), (0.5, 0));
+        let other = &looks["a:other"];
+        assert_eq!((&*other.model, other.coats.len()), ("young.glb", 1));
+        assert_eq!(other.acts["nap"].clip, "sprawl");
+        assert_eq!(looks["a:same"], looks["a:walker"]);
+
+        for (files, said) in [
+            (&[("a.ron", r#"(based_on: "b")"#)][..], "no look `b`"),
+            (
+                &[("a.ron", r#"(based_on: "a")"#)][..],
+                "comes round to `a` again",
+            ),
+            (
+                &[
+                    ("a.ron", r#"(based_on: "b")"#),
+                    ("b.ron", r#"(steps: (loud: 1))"#),
+                ][..],
+                "`model`: it has none",
+            ),
+        ] {
+            let error = load(files, &[]).unwrap_err();
+            assert!(error.contains(said), "{said}: {error}");
+        }
     }
 
     #[test]

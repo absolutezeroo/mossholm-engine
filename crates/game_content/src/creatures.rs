@@ -24,9 +24,9 @@ mod tests;
 pub use crate::between::Between;
 pub use load::load_creatures;
 pub use spawns::{
-    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWNS,
-    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile, SpawnLeaves, SpawnOverTime,
-    SpawnPlace, SpawnWithLand, unknown_biomes,
+    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
+    MAX_SPAWNS, SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile,
+    SpawnLeaves, SpawnOverTime, SpawnPlace, SpawnWithLand, unknown_biomes,
 };
 
 /// The most creatures a set of packs may have.
@@ -64,6 +64,10 @@ pub const MAX_TAKES: usize = 16;
 pub const MAX_TAKEN_ITEMS: usize = 256;
 /// The most gauges one rule moves.
 pub const MAX_TAKES_GAUGES: usize = 8;
+/// How many files may be based one on the other.
+pub const MAX_BASED_ON: usize = 8;
+/// How long a creature takes to grow, in seconds.
+pub const GROWS_S_RANGE: RangeInclusive<f32> = 1.0..=604_800.0;
 /// The most a creature trusts a player, in thousandths.
 pub const MAX_TRUST: i32 = 100_000;
 /// How far the others of its group may be, in blocks.
@@ -145,11 +149,23 @@ pub struct CreatureTagFile {
 ///     ],
 /// )
 /// ```
-#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureFile {
-    /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`.
-    pub body: String,
+    /// Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise.
+    /// `gauges`, `calls`, `does` and `takes` go entry by entry, by their names: one of the same name takes the
+    /// place of the other's, a new one comes after them. Any other field that is written here is the whole of it.
+    /// 8 files one on the other at most.
+    #[serde(default)]
+    pub based_on: Option<String>,
+    /// What it does not take from the one it is based on: a field (`"group"`), or an entry of one
+    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`).
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the
+    /// creature it is based on.
+    #[serde(default)]
+    pub body: Option<String>,
     /// The groups it is of, files of `creature_tags/`: `name`, or `pack:name`.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -189,12 +205,28 @@ pub struct CreatureFile {
     pub takes: Vec<Takes>,
     /// What it makes of the ground on its way.
     #[serde(default)]
-    pub ways: CreatureWays,
+    pub ways: Option<CreatureWays>,
+    /// What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts
+    /// and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only
+    /// passes does not grow.
+    #[serde(default)]
+    pub grows: Option<Grows>,
     /// What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table,
     /// `tool` is what it was struck with last, `by` is `broken` for one that was struck and `changed` for one that
     /// died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
     #[serde(default)]
     pub gives: Option<String>,
+}
+
+/// What a creature becomes.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Grows {
+    /// The creature it becomes, `name` or `pack:name`.
+    pub into: String,
+    /// How long after it came to be, or became what it is, in seconds of the world's clock, whether somebody is there or not: a
+    /// number, or the least and the most, 1 to 604800. A day of the world is 1200, unless its sky says otherwise.
+    pub after_s: Between,
 }
 
 /// Something a player may do to a creature with what is in hand.
@@ -418,6 +450,8 @@ pub enum Who {
     Holding(Vec<String>),
     /// The one that harmed it last, for as long as it knows where that one is.
     Striker,
+    /// The one it came with, or was born of, wherever it is within 48 blocks; none once that one is no more.
+    Parent,
 }
 
 /// What those it senses do to one of its gauges, for as long as it senses them.
@@ -717,6 +751,8 @@ pub struct Creature {
     /// `of` holds items by their whole names, those of the tags too, sorted.
     pub takes: Vec<Takes>,
     pub ways: CreatureWays,
+    /// `into` is another creature, by its whole name.
+    pub grows: Option<Grows>,
     /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
     pub gives: Option<String>,
 }

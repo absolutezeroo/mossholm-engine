@@ -677,7 +677,7 @@ fn a_rule_that_does_nothing_sound_is_refused() {
     }
 }
 
-/// Each shipped creature loads, has a body of its own, needs, senses and something to do.
+/// Each shipped creature loads, has needs, senses and something to do.
 #[test]
 fn the_shipped_creatures_load() {
     let loaded = shipped();
@@ -692,10 +692,116 @@ fn the_shipped_creatures_load() {
     let creatures = load_creatures(&[source], &loaded, &shipped_item_tags(&loaded)).unwrap();
     assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
     for (name, creature) in creatures.iter() {
-        assert_eq!(creature.body, name);
         assert!(!creature.does.is_empty(), "{name}");
         assert!(creature.gauges.iter().len() > 0, "{name}");
         assert!(creature.senses.is_some(), "{name}");
+    }
+}
+
+/// Entries go by their names, the other fields as a whole, and what is left out is not there.
+#[test]
+fn a_file_says_only_what_differs_from_the_one_it_is_based_on() {
+    let creatures = load(&[
+        (
+            "ewe.ron",
+            r##"(body: "walker", tags: ["hunters"],
+                gauges: { "fear": (max: 100), "milk": (max: 50, changes: [(each_s: 1, when: gauge(name: "fear", under: 5))]) },
+                senses: (sees: (range: 9)), group: (within: 9, of: ["ewe", "lamb"]),
+                feels: [(of: player, gauge: "fear", within: 4, each_s: 1)],
+                does: [
+                    (name: "run", rank: 5, do: flee(from: cause("fear"), to: 9)),
+                    (name: "eat", do: go_to(blocks: ["#pasture"], within: 4)),
+                ],
+                takes: [(name: "fed", of: ["#fodder"], takes: 1)])"##,
+        ),
+        (
+            "lamb.ron",
+            r#"(based_on: "ewe", without: ["gauges.milk", "takes"], grows: (into: "ewe", after_s: (60, 90)),
+                does: [
+                    (name: "eat", weight: 3, do: stand(s: 1)),
+                    (name: "keep_up", when: knows(who: parent), do: approach(who: parent, stops: 2)),
+                ])"#,
+        ),
+        ("twin.ron", r#"(based_on: "mymod:lamb", without: ["grows", "does.keep_up"])"#),
+    ])
+    .unwrap();
+    let ewe = creatures.get("mymod:ewe").unwrap();
+    let lamb = creatures.get("mymod:lamb").unwrap();
+    assert_eq!((ewe.gauges.iter().len(), lamb.gauges.iter().len()), (2, 1));
+    assert_eq!((ewe.takes.len(), lamb.takes.len()), (1, 0));
+    assert_eq!((&lamb.body, &lamb.feels), (&ewe.body, &ewe.feels));
+    assert_eq!((&lamb.group, lamb.senses), (&ewe.group, ewe.senses));
+    let names = |creature: &Creature| -> Vec<String> {
+        creature.does.iter().map(|deed| deed.name.clone()).collect()
+    };
+    assert_eq!(names(lamb), ["run", "eat", "keep_up"]);
+    assert_eq!(
+        (lamb.does[0].clone(), lamb.does[1].weight),
+        (ewe.does[0].clone(), 3.0)
+    );
+    let grows = lamb.grows.as_ref().unwrap();
+    assert_eq!(
+        (&*grows.into, grows.after_s),
+        ("mymod:ewe", Between::new(60.0, 90.0))
+    );
+    let twin = creatures.get("mymod:twin").unwrap();
+    assert_eq!(
+        (names(twin), &twin.grows),
+        (vec!["run".to_owned(), "eat".to_owned()], &None)
+    );
+
+    let own = r#"(body: "walker")"#;
+    for (files, said) in [
+        (&[("a.ron", "()")][..], "`body`: it has none"),
+        (
+            &[("a.ron", r#"(based_on: "b")"#)][..],
+            "no pack has the creature `mymod:b`",
+        ),
+        (
+            &[("a.ron", r#"(based_on: "a")"#)][..],
+            "comes round to `mymod:a` again",
+        ),
+        (
+            &[
+                ("a.ron", r#"(based_on: "b")"#),
+                ("b.ron", r#"(based_on: "a")"#),
+            ][..],
+            "comes round",
+        ),
+        (
+            &[
+                ("a.ron", r#"(based_on: "b", without: ["does.nap"])"#),
+                ("b.ron", own),
+            ][..],
+            "has no `does.nap`",
+        ),
+        (
+            &[(
+                "a.ron",
+                r#"(body: "walker", grows: (into: "a", after_s: 5))"#,
+            )][..],
+            "it is that one already",
+        ),
+        (
+            &[(
+                "a.ron",
+                r#"(body: "walker", grows: (into: "b", after_s: 5))"#,
+            )][..],
+            "`grows.into`: no pack",
+        ),
+        (
+            &[
+                (
+                    "a.ron",
+                    r#"(body: "walker", grows: (into: "b", after_s: 0))"#,
+                ),
+                ("b.ron", own),
+            ][..],
+            "`grows.after_s`",
+        ),
+    ] {
+        let error = load(files).unwrap_err();
+        assert!(error.contains(said), "{said}: {error}");
     }
 }
 
@@ -708,7 +814,7 @@ fn a_file_says_where_a_creature_comes_from() {
         &[
             (
                 "meadow.ron",
-                r##"(creature: "statue", with_land: (one_in: 8, group: (2, 5)),
+                r##"(creature: "statue", with_land: (one_in: 8, group: (2, 5)), with: [(creature: "statue", count: (0, 2))],
                     where: (biomes: ["core:plains"], on: ["#pasture"], height: (0, 90), lit: (9, 15)))"##,
             ),
             (
@@ -730,6 +836,11 @@ fn a_file_says_where_a_creature_comes_from() {
     );
     assert_eq!(one.with_land.unwrap().group, (2, 5));
     assert_eq!(one.place.on, ["mymod:clover", "mymod:hay"]);
+    let beside = SpawnBeside {
+        creature: "mymod:statue".to_owned(),
+        count: (0, 2),
+    };
+    assert_eq!((&one.with[..], &other.with[..]), (&[beside][..], &[][..]));
     let over_time = other.over_time.unwrap();
     assert_eq!((over_time.near, over_time.group), (64.0, (1, 1)));
     assert_eq!(over_time.away, Between::new(24.0, 64.0));
@@ -825,8 +936,10 @@ fn the_shipped_creatures_come_from_the_land() {
     };
     let creatures = load_creatures(&[source], &loaded, &shipped_item_tags(&loaded)).unwrap();
     for (name, _) in creatures.iter() {
-        let from = creatures.spawns().find(|(_, spawn)| spawn.creature == name);
-        assert!(from.is_some(), "{name}");
+        let comes = creatures.spawns().any(|(_, spawn)| {
+            spawn.creature == name || spawn.with.iter().any(|beside| beside.creature == name)
+        });
+        assert!(comes, "{name}");
     }
     let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
     assert_eq!(unknown_biomes(&creatures, &[&land]), []);

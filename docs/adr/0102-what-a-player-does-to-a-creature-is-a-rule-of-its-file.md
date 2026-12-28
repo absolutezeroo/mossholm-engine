@@ -44,7 +44,7 @@ Chosen: **1**.
 4. **Trust** is a number from 0 to 100 for one creature and one player, kept for 8 players at most, saved. Files read it by whom they speak of:
    `trusted(least)` and `stranger(under)`.
 5. **An age is a kind.** `grows: (into, after_s)` makes one another kind when its time has come, in the same row, with its number, trust and traits. `based_on` lets
-   the young one's file say only what differs.
+   the young one's file say only what differs. For clients the grown one is another creature: no message says that a kind changed.
 6. **Traits** are numbers a file names, drawn as one comes, or from both parents as it is born. Each multiplies what moves one gauge, or what is given.
 7. **Saved** in the tick's batch, with the stacks that changed hands: all of it, or none.
 

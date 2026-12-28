@@ -431,7 +431,7 @@ Each is usable alone.
 |---|---|---|
 | V7a | `UseOn`, `takes`, trust saved, `trusted`, `stranger`, `holding`; `/why` says it | An animal that eats from the hand, follows, and knows you after a restart |
 | V7b | `gives`, `leaves`, `shows`, `lay` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
-| V7c | `based_on`, `grows`, `breeds`, `traits`, `parent`, `mate` | Lambs, calves, chicks that take after their parents |
+| V7c | `based_on`, `grows`, `parent` (written with F1 of [`fauna.md`](fauna.md)), `breeds`, `traits`, `mate` | Lambs, calves, chicks that take after their parents |
 | V7d | `eat_item`: what lies on the ground is eaten, without a gain of trust; the lab's scene `farm` | A farm fed by belts and droppers |
 
 **What the game's pack has not**: nothing to feed an animal with, for there are no crops yet. V7a adds the least of it: grass cut with a hoe leaves soil and gives **hay**, sometimes

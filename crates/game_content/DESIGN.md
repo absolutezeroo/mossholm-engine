@@ -524,6 +524,9 @@ A creature's gauges have whole names, so a harm's `takes_from` finds its own: th
 `at_min: die` kills it; `gives` names the table of what it leaves, held against the tables once they are read
 (`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when.
 
+A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
+pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.
+
 `spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
 or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.

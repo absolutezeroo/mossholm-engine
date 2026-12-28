@@ -13,12 +13,15 @@
 //! next tick ([`calls`]). What players use on one is judged by its kind's file ([`touched`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
+//! One that is young becomes another kind as its time comes ([`grown`]).
+//!
 //! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]).
 //!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
 mod calls;
+mod grown;
 pub(crate) mod harmed;
 mod herd;
 mod kept;
@@ -60,6 +63,7 @@ use crate::trail::Trail;
 use crate::world::WorldClock;
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
+use herd::Herd;
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
 use mind::{About, Ask, Asked, Mind, Shown, Thought};
@@ -713,11 +717,14 @@ impl Creatures {
         }
         keep_nearest(&mut near);
         let group = rules.group.as_ref();
+        let herd = group.map(|group| self.herd_of((id, creature), group, (kinds, bodies)));
         About {
             near,
             again,
-            herd: (group.map(|group| self.herd_of((id, creature), group, (kinds, bodies))))
-                .unwrap_or_default(),
+            herd: Herd {
+                parent: self.parent_of(creature, (kinds, bodies)),
+                ..herd.unwrap_or_default()
+            },
             over: self.stands_in((id, creature), kind, (kinds, bodies)),
         }
     }
@@ -849,12 +856,15 @@ impl Creatures {
             .copied()
             .collect();
         let mut calls = Vec::new();
-        for (at, id) in due {
+        for &(at, id) in &due {
             self.thinks.remove(&(at, id));
             let made = self.think(id, kinds, land, over);
             calls.extend(made.map(|(call, about)| Calls { id, call, about }));
         }
         self.make_calls(calls, kinds);
+        for (_, id) in due {
+            self.grows(id, kinds, land);
+        }
         let turn: Vec<_> = round_robin(&self.moving, self.stepped).take(most).collect();
         self.stepped = turn.last().copied();
         for id in turn {

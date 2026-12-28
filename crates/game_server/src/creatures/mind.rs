@@ -87,7 +87,7 @@ impl Draws {
     }
 
     /// Between two lengths of time in seconds, in ticks, one at least.
-    fn ticks(&mut self, (least, most): (f32, f32)) -> u64 {
+    pub fn ticks(&mut self, (least, most): (f32, f32)) -> u64 {
         let s = least + (most - least) * self.share();
         ticks(s).max(1)
     }
@@ -305,6 +305,7 @@ impl Mind {
         Herd {
             leader: band.leader.as_ref().map(|known| known.met),
             mate: band.mate.as_ref().map(|known| known.met),
+            parent: band.parent.as_ref().map(|known| known.met),
             count: band.count,
             is_new: false,
         }

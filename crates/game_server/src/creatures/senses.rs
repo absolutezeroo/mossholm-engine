@@ -109,6 +109,8 @@ impl Known {
 pub(super) struct Band {
     pub leader: Option<Known>,
     pub mate: Option<Known>,
+    /// The one it came with or was born of.
+    pub parent: Option<Known>,
     /// Itself counted; 0 before it looked.
     pub count: usize,
 }
@@ -379,6 +381,7 @@ impl Inner {
         self.band = Band {
             leader: known(herd.leader),
             mate: known(herd.mate),
+            parent: known(herd.parent),
             count: herd.count,
         };
     }
@@ -421,7 +424,8 @@ impl Inner {
     }
 
     pub fn knows(&self, who: Other) -> Option<&Known> {
-        let group = self.band.leader.iter().chain(&self.band.mate);
+        let band = &self.band;
+        let group = (band.leader.iter()).chain(&band.mate).chain(&band.parent);
         (self.knows.iter().chain(group)).find(|known| known.met.who == who)
     }
 
@@ -458,6 +462,7 @@ impl Inner {
                 .min_by(|one, other| far(one).total_cmp(&far(other))),
             Whom::Leader => self.band.leader.as_ref(),
             Whom::Group => self.band.mate.as_ref(),
+            Whom::Parent => self.band.parent.as_ref(),
             // Whatever its mode: one does not strike unseen.
             Whom::Striker => self.knows((self.harmed?).by?),
             Whom::Cause(gauge) => {
@@ -500,7 +505,7 @@ impl Whom {
             Self::Trusted(least) => trust().is_some_and(|trust| trust >= *least),
             Self::Stranger(under) => trust().is_some_and(|trust| trust < *under),
             Self::Holding(items) => met.holds.is_some_and(|item| items.contains(&item)),
-            Self::Cause(_) | Self::Leader | Self::Group | Self::Striker => false,
+            Self::Cause(_) | Self::Leader | Self::Group | Self::Striker | Self::Parent => false,
         }
     }
 }

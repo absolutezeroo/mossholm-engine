@@ -13,6 +13,8 @@ use crate::worldgen::{WorldgenSettings, biomes_of};
 pub const MAX_SPAWNS: usize = 1024;
 /// How many come together at most.
 pub const MAX_SPAWN_GROUP: u8 = 16;
+/// How many other kinds a group comes with at most.
+pub const MAX_SPAWN_WITH: usize = 8;
 /// Of how many pieces of land one is given creatures, at most.
 pub const MAX_ONE_IN: u32 = 100_000;
 /// How long it is between two that come over time, on average, in seconds.
@@ -39,6 +41,9 @@ pub struct SpawnFile {
     /// Some come over time, out of sight of the players.
     #[serde(default)]
     pub over_time: Option<SpawnOverTime>,
+    /// Who else comes with each group, beside it, 8 kinds at most: the other sex, the young.
+    #[serde(default)]
+    pub with: Vec<SpawnBeside>,
     /// The places they come to: all that is written must hold.
     #[serde(default, rename = "where")]
     pub place: SpawnPlace,
@@ -50,6 +55,17 @@ pub struct SpawnFile {
     /// world lasts.
     #[serde(default)]
     pub leaves: Option<SpawnLeaves>,
+}
+
+/// Others that come with a group.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnBeside {
+    /// The creature: `name` of this pack, or `pack:name`. One that `grows` has one of the group for a parent.
+    pub creature: String,
+    /// How many, `(least, most)`, 0 to 16.
+    #[serde(default = "alone")]
+    pub count: (u8, u8),
 }
 
 /// Creatures that are there from the first.

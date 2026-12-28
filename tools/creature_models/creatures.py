@@ -3,9 +3,9 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py`, and the other sex and the young of some in `families.py`. The renderer and the glb writer are the player character's.
 
-Usage: python tools/creature_models/creatures.py [--sheet-only]
+Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
 import io, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -20,6 +20,7 @@ import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
 from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
+from families import all_families  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
@@ -428,7 +429,7 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
@@ -460,10 +461,14 @@ def made(job):
 def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
+    only = [name for name in sys.argv[1:] if not name.startswith("--")]
+    names = [b.name for b in all_beasts() + (all_families() if where == SHEETS else [])]
     with ProcessPoolExecutor(6) as pool:
-        told, lines, moves, coats = zip(*pool.map(made, [(b.name, where) for b in all_beasts()]))
+        told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))
     assert all(lines), "an animal is not as it must be"
+    if only:
+        return
     half = (len(lines) + 1) // 2
     R.row([R.column(lines[:half]), R.column(lines[half:])]).save(os.path.join(SHEETS, "creatures.png"))
     R.column(moves).save(os.path.join(SHEETS, "moves.png"))

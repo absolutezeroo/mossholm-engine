@@ -36,6 +36,10 @@ pub(super) struct Row {
     chunk: Option<ChunkPos>,
     /// The world's clock when it came to be.
     born: u64,
+    /// The one it came with or was born of.
+    pub mother: Option<CreatureKey>,
+    /// The world's clock when it became the kind it is.
+    pub became: u64,
     /// The tick by which its row is to be written; `None`: it says how it is.
     due: Option<u64>,
 }
@@ -76,6 +80,13 @@ impl Default for Kept {
             gives: Vec::new(),
             dropped: Vec::new(),
         }
+    }
+}
+
+impl Kept {
+    /// Which one that is here has the number `key`.
+    pub fn id_of(&self, key: CreatureKey) -> Option<CreatureId> {
+        self.here.get(&key).copied()
     }
 }
 
@@ -123,8 +134,27 @@ impl Creatures {
             key,
             chunk: None,
             born: self.clock,
+            mother: None,
+            became: self.clock,
             due: None,
         })
+    }
+
+    /// The row of `from`, if it has one, is that of `to` from now on, which became the kind it is at the time `became`.
+    pub(super) fn hand_row(&mut self, from: CreatureId, to: CreatureId, became: u64) {
+        let row = self.all.get_mut(&from).and_then(|it| it.row.take());
+        let Some(mut row) = row else {
+            return;
+        };
+        if let Some(due) = row.due.take() {
+            self.kept.due.remove(&(due, from));
+        }
+        row.became = became;
+        self.kept.here.insert(row.key, to);
+        if let Some(creature) = self.all.get_mut(&to) {
+            creature.row = Some(row);
+        }
+        self.write_by(to, self.now);
     }
 
     /// The row of `id`, if it has one, is written at the tick `at` or before.
@@ -211,6 +241,8 @@ impl Creatures {
             yaw,
             born: row.born,
             saved: clock,
+            mother: row.mother,
+            became: row.became,
             gauges,
             trusts: creature.mind.trusts().to_vec(),
         };
@@ -328,6 +360,8 @@ impl Creatures {
                 key,
                 chunk: Some(chunk),
                 born: record.born,
+                mother: record.mother,
+                became: record.became,
                 due: None,
             });
         }
@@ -341,7 +375,7 @@ impl Creatures {
 
 /// Where one that stood `at` stands now: there, or as near as there is room. One beside what is not loaded is
 /// where it was.
-fn place_again(land: Land<'_>, kind: &Kind, at: SubBlockPos) -> Option<SubBlockPos> {
+pub(super) fn place_again(land: Land<'_>, kind: &Kind, at: SubBlockPos) -> Option<SubBlockPos> {
     let body = land.bodies.of(Some(&kind.body_in(Default::default())));
     let aabb = body.aabb(at);
     let (low, high) = (aabb.min.block().chunk(), aabb.max.block().chunk());

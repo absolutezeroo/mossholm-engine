@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{ColumnKey, LandGiven};
-use game_protocol::PlayerId;
+use game_protocol::{CreatureId, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ, VoxelWorld, overlaps_solid,
 };
@@ -70,6 +70,8 @@ struct Spawn {
     over_time: Option<SpawnOverTime>,
     place: Place,
     hours: Option<(u32, u32)>,
+    /// Who else comes with each group, and how many.
+    with: Vec<(KindId, (u8, u8))>,
     passing: Option<Passing>,
 }
 
@@ -110,6 +112,9 @@ impl Spawns {
                     lit: place.lit,
                 },
                 hours: says.hours.map(|(from, to)| (hours(from), hours(to))),
+                with: (says.with.iter())
+                    .filter_map(|beside| Some((kinds.named(&beside.creature)?, beside.count)))
+                    .collect(),
                 passing: (says.leaves).map(|leaves| {
                     let after = (leaves.after_s * TICK_HZ as f32).round() as u64;
                     Passing::new(leaves.beyond, after)
@@ -320,7 +325,7 @@ impl Creatures {
                 Ground::At(first) => {
                     let count = draws.between(says.group);
                     let group = site.group(kind, &rule.place, (first, count), &mut draws);
-                    self.come((rule, kind), group, site.land, most, &mut draws);
+                    self.come((rule, kind, kinds), group, site, most, &mut draws);
                 }
                 // No place of it is fit: not asked again.
                 Ground::No => {}
@@ -334,25 +339,65 @@ impl Creatures {
         gave
     }
 
-    /// A creature of `kind` comes to each of `group`.
+    /// A creature of `kind` comes to each of `group`, and beside them those that come with it. One of these that is
+    /// to grow has one of the group for a parent.
     fn come(
         &mut self,
-        (rule, kind): (&Spawn, &Kind),
+        (rule, kind, kinds): (&Spawn, &Kind, &Kinds),
         group: Vec<SubBlockPos>,
-        land: Land<'_>,
+        site: Site<'_>,
         most: usize,
         draws: &mut Draws,
     ) {
+        let Some(&first) = group.first() else {
+            return;
+        };
+        let mut keys = Vec::new();
         for feet in group {
-            let comes = Comes {
-                feet,
-                yaw: draws.yaw(),
-                passing: rule.passing,
-            };
-            if self.make_as((rule.kind, kind), comes, land, most) == Err(NotMade::TooMany) {
-                return;
+            let made = self.comes_to(feet, (rule, rule.kind, kind), site.land, most, draws);
+            match made {
+                Ok(id) => keys.extend(self.all.get(&id).and_then(|it| it.row).map(|row| row.key)),
+                Err(NotMade::TooMany) => return,
+                Err(NotMade::NoRoom) => {}
             }
         }
+        for &(id, count) in &rule.with {
+            let count = draws.between(count);
+            let Some(kind) = kinds.get(id).filter(|_| count > 0) else {
+                continue;
+            };
+            // The place of the first is taken: those beside it alone.
+            let places = site.group(kind, &rule.place, (first, count + 1), draws);
+            for feet in places.into_iter().skip(1) {
+                let made = self.comes_to(feet, (rule, id, kind), site.land, most, draws);
+                if made == Err(NotMade::TooMany) {
+                    return;
+                }
+                let of = draws.below(u32::try_from(keys.len()).unwrap_or(0)) as usize;
+                if kind.rules.grows.is_some()
+                    && let Ok(id) = made
+                    && let Some(row) = self.all.get_mut(&id).and_then(|it| it.row.as_mut())
+                {
+                    row.mother = keys.get(of).copied();
+                }
+            }
+        }
+    }
+
+    fn comes_to(
+        &mut self,
+        feet: SubBlockPos,
+        (rule, id, kind): (&Spawn, KindId, &Kind),
+        land: Land<'_>,
+        most: usize,
+        draws: &mut Draws,
+    ) -> Result<CreatureId, NotMade> {
+        let comes = Comes {
+            feet,
+            yaw: draws.yaw(),
+            passing: rule.passing,
+        };
+        self.make_as((id, kind), comes, land, most)
     }
 
     /// Those that come around `players` in the second that begins for some of them.
@@ -384,7 +429,14 @@ impl Creatures {
                 if !rule.hours.is_none_or(|hours| is_between(site.hour, hours)) {
                     continue;
                 }
-                self.give_around(near, players, (rule, kind, says), site, most, &mut draws);
+                self.give_around(
+                    near,
+                    players,
+                    (rule, kind, kinds, says),
+                    site,
+                    most,
+                    &mut draws,
+                );
             }
         }
     }
@@ -393,7 +445,7 @@ impl Creatures {
         &mut self,
         near: &Near,
         players: &[Near],
-        (rule, kind, says): (&Spawn, &Kind, SpawnOverTime),
+        (rule, kind, kinds, says): (&Spawn, &Kind, &Kinds, SpawnOverTime),
         site: Site<'_>,
         most: usize,
         draws: &mut Draws,
@@ -440,7 +492,7 @@ impl Creatures {
             let mut group = site.group(kind, &rule.place, (first, count), draws);
             group.retain(|&feet| is_out_of_sight(feet));
             group.truncate(room);
-            self.come((rule, kind), group, site.land, most, draws);
+            self.come((rule, kind, kinds), group, site, most, draws);
             return;
         }
     }

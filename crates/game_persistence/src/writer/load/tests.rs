@@ -631,6 +631,8 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
         yaw: 9,
         born: 1,
         saved,
+        mother: CreatureKey::new(x.into()),
+        became: saved / 2,
         gauges: (gauges.iter())
             .map(|&(gauge, value)| StoredGauge {
                 gauge: gauge.to_owned(),
@@ -725,6 +727,8 @@ fn whom_a_creature_trusts_is_read_with_it() {
                 yaw: 0,
                 born: 1,
                 saved: 8,
+                mother: None,
+                became: 1,
                 gauges: Vec::new(),
                 trusts,
             },

@@ -14,6 +14,8 @@ use super::{Creature, Creatures, Kind, Kinds, MOST_MET, corners};
 pub(super) const GATHERS_EVERY: u64 = 45;
 /// How many bodies one looks at for the one it stands in.
 const MOST_BODIES: usize = 64;
+/// How far from it one still knows where its parent is, in blocks.
+const PARENT_WITHIN: f32 = 48.0;
 /// How far its own feet may be from those of one it stands in, in blocks.
 const BODIES_WITHIN: i32 = 3;
 
@@ -24,6 +26,8 @@ pub(super) struct Herd {
     pub leader: Option<Met>,
     /// The nearest of the others.
     pub mate: Option<Met>,
+    /// The one it came with or was born of, wherever that one is within [`PARENT_WITHIN`].
+    pub parent: Option<Met>,
     /// Itself counted.
     pub count: usize,
     /// Whether they were looked for again, or only followed.
@@ -38,6 +42,19 @@ impl Creatures {
         };
         let creature = self.all.get(&id)?;
         Some(creature.met((id, self.now), kinds.get(creature.kind)?, bodies))
+    }
+
+    /// The one `creature` came with or was born of, if it is there and near.
+    pub(super) fn parent_of(
+        &self,
+        creature: &Creature,
+        (kinds, bodies): (&Kinds, &Bodies),
+    ) -> Option<Met> {
+        let id = self.kept.id_of(creature.row?.mother?)?;
+        let parent = self.all.get(&id)?;
+        let near = apart(parent.state.pos, creature.state.pos) <= PARENT_WITHIN;
+        let kind = kinds.get(parent.kind).filter(|_| near)?;
+        Some(parent.met((id, self.now), kind, bodies))
     }
 
     /// The group of `creature`, which keeps to `group`.
@@ -56,6 +73,7 @@ impl Creatures {
                 return Herd {
                     leader: leader.flatten(),
                     mate: mate.flatten(),
+                    parent: None,
                     count: before.count,
                     is_new: false,
                 };
@@ -98,6 +116,7 @@ impl Creatures {
         Herd {
             leader: (others.next().filter(|_| !leads)).and_then(|((.., id), _)| met(*id)),
             mate: nearest.and_then(|((.., id), _)| met(*id)),
+            parent: None,
             count: these.count(),
             is_new: true,
         }

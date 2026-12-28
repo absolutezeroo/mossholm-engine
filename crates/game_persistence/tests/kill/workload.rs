@@ -312,12 +312,15 @@ impl Workload {
     fn record(&mut self, before: Option<CreatureRecord>) -> CreatureRecord {
         let mut place = || self.creatures_rng.below(1 << 32) as u32 as i32;
         let at = SubBlockPos::new(place(), place(), place());
+        let born = before.map_or(self.clock, |before| before.born);
         CreatureRecord {
             kind: "ns:walker".to_owned(),
             at,
             yaw: self.creatures_rng.below(1 << 16) as u16,
-            born: before.map_or(self.clock, |before| before.born),
+            born,
             saved: self.clock,
+            mother: None,
+            became: born,
             gauges: ["ns:fear", "ns:hunger"]
                 .map(|gauge| StoredGauge {
                     gauge: gauge.to_owned(),

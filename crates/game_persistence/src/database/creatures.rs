@@ -59,15 +59,18 @@ async fn put(
         yaw,
         born,
         saved,
+        mother,
+        became,
         gauges,
         trusts,
     } = record;
     sqlx::query(
-        "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+        "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved, mother, became) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
          ON CONFLICT (creature_id) DO UPDATE SET chunk = excluded.chunk, kind = excluded.kind, \
          x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, \
-         born = excluded.born, saved = excluded.saved",
+         born = excluded.born, saved = excluded.saved, mother = excluded.mother, \
+         became = excluded.became",
     )
     .bind(key)
     .bind(chunk.get())
@@ -78,6 +81,8 @@ async fn put(
     .bind(i64::from(*yaw))
     .bind(time_to_db(*born))
     .bind(time_to_db(*saved))
+    .bind(mother.map(crate::CreatureKey::get))
+    .bind(time_to_db(*became))
     .execute(&mut **tx)
     .await?;
     for StoredGauge { gauge, value } in gauges {

@@ -32,6 +32,8 @@ pub(super) enum Whom {
     Leader,
     /// The nearest of its group.
     Group,
+    /// The one it came with or was born of.
+    Parent,
     /// The one that harmed it last.
     Striker,
     /// A player it trusts so much at least, in thousandths.
@@ -304,6 +306,15 @@ pub(super) struct Rules {
     pub lit: bool,
     /// The table it gives from as it dies.
     pub gives: Option<Box<str>>,
+    pub grows: Option<Grows>,
+}
+
+/// What one becomes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Grows {
+    pub into: KindId,
+    /// The least and the most, in seconds.
+    pub after_s: (f32, f32),
 }
 
 impl Rules {
@@ -371,6 +382,12 @@ impl Rules {
             takes,
             asks,
             gives: creature.gives.as_deref().map(Into::into),
+            grows: (creature.grows.as_ref()).and_then(|grows| {
+                Some(Grows {
+                    into: *kinds.get(&*grows.into)?,
+                    after_s: (grows.after_s.least, grows.after_s.most),
+                })
+            }),
             ..Self::default()
         };
         // Bound first: what goes through its tests borrows it to the end of the statement.
@@ -431,6 +448,7 @@ impl Maker<'_> {
             files::Who::Cause(gauge) => Whom::Cause(self.gauge(gauge)?),
             files::Who::Leader => Whom::Leader,
             files::Who::Group => Whom::Group,
+            files::Who::Parent => Whom::Parent,
             files::Who::Trusted(trust) => Whom::Trusted(*trust),
             files::Who::Stranger(trust) => Whom::Stranger(*trust),
             files::Who::Holding(names) => Whom::Holding(self.items(names)),
@@ -720,7 +738,7 @@ fn matters(rules: &Rules) -> Matters {
             // To know where that one goes from then on.
             Whom::Striker => matters.players = true,
             // Among those it feels something for, and those looked for apart.
-            Whom::Cause(_) | Whom::Leader | Whom::Group => {}
+            Whom::Cause(_) | Whom::Leader | Whom::Group | Whom::Parent => {}
         }
     }
     let mut matters = Matters::default();

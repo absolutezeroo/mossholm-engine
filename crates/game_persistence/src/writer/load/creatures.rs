@@ -63,7 +63,7 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
         .await?;
     let rows: Vec<CreatureRow> = sqlx::query_as(
         "SELECT creature_id, CASE WHEN length(CAST(kind AS BLOB)) <= 64 THEN kind END, \
-         x, y, z, yaw, born, saved \
+         x, y, z, yaw, born, saved, mother, became \
          FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2",
     )
     .bind(chunk.get())

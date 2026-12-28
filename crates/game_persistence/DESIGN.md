@@ -171,7 +171,8 @@ name, its place, when it came to be and when it was written (the world's clock);
 goes and its end are one transaction; `from` names the chunks its row was in until then, for the server alone: a chunk
 is never read while a write of it waits. Whom one trusts (ADR 0102, migration `20261228190000_creature_trust`) is in
 `creature_trust`, 8 players at most, written whole with its row: a player the world does not have is left out, so that no
-such row stops a commit. `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
+such row stops a commit. Its parent, by number, and when it became what it is are two columns of `creature` (migration
+`20261228210000_creature_ages`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
 this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
 file of `spawns/`, in the transaction of the creatures themselves. Tests: `writer/load/tests.rs`, and the kill test's workload,
 where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.

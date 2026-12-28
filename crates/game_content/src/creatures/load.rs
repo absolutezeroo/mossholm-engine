@@ -9,12 +9,12 @@ use serde::de::DeserializeOwned;
 use super::{
     Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureSenses, CreatureSource,
     CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling,
-    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
-    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
-    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS,
-    MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, PackCreatures,
-    SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice,
-    WITHIN_RANGE, Who, Worth,
+    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
+    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
+    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
+    MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST,
+    MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge,
+    VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -27,6 +27,7 @@ use crate::items::ItemTags;
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
+mod based;
 mod spawns;
 
 /// A creature as its file says it.
@@ -98,6 +99,7 @@ pub fn load_creatures<S: AsRef<str>>(
         let message = format!("{} creatures, at most {MAX_CREATURES}", known.kinds.len());
         errors.push(problem("creatures", message));
     }
+    let written = based::all_whole(&written, &known.kinds, &needs, (problem, &mut errors));
     let none = BTreeSet::new();
     // Who is of which group first: any file may name any group.
     for (name, one) in &written {
@@ -306,7 +308,7 @@ impl Checks<'_> {
                 own.tests
             ));
         }
-        let mut ways = file.ways;
+        let mut ways = file.ways.unwrap_or_default();
         self.ways(&mut ways, known);
         let gives = (file.gives.as_ref()).and_then(|table| self.name("gives", table));
         let dies = gauges
@@ -315,7 +317,15 @@ impl Checks<'_> {
         if gives.is_some() && !dies {
             self.refuse("`gives`: it never dies without a gauge of `at_min: die`".to_owned());
         }
-        let body = self.name("body", &file.body)?;
+        let mut grows = file.grows;
+        if let Some(grows) = &mut grows {
+            self.grows(grows, name, known);
+        }
+        let Some(body) = &file.body else {
+            self.refuse("`body`: it has none, of its own or of one it is `based_on`".to_owned());
+            return None;
+        };
+        let body = self.name("body", body)?;
         if !known.bodies.contains(body.as_str()) {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
             return None;
@@ -332,8 +342,23 @@ impl Checks<'_> {
             does,
             takes,
             ways,
+            grows,
             gives,
         })
+    }
+
+    fn grows(&mut self, grows: &mut Grows, name: &str, known: &Known<'_>) {
+        let Grows { into, after_s } = grows;
+        self.span("grows.after_s", *after_s, GROWS_S_RANGE);
+        let Some(whole) = self.name("grows.into", into) else {
+            return;
+        };
+        if !known.kinds.contains(&whole) {
+            self.refuse(format!("`grows.into`: no pack has the creature `{whole}`"));
+        } else if whole == name {
+            self.refuse("`grows.into`: it is that one already".to_owned());
+        }
+        *into = whole;
     }
 
     /// Those that the creature `name` keeps to: its own kind when it says none.
@@ -411,7 +436,8 @@ impl Checks<'_> {
             | Who::Trusted(_)
             | Who::Stranger(_)
             | Who::Holding(_)
-            | Who::Striker => {
+            | Who::Striker
+            | Who::Parent => {
                 self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
             }
         }
@@ -584,7 +610,7 @@ impl Checks<'_> {
             Who::Cause(_) => self.refuse(format!(
                 "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
             )),
-            Who::Leader | Who::Group | Who::Striker => self.refuse(format!(
+            Who::Leader | Who::Group | Who::Striker | Who::Parent => self.refuse(format!(
                 "`{at}.of`: it feels for a kind: say `player` or `one_of`"
             )),
         }
@@ -606,7 +632,7 @@ impl Checks<'_> {
             self.refuse(format!("`{at}`: it senses nobody without `senses`"));
         }
         match who {
-            Who::Player | Who::Striker => {}
+            Who::Player | Who::Striker | Who::Parent => {}
             Who::OneOf(names) => self.kinds_of(at, names, known),
             Who::Holding(names) => self.items_of(at, names, known),
             Who::Trusted(trust) | Who::Stranger(trust) => {

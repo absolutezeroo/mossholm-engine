@@ -80,6 +80,10 @@ pub struct CreatureRecord {
     pub born: u64,
     /// The world's clock when this was so.
     pub saved: u64,
+    /// The one it came with or was born of; it may be no more.
+    pub mother: Option<CreatureKey>,
+    /// The world's clock when it became the kind it is.
+    pub became: u64,
     /// What it had of its gauges then. One that is not named keeps its row.
     pub gauges: Vec<StoredGauge>,
     /// The players it trusts, each once: all of them, one that is not there is forgotten.
@@ -157,12 +161,23 @@ impl LandGiven {
     }
 }
 
-/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born` and `saved`.
-pub(crate) type CreatureRow = (i64, Option<String>, i64, i64, i64, i64, i64, i64);
+/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother` and `became`.
+pub(crate) type CreatureRow = (
+    i64,
+    Option<String>,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    Option<i64>,
+    Option<i64>,
+);
 
 /// A stored creature without its gauges, untrusted: `None` past what the table's `CHECK`s allow.
 pub(crate) fn creature_from_db(
-    (key, kind, x, y, z, yaw, born, saved): CreatureRow,
+    (key, kind, x, y, z, yaw, born, saved, mother, became): CreatureRow,
 ) -> Option<(CreatureKey, CreatureRecord)> {
     let axis = |value: i64| i32::try_from(value).ok();
     let record = CreatureRecord {
@@ -171,6 +186,9 @@ pub(crate) fn creature_from_db(
         yaw: u16::try_from(yaw).ok()?,
         born: u64::try_from(born).ok()?,
         saved: u64::try_from(saved).ok()?,
+        // One that is no number is nobody.
+        mother: mother.and_then(CreatureKey::new),
+        became: u64::try_from(became.unwrap_or(born)).ok()?,
         gauges: Vec::new(),
         trusts: Vec::new(),
     };
@@ -184,7 +202,18 @@ mod tests {
     #[test]
     fn a_row_no_server_writes_is_none() {
         let row = |key, kind: &str, x, yaw, born| -> CreatureRow {
-            (key, Some(kind.to_owned()), x, -1, 2, yaw, born, 9)
+            (
+                key,
+                Some(kind.to_owned()),
+                x,
+                -1,
+                2,
+                yaw,
+                born,
+                9,
+                None,
+                None,
+            )
         };
         assert!(creature_from_db(row(1, "ns:walker", -5, 65_535, 0)).is_some());
         for refused in [

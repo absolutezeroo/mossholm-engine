@@ -3,8 +3,8 @@
 use super::Known;
 use crate::checks::Checks;
 use crate::creatures::{
-    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, SPAWN_AWAY_RANGE,
-    SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile,
+    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
+    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile,
 };
 
 impl Checks<'_> {
@@ -70,6 +70,22 @@ impl Checks<'_> {
             self.refuse(format!(
                 "`where.lit` is ({least}, {most}), expected the least first, 15 at most"
             ));
+        }
+        self.count("with", spawn.with.len(), 0..=MAX_SPAWN_WITH);
+        for beside in &mut spawn.with {
+            let (least, most) = beside.count;
+            if least > most || most == 0 || most > MAX_SPAWN_GROUP {
+                self.refuse(format!(
+                    "`with.count` is ({least}, {most}), expected the least first, 0 to {MAX_SPAWN_GROUP}"
+                ));
+            }
+            let Some(creature) = self.name("with.creature", &beside.creature) else {
+                continue;
+            };
+            if !known.kinds.contains(&creature) {
+                self.refuse(format!("`with`: no pack has the creature `{creature}`"));
+            }
+            beside.creature = creature;
         }
         let creature = self.name("creature", &spawn.creature)?;
         if !known.kinds.contains(&creature) {

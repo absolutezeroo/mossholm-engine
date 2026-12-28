@@ -152,6 +152,50 @@ fn the_land_has_its_creatures_once() {
     assert_ne!(places(&others), there);
 }
 
+/// The young that come with a group have one of it for a parent, and the others nobody.
+#[test]
+fn a_group_comes_with_its_young() {
+    let files = [
+        STATUE,
+        (
+            "chick.ron",
+            r#"(based_on: "statue", grows: (into: "statue", after_s: 9))"#,
+        ),
+        ("mate.ron", r#"(based_on: "statue")"#),
+    ];
+    let says = r#"(creature: "statue", with_land: (one_in: 1, group: (2, 2)), with: [(creature: "chick", count: (3, 3)), (creature: "mate")])"#;
+    let shipped = shipped_with(&files, &[("some.ron", says)]);
+    let mut game = Game {
+        spawns: spawns(&shipped, 7),
+        world: field(),
+        sky: ServerSky::default(),
+        shipped,
+    };
+    game.look_up();
+    let mut creatures = Creatures::default();
+    game.arrives(&mut creatures, 1000);
+    let named = |name: &str| game.shipped.kinds.named(name).unwrap();
+    let (statue, chick) = (named("statue"), named("chick"));
+    let count = |kind| creatures.all.values().filter(|it| it.kind == kind).count();
+    assert_eq!(count(statue), 8, "two in each of four pieces");
+    assert!(
+        count(chick) >= 8 && count(named("mate")) >= 3,
+        "but for want of room"
+    );
+    for creature in creatures.all.values() {
+        let mother = creature.row.unwrap().mother;
+        assert_eq!(mother.is_some(), creature.kind == chick);
+        let Some(mother) = mother else {
+            continue;
+        };
+        let mother = creatures.kept.id_of(mother).unwrap();
+        assert_eq!(creatures.all[&mother].kind, statue);
+        let known = (&game.shipped.kinds, &game.shipped.bodies);
+        let parent = creatures.parent_of(creature, known).unwrap();
+        assert_eq!(parent.who, super::super::senses::Other::Creature(mother));
+    }
+}
+
 /// Land whose top is not loaded, and land for which there is no room, are given theirs later.
 #[test]
 fn the_land_waits_for_its_ground_and_for_room() {
