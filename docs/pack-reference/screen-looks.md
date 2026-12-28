@@ -57,6 +57,7 @@ the field's, its `padding` the room inside (the theme's without).
 |---|---|---|---|
 | `of` | text | refused | The name of the field, among those the menu has. |
 | `size` | whole number, 0 to 65535 | allowed | How high its letters are; the theme's buttons' without. |
+| `hint` | text | allowed | A key of the language files: what is shown there while the field is empty. |
 
 ### `Switch`
 
@@ -73,6 +74,31 @@ One choice among a few, with an arrow on each side. A menu's only.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `of` | text | refused | The name of what it chooses, among those the menu has. |
+
+### `Dropdown`
+
+The same choice as a `Cycler` of this name, in a list that opens. A menu's only. Its children say how it is
+drawn: a Button that does `open`, with the Text of the value `choice`, and a `Popup`. Without any, it is
+drawn as `menus/choices.ron` says.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what it chooses, among the cyclers the menu has. |
+
+### `Popup`
+
+What a `Dropdown` opens over the menu: its children, once for each choice, in a column that scrolls. A Button that does
+`choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. At least as
+wide as the Dropdown; its `height` is the most it takes.
+
+### `Radio`
+
+The same choice as a `Cycler` of this name, all in sight. A menu's only. Its children, once for each choice, as in a
+`Popup`; without any, it is drawn as `menus/choices.ron` says.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what it chooses, among the cyclers the menu has. |
 
 ### `List`
 
@@ -112,6 +138,18 @@ only; it needs a width and a height.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `blinks_s` | whole number, 0 to 65535 | allowed | Over the last of its item's time, this many seconds, it comes and goes; steady without. |
+
+### `Preview`
+
+The picture the game keeps of the item of the `List` it is in, such as what a world looked like
+when it was last left. In a menu only, where the game says its items have one; it needs a width and a
+height, and takes no `slice`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `fallback` | list of text | refused | Textures of this pack (`stem`) or of one it depends on (`pack:stem`), 1 to 8: what is shown until the picture is there, and of an item without one. Each item always has the same of them. |
+| `fit` | [ImageFit](#imagefit) | `ImageFit::Cover` | How the picture, or what stands for it, takes the shape of its element: `Cover` without. |
+| `focus` | [Focus](#focus) | allowed | With `fit: Cover`, the point kept in sight; its middle without. |
 
 ### `Button`
 

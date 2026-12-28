@@ -826,10 +826,13 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `report`, `report::compare`, `report::text`
 - **`screens`** `crates/game_content/src/screens.rs`: Mod screens (ADR 0071): what a screen exchanges and how it looks, read from a pack.
   - uses: `(crate root)`, `pack`
-  - used by: `blocks::packs`, `recipes`, `recipes::rivals`, `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::menu`, `screens::style::read`, `snapshot::decode`, `worn`, `game_client::content` and 5 more
+  - used by: `blocks::packs`, `recipes`, `recipes::rivals`, `screens::choice`, `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::menu`, `screens::style::read`, `snapshot::decode`, `worn` and 6 more
 - **`screens::accepted`** `crates/game_content/src/screens/accepted.rs`: What the slots of the blocks' containers take, once the items that their groups name are found (`Accepts`, ADR 0092).
   - uses: `game_voxel::item`
   - used by: `blocks::packs`, `slot_rules`, `game_server::mechanisms::rules`
+- **`screens::choice`** `crates/game_content/src/screens/choice.rs`: One choice among several, drawn otherwise than by the kit's cycler: a `Dropdown` or a `Radio` of a menu's look.
+  - uses: `screens`, `screens::load`, `screens::look`, `screens::menu`
+  - used by: `screens::load`, `screens::menu`, `game_client::looks::choices`
 - **`screens::component`** `crates/game_content/src/screens/component.rs`: Reusable components of the menus (ADR 0079): `assets/ui/components/<name>.ron` says once how a few elements are put together, and a menu puts them in its look with `ElementKind::Component`, each time with other texts, actions, pictures and elements inside.
   - uses: `named`, `screens::look`, `screens::responsive`, `screens::style`, `screens::style::read`
   - used by: `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::look`, `screens::menu`, `screens::style`, `game_client::looks`
@@ -844,14 +847,14 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `gauges`, `modes`, `pack`, `screens`, `screens::component`, `screens::definition`, `screens::load`, `screens::look`, `screens::menu`
   - used by: `screens::load`, `game_client::looks`, `game_client::looks::gauges`
 - **`screens::load`** `crates/game_content/src/screens/load.rs`: Reads and checks the screens of a set of packs, every error collected.
-  - uses: `game_voxel::registry`, `(crate root)`, `lang`, `pack`, `screens`, `screens::component`, `screens::definition`, `screens::hud`, `screens::look`, `screens::menu`, `screens::motion`, `screens::responsive`, `worn`
-  - used by: `blocks::packs`, `screens::component::read`, `screens::hud`, `screens::menu`, `screens::style::read`, `snapshot::decode`, `game_client::content`
+  - uses: `game_voxel::registry`, `(crate root)`, `lang`, `pack`, `screens`, `screens::choice`, `screens::component`, `screens::definition`, `screens::hud`, `screens::look`, `screens::menu`, `screens::motion`, `screens::responsive`, `worn`
+  - used by: `blocks::packs`, `screens::choice`, `screens::component::read`, `screens::hud`, `screens::menu`, `screens::style::read`, `snapshot::decode`, `game_client::content`
 - **`screens::look`** `crates/game_content/src/screens/look.rs`: `assets/screens/<name>.ron`: how a screen looks: `Element`s nested in one another.
   - uses: `named`, `screens::component`, `screens::motion`, `screens::responsive`, `screens::style`
-  - used by: `item_looks`, `screens::component`, `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::menu`, `screens::motion`, `screens::responsive`, `screens::style`, `screens::style::read`, `game_client::looks` and 13 more
+  - used by: `item_looks`, `screens::choice`, `screens::component`, `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::menu`, `screens::motion`, `screens::responsive`, `screens::style`, `screens::style::read` and 15 more
 - **`screens::menu`** `crates/game_content/src/screens/menu.rs`: The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's (`ScreenLook`), filled by what the engine gives that menu (`MenuSpec`): its actions (`Do`), the conditions its elements may be shown on, and the engine's elements.
-  - uses: `(crate root)`, `pack`, `screens`, `screens::component`, `screens::definition`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`
-  - used by: `screens::hud`, `screens::load`, `game_client::character::held::icons`, `game_client::looks`, `game_client::menu::block_bar`
+  - uses: `(crate root)`, `pack`, `screens`, `screens::choice`, `screens::component`, `screens::definition`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`
+  - used by: `screens::choice`, `screens::hud`, `screens::load`, `game_client::character::held::icons`, `game_client::looks`, `game_client::menu::block_bar`
 - **`screens::motion`** `crates/game_content/src/screens/motion.rs`: What moves in a menu (ADR 0079): how a button passes from one of its states to another, and how a menu opens.
   - uses: `screens::look`
   - used by: `screens::component::read`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`, `game_client::ui::appear`, `game_client::ui::button::passage`
@@ -1885,8 +1888,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `session`, `texts`
   - used by: `(crate root)`, `menu::pause`, `game::lan`
 - **`looks`** `crates/game_client/src/looks.rs`: What the engine draws as looks of packs (ADR 0079), the menus and what is over the game: `Menus` holds each one's look, the engine pack's built into the program until `install` reads the content folder; `spawn` builds one under a root, what its conditions hide never built.
-  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::component`, `game_content::screens::component::read`, `game_content::screens::hud`, `game_content::screens::look`, `game_content::screens::menu`, `game_content::screens::style`, `game_content::screens::style::read`, `game_sim::world`, `(crate root)`, `content`, `previews`, `screens::view`, `texts`, `ui::appear`, `ui::button`, `ui::button::face`, `ui::button::passage`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::long`, `ui::look`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
-  - used by: `(crate root)`, `console`, `emotes`, `hud`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::crosshair`, `menu::death`, `menu::keep_display`, `menu::loading` and 12 more
+  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::component`, `game_content::screens::component::read`, `game_content::screens::hud`, `game_content::screens::look`, `game_content::screens::menu`, `game_content::screens::style`, `game_content::screens::style::read`, `game_sim::world`, `(crate root)`, `content`, `looks::choices`, `previews`, `screens::view`, `texts`, `ui::appear`, `ui::button`, `ui::button::face`, `ui::button::passage`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::long`, `ui::look`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - used by: `(crate root)`, `console`, `emotes`, `hud`, `looks::choices`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::crosshair`, `menu::death`, `menu::keep_display` and 13 more
+- **`looks::choices`** `crates/game_client/src/looks/choices.rs`: The choices drawn by looks: a `Dropdown` and what it opens, and a `Radio`.
+  - uses: `game_content::screens::choice`, `game_content::screens::look`, `looks`, `schedule`, `ui::choice`, `ui::popup`
+  - used by: `looks`, `menu`
 - **`looks::gauges`** `crates/game_client/src/looks/gauges.rs`: What a display's elements say of the gauges they read (ADR 0086), for `crate::hud` to keep in step: put there as the display is built.
   - uses: `game_content::modes`, `game_content::screens::hud`, `game_content::screens::look`, `game_sim::world`
   - used by: `hud`
@@ -1894,7 +1900,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::lying`, `game_sim::physics::lying`, `game_sim::world`, `coords`, `net::world_sync`, `schedule`, `session`, `turns`
   - used by: `(crate root)`, `character::held`, `character::held::lying`, `settings::layer`, `settings::sections`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
-  - uses: `app_state`, `looks`, `menu::block_bar`, `menu::create`, `menu::crosshair`, `menu::death`, `menu::escape`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::options`, `menu::pause`, `menu::saving`, `menu::search`, `menu::solo`, `menu::title`, `previews`, `texts`, `ui::long`, `ui::recall`
+  - uses: `app_state`, `looks`, `looks::choices`, `menu::block_bar`, `menu::create`, `menu::crosshair`, `menu::death`, `menu::escape`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::options`, `menu::pause`, `menu::saving`, `menu::search`, `menu::solo`, `menu::title`, `previews`, `texts`, `ui::choice`, `ui::long`, `ui::popup`, `ui::recall`
   - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::multiplayer`, `menu::options`, `menu::solo`, `menu::title`, `game::integrated`
 - **`menu::block_bar`** `crates/game_client/src/menu/block_bar.rs`: The block bar on screen: the `block_bar` look of the packs (`crate::looks`), each of its places filled with what the bar holds there (`Hotbar`).
   - uses: `game_content::items`, `game_content::screens::menu`, `game_sim::world`, `looks`, `net::inventory`, `net::pre_game`, `player::control::editing`, `player::control::hotbar`, `schedule`, `screens::slots`, `screens::view`, `texts`, `ui::look`, `ui::theme`
@@ -1912,7 +1918,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_sim::physics::player`, `app_state`, `console`, `looks`, `menu::loading`, `menu::pause`, `net::death`, `net::pre_game`, `player::camera`, `player::control`, `schedule`, `session`, `texts`, `ui::theme`
   - used by: `menu`, `player::input_gate`
 - **`menu::escape`** `crates/game_client/src/menu/escape.rs`: Escape goes back: on every screen that has something to go back to, it presses the screen's own Back or Cancel button, the one carrying `EscapePresses`, so the key and the button never do two things.
-  - uses: `console`, `debug::chord`
+  - uses: `console`, `debug::chord`, `ui::popup`
   - used by: `menu`, `menu::create`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::keys`, `menu::pause`, `menu::search`, `menu::solo`, `screens::view`
 - **`menu::keep_display`** `crates/game_client/src/menu/keep_display.rs`: "Keep this display mode?": exclusive fullscreen may show nothing on some screens, so when the player switches to it in game, or changes its size, what was there before comes back after `WAIT` unless they confirm (stage O-6 of `docs/specs/options-menu.md`).
   - uses: `looks`, `menu::escape`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui::recall`, `ui::theme`, `video`, `video::screens`
@@ -1927,7 +1933,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `app_state`, `looks`, `net::silence`, `net::view_distance`, `schedule`, `session`, `settings::view`, `texts`, `ui::theme`, `video`
   - used by: `menu`
 - **`menu::options`** `crates/game_client/src/menu/options.rs`: The options screen (ADR 0048, stage O-4 of `docs/specs/options-menu.md`): one screen opened from the title (`MenuScreen::Options`) and from the pause (`Pause::Options`), both computed into `OptionsOpen`, which spawns and despawns it.
-  - uses: `game_content::client_options`, `console`, `debug::chord`, `input`, `input::action`, `input::label`, `looks`, `menu`, `menu::escape`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui`, `ui::focus`, `ui::recall`, `ui::tabs`, `ui::text_field`, `ui::theme`, `video::screens`
+  - uses: `game_content::client_options`, `console`, `debug::chord`, `input`, `input::action`, `input::label`, `looks`, `menu`, `menu::escape`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui`, `ui::choice`, `ui::focus`, `ui::popup`, `ui::recall`, `ui::tabs`, `ui::text_field`, `ui::theme`, `video::screens`
   - used by: `menu`, `menu::options::keys`, `menu::options::rows`
 - **`menu::options::keys`** `crates/game_client/src/menu/options/keys.rs`: The Keys page (stage O-10 of `docs/specs/options-menu.md`): a row per action (`input::action`, the packs' under their pack's name), with its first two keys (the file may hold more, which stay), who else uses them, and Reset.
   - uses: `console`, `debug::chord`, `input`, `input::action`, `input::label`, `input::trigger`, `looks`, `menu::escape`, `menu::options`, `menu::pause`, `schedule`, `settings::edit`, `settings::fields`, `texts`, `ui`, `ui::button`, `ui::theme`
@@ -2108,7 +2114,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `schedule`, `ui::button`
   - used by: `looks`, `menu`, `menu::solo`, `game::solo`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload` and 79 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload` and 81 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`
   - used by: `(crate root)`, `character`, `character::reload`, `creatures::looks`, `menu::crosshair`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `particles::looks`, `player::input_gate`, `screens::book`, `screens::catalogue` and 14 more
@@ -2155,7 +2161,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::screens`, `game_content::screens::look`, `menu::escape`, `net::pre_game`, `player::camera`, `screens`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::shelf`, `screens::state`, `texts`, `ui::button`, `ui::button::face`, `ui::fit`, `ui::look`, `ui::scale`, `ui::theme`
   - used by: `looks`, `menu::block_bar`, `screens`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::shelf`, `screens::slots` and 1 more
 - **`search`** `crates/game_client/src/search.rs`: Finding things by words a player types, and putting them in the order a reader expects.
-  - used by: `menu::search`, `menu::solo::view`
+  - used by: `menu::search`, `menu::solo::view`, `ui::choice`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_content::gauges`, `game_protocol::world`, `game_sim`, `game_sim::gauges`, `game_sim::world`, `app_state`, `schedule`, `texts`, `world_picture`
   - used by: `(crate root)`, `character::held`, `console`, `cooldowns`, `creatures`, `debug::remote::menu`, `debug::triangles`, `emotes`, `happened`, `hud`, `lan`, `lying` and 40 more
@@ -2535,25 +2541,31 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`ui::button::passage`** `crates/game_client/src/ui/button/passage.rs`: How a button passes from what one state shows to what another does, when its look says that takes time or that a state changes what is inside it.
   - uses: `game_content::screens::motion`, `texts`, `ui::button::face`, `ui::look`, `ui::theme`
   - used by: `looks`, `ui::button`, `ui::button::face`
+- **`ui::choice`** `crates/game_client/src/ui/choice.rs`: One choice among several, drawn by a look: in a list that opens (a `Dropdown`), or all in sight (a `Radio`).
+  - uses: `search`, `ui::focus`, `ui::long`, `ui::popup`
+  - used by: `looks::choices`, `menu`, `menu::options`, `ui::cycler`
 - **`ui::cycler`** `crates/game_client/src/ui/cycler.rs`: The cycler: one choice among a few, with an arrow on each side.
-  - uses: `ui::button`, `ui::theme`
+  - uses: `ui::button`, `ui::choice`, `ui::theme`
   - used by: `looks`, `menu::options::rows`, `ui`
 - **`ui::fit`** `crates/game_client/src/ui/fit.rs`: How a picture fills a node of another shape: `Covering` cuts what goes past, around the point the look says to keep, so that nothing is stretched.
   - uses: `game_content::screens::look`
   - used by: `looks`, `screens::view`, `ui`
 - **`ui::focus`** `crates/game_client/src/ui/focus.rs`: The keyboard in a screen of rows: Up and Down move between the rows (`UiRow`) under a `RowNavigation`, leaving Left and Right to sliders, cyclers and tabs; and the outline of the focused widget, in every menu, once the keyboard moved the focus.
-  - uses: `ui::theme`
-  - used by: `looks`, `menu::options`, `ui`, `ui::scroll`, `ui::tabs`
+  - uses: `ui::popup`, `ui::theme`
+  - used by: `looks`, `menu::options`, `ui`, `ui::choice`, `ui::scroll`, `ui::tabs`
 - **`ui::font`** `crates/game_client/src/ui/font.rs`: The font of every text that names none: Fira Mono, whole.
   - used by: `ui`
 - **`ui::long`** `crates/game_client/src/ui/long.rs`: A long list in a scrolled column: only the rows near what is in sight are built (`super::window`), an empty node (a `Gap`) as high as they are stands for each run of the others.
   - uses: `schedule`, `ui::button`, `ui::recall`, `ui::scroll`, `ui::window`
-  - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `ui::recall`, `ui::scroll`
+  - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `ui::choice`, `ui::popup`, `ui::recall`, `ui::scroll`
 - **`ui::look`** `crates/game_client/src/ui/look.rs`: What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours.
   - uses: `game_content::screens::look`, `ui::theme`
   - used by: `hud`, `looks`, `menu::block_bar`, `screens::pick`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `ui::appear`, `ui::button::passage`, `ui::responsive`
+- **`ui::popup`** `crates/game_client/src/ui/popup.rs`: What opens over a menu beside a button, such as the list of a choice: where it goes, and what closes it.
+  - uses: `schedule`, `ui::long`
+  - used by: `looks::choices`, `menu`, `menu::escape`, `menu::options`, `ui::choice`, `ui::focus`, `ui::recall`
 - **`ui::recall`** `crates/game_client/src/ui/recall.rs`: Where the keyboard is when a menu comes back, is asked something, or is filled again.
-  - uses: `ui::button`, `ui::long`
+  - uses: `ui::button`, `ui::long`, `ui::popup`
   - used by: `looks`, `menu`, `menu::create`, `menu::keep_display`, `menu::multiplayer`, `menu::options`, `menu::pause`, `menu::search`, `menu::solo`, `menu::title`, `ui`, `ui::long`
 - **`ui::responsive`** `crates/game_client/src/ui/responsive.rs`: An element whose layout answers to the room its parent leaves it (`game_content`'s `ResponsiveRule`): `Responsive` writes the rules that hold into its `Node`, where it is.
   - uses: `game_content::screens::look`, `ui::look`, `ui::scroll`
