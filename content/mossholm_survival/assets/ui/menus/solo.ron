@@ -1,7 +1,7 @@
 // Mossholm | solo
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 180, veil: "151718", from: (x: 16, y: 0)),
+    appears: (ms: 180, veil: "152125", from: (x: 16, y: 0)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,18 +12,18 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "0a171bb0", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
                 layout: (
                     direction: Column,
-                    width: Percent(94),
+                    width: Percent(96),
                     max_width: Px(1160),
                     height: Percent(90),
                     gap: 14,
-                    padding: 22,
+                    padding: 20,
                     responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
                 ),
                 image: "mh_shell",
@@ -204,7 +204,7 @@
                                                 children: [
                                                     (kind: Image(texture: "gv_clock"), layout: (width: Px(24), height: Px(24))),
                                                     (
-                                                        kind: Text(text: "mossholm.solo.copying", size: 17, color: "c5edfa"),
+                                                        kind: Text(text: "mossholm.solo.copying", size: 17, color: "a5e3d5"),
                                                         layout: (grow: true, width: Percent(100)),
                                                     ),
                                                 ],
@@ -242,7 +242,7 @@
                                                 children: [
                                                     (kind: Image(texture: "gv_clock"), layout: (width: Px(24), height: Px(24))),
                                                     (
-                                                        kind: Text(text: "mossholm.solo.loading", size: 17, color: "c5edfa"),
+                                                        kind: Text(text: "mossholm.solo.loading", size: 17, color: "a5e3d5"),
                                                         layout: (grow: true, width: Percent(100)),
                                                     ),
                                                 ],
@@ -267,7 +267,7 @@
                                                 children: [
                                                     (kind: Image(texture: "gv_search"), layout: (width: Px(24), height: Px(24))),
                                                     (
-                                                        kind: Text(text: "mossholm.solo.no_match", size: 17, color: "c5edfa"),
+                                                        kind: Text(text: "mossholm.solo.no_match", size: 17, color: "a5e3d5"),
                                                         layout: (grow: true, width: Percent(100)),
                                                     ),
                                                 ],
@@ -308,7 +308,7 @@
                                                                                 children: [
                                                                                     (kind: Image(texture: "mh_asks"), visible_if: "asks", layout: (width: Px(18), height: Px(18))),
                                                                                     (kind: Image(texture: "mh_blocked"), visible_if: "blocked", layout: (width: Px(18), height: Px(18))),
-                                                                                    (kind: Text(value: "name", size: 23, color: "f4ebcb")),
+                                                                                    (kind: Text(value: "name", size: 23, color: "fff1d2")),
                                                                                 ],
                                                                             ),
                                                                             (

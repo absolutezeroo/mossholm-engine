@@ -14,7 +14,7 @@ use bevy::sprite::BorderRect;
 use bevy::ui_widgets::ScrollIntoView;
 use game_content::screens::Layout;
 
-use super::look::node;
+use super::look::{node, of_words};
 use super::scroll::ScrolledRows;
 
 /// An element with rules, and the room they were last read for.
@@ -67,7 +67,7 @@ fn room_in(parent: &Node, laid: &ComputedNode) -> Option<Vec2> {
 /// Gives each element the layout of the room its parent now leaves. `moved`: whether the last run
 /// changed one, since laid out.
 fn answer(
-    mut elements: Query<'_, '_, (Entity, &mut Responsive, &ChildOf)>,
+    mut elements: Query<'_, '_, (Entity, &mut Responsive, &ChildOf, Has<Text>)>,
     mut nodes: Query<'_, '_, &mut Node>,
     laid: Query<'_, '_, &ComputedNode>,
     focus: Option<Res<'_, InputFocus>>,
@@ -86,7 +86,7 @@ fn answer(
     {
         commands.trigger(ScrollIntoView { entity });
     }
-    for (entity, mut responsive, parent) in &mut elements {
+    for (entity, mut responsive, parent, is_words) in &mut elements {
         let parent = parent.parent();
         let (Ok(around), Ok(laid)) = (nodes.get(parent), laid.get(parent)) else {
             continue;
@@ -102,13 +102,16 @@ fn answer(
             continue;
         };
         let (layout, hidden) = responsive.layout.in_room(room.x, room.y);
-        let wanted = Node {
+        let mut wanted = Node {
             display: if hidden { Display::None } else { Display::Flex },
             // The frame's, which no rule changes.
             border: current.border,
             border_radius: current.border_radius,
             ..node(&layout, 1.0)
         };
+        if is_words {
+            of_words(&mut wanted);
+        }
         if *current != wanted {
             changed.push((entity, wanted));
         }

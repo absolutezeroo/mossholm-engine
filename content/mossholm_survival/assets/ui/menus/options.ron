@@ -1,7 +1,7 @@
 // Mossholm | options
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 155, veil: "151718", from: (x: 0, y: 10)),
+    appears: (ms: 155, veil: "152125", from: (x: 0, y: 10)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,18 +12,18 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "0a171bb0", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
                 layout: (
                     direction: Column,
-                    width: Percent(94),
+                    width: Percent(96),
                     max_width: Px(1160),
-                    height: Percent(94),
+                    height: Percent(95),
                     gap: 10,
-                    padding: 22,
+                    padding: 20,
                     responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
                 ),
                 image: "mh_shell",
@@ -33,7 +33,7 @@
                     (kind: Tabs(of: "page"), layout: (direction: Column, width: Percent(100), center: true)),
                     (
                         kind: Text(value: "save-notice", size: 16, color: "ffc1b4"),
-                        frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0),
+                        frame: (background: "39262a", border: "bf745d", border_width: 1, radius: 0),
                         layout: (padding: 7, max_width: Percent(100)),
                     ),
                     (
@@ -50,7 +50,7 @@
                                 kind: Scroll,
                                 layout: (grow: true),
                                 children: [
-                                    (kind: Template(of: "section"), children: [(kind: Text(value: "section", size: 21, color: "c1d678"))]),
+                                    (kind: Template(of: "section"), children: [(kind: Text(value: "section", size: 21, color: "bcdf83"))]),
                                     (
                                         kind: Template(of: "setting"),
                                         children: [
@@ -65,15 +65,15 @@
                                                                 children: [
                                                                     (kind: Text(value: "label", size: 20)),
                                                                     (
-                                                                        kind: Text(value: "badge", size: 15, color: "c5edfa"),
-                                                                        frame: (background: "2b3030", border: "686f62", border_width: 1, radius: 0),
+                                                                        kind: Text(value: "badge", size: 15, color: "a5e3d5"),
+                                                                        frame: (background: "223131", border: "61746a", border_width: 1, radius: 0),
                                                                         layout: (padding: 4, max_width: Percent(100)),
                                                                     ),
                                                                 ],
                                                             ),
                                                             (kind: Text(value: "explanation", size: 16, color: "faint_text")),
                                                             (
-                                                                kind: Text(value: "error", size: 15, color: "ffe1a3"),
+                                                                kind: Text(value: "error", size: 15, color: "ffdb99"),
                                                                 frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
                                                                 layout: (padding: 4, max_width: Percent(100)),
                                                             ),
@@ -82,7 +82,7 @@
                                                             (
                                                                 kind: Panel,
                                                                 layout: (direction: Column, center: true),
-                                                                children: [(kind: Text(value: "value", size: 19, color: "c1d678"))],
+                                                                children: [(kind: Text(value: "value", size: 19, color: "bcdf83"))],
                                                             ),
                                                             (kind: Setting(of: "value")),
                                                             (
@@ -126,13 +126,13 @@
                                                         "words": [
                                                             (kind: Text(value: "label", size: 20)),
                                                             (
-                                                                kind: Text(value: "shared", size: 15, color: "ffe1a3"),
+                                                                kind: Text(value: "shared", size: 15, color: "ffdb99"),
                                                                 frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
                                                                 layout: (padding: 4, max_width: Percent(100)),
                                                             ),
                                                             (
                                                                 kind: Text(value: "taken", size: 15, color: "ffc1b4"),
-                                                                frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0),
+                                                                frame: (background: "39262a", border: "bf745d", border_width: 1, radius: 0),
                                                                 layout: (padding: 4, max_width: Percent(100)),
                                                             ),
                                                         ],

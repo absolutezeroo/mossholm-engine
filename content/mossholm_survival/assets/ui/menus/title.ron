@@ -1,7 +1,7 @@
 // Mossholm | title
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 280, veil: "151718", from: (x: 0, y: 8)),
+    appears: (ms: 220, veil: "152125", from: (x: 0, y: 8)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -13,7 +13,7 @@
             // The light of the evening, from the side the sun is on, that comes and goes.
             (
                 kind: Panel,
-                frame: (gradient: (toward: Right, colors: ["ffc98000", "ffc98008", "ffc98040"]), radius: 0),
+                frame: (gradient: (toward: Right, colors: ["ffc98000", "ffc98008", "ffc9802a"]), radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
                 breathes: (ms: 8000, least: 25),
             ),
@@ -27,7 +27,7 @@
                             direction: Column,
                             gap: 12,
                             height: Percent(100),
-                            margin: (left: 72),
+                            margin: (left: 60),
                             responsive: [(when: (max_height: 520), gap: 6)],
                         ),
                         children: [
@@ -89,7 +89,7 @@
                             (
                                 kind: Notice(size: 17, color: "ffd5c8"),
                                 layout: (max_width: Px(560), margin: (bottom: 14), padding: 10),
-                                frame: (background: "3b232d", border: "b26067", border_width: 1, radius: 0, shadow: (color: "00000090", at: (x: 0, y: 4), blur: 12)),
+                                frame: (background: "39262a", border: "bf745d", border_width: 1, radius: 0, shadow: (color: "00000090", at: (x: 0, y: 4), blur: 12)),
                             ),
                             (kind: Panel, layout: (grow: true)),
                         ],

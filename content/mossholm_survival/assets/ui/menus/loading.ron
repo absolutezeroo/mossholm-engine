@@ -16,14 +16,14 @@
             ),
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(788), padding: 32),
+                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(704), padding: 32),
                 image: "mh_shell",
                 slice: 12,
                 children: [
                     (kind: Image(texture: "mh_sprout"), layout: (width: Px(42), height: Px(42))),
                     (kind: GameName()),
-                    (kind: Status(size: 28)),
-                    (kind: Progress(color: "c1d678", back: "41423d"), layout: (width: Px(468), height: Px(12))),
+                    (kind: Status(size: 24)),
+                    (kind: Progress(color: "bcdf83", back: "364643"), layout: (width: Px(468), height: Px(10))),
                     (
                         style: "soft",
                         kind: Button(on_click: [Do("cancel-loading")]),

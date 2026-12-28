@@ -494,6 +494,10 @@ pub struct SlotLook {
     pub border_width: Option<u16>,
     /// The border of the slot whose stack is picked up.
     pub picked: Option<String>,
+    /// The colour over the slot under the pointer, empty or not, in a screen: over the item's picture and under its count,
+    /// inside the border. `RRGGBBAA` lets the item be seen; all transparent (`00000000`), or left out everywhere, there is
+    /// none.
+    pub hover: Option<String>,
     /// How far inside the slot the item's picture stays.
     pub item_inset: Option<u16>,
     /// The height of the count (and of the name of an item without a picture).
@@ -555,6 +559,7 @@ impl SlotLook {
             border: text(&self.border, &base.border),
             border_width: self.border_width.or(base.border_width),
             picked: text(&self.picked, &base.picked),
+            hover: text(&self.hover, &base.hover),
             item_inset: self.item_inset.or(base.item_inset),
             count_size: self.count_size.or(base.count_size),
             count_color: text(&self.count_color, &base.count_color),

@@ -1,22 +1,23 @@
-// Mossholm | workbench
+// Mossholm Grove | workbench
 (
-    backdrop: "111218aa",
+    backdrop: "0c161baf",
     slot: (
-        background: "1a1a1e",
-        border: "131416",
-        picked: "cde57c",
+        hover: "e0ffce40",
+        background: "162023",
+        border: "10181a",
+        picked: "ffda83",
         item_inset: 1,
-        count_color: "f6fbec",
-        wear_color: "b4cf66",
+        count_color: "fff9e5",
+        wear_color: "bae17c",
         cooldown_color: "86d3ec85",
-        tip_color: "ffe1a0",
-        tip_background: "191a1dfc",
+        tip_color: "ffe0a2",
+        tip_background: "132023fa",
         image: "gr_basic",
-        tip_line_color: "d6d0be",
-        tip_bar_color: "b7cd69",
-        tip_bar_back: "494c47",
-        tip_delay: 140,
-        tip_padding: 4,
+        tip_line_color: "d2dfd8",
+        tip_bar_color: "badf7f",
+        tip_bar_back: "394a46",
+        tip_delay: 115,
+        tip_padding: 5,
         tip_follows: true,
         tip_at: (x: 9, y: 10),
         tip_bar_height: 3,
@@ -37,7 +38,7 @@
                 layout: (direction: Column, gap: 4, padding: 8),
                 children: [
                     (
-                        kind: RecipeSearch(size: 7, hint: "mossholm_survival.screen.recipes.search", color: "f6f7ed", background: "191b1d"),
+                        kind: RecipeSearch(size: 7, hint: "mossholm_survival.screen.recipes.search", color: "fff5d9", background: "111d1e"),
                         layout: (width: Px(80), height: Px(13)),
                     ),
                     (
@@ -50,29 +51,34 @@
                 kind: Panel,
                 image: "gr_page",
                 slice: 5,
-                layout: (direction: Column, gap: 4, padding: 7),
+                layout: (direction: Column, gap: 4, padding: 8, center: true),
                 children: [
                     (
                         kind: Panel,
                         layout: (direction: Row, center: true, gap: 4),
                         children: [
+                            (kind: Image(texture: "gr_rule"), layout: (width: Px(23), height: Px(4))),
                             (kind: Image(texture: "gr_workbench"), layout: (width: Px(10), height: Px(10))),
                             (kind: Text(text: "mossholm_survival.screen.workbench.title", color: "ffdda2")),
+                            (kind: Image(texture: "gr_end"), layout: (width: Px(23), height: Px(4))),
                         ],
                     ),
                     (
                         kind: Panel,
-                        layout: (direction: Row, gap: 4, center: true),
+                        layout: (direction: Row, gap: 3, center: true, padding: 4, width: Px(178)),
                         children: [
-                            (kind: SlotGrid(group: "grid", columns: 3, slot: (image: "gr_craft", border: "24282a", background: "1a1a1e"))),
+                            (
+                                kind: SlotGrid(group: "grid", columns: 3, slot: (image: "gr_craft", border: "263633", background: "172225")),
+                                layout: (gap: 1),
+                            ),
                             (kind: Image(texture: "gr_arrow"), layout: (width: Px(24), height: Px(16))),
-                            (kind: Made(slot: (image: "gr_gold", border: "77552f", background: "1a1a1e"))),
+                            (kind: Made(slot: (image: "gr_gold", border: "bd8b52", background: "1a1a1e", side: 22, item_inset: 2))),
                             (
                                 kind: Button(
                                     on_click: [Toggle("recipes")],
                                     textures: (normal: "gr_tab", hover: "gr_hover", pressed: "gr_down", disabled: "gr_dim"),
                                 ),
-                                layout: (width: Px(54), height: Px(16), center: true, gap: 3),
+                                layout: (width: Px(54), height: Px(19), center: true, gap: 3),
                                 children: [
                                     (kind: Image(texture: "gr_book"), layout: (width: Px(9), height: Px(9))),
                                     (kind: Text(text: "mossholm_survival.screen.recipes.title", color: "f3ffef", size: 7)),
@@ -80,17 +86,24 @@
                                 slice: 3,
                             ),
                         ],
+                        image: "gr_station",
+                        slice: 5,
                     ),
                     (
                         kind: Panel,
                         layout: (direction: Row, center: true, gap: 4),
                         children: [
+                            (kind: Image(texture: "gr_rule"), layout: (width: Px(23), height: Px(4))),
                             (kind: Image(texture: "gr_bag"), layout: (width: Px(10), height: Px(10))),
-                            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c7d67a")),
+                            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c7e888")),
+                            (kind: Image(texture: "gr_end"), layout: (width: Px(23), height: Px(4))),
                         ],
                     ),
-                    (kind: SlotGrid(group: "storage", columns: 9)),
-                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "414e2b", background: "1a1a1e"))),
+                    (kind: SlotGrid(group: "storage", columns: 9), layout: (gap: 1)),
+                    (
+                        kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "314936", background: "172225")),
+                        layout: (gap: 1),
+                    ),
                 ],
             ),
         ],

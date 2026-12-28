@@ -14,7 +14,7 @@
                             (
                                 kind: Panel,
                                 layout: (width: Px(244), padding: 6, gap: 8),
-                                frame: (background: "1a1b1eed", border: "63655f", border_width: 1, radius: 0),
+                                frame: (background: "142022ef", border: "536b65", border_width: 1, radius: 0),
                                 children: [
                                     (kind: Text(value: "way", size: 15, color: "b9f4a6"), layout: (width: Px(14))),
                                     (kind: Text(value: "words", size: 15)),

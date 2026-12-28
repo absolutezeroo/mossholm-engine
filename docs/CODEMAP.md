@@ -1832,8 +1832,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `debug::remote`, `terrain::chunks::entities`
   - used by: `debug::remote`
 - **`debug::remote::menu`** `crates/game_client/src/debug/remote/menu.rs`: `game/menu`: the menus as a player sees them, and their buttons pressed as a click would: `cargo xtask menu-check` drives the real game through it.
-  - uses: `app_state`, `console`, `debug::remote`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`, `ui::long`
+  - uses: `app_state`, `console`, `debug::remote`, `debug::remote::misplaced`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`, `ui::long`
   - used by: `debug::remote`
+- **`debug::remote::misplaced`** `crates/game_client/src/debug/remote/misplaced.rs`: The buttons a player sees and cannot use well, for `game/menu`: out of the window, cut by what holds them, or under another.
+  - uses: `ui::button`
+  - used by: `debug::remote::menu`
 - **`debug::remote::offscreen`** `crates/game_client/src/debug/remote/offscreen.rs`: The game without a window (`remote.offscreen` in `client.ron`, ADR 0054): the same client, drawing into an image, so that an agent plays and takes screenshots while someone else uses the computer.
   - uses: `debug::remote_settings`
   - used by: `(crate root)`, `debug::remote`, `debug::remote::screenshot`
@@ -2161,11 +2164,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
   - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::portrait` and 87 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
-  - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::figure`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`
+  - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::figure`, `screens::hover`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`
   - used by: `(crate root)`, `menu::crosshair`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `player::input_gate`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview` and 5 more
 - **`screens::book`** `crates/game_client/src/screens/book.rs`: The recipe book (ADR 0092): the recipes that the open screen's grid makes, in the look's `Recipes`, `RecipeSearch` and `RecipeTabs`.
   - uses: `game_voxel::item`, `game_content::items`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::screens::definition`, `game_content::screens::look`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::made`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `texts`, `ui::theme`
-  - used by: `screens`, `screens::tip`, `screens::view`
+  - used by: `screens`, `screens::hover`, `screens::tip`, `screens::view`
 - **`screens::catalogue`** `crates/game_client/src/screens/catalogue.rs`: The catalogue (ADR 0099): every item there is, in the packs' tabs, for the players of a mode that has it.
   - uses: `game_voxel::item`, `game_content::catalogue`, `game_content::items`, `game_content::screens::look`, `game_protocol::ui`, `game_sim::world`, `input`, `input::action`, `net::inventory`, `screens`, `screens::catalogue::files`, `screens::pick`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `texts`, `ui::text_field`, `ui::theme`
   - used by: `screens`, `screens::tip`, `screens::view`
@@ -2174,6 +2177,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug`, `screens`, `screens::catalogue`
 - **`screens::figure`** `crates/game_client/src/screens/figure.rs`: Where a look draws the player's own character (`Figure`): what way it is turned, and the drag that turns it.
   - used by: `character::portrait`, `screens`, `screens::view`
+- **`screens::hover`** `crates/game_client/src/screens/hover.rs`: The colour over the slot of a screen that is under the pointer (`SlotLook::hover`): a slot of the player's or of a container, of a grid, what a grid makes, a recipe, an item of the catalogue, a tab, empty or not.
+  - uses: `screens::book`, `screens::view`, `ui::look`
+  - used by: `screens`
 - **`screens::made`** `crates/game_client/src/screens/made.rs`: What the grid of the open screen makes of what lies in it (ADR 0092), shown in the look's `Made` element and asked of the server by a click or a drag.
   - uses: `game_voxel::item`, `game_content::items`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::screens::definition`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::pick`, `screens::slots`, `screens::view`, `texts`, `ui::theme`
   - used by: `screens`, `screens::book`, `screens::server`, `screens::tip`, `screens::view`
@@ -2206,7 +2212,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `screens::tip`
 - **`screens::view`** `crates/game_client/src/screens/view.rs`: A look as `bevy_ui` nodes, and what keeps them in step with the screen's state.
   - uses: `game_content::screens`, `game_content::screens::look`, `menu::escape`, `net::pre_game`, `player::camera`, `screens`, `screens::book`, `screens::catalogue`, `screens::figure`, `screens::made`, `screens::shelf`, `screens::state`, `texts`, `ui::button`, `ui::button::face`, `ui::fit`, `ui::look`, `ui::origin`, `ui::scale`, `ui::theme`
-  - used by: `looks`, `menu::block_bar`, `screens`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::shelf`, `screens::slots` and 1 more
+  - used by: `looks`, `menu::block_bar`, `screens`, `screens::book`, `screens::catalogue`, `screens::hover`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::shelf` and 2 more
 - **`search`** `crates/game_client/src/search.rs`: Finding things by words a player types, and putting them in the order a reader expects.
   - used by: `menu::search`, `menu::solo::view`, `ui::choice`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
@@ -2586,7 +2592,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `looks`, `previews`, `ui`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::button::face`, `ui::button::passage`, `ui::theme`
-  - used by: `debug::remote::menu`, `looks`, `menu::options::keys`, `previews`, `screens`, `screens::view`, `sounds::interface`, `ui`, `ui::appear`, `ui::button::face`, `ui::cycler`, `ui::long` and 3 more
+  - used by: `debug::remote::menu`, `debug::remote::misplaced`, `looks`, `menu::options::keys`, `previews`, `screens`, `screens::view`, `sounds::interface`, `ui`, `ui::appear`, `ui::button::face`, `ui::cycler` and 4 more
 - **`ui::button::face`** `crates/game_client/src/ui/button/face.rs`: What a button shows of its state, in a menu as in a screen of a pack: `ButtonFace` is that state, read from the widget and then painted, as the theme's colour and as the texture a look gives it.
   - uses: `game_content::screens::look`, `ui::button`, `ui::button::passage`, `ui::theme`
   - used by: `looks`, `screens::view`, `ui::button`, `ui::button::passage`
@@ -2612,7 +2618,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `ui::choice`, `ui::popup`, `ui::recall`, `ui::scroll`
 - **`ui::look`** `crates/game_client/src/ui/look.rs`: What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours.
   - uses: `game_content::screens::effects`, `game_content::screens::look`, `ui::theme`
-  - used by: `hud`, `looks`, `menu::block_bar`, `screens::pick`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `ui::appear`, `ui::button::passage`, `ui::responsive`
+  - used by: `hud`, `looks`, `menu::block_bar`, `screens::hover`, `screens::pick`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `ui::appear`, `ui::button::passage`, `ui::responsive`
 - **`ui::origin`** `crates/game_client/src/ui/origin.rs`: On a node drawn from a look: the element it is, for the inspector of the interface (`debug::interface`).
   - uses: `game_content::screens::look`, `game_content::screens::provenance`
   - used by: `debug::interface`, `looks`, `looks::actions`, `looks::choices`, `screens::view`

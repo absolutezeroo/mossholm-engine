@@ -1,7 +1,7 @@
 // Mossholm | create
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 210, veil: "151718", from: (x: 20, y: 0)),
+    appears: (ms: 210, veil: "152125", from: (x: 20, y: 0)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,18 +12,18 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "0a171bb0", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
                 layout: (
                     direction: Column,
-                    width: Percent(94),
+                    width: Percent(96),
                     max_width: Px(1150),
-                    height: Percent(94),
+                    height: Percent(95),
                     gap: 10,
-                    padding: 22,
+                    padding: 20,
                     responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
                 ),
                 image: "mh_shell",
@@ -69,7 +69,7 @@
                                             (kind: Text(value: "mode")),
                                         ],
                                     ),
-                                    (kind: Text(color: "cbc6b6", value: "mode-note", size: 15)),
+                                    (kind: Text(color: "c4d2c8", value: "mode-note", size: 15)),
                                     (
                                         kind: Button(on_click: [Do("allow-cheats")]),
                                         layout: (width: Percent(100), height: Px(44)),
@@ -79,7 +79,7 @@
                                         ],
                                     ),
                                     (
-                                        kind: Text(color: "cbc6b6", text: "mossholm.create.cheats_note", size: 15),
+                                        kind: Text(color: "c4d2c8", text: "mossholm.create.cheats_note", size: 15),
                                         layout: (responsive: [(when: (max_height: 420), hidden: true)]),
                                     ),
                                     (
@@ -91,7 +91,7 @@
                                         ],
                                     ),
                                     (
-                                        kind: Text(color: "cbc6b6", text: "mossholm.create.on_death_note", size: 15),
+                                        kind: Text(color: "c4d2c8", text: "mossholm.create.on_death_note", size: 15),
                                         layout: (responsive: [(when: (max_height: 420), hidden: true)]),
                                     ),
                                     (
@@ -128,7 +128,7 @@
                             ),
                         ],
                     ),
-                    (kind: Text(value: "error", color: "ffad99", size: 18), layout: (max_width: Percent(100))),
+                    (kind: Text(value: "error", color: "ffad8e", size: 18), layout: (max_width: Percent(100))),
                     (
                         kind: Panel,
                         layout: (width: Percent(100), center: true, gap: 18),

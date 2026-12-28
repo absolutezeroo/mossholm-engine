@@ -8,7 +8,7 @@ use game_content::screens::Screen;
 use game_content::test_support::shipped;
 use game_protocol::{BoundedList, Container, ItemId, SlotAction, SlotChange, UiToClient};
 
-use super::super::super::slots::{SlotContent, fill_slots};
+use super::super::super::slots::{EmptySlots, SlotContent, fill_slots};
 use super::super::{Dragged, click_slot, keep};
 use super::*;
 use crate::net::inventory::ScreenRequest;
@@ -46,6 +46,7 @@ impl Bench {
             .init_resource::<Picked>()
             .init_resource::<Dragged>()
             .init_resource::<ItemIcons>()
+            .init_resource::<EmptySlots>()
             .init_resource::<UiTheme>()
             .add_message::<ScreenRequest>()
             .add_observer(click_slot)

@@ -137,10 +137,10 @@ fn dressed(menus: &Menus) -> Vec<Dressed> {
     found
 }
 
-/// The buttons that were written out by hand, each with its four textures, before they had a style; then what a world's
-/// row opens, and its question, which always had one.
+/// The buttons of the shipped menus have the style of what they are for, whole: its texture, its slice, and the colour of the
+/// words in it. Which colour is the pack's affair, the same on every button of a style.
 #[test]
-fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
+fn the_shipped_buttons_wear_the_style_of_what_they_are_for() {
     let (menus, _, errors) = load(&content::default_content_dir());
     assert_eq!(errors, Vec::<String>::new());
     let found: Vec<Dressed> = dressed(&menus)
@@ -149,48 +149,64 @@ fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
         // Never written by hand: it came after the styles.
         .filter(|(menu, ..)| menu != game_content::screens::CHOICES)
         .collect();
-    let (action, soft) = (Some("102321"), None);
-    let quit = Some("ffc3b5");
-    let expected = [
-        ("create", "cancel", "soft", soft),
-        ("create", "create", "action", action),
-        ("death", "come-back", "action", action),
-        ("loading", "cancel-loading", "soft", soft),
-        ("multiplayer", "back", "soft", soft),
-        ("multiplayer", "join", "action", action),
-        ("options", "done", "action", action),
-        ("pause", "resume", "action", action),
-        ("pause", "open-lan", "soft", soft),
-        ("pause", "options", "soft", soft),
-        ("pause", "quit-to-title", "soft", soft),
-        ("pause", "quit-to-title", "soft", soft),
-        ("solo", "new-world", "action", action),
-        ("solo", "back", "soft", soft),
-        ("solo", "clear-search", "soft", soft),
-        ("solo", "reverse-order", "soft", soft),
-        ("solo", "confirm-rename", "action", action),
-        ("solo", "cancel-rename", "soft", soft),
-        ("solo", "play", "action", action),
-        ("solo", "open", "soft", soft),
-        ("solo", "rename", "soft", soft),
-        ("solo", "copy", "soft", soft),
-        ("solo", "show-folder", "soft", soft),
-        ("solo", "delete", "soft", Some("ffaf96")),
-        ("title", "solo", "action", action),
-        ("title", "multiplayer", "soft", soft),
-        ("title", "options", "soft", soft),
+    let ink = |menu: &str, does: &str| {
+        let button = found
+            .iter()
+            .find(|(of, what, ..)| of == menu && what == does);
+        button.and_then(|(.., colors)| colors.first().cloned().flatten())
+    };
+    let action = ink("solo", "play");
+    assert!(
+        action.is_some(),
+        "the words on the bright button have a colour of their own"
+    );
+    let soft: Option<String> = None;
+    let (quit, delete) = (ink("title", "quit"), ink("solo", "delete"));
+    assert!(
+        quit.is_some() && delete.is_some(),
+        "what cannot be undone is told apart"
+    );
+    let expected: [(&str, &str, &str, Option<String>); 28] = [
+        ("create", "cancel", "soft", soft.clone()),
+        ("create", "create", "action", action.clone()),
+        ("death", "come-back", "action", action.clone()),
+        ("loading", "cancel-loading", "soft", soft.clone()),
+        ("multiplayer", "back", "soft", soft.clone()),
+        ("multiplayer", "join", "action", action.clone()),
+        ("options", "done", "action", action.clone()),
+        ("pause", "resume", "action", action.clone()),
+        ("pause", "open-lan", "soft", soft.clone()),
+        ("pause", "options", "soft", soft.clone()),
+        ("pause", "quit-to-title", "soft", soft.clone()),
+        ("pause", "quit-to-title", "soft", soft.clone()),
+        ("solo", "new-world", "action", action.clone()),
+        ("solo", "back", "soft", soft.clone()),
+        ("solo", "clear-search", "soft", soft.clone()),
+        ("solo", "reverse-order", "soft", soft.clone()),
+        ("solo", "confirm-rename", "action", action.clone()),
+        ("solo", "cancel-rename", "soft", soft.clone()),
+        ("solo", "play", "action", action.clone()),
+        ("solo", "open", "soft", soft.clone()),
+        ("solo", "rename", "soft", soft.clone()),
+        ("solo", "copy", "soft", soft.clone()),
+        ("solo", "show-folder", "soft", soft.clone()),
+        ("solo", "delete", "soft", delete),
+        ("title", "solo", "action", action.clone()),
+        ("title", "multiplayer", "soft", soft.clone()),
+        ("title", "options", "soft", soft.clone()),
         ("title", "quit", "soft", quit),
-    ]
-    .map(|(menu, does, style, color)| {
-        (
+    ];
+    for (menu, does, style, color) in expected {
+        let button = (
             menu.to_owned(),
             does.to_owned(),
             format!("mossholm_survival:mh_{style}"),
             Some(4),
-            vec![color.map(str::to_owned)],
-        )
-    });
-    assert_eq!(found, expected);
+            vec![color],
+        );
+        assert!(found.contains(&button), "no {button:?} in {found:#?}");
+    }
+    assert!(found.iter().all(|(_, _, _, slice, _)| *slice == Some(4)));
 }
 
 /// A folder and what is in it, copied.
@@ -280,7 +296,8 @@ fn image_of_one_pixel(path: &Path) {
     ::image::RgbaImage::new(1, 1).save(path).unwrap();
 }
 
-/// Solo's four questions, by the condition each is shown on: the actions of its buttons, and its pictures.
+/// Solo's four questions, by the condition each is shown on: the actions of its buttons, and its pictures. The new name of a
+/// world is asked by a form of its own, not by the component they share.
 fn questions(menus: &Menus) -> Vec<(String, Vec<String>, Vec<String>)> {
     fn inside(element: &Element, does: &mut Vec<String>, pictures: &mut Vec<String>) {
         match &element.kind {
@@ -300,6 +317,7 @@ fn questions(menus: &Menus) -> Vec<(String, Vec<String>, Vec<String>)> {
     fn gather(element: &Element, found: &mut Vec<(String, Vec<String>, Vec<String>)>) {
         if let Some(asked) = element.visible_if.as_deref()
             && asked.starts_with("ask-")
+            && asked != "ask-rename"
         {
             let (mut does, mut pictures) = (Vec::new(), Vec::new());
             inside(element, &mut does, &mut pictures);

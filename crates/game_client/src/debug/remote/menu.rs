@@ -11,11 +11,12 @@
 //! next answer has it), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu's quit
 //! button does). The pause menu opens with Escape: `game/key {"key": "Escape"}`.
 //!
-//! Returns `{state, screen, phase, notice, buttons, settings}`: the `AppState` (`title`, `session`,
+//! Returns `{state, screen, phase, notice, buttons, misplaced, settings}`: the `AppState` (`title`, `session`,
 //! `leaving`), the screen shown (on the title `main`, `solo`, `create_world`, `multiplayer`,
 //! `options`; in game `pause` while the pause menu is open, `options` once opened from it) else `null`, the `ClientPhase` in a session (`offline`,
 //! `connecting`, `awaiting_announce`, `loading_content`, `in_game`) else `null`, the title's
-//! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name) and
+//! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name), those that are
+//! out of the window, cut or under another (`{name, why}`, [`super::misplaced`]) and
 //! the options' rows (`{name, value, error}`), as they were before this request acted: a value
 //! refused is the row's `error` in the next answer.
 
@@ -26,6 +27,7 @@ use bevy_remote::{BrpError, BrpResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::misplaced::{Buttons, Misplaced};
 use super::{add_method, invalid_params, parse_params, to_result};
 use crate::ClientPhase;
 use bevy::text::{EditableText, TextEdit};
@@ -90,6 +92,7 @@ pub struct Answer {
     pub phase: Option<&'static str>,
     pub notice: Option<String>,
     pub buttons: Vec<ButtonJson>,
+    pub misplaced: Vec<Misplaced>,
     pub settings: Vec<RowJson>,
 }
 
@@ -166,6 +169,7 @@ fn menu(
     phase: Option<Res<'_, State<ClientPhase>>>,
     notice: Option<Res<'_, MenuNotice>>,
     buttons: Query<'_, '_, (Entity, &UiButton, Has<InteractionDisabled>)>,
+    placed: Buttons<'_, '_>,
     mut fields: Query<'_, '_, (&UiField, &mut EditableText)>,
     mut console: Query<'_, '_, &mut EditableText, (With<ConsoleField>, Without<UiField>)>,
     rows: Query<'_, '_, (Entity, &SettingRow)>,
@@ -251,6 +255,7 @@ fn menu(
         phase: phase.map(|phase| phase_name(*phase.get())),
         notice: notice.map(|notice| notice.0.clone()),
         buttons: listed,
+        misplaced: placed.misplaced(),
         settings,
     })
 }
@@ -308,6 +313,7 @@ mod tests {
             answer["buttons"],
             json!([{"name": "quit", "disabled": true}, {"name": "solo", "disabled": false}])
         );
+        assert_eq!(answer["misplaced"], json!([]));
         assert_eq!(app.world().resource::<Activated>().0, ["solo"]);
     }
 

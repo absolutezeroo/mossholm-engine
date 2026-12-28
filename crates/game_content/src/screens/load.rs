@@ -1230,6 +1230,7 @@ impl<'a> LookCheck<'a> {
             &slot.background,
             &slot.border,
             &slot.picked,
+            &slot.hover,
             &slot.count_color,
             &slot.wear_color,
             &slot.cooldown_color,

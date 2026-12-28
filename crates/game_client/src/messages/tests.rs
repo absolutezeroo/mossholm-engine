@@ -111,6 +111,31 @@ fn a_message_is_read_then_goes() {
     assert_eq!(app.world().resource::<InputFocus>().get(), Some(button));
 }
 
+/// The words of `text`, and how each node from it to its root was laid out, for a test that fails.
+fn laid_out(app: &App, text: Entity) -> String {
+    let world = app.world();
+    let mut told = format!("{:?}", world.get::<Text>(text).map(|text| &text.0));
+    let measured = world.get::<bevy::text::TextLayoutInfo>(text);
+    told += &format!(", drawn in {:?}", measured.map(|info| info.size));
+    let mut next = Some(text);
+    while let Some(entity) = next {
+        let node = world.get::<ComputedNode>(entity).unwrap();
+        let at = world.get::<Node>(entity).unwrap();
+        let since = world.entity(entity).get_ref::<Node>().unwrap().added();
+        told += &format!(
+            "\n  {entity} of {:?}: {:?}, {:?} by {:?}, at most {:?}, scale {}, built at {since:?}",
+            world.read_change_tick(),
+            node.size(),
+            at.width,
+            at.height,
+            at.max_width,
+            node.inverse_scale_factor()
+        );
+        next = world.get::<ChildOf>(entity).map(ChildOf::parent);
+    }
+    told
+}
+
 /// As every pack draws them, with the longest words, in every window.
 #[test]
 fn three_long_messages_are_whole_in_every_window() {
@@ -138,7 +163,8 @@ fn three_long_messages_are_whole_in_every_window() {
         assert_eq!(texts.len(), 3, "{size}");
         for text in texts {
             let place = bounds(&app, text);
-            assert!(!place.is_empty(), "{size}");
+            // Failed before: a text that may shrink had no size, and a message was as wide as its picture.
+            assert!(!place.is_empty(), "{size}: {}", laid_out(&app, text));
             assert!(
                 window.contains(place.min) && window.contains(place.max),
                 "{size}: {place:?}"

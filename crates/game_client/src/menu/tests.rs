@@ -699,6 +699,8 @@ fn with_actions() -> App {
     let mut app = app();
     app.insert_resource(Menus::default())
         .init_resource::<Asked>()
+        // Bevy's sliders and fields read it at each press of the mouse.
+        .init_resource::<bevy::ui::UiScale>()
         .add_observer(
             |request: On<'_, '_, SoloRequest>, mut asked: ResMut<'_, Asked>| {
                 if *request.event() != SoloRequest::Refresh {
@@ -802,6 +804,8 @@ fn click(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerB
         hit: hit.clone(),
         count: 1,
     });
+    // As the picking's own commands do: the button is pressed before the click is told.
+    world.flush();
     world.trigger(PointerClick {
         entity,
         pointer: pointer.clone(),
@@ -810,6 +814,7 @@ fn click(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerB
         duration: std::time::Duration::ZERO,
         count: 1,
     });
+    world.flush();
     if world.get_entity(entity).is_ok() {
         world.trigger(PointerRelease {
             entity,
@@ -836,6 +841,8 @@ fn a_right_click_on_a_row_opens_what_may_be_done() {
     assert_eq!(on(&app), "rename:b");
     escape(&mut app);
 
+    // After a left click too: what was pressed before says nothing of this press.
+    click(&mut app, words, PointerButton::Primary);
     let play = named(&mut app, "play:c");
     click(&mut app, play, PointerButton::Secondary);
     assert_eq!(on(&app), "rename:c");

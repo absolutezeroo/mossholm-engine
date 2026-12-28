@@ -7,14 +7,14 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(710), padding: 24),
+                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(680), padding: 24),
                 image: "mh_shell",
                 slice: 12,
                 children: [
-                    (kind: Text(text: "mossholm.display.question", size: 30, color: "fff0ca"), layout: (max_width: Percent(100))),
+                    (kind: Text(text: "mossholm.display.question", size: 30, color: "ffe2ae"), layout: (max_width: Percent(100))),
                     (kind: Image(texture: "gv_clock"), layout: (width: Px(34), height: Px(34))),
                     (
-                        kind: Status(color: "ffe1a3", size: 18),
+                        kind: Status(color: "ffdb99", size: 18),
                         frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
                         layout: (padding: 9, max_width: Percent(100)),
                     ),

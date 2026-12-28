@@ -106,6 +106,37 @@ fn opened(ready: bool) -> App {
     app
 }
 
+/// A slot that a look builds takes the colour of its element, over the screen's.
+#[test]
+fn a_slot_of_a_look_says_its_colour_under_the_pointer() {
+    let grid = r#"SlotGrid(group: "bag", columns: 2"#;
+    let look = LOOK.replace(grid, &format!(r#"{grid}, slot: (hover: "ff000080")"#));
+    let look = look.replacen("(root:", r#"(slot: (hover: "00ff0080"), root:"#, 1);
+    let mut app = app();
+    app.add_observer(super::hover::highlight);
+    let screen = Arc::new(screens_of(&look).remove("ns:demo").expect("the screen"));
+    let mut commands = app.world_mut().commands();
+    open(&mut commands, "ns:demo".to_owned(), screen, Vec::new());
+    app.world_mut().flush();
+    let world = app.world_mut();
+    let mut slots = world.query_filtered::<Entity, With<SlotNode>>();
+    let slot = slots.iter(world).next().expect("a slot");
+    let inside = |app: &App| -> Vec<Color> {
+        let children = app.world().get::<Children>(slot);
+        let colours = children.into_iter().flatten();
+        colours
+            .filter_map(|&child| app.world().get::<BackgroundColor>(child))
+            .map(|colour| colour.0)
+            .collect()
+    };
+    assert!(inside(&app).is_empty());
+    app.world_mut().entity_mut(slot).insert(Hovered(true));
+    let red = Color::from(Srgba::hex("ff000080").expect("a colour"));
+    assert_eq!(inside(&app), [red]);
+    app.world_mut().entity_mut(slot).insert(Hovered(false));
+    assert!(inside(&app).is_empty());
+}
+
 fn element(app: &mut App, name: &str) -> Entity {
     let mut elements = app.world_mut().query::<(Entity, &ViewElement)>();
     elements
