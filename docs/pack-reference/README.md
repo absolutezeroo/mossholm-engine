@@ -11,6 +11,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`block_tags/<name>.ron`](block-tags.md) | A named group of blocks. |
 | [`families/<name>.ron`](families.md) | Block files written from one description (`cargo xtask families`). |
 | [`items/<name>.ron`](items.md) | An item. |
+| [`worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
 | [`item_tags/<name>.ron`](item-tags.md) | A named group of items. |
 | [`loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it. |
 | [`recipes/<name>.ron`](recipes.md) | What is made of what, laid in a grid. |
@@ -47,7 +48,9 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/ui/lying.ron`](lying.md) | What the stacks that lie in the world look and sound like. |
 | [`assets/ui/items.ron`](every-item.md) | What every item sounds and looks like when something happens to it. |
+| [`assets/ui/styles.ron`](styles.md) | Named looks of the elements of the menus, and named colours. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
+| [`assets/ui/components/<name>.ron`](ui-components.md) | Elements put together once, for the menus that use them. |
 | [`assets/catalogue/<name>.ron`](catalogue.md) | A tab of the catalogue, from which the players of some modes take any item. |
 | [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game of the player's gauges. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |
