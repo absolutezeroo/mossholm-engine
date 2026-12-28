@@ -16,6 +16,7 @@ mod mining;
 mod mode;
 mod picking;
 mod throwing;
+mod touching;
 
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};

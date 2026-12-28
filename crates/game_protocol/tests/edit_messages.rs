@@ -8,8 +8,8 @@
 mod wire;
 
 use game_protocol::{
-    ClientIntent, Edit, EditResult, EmoteName, MAX_EMOTE_NAME_BYTES, PlaceAim, VIEW_DISTANCE_MAX,
-    VIEW_DISTANCE_MIN, WorldToClient,
+    ClientIntent, CreatureId, Edit, EditResult, EmoteName, MAX_EMOTE_NAME_BYTES, PlaceAim,
+    VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, ItemTypeId};
 use proptest::prelude::*;
@@ -180,6 +180,19 @@ proptest! {
     ) {
         let at = at.map(|(x, y, z)| BlockPos::new(x, y, z));
         let msg = ClientIntent::UseItem { tick, item: ItemTypeId(item), at };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
+    fn use_on_roundtrip(
+        tick in any::<u32>(),
+        item in proptest::option::of(any::<u16>()),
+        creature in any::<u32>(),
+    ) {
+        let (item, creature) = (item.map(ItemTypeId), CreatureId(creature));
+        let msg = ClientIntent::UseOn { tick, item, creature };
         let bytes = encode(&msg);
         prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
         prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
@@ -569,6 +582,22 @@ fn golden_wire_format() {
                 tick: 1000,
                 item: ItemTypeId(300),
                 at: None,
+            },
+        ),
+        (
+            "use item 300 on the creature 5",
+            ClientIntent::UseOn {
+                tick: 1000,
+                item: Some(ItemTypeId(300)),
+                creature: CreatureId(5),
+            },
+        ),
+        (
+            "use an empty hand on the creature 300",
+            ClientIntent::UseOn {
+                tick: 1000,
+                item: None,
+                creature: CreatureId(300),
             },
         ),
     ];

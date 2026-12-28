@@ -145,7 +145,8 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `bucket.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
 `gold_ingot.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
-`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
+`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`), and so are `hay.png` and `seeds.png`
+(`tools/item_pictures/fodder.py`).
 
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 

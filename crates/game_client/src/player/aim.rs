@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_content::recipes::{InHand, WorkedTable};
-use game_protocol::{Edit, PlaceAim};
+use game_protocol::{CreatureId, Edit, PlaceAim};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Face,
     appearance::Moved,
@@ -13,6 +13,7 @@ use game_voxel::{
     spatial::{RayCell, RayHit, raycast_cells},
 };
 
+use crate::creatures::Creatures;
 use crate::player::camera::{CameraTarget, OrbitCamera};
 use crate::player::control::{Hotbar, Mining, OwnMode, SelectedBlock};
 use crate::player::correction::EasedCorrection;
@@ -33,9 +34,14 @@ pub struct TargetedBlock(pub Option<RayHit>);
 #[derive(Resource, Default, PartialEq, Eq, Debug)]
 pub struct TargetedSource(pub Option<(BlockPos, BlockId)>);
 
+/// The creature under the crosshair, nearer than any block and within reach (ADR 0102).
+#[derive(Resource, Default, PartialEq, Eq, Debug)]
+pub struct TargetedCreature(pub Option<CreatureId>);
+
 pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<TargetedBlock>(app);
     crate::session::reset_on_leave::<TargetedSource>(app);
+    crate::session::reset_on_leave::<TargetedCreature>(app);
     keep_aiming(app);
     app.add_systems(
         Update,
@@ -48,6 +54,7 @@ pub fn plugin(app: &mut App) {
 fn keep_aiming(app: &mut App) {
     app.init_resource::<TargetedBlock>()
         .init_resource::<TargetedSource>()
+        .init_resource::<TargetedCreature>()
         .add_systems(
             RunFixedMainLoop,
             // After the camera has been placed for this frame. No aiming from the F4 free
@@ -79,7 +86,12 @@ fn update_target(
         Option<Res<'_, Recipes>>,
     ),
     (mode, tick): (OwnMode<'_, '_>, Option<Res<'_, Tick>>),
-    (mut targeted, mut source): (ResMut<'_, TargetedBlock>, ResMut<'_, TargetedSource>),
+    creatures: Option<Res<'_, Creatures>>,
+    (mut targeted, mut source, mut creature): (
+        ResMut<'_, TargetedBlock>,
+        ResMut<'_, TargetedSource>,
+        ResMut<'_, TargetedCreature>,
+    ),
 ) {
     let (Ok(camera), Ok((target, correction, body))) = (cameras.single(), targets.single()) else {
         return;
@@ -97,6 +109,12 @@ fn update_target(
     targeted.0 = aim(from, dir, eye, reach, |p| {
         chunks::ray_cell(&world, &blocks.0, p)
     });
+    let nearer = creatures.and_then(|creatures| {
+        let from = ray_start(from, dir, eye);
+        let most = targeted.0.map_or(f32::INFINITY, |hit| hit.distance);
+        creatures.aimed((from, dir, most), (eye, reach), &bodies)
+    });
+    creature.set_if_neq(TargetedCreature(nearer));
     let item = (selected.zip(hotbar))
         .and_then(|(selected, hotbar)| hotbar.in_use(selected.0))
         .map(|hand| hand.item);
@@ -299,12 +317,16 @@ pub fn aim<'a>(
     reach: f32,
     cell_of: impl FnMut(BlockPos) -> RayCell<'a>,
 ) -> Option<RayHit> {
-    let start = (eye - camera).dot(dir).max(0.0);
-    let origin = camera + dir * start;
+    let origin = ray_start(camera, dir, eye);
     // `origin` is the ray point closest to the eye, so a block within reach is entered less
     // than `reach` + √3 (block diagonal) from it.
     let hit = raycast_cells(origin.into(), dir.into(), reach + 2.0, cell_of)?;
     within_reach(eye, hit.block, reach).then_some(hit)
+}
+
+/// Where the ray of the camera begins to meet things: at the depth of the character's `eye`.
+fn ray_start(camera: Vec3, dir: Vec3, eye: Vec3) -> Vec3 {
+    camera + dir * (eye - camera).dot(dir).max(0.0)
 }
 
 /// The aim of a placement against `hit` with the camera turned by `yaw` and `pitch` (radians,
@@ -653,6 +675,7 @@ mod tests {
                 // Its own eyes and reach, not the ordinary player's.
                 .insert_resource(crate::units::tall_body())
                 .init_resource::<TargetedBlock>()
+                .init_resource::<TargetedCreature>()
                 .init_resource::<TargetedSource>();
             app.world_mut().spawn((
                 CameraTarget,

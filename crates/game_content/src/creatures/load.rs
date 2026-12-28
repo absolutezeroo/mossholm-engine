@@ -11,8 +11,9 @@ use super::{
     CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling,
     GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
     MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
-    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_WORTHS,
-    PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, VOICE_EVERY_S_RANGE, Voice,
+    MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS,
+    MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, PackCreatures,
+    SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice,
     WITHIN_RANGE, Who, Worth,
 };
 use crate::between::Between;
@@ -22,6 +23,7 @@ use crate::gauges::{
     AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges, ShownTo,
     problems,
 };
+use crate::items::ItemTags;
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
@@ -37,6 +39,7 @@ struct Written<'a> {
 /// What the files of creatures may name.
 struct Known<'a> {
     loaded: &'a LoadedPacks,
+    items: &'a ItemTags,
     bodies: BTreeSet<&'a str>,
     /// Every creature with a file, one that is not read too: what names it is not at fault.
     kinds: BTreeSet<String>,
@@ -50,6 +53,7 @@ struct Known<'a> {
 pub fn load_creatures<S: AsRef<str>>(
     packs: &[CreatureSource<'_, S>],
     loaded: &LoadedPacks,
+    items: &ItemTags,
 ) -> Result<PackCreatures, LoadError> {
     let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
     let needs: BTreeMap<&str, BTreeSet<String>> = packs
@@ -60,6 +64,7 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut errors = Vec::new();
     let mut known = Known {
         loaded,
+        items,
         bodies: loaded.bodies.iter().map(|(name, _)| name).collect(),
         kinds: BTreeSet::new(),
         tags: BTreeMap::new(),
@@ -292,6 +297,9 @@ impl Checks<'_> {
                 self.refuse(format!("`does`: two are named `{}`", deed.name));
             }
         }
+        self.count("takes", file.takes.len(), 0..=MAX_TAKES);
+        let mut takes = file.takes;
+        self.all_takes(&mut takes, &does, known, &mut own);
         if own.tests > MAX_CREATURE_TESTS {
             self.refuse(format!(
                 "{} tests in all, at most {MAX_CREATURE_TESTS}",
@@ -315,6 +323,7 @@ impl Checks<'_> {
             voice,
             heeds,
             does,
+            takes,
             ways,
         })
     }
@@ -388,7 +397,12 @@ impl Checks<'_> {
         self.call_name(&format!("{at}.call"), call);
         match of {
             Who::OneOf(_) | Who::Group => self.who(&format!("{at}.of"), of, known, own),
-            Who::Player | Who::Cause(_) | Who::Leader => {
+            Who::Player
+            | Who::Cause(_)
+            | Who::Leader
+            | Who::Trusted(_)
+            | Who::Stranger(_)
+            | Who::Holding(_) => {
                 self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
             }
         }
@@ -556,7 +570,9 @@ impl Checks<'_> {
             when: _,
         } = feeling;
         match of {
-            Who::Player | Who::OneOf(_) => self.who(&format!("{at}.of"), of, known, own),
+            Who::Player | Who::OneOf(_) | Who::Trusted(_) | Who::Stranger(_) | Who::Holding(_) => {
+                self.who(&format!("{at}.of"), of, known, own);
+            }
             Who::Cause(_) => self.refuse(format!(
                 "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
             )),
@@ -584,6 +600,15 @@ impl Checks<'_> {
         match who {
             Who::Player => {}
             Who::OneOf(names) => self.kinds_of(at, names, known),
+            Who::Holding(names) => self.items_of(at, names, known),
+            Who::Trusted(trust) | Who::Stranger(trust) => {
+                if !(1..=MAX_TRUST).contains(trust) {
+                    let trust = f64::from(*trust) / 1000.0;
+                    self.refuse(format!(
+                        "`{at}`: a trust of {trust}, expected above 0, to 100"
+                    ));
+                }
+            }
             Who::Leader | Who::Group => {
                 if own.group.is_empty() {
                     self.refuse(format!("`{at}`: it keeps to nobody without `group`"));
@@ -629,6 +654,115 @@ impl Checks<'_> {
             }
         }
         *names = kinds.into_iter().collect();
+    }
+
+    /// The rules of what may be done to it, whose deeds are among `does`.
+    fn all_takes(&mut self, takes: &mut [Takes], does: &[Deed], known: &Known<'_>, own: &mut Own) {
+        let mut names = BTreeSet::new();
+        let mut items = BTreeSet::new();
+        for rule in takes.iter_mut() {
+            self.takes(rule, does, known, own);
+            if !names.insert(rule.name.clone()) {
+                self.refuse(format!("`takes`: two are named `{}`", rule.name));
+            }
+            items.extend(rule.of.iter().cloned());
+        }
+        if items.len() > MAX_TAKEN_ITEMS {
+            let count = items.len();
+            self.refuse(format!(
+                "`takes`: {count} items in all, at most {MAX_TAKEN_ITEMS}"
+            ));
+        }
+        for deed in does.iter().filter(|deed| deed.asked) {
+            let asks = |rule: &Takes| rule.does.as_ref() == Some(&deed.name);
+            if !takes.iter().any(asks) {
+                let name = &deed.name;
+                self.refuse(format!(
+                    "`does`: `{name}` is `asked`, and no rule of `takes` asks for it"
+                ));
+            }
+        }
+    }
+
+    fn takes(&mut self, rule: &mut Takes, all: &[Deed], known: &Known<'_>, own: &mut Own) {
+        let Takes {
+            name,
+            of,
+            takes,
+            when,
+            trusts,
+            gauges,
+            trust,
+            does,
+        } = rule;
+        if !is_valid_pack_id(name) || name.len() > MAX_CREATURE_NAME_BYTES {
+            self.refuse(format!("`takes`: `{name}`, expected a name `[a-z0-9_]+`"));
+        }
+        let at = format!("takes.{name}");
+        if of.is_empty() {
+            if *takes > 0 {
+                self.refuse(format!("`{at}.takes`: an empty hand has nothing to take"));
+            }
+        } else {
+            self.items_of(&format!("{at}.of"), of, known);
+        }
+        if *takes > 64 {
+            self.refuse(format!("`{at}.takes` is {takes}, expected 0 to 64"));
+        }
+        if let Some(when) = when {
+            self.creature_test(&format!("{at}.when"), when, 1, known, own);
+        }
+        if !(0..=MAX_TRUST).contains(trusts) {
+            self.refuse(format!("`{at}.trusts`: expected 0 to 100"));
+        }
+        if trust.unsigned_abs() > MAX_TRUST.unsigned_abs() {
+            self.refuse(format!("`{at}.trust`: expected -100 to 100"));
+        }
+        self.count(&format!("{at}.gauges"), gauges.len(), 0..=MAX_TAKES_GAUGES);
+        for TakesGauge { gauge, by } in gauges {
+            self.own_gauge(&format!("{at}.gauges"), gauge, &own.gauges);
+            if *by == 0 {
+                self.refuse(format!("`{at}.gauges`: `{gauge}` by 0 changes nothing"));
+            }
+        }
+        if let Some(deed) = does
+            && !all.iter().any(|one| one.name == *deed)
+        {
+            self.refuse(format!(
+                "`{at}.does`: it has no deed `{deed}` among its `does`"
+            ));
+        }
+    }
+
+    /// Makes whole the items `names` names, its tags given as their members.
+    fn items_of(&mut self, at: &str, names: &mut Vec<String>, known: &Known<'_>) {
+        self.count(at, names.len(), 1..=MAX_CREATURE_NAMES);
+        let mut items = BTreeSet::new();
+        for name in names.iter() {
+            match name.strip_prefix('#') {
+                Some(tag) => {
+                    let Some(tag) = self.name(at, tag) else {
+                        continue;
+                    };
+                    match known.items.items(&tag) {
+                        Some(members) => items.extend(members.map(str::to_owned)),
+                        None => {
+                            self.refuse(format!("`{at}`: no pack has the tag `{tag}` of items"));
+                        }
+                    }
+                }
+                None => {
+                    let Some(item) = self.name(at, name) else {
+                        continue;
+                    };
+                    if known.loaded.items.id_of(&item).is_none() {
+                        self.refuse(format!("`{at}`: no pack has the item `{item}`"));
+                    }
+                    items.insert(item);
+                }
+            }
+        }
+        *names = items.into_iter().collect();
     }
 
     /// Makes whole the blocks `names` names, its tags given as their members.

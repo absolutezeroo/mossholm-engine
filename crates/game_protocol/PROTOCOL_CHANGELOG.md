@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v68 — 2026-12-28
+
+- What a player does to a creature (ADR 0102). A variant appended to `ClientIntent`: 20, `UseOn { tick, item, creature }`, a varint of 32 bits, an option of a varint of 16 bits, a varint of 32 bits. No answer: the creature's own events tell what comes of it.
+- A variant appended to `CreaturesToClient`: 1, `Takes { kind, items, bare }`, a string, a count of varints of 16 bits, 256 at most, and one raw byte, 0 or 1. It comes before the first creature of a kind on which something may be used.
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` and `edit_messages__golden_wire_format` (two lines added to each); `PROTOCOL_VERSION` 68: the LAN token request's and announcement's version byte becomes `44` (`tests/lan_golden.rs`).
+
 ## v67 — 2026-12-28
 
 - What an item in hand holds is opened as a container is (ADR 0088, amended). In the registry snapshot, a screen's group of slots may be `from: Held` (a new holder, 4, after the others), and a screen has none of it beside `from: Block`: the client refuses one that has. `CONTENT_HASH_VERSION` 36.

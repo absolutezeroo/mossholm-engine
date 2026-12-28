@@ -212,6 +212,7 @@ impl Creatures {
             born: row.born,
             saved: clock,
             gauges,
+            trusts: creature.mind.trusts().to_vec(),
         };
         let from = row.chunk.replace(chunk);
         Some(CreatureWrite {
@@ -322,6 +323,7 @@ impl Creatures {
         let number = self.put((id, held), comes)?;
         self.kept.here.insert(key, number);
         if let Some(creature) = self.all.get_mut(&number) {
+            creature.mind.remembers(record.trusts.clone());
             creature.row = Some(Row {
                 key,
                 chunk: Some(chunk),

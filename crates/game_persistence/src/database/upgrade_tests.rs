@@ -17,15 +17,15 @@ use sqlx::sqlite::SqliteConnection;
 use super::*;
 use crate::kill_harness::{ChildEnd, child_parameters, park, run_and_kill};
 use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint};
-use game_protocol::ItemId;
+use game_protocol::{ItemId, PlayerId};
 
 use crate::{
     ColumnKey, CreatureIndex, CreatureKey, CreatureRecord, FluidRecord, IdentityKey, LandGiven,
     LyingPlace, OwedChunk, OwedGive, OwedWhat, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
     StoredAside, StoredCapability, StoredCellData, StoredCooldown, StoredCreatures, StoredFluids,
     StoredGauge, StoredGrants, StoredLying, StoredMode, StoredPlayer, StoredStack, StoredStatus,
-    StoredTimed, StoredWork, SurfaceEntry, TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe,
-    latest_schema_version,
+    StoredTimed, StoredTrust, StoredWork, SurfaceEntry, TickBatch, TimedRecord, WorkRecord,
+    WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -50,11 +50,12 @@ const PLAYER_COOLDOWNS: i64 = 20_261_227_234_000;
 const BLOCK_FLUID: i64 = 20_261_228_120_000;
 const CREATURES: i64 = 20_261_228_150_000;
 const PLAYER_MODES: i64 = 20_261_228_170_000;
+const CREATURE_TRUST: i64 = 20_261_228_190_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 26] = [
+const MIGRATIONS: [(i64, &str); 27] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -159,11 +160,15 @@ const MIGRATIONS: [(i64, &str); 26] = [
         PLAYER_MODES,
         "475e7f4ea41906aecfd5e484fce03061ce74fa2f4de360b8d02d7a077d8dfb159f2a3060e8922b6d3b72df8046fcda34",
     ),
+    (
+        CREATURE_TRUST,
+        "0d186c159d519c101bbdac3b2827ae008211e25ceb4928d13ef68125a3ac3f075248ef86505d7c47ae010e4b4ec53e99",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 19] = [
+const ROWS: [(i64, &[&str]); 20] = [
     (
         WORLD,
         &[
@@ -299,6 +304,10 @@ const ROWS: [(i64, &[&str]); 19] = [
             "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
              VALUES (2, 'mossholm_survival:stone', 9, 4, 257, 5)",
         ],
+    ),
+    (
+        CREATURE_TRUST,
+        &["INSERT INTO creature_trust (creature, player, value, seen) VALUES (7, 1, 30500, 35)"],
     ),
 ];
 
@@ -590,6 +599,13 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                 gauge: "ns:hunger".to_owned(),
                 value: 7500,
             }],
+            trusts: (has(CREATURE_TRUST).then(|| StoredTrust {
+                player: PlayerId::new(1).unwrap(),
+                value: 30_500,
+                seen: 35,
+            }))
+            .into_iter()
+            .collect(),
         };
         creatures.creatures = vec![(CreatureKey::new(7).unwrap(), record)];
     }

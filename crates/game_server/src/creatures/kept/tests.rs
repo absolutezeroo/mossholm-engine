@@ -69,7 +69,7 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     assert_eq!((record.at, record.yaw), (feet(3, 0, 4), 777));
     assert_eq!((record.born, record.saved), (5000, 5000));
     assert_eq!(record.kind, "mossholm_survival:cow");
-    assert_eq!(record.gauges.len(), 2);
+    assert_eq!(record.gauges.len(), 3);
     let was = hunger(&creatures, &shipped, id);
 
     // A cow loses a quarter of a point of what fills it each second.

@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::log::warn;
 use bevy::prelude::Resource;
 use game_content::creatures::{Creature, PackCreatures};
-use game_protocol::CreatureName;
+use game_content::items::ItemRegistry;
+use game_protocol::{BoundedList, CreatureName, CreaturesToClient};
 use game_sim::{Bodies, BodyId, BodyState, Posture};
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
 use super::rules::Rules;
 use crate::mechanisms::{FlowRules, TouchRules};
@@ -31,6 +32,23 @@ impl Kind {
             posture,
         }
     }
+
+    /// What a client is told before the first of them: what may be used on one. `None`: nothing is.
+    pub(super) fn takes(&self) -> Option<CreaturesToClient> {
+        let rules = &self.rules.takes;
+        let items: BTreeSet<ItemTypeId> =
+            (rules.iter().flat_map(|rule| &rule.of).flatten().copied()).collect();
+        let bare = rules.iter().any(|rule| rule.of.is_none());
+        if items.is_empty() && !bare {
+            return None;
+        }
+        Some(CreaturesToClient::Takes {
+            kind: self.name.clone(),
+            // No more than the list takes: the content was checked.
+            items: BoundedList::new(items.into_iter().collect())?,
+            bare,
+        })
+    }
 }
 
 /// The creatures of the world's packs.
@@ -38,12 +56,12 @@ impl Kind {
 pub(crate) struct Kinds(Vec<Kind>);
 
 impl Kinds {
-    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks`, those of `hurts` harming who
-    /// is on them ([`what_hurts`]): the content was checked, so all of them.
+    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks` and of `items`, those of `hurts`
+    /// harming who is on them ([`what_hurts`]): the content was checked, so all of them.
     pub(crate) fn new(
         creatures: &PackCreatures,
         bodies: Option<&Bodies>,
-        blocks: Option<&BlockRegistry>,
+        (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
         hurts: &BTreeSet<BlockId>,
     ) -> Self {
         let kept: Vec<(CreatureName, BodyId, &Creature)> = (creatures.iter())
@@ -63,7 +81,7 @@ impl Kinds {
         let kinds = kept.iter().map(|(name, body, creature)| Kind {
             name: name.clone(),
             body: *body,
-            rules: Rules::new(creature, &ids, blocks, hurts),
+            rules: Rules::new(creature, &ids, (blocks, items), hurts),
         });
         Self(kinds.collect())
     }
@@ -124,6 +142,14 @@ mod tests {
             game_content::creatures::MAX_ACT_NAME_BYTES,
             game_protocol::MAX_ACT_NAME_BYTES
         );
+        assert_eq!(
+            game_content::creatures::MAX_TAKEN_ITEMS,
+            game_protocol::MAX_TAKEN_ITEMS
+        );
+        assert_eq!(
+            game_content::creatures::MAX_TRUST,
+            game_persistence::MAX_TRUST
+        );
     }
 
     /// The content was checked: no deed, nor anybody, is left out as it is made ready.
@@ -134,6 +160,7 @@ mod tests {
             assert_eq!(kind.name.as_str(), name);
             assert_eq!(kind.rules.does.len(), creature.does.len(), "{name}");
             assert_eq!(kind.rules.feels.len(), creature.feels.len(), "{name}");
+            assert_eq!(kind.rules.takes.len(), creature.takes.len(), "{name}");
             let measures = kind.rules.measures.len();
             assert_eq!(measures, creature.gauges.iter().len(), "{name}");
         }

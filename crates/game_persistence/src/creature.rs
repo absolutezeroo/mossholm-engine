@@ -1,11 +1,13 @@
 //! Creatures as the database keeps them (ADR 0096, migration `20261228150000_creatures`): one row each, in the
-//! chunk it stands in, with what it had of its gauges; and the pieces of land that were given theirs. Written by a
+//! chunk it stands in, with what it had of its gauges and whom it trusts (ADR 0102, migration
+//! `20261228190000_creature_trust`); and the pieces of land that were given theirs. Written by a
 //! tick ([`CreatureWrite`] and [`LandGiven`] in [`crate::TickBatch`]), read with a chunk
 //! ([`crate::ChunkLoads::try_load_creatures`]).
 //!
 //! A row says what was true at one time of the world's clock: what time did since is the server's to work out.
 //! One whose kind no pack has any more is left as it is, for the day the pack comes back.
 
+use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
 use crate::player::{MAX_GAUGE_NAME_LEN, valid_name};
@@ -17,6 +19,37 @@ pub const MAX_CREATURE_NAME_LEN: usize = MAX_GAUGE_NAME_LEN;
 pub const MAX_CHUNK_CREATURES: usize = 4096;
 /// The most gauges one creature is saved with.
 pub const MAX_CREATURE_SAVED_GAUGES: usize = 64;
+
+/// The most players one creature is saved with its trust of.
+pub const MAX_CREATURE_TRUSTS: usize = 8;
+/// The most a creature trusts a player, in thousandths.
+pub const MAX_TRUST: i32 = 100_000;
+
+/// How much a creature trusts a player.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StoredTrust {
+    pub player: PlayerId,
+    /// In thousandths, 1 to [`MAX_TRUST`].
+    pub value: i32,
+    /// The world's clock when that player last did something to it.
+    pub seen: u64,
+}
+
+impl StoredTrust {
+    fn valid(&self) -> bool {
+        (1..=MAX_TRUST).contains(&self.value)
+    }
+
+    /// A row read back, untrusted: `None` for one that no server writes.
+    pub(crate) fn from_db((player, value, seen): (i64, i64, i64)) -> Option<Self> {
+        let trust = Self {
+            player: PlayerId::new(u32::try_from(player).ok()?)?,
+            value: i32::try_from(value).ok()?,
+            seen: u64::try_from(seen).ok()?,
+        };
+        trust.valid().then_some(trust)
+    }
+}
 
 /// The number of a creature for as long as the world lasts, from 1: never given to another.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -49,6 +82,8 @@ pub struct CreatureRecord {
     pub saved: u64,
     /// What it had of its gauges then. One that is not named keeps its row.
     pub gauges: Vec<StoredGauge>,
+    /// The players it trusts, each once: all of them, one that is not there is forgotten.
+    pub trusts: Vec<StoredTrust>,
 }
 
 /// One change of a tick: the creature `key` is so at the end of it, in `chunk`; `None`: it is no more.
@@ -98,6 +133,10 @@ impl CreatureWrite {
             Some("too many gauges")
         } else if !record.gauges.iter().all(StoredGauge::valid) {
             Some("a gauge that is none")
+        } else if record.trusts.len() > MAX_CREATURE_TRUSTS {
+            Some("too many players trusted")
+        } else if !record.trusts.iter().all(StoredTrust::valid) {
+            Some("a trust that is none")
         } else {
             None
         }
@@ -133,6 +172,7 @@ pub(crate) fn creature_from_db(
         born: u64::try_from(born).ok()?,
         saved: u64::try_from(saved).ok()?,
         gauges: Vec::new(),
+        trusts: Vec::new(),
     };
     Some((CreatureKey::new(key)?, record))
 }
@@ -157,6 +197,21 @@ mod tests {
             (1, None, 0, 0, 0, 0, 0, 0),
         ] {
             assert_eq!(creature_from_db(refused.clone()), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_trust_no_server_writes_is_none() {
+        assert!(StoredTrust::from_db((1, 1, 0)).is_some());
+        assert!(StoredTrust::from_db((4_294_967_295, 100_000, 9)).is_some());
+        for refused in [
+            (0, 1, 0),
+            (1 << 32, 1, 0),
+            (1, 0, 0),
+            (1, 100_001, 0),
+            (1, 1, -1),
+        ] {
+            assert_eq!(StoredTrust::from_db(refused), None, "{refused:?}");
         }
     }
 }

@@ -19,7 +19,7 @@ mod pre_game;
 mod server_files;
 pub(crate) mod silence;
 
-pub(crate) use creatures::CreaturesTold;
+pub(crate) use creatures::{CreaturesTake, CreaturesTold};
 pub use pre_game::ClientPhase;
 pub(crate) use pre_game::Downloading;
 pub(crate) use pre_game::ServerPacks;

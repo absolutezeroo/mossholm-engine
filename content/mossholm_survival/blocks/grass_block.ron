@@ -14,4 +14,8 @@
         after: min(4),
         target_needs: [sky_open],
     ),
+    // Cut with a hoe: hay, and the soil until the grass comes back.
+    worked(rules: [
+        (by: (class: "mossholm_survival:hoe"), into: "mossholm_survival:dirt", above: clear, gives: "mossholm_survival:cut_grass"),
+    ]),
 ])

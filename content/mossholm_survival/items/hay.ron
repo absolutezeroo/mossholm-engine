@@ -1,0 +1,7 @@
+// The item `mossholm_survival:hay`: grass cut with a hoe (`worked` of `grass_block.ron`). What grazes eats it from the
+// hand (`takes` of its file in `creatures/`; ADR 0102).
+(
+    stack: (max: 64),
+    tags: ["mossholm_survival:fodder"],
+    fuel: (burns_s: 5),
+)

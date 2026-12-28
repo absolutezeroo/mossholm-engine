@@ -1,0 +1,3 @@
+// Item tag `mossholm_survival:fruits` (ADR 0092): what pigs, rabbits and deer eat from the hand. An item of any pack
+// joins it with `tags: [...]` in its own file.
+(description: "Sweet, and grown.")

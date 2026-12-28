@@ -1,6 +1,6 @@
 //! What a client is told of the creatures near its player (ADR 0096).
 
-use game_voxel::SubBlockPos;
+use game_voxel::{ItemTypeId, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
 use crate::command::BoundedList;
@@ -11,6 +11,9 @@ use crate::names::{ActName, CreatureName};
 /// the protocol's 1,200 bytes.
 pub const MAX_CREATURE_EVENTS: usize = 10;
 
+/// The most items one [`CreaturesToClient::Takes`] names: 3 bytes each at most.
+pub const MAX_TAKEN_ITEMS: usize = 256;
+
 /// Server -> client, on a channel of its own: what happens to the creatures near the client's player.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum CreaturesToClient {
@@ -19,6 +22,23 @@ pub enum CreaturesToClient {
     Events {
         events: BoundedList<CreatureEvent, MAX_CREATURE_EVENTS>,
     },
+    /// What may be used on the creatures of a kind (protocol v68, ADR 0102): sent before the first of them that the
+    /// client is told of, and not at all for a kind on which nothing is. A press with one of these on such a
+    /// creature is for it ([`crate::ClientIntent::UseOn`]); with anything else, it is what it would be without it.
+    Takes {
+        kind: CreatureName,
+        items: BoundedList<ItemTypeId, MAX_TAKEN_ITEMS>,
+        /// So is an empty hand.
+        bare: bool,
+    },
+}
+
+impl CreaturesToClient {
+    /// The most bytes a [`Self::Takes`] of `items` items takes: what it counts against a link's budget.
+    #[must_use]
+    pub const fn takes_bytes(items: usize) -> usize {
+        69 + 3 * items
+    }
 }
 
 /// Names a creature from when the client is told of it until it is told that it is gone. Counted from the

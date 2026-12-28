@@ -124,18 +124,18 @@ pub(super) enum Begun {
 }
 
 impl Mind {
-    /// Begins the deed `deed`, of the number `index`; `On`: it is at it.
+    /// Begins the deed `deed`, of the number `index`, about the one `about` says if it does; `On`: it is at it.
     pub(super) fn begin(
         &mut self,
-        index: usize,
-        deed: &Deed,
+        (index, deed): (usize, &Deed),
+        about: Option<Other>,
         ask: &Ask<'_>,
         input: &mut MoveInput,
     ) -> Goes {
         let mut doing = Doing {
             deed: index,
             step: 0,
-            about: None,
+            about,
             since: ask.now,
             until: 0,
             act: Act::Stands,

@@ -512,8 +512,9 @@ a `PackGauges`); senses; what others do to its gauges; what it makes of the grou
 over, avoids or likes, fluids, how deep it drops); and the deeds, each with a rank, a weight, tests, a rest and steps.
 `creature_tags/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
-or in `heeds` must be one that somebody makes. The server's rules alone: neither hashed nor in the registry snapshot, which
-has the bodies.
+or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with
+the tags of items (`item_tags/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
+of its rules. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
 
 `spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
 or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land

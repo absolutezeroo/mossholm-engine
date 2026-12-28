@@ -332,3 +332,21 @@ fn it_follows_the_player_the_server_means() {
     assert_eq!(known.looks_at, Some(LooksAt::Creature(other)));
     assert_eq!(known.act, None);
 }
+
+/// The nearest that the crosshair is on, before the block behind it and within reach, where it is drawn.
+#[test]
+fn the_creature_aimed_at_is_the_nearest_before_a_block() {
+    let field = Field::new();
+    let mut creatures = Creatures::default();
+    creatures.hears(field.here(middle(), MoveInput::default()));
+    let feet = sub_block_to_vec3(middle());
+    let eye = feet + Vec3::new(3.0, 0.4, 0.0);
+    let aimed = |way: Vec3, most: f32, reach: f32| {
+        creatures.aimed((eye, way.normalize(), most), (eye, reach), &field.bodies)
+    };
+    assert_eq!(aimed(Vec3::NEG_X, f32::INFINITY, 5.0), Some(ID));
+    assert_eq!(aimed(Vec3::X, f32::INFINITY, 5.0), None, "behind");
+    assert_eq!(aimed(Vec3::Y, f32::INFINITY, 5.0), None, "beside");
+    assert_eq!(aimed(Vec3::NEG_X, 1.0, 5.0), None, "a block is nearer");
+    assert_eq!(aimed(Vec3::NEG_X, f32::INFINITY, 1.0), None, "out of reach");
+}
