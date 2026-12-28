@@ -1,6 +1,6 @@
 # Seeing why the interface is drawn so, and reading the menus again
 
-**The owner accepted the five recommendations on 2026-12-28** (at the end). Reading again (part 1) and the inspector (part 2) are written; the check is next. Section 5 of
+**The owner accepted the five recommendations on 2026-12-28** (at the end). The three parts are written. Section 5 of
 `docs/design/ui/MOSSHOLM_UI_ARCHITECTURE.md`, the last large part of that document.
 
 ## Why
@@ -34,7 +34,7 @@ It is drawn over all, takes no click and no focus, and moves nothing. Off, it co
 ## 3. Checked by a program
 
 `game/menu` also gives what is wrong on the screen: a button out of the window, cut by what is not a `Scroll`, or under another. What a `Scroll` hides is
-right, and is not told. `cargo xtask menu-check` fails when there is one, at each screen it goes through.
+right, and is not told. Neither is a button under what opens over the menu, a list or a question: that is another layer. `cargo xtask menu-check` fails when there is one, at each screen it goes through, once the menu has settled, and keeps a picture of it.
 
 ## What it asks of the loader
 

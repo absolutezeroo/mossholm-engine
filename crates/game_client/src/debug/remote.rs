@@ -39,6 +39,7 @@ pub mod key;
 pub mod look;
 pub mod memory;
 pub mod menu;
+pub mod misplaced;
 pub mod offscreen;
 pub mod particles;
 pub mod profile;

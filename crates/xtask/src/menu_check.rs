@@ -7,7 +7,8 @@
 //! (`game/menu {"leave": true}`), Delete with its confirmation, Quit; before that, the options:
 //! a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's). Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
 //! are kept in `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line,
-//! a game that does not exit cleanly, or a world left on the disk.
+//! a game that does not exit cleanly, a world left on the disk, or a button out of the window, cut or under another
+//! at one of these steps.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,6 +33,9 @@ pub const USAGE: &str = "cargo xtask menu-check <game executable> [options]
 /// the folder id the game derives from it.
 const WORLD_NAME: &str = "Menu Check";
 const WORLD: &str = "menu-check";
+
+/// How long a menu may take to come to rest (it opens with a motion) before its misplaced buttons are told.
+const SETTLES: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq)]
 struct Options {
@@ -260,6 +264,8 @@ pub(crate) struct MenuView {
     pub(crate) phase: Option<String>,
     pub(crate) notice: Option<String>,
     pub(crate) buttons: Vec<(String, bool)>,
+    /// Those out of the window, cut or under another: `name: why`.
+    pub(crate) misplaced: Vec<String>,
     /// The options' rows: setting and value.
     pub(crate) settings: Vec<(String, String)>,
 }
@@ -277,6 +283,16 @@ impl MenuView {
                     button.get("name")?.as_str()?.to_owned(),
                     button.get("disabled")?.as_bool()?,
                 ))
+            })
+            .collect();
+        let misplaced = json
+            .get("misplaced")
+            .and_then(Json::as_array)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|button| {
+                let (name, why) = (button.get("name")?.as_str()?, button.get("why")?.as_str()?);
+                Some(format!("{name}: {why}"))
             })
             .collect();
         let settings = json
@@ -297,6 +313,7 @@ impl MenuView {
             phase: text("phase"),
             notice: text("notice"),
             buttons,
+            misplaced,
             settings,
         }
     }
@@ -395,16 +412,28 @@ impl Run<'_> {
         ))
     }
 
-    /// Polls `game/menu` until `done`, or fails after the step timeout with the last view.
+    /// Polls `game/menu` until `done` and every button is in its place, or fails: after the step timeout with the last
+    /// view, or when a button is still misplaced once the menu had the time to settle.
     fn step(&mut self, what: &str, done: impl Fn(&MenuView) -> bool) -> Result<()> {
         let deadline = Instant::now() + self.timeout;
         let mut last = MenuView::default();
+        let mut reached = None;
         while Instant::now() < deadline {
             // The channel may refuse while the game is busy (a full mailbox): retry.
             if let Ok(view) = self.view() {
                 if done(&view) {
-                    println!("  ok: {what}");
-                    return Ok(());
+                    if view.misplaced.is_empty() {
+                        println!("  ok: {what}");
+                        return Ok(());
+                    }
+                    if reached.get_or_insert_with(Instant::now).elapsed() > SETTLES {
+                        // Kept to look at; the buttons are the error, not a screenshot that fails.
+                        let _ = self.screenshot("menu-misplaced");
+                        return Err(format!(
+                            "{what}: buttons are not in their place (target/debug-captures/menu-misplaced.png):\n  {}",
+                            view.misplaced.join("\n  ")
+                        ));
+                    }
                 }
                 if view.screen.as_deref() == Some("solo") {
                     // Among many worlds, its row is built once it is in sight. Refused where it is not listed.
@@ -535,7 +564,7 @@ mod tests {
     #[test]
     fn the_menu_view_reads_game_menu() {
         let json = Json::parse(
-            r#"{"state":"title","screen":"solo","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}],"settings":[{"name":"video.fov_degrees","value":"70","error":null}]}"#,
+            r#"{"state":"title","screen":"solo","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}],"misplaced":[{"name":"quit","why":"out of the window"}],"settings":[{"name":"video.fov_degrees","value":"70","error":null}]}"#,
         )
         .unwrap();
         let view = MenuView::of(&json);
@@ -545,6 +574,7 @@ mod tests {
         assert_eq!(view.notice.as_deref(), Some("gone"));
         assert!(view.has_button("quit"));
         assert!(!view.has_button("solo"), "disabled");
+        assert_eq!(view.misplaced, ["quit: out of the window"]);
         assert!(view.shows("video.fov_degrees", "70"));
         assert!(!view.shows("video.fov_degrees", "90"));
         assert!(!view.has_button("multiplayer"));
@@ -554,6 +584,10 @@ mod tests {
         .unwrap();
         let view = MenuView::of(&paused);
         assert_eq!(view.screen.as_deref(), Some("pause"));
+        assert!(
+            view.misplaced.is_empty(),
+            "an older game says nothing of it"
+        );
         assert_eq!(view.phase.as_deref(), Some("in_game"));
         assert!(view.has_button("quit-to-title"));
     }
