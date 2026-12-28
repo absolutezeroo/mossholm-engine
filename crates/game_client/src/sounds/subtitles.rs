@@ -203,6 +203,7 @@ pub(crate) fn follow(
     let stays = !rows.is_empty()
         && shown.iter().any(|(_, listed)| same(listed))
         && !menus.is_changed()
+        && !theme.is_changed()
         && !texts.is_changed();
     if stays {
         for (value, of, mut text) in &mut lines {

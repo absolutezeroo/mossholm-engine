@@ -6,6 +6,7 @@
 //! (`reset`) until it is released, even after F3 is let go. The system runs in `PreUpdate`
 //! right after Bevy's keyboard input system, before any gameplay system reads keys, so
 //! gameplay needs no change: F3+1 never selects block slot 1, F3+W never walks. A key that
+//! In a text field a chord types nothing: its key press loses its letter before the focused widget is given it. A key that
 //! was already held before F3 (walking while opening a chord) is left alone.
 //!
 //! Chords are read from `KeyboardInput` messages, not `ButtonInput`, to see OS key repeats
@@ -14,8 +15,9 @@
 use bevy::{
     input::{
         ButtonState, InputSystems,
-        keyboard::{KeyboardFocusLost, KeyboardInput},
+        keyboard::{Key, KeyboardFocusLost, KeyboardInput, NativeKey},
     },
+    input_focus::InputFocusSystems,
     prelude::*,
 };
 
@@ -40,12 +42,16 @@ impl ChordState {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<ChordState>()
-        .add_systems(PreUpdate, read_chords.after(InputSystems));
+    app.init_resource::<ChordState>().add_systems(
+        PreUpdate,
+        read_chords
+            .after(InputSystems)
+            .before(InputFocusSystems::Dispatch),
+    );
 }
 
 pub fn read_chords(
-    mut events: MessageReader<'_, '_, KeyboardInput>,
+    mut events: MessageMutator<'_, '_, KeyboardInput>,
     mut focus_lost: MessageReader<'_, '_, KeyboardFocusLost>,
     mut keys: ResMut<'_, ButtonInput<KeyCode>>,
     settings: Res<'_, DebugSettings>,
@@ -77,6 +83,11 @@ pub fn read_chords(
                         state.swallowed.push(key);
                     }
                 }
+                // Its repeats too, even once the modifier is let go.
+                if state.swallowed.contains(&key) {
+                    event.logical_key = Key::Unidentified(NativeKey::Unidentified);
+                    event.text = None;
+                }
             }
             ButtonState::Released => state.swallowed.retain(|&k| k != key),
         }
@@ -103,7 +114,7 @@ pub fn key_label(key: KeyCode) -> String {
 
 #[cfg(test)]
 mod tests {
-    use bevy::input::keyboard::{Key, keyboard_input_system};
+    use bevy::input::keyboard::keyboard_input_system;
 
     use super::*;
 
@@ -156,6 +167,48 @@ mod tests {
 
     fn keys(app: &App) -> &ButtonInput<KeyCode> {
         app.world().resource::<ButtonInput<KeyCode>>()
+    }
+
+    /// What the focused widget is given, after the chords.
+    #[derive(Resource, Default)]
+    struct Typed(Vec<Key>);
+
+    /// In a text field, F3+R typed an R.
+    #[test]
+    fn a_chord_types_nothing() {
+        let mut app = app();
+        app.init_resource::<Typed>().add_systems(
+            Update,
+            |mut presses: MessageReader<'_, '_, KeyboardInput>, mut typed: ResMut<'_, Typed>| {
+                let presses = presses.read().filter(|press| press.state.is_pressed());
+                typed
+                    .0
+                    .extend(presses.map(|press| press.logical_key.clone()));
+            },
+        );
+        let r = Key::Character("r".into());
+        let press_r = |app: &mut App, repeat: bool| {
+            app.world_mut().write_message(KeyboardInput {
+                key_code: KeyCode::KeyR,
+                logical_key: Key::Character("r".into()),
+                state: ButtonState::Pressed,
+                text: Some("r".into()),
+                repeat,
+                window: Entity::PLACEHOLDER,
+            });
+            app.update();
+            std::mem::take(&mut app.world_mut().resource_mut::<Typed>().0)
+        };
+        assert_eq!(press_r(&mut app, false), std::slice::from_ref(&r));
+        release(&mut app, KeyCode::KeyR);
+        press(&mut app, KeyCode::F3);
+        app.world_mut().resource_mut::<Typed>().0.clear();
+        let nothing = Key::Unidentified(NativeKey::Unidentified);
+        assert_eq!(press_r(&mut app, false), std::slice::from_ref(&nothing));
+        release(&mut app, KeyCode::F3);
+        assert_eq!(press_r(&mut app, true), [nothing]);
+        release(&mut app, KeyCode::KeyR);
+        assert_eq!(press_r(&mut app, false), [r]);
     }
 
     #[test]

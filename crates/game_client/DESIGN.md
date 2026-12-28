@@ -163,6 +163,12 @@ What is open is under a shield, the last child of the menu's root, never in the 
 
 **What is said beside an element** (`src/looks/tips.rs`): the builder gives an element with a `tip` its words (`Says`) and Bevy's `Hovered`. After half a second on it, the look `tips` is built hidden at the root of the menu, measured, then placed by `popup::put_beside`. The words of an item's value are read again from what its row shows, for a row may be written anew without being built again. Any key, click or turn of the wheel takes it away until the pointer or the focus is on another element.
 
+**The menus read again** (`src/menu/again.rs`, `src/looks/again.rs`, spec `docs/specs/ui-inspector.md`): F3+R (`DebugAction::Menus`) reads the looks, the styles, the components and the theme on a
+task. One fault and all stays; else the resources are replaced, the pictures of `assets/textures/gui/` reloaded, and `draw_again` despawns the roots marked `DrawnAgain` and runs the schedule
+`DrawAgain`, to which each menu adds the system that draws it, under its state and without what opening it starts (a form emptied, a socket opened). What is typed is kept by the field's name
+(`FieldOf`), the focus and the scroll by `recall::Leaving`, a question asked too. A look that already follows `Menus` or the theme (options, death, notices, statuses, subtitles, messages) needs neither.
+A new look that stays on the screen does one or the other. Tests: `src/menu/again/tests.rs`, the last of `src/menu/tests.rs`.
+
 **Effects of a look** (`src/ui/look.rs`, `src/ui/breathing.rs`, spec `docs/specs/ui-effects.md`): a tint, a gradient and shadows are Bevy's own components, put on the node as it is built by `Framed::paint`, in the menus, the mods' screens and the displays alike; what a look does not say adds no component. What breathes keeps what it was painted with and writes the same colours fainter, never a `Node`; it is whole with less motion and while the window is not in use.
 
 **What just happened** (`src/messages.rs`): `Tell(PlayerMessage)` is triggered from anywhere, the `game` binary included; a new message is a variant, with its kind, its words and its line in `en.ron`. Its time is Bevy's clamped one, so a long frame takes nothing from it. The settings store tells every save that fails, where its log warns of the first alone.

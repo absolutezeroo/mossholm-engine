@@ -8,7 +8,7 @@ use game_content::screens::BLOCK_BAR_PLACES;
 use game_sim::{Blocks, Items};
 
 use crate::ClientPhase;
-use crate::looks::{self, Facts, MenuSlot, Menus, Parts};
+use crate::looks::{self, DrawAgain, DrawnAgain, Facts, MenuSlot, Menus, Parts};
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
 use crate::schedule::ClientSet;
@@ -20,6 +20,7 @@ use crate::ui::theme::UiTheme;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ItemIcons>()
         .add_systems(OnEnter(ClientPhase::InGame), spawn)
+        .add_systems(DrawAgain, spawn.run_if(in_state(ClientPhase::InGame)))
         .add_systems(
             Update,
             fill
@@ -44,7 +45,7 @@ fn spawn(
         texts: &texts,
         server: server.as_deref(),
     };
-    let despawn = DespawnOnExit(ClientPhase::InGame);
+    let despawn = (DespawnOnExit(ClientPhase::InGame), DrawnAgain);
     let facts = Facts::quiet(Color::NONE);
     looks::spawn_over_game(&mut commands, "block_bar", despawn, parts, facts);
 }

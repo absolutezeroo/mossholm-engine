@@ -1,6 +1,6 @@
-# Seeing why the interface is drawn so, and reading the menus again (proposal)
+# Seeing why the interface is drawn so, and reading the menus again
 
-**Proposed on 2026-12-28, nothing is written: the five decisions at the end are the owner's.** Section 5 of
+**The owner accepted the five recommendations on 2026-12-28** (at the end). Reading again (part 1) is written; the inspector and the check are next. Section 5 of
 `docs/design/ui/MOSSHOLM_UI_ARCHITECTURE.md`, the last large part of that document.
 
 ## Why
@@ -16,6 +16,8 @@
 - The menus, the displays over the game, the styles, the components and the theme are read again, on a task.
 - What holds is drawn at once: the menu open is built again, with what was typed, its scroll and its focus.
 - What does not hold keeps the menus as they were, and the log says why, as at the start. A message says which of the two happened.
+- The pictures of the interface are read again too: one drawn over keeps its name.
+- What is on the screen for a moment (the loading, a question over a menu, the console, the wheel of emotes) is drawn from the new files the next time it opens.
 
 ## 2. The inspector: F3+I
 

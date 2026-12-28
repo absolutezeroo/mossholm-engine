@@ -959,3 +959,85 @@ fn a_world_is_copied_and_its_folder_shown() {
         assert_eq!(told(&mut app), copying);
     }
 }
+
+/// The files read again (`again`): every look from its new file, here with another colour behind it.
+fn read_again(app: &mut App, behind: &str) {
+    let mut menus = app.world_mut().resource_mut::<Menus>();
+    for menu in menus.0.values_mut() {
+        Arc::make_mut(&mut menu.look).backdrop = Some(behind.to_owned());
+    }
+    crate::looks::again::draw_again(app.world_mut());
+    app.update();
+    app.update();
+}
+
+/// The colours behind the menus shown.
+fn behind(app: &mut App) -> Vec<String> {
+    let world = app.world_mut();
+    let mut roots = world.query_filtered::<&BackgroundColor, With<crate::ui::recall::Step>>();
+    (roots.iter(world))
+        .map(|color| color.0.to_srgba().to_hex())
+        .collect()
+}
+
+/// Each menu is drawn from the new files, once, and the player goes on where they were.
+#[test]
+fn a_menu_read_again_keeps_the_player_where_they_are() {
+    let mut app = app();
+    let options = named(&mut app, "options");
+    focus_on(&mut app, options);
+    read_again(&mut app, "102030");
+    assert_eq!(behind(&mut app), ["#102030"]);
+    assert_eq!(on(&app), "options");
+    for (name, colour) in [("options", "405060"), ("multiplayer", "506070")] {
+        enter(&mut app, name);
+        read_again(&mut app, colour);
+        assert_eq!(behind(&mut app), [format!("#{}", colour.to_uppercase())]);
+        escape(&mut app);
+        assert_eq!(screen(&app), MenuScreen::Main, "{name}");
+        assert_eq!(on(&app), name, "the way back is not lost");
+    }
+}
+
+#[test]
+fn a_form_read_again_keeps_what_is_typed() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    enter(&mut app, "new-world");
+    let field = |app: &mut App, name: &str| {
+        let world = app.world_mut();
+        let mut fields = world.query::<(Entity, &UiField, &EditableText)>();
+        let (entity, _, text) = (fields.iter(world))
+            .find(|(_, field, _)| field.name == name)
+            .unwrap();
+        (entity, text.value().to_string())
+    };
+    for (name, text) in [("world-name", "Mine"), ("seed", "42")] {
+        let (entity, _) = field(&mut app, name);
+        let mut editable = app.world_mut().get_mut::<EditableText>(entity).unwrap();
+        replace(&mut editable, text);
+        focus_on(&mut app, entity);
+    }
+    let (before, _) = field(&mut app, "seed");
+    read_again(&mut app, "102030");
+    let (seed, text) = field(&mut app, "seed");
+    assert_ne!(seed, before);
+    assert_eq!(text, "42");
+    assert_eq!(field(&mut app, "world-name").1, "Mine");
+    assert_eq!(focused(&app), Some(seed));
+}
+
+/// A question asked of a world is still asked, and its answer goes back to the row.
+#[test]
+fn a_question_is_still_asked_once_its_menu_is_read_again() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b", "c"]);
+    enter(&mut app, "delete:b");
+    assert_eq!(on(&app), "cancel-delete");
+    read_again(&mut app, "102030");
+    assert_eq!(on(&app), "cancel-delete");
+    escape(&mut app);
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    assert_eq!(on(&app), "delete:b");
+}

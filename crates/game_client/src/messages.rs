@@ -35,6 +35,10 @@ pub enum PlayerMessage {
     OrderNotKept,
     /// `client.ron` could not be written.
     SettingsNotSaved { reason: String },
+    /// The menus of the packs were read again, as asked (F3+R).
+    MenusRead,
+    /// They were not: so many things of their files do not hold, told in the log.
+    MenusNotRead { problems: usize },
 }
 
 /// Tells the player `0`.
@@ -68,10 +72,11 @@ impl Kind {
 impl PlayerMessage {
     const fn kind(&self) -> Kind {
         match self {
-            Self::WorldDeleted { .. } | Self::WorldCopied { .. } => Kind::Done,
-            Self::FolderNotShown { .. } | Self::OrderNotKept | Self::SettingsNotSaved { .. } => {
-                Kind::Error
-            }
+            Self::WorldDeleted { .. } | Self::WorldCopied { .. } | Self::MenusRead => Kind::Done,
+            Self::FolderNotShown { .. }
+            | Self::OrderNotKept
+            | Self::SettingsNotSaved { .. }
+            | Self::MenusNotRead { .. } => Kind::Error,
         }
     }
 
@@ -85,6 +90,10 @@ impl PlayerMessage {
             Self::OrderNotKept => Said::text("mossholm.message.order_not_kept"),
             Self::SettingsNotSaved { reason } => {
                 Said::with("mossholm.message.settings_not_saved", &[reason])
+            }
+            Self::MenusRead => Said::text("mossholm.message.menus_read"),
+            Self::MenusNotRead { problems } => {
+                Said::with("mossholm.message.menus_not_read", &[problems])
             }
         }
     }

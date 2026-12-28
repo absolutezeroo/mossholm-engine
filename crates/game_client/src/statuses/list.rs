@@ -101,7 +101,7 @@ pub(super) fn show(
         .filter_map(|status| Row::of(status, &looks.0, &texts))
         .collect();
     let same = shown.iter().all(|(_, listed)| listed.0 == rows);
-    if same && shown.is_empty() == rows.is_empty() && !menus.is_changed() {
+    if same && shown.is_empty() == rows.is_empty() && !(menus.is_changed() || theme.is_changed()) {
         return;
     }
     for (list, _) in &shown {

@@ -8,7 +8,7 @@ use game_content::gauges::GaugeBounds;
 use game_sim::{GaugeNames, Tick};
 
 use crate::ClientPhase;
-use crate::looks::{self, HudFill, HudShown, HudText, Huds, Menus, Parts};
+use crate::looks::{self, DrawAgain, DrawnAgain, HudFill, HudShown, HudText, Huds, Menus, Parts};
 use crate::player::control::OwnMode;
 use crate::schedule::ClientSet;
 use crate::session::ToldGauges;
@@ -23,6 +23,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ToldGauges>()
         .init_resource::<Huds>()
         .add_systems(OnEnter(ClientPhase::InGame), spawn)
+        .add_systems(DrawAgain, spawn.run_if(in_state(ClientPhase::InGame)))
         .add_systems(
             Update,
             follow
@@ -61,7 +62,7 @@ fn spawn(
         let Some(shown) = shown else {
             continue;
         };
-        let marks = (shown, DespawnOnExit(ClientPhase::InGame));
+        let marks = (shown, DespawnOnExit(ClientPhase::InGame), DrawnAgain);
         looks::spawn_hud(&mut commands, hud, marks, parts, &gauges);
     }
 }

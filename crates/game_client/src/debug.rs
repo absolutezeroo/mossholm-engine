@@ -57,6 +57,8 @@ pub enum DebugAction {
     ScreenPreview,
     /// The packs' language files read again (`crate::texts`).
     Languages,
+    /// The menus, the displays over the game and what they are drawn with read again (`crate::menu`).
+    Menus,
     /// The player characters, their models and their clips read again (`crate::character`), and what
     /// the skies look like (`crate::skies`).
     Characters,
@@ -90,6 +92,7 @@ impl DebugAction {
             Self::ServerGraph => "server tick graph (single player)",
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
+            Self::Menus => "read the menus, their styles and their pictures again",
             Self::Characters => "read the characters, their animations and the skies again",
             Self::Capture => "record a capture of the profiler, or stop it",
             Self::Triangles => "where the triangles go",
@@ -216,6 +219,7 @@ impl Default for DebugSettings {
                 (KeyCode::KeyN, DebugAction::ViewNearer),
                 (KeyCode::KeyU, DebugAction::ScreenPreview),
                 (KeyCode::KeyL, DebugAction::Languages),
+                (KeyCode::KeyR, DebugAction::Menus),
                 (KeyCode::KeyA, DebugAction::Characters),
                 (KeyCode::KeyP, DebugAction::Capture),
                 // Neither moves between an AZERTY keyboard and a QWERTY one.

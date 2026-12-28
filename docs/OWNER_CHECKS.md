@@ -480,6 +480,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The light on the title** (`docs/specs/ui-effects.md`): a warm light comes from the right, where the sun is, goes down and comes back in
     eight seconds. Is it too much, or not seen? It stops with less motion, and when another window is in front. The words stay
     readable at its brightest. If it suits, a gradient may take the place of the flat dark veil of the other menus.
+    **The menus read again** (`docs/specs/ui-inspector.md`): in the form of a new world, with a name typed, change a colour or a texture of its look in the
+    content folder and press F3+R: the form is in the new look, the name and the focus still there, and a message says so. Break the file: nothing changes, another
+    message says it. The same in the options, in the pause and with the block bar in sight.
     **Your character in the inventory** (`docs/specs/ui-figures.md`): on the left, with its face, its hair, its clothes and its parts, the same
     as in third person, even while you play in first person. A drag turns it with the pointer, without a jerk. The recipes take its place and give it back.
     Is it too small, too smooth beside the pixels of the slots, turned the right way when it opens?

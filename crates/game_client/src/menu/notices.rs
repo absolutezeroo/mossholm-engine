@@ -105,7 +105,9 @@ fn show_notices(
     if let Some(mods) = &lowered_view.mods {
         said.extend(mods.shown(lowered_view.time.elapsed()).map(str::to_owned));
     }
-    if shown.iter().all(|(_, shown)| shown.0 == said) && shown.is_empty() == said.is_empty() {
+    let same =
+        shown.iter().all(|(_, shown)| shown.0 == said) && shown.is_empty() == said.is_empty();
+    if same && !(menus.is_changed() || theme.is_changed()) {
         return;
     }
     for (root, _) in &shown {

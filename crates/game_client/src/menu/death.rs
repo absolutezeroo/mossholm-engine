@@ -95,7 +95,8 @@ fn follow_death(
         && loading.is_empty()
         && pause.is_none_or(|pause| *pause.get() == Pause::Running)
         && console.is_none_or(|console| *console.get() == Console::Closed);
-    if shown && !screens.is_empty() && !died.is_changed() {
+    let redrawn = menus.is_changed() || theme.is_changed();
+    if shown && !screens.is_empty() && !died.is_changed() && !redrawn {
         return;
     }
     for screen in &screens {

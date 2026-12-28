@@ -460,13 +460,15 @@ fn close_options(world: &mut World) {
     despawn_screen(world);
 }
 
-/// Another language, or its files read again: the screen is made again in the new words.
+/// Another language, or the files of the words, of the menus or of the theme read again: the screen is made again.
 fn follow_texts(
     texts: Res<'_, Texts>,
+    (menus, theme): (Res<'_, Menus>, Option<Res<'_, UiTheme>>),
     open: Option<Res<'_, State<OptionsOpen>>>,
     mut commands: Commands<'_, '_>,
 ) {
-    if texts.is_changed() && open.is_some() {
+    let redrawn = menus.is_changed() || theme.is_some_and(|theme| theme.is_changed());
+    if (texts.is_changed() || redrawn) && open.is_some() {
         commands.queue(reword);
     }
 }

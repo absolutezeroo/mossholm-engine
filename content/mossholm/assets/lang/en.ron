@@ -167,6 +167,8 @@
         "mossholm.message.folder_not_shown": "The file explorer did not open. The folder is {0}",
         "mossholm.message.order_not_kept": "This order is for now only: it cannot be saved.",
         "mossholm.message.settings_not_saved": "The settings are not saved: {0}",
+        "mossholm.message.menus_read": "The menus are read again.",
+        "mossholm.message.menus_not_read": "The menus stay as they were. Problems in their files: {0}. The log names each.",
         // What the player is told in a world.
         "mossholm.notice.unsaved_local": "This world can no longer be saved: blocks cannot be changed, and what you do from now on will be lost. Check the free space on your disk, then leave and open the world again.",
         "mossholm.notice.unsaved_server": "The server can no longer save this world: blocks cannot be changed, and what you do from now on will be lost. The server has to be restarted.",

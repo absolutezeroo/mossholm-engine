@@ -39,7 +39,10 @@ use super::MenuScreen;
 use super::create::UiField;
 use super::escape::EscapePresses;
 use crate::app_state::AppState;
-use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget, show_value};
+use crate::looks::{
+    self, DrawAgain, DrawnAgain, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget,
+    show_value,
+};
 use crate::net::connection::{
     ConnectionSettings, ServerConnection, ServerTarget, Transport, authentication,
 };
@@ -111,7 +114,14 @@ enum MultiplayerAction {
 pub fn plugin(app: &mut App) {
     app.init_resource::<Joined>()
         .init_resource::<InvitationInFlight>()
-        .add_systems(OnEnter(MenuScreen::Multiplayer), open_multiplayer)
+        .add_systems(
+            OnEnter(MenuScreen::Multiplayer),
+            (start, open_multiplayer).chain(),
+        )
+        .add_systems(
+            DrawAgain,
+            open_multiplayer.run_if(in_state(MenuScreen::Multiplayer)),
+        )
         .add_systems(
             OnExit(MenuScreen::Multiplayer),
             (forget_invitation, stop_listening),
@@ -141,21 +151,28 @@ pub fn plugin(app: &mut App) {
         .add_observer(join_on_enter);
 }
 
-fn open_multiplayer(
+/// Nothing is joined yet, and the worlds of the network are listened for.
+fn start(
     mut commands: Commands<'_, '_>,
     mut joined: ResMut<'_, Joined>,
+    defaults: Option<Res<'_, JoinDefaults>>,
+) {
+    joined.0 = false;
+    let port = defaults.map_or(DISCOVERY_PORT, |defaults| defaults.discovery_port);
+    commands.insert_resource(LanWorlds::listen(port));
+}
+
+fn open_multiplayer(
+    mut commands: Commands<'_, '_>,
     defaults: Option<Res<'_, JoinDefaults>>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
 ) {
-    joined.0 = false;
     let address = defaults
         .as_ref()
         .map_or_else(String::new, |defaults| defaults.address.to_string());
-    let port = defaults.map_or(DISCOVERY_PORT, |defaults| defaults.discovery_port);
-    commands.insert_resource(LanWorlds::listen(port));
     let parts = Parts {
         menus: &menus,
         theme: &theme,
@@ -280,7 +297,11 @@ fn draw(
     match column {
         Some(column) => looks::refill(commands, column, "multiplayer", parts, facts),
         None => {
-            let despawn = (DespawnOnExit(MenuScreen::Multiplayer), Step("multiplayer"));
+            let despawn = (
+                DespawnOnExit(MenuScreen::Multiplayer),
+                Step("multiplayer"),
+                DrawnAgain,
+            );
             looks::spawn(commands, "multiplayer", despawn, parts, facts);
         }
     }

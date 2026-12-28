@@ -50,10 +50,12 @@ use crate::ui::text_field::{FieldHint, text_field};
 use crate::ui::theme::UiTheme;
 
 pub(crate) mod actions;
+pub(crate) mod again;
 pub(crate) mod choices;
 mod gauges;
 pub(crate) mod tips;
 
+pub(crate) use again::{DrawAgain, DrawnAgain};
 pub(crate) use gauges::{HudFill, HudShown, HudText};
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
@@ -1399,6 +1401,7 @@ impl Builder<'_> {
             .map(|frame| framed(frame, theme, &mut node, 1.0));
         entity.insert((
             node,
+            again::FieldOf(of.to_owned()),
             TextInput,
             // Clickable into: `PointerFocusPlugin` gives a click's focus only to a `TabIndex`
             // entity, else the click clears the focus (Bevy 0.20.1).
