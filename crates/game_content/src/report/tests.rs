@@ -374,8 +374,8 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     for change in &expected {
         assert!(changes.contains(change), "{change:?} not in {changes:#?}");
     }
-    // The lamp's states changed, not its shapes (states are compared one by one only when
-    // their number is kept).
+    // The lamp's states changed, not its shapes (each is compared with the one its key
+    // names now).
     assert!(!changes.contains(&Change::ShapesChanged {
         block: "mossholm:lamp".to_owned()
     }));
@@ -456,7 +456,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 26\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 27\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -823,9 +823,10 @@ fn a_branching_changed_is_a_note() {
     );
     let changes = compare_reports(&new, &later);
     assert!(
-        changes
-            .iter()
-            .any(|change| matches!(change, Change::ShapesChanged { .. }) && change.is_risk()),
+        changes.iter().any(
+            |change| matches!(change, Change::CollisionChanged { states: 2, .. })
+                && change.is_risk()
+        ),
         "{changes:#?}"
     );
     assert!(changes.contains(&Change::BranchingChanged {
@@ -1084,6 +1085,42 @@ fn a_renamed_block_is_compared_with_the_one_that_claims_it() {
         block,
         alias: "core:plate".to_owned(),
     }));
+}
+
+/// A former value that comes to another one than it did is a risk; one that follows its target is not.
+#[test]
+fn an_alias_that_moves_is_a_risk() {
+    let lamp = |values: &str, pink: &str, more: &str| {
+        format!(
+            r#"(color: (1, 1, 1), properties: {{ "tint": enum([{values}]), "lit": bool, "wet": bool }},
+                value_aliases: {{ "tint": {{ "pink": "{pink}"{more} }} }})"#
+        )
+    };
+    let old = lamp(r#""red", "blue""#, "red", "");
+    let moved = compared(
+        ("lamp.ron", &old),
+        ("lamp.ron", &lamp(r#""red", "blue""#, "blue", "")),
+    );
+    assert_eq!(
+        marked(&moved),
+        ["risk  mossholm:lamp: alias moved: tint=pink came to red, and comes to blue now"]
+    );
+    // The value it came to is gone, and comes to the same one.
+    let follows = lamp(r#""green", "blue""#, "blue", r#", "red": "blue""#);
+    let followed = compared(("lamp.ron", &old), ("lamp.ron", &follows));
+    assert!(!followed.iter().any(Change::is_risk), "{followed:#?}");
+    // The same of a property.
+    let named = |target: &str| {
+        old.replace(
+            "value_aliases",
+            &format!(r#"property_aliases: {{ "on": "{target}" }}, value_aliases"#),
+        )
+    };
+    let moved = compared(("lamp.ron", &named("lit")), ("lamp.ron", &named("wet")));
+    assert_eq!(
+        marked(&moved),
+        ["risk  mossholm:lamp: alias moved: on came to lit, and comes to wet now"]
+    );
 }
 
 /// A value alias taken away is a risk, unless the value is back.

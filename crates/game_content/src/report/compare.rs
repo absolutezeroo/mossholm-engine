@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport, ValueAliasReport};
+use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport};
 
 /// One difference between two reports ([`compare_reports`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -171,6 +171,13 @@ pub enum Change {
         property: String,
         alias: String,
     },
+    /// A former name of a property, or a former value (`property=value`), that comes to another one than it did.
+    AliasMoved {
+        block: String,
+        alias: String,
+        old: String,
+        new: String,
+    },
     /// The blocks it may stand on (`requires_support`'s `on`) changed; empty means any block.
     SupportOnChanged {
         block: String,
@@ -190,13 +197,13 @@ pub enum Change {
         added: Vec<String>,
         removed: Vec<String>,
     },
-    /// The flags of `states` of its states (compared by canonical key, those in both reports)
-    /// changed (`SOLID`, `BREAKABLE`, `PLACEABLE`...): a note, the per-state lines say which.
+    /// The flags of `states` of its states (each compared with the one its stored key names
+    /// now, but for those that lost a value) changed (`SOLID`, `BREAKABLE`, `PLACEABLE`...): a note, the per-state lines say which.
     FlagsChanged {
         block: String,
         states: usize,
     },
-    /// The light of `states` of its states (compared by canonical key) changed, emitted or taken
+    /// The light of `states` of its states (compared likewise) changed, emitted or taken
     /// from what enters (ADR 0042): a note, light is derived and never stored.
     LightChanged {
         block: String,
@@ -210,7 +217,7 @@ pub enum Change {
         new: Option<u8>,
     },
     /// It became branching, stopped being it, or its `solid_from` changed:
-    /// a note, since what placed blocks may lose is their collision, which `ShapesChanged`
+    /// a note, since what placed blocks may lose is their collision, which `CollisionChanged`
     /// reports as a risk.
     BranchingChanged {
         block: String,
@@ -257,8 +264,8 @@ pub enum Change {
         old: String,
         new: String,
     },
-    /// The movement surface, the climbing or the motion of `states` of its states (compared by
-    /// canonical key) changed (ADR 0051): a note, since stored states keep their keys and only bodies on them move
+    /// The movement surface, the climbing or the motion of `states` of its states (compared
+    /// likewise) changed (ADR 0051): a note, since stored states keep their keys and only bodies on them move
     /// differently.
     SurfaceChanged {
         block: String,
@@ -306,6 +313,7 @@ impl Change {
             Self::AliasRemoved { .. }
             | Self::PropertyAliasRemoved { .. }
             | Self::ValueAliasRemoved { .. }
+            | Self::AliasMoved { .. }
             | Self::CollisionChanged { .. }
             | Self::CellsChanged { .. }
             | Self::ShapesChanged { .. }
@@ -535,6 +543,15 @@ impl fmt::Display for Change {
             } => write!(
                 f,
                 "{block}: value alias removed: {property}={alias}; stored keys with it take the default"
+            ),
+            Self::AliasMoved {
+                block,
+                alias,
+                old,
+                new,
+            } => write!(
+                f,
+                "{block}: alias moved: {alias} came to {old}, and comes to {new} now"
             ),
             Self::FlagsChanged { block, states } => {
                 write!(f, "{block}: flags changed on {states} state(s)")
@@ -953,18 +970,34 @@ fn compare_properties(
             });
         }
         // Values an older pack still had, which worlds may hold.
+        let now = |value: &str| {
+            let mut aliases = new.value_aliases.iter();
+            aliases.find(|alias| alias.property == after.name && alias.from == value)
+        };
         for former in &old.value_aliases {
-            let claimed = |alias: &ValueAliasReport| {
-                alias.property == after.name && alias.from == former.from
-            };
-            if former.property == before.name
-                && !after.values.contains(&former.from)
-                && !new.value_aliases.iter().any(claimed)
-            {
+            if former.property != before.name || after.values.contains(&former.from) {
+                continue;
+            }
+            let Some(alias) = now(&former.from) else {
                 changes.push(Change::ValueAliasRemoved {
                     block: block(),
                     property: after.name.clone(),
                     alias: former.from.clone(),
+                });
+                continue;
+            };
+            // Where the blocks that took the old target are today.
+            let expected = if after.values.contains(&former.to) {
+                &former.to
+            } else {
+                now(&former.to).map_or(&after.default, |alias| &alias.to)
+            };
+            if alias.to != *expected {
+                changes.push(Change::AliasMoved {
+                    block: block(),
+                    alias: format!("{}={}", after.name, former.from),
+                    old: expected.clone(),
+                    new: alias.to.clone(),
                 });
             }
         }
@@ -977,13 +1010,31 @@ fn compare_properties(
             });
         }
     }
+    let has = |name: &str| new.properties.iter().any(|property| property.name == name);
+    let now = |name: &str| new.property_aliases.iter().find(|alias| alias.from == name);
     for former in &old.property_aliases {
-        let has = |name: &str| new.properties.iter().any(|property| property.name == name);
-        let claimed = (new.property_aliases.iter()).any(|alias| alias.from == former.from);
-        if !claimed && !has(&former.from) {
+        if has(&former.from) {
+            continue;
+        }
+        let Some(alias) = now(&former.from) else {
             changes.push(Change::PropertyAliasRemoved {
                 block: block(),
                 alias: former.from.clone(),
+            });
+            continue;
+        };
+        // What the property it named is called today.
+        let expected = if has(&former.to) {
+            &former.to
+        } else {
+            now(&former.to).map_or(&former.to, |alias| &alias.to)
+        };
+        if alias.to != *expected {
+            changes.push(Change::AliasMoved {
+                block: block(),
+                alias: former.from.clone(),
+                old: expected.clone(),
+                new: alias.to.clone(),
             });
         }
     }

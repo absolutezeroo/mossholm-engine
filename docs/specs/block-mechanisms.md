@@ -562,6 +562,7 @@ nor written to it.
 | Its values changed too | read by today's name of the property, then by `value_aliases` |
 | Two properties made one | the first former name in byte order is kept, the other is a property removed |
 | An alias of a block, a property or a value taken away | risk: worlds not opened since lose it; none when the name or the value is back |
+| An alias that comes to another value or property than it did | risk; none when its target was itself renamed that way |
 | Another collision | risk, with how many states and the first |
 | Selection, support or occlusion alone | risk, said apart |
 | A tank of 8,000 made one of 4,000 | risk: a full one keeps 4,000 too many and takes no more before it has room. Nothing is lost |
