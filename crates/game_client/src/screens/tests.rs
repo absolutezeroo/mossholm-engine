@@ -652,7 +652,7 @@ fn asking(widget: &str) -> Arc<Screen> {
             (name: "due", kind: Panel, visible_if: "go.due"),
             (name: "go", kind: Button(on_click: [Action("go")])),
             (name: "leave", kind: Button(on_click: [Action("leave")])),
-        ])))"#
+        ]))"#
     );
     let screens = load_screens(&[ScreenPack {
         dir: "dir",
