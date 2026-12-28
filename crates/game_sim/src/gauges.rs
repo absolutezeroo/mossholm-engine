@@ -48,6 +48,7 @@ impl Doing {
     pub const SAFE: Self = Self(1 << 9);
     /// The player's mode keeps its gauges from going down by themselves (ADR 0099).
     pub const UNDRAINED: Self = Self(1 << 10);
+    pub const GLIDING: Self = Self(1 << 11);
 
     /// This, and `other` if `also`.
     #[must_use]
@@ -96,6 +97,7 @@ pub fn doing(
             fluid.is_some() && !movement.on_ground && !flying,
         )
         .with(Doing::FLYING, flying)
+        .with(Doing::GLIDING, movement.gliding())
         .with(Doing::STILL, feet == before)
         .with(Doing::IN_FLUID, fluid.is_some())
         .with(
@@ -274,6 +276,7 @@ impl Test {
             GaugeTest::Sneaking => Self::Doing(Doing::SNEAKING),
             GaugeTest::Swimming => Self::Doing(Doing::SWIMMING),
             GaugeTest::Flying => Self::Doing(Doing::FLYING),
+            GaugeTest::Gliding => Self::Doing(Doing::GLIDING),
             GaugeTest::Still => Self::Doing(Doing::STILL),
             GaugeTest::InFluid => Self::Doing(Doing::IN_FLUID),
             GaugeTest::Breathless => Self::Doing(Doing::BREATHLESS),

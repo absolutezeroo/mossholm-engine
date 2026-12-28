@@ -1,0 +1,6 @@
+// Hold the jump key in the air to glide (ADR 0086). How fast, how far down and how wide it turns are said by the body's
+// file (`glide` in `bodies/`); here, a little faster than it. An item gives it, so it has no `lasts_s`.
+(
+    allows: [glide],
+    body: (glide: 10),
+)

@@ -501,6 +501,9 @@ impl Checks<'_> {
             GaugeTest::Breathless => {
                 self.refuse("`breathless`: for the gauges of players alone".to_owned());
             }
+            GaugeTest::Gliding => {
+                self.refuse("`gliding`: for the gauges of players alone".to_owned());
+            }
             GaugeTest::Walking
             | GaugeTest::Sprinting
             | GaugeTest::Sneaking

@@ -82,10 +82,12 @@ pub enum BodySlot {
     SneakIdle,
     Fly,
     Climb,
+    /// Glides, as a status allows: down slowly, and across.
+    Glide,
 }
 
 impl BodySlot {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
@@ -98,6 +100,7 @@ impl BodySlot {
         Self::SneakIdle,
         Self::Fly,
         Self::Climb,
+        Self::Glide,
     ];
 
     /// Its name in the files.
@@ -116,6 +119,7 @@ impl BodySlot {
             Self::SneakIdle => "sneak_idle",
             Self::Fly => "fly",
             Self::Climb => "climb",
+            Self::Glide => "glide",
         }
     }
 
@@ -129,6 +133,7 @@ impl BodySlot {
             Self::JumpStart => Some(Self::Fall),
             Self::Swim => Some(Self::Tread),
             Self::Fly => Some(Self::Fall),
+            Self::Glide => Some(Self::Fly),
             Self::Walk | Self::Fall | Self::Land | Self::Tread | Self::SneakIdle | Self::Climb => {
                 Some(Self::Idle)
             }

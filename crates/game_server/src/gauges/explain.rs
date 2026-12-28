@@ -43,6 +43,7 @@ fn doing(doing: Doing) -> String {
         (Doing::SNEAKING, "sneaking"),
         (Doing::SWIMMING, "swimming"),
         (Doing::FLYING, "flying"),
+        (Doing::GLIDING, "gliding"),
         (Doing::STILL, "still"),
         (Doing::IN_FLUID, "in_fluid"),
         (Doing::BREATHLESS, "breathless"),

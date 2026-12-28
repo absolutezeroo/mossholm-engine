@@ -49,6 +49,8 @@ pub struct Body {
     pub climb: BodyClimb,
     /// How it moves flying.
     pub fly: BodyFly,
+    /// How it moves gliding, which only a status allows it.
+    pub glide: BodyGlide,
     /// How much of what blocks do to a body it feels.
     pub feels: BodyFeels,
     /// What it is capable of.
@@ -253,6 +255,7 @@ pub struct BodyCan {
     pub swim: Option<bool>,
     pub fly: Option<bool>,
     pub noclip: Option<bool>,
+    pub glide: Option<bool>,
 }
 
 /// Flying at the base speed level, which the others scale (ADR 0026).
@@ -269,6 +272,22 @@ pub struct BodyFly {
     #[serde(deserialize_with = "thousandths")]
     pub vertical: Option<u16>,
     /// How long it takes to lose half of the difference with the speed it aims for.
+    pub half_life_ms: Option<u16>,
+}
+
+/// Gliding (ADR 0086): holding JUMP off the ground, where a status allows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BodyGlide {
+    /// The speed it reaches across, in blocks per second.
+    #[serde(deserialize_with = "thousandths")]
+    pub speed: Option<u16>,
+    /// The fastest it comes down, in blocks per second. One that falls faster is slowed to it, over
+    /// about half a second from the fastest fall.
+    #[serde(deserialize_with = "thousandths")]
+    pub fall: Option<u16>,
+    /// How long it takes to lose half of the difference with the speed it aims for: the longer, the
+    /// wider it turns.
     pub half_life_ms: Option<u16>,
 }
 
@@ -367,6 +386,7 @@ impl Body {
             swim,
             fly,
             noclip,
+            glide,
         } = self.can;
         let can = [
             ("can.walk", walk),
@@ -377,6 +397,7 @@ impl Body {
             ("can.swim", swim),
             ("can.fly", fly),
             ("can.noclip", noclip),
+            ("can.glide", glide),
         ]
         .into_iter()
         .filter_map(|(field, can)| Some((field.to_owned(), can?.to_string())));
@@ -405,6 +426,7 @@ impl Body {
             swim,
             climb,
             fly,
+            glide,
             feels,
             // No number.
             can: _,
@@ -504,6 +526,9 @@ impl Body {
             ("fly.sprint", number(fly.sprint), 1000, 2000),
             ("fly.vertical", number(fly.vertical), 2000, 7500),
             ("fly.half_life_ms", ms(fly.half_life_ms), 30, 2000),
+            ("glide.speed", number(glide.speed), 1000, 20_000),
+            ("glide.fall", number(glide.fall), 100, 20_000),
+            ("glide.half_life_ms", ms(glide.half_life_ms), 30, 2000),
         ];
         boxes
             .chain(others)

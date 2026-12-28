@@ -7,7 +7,9 @@
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
-use game_sim::{BodyMotion, FLY_SPEED_MAX, MoveAbilities, PlayerState, VoxelWorld, step_player};
+use game_sim::{
+    BodyMotion, FLY_SPEED_MAX, Modes, MoveAbilities, PlayerState, VoxelWorld, step_player,
+};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -33,16 +35,19 @@ pub enum Leg {
     Fluid,
     /// Flying at several speeds in the world of [`Self::Shapes`], part of the time through it.
     Flight,
+    /// Gliding down to the ground of [`Self::Flat`], letting itself fall now and then.
+    Glide,
 }
 
 impl Leg {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Flat,
         Self::Shapes,
         Self::Surfaces,
         Self::Passages,
         Self::Fluid,
         Self::Flight,
+        Self::Glide,
     ];
 
     /// The leg's world, of the blocks of [`registry`].
@@ -72,7 +77,7 @@ impl Leg {
                 // One of five, by squares of 3 x 3 cells.
                 let patch = (x.div_euclid(3) + 2 * z.div_euclid(3)).rem_euclid(5) as usize;
                 match self {
-                    Self::Flat => {
+                    Self::Flat | Self::Glide => {
                         world.set_block(at(-1), stone);
                     }
                     Self::Shapes | Self::Flight => {
@@ -142,6 +147,14 @@ impl Leg {
                     _ => MoveInput::JUMP,
                 };
             }
+            Self::Glide => {
+                yaw_per_tick = 1638;
+                buttons |= match tick % 150 {
+                    0..130 => MoveInput::JUMP,
+                    130..140 => 0,
+                    _ => MoveInput::SNEAK,
+                };
+            }
             Self::Flight => {
                 yaw_per_tick = 1638;
                 buttons |= MoveInput::FLY;
@@ -172,12 +185,27 @@ impl Leg {
         }
     }
 
+    /// The body that goes through it: the engine's own, which may glide in [`Self::Glide`].
+    pub fn body(self) -> BodyMotion {
+        let lent = if self == Self::Glide {
+            Modes::GLIDE
+        } else {
+            Modes::NONE
+        };
+        BodyMotion {
+            lent,
+            ..BodyMotion::DEFAULT
+        }
+    }
+
     /// The state before each tick of the leg, then the one after the last: `TICKS + 1` of them.
     pub fn states(self, world: &VoxelWorld, registry: &BlockRegistry) -> Vec<PlayerState> {
         let flies = self == Self::Flight;
         let half = SUB_BLOCK_UNITS / 2;
+        let height = if self == Self::Glide { 28 } else { 3 };
+        let body = self.body();
         let mut state = PlayerState {
-            pos: SubBlockPos::new(half, 3 * SUB_BLOCK_UNITS, 4 * SUB_BLOCK_UNITS + half),
+            pos: SubBlockPos::new(half, height * SUB_BLOCK_UNITS, 4 * SUB_BLOCK_UNITS + half),
             abilities: MoveAbilities {
                 fly: flies,
                 max_fly_speed: FLY_SPEED_MAX,
@@ -189,13 +217,7 @@ impl Leg {
         };
         let mut states = vec![state];
         for tick in 0..TICKS {
-            step_player(
-                &mut state,
-                &BodyMotion::DEFAULT,
-                self.input(tick),
-                world,
-                registry,
-            );
+            step_player(&mut state, &body, self.input(tick), world, registry);
             states.push(state);
         }
         states

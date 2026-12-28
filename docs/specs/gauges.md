@@ -43,8 +43,10 @@ that has it (`Statuses`), and its look is found by name in the client's packs, a
 
 - `lasts_s` or without end; `again`: `replace`, `extend`, `stack(most)` or `ignore`.
 - `gauges`: by name, `each_s`, `once`, the `harm` it is, and `max`, by how much it moves the highest value.
-- `body`: percent of the walk, sprint, jump (its height), gravity, climb, swim, flight (only down);
-  `cannot`: sprint, sneak, jump, climb, swim, fly.
+- `body`: percent of the walk, sprint, jump (its height), gravity, climb, swim, flight (only down), glide (`glide` across,
+  `glide_fall` down);
+  `cannot`: sprint, sneak, jump, climb, swim, fly, glide.
+- `allows`: `fly`, `glide`: what the body may then do. What another keeps it from (`cannot`) wins.
 - `resists`: a percent by harm; 100 is immune. It covers the kinds of that harm.
 - `survives_death` (no by default); `then`: the status that follows once its time is over.
 - Given by a harm (`gives`), a fluid's `contact` (`gives`, `ends`), another status and `/status`.
@@ -139,8 +141,8 @@ come by `/give` alone until drops and recipes exist (step I5).
 
 - One kind harms a player again only after its time (`every_ms` of a block, half a second for a
   fluid), whatever number of blocks do it; two kinds at once both take. A fall counts whole blocks.
-- A fall ends without harm in a fluid that `resets_fall`, on what is climbed, in flight, and where
-  the player is put elsewhere. A `bounce` sends the body back up before it lands.
+- A fall ends without harm in a fluid that `resets_fall`, on what is climbed, in flight, in a glide once it is held up,
+  and where the player is put elsewhere. A `bounce` sends the body back up before it lands.
 - Dead: gauges stop, the body falls and stands alone, edits, items and emotes are refused, blocks
   do not feel it, the others no longer see it. The commands still answer. The inventory is kept.
 - Coming back: at the spawn point, placed as a new player is, each gauge at its start but those
@@ -156,7 +158,7 @@ come by `/give` alone until drops and recipes exist (step I5).
   more is not given.
 - Percentages of a same value add up, over statuses and times, from nothing at all to five times;
   a body that would then outrun its own collisions is only slowed. A flight is never made faster:
-  that is a right (`MoveAbilities`).
+  that is a right (`MoveAbilities`). One may be lent (`allows: [fly]`), at the base speed at most.
 - A fluid has its status start again once a second while a body is in it, whatever `again` says, so
   that being in it costs no message a tick, and gives one of a second at least. One that lasts longer already is left alone.
 - While its player is being placed as it enters, a status waits. One that is over while its player is

@@ -81,6 +81,20 @@ Collision against shapes (step B3-3, ADR 0034, `physics/collision.rs`): `move_aa
 
 **Fly mode** (ADR 0026): `step_player` flies iff `MoveInput::FLY` is held **and** `PlayerState::abilities.fly` (the server-granted, replicated `MoveAbilities` component); otherwise the bit is cleared before anything reads it (tested bit for bit by a proptest). Flying: no gravity, JUMP up, SNEAK down (not slower horizontally), SPRINT faster horizontally, collisions on, landing does not leave flight. `MoveState::flying()` reads `FLY` from `prev_buttons`. Fly speeds (`FLY_*`) are sim constants next to the walk ones, never server settings (INV-22). Fly speed levels (ADR 0026 amendment): the accelerations are scaled by `FLY_SPEED_FACTORS[fly_speed_level(MoveInput::fly_speed, MoveAbilities::max_fly_speed)]` (Q16, levels `FLY_SPEED_MIN` -4 to `FLY_SPEED_MAX` 6, level 0 exactly 1.0); the requested level is never trusted, only the replicated grant caps it (proptests `a_requested_level_above_the_grant_is_capped` and `flight_speed_is_bounded`). A larger level or factor must keep the per-tick displacement within what `move_aabb` sweeps cheaply (update the bounds proptest). **Noclip** (ADR 0031, protocol v13): `MoveInput::NOCLIP` in `MoveInput::modes` is honoured only with `MoveAbilities::noclip` **and while flying** (Luanti's rule: a walking noclip would fall through the floor), otherwise cleared before use (proptest `the_noclip_bit_without_its_ability_or_flight_changes_nothing`); `move_aabb` then runs with `Collide::BorderOnly`: solid blocks stop nothing, the world's border still does and an unloaded cell still freezes (never outrun generation). Stay inside: a player that noclipped on the previous tick (`MoveState::noclipping`, from `prev_modes`) and still overlaps a solid or unknown cell (`overlaps_solid`) keeps FLY and NOCLIP in effect whatever it holds, while its abilities allow both, so releasing a key never entombs it; a revoked ability inside blocks is the server's to rescue (D5-8b). Tests `src/physics/player/tests/noclip.rs`. `player_bundle` holds a default `MoveAbilities` (no flight): replace it with `insert` after spawning, never in the same bundle (duplicate component panic).
 
+### Glide, and what is lent
+
+ADR 0086, `walk` in `src/physics/player.rs`. `BodyMotion::lent` holds the modes a status gives (`BodyChange::can`), set by
+`BodyChange::on` alone: never by a pack's body. `MoveAbilities::within` adds a flight lent to the server's grant, at the base
+speed level at most and without noclip; `body_with` gives the body to ask it of (the server at a join, whose player may
+have been saved flying).
+
+A body lent `Modes::GLIDE` glides while JUMP is held without SNEAK, off the ground, once it no longer rises, and until
+JUMP is let go, even if a lift then raises it. Gravity still acts; past `GlideMotion::fall` the fall is cut to it, by
+`GLIDE_BRAKE` a tick, and the horizontal uses the glide's own momentum and acceleration. Blocks that drag or lift act on it as
+on any body in the air. `MoveState::GLIDING`, a bit of `prev_modes` no input can set, says that the tick glided: the
+client's animations, the gauges (`Doing::GLIDING`) and the end of a fall read it. Tests: `player/tests/glide.rs`, the leg
+`Glide` of `tests/support/course.rs`.
+
 ## Edits
 
 ### Block edits

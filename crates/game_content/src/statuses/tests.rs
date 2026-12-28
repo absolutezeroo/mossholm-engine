@@ -227,6 +227,34 @@ fn a_fluid_gives_a_status_of_a_second_at_least() {
 }
 
 #[test]
+fn a_status_allows_what_it_does_not_forbid() {
+    let winged = "(allows: [glide, fly], body: (glide: 25, glide_fall: -40))";
+    let statuses = load(&[], &[("winged.ron", winged)]).unwrap();
+    let winged = statuses.iter().next().unwrap().1;
+    assert_eq!(winged.allows, [Allows::Glide, Allows::Fly]);
+    assert_eq!((winged.body.glide, winged.body.glide_fall), (25, -40));
+    for (file, said) in [
+        (
+            "(allows: [fly], cannot: [sprint, fly])",
+            "`fly` is in both `allows` and `cannot`",
+        ),
+        (
+            "(allows: [glide], cannot: [glide])",
+            "`glide` is in both `allows` and `cannot`",
+        ),
+        (
+            "(body: (glide_fall: -91))",
+            "`body.glide_fall: -91` is not from -90 to 400",
+        ),
+        ("(body: (glide: 401))", "`body.glide: 401`"),
+    ] {
+        let error = load(&[], &[("odd.ron", file)]).unwrap_err();
+        assert!(error.contains(said), "{file}: {error}");
+    }
+    assert!(load(&[], &[("odd.ron", "(allows: [noclip])")]).is_err());
+}
+
+#[test]
 fn a_status_changes_the_hands_within_bounds() {
     let deft = r#"(hands: (mine: 30, reach: 1.5))"#;
     let statuses = load(&[], &[("deft.ron", deft)]).unwrap();

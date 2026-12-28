@@ -305,8 +305,11 @@ impl Harmed {
 
     /// The harms of the fall that ends in this tick.
     fn fallen(&mut self, rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
-        let (_, feet) = at.places;
+        let (before, feet) = at.places;
+        // Once it is held up, not as it opens: too low, that does not save it.
+        let glides = at.movement.gliding() && before.y.saturating_sub(feet.y) <= at.body.glide.fall;
         let ends = at.movement.flying()
+            || glides
             || (at.fluid.and_then(|fluid| rules.flow.contact(fluid)))
                 .is_some_and(|contact| contact.resets_fall)
             || climbs_at(at.world, at.registry, feet)

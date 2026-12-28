@@ -41,8 +41,8 @@ pub use mining::{MiningOutcome, mining_outcome};
 pub use modes::{GameModes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
-    JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures, SwimMotion,
-    WalkMotion,
+    GlideMotion, JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures,
+    SwimMotion, WalkMotion,
 };
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
@@ -60,7 +60,7 @@ pub(crate) use physics::player::{
     PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb,
 };
 pub use physics::statuses::{
-    BodyChange, HandsChange, MAX_STATUS_TICKS, MAX_STATUSES, Status, Statuses, hands_of,
+    BodyChange, HandsChange, MAX_STATUS_TICKS, MAX_STATUSES, Status, Statuses, body_with, hands_of,
     status_ticks,
 };
 pub use physics::surface::{climbs_at, surface_at};

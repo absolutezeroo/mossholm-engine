@@ -102,6 +102,7 @@ struct Doing {
     on_ground: bool,
     sneaks: bool,
     flies: bool,
+    glides: bool,
     climbs: bool,
     in_fluid: bool,
     head_in: bool,
@@ -140,6 +141,7 @@ impl Followed {
             on_ground,
             sneaks: (now.held).is_some_and(|held| held.posture == Posture::Sneaking),
             flies,
+            glides: now.movement.gliding(),
             climbs,
             in_fluid: contact.is_some(),
             head_in: contact.is_some_and(|contact| contact.height > body.eyes),
@@ -245,6 +247,9 @@ impl Followed {
                     &mut did,
                 );
                 self.fell = 0.0;
+            } else if now.glides {
+                // Held up: it lands as softly as it comes down now.
+                self.fell = (-now.speed.y).max(0.0);
             } else {
                 self.fell = self.fell.max(-now.speed.y);
             }
@@ -410,6 +415,7 @@ mod tests {
             on_ground: true,
             sneaks: false,
             flies: false,
+            glides: false,
             climbs: false,
             in_fluid: false,
             head_in: false,
@@ -462,6 +468,16 @@ mod tests {
         };
         assert_eq!(lands(settings.landing_speed + 5.0), [Did::Lands(12.0)]);
         assert!(lands(settings.landing_speed - 1.0).is_empty());
+        // One held up on its way lands as slowly as it then comes down.
+        let glides = Doing {
+            glides: true,
+            ..falls(1.5)
+        };
+        let mut followed = Followed::default();
+        followed.follow(falls(40.0), 0.05, &settings);
+        followed.follow(falls(40.0), 0.05, &settings);
+        followed.follow(glides, 0.05, &settings);
+        assert!(followed.follow(walks(0.0), 0.05, &settings).is_empty());
         // Into a fluid, and once; then out of it.
         let mut followed = Followed::default();
         followed.follow(falls(9.0), 0.05, &settings);

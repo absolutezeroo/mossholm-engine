@@ -820,6 +820,75 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
     );
 }
 
+/// ADR 0086: a player saved flying by a status it still has comes back flying, without any right to; one
+/// whose status is gone does not.
+#[test]
+fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
+    use game_content::harms::{HarmSource, load_harms};
+    use game_content::pack::parse_manifest;
+    use game_content::statuses::{StatusSource, load_statuses};
+    use game_content::test_support::{
+        GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped,
+    };
+
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let mut files = GAME_STATUS_FILES.to_vec();
+    files.push(("winged.ron", "(allows: [fly])"));
+    let statuses = StatusSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &files,
+    };
+    let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
+    let comes_back = |status: Option<&str>| {
+        let identity = IdentityKey::dev_client(1);
+        let (mut app, manual, _) = joining_app(&identity);
+        let names = GaugeNames(loaded.gauges.table());
+        app.insert_resource(BodyRules::default().with_statuses(&statuses, &names));
+        app.update();
+        let statuses = status.map(|status| StoredStatus {
+            status: status.to_owned(),
+            times: 1,
+            left: Some(100),
+        });
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: true,
+                    noclip: true,
+                },
+                grants: StoredGrants::default(),
+                gauges: Vec::new(),
+                statuses: statuses.into_iter().collect(),
+                cooldowns: Vec::new(),
+                mode: None,
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&MoveAbilities, &MoveState)>();
+        let (abilities, state) = players.single(world).unwrap();
+        assert!(!abilities.fly && !state.noclipping());
+        state.flying()
+    };
+    assert!(comes_back(Some("mossholm_survival:winged")));
+    assert!(!comes_back(None));
+    assert!(!comes_back(Some("other:winged")), "of a pack that is gone");
+}
+
 /// ADR 0055: a player enters the world with the body players get, named in what is replicated.
 #[test]
 fn a_player_enters_with_the_players_body() {

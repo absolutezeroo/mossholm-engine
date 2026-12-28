@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_content::blocks::{BodyDeed, FluidContact};
-use game_content::statuses::{Again, Cannot, PackStatuses, StatusBody, StatusRules};
+use game_content::statuses::{Again, Allows, Cannot, PackStatuses, StatusBody, StatusRules};
 use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
 use game_protocol::{BoundedList, ContentName};
 use game_sim::{
@@ -110,7 +110,7 @@ impl StatusKinds {
                         Some((gauges.number(&gauge.gauge)?, gauge.once, harm))
                     })
                     .collect(),
-                body: change(rules.body, &rules.cannot),
+                body: change(rules.body, &rules.cannot, &rules.allows),
                 hands: HandsChange {
                     mine: rules.hands.mine,
                     reach: rules.hands.reach_units(),
@@ -176,7 +176,7 @@ fn family<'a>(
     .take(touch.kinds().len())
 }
 
-fn change(body: StatusBody, cannot: &[Cannot]) -> BodyChange {
+fn change(body: StatusBody, cannot: &[Cannot], allows: &[Allows]) -> BodyChange {
     let StatusBody {
         walk,
         sprint,
@@ -185,6 +185,8 @@ fn change(body: StatusBody, cannot: &[Cannot]) -> BodyChange {
         climb,
         swim,
         fly,
+        glide,
+        glide_fall,
     } = body;
     BodyChange {
         walk,
@@ -202,6 +204,15 @@ fn change(body: StatusBody, cannot: &[Cannot]) -> BodyChange {
                 Cannot::Climb => BodyChange::NO_CLIMB,
                 Cannot::Swim => BodyChange::NO_SWIM,
                 Cannot::Fly => BodyChange::NO_FLY,
+                Cannot::Glide => BodyChange::NO_GLIDE,
+            }
+        }),
+        glide,
+        glide_fall,
+        can: allows.iter().fold(0, |bits, allowed| {
+            bits | match allowed {
+                Allows::Fly => BodyChange::CAN_FLY,
+                Allows::Glide => BodyChange::CAN_GLIDE,
             }
         }),
     }

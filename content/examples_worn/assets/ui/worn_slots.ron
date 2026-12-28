@@ -3,5 +3,6 @@
     slots: {
         "examples_worn:head": (picture: "slot_head"),
         "examples_worn:hands": (picture: "slot_hands"),
+        "examples_worn:back": (picture: "slot_back"),
     },
 )

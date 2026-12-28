@@ -1,0 +1,6 @@
+// Worn on the back, whoever wears them glides: `statuses/winged.ron`. What is seen of them is said in
+// `assets/items/wings.ron`.
+(
+    stack: (max: 1),
+    worn: (slot: "examples_worn:back", gives: ["examples_worn:winged"], by_use: true),
+)

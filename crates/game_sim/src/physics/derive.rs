@@ -18,8 +18,8 @@ use game_voxel::{
 
 use crate::TICK_HZ;
 use crate::physics::body::{
-    AirMotion, BodyMotion, ClimbMotion, FallMotion, Feels, FlyMotion, JumpMotion, Modes,
-    PostureBox, Postures, SwimMotion, WalkMotion,
+    AirMotion, BodyMotion, ClimbMotion, FallMotion, Feels, FlyMotion, GlideMotion, JumpMotion,
+    Modes, PostureBox, Postures, SwimMotion, WalkMotion,
 };
 use crate::physics::player::{
     FLY_SPEED_MAX, FLY_SPEED_MIN, INV_SQRT_2, TERMINAL_FALL_SPEED, VERTICAL_DRAG, damp,
@@ -136,6 +136,12 @@ impl BodyMotion {
                 slowest(fly.vertical_accel),
                 fly.momentum,
             ),
+            (
+                "glide.speed",
+                asked.glide,
+                derived.glide.accel,
+                derived.glide.momentum,
+            ),
         ] {
             if !reaches(speed, accel, momentum) {
                 errors.push(BodyError::NeverBuildsUp { field });
@@ -192,7 +198,8 @@ impl BodyMotion {
             sprint_accel,
             sneak_accel,
         } = self.air;
-        let in_air = top(accel.max(sprint_accel).max(sneak_accel), momentum);
+        let in_air = top(accel.max(sprint_accel).max(sneak_accel), momentum)
+            .max(top(self.glide.accel, self.glide.momentum));
         // On foot, a floor may carry it too. In a fluid: its stroke, its current and a floor that
         // carries.
         let swims = |share| per_tick(share_of(MAX_FLUID_SPEED, share));
@@ -251,6 +258,7 @@ struct Asked {
     air_sneak: i32,
     fly: i32,
     fly_vertical: i32,
+    glide: i32,
 }
 
 fn derive(body: &Body) -> (BodyMotion, Asked) {
@@ -356,6 +364,20 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
         };
         (fly, speed, vertical)
     };
+    let (glide, glide_speed) = {
+        let momentum = body
+            .glide
+            .half_life_ms
+            .map_or(own.glide.momentum, retention);
+        let engine = || settled(own.glide.accel, own.glide.momentum);
+        let speed = body.glide.speed.map_or_else(engine, per_tick);
+        let glide = GlideMotion {
+            momentum,
+            accel: accel_to(speed, momentum),
+            fall: body.glide.fall.map_or(own.glide.fall, per_tick),
+        };
+        (glide, speed)
+    };
     let filled = |one: BodyPosture, standing: PostureBox| PostureBox {
         half_width: one.half_width.unwrap_or(standing.half_width),
         height: one.height.unwrap_or(standing.height),
@@ -401,6 +423,7 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
             sneak_down: body.climb.sneak_down.unwrap_or(own.climb.sneak_down),
         },
         fly,
+        glide,
         feels: Feels {
             slip: body.feels.slip.unwrap_or(own.feels.slip),
             bounce: body.feels.bounce.unwrap_or(own.feels.bounce),
@@ -409,6 +432,8 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
             lift: body.feels.lift.unwrap_or(own.feels.lift),
         },
         can: modes(&body.can),
+        // By what lasts on it alone.
+        lent: Modes::NONE,
     };
     let asked = Asked {
         walk: walk_speed,
@@ -418,6 +443,7 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
         air_sneak,
         fly: fly_speed,
         fly_vertical,
+        glide: glide_speed,
     };
     (derived, asked)
 }
@@ -433,6 +459,7 @@ fn modes(can: &BodyCan) -> Modes {
         swim,
         fly,
         noclip,
+        glide,
     } = *can;
     [
         (walk, Modes::WALK),
@@ -443,6 +470,7 @@ fn modes(can: &BodyCan) -> Modes {
         (swim, Modes::SWIM),
         (fly, Modes::FLY),
         (noclip, Modes::NOCLIP),
+        (glide, Modes::GLIDE),
     ]
     .into_iter()
     .filter(|(answer, _)| *answer == Some(false))

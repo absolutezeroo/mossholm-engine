@@ -305,6 +305,10 @@ fn golden_component_bytes() {
         swim: 3,
         fly: -4,
         cannot: BodyChange::NO_SPRINT | BodyChange::NO_FLY,
+        // v65: gliding, and what it may do.
+        glide: 25,
+        glide_fall: -20,
+        can: BodyChange::CAN_GLIDE,
     };
     // v63: and of the hands.
     let defter = HandsChange {

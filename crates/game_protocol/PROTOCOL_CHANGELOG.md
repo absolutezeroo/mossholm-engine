@@ -5,6 +5,14 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v65 — 2026-12-28
+
+- What a status lets a body do (ADR 0086, amended). In `Statuses` (component 10), the `body` of each status ends with three fields, after `cannot`: `glide` and `glide_fall`, zigzag varints of 16 bits, how much faster a glider goes across and comes down, in percent; `can`, one raw byte: bit 0, it flies, bit 1, it glides. `cannot` has a bit 6, it does not glide. Set by the server alone.
+- `MoveState::prev_modes` (replicated, predicted) has a bit 7: the last tick glided. It is the simulation's: `MoveInput::modes` with that bit is read as without it, as any bit but noclip's.
+- Bodies move otherwise: one that may glide does while its input holds JUMP off the ground (`MOVEMENTS` in `game_sim/tests/golden_trajectory.rs`). Those that may not move as before. No new client message.
+- In the registry snapshot, a body has `glide` after `fly` (options of its `speed`, its `fall` and its `half_life_ms`, varints of 16 bits) and its `can` ends with an option of `glide`. The client refuses values a pack could not say. `CONTENT_HASH_VERSION` 34.
+- Goldens, for the owner's review: `golden_component_bytes` (the line of two `Statuses`: three values more for each); `the_preimage_layout_is_pinned` (the version byte `22`); `golden_trajectories` (one leg added, the others as they were); `PROTOCOL_VERSION` 65: the LAN token request's and announcement's version byte becomes `41` (`tests/lan_golden.rs`).
+
 ## v64 — 2026-12-28
 
 - What a player wears, for the others to draw (ADR 0100). A new component, `PlayerWorn`: a count, 32 at most, then the number of each item worn, a varint of 16 bits, in the order of the slots they are worn in. Set by the server alone, from what lies in its place in the player's inventory, and at that player's turn as `PlayerHand` is; replicated to who sees the player and to itself, not predicted. Registered last (component 13). What is seen of each item is the client's own files' to say; a number of no item is not drawn.

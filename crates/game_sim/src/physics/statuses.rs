@@ -12,7 +12,7 @@ use game_protocol::{BoundedList, ContentName};
 use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};
 
-use crate::physics::body::{BodyMotion, Modes};
+use crate::physics::body::{Bodies, BodyMotion, BodyState, Modes};
 use crate::physics::derive::MAX_BODY_SWEEP;
 use crate::{TICK_HZ, Tick};
 
@@ -33,6 +33,9 @@ const LEAST_GRAVITY: i32 = 10;
 /// The least speed statuses leave hands that mine, in percent of their own: ten times as long, never for
 /// ever.
 const LEAST_MINING: i32 = 10;
+
+/// The least speed statuses leave a glider that comes down, in percent of its body's own: it always does.
+const LEAST_GLIDE_FALL: i32 = 10;
 
 /// The statuses of a player, in the order it got them.
 ///
@@ -86,6 +89,13 @@ impl Statuses {
             .fold(BodyChange::default(), |all, status| all.and(status.body))
     }
 
+    /// Whether one of those that hold in the tick `now` lets the body fly, whatever the server grants its
+    /// player. What another keeps it from doing is not asked: it ends, and the flight goes on.
+    #[must_use]
+    pub fn lend_flight(&self, now: Tick) -> bool {
+        self.body(now).can & BodyChange::CAN_FLY != 0
+    }
+
     /// What those that hold in the tick `now` change of the hands, together.
     #[must_use]
     pub fn hands(&self, now: Tick) -> HandsChange {
@@ -99,6 +109,20 @@ impl Statuses {
 #[must_use]
 pub fn hands_of(statuses: Option<&Statuses>, now: Tick) -> HandsChange {
     statuses.map_or_else(HandsChange::default, |statuses| statuses.hands(now))
+}
+
+/// The body of a player whose [`BodyState`] and [`Statuses`] are these, changed as they say in the tick
+/// `now`: what [`MoveAbilities::within`](crate::MoveAbilities::within) is asked of. Standing, whatever its
+/// posture.
+#[must_use]
+pub fn body_with(
+    bodies: &Bodies,
+    state: Option<&BodyState>,
+    statuses: Option<&Statuses>,
+    now: Tick,
+) -> BodyMotion {
+    let own = bodies.motion(state);
+    statuses.map_or(*own, |statuses| statuses.body(now).on(own))
 }
 
 /// How what the hands do is changed.
@@ -177,6 +201,13 @@ pub struct BodyChange {
     pub fly: i16,
     /// What it may not do, a bit each: [`Self::NO_SPRINT`] and those after it.
     pub cannot: u8,
+    /// Its speed across as it glides (protocol v65).
+    pub glide: i16,
+    /// How fast it comes down as it glides, never so little that it does not.
+    pub glide_fall: i16,
+    /// What it may do that it could not, a bit each: [`Self::CAN_FLY`] and [`Self::CAN_GLIDE`]. What it
+    /// may not do wins.
+    pub can: u8,
 }
 
 impl BodyChange {
@@ -186,6 +217,10 @@ impl BodyChange {
     pub const NO_CLIMB: u8 = 1 << 3;
     pub const NO_SWIM: u8 = 1 << 4;
     pub const NO_FLY: u8 = 1 << 5;
+    pub const NO_GLIDE: u8 = 1 << 6;
+    /// It flies without the server's grant, at the base speed at most and never through blocks.
+    pub const CAN_FLY: u8 = 1;
+    pub const CAN_GLIDE: u8 = 1 << 1;
 
     /// This and `other`, added up.
     #[must_use]
@@ -199,6 +234,9 @@ impl BodyChange {
             swim: self.swim.saturating_add(other.swim),
             fly: self.fly.saturating_add(other.fly),
             cannot: self.cannot | other.cannot,
+            glide: self.glide.saturating_add(other.glide),
+            glide_fall: self.glide_fall.saturating_add(other.glide_fall),
+            can: self.can | other.can,
         }
     }
 
@@ -215,6 +253,9 @@ impl BodyChange {
             swim: self.swim.saturating_mul(by),
             fly: self.fly.saturating_mul(by),
             cannot: self.cannot,
+            glide: self.glide.saturating_mul(by),
+            glide_fall: self.glide_fall.saturating_mul(by),
+            can: self.can,
         }
     }
 
@@ -299,6 +340,14 @@ impl BodyChange {
         ] {
             *value = part(*value, fly);
         }
+        next.glide.accel = part(next.glide.accel, share(self.glide));
+        let falls = share(self.glide_fall).max(LEAST_GLIDE_FALL);
+        next.glide.fall = part(next.glide.fall, falls).max(1);
+        for (bit, mode) in [(Self::CAN_FLY, Modes::FLY), (Self::CAN_GLIDE, Modes::GLIDE)] {
+            if self.can & bit != 0 {
+                next.lent = next.lent.with(mode);
+            }
+        }
         for (bit, mode) in [
             (Self::NO_SPRINT, Modes::SPRINT),
             (Self::NO_SNEAK, Modes::SNEAK),
@@ -306,6 +355,7 @@ impl BodyChange {
             (Self::NO_CLIMB, Modes::CLIMB),
             (Self::NO_SWIM, Modes::SWIM),
             (Self::NO_FLY, Modes::FLY),
+            (Self::NO_GLIDE, Modes::GLIDE),
         ] {
             if self.cannot & bit != 0 {
                 next.can = next.can.without(mode);

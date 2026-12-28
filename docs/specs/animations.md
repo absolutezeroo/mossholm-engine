@@ -70,7 +70,7 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 
 | Field | What it takes |
 |---|---|
-| `body` | `idle`, `walk`, `run`, `jump_start` and `land` (played once), `fall`, `swim`, `tread`, `sneak`, `sneak_idle`, `fly`, `climb` |
+| `body` | `idle`, `walk`, `run`, `jump_start` and `land` (played once), `fall`, `swim`, `tread`, `sneak`, `sneak_idle`, `fly`, `climb`, `glide` |
 | `clip` | Its name in the model |
 | `model` | A `.glb` of your pack; without it, the character's own |
 | `stride` | For `walk`, `run`, `sneak` and `climb` alone: blocks a cycle goes |
@@ -138,7 +138,7 @@ In first person a player sees its own body, posed as the others see it, from its
 - For `hold`, key where the arm **is**, not how far it goes from its rest; two equal keys. The player's steps move it by its own setting (`hand_motion`).
 - Without one, the player sees `clip`, which may be out of its view.
 
-An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jump_start` and `fly` that of `fall`, `swim` that of `tread`, the others that of `idle`). Two packs that fill the same slot are refused, both files named, unless one depends on the other: then it replaces the whole entry. A clip lasts 10 seconds at most and holds no bone more than a block from its place; a `.glb` has 4 MiB at most. The scale of a bone is not read.
+An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jump_start` and `fly` that of `fall`, `glide` that of `fly`, `swim` that of `tread`, the others that of `idle`). Two packs that fill the same slot are refused, both files named, unless one depends on the other: then it replaces the whole entry. A clip lasts 10 seconds at most and holds no bone more than a block from its place; a `.glb` has 4 MiB at most. The scale of a bone is not read.
 
 ### An emote of your own
 

@@ -116,6 +116,17 @@ pub(crate) const FLY_SPRINT_ACCEL: i32 = 596;
 /// speed ≈ 1025 units/tick = 7.5 m/s. SPRINT does not change it; the speed level does.
 pub(crate) const FLY_VERTICAL_ACCEL: i32 = 205;
 
+/// Horizontal velocity kept per tick while gliding, Q16: 0.97, a half-life of 0.76 s. It turns wide.
+pub(crate) const GLIDE_MOMENTUM: i32 = 63_570;
+/// Horizontal acceleration while gliding: top speed ≈ 1101 units/tick = 8.1 m/s, faster than a sprint
+/// and slower than a flight.
+pub(crate) const GLIDE_ACCEL: i32 = 34;
+/// The fastest a glider comes down: 205 units/tick = 1.5 m/s, more than five blocks across for one down.
+pub(crate) const GLIDE_FALL: i32 = 205;
+/// Vertical velocity kept per tick by one that falls faster than it glides, Q16: 0.8. From the fastest
+/// fall it takes about 17 ticks, and 8 blocks, to be held up: opened too late, it does not save.
+pub(crate) const GLIDE_BRAKE: i32 = 52_429;
+
 /// Slowest fly speed level: a quarter of the base fly speed (≈ 2.7 m/s), for precise moves.
 pub const FLY_SPEED_MIN: i8 = -4;
 /// Fastest fly speed level: eight times the base fly speed (≈ 87 m/s, ≈ 175 m/s sprinting,
@@ -203,12 +214,18 @@ pub struct MoveAbilities {
 
 impl MoveAbilities {
     /// What is left of them in `body`: flight and noclip only where it is capable of them, and
-    /// neither when it does nothing by itself.
+    /// neither when it does nothing by itself. A flight lent to the body counts, at the base speed at most
+    /// and never through blocks: those are the server's grant alone.
     #[must_use]
     pub const fn within(self, body: &BodyMotion) -> Self {
         Self {
-            fly: self.fly && !self.inert && body.can.has(Modes::FLY),
-            noclip: self.noclip && !self.inert && body.can.has(Modes::NOCLIP),
+            fly: (self.fly || body.lent.has(Modes::FLY)) && !self.inert && body.can.has(Modes::FLY),
+            max_fly_speed: if self.fly || self.max_fly_speed < 0 {
+                self.max_fly_speed
+            } else {
+                0
+            },
+            noclip: self.noclip && self.fly && !self.inert && body.can.has(Modes::NOCLIP),
             aloft: self.aloft && self.fly && !self.inert && body.can.has(Modes::FLY),
             ..self
         }
@@ -232,7 +249,8 @@ pub struct MoveState {
     pub prev_buttons: u8,
     /// Modes in effect on the previous tick (protocol v13, ADR 0031): `MoveInput::NOCLIP`
     /// only if it was honoured ([`MoveState::noclipping`]). Drives the "stay inside" rule,
-    /// and tells the client and the save whether the player noclips.
+    /// and tells the client and the save whether the player noclips. [`MoveState::GLIDING`] is the
+    /// simulation's own.
     pub prev_modes: u8,
     /// Rising from a jump that releasing JUMP cuts short (protocol v20, ADR 0055): only for a body
     /// whose `JumpMotion::release` is below its jump.
@@ -240,6 +258,16 @@ pub struct MoveState {
 }
 
 impl MoveState {
+    /// The bit of [`MoveState::prev_modes`] of a body that glided. No input asks for it: those of
+    /// `MoveInput::ALL_MODES` alone are read, and it is none of them.
+    pub const GLIDING: u8 = 1 << 7;
+
+    /// The last simulated tick glided (ADR 0086), and did not end on the ground. Its fall may still be
+    /// faster than it glides: it is slowed over a few ticks.
+    pub const fn gliding(&self) -> bool {
+        self.prev_modes & Self::GLIDING != 0
+    }
+
     /// The last simulated tick was flying: `MoveInput::FLY` held and allowed by
     /// [`MoveAbilities`] (ADR 0026). Read from [`MoveState::prev_buttons`], so it replicates
     /// with no extra field.
@@ -291,14 +319,19 @@ pub(crate) struct Strokes {
     pub sprint: bool,
     /// Kept in a posture it does not ask for: there is no room to leave it.
     pub low: bool,
+    /// It would glide, if it is off the ground and does not jump.
+    pub glides: bool,
 }
+
+// The bit of a glide is none a client may ask for.
+const _: () = assert!(MoveInput::ALL_MODES & MoveState::GLIDING == 0);
 
 /// Advances `state`, of a player whose body is `body`, by one tick with `input`.
 ///
 /// Rules:
 /// - opposite buttons cancel out (FORWARD + BACK = no forward movement); SNEAK wins over SPRINT;
-/// - `MoveInput::FLY` is cleared unless `state.abilities.fly`: without the capability, the bit
-///   changes nothing at all (ADR 0026); it is set for one that is `aloft` (ADR 0099);
+/// - `MoveInput::FLY` is cleared unless `state.abilities.fly` or a flight is lent to the body
+///   ([`BodyMotion::lent`], ADR 0086): without the capability, the bit changes nothing at all (ADR 0026); it is set for one that is `aloft` (ADR 0099);
 /// - flying (FLY held and allowed): no gravity, JUMP moves up and SNEAK down (both cancel),
 ///   SPRINT speeds up the horizontal motion only, SNEAK does not slow it; no jump, and the jump
 ///   buffer and coyote time are cleared; landing does not leave flight; every acceleration is
@@ -326,6 +359,10 @@ pub(crate) struct Strokes {
 /// - blocks may slow it, carry it or blow it ([`motion_at`], ADR 0051), unless it flies: a drag
 ///   bounds what it does itself, a carrying floor is the frame it walks in, a lift pushes
 ///   what it does not do itself;
+/// - a body that may glide ([`Modes::GLIDE`] in `body.lent`, ADR 0086) does so while it holds JUMP without
+///   SNEAK, off the ground, on its way down, and until it lets go, even if something then lifts it:
+///   it is slowed to its [`crate::GlideMotion::fall`] and steers at its own speed. Flying, climbing and
+///   swimming come first;
 /// - in a fluid ([`fluid_contact`], ADR 0047), a body that neither flies nor climbs swims
 ///   ([`swim`]): towards its wish and the current, up with JUMP, down with SNEAK; pushing
 ///   against something it could stand on out of the fluid throws it up
@@ -358,6 +395,7 @@ pub fn step_player(
         fly: may_fly,
         noclip: may_noclip,
         aloft,
+        max_fly_speed,
         ..
     } = next.abilities.within(body);
     if !may_fly {
@@ -468,10 +506,7 @@ pub fn step_player(
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
         next.movement.jumping = false;
-        let factor = fly_speed_factor(fly_speed_level(
-            input.fly_speed,
-            next.abilities.max_fly_speed,
-        ));
+        let factor = fly_speed_factor(fly_speed_level(input.fly_speed, max_fly_speed));
         let accel = mul_q16(
             if held(MoveInput::SPRINT) {
                 body.fly.sprint_accel
@@ -504,6 +539,13 @@ pub fn step_player(
             sneak: sneaks,
             sprint: held(MoveInput::SPRINT),
             low,
+            // `state` is still the tick before.
+            glides: body.lent.has(Modes::GLIDE)
+                && body.can.has(Modes::GLIDE)
+                && held(MoveInput::JUMP)
+                && !held(MoveInput::SNEAK)
+                && climbing.is_none()
+                && (state.vel.y <= 0 || state.movement.gliding()),
         };
         effort = match &swimming {
             Some(contact) => {
@@ -685,6 +727,9 @@ pub fn step_player(
     }
     // Stepped up or snapped down: on the ground.
     next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
+    if next.movement.on_ground {
+        next.movement.prev_modes &= !MoveState::GLIDING;
+    }
     // A walker already on the ground presses on it every tick: only a fall bounces.
     let bounced = if next.movement.on_ground && !was_on_ground && !flying && climbing.is_none() {
         // The cells under the landing were read by the move: known.
@@ -777,6 +822,7 @@ fn walk(
     } = strokes;
     let walking = wish_x != 0 || wish_z != 0;
     let sneaking = strokes.sneak;
+    let before = next.vel.y;
     let drag = moving
         .drag
         .filter(|drag| drag.sneaking || !sneaking)
@@ -788,6 +834,13 @@ fn walk(
     let can_jump = was_on_ground || next.movement.coyote_ticks > 0;
     if !was_on_ground {
         next.movement.coyote_ticks = next.movement.coyote_ticks.saturating_sub(1);
+    }
+    // Before the horizontal, which a glide steers another way.
+    let jump = share_of(surface.jump, drag.jump);
+    let jumped = next.movement.jump_buffer_ticks > 0 && can_jump && body.jumps(jump);
+    let gliding = strokes.glides && !was_on_ground && !jumped;
+    if gliding {
+        next.movement.prev_modes |= MoveState::GLIDING;
     }
 
     // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
@@ -815,6 +868,8 @@ fn walk(
             };
             (GroundMotion::on(&stopping, surface).momentum, 0)
         }
+    } else if gliding {
+        (body.glide.momentum, body.glide.accel)
     } else {
         let own = &body.air;
         let accel = paced(own.accel, own.sprint_accel, own.sneak_accel);
@@ -851,8 +906,6 @@ fn walk(
     next.vel.z = own(next.vel.z, carry_z, walk_z);
 
     // Vertical: jump (a surface or the body may allow none), or drag + gravity.
-    let jump = share_of(surface.jump, drag.jump);
-    let jumped = next.movement.jump_buffer_ticks > 0 && can_jump && body.jumps(jump);
     if jumped {
         // Never lowers a rebound (after which the player may still jump), nor cuts it short.
         let upward = jump_velocity(body, jump);
@@ -882,6 +935,10 @@ fn walk(
             next.vel.y = next.vel.y.min(body.jump.release);
         }
         next.movement.jumping &= strokes.jump && next.vel.y > 0;
+        let held_up = -body.glide.fall;
+        if gliding && next.vel.y < held_up {
+            next.vel.y = next.vel.y.max(mul_q16(before, GLIDE_BRAKE)).min(held_up);
+        }
     }
     next.vel.y = next.vel.y.clamp(-per_tick(drag.fall), per_tick(drag.rise));
     Effort {

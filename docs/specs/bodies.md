@@ -91,6 +91,9 @@ Gravity is authored directly and the time to the apex is only reported. Acceptin
 | `fly.sprint` | × fly speed | 596, exactly 2 | 1 to 2 | same |
 | `fly.vertical` | blocks/s | 205 (7.5) | 2 to 7.5 | vertical acceleration |
 | `fly.half_life_ms` | ms | momentum 52,429 (about 104 ms) | 30 to 2,000 | flight momentum |
+| `glide.speed` | blocks/s | 34 (8.1) | 1 to 20 | acceleration across while it glides (ADR 0086: only where a status allows it) |
+| `glide.fall` | blocks/s | 205 (1.5) | 0.1 to 20 | the fastest it comes down, once slowed |
+| `glide.half_life_ms` | ms | momentum 63,570 (about 760 ms) | 30 to 2,000 | momentum across |
 | `reach` | blocks from the eye | 20,480 (5) | 0.5 to 8 | client aim; the server adds its one-block slack |
 
 ### Response to blocks, and modes
@@ -98,6 +101,6 @@ Gravity is authored directly and the time to the apex is only reported. Acceptin
 | Field | Unit | Omitted | Bounds | Derives to |
 |---|---|---|---|---|
 | `feels.slip`, `feels.bounce`, `feels.drag`, `feels.carries`, `feels.lift` | share of the block's effect | 1 | 0 to 1 | 0: that block component does nothing to this body |
-| `can.walk`, `can.sprint`, `can.sneak`, `can.jump`, `can.climb`, `can.swim`, `can.fly`, `can.noclip` | `bool` | `true` | – | a mode the body is capable of |
+| `can.walk`, `can.sprint`, `can.sneak`, `can.jump`, `can.climb`, `can.swim`, `can.fly`, `can.noclip`, `can.glide` | `bool` | `true` | – | a mode the body is capable of |
 
 A switch says "cannot"; a zero stays an ordinary value. Roblox gives the same advice for jumping ([Humanoid](https://github.com/Roblox/creator-docs/blob/main/content/en-us/reference/engine/classes/Humanoid.yaml)). A body with `can.swim: false` still feels the fluid's sinking and current but cannot rise by itself; where it wades it walks. `can.sneak: false` closes sneaking on foot only: the same key still goes down in flight, in a fluid and on a climbable. `feels.slip` leaves a floor's `speed` and `jump` as they are.

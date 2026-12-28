@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 use crate::physics::derive::BodyError;
 use crate::physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPRINT_ACCEL,
-    FLY_VERTICAL_ACCEL, GRAVITY, GROUND_MOMENTUM, JUMP_BUFFER_TICKS, JUMP_VELOCITY, PLAYER_EYES,
-    PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PLAYER_REACH, SNEAK_ACCEL, SPRINT_ACCEL, SPRINT_SPEED,
-    STEP_HEIGHT, TERMINAL_FALL_SPEED, WALK_ACCEL,
+    FLY_VERTICAL_ACCEL, GLIDE_ACCEL, GLIDE_FALL, GLIDE_MOMENTUM, GRAVITY, GROUND_MOMENTUM,
+    JUMP_BUFFER_TICKS, JUMP_VELOCITY, PLAYER_EYES, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PLAYER_REACH,
+    SNEAK_ACCEL, SPRINT_ACCEL, SPRINT_SPEED, STEP_HEIGHT, TERMINAL_FALL_SPEED, WALK_ACCEL,
 };
 use crate::physics::swim::{LEDGE_KICK, LEDGE_REACH, WADE_DEPTH};
 use crate::physics::trig::Q16_ONE;
@@ -44,8 +44,13 @@ pub struct BodyMotion {
     pub swim: SwimMotion,
     pub climb: ClimbMotion,
     pub fly: FlyMotion,
+    pub glide: GlideMotion,
     pub feels: Feels,
     pub can: Modes,
+    /// The modes something else gives it for a time ([`crate::BodyChange::can`]), which its player may
+    /// then use without the server's grant: to fly or to glide. Never of a pack's file, and nothing
+    /// where `can` has not the mode.
+    pub lent: Modes,
 }
 
 /// A box a body takes, and its eyes in it.
@@ -175,10 +180,11 @@ impl Feels {
 
 /// The modes a body is capable of, a bit each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Modes(u8);
+pub struct Modes(u16);
 
 impl Modes {
-    pub const ALL: Self = Self(u8::MAX);
+    pub const NONE: Self = Self(0);
+    pub const ALL: Self = Self(u16::MAX);
     pub const WALK: Self = Self(1);
     pub const SPRINT: Self = Self(1 << 1);
     pub const SNEAK: Self = Self(1 << 2);
@@ -187,6 +193,13 @@ impl Modes {
     pub const SWIM: Self = Self(1 << 5);
     pub const FLY: Self = Self(1 << 6);
     pub const NOCLIP: Self = Self(1 << 7);
+    pub const GLIDE: Self = Self(1 << 8);
+
+    /// These, and `mode`.
+    #[must_use]
+    pub const fn with(self, mode: Self) -> Self {
+        Self(self.0 | mode.0)
+    }
 
     /// These, but for `mode`.
     #[must_use]
@@ -207,6 +220,16 @@ pub struct FlyMotion {
     pub accel: i32,
     pub sprint_accel: i32,
     pub vertical_accel: i32,
+}
+
+/// Gliding: going down slowly, and across at a speed of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GlideMotion {
+    /// The share of its horizontal velocity it keeps in a tick.
+    pub momentum: i32,
+    pub accel: i32,
+    /// The fastest it comes down, once it is slowed to it.
+    pub fall: i32,
 }
 
 impl BodyMotion {
@@ -274,8 +297,14 @@ impl BodyMotion {
             sprint_accel: FLY_SPRINT_ACCEL,
             vertical_accel: FLY_VERTICAL_ACCEL,
         },
+        glide: GlideMotion {
+            momentum: GLIDE_MOMENTUM,
+            accel: GLIDE_ACCEL,
+            fall: GLIDE_FALL,
+        },
         feels: Feels::ALL,
         can: Modes::ALL,
+        lent: Modes::NONE,
     };
 
     /// Its box, standing at `feet`: the centre of the bottom face.

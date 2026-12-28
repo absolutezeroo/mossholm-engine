@@ -19,6 +19,7 @@ fn walking(speed: f32) -> Motion {
         on_ground: true,
         sneaking: false,
         flying: false,
+        gliding: false,
         lying: false,
         climbing: false,
         gait: Gait::of(&BodyMotion::DEFAULT),

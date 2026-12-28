@@ -172,6 +172,8 @@ pub enum GaugeTest {
     Swimming,
     /// The player flies.
     Flying,
+    /// The player glides, as a status allows.
+    Gliding,
     /// The player stands where they are.
     Still,
     /// The body is in a fluid.
@@ -242,6 +244,7 @@ impl GaugeTest {
             | Self::Sneaking
             | Self::Swimming
             | Self::Flying
+            | Self::Gliding
             | Self::Still
             | Self::InFluid
             | Self::Breathless

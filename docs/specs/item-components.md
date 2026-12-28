@@ -3,8 +3,8 @@
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
 improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
 `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
-tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), then, 2026-12-28, the looks of what is worn, not built
-yet. It follows ADR 0023 (one file per item,
+tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), then, 2026-12-28, the looks of what is worn and what a status
+allows (`fly`, `glide`), not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -496,7 +496,7 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 | C4a | `held.gives`; `hands` with `mine` and `reach` | written 2026-12-27 |
 | C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | written 2026-12-27 |
 | C4c | the looks of what is worn, told to who sees the player | written 2026-12-28 |
-| C4d | `allows`: `fly`, `glide` | after C4b |
+| C4d | `allows`: `fly`, `glide` | written 2026-12-28 |
 
 As written, C4b differs from the first plan in this: no owner `Worn(player)`, no table of the world and no `accepts`
 (ADR 0100 says why); an item that `becomes` another while worn goes to its new slot or to the inventory, and with no
@@ -513,6 +513,19 @@ As written, C4c says this, which the plan left open:
 - Its colours are its layers': a player's own colours (`cloth_a`...) tint it only if its image is painted with them.
 - `content/examples_worn` wears a straw hat (a part) and gloves (a layer) on the game's character. The survival game
   still has no slot of its own.
+
+As written, C4d says this, which the plan left open:
+
+- **Glide**: JUMP held off the ground, on the way down; SNEAK or letting go folds it. About 8 blocks a second across for
+  1.5 down, said by the body (`glide: (speed, fall, half_life_ms)`, `can: (glide: false)`), in percent by the status
+  (`body: (glide, glide_fall)`). Climbing, swimming and flying come first. What lifts a body lifts a glider too, that
+  goes on gliding.
+- Opened in a fast fall, it slows over some 8 blocks at the worst; what was fallen is forgotten only then.
+- **Fly**: the jump key twice, as ever; the base speed at most, no noclip, no mark of a cheat. Saved in flight, its
+  player comes back in flight if what it wears or has still lets it.
+- Where a status keeps from it (`cannot: [glide]`, `[fly]`), it wins; both in one file are refused.
+- Seen: the movement `glide` of `assets/animations/` and of a part's `plays` (without a clip, `fly`'s); a gauge may ask
+  `gliding`. `content/examples_worn` has wings that open, and a feather that has who holds it fly.
 
 `strike` and `recover` of `hands` come with C6, where something reads them. As written, C4a differs in this:
 

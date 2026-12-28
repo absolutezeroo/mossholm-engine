@@ -10,7 +10,9 @@ use game_persistence::{
     PlayerSession, PlayerSnapshot, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
-use game_sim::{MoveAbilities, MoveState, PlayerMode, abilities_in, player_bundle};
+use game_sim::{
+    MoveAbilities, MoveState, PlayerMode, Tick, abilities_in, body_with, player_bundle,
+};
 use lightyear::prelude::{PeerId, ReplicationSender};
 
 use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
@@ -417,8 +419,12 @@ impl JoinContext<'_> {
             let worn = (&bodies.given, self.worn.as_deref());
             held = with_given(kinds, &held, &given_by((&inventory, None), items, worn));
         }
-        // Asked of its body too, as below.
-        if saved.flying && !abilities.within(self.bodies.motion(None)).fly {
+        // Asked of its body too, and of what lasts on it in the first tick it moves in: a status may let it
+        // fly, or keep it from it.
+        let first = Tick(self.tick.0.wrapping_add(1));
+        let body = body_with(&self.bodies, None, Some(&held), first);
+        let able = abilities.within(&body);
+        if saved.flying && !able.fly {
             gauges.spare_fall();
         }
         let gauges = gauges.with_statuses(statuses, strangers, at);
@@ -467,7 +473,6 @@ impl JoinContext<'_> {
         // keeps it noclipping there. Otherwise it is placed like anyone (lifted out, or to the
         // spawn point).
         // Asked of its body too: one that cannot would be left in the blocks.
-        let able = abilities.within(self.bodies.motion(None));
         let noclip = saved.noclip && saved.flying && able.noclip && able.fly;
         commands.entity(entity).insert(if at_spawn {
             Placing::at_spawn(*self.tick)
@@ -479,7 +484,7 @@ impl JoinContext<'_> {
             }
         });
         // A player saved flying comes back flying, if it may still fly (the grant
-        // is its rights', never the row's). It holds the fly bit (and the noclip
+        // is its rights' or a status's, never the row's). It holds the fly bit (and the noclip
         // mode, above) and its heading until its client's inputs cover the simulated ticks
         // (`game_net::held_input` prefills lightyear's input buffer: its first message would
         // otherwise reset the input to the default, and the player fell for the ticks the

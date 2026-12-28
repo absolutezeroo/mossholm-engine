@@ -16,5 +16,16 @@
     },
     parts: {
         "straw_hat": (slot: "head", model: "models/straw_hat.glb", attach: "head_slot"),
+        // Folded on the back, spread while its wearer glides, beating while it flies.
+        "wings": (
+            slot: "back",
+            model: "models/wings.glb",
+            attach: "back_slot",
+            plays: {
+                idle: (clip: "fold"),
+                glide: (clip: "spread", fade_ms: 250),
+                fly: (clip: "flap", fade_ms: 250),
+            },
+        ),
     },
 )

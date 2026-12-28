@@ -187,6 +187,7 @@ pub struct Motion {
     /// Holds the key that sneaks.
     pub sneaking: bool,
     pub flying: bool,
+    pub gliding: bool,
     /// Held in its swimming posture.
     pub lying: bool,
     /// Its feet are in a cell it climbs.
@@ -228,6 +229,7 @@ impl Motion {
             on_ground: state.on_ground,
             sneaking: state.prev_buttons & MoveInput::SNEAK != 0,
             flying: state.flying(),
+            gliding: state.gliding(),
             lying: false,
             climbing: false,
             gait,
@@ -238,7 +240,7 @@ impl Motion {
 
 /// The clip to play next, given the current one (and whether that one-shot clip has ended).
 /// A jump plays `jump_start` once, then `jump_loop` until the ground, then `land` if the
-/// character stops there. A flier hovers, and a body off the ground in what it climbs climbs. Off the ground in a deep fluid it swims or treads, and goes on until it
+/// character stops there. A flier hovers, a glider glides, and a body off the ground in what it climbs climbs. Off the ground in a deep fluid it swims or treads, and goes on until it
 /// stands or leaves the fluid: at the surface a swimmer bobs in and out of the depth.
 pub fn next_anim(
     current: BodySlot,
@@ -251,6 +253,9 @@ pub fn next_anim(
     }
     if motion.flying && !motion.on_ground {
         return BodySlot::Fly;
+    }
+    if motion.gliding && !motion.on_ground {
+        return BodySlot::Glide;
     }
     if motion.climbing && !motion.on_ground {
         return BodySlot::Climb;
@@ -842,6 +847,7 @@ mod tests {
             on_ground: true,
             sneaking: false,
             flying: false,
+            gliding: false,
             lying: false,
             climbing: false,
             gait: GAIT,
@@ -856,6 +862,7 @@ mod tests {
             on_ground: false,
             sneaking: false,
             flying: false,
+            gliding: false,
             lying: false,
             climbing: false,
             gait: GAIT,
@@ -988,6 +995,19 @@ mod tests {
             assert_eq!(next(current, true, lying(ground(1.0))), BodySlot::Swim);
         }
         assert_eq!(next(BodySlot::Fly, false, ground(0.0)), BodySlot::Idle);
+        let gliding = |motion| Motion {
+            gliding: true,
+            ..motion
+        };
+        for current in BodySlot::ALL {
+            // Something may lift it, and it still glides.
+            for up in [-1.5, 3.0] {
+                let motion = gliding(air(8.0, up));
+                assert_eq!(next(current, true, motion), BodySlot::Glide);
+            }
+        }
+        assert_eq!(next(BodySlot::Glide, false, ground(0.0)), BodySlot::Idle);
+        assert_eq!(next(BodySlot::Glide, false, air(0.0, -4.0)), BodySlot::Fall);
         assert_eq!(next(BodySlot::Fly, false, air(0.0, -4.0)), BodySlot::Fall);
         // Still under a low ceiling: it does not crawl on the spot.
         let still = playback_speed(BodySlot::Swim, lying(ground(0.0)), &settings);

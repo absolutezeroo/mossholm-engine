@@ -881,6 +881,9 @@ fn every_value_of_a_body_moves_it() {
             },
         // One bit each, below.
         can: _,
+        // The engine's body is lent none: tested where it is (`player/tests/glide.rs`).
+        lent: _,
+        glide: _,
         fly:
             FlyMotion {
                 momentum: _,

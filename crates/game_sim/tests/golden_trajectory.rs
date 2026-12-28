@@ -22,13 +22,18 @@ const GOLDEN: [(Leg, [i32; 3], u64); Leg::ALL.len()] = [
     (Leg::Passages, [27947, 4003, 49221], 0x0F43_D8DF_C8D4_7A33),
     (Leg::Fluid, [13080, -8301, 17597], 0x1824_3BBD_E3FA_C11F),
     (Leg::Flight, [-6883, -17015, 17606], 0x70DD_6345_FE1D_565D),
+    (Leg::Glide, [5316, 0, 28629], 0xE9C5_CD1B_8139_C524),
 ];
 
 /// Each way bodies have moved, oldest first: the [`PROTOCOL_VERSION`] it came with and the
 /// fingerprint of [`GOLDEN`] then. Client and server exchange that version and no other sign of
 /// how they move bodies: two builds of one version that move them otherwise would connect, and
 /// the player would be pulled back at every step.
-const MOVEMENTS: &[(u32, u64)] = &[(17, 0xFDA3_EE69_87DE_DFA2)];
+const MOVEMENTS: &[(u32, u64)] = &[
+    (17, 0xFDA3_EE69_87DE_DFA2),
+    // The others move as they did: gliding is new.
+    (65, 0xA3B7_B0E0_0B99_B3D1),
+];
 
 /// FNV-1a 64: a fixed algorithm, the same on every platform and Rust version.
 fn fnv1a_64(bytes: &[u8]) -> u64 {
@@ -149,6 +154,7 @@ fn the_legs_go_through_what_they_are_for() {
                 )
             }),
             Leg::Flight => count(&|state| state.movement.noclipping()),
+            Leg::Glide => count(&|state| state.movement.gliding()),
         };
         assert!(seen > 20, "{leg:?}: {seen}");
     }

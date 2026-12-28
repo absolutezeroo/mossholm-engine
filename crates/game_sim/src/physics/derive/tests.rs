@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use game_content::bodies::{
-    BodyAir, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPostures, BodySwim, BodyWalk,
-    EdgeGuard,
+    BodyAir, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyGlide, BodyJump, BodyPostures, BodySwim,
+    BodyWalk, EdgeGuard,
 };
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
@@ -480,7 +480,17 @@ fn any_body() -> impl Strategy<Value = Body> {
             vertical,
             half_life_ms,
         });
-    let blocks = (climb, feels);
+    let glide = (
+        option::of(1000..=20_000_u16),
+        option::of(100..=20_000_u16),
+        option::of(30..=2000_u16),
+    )
+        .prop_map(|(speed, fall, half_life_ms)| BodyGlide {
+            speed,
+            fall,
+            half_life_ms,
+        });
+    let blocks = (climb, feels, glide);
     (shape, postures, walk, air, jump, fall, swim, fly, blocks).prop_map(
         |(
             (half_width, height, eyes, reach),
@@ -491,7 +501,7 @@ fn any_body() -> impl Strategy<Value = Body> {
             fall,
             swim,
             fly,
-            (climb, feels),
+            (climb, feels, glide),
         )| Body {
             half_width,
             height,
@@ -505,6 +515,7 @@ fn any_body() -> impl Strategy<Value = Body> {
             swim,
             climb,
             fly,
+            glide,
             feels,
             // Asked of each mode by `player/tests/modes.rs`: the others here ask for speeds.
             can: BodyCan::default(),
@@ -606,6 +617,11 @@ proptest! {
         let Ok(derived) = BodyMotion::of(&body) else {
             return Ok(());
         };
+        // It glides where the script does not fly.
+        let derived = BodyMotion {
+            lent: Modes::GLIDE,
+            ..derived
+        };
         let most = derived.worst_sweep();
         prop_assert!(most <= MAX_BODY_SWEEP);
         // High enough to touch nothing: the velocity after the step is the one it moved by.
@@ -687,6 +703,44 @@ fn no_walk_passes_its_bound() {
             assert!(4 * reached >= 2 * most, "{slip} {half_life_ms}: {reached}");
         }
     }
+}
+
+/// A glide written out goes as fast and comes down as slowly as it says.
+#[test]
+fn a_glide_does_what_it_says() {
+    let body = Body {
+        glide: BodyGlide {
+            speed: Some(12_000),
+            fall: Some(900),
+            half_life_ms: Some(500),
+        },
+        ..Body::default()
+    };
+    let derived = BodyMotion {
+        lent: Modes::GLIDE,
+        ..BodyMotion::of(&body).unwrap()
+    };
+    assert_eq!(derived.glide.fall, per_tick(900));
+    let mut state = PlayerState::default();
+    for _ in 0..600 {
+        state.pos = SubBlockPos::new(U / 2, 28 * U, U / 2);
+        step(&mut state, &derived, MoveInput::JUMP | MoveInput::FORWARD);
+    }
+    assert_eq!(state.vel.y, -derived.glide.fall);
+    let off = (-state.vel.z - per_tick(12_000)).abs();
+    assert!(off <= per_tick(12_000) / 100, "{off}");
+    let crawls = Body {
+        glide: BodyGlide {
+            speed: Some(1000),
+            half_life_ms: Some(2000),
+            ..BodyGlide::default()
+        },
+        ..Body::default()
+    };
+    let slow = BodyError::NeverBuildsUp {
+        field: "glide.speed",
+    };
+    assert_eq!(errors(&crawls), [slow]);
 }
 
 /// The two halves of the flight's rule: the slowest level still flies, for the engine's body too.

@@ -1,0 +1,5 @@
+// What `examples_worn:wings` look like in the hand, and on who wears them: the part of `wardrobes/player.ron`.
+(
+    picture: "assets/textures/items/wings.png",
+    worn: (parts: ["examples_worn:wings"]),
+)

@@ -1,0 +1,5 @@
+// Flies slower than who has the right to, at the base speed at most and never through blocks (ADR 0086).
+(
+    allows: [fly],
+    body: (fly: -40),
+)

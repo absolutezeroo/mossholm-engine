@@ -77,6 +77,27 @@ fn a_flight_a_mode_gives_is_no_cheat() {
     assert!(app.world().resource::<CheatMark>().is_recorded());
 }
 
+/// A status has it fly, which its rights do not: no cheat. With the right, it is one again.
+#[test]
+fn a_flight_a_status_gives_is_no_cheat() {
+    let mut app = app();
+    let player = player(&mut app, flying());
+    app.world_mut()
+        .entity_mut(player)
+        .insert(MoveAbilities::default());
+    app.update();
+    assert!(!app.world().resource::<CheatMark>().is_recorded());
+    let by_right = MoveAbilities {
+        fly: true,
+        ..MoveAbilities::default()
+    };
+    app.world_mut()
+        .entity_mut(player)
+        .insert((by_right, flying()));
+    app.update();
+    assert!(app.world().resource::<CheatMark>().is_recorded());
+}
+
 #[test]
 fn a_world_already_marked_looks_at_nothing() {
     let mut app = app();

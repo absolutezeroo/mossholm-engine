@@ -365,6 +365,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     person, and in first person the gloves are on your hands. Walk, sneak, swim, look up: does the hat hold? A second
     player sees them, as they go on and off. Take them off by Shift: the hair and the sleeves are as before, and the slots
     show their pictures again. Is the pack's drawing to your taste (`tools/character_models/examples_worn.py`)?
+11zze. **Gliding, and a flight that is lent** (ADR 0086), neither built nor tested yet: in the same world, in survival, `/give
+    examples_worn:wings` and `/give examples_worn:sky_feather`. Put the wings on, jump off a height and hold the jump key:
+    they open, you come down slowly and go far. Is the speed right (`glide` of `bodies/player.ron`: 8 blocks a second
+    across, 1.5 down), the turn too wide? Let go and hold again; sneak: they fold. Fall from 40 blocks and open them at the
+    last instant: it still hurts; open them earlier: it does not. Glide over what blows upward, into water, onto a ladder.
+    Then the feather in hand: the jump key twice, you fly slowly; choose another slot in the air: you fall. Leave while you
+    fly, come back: you still fly. A second player sees the wings open. The world is not marked as cheated.
 
 ## The player (10 minutes)
 

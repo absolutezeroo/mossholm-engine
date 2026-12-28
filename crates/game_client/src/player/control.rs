@@ -20,7 +20,7 @@ mod throwing;
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::MoveInput;
-use game_sim::{Blocks, MoveAbilities, PrevSimPos, SimPos};
+use game_sim::{Blocks, PrevSimPos, SimPos, Tick};
 use lightyear::prelude::{PredictionSystems, is_in_rollback};
 
 use crate::console::CommandReplied;
@@ -39,8 +39,8 @@ pub use editing::{LocalEditCooldown, SelectedBlock, predict_edit};
 pub(crate) use editing::{edit_from_mouse, mine_nothing};
 use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
+use flight::{MayFly, may_fly, seed_fly_toggle, toggle_fly};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
-use flight::{seed_fly_toggle, toggle_fly};
 pub use hand::LocalHand;
 pub use hotbar::Hotbar;
 #[cfg(test)]
@@ -195,17 +195,15 @@ fn write_move_input(
     mut fly: ResMut<'_, FlyToggle>,
     mut noclip: ResMut<'_, NoclipToggle>,
     fly_speed: Res<'_, FlySpeed>,
-    mut players: Query<
-        '_,
-        '_,
-        (&mut MoveActionState, Option<&MoveAbilities>),
-        With<LocalInputMarker>,
-    >,
+    mut players: Query<'_, '_, (&mut MoveActionState, MayFly), With<LocalInputMarker>>,
+    tick: Option<Res<'_, Tick>>,
 ) {
-    let (Ok(orbit), Ok((mut sent, abilities))) = (cameras.single(), players.single_mut()) else {
+    let (Ok(orbit), Ok((mut sent, (abilities, statuses)))) =
+        (cameras.single(), players.single_mut())
+    else {
         return;
     };
-    let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
+    let flying = fly.wanted(may_fly(abilities, statuses, tick.as_deref()));
     let noclipping = noclip.wanted(abilities.is_some_and(|abilities| abilities.noclip));
     let active = controls.walks();
     // Consumed either way: a tap from before F4 or the pause must not jump after it.

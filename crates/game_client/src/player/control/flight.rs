@@ -5,15 +5,15 @@ use std::time::Duration;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine};
 use bevy::prelude::*;
 use game_protocol::CommandOutcome;
-use game_sim::{MoveAbilities, MoveState, fly_speed_level};
+use game_sim::{MoveAbilities, MoveState, Statuses, Tick, fly_speed_level};
 
 use super::LocalPlayer;
 use crate::console::CommandReplied;
 use crate::input::{Actions, action};
 
 /// The local "wants to fly" toggle (ADR 0026), sent as `MoveInput::FLY` at every tick while
-/// on. Only a wish: the simulation flies only with the server-granted [`MoveAbilities`], so the
-/// toggle works only while the local player has it, and is cleared when it does not.
+/// on. Only a wish: the simulation flies only where [`may_fly`], so the toggle works only then, and is
+/// cleared when it does not.
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct FlyToggle {
     wanted: bool,
@@ -163,17 +163,36 @@ pub(crate) fn wheel_sets_fly_speed(players: &Query<'_, '_, &MoveState, With<Loca
     players.single().is_ok_and(MoveState::flying)
 }
 
+/// Whether the local player may fly in the tick `now`: by the server's grant, or by a status it has (ADR
+/// 0086), up to the tick it ends.
+pub(super) fn may_fly(
+    abilities: Option<&MoveAbilities>,
+    statuses: Option<&Statuses>,
+    now: Option<&Tick>,
+) -> bool {
+    let lent = || {
+        let (statuses, now) = statuses.zip(now)?;
+        Some(statuses.lend_flight(*now))
+    };
+    abilities.is_some_and(|abilities| abilities.fly) || lent().unwrap_or(false)
+}
+
+/// What says whether a player may fly.
+pub(super) type MayFly = (Option<&'static MoveAbilities>, Option<&'static Statuses>);
+
 /// A double tap of Space toggles flight, while the local player may fly (ADR 0026). Under
 /// `player_controls_active`: the free camera owns Space.
 pub(super) fn toggle_fly(
     actions: Actions<'_, '_>,
     time: Res<'_, Time<Real>>,
     controls: Res<'_, FlyControls>,
-    players: Query<'_, '_, &MoveAbilities, With<LocalPlayer>>,
+    players: Query<'_, '_, MayFly, With<LocalPlayer>>,
+    tick: Option<Res<'_, Tick>>,
     mut fly: ResMut<'_, FlyToggle>,
 ) {
     if actions.just_pressed(action::JUMP) {
-        let allowed = players.single().is_ok_and(|abilities| abilities.fly);
+        let allowed = (players.single())
+            .is_ok_and(|(abilities, statuses)| may_fly(abilities, statuses, tick.as_deref()));
         if fly.tap(time.elapsed(), controls.double_tap_window, allowed) {
             info!(flying = fly.wanted, "fly mode toggled");
         }

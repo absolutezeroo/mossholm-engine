@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Again, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES, MAX_STATUS_FILE_BYTES,
-    MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusHands,
-    StatusRules,
+    Again, Allows, Cannot, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES,
+    MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses,
+    StatusBody, StatusHands, StatusRules,
 };
 use crate::blocks::{BodyDeed, LoadedPacks};
 use crate::gauges::may_name;
@@ -316,6 +316,8 @@ fn problems(rules: &StatusRules) -> Vec<String> {
         climb,
         swim,
         fly,
+        glide,
+        glide_fall,
     } = rules.body;
     for (field, percent, most) in [
         ("walk", walk, MAX_BODY_PERCENT),
@@ -325,11 +327,25 @@ fn problems(rules: &StatusRules) -> Vec<String> {
         ("climb", climb, MAX_BODY_PERCENT),
         ("swim", swim, MAX_BODY_PERCENT),
         ("fly", fly, 0),
+        ("glide", glide, MAX_BODY_PERCENT),
     ] {
         if !(-100..=most).contains(&percent) {
             found.push(format!(
                 "`body.{field}: {percent}` is not from -100 to {most}"
             ));
+        }
+    }
+    if !(-90..=MAX_BODY_PERCENT).contains(&glide_fall) {
+        found.push(format!(
+            "`body.glide_fall: {glide_fall}` is not from -90 to {MAX_BODY_PERCENT}"
+        ));
+    }
+    for (allowed, kept, name) in [
+        (Allows::Fly, Cannot::Fly, "fly"),
+        (Allows::Glide, Cannot::Glide, "glide"),
+    ] {
+        if rules.allows.contains(&allowed) && rules.cannot.contains(&kept) {
+            found.push(format!("`{name}` is in both `allows` and `cannot`"));
         }
     }
     let StatusHands { mine, reach } = rules.hands;

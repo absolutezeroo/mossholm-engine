@@ -88,6 +88,9 @@ fn nothing_changed_is_the_body_itself_and_the_bounds_hold() {
             swim: all,
             fly: all,
             cannot: u8::MAX,
+            glide: all,
+            glide_fall: all,
+            can: u8::MAX,
         };
         let changed = extreme.on(body);
         assert!(changed.worst_sweep() <= MAX_BODY_SWEEP, "{all}");
@@ -95,6 +98,8 @@ fn nothing_changed_is_the_body_itself_and_the_bounds_hold() {
         // It still comes down, and lands.
         assert!(changed.fall.gravity >= LEAST_GRAVITY.min(body.fall.gravity));
         assert!(damp(changed.fall.falling, VERTICAL_DRAG) > 0);
+        assert!(changed.glide.accel >= 0 && changed.glide.fall > 0);
+        assert!(changed.glide.fall <= 5 * body.glide.fall);
         // Only the server's grant makes a flight faster.
         assert!(changed.fly.accel <= body.fly.accel);
         assert!(!changed.can.has(Modes::JUMP) && changed.can.has(Modes::WALK));
@@ -190,6 +195,35 @@ fn a_status_that_ends_a_flight_leaves_no_one_in_the_blocks() {
     assert!(!movement(&app).flying());
     let at = app.world().get::<SimPos>(player).unwrap().0;
     assert_eq!((at.y, movement(&app).on_ground), (0, true));
+}
+
+/// What one lets the body do holds up to its last tick, and what another keeps it from doing wins.
+#[test]
+fn a_status_lends_a_flight_and_a_glide_until_it_ends() {
+    let lends = |can, cannot| BodyChange {
+        can,
+        cannot,
+        ..BodyChange::default()
+    };
+    let both = BodyChange::CAN_FLY | BodyChange::CAN_GLIDE;
+    let held = statuses(vec![status("m:winged", Some(5), lends(both, 0))]);
+    let bodies = Bodies::default();
+    let body = |now| body_with(&bodies, None, Some(&held), Tick(now));
+    for mode in [Modes::FLY, Modes::GLIDE] {
+        assert!(body(4).lent.has(mode) && !body(5).lent.has(mode));
+    }
+    assert!(held.lend_flight(Tick(4)) && !held.lend_flight(Tick(5)));
+    assert_eq!(body(5), BodyMotion::DEFAULT);
+    assert_eq!(body_with(&bodies, None, None, Tick(4)), BodyMotion::DEFAULT);
+
+    let grounded = lends(0, BodyChange::NO_FLY | BodyChange::NO_GLIDE);
+    let held = statuses(vec![
+        status("m:winged", None, lends(both, 0)),
+        status("m:grounded", None, grounded),
+    ]);
+    let body = body_with(&bodies, None, Some(&held), Tick(4));
+    assert!(!MoveAbilities::default().within(&body).fly);
+    assert!(!body.can.has(Modes::GLIDE));
 }
 
 /// Hands that are changed mine and reach by the sum of their statuses, until each ends.

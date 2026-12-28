@@ -191,6 +191,35 @@ fn a_fall_that_ends_softly_harms_nothing() {
     assert_eq!(game.life(), 20_000);
 }
 
+/// A glide forgets what was fallen once it holds the body up, not as it opens.
+#[test]
+fn a_glide_saves_only_once_it_holds_up() {
+    let glides = |game: &mut Game| {
+        let mut state = game.app.world_mut().get_mut::<MoveState>(game.player);
+        state.as_mut().unwrap().prev_modes = MoveState::GLIDING;
+    };
+    let mut game = Game::on("stone");
+    glides(&mut game);
+    game.falls(8);
+    assert_eq!(game.life(), 15_000, "still falling, a block a tick");
+
+    let slowly = game_sim::BodyMotion::DEFAULT.glide.fall;
+    let life = |held_up: bool| {
+        let mut game = Game::on("stone");
+        let at = |y: i32| SubBlockPos::new(HOME.x, y, HOME.z);
+        game.go(at(10 * U), false);
+        game.go(at(2 * U), false);
+        if held_up {
+            glides(&mut game);
+        }
+        game.go(at(2 * U - slowly), false);
+        game.go(HOME, true);
+        game.life()
+    };
+    assert_eq!(life(true), 20_000);
+    assert!(life(false) < 20_000);
+}
+
 #[test]
 fn a_block_harms_in_its_time_and_spares_who_sneaks() {
     let mut game = Game::on("magma_block");

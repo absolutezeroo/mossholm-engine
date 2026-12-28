@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use bevy::camera_controller::free_camera::FreeCameraState;
 use game_protocol::CommandOutcome;
-use game_sim::{EditCooldown, MoveState, Tick};
+use game_sim::{EditCooldown, MoveAbilities, MoveState, Tick};
 use lightyear::prelude::LocalTimelineShift;
 
 use super::*;
@@ -182,6 +182,27 @@ fn the_fly_bit_is_sent_with_the_ability_even_with_the_free_camera() {
         .entity_mut(player)
         .insert(MoveAbilities::default());
     assert_eq!(buttons(&mut app), 0, "revoked: not sent");
+
+    // A status lets it, up to the tick it ends.
+    let winged = game_sim::Status {
+        name: game_protocol::ContentName::new("m:winged").unwrap(),
+        times: 1,
+        until: Some(5),
+        body: game_sim::BodyChange {
+            can: game_sim::BodyChange::CAN_FLY,
+            ..Default::default()
+        },
+        hands: game_sim::HandsChange::default(),
+    };
+    let winged = game_protocol::BoundedList::new(vec![winged]).unwrap();
+    app.world_mut()
+        .entity_mut(player)
+        .insert(game_sim::Statuses(winged));
+    app.insert_resource(game_sim::Tick(4));
+    app.world_mut().resource_mut::<FlyToggle>().seed(true);
+    assert_eq!(buttons(&mut app), MoveInput::FLY);
+    app.insert_resource(game_sim::Tick(5));
+    assert_eq!(buttons(&mut app), 0, "over: not sent");
 }
 
 /// A local player that appears flying (restored by the server) starts with the

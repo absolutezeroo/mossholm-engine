@@ -66,6 +66,10 @@ pub struct StatusRules {
     /// What it keeps the body from doing.
     #[serde(default)]
     pub cannot: Vec<Cannot>,
+    /// What it lets the body do, which only the server or a mode lets it do otherwise, or nothing does.
+    /// What a status keeps it from doing wins.
+    #[serde(default)]
+    pub allows: Vec<Allows>,
     /// The part of each harm it takes away, by the harm's name, from 1 to 100 percent; 100: the harm
     /// takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up.
     #[serde(default)]
@@ -135,6 +139,10 @@ pub struct StatusBody {
     pub swim: i16,
     /// Its speed in flight; only down, from -100 to 0.
     pub fly: i16,
+    /// Its speed across as it glides, where a status allows it.
+    pub glide: i16,
+    /// How fast it comes down as it glides, from -90: it always does.
+    pub glide_fall: i16,
 }
 
 /// How a status changes what the hands do. The statuses of a player add up.
@@ -178,6 +186,26 @@ pub enum Cannot {
     Swim,
     /// It does not fly, even where its player may.
     Fly,
+    /// It does not glide, even where another status allows it.
+    Glide,
+}
+
+/// What a status lets a body do. In the air when it ends, the body falls, and is harmed as by any fall.
+///
+/// ```ron
+/// // content/mymod/statuses/winged.ron, given by an item worn on the back (`gives` of its `worn`)
+/// (allows: [glide], body: (glide: 25))
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Allows {
+    /// It flies, once its player asks for it (the jump key twice), at the base speed at most and never
+    /// through blocks. It is no cheat.
+    Fly,
+    /// It glides while the jump key is held, off the ground: it comes down slowly and goes far, by the
+    /// `glide` of its body's file. Opened while it falls fast, it takes a few blocks to be held up. What it
+    /// fell before is forgotten once it is.
+    Glide,
 }
 
 /// The statuses of a set of packs, by name (`pack:name`).
