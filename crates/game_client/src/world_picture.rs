@@ -184,7 +184,7 @@ fn encode(read: &[u8]) -> Result<Vec<u8>, String> {
     }
     let mut pixels = Vec::with_capacity(width * height * 3);
     for line in read.chunks_exact(stride) {
-        for pixel in line[..row].chunks_exact(4) {
+        for pixel in line[..row].as_chunks::<4>().0 {
             // The pass writes every pixel whole.
             if pixel[3] == 0 {
                 return Err("nothing was drawn".to_owned());

@@ -63,7 +63,7 @@ fn a_pin_brings_those_beside_it() {
 /// Rows without height do not bring the whole list.
 #[test]
 fn never_more_than_so_many() {
-    for list in [of(&[0.0; 10_000]), of(&[1.0; 10_000])] {
+    for list in [of(&vec![0.0; 10_000]), of(&vec![1.0; 10_000])] {
         for from in [0.0, 5_000.0, 1e9] {
             let built = rows(&list, from, 2_000.0, &[3_000, 7_000]);
             assert!(built.len() <= 134, "{}", built.len());
