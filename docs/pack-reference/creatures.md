@@ -38,6 +38,11 @@ Contents of a `creatures/<name>.ron` file.
         ]),
         (name: "rejoin", weight: 4, when: not(knows(who: leader, within: 10)), do: approach(who: leader, stops: 5)),
         (name: "roam", weight: 0.3, do: wander(within: 10), again_s: (4, 12)),
+        (name: "chew", asked: true, do: look_at(who: player, s: 1), then: [act(name: "graze", s: 3)]),
+    ],
+    takes: [
+        (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
+            gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
     ],
 )
 ```
@@ -54,6 +59,7 @@ Contents of a `creatures/<name>.ron` file.
 | `voice` | list of [Voice](#voice) | allowed | When it says it by itself, whatever it is doing, 16 at most. It says nothing while it sleeps, nor twice in half a second. |
 | `heeds` | list of [Heeds](#heeds) | allowed | What the calls of others do to its gauges, 16 at most. |
 | `does` | list of [Deed](#deed) | allowed | What it does by itself, 64 deeds at most. It stands still without any. |
+| `takes` | list of [Takes](#takes) | allowed | What a player who uses what is in hand on it does to it, 16 rules at most: the first that fits is done. An item that none names is used as if the creature were not there; one that a rule names, while none fits, does nothing. |
 | `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
 
 ## GaugeRules
@@ -235,7 +241,7 @@ What those it senses do to one of its gauges, for as long as it senses them.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | [Who](#who) | refused | Whom it feels this for: `player` or `one_of([..])`. A player whose mode is not `sensed` is seen and moves nothing. |
+| `of` | [Who](#who) | refused | Whom it feels this for: `player`, `trusted(..)`, `stranger(..)`, `holding([..])` or `one_of([..])`. A player whose mode is not `sensed` is seen and moves nothing. |
 | `gauge` | text | refused | The gauge it moves. |
 | `within` | number | refused | From how near, in blocks: 1 to 48. Whole from half of it on, then less and less, nothing at that far. |
 | `each_s` | number | allowed | How much the gauge goes up in a second, or down under 0. |
@@ -271,6 +277,24 @@ The one that leads its group; none when it leads it itself, or is alone.
 ### `group`
 
 The nearest of its group.
+
+### `trusted`
+
+Written `trusted(…)`, with whole number.
+
+A player it trusts this much at least, above 0, to 100.
+
+### `stranger`
+
+Written `stranger(…)`, with whole number.
+
+A player it trusts less than this, above 0, to 100: one it never met is trusted 0.
+
+### `holding`
+
+Written `holding(…)`, with list of text.
+
+A player who has one of these in hand: items, `pack:name`, or their tags, `"#pack:name"`.
 
 ## CreatureTest
 
@@ -423,6 +447,7 @@ holds.
 | `when` | [CreatureTest](#creaturetest) | allowed | When it may begin; always without it. |
 | `while` | [CreatureTest](#creaturetest) | allowed | What it goes on for only as long as; to its end without it. |
 | `again_s` | [Between](#between) | allowed | How long before it may do this again, in seconds: a number, or the least and the most, 0 to 3600. |
+| `asked` | `true` or `false` | allowed | It is never drawn: it begins only when a rule of `takes` asks for it, whatever `when` and `by` say. |
 
 ## Step
 
@@ -595,6 +620,30 @@ Written `high(…)`, with text.
 |---|---|---|
 | `who` | [Who](#who) | refused |
 | `blocks` | number | refused |
+
+## Takes
+
+Something a player may do to a creature with what is in hand.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | What it is called, `[a-z0-9_]+`, once in the file: `/why` says it. |
+| `of` | list of text | allowed | What must be in hand, 64 names at most: items, `pack:name`, or their tags, `"#pack:name"`. An empty hand without it. |
+| `takes` | whole number, 0 to 65535 | allowed | How many of the item go, 0 to 64. With 0, the item stays, and one that wears pays its `use`. |
+| `when` | [CreatureTest](#creaturetest) | allowed | When it may be done; always without it. |
+| `trusts` | number | allowed | How much it must trust that player at least, 0 to 100. |
+| `gauges` | list of [TakesGauge](#takesgauge) | allowed | What it does to its gauges, 8 at most. |
+| `trust` | number | allowed | How much more it trusts that player from then on, or less under 0. Trust goes from 0 to 100, is kept with the creature, and only what is done to it moves it. |
+| `does` | text | allowed | The deed it begins, one of its `does`, about that player; it goes on with what it does without it, or when that is of a higher rank. |
+
+## TakesGauge
+
+What a rule does to a gauge.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `gauge` | text | refused |  |
+| `by` | number | refused | What it goes up by, or down under 0. |
 
 ## CreatureWays
 
