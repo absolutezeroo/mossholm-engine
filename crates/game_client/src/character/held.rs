@@ -13,7 +13,7 @@
 mod icons;
 mod lying;
 mod moments;
-mod shape;
+pub(super) mod shape;
 
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;

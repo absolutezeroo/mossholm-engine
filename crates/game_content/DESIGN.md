@@ -551,7 +551,7 @@ those where it goes (`HeldItems::places_of`), or refuses a slot that no pack has
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
 0071. A screen's id is `pack:stem`. Caps: the `MAX_SCREEN_*` constants, the file size checked
 before parsing. A definition may have one grid (`from: Grid`, with `columns` and what it `makes`, ADR 0092), and
-only its look may show a `Made` and the recipe book (`Recipes`, with at most one `RecipeSearch` and one `RecipeTabs`). A look may take textures of its own pack and of the packs it depends on. A
+only its look may show a `Made` and the recipe book (`Recipes`, with at most one `RecipeSearch` and one `RecipeTabs`). A `Figure`, the player's character, is in a mod's screen only and sets a width and a height. A look may take textures of its own pack and of the packs it depends on. A
 definition without a look loads; a look without a definition is an error, except when the
 definition is there but is too large or does not parse (one error, not two). A `Text` may set its height (`size`, in look pixels) and its colour
 (`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);

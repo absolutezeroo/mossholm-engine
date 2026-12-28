@@ -96,3 +96,9 @@ Chosen option: **3**, the split blocks already have between definition (ADR 0021
 ## Amendment (2026-12-24, the owner's choice): a look is scaled by a whole number
 
 A look's lengths are in its own pixels. A client multiplies them by the largest whole number that keeps a canvas of 320 × 240 look pixels in the window, at least 1: pixel art stays sharp, and a screen's size changes in steps as the window grows.
+
+## Amendment of 2026-12-28: the player's character
+
+- `Figure(turn: ..)` draws the player's own character in a screen, standing; a drag turns it. It needs a width and a height.
+- It is drawn on the CPU when it changes, never by a second camera, and nothing is kept of it while it is not shown.
+- Proposed by the agent, awaiting the owner's review. Details: `docs/specs/ui-figures.md`.

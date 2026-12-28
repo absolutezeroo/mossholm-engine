@@ -32,6 +32,7 @@ mod overlay;
 mod part;
 mod slots;
 mod stance;
+mod standing;
 mod states;
 mod swing;
 #[cfg(test)]
@@ -46,6 +47,7 @@ pub(crate) use first_person::tests::carrying_hand;
 pub(super) use part::follow_bodies;
 pub use part::{PartAnimator, PartBone, PartClips};
 pub use slots::{Clips, Models};
+pub use standing::Standing;
 
 use std::sync::Arc;
 use std::time::Duration;

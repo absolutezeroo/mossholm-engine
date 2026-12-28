@@ -46,6 +46,13 @@ pub(super) struct PartsOn {
     settled: bool,
 }
 
+impl PartsOn {
+    /// What each part is spawned under.
+    pub fn entities(&self) -> impl Iterator<Item = Entity> {
+        self.drawn.values().copied()
+    }
+}
+
 /// A part's model.
 #[derive(Debug)]
 enum Kit {

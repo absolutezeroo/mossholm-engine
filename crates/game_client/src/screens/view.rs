@@ -17,6 +17,7 @@ use super::book::{BookBar, RecipeNode, RecipesNode, SearchField, SearchHint, Tab
 use super::catalogue::{
     CatalogueBar, CatalogueNode, CatalogueTab, DiscardNode, FindField, FindHint, ItemNode, TabsNode,
 };
+use super::figure::Figure;
 use super::made::MadeNode;
 use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
@@ -356,6 +357,7 @@ impl Skin<'_> {
             | ElementKind::RecipeTabs { .. }
             | ElementKind::CatalogueSearch { .. }
             | ElementKind::Discard { .. }
+            | ElementKind::Figure { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
             | ElementKind::Preview { .. }
@@ -421,6 +423,9 @@ impl Skin<'_> {
                     },
                     children![(full, picture)],
                 ));
+            }
+            ElementKind::Figure { turn } => {
+                parent.spawn((covering(), Figure::turned(*turn)));
             }
             ElementKind::SlotGrid {
                 group,

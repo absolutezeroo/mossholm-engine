@@ -883,6 +883,12 @@ impl<'a> LookCheck<'a> {
                 }
                 self.slots(group, *first, *count);
             }
+            ElementKind::Figure { turn } => {
+                self.of_a_screen("Figure");
+                if !(-180..=180).contains(turn) {
+                    self.error(format!("turn {turn}: expected -180 to 180 degrees"));
+                }
+            }
             ElementKind::Made { slot } => {
                 if let Some(slot) = slot {
                     self.slot_look(slot);
@@ -1115,13 +1121,14 @@ impl<'a> LookCheck<'a> {
             ElementKind::Image { fill: None, .. }
             | ElementKind::Icon { .. }
             | ElementKind::Preview { .. }
+            | ElementKind::Figure { .. }
             | ElementKind::RecipeSearch { .. }
             | ElementKind::CatalogueSearch { .. }
             | ElementKind::Button {
                 textures: Some(_), ..
             } if sizes.0.is_none() || sizes.1.is_none() => {
                 self.error(
-                    "what draws a texture, or a search, needs a width and a height".to_owned(),
+                    "what draws a texture or the character, or a search, needs a width and a height".to_owned(),
                 );
             }
             _ => {}

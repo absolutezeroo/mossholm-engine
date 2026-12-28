@@ -145,10 +145,6 @@ impl SkinData {
     /// shader reads it: the first covered texel from the top layer down, its shade on the
     /// ramp its code names. `None` where no layer covers it (cut out).
     #[must_use]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the shader's mirror, for tests and tools")
-    )]
     pub fn texel(&self, row: &LookRow, x: u16, y: u16) -> Option<[u8; 3]> {
         let (w, h) = (usize::from(self.layout.0), usize::from(self.layout.1));
         if usize::from(x) >= w || usize::from(y) >= h {
@@ -187,10 +183,6 @@ impl SkinData {
 /// The ramp entry a shade byte picks: `round(shade / 255 × (RAMP_LEN - 1))`, as
 /// `game_content`'s reference and the shader compute it.
 #[must_use]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the shader's mirror, for tests and tools")
-)]
 pub fn shade_index(shade: u8) -> usize {
     let last = RAMP_LEN as u32 - 1;
     ((u32::from(shade) * last + 127) / 255) as usize

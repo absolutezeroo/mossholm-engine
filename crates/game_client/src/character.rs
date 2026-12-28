@@ -15,6 +15,7 @@
 //!   from the world's origin.
 //! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `parts`: the models a look wears, hung from its bones (ADR 0082).
+//! - `portrait`: this client's player drawn in a screen (`Figure`), on the CPU (`raster`).
 //! - `creatures`: the models of the creatures near the player (ADR 0096).
 //! - `material`: the lit material of held items and parts, shared per source material.
 //! - `statuses`: the colour, the particles and the sounds of its statuses and of what strikes it
@@ -35,6 +36,8 @@ pub(crate) mod material;
 mod own_view;
 mod particles;
 mod parts;
+mod portrait;
+mod raster;
 mod reload;
 mod skin;
 pub(crate) mod skin_material;
@@ -111,7 +114,11 @@ impl Plugin for CharacterPlugin {
                 sounds::plugin,
                 statuses::plugin,
             ))
-            .add_plugins((creatures::plugin, creatures::gives::plugin));
+            .add_plugins((
+                creatures::plugin,
+                creatures::gives::plugin,
+                portrait::plugin,
+            ));
     }
 }
 

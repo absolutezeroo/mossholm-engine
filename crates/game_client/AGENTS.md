@@ -237,5 +237,6 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |
 | Camera, crosshair, aim, fly | `src/player/` | Player: camera, aiming and edits |
 | Player model, skins, looks | `src/character/` | Characters |
+| The player's character in a screen (`Figure`) | `src/character/portrait.rs`, `src/character/raster.rs`, `src/screens/figure.rs` | Characters, "The character in a screen" |
 | F3, F4, metrics, inspector | `src/debug/` | Debug tools |
 | `debug_remote` JSON-RPC | `src/debug/remote.rs`, `src/debug/remote/` | Agent debug channel |

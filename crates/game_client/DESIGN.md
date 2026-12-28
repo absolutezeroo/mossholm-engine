@@ -592,6 +592,17 @@ The pose is the one the others see, but for an arm that carries, mines or places
 
 `Steps` (`player/camera.rs`) carries the legs' cycle to the camera for `view_bob`, a frame late.
 
+### The character in a screen
+
+A look's `Figure` (`src/screens/figure.rs`, spec `docs/specs/ui-figures.md`) is a node that says how it is turned; a drag changes that. `character/portrait.rs` draws
+this client's player in it, on the CPU (`character/raster.rs`, which draws the blocks of the slots too): no second `Camera3d`, which many systems would take for the player's.
+
+- The meshes, the joints and the colours are those of the model in the world (`SkinData::texel` is the shader's mirror); the overlays its look hides are left out, what it holds too.
+- The pose is not that model's: in first person it is bent for its player's eyes. `animation::Standing` holds the bones as the first moment of the standing clip does.
+- `Painted` says what the picture shows; it is drawn again only when that differs. A node of no size (its panel is hidden) loses its picture.
+
+Tests: `src/character/portrait/tests.rs`, `src/screens/figure/tests.rs`.
+
 ### Animations of packs
 
 `content::load_player_character` reads the character of a game with the `assets/animations/` of the packs the world plays with, checks that the models they name are there and not too large, and gives the `PlayerCharacter` its `CharacterAnimations`. `assets` loads those models beside the character's own; `animation/slots.rs` (`Clips::read`) samples each entry once. An entry that cannot be played (no such clip, too long, a contact past its end, a bone too far, no bone moved) is logged with its file and left out, its slot playing its neighbour's; without a clip for `idle` nobody is animated. A clip of another model finds the bones by name, under whatever node its editor put them (`Skeleton::in_model`). `Clips::swing_with` picks the swing by item, class, then anything; when it changes in the middle of a swing the first one goes out as the other comes in.

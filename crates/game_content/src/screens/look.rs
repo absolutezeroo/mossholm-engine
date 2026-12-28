@@ -317,6 +317,15 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// The player's own character, as its look has it: its body, its colours and the parts it wears, standing. What
+    /// it holds is not drawn. The player turns it by dragging it. In a mod's screen only; it needs a width and a
+    /// height, and is drawn as large as they let it.
+    Figure {
+        /// The way it is turned when the screen opens, in degrees, -180 to 180: 0 faces the player, more turns it
+        /// to the right.
+        #[serde(default)]
+        turn: i16,
+    },
     /// The recipes that the screen's grid makes (ADR 0092), each shown as a slot holding what it gives, those
     /// the player has the ingredients of first. The wheel goes through them. A click lays one in the
     /// grid out of what the player holds, once more if it lies there already, and as many times as can be

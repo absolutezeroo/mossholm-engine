@@ -46,6 +46,17 @@
                     (kind: Recipes(columns: 5, rows: 7, slot: (side: 16), veil: "17161ab5", bar: "9ba35b")),
                 ],
             ),
+            // Gives its place to the recipes: both would not fit beside the slots.
+            (
+                name: "character",
+                kind: Panel,
+                image: "gr_page",
+                slice: 5,
+                layout: (direction: Column, padding: 8, center: true),
+                children: [
+                    (kind: Figure(turn: 20), layout: (width: Px(64), height: Px(120))),
+                ],
+            ),
             (
                 kind: Panel,
                 image: "gr_page",
@@ -69,7 +80,7 @@
                             (kind: Made(slot: (image: "gr_gold", border: "77552f", background: "1a1a1e"))),
                             (
                                 kind: Button(
-                                    on_click: [Toggle("recipes")],
+                                    on_click: [Toggle("recipes"), Toggle("character")],
                                     textures: (normal: "gr_tab", hover: "gr_hover", pressed: "gr_down", disabled: "gr_dim"),
                                 ),
                                 layout: (width: Px(54), height: Px(16), center: true, gap: 3),

@@ -11,6 +11,7 @@
 //! - `book`: the recipes that the screen's grid makes, to look for and lay in it.
 //! - `catalogue`: every item there is, for the players of a mode that may take any (ADR 0099).
 //! - `shelf`: what the two share: the rows shown, the search, the tabs.
+//! - `figure`: where the player's character is drawn, and the drag that turns it.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
@@ -21,6 +22,7 @@
 
 mod book;
 pub(crate) mod catalogue;
+mod figure;
 mod made;
 pub(crate) mod pick;
 mod preview;
@@ -33,6 +35,7 @@ mod tests;
 mod tip;
 mod view;
 
+pub(crate) use figure::Figure;
 pub(crate) use slots::{
     ItemIcons, ItemWords, Shown, SlotContent, WantedIcons, WordsOf, draw_stack, left,
 };
@@ -112,6 +115,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(view::close)
         .add_observer(pick::click_slot)
         .add_observer(made::click)
+        .add_observer(figure::drag)
         .add_observer(book::click)
         .add_observer(catalogue::click)
         .add_systems(

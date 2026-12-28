@@ -476,6 +476,32 @@ fn a_recipe_book_goes_with_a_grid() {
     }
 }
 
+/// The player's character is in a mod's screen, at a size the look says.
+#[test]
+fn a_look_may_show_the_players_character() {
+    let with = |element: &str| {
+        let mut pack = good();
+        let (_, look) = pack.looks.first_mut().expect("one look");
+        *look = look.replace(r#"(kind: Text(value: "label")),"#, element);
+        pack
+    };
+    let sized = "layout: (width: Px(64), height: Px(120))";
+    for turn in ["", "turn: 20", "turn: -180"] {
+        let element = format!("(kind: Figure({turn}), {sized}),");
+        assert!(load(&[with(&element)]).is_ok(), "{element}");
+    }
+    for (element, expected) in [
+        ("(kind: Figure()),".to_owned(), "needs a width and a height"),
+        (
+            format!("(kind: Figure(turn: 181), {sized}),"),
+            "expected -180 to 180",
+        ),
+    ] {
+        let error = load(&[with(&element)]).expect_err("refused").to_string();
+        assert!(error.contains(expected), "{element}: {error}");
+    }
+}
+
 /// The catalogue is in any screen, whole and once.
 #[test]
 fn a_look_has_one_catalogue_at_most() {
