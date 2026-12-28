@@ -1,7 +1,7 @@
 # Lists that build only what is in sight (UI-06, second part)
 
 **Validated by the owner on 2026-12-28**, the five decisions as recommended, with the precisions below. After
-`docs/specs/ui-search.md`, whose measure asks for it. No change of the format of a look (ADR 0079), and no new key.
+`docs/specs/ui-search.md`, whose measure asks for it. **Done**: tested and measured the same day ("Cost"). No change of the format of a look (ADR 0079), and no new key.
 
 What the owner asked for beyond the proposal, and what was settled while it was written:
 
