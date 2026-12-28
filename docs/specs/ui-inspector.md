@@ -1,0 +1,52 @@
+# Seeing why the interface is drawn so, and reading the menus again (proposal)
+
+**Proposed on 2026-12-28, nothing is written: the five decisions at the end are the owner's.** Section 5 of
+`docs/design/ui/MOSSHOLM_UI_ARCHITECTURE.md`, the last large part of that document.
+
+## Why
+
+- **A change of a menu needs the game closed and opened again**: `looks::install` reads the menus once, at the start. The screens of mods have F3+U, the
+  languages F3+L, the characters F3+A.
+- **Nothing says where what is seen comes from.** A button's colour may be of the theme, of a style, of the style it is based on, of a component, of
+  another pack's change, or of the element. Today one reads five files to know.
+- **A button cut off or under another is found by eye.**
+
+## 1. The menus read again: F3+R
+
+- The menus, the displays over the game, the styles, the components and the theme are read again, on a task.
+- What holds is drawn at once: the menu open is built again, with what was typed, its scroll and its focus.
+- What does not hold keeps the menus as they were, and the log says why, as at the start. A message says which of the two happened.
+
+## 2. The inspector: F3+I
+
+The element under the pointer has a border, and a panel says of it:
+
+- its kind, its name, and the path to it from the root of its look;
+- its file and its pack, and the component it is of;
+- its style, and for each property whether it is of the theme, of a style (which), or of the element;
+- its place and its size in pixels, what cuts it, and what is over it;
+- its state: hovered, pressed, disabled, with the focus; the value and the conditions it follows.
+
+It is drawn over all, takes no click and no focus, and moves nothing. Off, it costs nothing. It works in the menus, in the screens of mods and over the game.
+
+## 3. Checked by a program
+
+`game/menu` also gives what is wrong on the screen: a button out of the window, cut by what is not a `Scroll`, or under another. What a `Scroll` hides is
+right, and is not told. `cargo xtask menu-check` fails when there is one, at each screen it goes through.
+
+## What it asks of the loader
+
+An element forgets its file once the styles and the components are put in place. An **origin** is kept beside the look (file, component, styles by
+property), not in `Element`: the format of the packs does not change.
+
+## The five decisions
+
+1. **Order** (recommended): reading again, then the inspector, then the check. The first is the smallest and serves every day.
+2. **In every build, under F3** (recommended), as the other tools: whoever makes a pack needs it. Or in the development builds alone.
+3. **The inspector only shows** (recommended). Changing a value there would mean writing the packs' files back.
+4. **Reading again is asked by a key** (recommended). Or the files are watched, and each save shows by itself: a new dependency, and half-written files to pass over.
+5. **The keys F3+R and F3+I** (recommended): free, and at the same place on an AZERTY and a QWERTY keyboard.
+
+## Not here
+
+A drawer, an accordion, a split view, a color picker: an element is added when a screen needs it, and none does.
