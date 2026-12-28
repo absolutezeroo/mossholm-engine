@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use super::super::look::{Click, Element, ElementKind, ScreenLook, Tip};
+use super::super::provenance::Provenance;
 use super::super::style::{Author, Vouched};
 use super::super::{MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS};
 use super::{Component, Components, Origin, Origins, Use, Visual, misused, slot_look, told};
@@ -267,6 +268,7 @@ impl<'a> Placing<'a> {
             breathes: written.breathes,
             visible: written.visible,
             children: Vec::new(),
+            from: Provenance::default(),
         };
         if !scope.fill(&mut element) || !self.count(depth, &scope.origin) {
             return None;

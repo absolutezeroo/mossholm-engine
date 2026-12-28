@@ -22,6 +22,7 @@ use super::component::Origins;
 use super::effects::WordShadow;
 use super::look::{ButtonTextures, Element, ElementKind, Offset, ScreenLook};
 use super::motion::{ButtonMotion, ButtonStates, Curve, StateLook};
+use super::provenance::{Dressed, Trace};
 use crate::named::unique_names;
 
 mod read;
@@ -333,6 +334,8 @@ impl StyleText {
 pub struct Styles {
     /// `None` for one left out, whose error was told by [`Styles::read`].
     styles: BTreeMap<String, Option<Style>>,
+    /// Who said each property of those last.
+    traces: BTreeMap<String, Trace>,
     /// Each a code, or the name of a colour of the theme.
     colors: BTreeMap<String, String>,
 }
@@ -360,13 +363,14 @@ impl Styles {
     }
 
     /// Puts the styles of a menu of `author` into its elements, which say none after that. The textures
-    /// they brought, and every problem, with where the element came from (`origins`).
+    /// they brought, every problem, with where the element came from (`origins`), and what each was
+    /// dressed with, in the order they are met.
     pub(super) fn dress(
         &self,
         author: &Author<'_>,
         origins: &Origins,
         look: &mut ScreenLook,
-    ) -> (BTreeSet<String>, Vec<String>) {
+    ) -> (BTreeSet<String>, Vec<String>, Vec<Dressed>) {
         let mut dressing = Dressing {
             styles: self,
             author,
@@ -374,6 +378,7 @@ impl Styles {
             elements: 0,
             brought: BTreeSet::new(),
             problems: Vec::new(),
+            dressed: Vec::new(),
         };
         if let Some(veil) = look
             .appears
@@ -382,8 +387,8 @@ impl Styles {
         {
             dressing.color(veil);
         }
-        dressing.element(&mut look.root, &Said::Unsaid);
-        (dressing.brought, dressing.problems)
+        dressing.element(&mut look.root, (&Said::Unsaid, &Trace::default()));
+        (dressing.brought, dressing.problems, dressing.dressed)
     }
 
     /// The style `author` calls `name`.
@@ -408,18 +413,27 @@ struct Dressing<'a> {
     elements: usize,
     brought: BTreeSet<String>,
     problems: Vec<String>,
+    /// One for each element met.
+    dressed: Vec<Dressed>,
 }
 
 impl Dressing<'_> {
     /// Dresses `element` and those inside it. `words`: what the nearest Button with a style around it
-    /// says of its texts.
-    fn element(&mut self, element: &mut Element, words: &Said<StyleText>) {
+    /// says of its texts, and who said it.
+    fn element(&mut self, element: &mut Element, (words, said): (&Said<StyleText>, &Trace)) {
         let (index, told) = (self.elements, self.problems.len());
         self.elements += 1;
         let (name, set) = (element.style.take(), element.set.take());
         let styled = name.is_some() || set.is_some();
-        let style = self.style(name.as_deref(), set);
-        let mut words = words.clone();
+        let (style, mut trace) = self.style(name.as_deref(), set);
+        let (mut words, mut said) = (words.clone(), said.clone());
+        if matches!(element.kind, ElementKind::Text { .. }) {
+            said.cover(&trace);
+            trace = said;
+            said = trace.of_words();
+        }
+        trace.own("image", element.image.as_ref());
+        trace.own("slice", element.slice.as_ref());
         match &mut element.kind {
             ElementKind::Button {
                 textures,
@@ -427,6 +441,10 @@ impl Dressing<'_> {
                 motion,
                 ..
             } => {
+                trace.own("textures", textures.as_ref());
+                trace.own("states", states.as_ref());
+                trace.own("motion", motion.as_ref());
+                trace.or_theme("textures");
                 for state in states.iter_mut().flat_map(ButtonStates::all_mut) {
                     if let Some(color) = &mut state.text {
                         self.color(color);
@@ -440,6 +458,7 @@ impl Dressing<'_> {
                 }
                 if styled {
                     words = style.text.clone();
+                    said = trace.of_words();
                 }
                 if textures.is_none()
                     && let Some(own) = style.textures.get()
@@ -456,6 +475,11 @@ impl Dressing<'_> {
                 shadow,
                 ..
             } => {
+                trace.own("text.color", color.as_ref());
+                trace.own("text.size", size.as_ref());
+                trace.own("text.shadow", shadow.as_ref());
+                trace.or_theme("text.color");
+                trace.or_theme("text.size");
                 if style.textures.get().is_some() {
                     self.problem(name.as_deref(), "`textures` are of a Button, not of a Text");
                 }
@@ -508,11 +532,15 @@ impl Dressing<'_> {
         if element.slice.is_none() && textured {
             element.slice = style.slice.get().copied();
         }
+        self.dressed.push(Dressed {
+            style: name.and_then(|name| self.author.id("style", &name).ok()),
+            trace,
+        });
         for problem in self.problems.iter_mut().skip(told) {
             *problem = self.origins.tell(index, std::mem::take(problem));
         }
         for child in &mut element.children {
-            self.element(child, &words);
+            self.element(child, (&words, &said));
         }
     }
 
@@ -530,15 +558,17 @@ impl Dressing<'_> {
         }
     }
 
-    /// The style `name` with what an element's `set` changes of it.
-    fn style(&mut self, name: Option<&str>, set: Option<Style>) -> Style {
+    /// The style `name` with what an element's `set` changes of it, and who said what.
+    fn style(&mut self, name: Option<&str>, set: Option<Style>) -> (Style, Trace) {
         let styles = self.styles;
-        let mut style = Style::default();
+        let (mut style, mut trace) = (Style::default(), Trace::default());
         if let Some(name) = name {
             match styles.named(self.author, name) {
                 Ok(found) => {
                     self.brought.extend(found.pictures().cloned());
                     style = found.clone();
+                    let id = self.author.id("style", name).unwrap_or_default();
+                    trace = styles.traces.get(&id).cloned().unwrap_or_default();
                 }
                 Err(problem) => self.problems.push(problem),
             }
@@ -549,8 +579,9 @@ impl Dressing<'_> {
             }
             let set = self.author.settled(set, &styles.colors, &mut self.problems);
             style.wear(&set);
+            trace.wear(&set, "its `set`");
         }
-        style
+        (style, trace)
     }
 
     fn problem(&mut self, style: Option<&str>, problem: &str) {

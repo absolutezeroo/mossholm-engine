@@ -23,6 +23,7 @@ mod load;
 mod look;
 mod menu;
 mod motion;
+mod provenance;
 mod responsive;
 mod style;
 #[cfg(test)]
@@ -53,6 +54,7 @@ pub use motion::{
     ButtonMotion, ButtonStates, Curve, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     StateLook,
 };
+pub use provenance::{Drawn, ElementOrigin, Provenance};
 pub use responsive::{
     LEAST_ROOM, MAX_RESPONSIVE_RULES, ResponsiveRule, Room, RoomSize, USUAL_ROOM,
 };

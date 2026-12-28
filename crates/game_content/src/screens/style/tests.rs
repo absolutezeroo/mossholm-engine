@@ -71,7 +71,7 @@ fn look(element: &str) -> ScreenLook {
 fn dressed(styles: &Styles, (id, depends): (&str, &str), element: &str) -> (ScreenLook, String) {
     let (manifest, textures) = (manifest(id, depends), textures());
     let mut look = look(element);
-    let (_, problems) = styles.dress(
+    let (_, problems, _) = styles.dress(
         &Author::new(&manifest, &textures),
         &Origins::default(),
         &mut look,

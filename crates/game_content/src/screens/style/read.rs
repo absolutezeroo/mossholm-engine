@@ -9,6 +9,7 @@ use super::super::effects::WordShadow;
 use super::super::load::{error_at, is_text_color, parse};
 use super::super::look::Offset;
 use super::super::motion::{MAX_STATE_SHIFT, ms_problem, shift_problem};
+use super::super::provenance::Trace;
 use super::super::{Errors, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_TEXT_SIZE};
 use super::{Said, Style, StyleFile, Styles};
 use crate::{ContentError, pack::PackManifest};
@@ -346,21 +347,30 @@ impl Styles {
             }
         }
         let layers = gather("style", written, &mut errors);
-        let styles = layers
-            .keys()
-            .map(|name| (name.clone(), whole(name, &layers, &mut errors)))
-            .collect();
-        (Self { styles, colors }, errors)
+        let (mut styles, mut traces) = (BTreeMap::new(), BTreeMap::new());
+        for name in layers.keys() {
+            let style = whole(name, &layers, &mut errors).map(|(style, trace)| {
+                traces.insert(name.clone(), trace);
+                style
+            });
+            styles.insert(name.clone(), style);
+        }
+        let styles = Self {
+            styles,
+            traces,
+            colors,
+        };
+        (styles, errors)
     }
 }
 
-/// The style `name` over all it is based on. `None` where one of them is left out: told here, once, or
-/// where it was read.
+/// The style `name` over all it is based on, and who said each property last. `None` where one of them is
+/// left out: told here, once, or where it was read.
 fn whole(
     name: &str,
     styles: &BTreeMap<String, Vec<Layer<'_, Option<Style>>>>,
     errors: &mut Errors,
-) -> Option<Style> {
+) -> Option<(Style, Trace)> {
     let file = styles.get(name)?.first()?.file;
     let mut tell = |problem: String| {
         errors.push(error_at(file, format!("style `{name}`: {problem}")));
@@ -393,12 +403,22 @@ fn whole(
         chain.push(base);
         last = base;
     }
-    let mut style = Style::default();
+    let (mut style, mut trace) = (Style::default(), Trace::default());
     for name in chain.iter().rev() {
         let layers = styles.get(*name).into_iter().flatten();
-        for layer in layers.filter_map(|layer| layer.value.as_ref()) {
-            style.wear(layer);
+        for (index, layer) in layers.enumerate() {
+            let Some(value) = &layer.value else {
+                continue;
+            };
+            style.wear(value);
+            // The first is its own pack's.
+            let by = if index == 0 {
+                format!("style {name}")
+            } else {
+                format!("style {name}, changed by {}", layer.file)
+            };
+            trace.wear(value, &by);
         }
     }
-    Some(style)
+    Some((style, trace))
 }

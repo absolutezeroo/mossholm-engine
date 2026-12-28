@@ -12,6 +12,7 @@ pub mod edit_decisions;
 pub mod free_camera;
 pub mod graph;
 pub mod inspector;
+mod interface;
 pub mod overlay;
 pub mod particles;
 pub mod profiler;
@@ -59,6 +60,8 @@ pub enum DebugAction {
     Languages,
     /// The menus, the displays over the game and what they are drawn with read again (`crate::menu`).
     Menus,
+    /// What the element of the interface under the pointer is, and why it is drawn so (`debug::interface`).
+    Interface,
     /// The player characters, their models and their clips read again (`crate::character`), and what
     /// the skies look like (`crate::skies`).
     Characters,
@@ -93,6 +96,9 @@ impl DebugAction {
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
             Self::Menus => "read the menus, their styles and their pictures again",
+            Self::Interface => {
+                "what is under the pointer in the interface, and where it comes from"
+            }
             Self::Characters => "read the characters, their animations and the skies again",
             Self::Capture => "record a capture of the profiler, or stop it",
             Self::Triangles => "where the triangles go",
@@ -220,6 +226,7 @@ impl Default for DebugSettings {
                 (KeyCode::KeyU, DebugAction::ScreenPreview),
                 (KeyCode::KeyL, DebugAction::Languages),
                 (KeyCode::KeyR, DebugAction::Menus),
+                (KeyCode::KeyI, DebugAction::Interface),
                 (KeyCode::KeyA, DebugAction::Characters),
                 (KeyCode::KeyP, DebugAction::Capture),
                 // Neither moves between an AZERTY keyboard and a QWERTY one.
@@ -335,6 +342,7 @@ pub fn plugin(app: &mut App) {
         triangles::plugin,
         sounds::plugin,
         particles::plugin,
+        interface::plugin,
     ));
     // The local agent channel (ADR 0027), dev builds only.
     #[cfg(feature = "debug_remote")]

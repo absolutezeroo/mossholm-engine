@@ -68,6 +68,7 @@ impl Builder<'_> {
         if let Some(responsive) = Responsive::of(&element.layout) {
             holder.insert(responsive);
         }
+        crate::ui::origin::note(&mut holder, element);
         self.tip(&mut holder, element, within.item);
         let inside = Within {
             opens: Some(holder.id()),

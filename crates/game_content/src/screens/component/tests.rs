@@ -472,14 +472,14 @@ fn names_are_of_the_pack_that_wrote_them() {
     let (manifest, textures) = (manifest("c", "b"), textures());
     let author = Author::new(&manifest, &textures);
     let mut alone = found.clone();
-    let (_, problems) = styles().dress(&author, &about.origins, &mut alone);
+    let (_, problems, _) = styles().dress(&author, &about.origins, &mut alone);
     assert_tells(
         &problems.join("\n"),
         &["in b:sheet: style `a:sheet` is of a pack this one does not depend on"],
     );
     let mut dressed = found;
     let author = author.vouching(about.vouched);
-    let (brought, problems) = styles().dress(&author, &about.origins, &mut dressed);
+    let (brought, problems, _) = styles().dress(&author, &about.origins, &mut dressed);
     assert_eq!(problems, Vec::<String>::new());
     assert!(brought.contains("a:rest"));
 }

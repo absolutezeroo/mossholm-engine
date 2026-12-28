@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::component::Place;
 use super::effects::{BoxGradient, Breathing, FrameShadow, WordShadow};
 use super::motion::{ButtonMotion, ButtonStates, Opening};
+use super::provenance::Provenance;
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
 use crate::named::unique_names;
@@ -82,6 +83,9 @@ pub struct Element {
     /// The elements inside it, drawn over it in this order.
     #[serde(default)]
     pub children: Vec<Element>,
+    /// Where it comes from: noted by the loader, never written.
+    #[serde(skip)]
+    pub from: Provenance,
 }
 
 const fn shown() -> bool {

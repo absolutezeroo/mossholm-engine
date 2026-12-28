@@ -477,6 +477,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The menus read again** (`docs/specs/ui-inspector.md`): in the form of a new world, with a name typed, change a colour or a texture of its look in the
     content folder and press F3+R: the form is in the new look, the name and the focus still there, and a message says so. Break the file: nothing changes, another
     message says it. The same in the options, in the pause and with the block bar in sight.
+    **What an element is** (`docs/specs/ui-inspector.md`), not built yet: F3+I in the menus, in the inventory and over the block bar. The border follows the
+    pointer, the panel is on the other side and readable, and says which file and which style gives a colour. Clicks still go to what is under it. F3+I again
+    leaves nothing.
     **Your character in the inventory** (`docs/specs/ui-figures.md`): on the left, with its face, its hair, its clothes and its parts, the same
     as in third person, even while you play in first person. A drag turns it with the pointer, without a jerk. The recipes take its place and give it back.
     Is it too small, too smooth beside the pixels of the slots, turned the right way when it opens?

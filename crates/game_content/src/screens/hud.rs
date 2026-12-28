@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::component::Origins;
 use super::load::{LookCheck, error_at, parse};
+use super::provenance;
 use super::{Element, Errors, MAX_SCREEN_FILE_BYTES, MenuSpec, ScreenDef, ScreenLook, SlotLook};
 use crate::gauges::{GaugeBounds, MAX_GAUGE_VALUE};
 use crate::modes::ModeRule;
@@ -75,7 +76,7 @@ pub fn check_hud(
     }
     let HudLook { replaces, root } =
         parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
-    let look = ScreenLook {
+    let mut look = ScreenLook {
         root,
         backdrop: None,
         slot: SlotLook::default(),
@@ -98,6 +99,7 @@ pub fn check_hud(
         &mut errors,
     );
     if errors.is_empty() {
+        provenance::mark(&mut look, file, &Origins::default(), Vec::new());
         Ok(Hud { replaces, look })
     } else {
         Err(LoadError::Invalid(errors))

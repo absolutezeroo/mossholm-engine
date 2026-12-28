@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use super::choice;
 use super::component::Components;
 use super::load::{LookCheck, error_at, parse};
+use super::provenance;
 use super::style::{Author, Styles};
 use super::{
     Accepts, Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook,
@@ -729,7 +730,7 @@ pub fn check_menu(
         LoadError::Invalid(problems.into_iter().map(told).collect())
     })?;
     let author = author.vouching(filled.vouched.clone());
-    let (mut styled, problems) = styles.dress(&author, &filled.origins, &mut look);
+    let (mut styled, problems, dressed) = styles.dress(&author, &filled.origins, &mut look);
     errors.extend(problems.into_iter().map(|problem| error_at(file, problem)));
     styled.extend(
         (filled.vouched.into_iter())
@@ -817,6 +818,7 @@ pub fn check_menu(
         }
     }
     if errors.is_empty() {
+        provenance::mark(&mut look, file, &filled.origins, dressed);
         Ok(look)
     } else {
         Err(LoadError::Invalid(errors))

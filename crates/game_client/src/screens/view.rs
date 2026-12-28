@@ -29,6 +29,7 @@ use crate::ui::fit::Covering;
 use crate::ui::look::{
     colour, framed, image, length, node, opened, picture, revealed, text_colour, word_shadow,
 };
+use crate::ui::origin;
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -269,6 +270,7 @@ impl Skin<'_> {
             }
             _ => parent.spawn((node, view)),
         };
+        origin::note(&mut entity, element);
         if let Some(frame) = frame {
             frame.paint(&mut entity);
         }

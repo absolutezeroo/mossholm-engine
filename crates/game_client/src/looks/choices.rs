@@ -93,6 +93,7 @@ impl Builder<'_> {
             holder.despawn();
             return;
         };
+        crate::ui::origin::note(&mut holder, element);
         self.tip(&mut holder, element, within.item);
         if within.row {
             holder.insert(UiRow);

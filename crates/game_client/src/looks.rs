@@ -39,6 +39,7 @@ use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
 use crate::ui::look::{
     colour, framed, image, length, node, picture, revealed, text_colour, word_shadow,
 };
+use crate::ui::origin;
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
@@ -548,6 +549,7 @@ pub(super) fn spawn(
         TabGroup::default(),
         despawn,
     ));
+    origin::note(&mut spawned, &menu.look.root);
     spawned.with_children(|screen| {
         for child in &menu.look.root.children {
             builder.element(screen, child, Within::default());
@@ -648,6 +650,7 @@ fn over_game(
         Pickable::IGNORE,
         despawn,
     ));
+    origin::note(&mut spawned, &menu.look.root);
     spawned.with_children(|screen| {
         for child in &menu.look.root.children {
             builder.element(screen, child, Within::default());
@@ -1078,6 +1081,7 @@ impl Builder<'_> {
             .as_ref()
             .map(|frame| framed(frame, theme, &mut node, 1.0));
         let mut entity = parent.spawn(node.clone());
+        origin::note(&mut entity, element);
         if let Some(frame) = frame {
             frame.paint(&mut entity);
         }
@@ -1364,6 +1368,7 @@ impl Builder<'_> {
     }
 
     fn fill(&mut self, parent: &mut ChildSpawnerCommands<'_>, column: Entity, element: &Element) {
+        origin::note(&mut parent.commands().entity(column), element);
         parent.commands().entity(column).with_children(|rows| {
             for child in &element.children {
                 self.element(rows, child, IN_SCROLL);
@@ -1422,6 +1427,7 @@ impl Builder<'_> {
         if let Some(frame) = frame {
             frame.paint(&mut entity);
         }
+        origin::note(&mut entity, element);
         Some(entity.id())
     }
 
@@ -1471,6 +1477,7 @@ impl Builder<'_> {
         // Named as a button of an item is; a setting by its own name, the item's.
         let name = choices::named(of, within.item);
         let mut holder = parent.spawn(node);
+        origin::note(&mut holder, element);
         self.tip(&mut holder, element, within.item);
         if within.row {
             holder.insert(UiRow);

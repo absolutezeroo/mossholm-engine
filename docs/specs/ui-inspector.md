@@ -1,6 +1,6 @@
 # Seeing why the interface is drawn so, and reading the menus again
 
-**The owner accepted the five recommendations on 2026-12-28** (at the end). Reading again (part 1) is written; the inspector and the check are next. Section 5 of
+**The owner accepted the five recommendations on 2026-12-28** (at the end). Reading again (part 1) and the inspector (part 2) are written; the check is next. Section 5 of
 `docs/design/ui/MOSSHOLM_UI_ARCHITECTURE.md`, the last large part of that document.
 
 ## Why
@@ -38,8 +38,8 @@ right, and is not told. `cargo xtask menu-check` fails when there is one, at eac
 
 ## What it asks of the loader
 
-An element forgets its file once the styles and the components are put in place. An **origin** is kept beside the look (file, component, styles by
-property), not in `Element`: the format of the packs does not change.
+An element forgets its file once the styles and the components are put in place. An **origin** is noted as the look is read (file, component, styles by
+property), and `Element` carries a pointer to it that no file can write: the format of the packs does not change, and two looks that say the same are equal.
 
 ## The five decisions
 

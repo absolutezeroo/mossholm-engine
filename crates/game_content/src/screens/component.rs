@@ -320,6 +320,7 @@ fn misused(element: &Element) -> Option<&'static str> {
         breathes,
         visible,
         children,
+        from: _,
     } = element;
     let bare = name.is_none()
         && style.is_none()

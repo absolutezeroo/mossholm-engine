@@ -15,6 +15,7 @@ use super::motion::{
     ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     shift_problem,
 };
+use super::provenance;
 use super::responsive;
 use super::{
     Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
@@ -66,7 +67,7 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
         }
         let dir = format!("{}/assets/screens", pack.dir);
         for (name, file, src) in files(&dir, pack.looks, &mut errors) {
-            let look = match parse::<ScreenLook>(&file, src) {
+            let mut look = match parse::<ScreenLook>(&file, src) {
                 Ok(look) => look,
                 Err(error) => {
                     errors.push(error);
@@ -83,6 +84,7 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
                         (&look, &Origins::default()),
                         &mut errors,
                     );
+                    provenance::mark(&mut look, &file, &Origins::default(), Vec::new());
                     screen.look = Some(look);
                 }
                 None if broken.contains(name) => {}

@@ -216,6 +216,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | A choice in a list that opens or in radio buttons; what is open over a menu; what is said beside an element | `src/ui/choice.rs`, `src/ui/popup.rs`, `src/looks/choices.rs`, `src/looks/tips.rs` | Menus and console |
 | What may be done with an item, in a list that opens (`Actions`) | `src/looks/actions.rs` | Menus and console |
 | Gradients, shadows, tints; what breathes in a menu | `src/ui/look.rs`, `src/ui/breathing.rs` | Menus and console |
+| What an element of the interface is and where it comes from (F3+I) | `src/debug/interface.rs`, `src/ui/origin.rs`; noted by `game_content`'s `screens::provenance` | Debug |
 | The menus read again (F3+R): each look drawn again, the player where they were | `src/menu/again.rs`, `src/looks/again.rs` | Menus and console |
 | What just happened, told for a few seconds (`Tell`) | `src/messages.rs` | Menus and console |
 | The picture of a world, taken as the pause opens | `src/world_picture.rs`, `src/world_picture/` | Menus and console |
