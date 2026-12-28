@@ -170,6 +170,10 @@ fn run() -> Result<bool, String> {
             result: check_loot(&packs, &loaded),
         },
         Check {
+            name: "items that hold stacks",
+            result: check_holders(&packs, &loaded),
+        },
+        Check {
             name: "recipes",
             result: (recipes.as_ref())
                 .map(|recipes| told_of_recipes(recipes, &loaded))
@@ -527,6 +531,14 @@ fn read_item_tags(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<ItemTags
         });
     }
     game_content::items::load_item_tags(&sources, loaded).map_err(|e| e.to_string())
+}
+
+/// What goes into the packs' items that hold stacks, as a server reads it.
+fn check_holders(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let tags = read_item_tags(packs, loaded)
+        .map_err(|_| "not read: a tag of items is wrong".to_owned())?;
+    let holders = game_content::items::load_holders(loaded, &tags).map_err(|e| e.to_string())?;
+    Ok(format!("ok, {} that say what goes in", holders.count()))
 }
 
 /// The packs' recipes, as a server reads them (ADR 0092).

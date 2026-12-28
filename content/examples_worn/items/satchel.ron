@@ -1,0 +1,13 @@
+// What its player digs goes into it first, while it is carried or worn on the back: ground and rock, no more. Used in
+// hand, it opens on what is inside: `screens/satchel.ron`.
+(
+    stack: (max: 1),
+    worn: (slot: "examples_worn:back"),
+    holds: (
+        slots: 9,
+        per_slot: 250,
+        accepts: ["#mossholm_survival:soil", "#mossholm_survival:sand", "#mossholm_survival:rock"],
+        collects: true,
+        screen: "examples_worn:satchel",
+    ),
+)

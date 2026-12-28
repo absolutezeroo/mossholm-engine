@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v67 — 2026-12-28
+
+- What an item in hand holds is opened as a container is (ADR 0088, amended). In the registry snapshot, a screen's group of slots may be `from: Held` (a new holder, 4, after the others), and a screen has none of it beside `from: Block`: the client refuses one that has. `CONTENT_HASH_VERSION` 36.
+- No new message. The server answers `ClientIntent::UseItem` of such an item with `UiToClient::OpenScreen`, then tells what is inside as `Slots` of `Container::Screen`, at the revision of the player's own inventory; the same `SlotAction`s move the stacks. What an item accepts, collects and shows, and how many its slots hold, are the server's alone.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `24`); `PROTOCOL_VERSION` 67: the LAN token request's and announcement's version byte becomes `43` (`tests/lan_golden.rs`).
+
 ## v66 — 2026-12-28
 
 - What a player gives a mod's screen (ADR 0071, amended). Two variants appended to `ClientIntent`: 18, `ScreenInput { session, input, value }`, a varint of 16 bits, one raw byte, then an `InputValue`, a new enum of one variant, `Choice`, one raw byte, the option's place; 19, `ScreenConfirm { session, action, offer }`, the last a varint of 32 bits. They share the queue and the rate of `ScreenAction`, which the server refuses from now on for an action that commits the player.

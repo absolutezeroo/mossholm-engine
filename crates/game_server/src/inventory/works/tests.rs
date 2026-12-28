@@ -763,6 +763,7 @@ fn a_slot_is_given_only_what_it_takes() {
                 inventory: &theirs,
                 owner: ItemOwner::Block(cell(0)),
                 slots: 4,
+                per_slot: None,
             }),
             ground: None,
         };

@@ -20,6 +20,7 @@ use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::Inventory;
+use super::opened::inside_of;
 use super::sync::{differences, labels, leave_out, messages, shown};
 use crate::edit::{EditHolds, reaches};
 use crate::mechanisms::{BlockContainers, BlockScreens};
@@ -375,8 +376,8 @@ impl ContainerTold {
     }
 }
 
-/// Tells each player what changed in the container it has open: the whole of it at first, then
-/// the slots that differ. After the screens, whose opening comes first.
+/// Tells each player what changed in the container it has open, or inside the stack: the whole of it at first,
+/// then the slots that differ. After the screens, whose opening comes first.
 pub(super) fn send_containers(
     mut players: Query<
         '_,
@@ -385,6 +386,7 @@ pub(super) fn send_containers(
             Entity,
             &ScreenSession,
             &ControlledBy,
+            Option<&Inventory>,
             Option<&mut ContainerTold>,
         ),
     >,
@@ -397,12 +399,25 @@ pub(super) fn send_containers(
     let Some(items) = items else {
         return;
     };
-    for (player, session, controlled, told) in &mut players {
-        let Some((number, cell)) = session.container() else {
+    for (player, session, controlled, own, told) in &mut players {
+        // What is inside a stack, worked out only when its player's inventory changed.
+        let inside;
+        let (number, inventory, holder) = if let Some((number, cell)) = session.container() {
+            (number, containers.get(cell), SlotHolder::Block)
+        } else if let Some((number, slot, item)) = session.holder() {
+            let known = (told.as_deref()).is_some_and(|told| {
+                told.session == number && told.revision == own.map(Inventory::revision)
+            });
+            if known {
+                continue;
+            }
+            inside = own.and_then(|own| inside_of(own, (slot, item)));
+            (number, inside.as_ref(), SlotHolder::Held)
+        } else {
             continue;
         };
         let (Some(inventory), Some((_, screen))) = (
-            containers.get(cell),
+            inventory,
             session
                 .current()
                 .and_then(|screen| screens.defs.get(screen)),
@@ -416,7 +431,7 @@ pub(super) fn send_containers(
             continue;
         }
         // A stack past the slots the screen counts is kept and not shown.
-        let slots = screen.slots_of(SlotHolder::Block);
+        let slots = screen.slots_of(holder);
         let mut now = shown(inventory, &items);
         now.retain(|&slot, _| slot < slots);
         let revision = inventory.revision();

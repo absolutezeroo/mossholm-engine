@@ -6,7 +6,7 @@ use game_persistence::{
     LandGiven, LyingPlace, MetaChange, MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive,
     PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite, WorkRecord,
 };
-use game_protocol::ItemId;
+use game_protocol::{ItemId, PlayerId};
 use game_sim::Tick;
 use game_voxel::{ChunkPos, LocalPos};
 #[cfg(test)]
@@ -75,6 +75,17 @@ impl ChunkSaves {
         }
         self.players.item(op);
         true
+    }
+
+    /// [`Self::record_item_op`], for an operation on what is inside a stack that `player` holds: it may name that
+    /// stack alone (picked up straight into it, moved within it, thrown out of it), and the player's stacks are not
+    /// loaded either while it is in flight.
+    pub(crate) fn record_inside(&mut self, op: ItemOp, player: PlayerId) -> bool {
+        let recorded = self.record_item_op(op);
+        if recorded {
+            self.players.gathered(player);
+        }
+        recorded
     }
 
     /// `item`, which lies in the chunk `pos`, is at `place` at the end of the tick (ADR 0091): it

@@ -20,10 +20,11 @@ use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
 use super::lying::{Ground, LyingChange};
 use super::moves::{self, Holder, SlotChange};
+use super::opened;
 use super::worn::{WornChange, worn_changes};
 use super::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, WornItems,
-    label_name,
+    HeldStack, Holders, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes,
+    WornItems, label_name,
 };
 use crate::edit::{
     BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
@@ -76,10 +77,53 @@ pub(super) enum Acted {
 pub(super) struct OpenContainer<'a> {
     /// The screen session that shows it.
     pub(super) session: u16,
-    pub(super) cell: BlockPos,
+    /// Its cell, or the stack that it is the inside of.
+    pub(super) owner: ItemOwner,
     /// The slots its screen counts.
     pub(super) slots: u16,
     pub(super) inventory: &'a mut Inventory,
+    /// What its slots take, where the screen does not say it.
+    pub(super) takes: Option<&'a Takes>,
+    /// The most one of its slots holds, inside a stack.
+    pub(super) per_slot: Option<u16>,
+}
+
+/// The same, as an action is judged before it is done.
+#[derive(Clone, Copy)]
+pub(super) struct Shown<'a> {
+    pub(super) session: u16,
+    pub(super) owner: ItemOwner,
+    pub(super) slots: u16,
+    pub(super) inventory: &'a Inventory,
+    pub(super) takes: Option<&'a Takes>,
+    pub(super) per_slot: Option<u16>,
+}
+
+impl OpenContainer<'_> {
+    fn shown(&self) -> Shown<'_> {
+        Shown {
+            session: self.session,
+            owner: self.owner,
+            slots: self.slots,
+            inventory: self.inventory,
+            takes: self.takes,
+            per_slot: self.per_slot,
+        }
+    }
+}
+
+impl<'a> Shown<'a> {
+    /// As actions go by it, on a screen whose slots take what `screen` says.
+    fn judged(self, screen: &'a OpenScreen) -> Other<'a> {
+        Other {
+            takes: self.takes.unwrap_or(&screen.takes),
+            session: self.session,
+            inventory: self.inventory,
+            owner: self.owner,
+            slots: self.slots,
+            per_slot: self.per_slot,
+        }
+    }
 }
 
 /// What an action would change, that others may refuse.
@@ -162,6 +206,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
     pub(super) worn: Option<Res<'w, WornItems>>,
+    pub(super) holders: Option<Res<'w, Holders>>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
     pub(super) ground: Ground<'w>,
@@ -207,13 +252,7 @@ impl ItemSystem<'_, '_> {
             catalogue: screen.catalogue,
             drawn,
             owner,
-            other: container.as_ref().map(|open| Other {
-                takes: &screen.takes,
-                session: open.session,
-                inventory: open.inventory,
-                owner: ItemOwner::Block(open.cell),
-                slots: open.slots,
-            }),
+            other: (container.as_ref()).map(|open| open.shown().judged(screen)),
             ground,
         };
         let place = match thrown {
@@ -243,12 +282,16 @@ impl ItemSystem<'_, '_> {
         let mut floor = place.and_then(|place| Some((place, self.ground.open()?)));
         if let Some(open) = &container {
             let most = self.limits.inner_stacks;
-            let sides = [
-                (owner, &*inventory),
-                (ItemOwner::Block(open.cell), &*open.inventory),
-            ];
+            let sides = [(owner, &*inventory), (open.owner, &*open.inventory)];
             if inside::overfills(&ops, sides, most) {
                 return Err(Rejected::Invalid);
+            }
+            if let ItemOwner::Item(_) = open.owner {
+                let more = usize::try_from(opened::grows(&ops, open.owner)).unwrap_or(0);
+                if more > 0 && inventory.inside_total().saturating_add(more) > most {
+                    // Its client is told again what it took out of a slot.
+                    return Err(Rejected::Refused);
+                }
             }
         }
         if let Some(((chunk, ..), floor)) = floor.as_ref() {
@@ -271,28 +314,37 @@ impl ItemSystem<'_, '_> {
         }
         let mut sides = Sides {
             own: (owner, &mut inventory),
-            other: container.map(|open| (ItemOwner::Block(open.cell), open.inventory)),
+            other: container.map(|open| (open.owner, open.inventory)),
             ground: (floor.as_mut())
                 .map(|((chunk, at, _), floor)| (at.owner, floor.inventory(*chunk))),
         };
         // Which of the first two the operations changed: each has its revision.
         let mut changed = (false, false);
         for op in ops {
+            let inside = (op.owners().iter()).any(|owner| matches!(owner, ItemOwner::Item(_)));
+            let recorded = if inside {
+                self.saves.record_inside(op.clone(), session.player)
+            } else {
+                self.saves.record_item_op(op.clone())
+            };
             // Never refused here: the saves accept edits, and only a reply halts them.
-            if !self.saves.record_item_op(op.clone()) {
+            if !recorded {
                 break;
             }
             actions::apply_across(&mut sides, &op);
             for holder in op.owners() {
-                changed.0 |= holder == owner;
-                changed.1 |= matches!(holder, ItemOwner::Block(_));
+                changed.0 |= holder == owner || matches!(holder, ItemOwner::Item(_));
+                changed.1 |= matches!(holder, ItemOwner::Block(_) | ItemOwner::Item(_));
             }
         }
         if changed.0 {
             sides.own.1.revision = sides.own.1.revision.wrapping_add(1);
         }
-        if let Some((_, theirs)) = sides.other.filter(|_| changed.1) {
+        if let Some((owner, theirs)) = sides.other.filter(|_| changed.1) {
             theirs.revision = theirs.revision.wrapping_add(1);
+            if let ItemOwner::Item(item) = owner {
+                opened::put_back(sides.own.1, item, std::mem::take(&mut theirs.stacks));
+            }
         }
         if let Some(((chunk, at, body), mut floor)) = floor {
             let from = (chunk, at.slot);
@@ -308,7 +360,7 @@ impl ItemSystem<'_, '_> {
         player: Entity,
         action: &SlotAction,
         screen: &OpenScreen,
-        container: Option<(u16, BlockPos, u16, &Inventory)>,
+        container: Option<Shown<'_>>,
     ) -> Option<WouldMove> {
         let (session, inventory) = self.players.get(player).ok()?;
         let owner = ItemOwner::Player(session.player);
@@ -324,13 +376,7 @@ impl ItemSystem<'_, '_> {
             catalogue: screen.catalogue,
             drawn: Drawn::ALL,
             owner,
-            other: container.map(|(number, cell, slots, held)| Other {
-                takes: &screen.takes,
-                session: number,
-                inventory: held,
-                owner: ItemOwner::Block(cell),
-                slots,
-            }),
+            other: container.map(|shown| shown.judged(screen)),
             // Anywhere: what is thrown leaves its slot all the same.
             ground: Some(ItemSlot {
                 owner: ground,
@@ -349,7 +395,7 @@ impl ItemSystem<'_, '_> {
             });
         };
         let mut mine = inventory.clone();
-        let mut theirs = container.map(|(_, cell, _, held)| (ItemOwner::Block(cell), held.clone()));
+        let mut theirs = container.map(|shown| (shown.owner, shown.inventory.clone()));
         let mut thrown = Inventory::default();
         let mut sides = Sides {
             own: (owner, &mut mine),
@@ -360,8 +406,7 @@ impl ItemSystem<'_, '_> {
             actions::apply_across(&mut sides, op);
         }
         let slots = (container.zip(theirs)).map_or_else(Vec::new, |(before, (_, after))| {
-            let (_, _, slots, held) = before;
-            moves::slot_changes(held, &after, slots)
+            moves::slot_changes(before.inventory, &after, before.slots)
         });
         let worn = (self.worn.as_deref()).map_or_else(Vec::new, |worn| {
             worn_changes((inventory, &mine), (&ops, owner), &worn.0)
@@ -953,6 +998,7 @@ impl ItemSystem<'_, '_> {
             slots,
             most,
             takes: &|_, _| true,
+            holders: self.holders.as_deref().map(|holders| &*holders.0),
         };
         let ops = inside::put(items, ids, inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
@@ -978,6 +1024,7 @@ impl ItemSystem<'_, '_> {
             slots,
             most,
             takes: &|_, _| true,
+            holders: None,
         };
         let ops = inside::take_out(items, ids, inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);
@@ -1001,6 +1048,7 @@ impl ItemSystem<'_, '_> {
             slots: in_.slots,
             most: self.limits.inner_stacks,
             takes: &|_, _| true,
+            holders: self.holders.as_deref().map(|holders| &*holders.0),
         };
         let ops = inside::put(items, ids, in_.inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
@@ -1023,6 +1071,7 @@ impl ItemSystem<'_, '_> {
             slots: in_.slots,
             most: self.limits.inner_stacks,
             takes: &|slot, name| in_.takes.takes(slot, name, &items.0),
+            holders: None,
         };
         let ops = inside::take_out(items, ids, in_.inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);

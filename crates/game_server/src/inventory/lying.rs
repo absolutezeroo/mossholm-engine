@@ -30,6 +30,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::actions::{Sides, apply, apply_across};
+use super::inside::{apply_gathered, gather};
 use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
@@ -651,8 +652,8 @@ fn picked_up(
 }
 
 impl ItemSystem<'_, '_> {
-    /// Gives `player`, whose middle is at `to` and who holds the slot `selected`, what fits of `id`: whether
-    /// anything did.
+    /// Gives `player`, whose middle is at `to` and who holds the slot `selected`, what fits of `id`, first into
+    /// its stacks that collect it: whether anything did.
     fn pick_up(&mut self, player: Entity, id: LyingId, (selected, to): (u16, SubBlockPos)) -> bool {
         let Ok((session, mut inventory)) = self.players.get_mut(player) else {
             return false;
@@ -670,13 +671,35 @@ impl ItemSystem<'_, '_> {
             return false;
         }
         let chunk = lies.at.0;
-        let ops = picked_up(
-            &inventory,
-            (held, saved(lies, held)),
-            max_stack(items, &held.name),
-            (owner, self.limits.slots, selected),
-        );
-        if ops.is_empty() {
+        let gathered = match (&self.holders, &mut self.ids) {
+            (Some(holders), Some(ids)) => gather(
+                items,
+                ids,
+                &inventory,
+                (&*holders.0, self.limits.inner_stacks),
+                (held, saved(lies, held)),
+            ),
+            _ => Vec::new(),
+        };
+        let mut taken = false;
+        for (slot, op) in gathered {
+            // As below, never refused here. Nothing in the operation names its player.
+            if !self.saves.record_inside(op.clone(), session.player) {
+                break;
+            }
+            apply_gathered(floor.inventory(chunk), &mut inventory, (slot, &op));
+            taken = true;
+        }
+        // What is left of it, if anything is.
+        let ops = floor.held(id).map_or_else(Vec::new, |(lies, held)| {
+            picked_up(
+                &inventory,
+                (held, saved(lies, held)),
+                max_stack(items, &held.name),
+                (owner, self.limits.slots, selected),
+            )
+        });
+        if ops.is_empty() && !taken {
             return false;
         }
         let mut sides = Sides {

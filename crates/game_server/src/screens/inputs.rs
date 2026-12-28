@@ -158,7 +158,7 @@ impl ScreenSession {
         if self.given.holds(place, input) == *value {
             return Taken::Same;
         }
-        self.settle(definition);
+        self.settle_offers(definition);
         self.given.held.insert(place, value.clone());
         self.given
             .end_offers(definition, |confirm| confirm.of.contains(&input.name));
@@ -187,7 +187,7 @@ impl ScreenSession {
     /// Presses an action that commits the player to `offer`: `false` unless that is what stands now. It then stands
     /// no more. The client is told what does, in either case.
     pub(crate) fn confirm(&mut self, definition: &ScreenDef, action: u8, offer: u32) -> bool {
-        self.settle(definition);
+        self.settle_offers(definition);
         let Some(place) = offer_of(definition, action) else {
             return false;
         };
@@ -205,7 +205,7 @@ impl ScreenSession {
     /// for it.
     pub(crate) fn tell_offer_again(&mut self, definition: &ScreenDef, action: u8) {
         if self.given.offers.is_empty() {
-            self.settle(definition);
+            self.settle_offers(definition);
         }
         let place = offer_of(definition, action);
         if let Some(offer) = place.and_then(|place| self.given.offers.get_mut(place)) {
@@ -214,14 +214,14 @@ impl ScreenSession {
         }
     }
 
-    /// Whether [`Self::settle`] has something to do.
+    /// Whether [`Self::settle_offers`] has something to do.
     pub(super) fn is_unsettled(&self) -> bool {
         self.given.unsettled
     }
 
     /// Makes the offers that can be made of what the open screen, that of `definition`, holds now, and has the client
     /// told of those that changed. After the values it was told, which they stand for.
-    pub(super) fn settle(&mut self, definition: &ScreenDef) {
+    pub(super) fn settle_offers(&mut self, definition: &ScreenDef) {
         let Some((session, _)) = self.open.filter(|_| self.given.unsettled) else {
             return;
         };

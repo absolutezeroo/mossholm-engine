@@ -1,4 +1,5 @@
-use game_content::blocks::{PackSource, load_packs};
+use game_content::blocks::{LoadedPacks, PackSource, load_packs};
+use game_content::items::{ItemTags, load_holders};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredStack;
 use game_protocol::ItemId;
@@ -7,15 +8,36 @@ use super::*;
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "*")])"#;
-const ITEMS: [(&str, &str); 4] = [
+const ITEMS: [(&str, &str); 7] = [
     ("disk.ron", "(holds: (slots: 2, per_slot: 100))"),
     ("dust.ron", "(stack: (max: 8))"),
     ("blade.ron", "(durability: (max: 5))"),
     ("grain.ron", "(stack: (max: 8))"),
+    (
+        "pouch.ron",
+        r#"(holds: (slots: 2, per_slot: 10, accepts: ["m:dust", "m:disk"], collects: true))"#,
+    ),
+    (
+        "sack.ron",
+        "(holds: (slots: 1, per_slot: 6, collects: true))",
+    ),
+    (
+        "case.ron",
+        r#"(holds: (slots: 1, per_slot: 6, rejects: ["m:dust"], collects: true))"#,
+    ),
 ];
 const HELD: ItemOwner = ItemOwner::Block(game_voxel::BlockPos::new(0, 0, 0));
 
 fn items() -> Items {
+    Items(loaded().items)
+}
+
+/// What the items say of what goes into them.
+fn holders() -> HolderItems {
+    load_holders(&loaded(), &ItemTags::default()).expect("names items")
+}
+
+fn loaded() -> LoadedPacks {
     let engine = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
@@ -35,7 +57,7 @@ fn items() -> Items {
         item_files: &ITEMS,
         ..engine
     };
-    Items(load_packs(&[engine, pack]).expect("loads").items)
+    load_packs(&[engine, pack]).expect("loads")
 }
 
 fn stack(slot: u16, name: &str, quantity: u16) -> StoredStack {
@@ -78,6 +100,7 @@ impl Moving {
             slots: 6,
             most: self.most,
             takes: &|_, _| true,
+            holders: None,
         }
     }
 
@@ -225,4 +248,143 @@ fn a_holder_that_holds_goes_into_no_other_and_merges_with_none() {
         moving.put(&mut two, (0, 1, 1)),
         Err("a stack that holds stacks goes into no other")
     );
+}
+
+/// [`put`], with the rule of what goes in.
+fn put_by_rule(
+    moving: &mut Moving,
+    inventory: &mut Inventory,
+    what: (u16, u16, u32),
+) -> Result<usize, &'static str> {
+    let holders = holders();
+    let of = Of {
+        holders: Some(&holders),
+        ..moving.of()
+    };
+    put(&moving.items, &mut moving.ids, inventory, &of, what).map(|ops| ops.len())
+}
+
+#[test]
+fn only_what_a_holder_accepts_goes_in_and_what_is_there_comes_out() {
+    let mut moving = Moving::new();
+    let mut mine = Inventory::from_stored(vec![
+        stack(0, "m:pouch", 1),
+        stack(1, "m:dust", 8),
+        stack(2, "m:grain", 8),
+        stack(3, "m:disk", 1),
+    ]);
+    let refused = Err("that stack does not take such an item");
+    let before = mine.clone();
+    assert_eq!(put_by_rule(&mut moving, &mut mine, (0, 2, 1)), refused);
+    assert_eq!(mine, before);
+    assert_eq!(put_by_rule(&mut moving, &mut mine, (0, 1, 8)), Ok(1));
+    // A holder it accepts, empty.
+    assert_eq!(put_by_rule(&mut moving, &mut mine, (0, 3, 1)), Ok(1));
+    assert_eq!(moving.take(&mut mine, (0, 1, 1)), Ok(1));
+
+    // What came in before the rule stays, comes out, and does not go back.
+    assert_eq!(moving.put(&mut mine, (0, 2, 8)), Ok(1));
+    assert_eq!(inside(&mine), [(0, "m:dust", 8), (1, "m:grain", 8)]);
+    assert_eq!(moving.take(&mut mine, (0, 1, 8)), Ok(1));
+    let back = (mine.iter()).find(|(_, held)| held.name == "m:grain");
+    let (slot, _) = back.expect("out");
+    assert_eq!(put_by_rule(&mut moving, &mut mine, (0, slot, 8)), refused);
+}
+
+const GROUND: ItemOwner = ItemOwner::Lying(game_voxel::ChunkPos::new(0, 0, 0));
+
+/// Has `inventory` collect `lies`, on the ground, `most` stacks inside at most: how many operations it took,
+/// and what is left there.
+fn gathered(inventory: &mut Inventory, lies: StoredStack, most: usize) -> (usize, u16) {
+    let mut moving = Moving::new();
+    let mut ground = Inventory::from_stored(vec![StoredStack {
+        item: ItemId::new(50).expect("not 0"),
+        slot: 0,
+        ..lies
+    }]);
+    let held = ground.get(0).expect("lies").clone();
+    let from = saved(GROUND, 0, &held);
+    let rules = (&holders(), most);
+    let ops = gather(
+        &moving.items,
+        &mut moving.ids,
+        inventory,
+        rules,
+        (&held, from),
+    );
+    for (slot, op) in &ops {
+        apply_gathered(&mut ground, inventory, (*slot, op));
+    }
+    let left = ground.get(0).map_or(0, |held| held.quantity.get());
+    (ops.len(), left)
+}
+
+fn inside_of(inventory: &Inventory, slot: u16) -> Vec<(u16, &str, u16)> {
+    let holder = inventory.get(slot).expect("a holder");
+    held((holder.inside.as_deref().into_iter().flatten()).map(|(&slot, stack)| (slot, stack)))
+}
+
+#[test]
+fn what_is_picked_up_goes_first_where_some_of_it_is_then_by_slot() {
+    // Worn, the pouch comes after the sack; the case rejects it, the disk collects nothing, and what is in a
+    // grid is no bag of its player's.
+    let worn = FIRST_WORN_SLOT;
+    let mut pouch = stack(4, "m:pouch", 1);
+    pouch.slot = worn;
+    pouch.inside = vec![StoredStack {
+        item: ItemId::new(60).expect("not 0"),
+        ..stack(0, "m:dust", 3)
+    }];
+    let mut in_grid = stack(5, "m:sack", 1);
+    in_grid.slot = FIRST_GRID_SLOT;
+    let mut mine = Inventory::from_stored(vec![
+        stack(0, "m:disk", 1),
+        stack(1, "m:case", 1),
+        stack(2, "m:sack", 1),
+        pouch,
+        in_grid,
+    ]);
+    // 7 onto the 3 there, 10 in its second slot, 6 in the sack: 2 are left.
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 25), 64), (3, 2));
+    assert_eq!(
+        inside_of(&mine, worn),
+        [(0, "m:dust", 10), (1, "m:dust", 10)]
+    );
+    assert_eq!(inside_of(&mine, 2), [(0, "m:dust", 6)]);
+    for slot in [0, 1, FIRST_GRID_SLOT] {
+        assert_eq!(inside_of(&mine, slot), [], "{slot}");
+    }
+    let full = mine.clone();
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 2), 64), (0, 2));
+    assert_eq!(mine, full);
+}
+
+#[test]
+fn a_whole_stack_picked_up_keeps_its_id() {
+    let mut mine = Inventory::from_stored(vec![stack(0, "m:pouch", 1)]);
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 4), 64), (1, 0));
+    let pouch = mine.get(0).and_then(|held| held.inside.as_deref());
+    let there = pouch.and_then(|inside| inside.get(&0)).expect("in");
+    assert_eq!(there.item.get(), 50);
+}
+
+#[test]
+fn picking_up_keeps_to_the_stacks_that_all_holders_may_hold() {
+    let mut mine = Inventory::from_stored(vec![stack(0, "m:pouch", 1), stack(1, "m:sack", 1)]);
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 25), 1), (1, 15));
+    assert_eq!(mine.inside_total(), 1);
+    // What needs no stack more still goes.
+    let mut mine = Inventory::from_stored(vec![stack(0, "m:pouch", 1)]);
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 4), 1), (1, 0));
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 9), 1), (1, 3));
+}
+
+#[test]
+fn a_full_holder_is_collected_by_none_and_a_pile_of_them_collects_nothing() {
+    let mut mine = Inventory::from_stored(vec![stack(0, "m:pouch", 1)]);
+    let mut disk = stack(1, "m:disk", 1);
+    disk.inside = vec![stack(6, "m:dust", 1)];
+    assert_eq!(gathered(&mut mine, disk, 64), (0, 1));
+    let mut mine = Inventory::from_stored(vec![stack(0, "m:pouch", 2)]);
+    assert_eq!(gathered(&mut mine, stack(0, "m:dust", 1), 64), (0, 1));
 }

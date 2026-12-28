@@ -55,7 +55,15 @@ impl Game {
                 ("horn.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
                 ("pipe.ron", r#"(cooldown: (lasts_s: 1, group: "m:horns"))"#),
                 ("ring.ron", r#"(worn: (slot: "m:finger", by_use: true))"#),
+                (
+                    "pouch.ron",
+                    r#"(holds: (slots: 2, per_slot: 9, screen: "m:inside"))"#,
+                ),
             ],
+            screen_files: &[(
+                "inside.ron",
+                r#"(slots: [(name: "in", count: 2, from: Held)])"#,
+            )],
             ..engine
         };
         let mut loaded = load_packs(&[engine, pack]).unwrap();
@@ -67,6 +75,13 @@ impl Game {
         let slots = load_worn_slots(&[slots]).unwrap();
         game_content::worn::settle(&mut loaded, &slots).unwrap();
         let worn = WornItems(loaded.rules.held.clone().into());
+        let holders =
+            game_content::items::load_holders(&loaded, &game_content::items::ItemTags::default());
+        let holders = Holders(holders.unwrap().into());
+        let screens = PackScreens {
+            inventory: None,
+            defs: loaded.screens,
+        };
         let items = Items(loaded.items);
         let (held, other) = (
             items.id_of("m:rod").unwrap(),
@@ -77,6 +92,8 @@ impl Game {
         let mut app = App::new();
         app.insert_resource(items)
             .insert_resource(worn)
+            .insert_resource(holders)
+            .insert_resource(screens)
             .insert_resource(server)
             .init_resource::<Bodies>()
             .init_resource::<Told>()
@@ -211,6 +228,59 @@ fn what_uses_cost_is_taken_at_the_end_of_the_frame() {
     assert_eq!(game.wear(), 5);
     game.app.world_mut().run_schedule(Update);
     assert_eq!(game.wear(), 5, "once");
+}
+
+/// What is in hand is `count` of `name`.
+fn holds(game: &mut Game, name: &str, count: u16) -> ItemTypeId {
+    let world = game.app.world_mut();
+    let stored = StoredStack {
+        item: ItemId::new(9).unwrap(),
+        name: name.to_owned(),
+        quantity: std::num::NonZeroU16::new(count).unwrap(),
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    };
+    *world.get_mut::<Inventory>(game.player).unwrap() = Inventory::from_stored(vec![stored]);
+    world.resource::<Items>().id_of(name).unwrap()
+}
+
+/// The stack its player opened.
+fn opened(game: &Game) -> Option<ItemId> {
+    let session = game.app.world().get::<ScreenSession>(game.player).unwrap();
+    session.holder().map(|(_, _, item)| item)
+}
+
+#[test]
+fn one_that_holds_stacks_opens_its_screen_and_no_script_is_told() {
+    let mut game = Game::new();
+    let pouch = holds(&mut game, "m:pouch", 1);
+    game.use_it(pouch, None, 1);
+    assert_eq!(opened(&game), ItemId::new(9));
+    assert_eq!((game.told().len(), game.refused()), (0, 0));
+
+    // Several in one stack, as a type that came to hold stacks may lie: none is opened.
+    let mut game = Game::new();
+    let pouch = holds(&mut game, "m:pouch", 2);
+    game.use_it(pouch, None, 1);
+    assert_eq!((opened(&game), game.refused()), (None, 1));
+}
+
+/// Moved between its use and the end of the frame, it opens nothing.
+#[test]
+fn one_that_is_gone_before_the_frame_ends_opens_nothing() {
+    let mut game = Game::new();
+    let pouch = holds(&mut game, "m:pouch", 1);
+    let now = *game.app.world().resource::<Tick>();
+    let mut using = (game.app.world_mut())
+        .get_mut::<UsingItem>(game.player)
+        .unwrap();
+    using.ask(now, pouch, None);
+    game.late(1);
+    holds(&mut game, "m:stick", 1);
+    game.app.world_mut().run_schedule(Update);
+    assert_eq!(opened(&game), None);
 }
 
 /// One who dies in a later tick of the same frame, or whose link goes, pays before the stack is elsewhere.

@@ -7,6 +7,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_content::screens::{MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, SlotHolder};
+use game_persistence::ItemOwner;
 use game_protocol::{
     Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, Seen, SlotAction, SlotRef,
 };
@@ -19,7 +20,7 @@ use super::actions::{Made, OpenGrid, OpenScreen, Rejected};
 use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
-use super::system::{Acted, ItemSystem, OpenContainer};
+use super::system::{Acted, ItemSystem, OpenContainer, Shown};
 use super::worn::{LetsWear, WornJudge};
 use super::{Inventory, Takes};
 use crate::edit::{EditJudge, Judge, Moving};
@@ -249,7 +250,7 @@ fn thrown(
 fn is_refused(
     items: &ItemSystem<'_, '_>,
     (player, action, screen): (Entity, &SlotAction, &OpenScreen),
-    container: Option<(u16, BlockPos, u16, &Inventory)>,
+    container: Option<Shown<'_>>,
     (edits, wears): (Option<&mut Box<dyn Judge>>, Option<&mut Box<dyn LetsWear>>),
     world: &mut VoxelWorld,
 ) -> bool {
@@ -260,7 +261,11 @@ fn is_refused(
     let Some(would) = items.would_move(player, action, screen, container) else {
         return false;
     };
-    if let (Some(judge), Some((_, cell, ..))) = (edits, container) {
+    let at = container.and_then(|shown| match shown.owner {
+        ItemOwner::Block(cell) => Some(cell),
+        _ => None,
+    });
+    if let (Some(judge), Some(cell)) = (edits, at) {
         for change in &would.slots {
             let moving = Moving {
                 player: would.player,
@@ -364,11 +369,25 @@ pub(super) fn apply_ui_requests(
                             .and_then(|screen| screens.defs.get(screen))
                             .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
                     );
+                    // What is inside the stack it opened, taken apart from it.
+                    let mut holder = session.holder().and_then(|(number, slot, item)| {
+                        let (_, shown) = screens.defs.get(session.current()?)?;
+                        let slots = shown.slots_of(SlotHolder::Held);
+                        Some((number, items.opened(player, (slot, item), slots)?))
+                    });
                     // Asked of the mods before anything changes: one refusal keeps it all.
                     let kept = world.as_mut().is_some_and(|world| {
                         let container = open.and_then(|((number, cell), slots)| {
-                            Some((number, cell, slots, containers.get(cell)?))
+                            Some(Shown {
+                                session: number,
+                                owner: ItemOwner::Block(cell),
+                                slots,
+                                inventory: containers.get(cell)?,
+                                takes: None,
+                                per_slot: None,
+                            })
                         });
+                        let held = (holder.as_ref()).map(|(number, holder)| holder.shown(*number));
                         let judges = (
                             judges.0.as_mut().and_then(|judge| judge.0.as_mut()),
                             judges.1.as_mut().and_then(|judge| judge.0.as_mut()),
@@ -376,7 +395,7 @@ pub(super) fn apply_ui_requests(
                         is_refused(
                             &items,
                             (player, action, &screen),
-                            container,
+                            container.or(held),
                             judges,
                             world.bypass_change_detection(),
                         )
@@ -388,12 +407,14 @@ pub(super) fn apply_ui_requests(
                         Some(((number, cell), slots)) => {
                             containers.get_mut(cell).map(|inventory| OpenContainer {
                                 session: number,
-                                cell,
+                                owner: ItemOwner::Block(cell),
                                 slots,
                                 inventory,
+                                takes: None,
+                                per_slot: None,
                             })
                         }
-                        None => None,
+                        None => (holder.as_mut()).map(|(number, holder)| holder.open(*number)),
                     };
                     let done = if kept {
                         Err(Rejected::Refused)
@@ -524,9 +545,10 @@ pub(super) fn apply_ui_requests(
     }
 }
 
-/// Gives back to each inventory what lies in a grid that is no longer the one open (ADR 0092): the screen
-/// closed or another opened, however that came, or the player is back from a stop that found it full. What
-/// has no room is thrown before the player; what may not lie there stays, and is tried again at each tick.
+/// Closes the screens of the stacks that moved since they were opened (`opened`), then gives back to each
+/// inventory what lies in a grid that is no longer the one open (ADR 0092): the screen closed or another opened,
+/// however that came, or the player is back from a stop that found it full. What has no room is thrown before
+/// the player; what may not lie there stays, and is tried again at each tick.
 pub(super) fn give_grids_back(
     mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands), With<Inventory>>,
     mut items: ItemSystem<'_, '_>,
@@ -535,6 +557,10 @@ pub(super) fn give_grids_back(
     modes: PlayModes<'_>,
 ) {
     for (player, mut session, stands) in &mut players {
+        // It opened a stack that is no more where it was.
+        if (session.holder()).is_some_and(|(_, slot, item)| !items.is_there(player, (slot, item))) {
+            session.dismiss();
+        }
         if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
             if session.just_opened() {
                 session.settle();

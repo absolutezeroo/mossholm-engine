@@ -6,9 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use game_voxel::ItemTypeId;
 use serde::Deserialize;
 
 use crate::blocks::LoadedPacks;
+use crate::gauges::may_name;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron};
 
 /// The contents of an `item_tags/<name>.ron` file: the tag `pack:name`.
@@ -52,6 +54,39 @@ impl ItemTags {
             .get(tag)
             .map(|items| items.iter().map(String::as_str))
     }
+}
+
+/// The items that `names` name, `pack:name` or `#pack:name` for those of a tag, a file of the pack `pack`
+/// saying them; and what is wrong with the others, in words.
+pub(crate) fn named(
+    names: &[String],
+    pack: &str,
+    loaded: &LoadedPacks,
+    tags: &ItemTags,
+) -> (BTreeSet<ItemTypeId>, Vec<String>) {
+    let mut items = BTreeSet::new();
+    let mut problems = Vec::new();
+    for name in names {
+        let tag = name.strip_prefix('#');
+        let (what, bare) = match tag {
+            Some(tag) => ("tag", tag),
+            None => ("item", name.as_str()),
+        };
+        let mut found: Vec<ItemTypeId> = Vec::new();
+        let known = match tag {
+            Some(tag) => tags.items(tag).map(|named| {
+                found.extend(named.filter_map(|item| loaded.items.id_of(item)));
+            }),
+            None => loaded.items.id_of(bare).map(|item| found.push(item)),
+        };
+        let may = loaded.manifest(pack).map(|pack| may_name(pack, what, bare));
+        match (may, known) {
+            (Some(Err(message)), _) => problems.push(message),
+            (_, None) => problems.push(format!("no loaded pack has the {what} `{bare}`")),
+            (_, Some(())) => items.extend(found),
+        }
+    }
+    (items, problems)
 }
 
 /// Every tag of `packs`, whose other files are `loaded`, with its items. Every error is collected.

@@ -141,6 +141,8 @@ pub(super) struct Other<'a> {
     pub(super) owner: ItemOwner,
     /// The slots its screen counts.
     pub(super) slots: u16,
+    /// The most one of them holds, where it is what is inside a stack.
+    pub(super) per_slot: Option<u16>,
 }
 
 /// What `action` does to `inventory`. `new_id` gives the id of each stack it makes.
@@ -162,6 +164,12 @@ pub(super) fn plan(
             // One of a stack is put on, the rest stays.
             let one = side.is_worn(to).then_some(NonZeroU16::MIN);
             let moved = one.unwrap_or(*count);
+            // As much of it as such a slot holds.
+            let moved = match side.inventory.get(to) {
+                None => judge.room_for(from.at.owner, &side, held, moved),
+                Some(_) => Some(moved),
+            };
+            let moved = moved.ok_or(Rejected::Invalid)?;
             let op = match side.inventory.get(to) {
                 None if moved == from.quantity => ItemOp::Move {
                     from,
@@ -174,7 +182,9 @@ pub(super) fn plan(
                     to: side.at(to),
                 },
                 Some(other) if held.stacks_with(other) => {
-                    let count = judge.fitting(other, *count).ok_or(Rejected::Invalid)?;
+                    let count = judge
+                        .fitting(&side, other, *count)
+                        .ok_or(Rejected::Invalid)?;
                     ItemOp::Merge {
                         from,
                         into: side.stack(to, other),
@@ -236,11 +246,14 @@ pub(super) fn plan(
         }
         SlotAction::Sort { container } => judge.sort(judge.side(*container)?)?,
         SlotAction::Drop { from, count } => {
-            let (_, _, from) = judge.source(from)?;
+            let (_, held, from) = judge.source(from)?;
             let count = *count;
             if count > from.quantity {
                 return Err(Rejected::Invalid);
             }
+            // Out of a holder, whose slots may hold more, one stack at most.
+            let count = (judge.room_for(from.at.owner, &judge.own(), held, count))
+                .ok_or(Rejected::Invalid)?;
             let to = rules.ground.ok_or(Rejected::NoRoom)?;
             let op = if count == from.quantity {
                 ItemOp::Move { from, to }
@@ -275,7 +288,7 @@ pub(super) fn plan(
         SlotAction::Discard { from, count } => judge.discard(from, *count)?,
         SlotAction::DiscardAll { revision } => judge.discard_all(*revision)?,
     };
-    if !judge.goes_in(&ops) {
+    if !judge.goes_in(&ops) || !judge.suits_holder(&ops) {
         return Err(Rejected::Refused);
     }
     Ok(match made {
@@ -297,6 +310,8 @@ struct Side<'a> {
     grid: u16,
     /// Whether things are worn there, from [`FIRST_WORN_SLOT`]: [`Judge::goes_in`] says which goes where.
     wears: bool,
+    /// [`Other::per_slot`].
+    per_slot: Option<u16>,
 }
 
 impl Side<'_> {
@@ -396,6 +411,70 @@ impl<'a> Judge<'a> {
         })
     }
 
+    /// Whether `ops` leave a stack that holds stacks as one may be, when it is what the open screen shows: it is
+    /// not moved with what is inside it, takes nothing that holds stacks, and no slot of it or of its player gets
+    /// more than it holds.
+    fn suits_holder(&self, ops: &[ItemOp]) -> bool {
+        let Some((holder, other)) = self.other().and_then(|other| match other.owner {
+            ItemOwner::Item(holder) => Some((holder, other)),
+            _ => None,
+        }) else {
+            return true;
+        };
+        if !(ops.iter()).any(|op| op.owners().contains(&other.owner)) {
+            return true;
+        }
+        let own = self.own();
+        let held: BTreeMap<ItemId, &HeldStack> = (self.inventory.all())
+            .chain(other.inventory.iter())
+            .map(|(_, held)| (held.item, held))
+            .collect();
+        let goes = |item: ItemId, from: ItemOwner, to: ItemOwner, count: NonZeroU16| {
+            if item == holder {
+                return false;
+            }
+            if from == to {
+                return true;
+            }
+            let Some(held) = held.get(&item) else {
+                return false;
+            };
+            if to == other.owner {
+                !held.holds_stacks()
+                    && (self.most(&other, &held.name)).is_some_and(|most| count.get() <= most)
+            } else {
+                // One of a type the content lost may come out whole.
+                from != other.owner
+                    || (self.most(&own, &held.name)).is_none_or(|most| count.get() <= most)
+            }
+        };
+        ops.iter().all(|op| match op {
+            ItemOp::Move { from, to } => goes(from.item, from.at.owner, to.owner, from.quantity),
+            ItemOp::Split {
+                from, count, to, ..
+            } => goes(from.item, from.at.owner, to.owner, *count),
+            ItemOp::Merge { from, into, count } => {
+                let after = into.quantity.saturating_add(count.get());
+                goes(from.item, from.at.owner, into.at.owner, after)
+            }
+            ItemOp::Swap { a, b } => {
+                goes(a.item, a.at.owner, b.at.owner, a.quantity)
+                    && goes(b.item, b.at.owner, a.at.owner, b.quantity)
+            }
+            ItemOp::Create { stack, name } if stack.at.owner == other.owner => {
+                (self.most(&other, name)).is_some_and(|most| stack.quantity.get() <= most)
+            }
+            ItemOp::Add { into, count } if into.at.owner == other.owner => {
+                let after = into.quantity.saturating_add(count.get());
+                (held
+                    .get(&into.item)
+                    .and_then(|held| self.most(&other, &held.name)))
+                .is_some_and(|most| after.get() <= most)
+            }
+            _ => true,
+        })
+    }
+
     /// Whether the items `name` are worn in the player's slot `slot`.
     fn is_worn_in(&self, name: &str, slot: u16) -> bool {
         let places = self.rules.worn.and_then(|worn| worn.places_of(name));
@@ -410,6 +489,7 @@ impl<'a> Judge<'a> {
             slots: self.rules.slots,
             grid: self.rules.grid.map_or(0, |grid| grid.count),
             wears: true,
+            per_slot: None,
         }
     }
 
@@ -420,6 +500,7 @@ impl<'a> Judge<'a> {
             slots: other.slots,
             grid: 0,
             wears: false,
+            per_slot: other.per_slot,
         })
     }
 
@@ -470,15 +551,34 @@ impl<'a> Judge<'a> {
             .ok_or(Rejected::Invalid)
     }
 
-    /// The most a stack of the type of `held` counts; `None` for a type the content lost.
-    fn max_stack(&self, held: &HeldStack) -> Option<u16> {
-        let kind = self.rules.items.id_of(&held.name)?;
-        Some(self.rules.items.get(kind)?.max_stack)
+    /// The most items `name` that one slot of `side` holds; `None` for a type the content lost. One that stacks to
+    /// 1 stays alone inside a holder too.
+    fn most(&self, side: &Side<'_>, name: &str) -> Option<u16> {
+        let kind = self.rules.items.get(self.rules.items.id_of(name)?)?;
+        let inside = side.per_slot.filter(|_| kind.max_stack != 1);
+        Some(inside.unwrap_or(kind.max_stack))
     }
 
-    /// As much of `count` as `into` still takes, `None` for nothing.
-    fn fitting(&self, into: &HeldStack, count: NonZeroU16) -> Option<NonZeroU16> {
-        let room = self.max_stack(into)?.saturating_sub(into.quantity.get());
+    /// As much of `count` of `held`, which is `from`'s, as an empty slot of `side` gets. All of it, but into or out
+    /// of a stack that holds stacks, whose slots do not hold as many as the others.
+    fn room_for(
+        &self,
+        from: ItemOwner,
+        side: &Side<'_>,
+        held: &HeldStack,
+        count: NonZeroU16,
+    ) -> Option<NonZeroU16> {
+        let inside = |owner| matches!(owner, ItemOwner::Item(_));
+        if from == side.owner || !(inside(from) || inside(side.owner)) {
+            return Some(count);
+        }
+        let most = self.most(side, &held.name);
+        most.map_or(Some(count), |most| NonZeroU16::new(most.min(count.get())))
+    }
+
+    /// As much of `count` as `into`, in `side`, still takes, `None` for nothing.
+    fn fitting(&self, side: &Side<'_>, into: &HeldStack, count: NonZeroU16) -> Option<NonZeroU16> {
+        let room = (self.most(side, &into.name)?).saturating_sub(into.quantity.get());
         NonZeroU16::new(room.min(count.get()))
     }
 
@@ -516,7 +616,7 @@ impl<'a> Judge<'a> {
         for (side, slot, other) in targets {
             let count = match other {
                 Some(other) => {
-                    let Some(count) = self.fitting(other, share) else {
+                    let Some(count) = self.fitting(&side, other, share) else {
                         continue;
                     };
                     ops.push(ItemOp::Merge {
@@ -526,22 +626,24 @@ impl<'a> Judge<'a> {
                     });
                     count
                 }
-                // All that is left goes there: the stack itself, with its id.
-                None if share == from.quantity => {
-                    ops.push(ItemOp::Move {
-                        from,
-                        to: side.at(slot),
-                    });
-                    break;
-                }
                 None => {
+                    let count = (self.room_for(from.at.owner, &side, held, share))
+                        .ok_or(Rejected::Invalid)?;
+                    // All that is left goes there: the stack itself, with its id.
+                    if count == from.quantity {
+                        ops.push(ItemOp::Move {
+                            from,
+                            to: side.at(slot),
+                        });
+                        break;
+                    }
                     ops.push(ItemOp::Split {
                         from,
-                        count: share,
+                        count,
                         into: new_id().ok_or(Rejected::NoIds)?,
                         to: side.at(slot),
                     });
-                    share
+                    count
                 }
             };
             // Nothing left: `from` is gone, and the shares never add to more than it held.
@@ -566,7 +668,7 @@ impl<'a> Judge<'a> {
             .scan((0_u16, 0_u16), move |(mine, theirs), &(holder, count)| {
                 let (first, side) = match holder {
                     SlotHolder::Player => (mine, Some(own)),
-                    SlotHolder::Block => (theirs, other),
+                    SlotHolder::Block | SlotHolder::Held => (theirs, other),
                     SlotHolder::Grid => return Some(Some((own, own.grid_slots()))),
                     // Of no use to a move that names no slot: each takes only some items.
                     SlotHolder::Worn => return Some(None),
@@ -630,10 +732,9 @@ impl<'a> Judge<'a> {
             .flat_map(|(side, group)| group.map(move |slot| (side, slot)))
             .filter(|(side, slot)| self.may_hold(side, *slot, &held.name))
             .collect();
-        let empty = others
-            .iter()
-            .copied()
-            .find(|(side, slot)| side.inventory.get(*slot).is_none());
+        let empty: Vec<(Side<'a>, u16)> = (others.iter().copied())
+            .filter(|(side, slot)| side.inventory.get(*slot).is_none())
+            .collect();
         let mut ops = Vec::new();
         for (side, slot) in others {
             let Some(other) = side
@@ -643,7 +744,7 @@ impl<'a> Judge<'a> {
             else {
                 continue;
             };
-            let Some(count) = self.fitting(other, from.quantity) else {
+            let Some(count) = self.fitting(&side, other, from.quantity) else {
                 continue;
             };
             ops.push(ItemOp::Merge {
@@ -657,15 +758,29 @@ impl<'a> Judge<'a> {
             };
             from.quantity = left;
         }
-        match empty {
+        // In the first one but for a holder, where it may take several.
+        for (side, slot) in empty {
+            let Some(count) = self.room_for(own.owner, &side, held, from.quantity) else {
+                break;
+            };
+            let to = side.at(slot);
             // What is left goes there: the stack itself, with its id.
-            Some((side, slot)) => ops.push(ItemOp::Move {
+            let Some(left) = NonZeroU16::new(from.quantity.get().saturating_sub(count.get()))
+            else {
+                ops.push(ItemOp::Move { from, to });
+                return Ok(ops);
+            };
+            ops.push(ItemOp::Split {
                 from,
-                to: side.at(slot),
-            }),
-            None if ops.is_empty() => return Err(Rejected::Invalid),
-            // Nowhere for the rest: it stays.
-            None => {}
+                count,
+                into: new_id().ok_or(Rejected::NoIds)?,
+                to,
+            });
+            from.quantity = left;
+        }
+        // Nowhere for the rest: it stays.
+        if ops.is_empty() {
+            return Err(Rejected::Invalid);
         }
         Ok(ops)
     }
@@ -722,7 +837,7 @@ impl<'a> Judge<'a> {
                 if !target.stacks_with(source) {
                     continue;
                 }
-                let Some(count) = self.fitting(target, source.quantity) else {
+                let Some(count) = self.fitting(side, target, source.quantity) else {
                     break;
                 };
                 let op = ItemOp::Merge {
@@ -791,7 +906,7 @@ impl<'a> Judge<'a> {
         held: &HeldStack,
         mut into: Stack,
     ) -> Result<Vec<ItemOp>, Rejected> {
-        let max = self.max_stack(held).ok_or(Rejected::Invalid)?;
+        let max = self.most(&side, &held.name).ok_or(Rejected::Invalid)?;
         let mut ops = Vec::new();
         let across = [Some(self.own()), self.other()]
             .into_iter()

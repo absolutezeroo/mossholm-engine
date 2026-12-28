@@ -4,7 +4,7 @@ Plan, written 2026-12-27, asked by the owner the same day from a list of sevente
 improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
 `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
 tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), then, 2026-12-28, the looks of what is worn and what a status
-allows (`fly`, `glide`), not built yet. It follows ADR 0023 (one file per item,
+allows (`fly`, `glide`), and the first two parts of C5 (what goes into a holder, what collects, its screen), not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -109,7 +109,7 @@ does not start mining until it is let go.
 | C4 | Statuses given while held or worn, statuses of the hands, `worn` and its slots | armour, rings, boots, wings that carry | C1 |
 | C5 | `holds`: what goes in, collecting, supplying, a screen | quivers, belts, seed bags, backpacks | C1 |
 | C6 | `strikes` (its own decision record first) | weapons, between players until creatures exist | C4 |
-| C7 | `throws`, `projectiles/`, `drawn` | bows, spears, bombs, shields, charged spells | C6 |
+| C7 | `throws`, `projectiles/`, `drawn`, and `supplies` of `holds` | bows, spears, bombs, shields, charged spells | C6 |
 | C8 | `improvements/` | enchantments, gems, runes | C4; the strike ones, C6 |
 
 Mending in a grid comes with L3 and `fuel` with L4, wherever this plan then is. Each step builds and is tested alone;
@@ -566,6 +566,40 @@ with no script.
   its own player gets one number, how many, sent when it changes: enough to know that there is something to draw, to
   place, and to show it beside the hand. The stacks themselves are sent to who has its screen open.
 
+Cut in three:
+
+| Part | What | State |
+|---|---|---|
+| C5a | `accepts`, `rejects`, `collects` | written 2026-12-28 |
+| C5b | `screen`: a holder opened from the hand | written 2026-12-28 |
+| C5c | `supplies`, and the counts its player is told | with C7 (the owner, 2026-12-28) |
+
+`supplies` waits for C7: a placement and a `worked` rule ask for the item in hand, whose stack pays first, so that a
+holder would never pay for them. What `throws` takes is the first thing it has to give.
+
+As written, C5a says this, which the plan left open:
+
+- The lists hold 1 to 64 names, each once; their tags are looked up when the server starts. Hashed nowhere, sent to
+  nobody.
+- What collects does so while carried or worn, not from the grid of a screen. Several stacks of one kind inside count
+  as "some of it" only if they would be one stack (same wear, same data).
+- A holder that lies on the ground goes into another that accepts it only if it is empty, as when a script puts it there.
+- What goes straight from the ground into a holder names no player in its operation: the player waits for the write all
+  the same (INV-28), recorded beside it (`ChunkSaves::record_inside`).
+
+As written, C5b says this, which the plan left open:
+
+- The screen is an ordinary one with a group `from: Held`, of no more slots than the item has; it has no group
+  `from: Block`. Its slots show the first ones, and what lies past them is kept.
+- Whatever is asked of it is judged as for a chest, and by what the holder says besides: `accepts`, `per_slot`, one level
+  deep, `inner_stacks`. A stack that is too large for a slot goes in as many as fit, and comes out in stacks of its usual
+  size. The holder itself does not move into its own slots.
+- The scripts are told of no `items.on_used` for that use, as for `by_use`. `cooldown` holds.
+- It closes as soon as the stack is not where it was used; choosing another hotbar slot does not close it.
+- What it shows is told at the revision of the player's inventory, the holder being part of it.
+- `content/examples_worn` has a satchel: worn on the back or carried, it takes in the ground and the rock its player
+  digs.
+
 | Case | What happens |
 |---|---|
 | Collecting, two bags accept it | those that already hold some of it first, then the order of the slots |
@@ -585,7 +619,10 @@ with no script.
 
 ## C6: striking
 
-A decision record first: it is the first rule in which one player acts on another. Proposed there:
+**ADR 0101, Proposed 2026-12-28, waits for the owner; no code before.** Where it differs from what follows, it wins: the time a blow
+lands is the item's (`lands_s`), not the clip's; the client says how late it saw the others; `arc` and `lands_s` are sent too; creatures, which
+exist by now, are struck from the start.
+
 
 ```ron
 // items/wooden_sword.ron

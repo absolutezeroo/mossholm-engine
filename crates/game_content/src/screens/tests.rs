@@ -566,7 +566,7 @@ const ASKED: &str = r#"(root: (kind: Panel, children: [
     (kind: Text(value: "quantity.why"), visible_if: "quantity.refused"),
     (kind: Panel, visible_if: "buy.due"),
     (kind: Button(on_click: [Action("buy")]), enabled_if: "open"),
-])))"#;
+]))"#;
 
 fn asks(definition: &str, look: &str) -> Result<Screen, String> {
     let mut pack = Files::new("ns", "");

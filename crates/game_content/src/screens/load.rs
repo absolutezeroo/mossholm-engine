@@ -201,7 +201,7 @@ fn grid_problem(group: &SlotGroup) -> Option<String> {
     let (columns, side) = (group.width(), u16::from(MAX_GRID_SIDE));
     let says = group.columns != 0 || !group.makes.is_empty();
     match group.from {
-        SlotHolder::Player if says => {
+        SlotHolder::Player | SlotHolder::Held if says => {
             return Some(
                 "`columns` and `makes` are of a group `from: Grid` or `from: Block`".to_owned(),
             );
@@ -209,7 +209,7 @@ fn grid_problem(group: &SlotGroup) -> Option<String> {
         SlotHolder::Worn if says => {
             return Some("`columns` and `makes` are not of a group `from: Worn`".to_owned());
         }
-        SlotHolder::Player | SlotHolder::Worn => return None,
+        SlotHolder::Player | SlotHolder::Worn | SlotHolder::Held => return None,
         SlotHolder::Block if !says => return None,
         SlotHolder::Grid if group.columns == 0 => {
             return Some(format!("a grid has 1 to {side} `columns`, that fill rows"));
@@ -297,6 +297,11 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
             file,
             format!("{grids} groups `from: Grid`, at most 1"),
         ));
+    }
+    if definition.slots_of(SlotHolder::Block) > 0 && definition.slots_of(SlotHolder::Held) > 0 {
+        let message =
+            "a screen opens on a block or on an item: not both `from: Block` and `from: Held`";
+        errors.push(error_at(file, message.to_owned()));
     }
     let mut groups = BTreeSet::new();
     let mut total = 0_u32;

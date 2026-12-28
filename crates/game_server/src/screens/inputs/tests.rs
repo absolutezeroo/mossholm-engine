@@ -59,7 +59,7 @@ fn length(session: &mut ScreenSession, now: i32) {
 
 /// What the client was last told of the offers of the action of that place, in this tick; `None` if nothing.
 fn offered(definition: &ScreenDef, session: &mut ScreenSession, action: u8) -> Option<Option<u32>> {
-    session.settle(definition);
+    session.settle_offers(definition);
     let told = std::mem::take(&mut session.untold);
     told.into_iter().rev().find_map(|message| match message {
         UiToClient::ScreenOffer {

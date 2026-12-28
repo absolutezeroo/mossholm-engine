@@ -4,9 +4,13 @@
 use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
+use game_content::blocks::{PackSource, load_packs};
 use game_content::harms::{HarmSource, load_harms};
+use game_content::items::{ItemTags, load_holders};
 use game_content::pack::parse_manifest;
-use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST};
+use game_content::test_support::{
+    ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST,
+};
 use game_persistence::{PlayerSession, StoredStack};
 use game_protocol::{Container, ItemId, MoveInput, Seen, SlotAction, SlotRef};
 use game_sim::Items;
@@ -14,7 +18,7 @@ use game_voxel::BlockRegistry;
 use proptest::prelude::*;
 
 use super::super::actions::{OpenScreen, Rejected};
-use super::super::{InventoryLimits, ItemIds};
+use super::super::{Holders, InventoryLimits, ItemIds};
 use super::*;
 use crate::mechanisms::TouchRules;
 
@@ -436,6 +440,88 @@ fn a_chunk_that_left_is_read_again_before_anything_lies_there() {
     app.world_mut().resource_mut::<Lying>().arrived(HERE);
     ticks(&mut app, 1);
     throw(&mut app, thrower, (0, 5), still(5 * U)).unwrap();
+}
+
+/// `BLOCK`, `OTHER` and a holder, `POUCH`, which collects the first alone, 10 at most.
+fn with_pouch(app: &mut App) {
+    let engine = PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &ENGINE_BLOCK_FILES,
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+        mode_files: &[],
+    };
+    let pack = PackSource {
+        dir: GAME_DIR,
+        manifest: r#"(id: "mossholm_survival", version: "0.1.0", api_version: 1,
+            depends: [(id: "mossholm", version: "*")])"#,
+        block_files: &[],
+        item_files: &[
+            ("amethyst_block.ron", "()"),
+            ("amber_lamp.ron", "()"),
+            (
+                "pouch.ron",
+                r#"(holds: (slots: 1, per_slot: 10, collects: true,
+                    accepts: ["mossholm_survival:amethyst_block"]))"#,
+            ),
+        ],
+        ..engine
+    };
+    let loaded = load_packs(&[engine, pack]).unwrap();
+    let holders = load_holders(&loaded, &ItemTags::default()).unwrap();
+    app.insert_resource(Items(loaded.items))
+        .insert_resource(Holders(Arc::new(holders)));
+}
+
+const POUCH: &str = "mossholm_survival:pouch";
+
+/// How many are inside the stack of `player` in `slot`.
+fn inside(app: &App, player: Entity, slot: u16) -> Vec<u16> {
+    let inventory = app.world().get::<Inventory>(player).unwrap();
+    let holder = inventory.get(slot).unwrap();
+    let inside = holder.inside.as_deref().into_iter().flatten();
+    inside.map(|(_, held)| held.quantity.get()).collect()
+}
+
+#[test]
+fn what_is_picked_up_goes_into_what_collects_it_and_the_rest_in_the_inventory() {
+    let mut app = game();
+    with_pouch(&mut app);
+    let player = join(&mut app, 1, 5 * U, &[(1, POUCH, 1)]);
+    let thrower = join(&mut app, 2, 20 * U, &[(0, BLOCK, 25), (1, OTHER, 1)]);
+    let number = app.world().get::<SessionPlayer>(player).unwrap().player;
+    let before = app.world().get::<Inventory>(player).unwrap().revision();
+
+    // All of it: only the player's holder changes, and the player waits for the write.
+    throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
+    ticks(&mut app, TAKEN_AFTER);
+    assert_eq!(inside(&app, player, 1), [4]);
+    assert_eq!(held(&app, player), [(1, POUCH.to_owned(), 1)]);
+    assert_eq!(lying(&app), []);
+    assert!(matches!(
+        recorded(&app)[..],
+        [ItemOp::Split { .. }, ItemOp::Move { to, .. }] if matches!(to.owner, ItemOwner::Item(_))
+    ));
+    let saves = app.world().resource::<ChunkSaves>();
+    assert!(saves.is_player_unconfirmed(number));
+    let after = app.world().get::<Inventory>(player).unwrap().revision();
+    assert_ne!(before, after, "what did not fit is tried again");
+
+    // Past what it holds, the rest goes in the hand's slot; what it does not accept, all of it.
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    ticks(&mut app, TAKEN_AFTER);
+    assert_eq!(inside(&app, player, 1), [10]);
+    throw(&mut app, thrower, (1, 1), still(5 * U)).unwrap();
+    ticks(&mut app, TAKEN_AFTER);
+    let pouch = (1, POUCH.to_owned(), 1);
+    let in_slots = [(0, BLOCK.to_owned(), 3), pouch, (2, OTHER.to_owned(), 1)];
+    assert_eq!(held(&app, player), in_slots);
+    assert_eq!(lying(&app), []);
 }
 
 /// What the shipped packs say of what destroys stacks, and of `item`, which is `lies`.

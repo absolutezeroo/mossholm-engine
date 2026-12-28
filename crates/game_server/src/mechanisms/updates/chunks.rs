@@ -80,6 +80,7 @@ impl BlockUpdates {
             statuses: _,
             consumed: _,
             held: _,
+            holders: _,
             lying: _,
         } = rules;
         let Self {

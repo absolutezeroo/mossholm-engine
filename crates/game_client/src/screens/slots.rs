@@ -331,7 +331,7 @@ pub(super) fn inventory_slot(
     let (container, start) = match holder {
         SlotHolder::Player => (Container::Player, 0),
         SlotHolder::Grid => (Container::Player, FIRST_GRID_SLOT),
-        SlotHolder::Block => {
+        SlotHolder::Block | SlotHolder::Held => {
             let session = mirror.session()?;
             (Container::Screen { session }, 0)
         }

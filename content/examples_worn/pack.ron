@@ -1,6 +1,6 @@
 // What is worn, and how it looks on a body (ADR 0100): a straw hat, a part hung from the head, work gloves, a layer over
 // the skin, and wings, a part that moves and lets its wearer glide (ADR 0086). With them, a feather that has who holds it
-// fly. An add-on, loaded beside the game only when `packs` of server.ron, or of a world, names it.
+// fly, and a satchel that takes in what its player digs. An add-on, loaded beside the game only when `packs` of server.ron, or of a world, names it.
 (
     id: "examples_worn",
     version: "0.1.0",

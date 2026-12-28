@@ -7,11 +7,11 @@
 //! of them the writer has not confirmed yet. A player's row is loaded back only once every
 //! save of it is confirmed (INV-28): a load would read an older row.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_persistence::{
     CooldownSave, GaugeSave, ItemOp, ItemOwner, ModeSave, NewPlayer, PermissionChange, PlayerJoin,
-    PlayerSave, StatusSave, TickBatch,
+    PlayerSave, RequestId, StatusSave, TickBatch,
 };
 use game_protocol::PlayerId;
 
@@ -42,6 +42,10 @@ pub(super) struct PlayerRows {
     permissions: Vec<PermissionChange>,
     /// Item operations, in the order the server applied them.
     items: Vec<ItemOp>,
+    /// The players whose stacks one of [`Self::items`] changed without naming them.
+    gathered: BTreeSet<PlayerId>,
+    /// The same of the batch that was made of them last, until it is sent.
+    in_batch: BTreeSet<PlayerId>,
     /// Players with a row the writer has not confirmed (a permission change counts for its
     /// target: its grants must never be loaded while one is in flight).
     pub(super) confirmations: Confirmations<PlayerId>,
@@ -98,6 +102,22 @@ impl PlayerRows {
             self.confirmations.recorded(player);
         }
         self.items.push(op);
+    }
+
+    /// The last item operation changed the stacks of `player`, which it does not name.
+    pub(super) fn gathered(&mut self, player: PlayerId) {
+        self.touch(player);
+        self.confirmations.recorded(player);
+        self.gathered.insert(player);
+    }
+
+    /// Request `id` took the batch whose rows name `players`: they wait for its answer, with those its
+    /// operations do not name.
+    pub(super) fn sent(&mut self, id: RequestId, mut players: Vec<PlayerId>) {
+        players.extend(std::mem::take(&mut self.in_batch));
+        players.sort_unstable();
+        players.dedup();
+        self.confirmations.sent(id, players);
     }
 
     /// `save` replaces any save of its player not taken into a batch yet.
@@ -193,6 +213,7 @@ impl PlayerRows {
             .extend(std::mem::take(&mut self.modes).into_values());
         batch.permissions.append(&mut self.permissions);
         batch.items.append(&mut self.items);
+        self.in_batch.append(&mut self.gathered);
     }
 
     /// A player is created at most once per batch, and two new players never share an
@@ -217,6 +238,7 @@ impl PlayerRows {
             .chain(self.modes.keys().copied())
             .chain(self.permissions.iter().map(PermissionChange::target))
             .chain(self.items.iter().flat_map(holders))
+            .chain(self.gathered.iter().copied())
     }
 
     /// Drops the pending rows (halted: nothing more is saved; or no world database).
@@ -230,6 +252,8 @@ impl PlayerRows {
         self.modes.clear();
         self.permissions.clear();
         self.items.clear();
+        self.gathered.clear();
+        self.in_batch.clear();
     }
 }
 
