@@ -124,3 +124,56 @@ fn the_inspector_takes_nothing() {
         assert!(!looked_at);
     }
 }
+
+/// What cuts it is named, and its place told in both kinds of pixels where they differ.
+#[test]
+fn what_cuts_an_element_is_named() {
+    let mut app = app(Vec2::new(50.0, 25.0));
+    let clips = Node {
+        overflow: Overflow::scroll_y(),
+        ..default()
+    };
+    let holder = draw(&mut app, "column", Rect::new(0.0, 0.0, 100.0, 30.0), 1);
+    app.world_mut().entity_mut(holder).insert(clips);
+    let element = draw(&mut app, "x", Rect::new(0.0, 20.0, 100.0, 60.0), 2);
+    let clip = Rect::new(0.0, 0.0, 100.0, 30.0);
+    let mut clipped = CalculatedClip::default();
+    clipped.push_rect(clip, bevy::math::Affine2::IDENTITY);
+    let mut element = app.world_mut().entity_mut(element);
+    element.insert((clipped, ChildOf(holder)));
+    element
+        .get_mut::<ComputedNode>()
+        .unwrap()
+        .inverse_scale_factor = 0.5;
+    press(&mut app);
+    let told = words(&mut app);
+    for expected in [
+        "Panel column (it scrolls)",
+        "50 x 20 at 0, 10",
+        "100 x 40 at 0, 20",
+    ] {
+        assert!(told.contains(expected), "no `{expected}` in {told}");
+    }
+}
+
+/// Which rules of a layout hold, in which room.
+#[test]
+fn the_rules_that_hold_are_counted() {
+    use game_content::screens::{Layout, ResponsiveRule, Room};
+    let rule = |max_width| ResponsiveRule {
+        when: Room {
+            max_width: Some(max_width),
+            ..Room::default()
+        },
+        ..ResponsiveRule::default()
+    };
+    let layout = Layout {
+        responsive: vec![rule(500), rule(900), rule(1200)],
+        ..Layout::default()
+    };
+    assert_eq!(
+        layout.rules_in_room(800.0, 600.0).collect::<Vec<_>>(),
+        [2, 3]
+    );
+    assert_eq!(layout.rules_in_room(1300.0, 600.0).count(), 0);
+}

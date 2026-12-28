@@ -62,9 +62,10 @@ fn ask_again(
         .filter(|&&action| action == DebugAction::Menus)
         .count()
         > 0;
-    let Some(content) = content.filter(|_| asked && reading.0.is_none()) else {
+    let Some(content) = content.filter(|_| asked) else {
         return;
     };
+    // In the place of one that goes on, dropped with what it read: a file may have changed since it began.
     let folder = content.0.clone();
     reading.0 = Some(IoTaskPool::get().spawn(async move { Read::of(&folder) }));
 }

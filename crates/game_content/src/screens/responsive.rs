@@ -113,6 +113,13 @@ impl Layout {
         }
         (layout, hidden)
     }
+
+    /// The rules that hold in a parent leaving `width` by `height`, counted from 1 in the order of the file.
+    pub fn rules_in_room(&self, width: f32, height: f32) -> impl Iterator<Item = usize> {
+        (self.responsive.iter().zip(1..))
+            .filter(move |(rule, _)| rule.when.holds(width, height))
+            .map(|(_, number)| number)
+    }
 }
 
 /// Which sides of an element are known without looking at what it holds, whatever rules hold: those that a

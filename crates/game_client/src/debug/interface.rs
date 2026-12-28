@@ -7,11 +7,13 @@
 
 use std::sync::Arc;
 
+use bevy::ecs::system::SystemParam;
 use bevy::input_focus::InputFocus;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{
-    CalculatedClip, ComputedStackIndex, InteractionDisabled, Pressed, UiGlobalTransform,
+    CalculatedClip, ComputedStackIndex, InteractionDisabled, OverflowAxis, Pressed,
+    UiGlobalTransform,
 };
 use bevy::window::PrimaryWindow;
 use game_content::screens::ElementOrigin;
@@ -19,6 +21,7 @@ use game_content::screens::ElementOrigin;
 use super::{DebugAction, DebugSettings};
 use crate::schedule::ClientSet;
 use crate::ui::origin::DrawnFrom;
+use crate::ui::responsive::Responsive;
 
 /// How many of the elements under the one seen are named.
 const UNDER: usize = 8;
@@ -28,11 +31,23 @@ const BORDER: Color = Color::srgb(1.0, 0.35, 0.85);
 #[derive(Clone, PartialEq, Debug)]
 struct Seen {
     origin: Arc<ElementOrigin>,
-    /// In the interface's pixels.
+    /// In the window's own pixels, and how many of the interface's one of them is.
     place: Rect,
+    scale: f32,
+    /// The room its rules are read for, and which hold.
+    rules: Option<(Vec2, Vec<usize>, usize)>,
+    /// What cuts it, the nearest first.
+    cut_by: Vec<String>,
     state: Vec<&'static str>,
     /// Those behind it, the nearest first.
     under: Vec<String>,
+}
+
+impl Seen {
+    /// Its place in the interface's pixels, those a look is written in.
+    fn in_interface(&self) -> Rect {
+        Rect::from_corners(self.place.min * self.scale, self.place.max * self.scale)
+    }
 }
 
 /// Whether the inspector is on, and what it shows.
@@ -66,12 +81,53 @@ type Drawn<'a> = (
     Has<InteractionDisabled>,
 );
 
+/// What the elements are in, and their rules.
+#[derive(SystemParam)]
+struct Around<'w, 's> {
+    holders: Query<
+        'w,
+        's,
+        (
+            &'static Node,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+            Option<&'static DrawnFrom>,
+        ),
+    >,
+    parents: Query<'w, 's, &'static ChildOf>,
+    rules: Query<'w, 's, &'static Responsive>,
+}
+
+impl Around<'_, '_> {
+    /// What cuts `entity`, which stands at `place`, the nearest first.
+    fn cut_by(&self, entity: Entity, place: Rect) -> Vec<String> {
+        let mut found = Vec::new();
+        for above in self.parents.iter_ancestors(entity) {
+            let Ok((node, laid, at, from)) = self.holders.get(above) else {
+                continue;
+            };
+            let holder = Rect::from_center_size(at.translation, laid.size());
+            let Overflow { x, y } = node.overflow;
+            let cut_x = place.min.x < holder.min.x || place.max.x > holder.max.x;
+            let cut_y = place.min.y < holder.min.y || place.max.y > holder.max.y;
+            if (cut_x && !x.is_visible()) || (cut_y && !y.is_visible()) {
+                let scrolls = [x, y].contains(&OverflowAxis::Scroll);
+                let what = from.map_or("a node of the program", |from| from.0.path.as_str());
+                let how = if scrolls { " (it scrolls)" } else { "" };
+                found.push(format!("{what}{how}"));
+            }
+        }
+        found
+    }
+}
+
 fn inspect(
     mut actions: MessageReader<'_, '_, DebugAction>,
     mut inspector: ResMut<'_, Inspector>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     drawn: Query<'_, '_, Drawn<'_>>,
     marks: Query<'_, '_, Entity, With<Mark>>,
+    around: Around<'_, '_>,
     (focus, settings): (Option<Res<'_, InputFocus>>, Res<'_, DebugSettings>),
     mut commands: Commands<'_, '_>,
 ) {
@@ -87,7 +143,7 @@ fn inspect(
         let pointer = window.physical_cursor_position()?;
         let size = window.physical_size().as_vec2();
         let focused = focus.as_ref().and_then(|focus| focus.get());
-        let seen = seen(&drawn, pointer, size, focused)?;
+        let seen = seen((&drawn, &around), pointer, size, focused)?;
         // On the side where the pointer is not.
         Some((seen, pointer.x > size.x / 2.0))
     });
@@ -105,7 +161,7 @@ fn inspect(
 
 /// The element in front at `pointer`, in a window of `size`, both in its own pixels.
 fn seen(
-    drawn: &Query<'_, '_, Drawn<'_>>,
+    (drawn, around): (&Query<'_, '_, Drawn<'_>>, &Around<'_, '_>),
     pointer: Vec2,
     size: Vec2,
     focused: Option<Entity>,
@@ -135,18 +191,22 @@ fn seen(
         (disabled, "disabled"),
         (focused == Some(entity), "has the focus"),
         (
-            clip.is_some_and(|clip| corners.iter().any(|&corner| !clip.contains_point(corner))),
-            "cut by what holds it",
-        ),
-        (
             corners.iter().any(|&corner| !window.contains(corner)),
             "out of the window",
         ),
     ];
-    let scale = node.inverse_scale_factor();
+    let is_cut =
+        clip.is_some_and(|clip| corners.iter().any(|&corner| !clip.contains_point(corner)));
     Some(Seen {
         origin: Arc::clone(&from.0),
-        place: Rect::from_corners(whole.min * scale, whole.max * scale),
+        place: whole,
+        scale: node.inverse_scale_factor(),
+        rules: around.rules.get(entity).ok().and_then(Responsive::applied),
+        cut_by: if is_cut {
+            around.cut_by(entity, within)
+        } else {
+            Vec::new()
+        },
         state: (told.into_iter())
             .filter_map(|(holds, words)| holds.then_some(words))
             .collect(),
@@ -157,7 +217,7 @@ fn seen(
 }
 
 fn show(commands: &mut Commands<'_, '_>, seen: &Seen, on_the_left: bool, settings: &DebugSettings) {
-    let place = seen.place;
+    let place = seen.in_interface();
     commands.spawn((
         Mark,
         Pickable::IGNORE,
@@ -229,9 +289,27 @@ fn lines(seen: &Seen) -> Vec<String> {
     say("file", Some(file));
     say("component", component.as_deref());
     say("path", Some(path));
-    let (at, size) = (seen.place.min, seen.place.size());
-    let place = format!("{:.0} x {:.0} at {:.0}, {:.0}", size.x, size.y, at.x, at.y);
-    say("place", Some(&place));
+    let placed = |place: Rect| {
+        let (at, size) = (place.min, place.size());
+        format!("{:.0} x {:.0} at {:.0}, {:.0}", size.x, size.y, at.x, at.y)
+    };
+    say("place", Some(&placed(seen.in_interface())));
+    if seen.scale != 1.0 {
+        say("on screen", Some(&placed(seen.place)));
+    }
+    if let Some((room, held, all)) = &seen.rules {
+        let held: Vec<String> = held.iter().map(ToString::to_string).collect();
+        let held = if held.is_empty() {
+            "none".to_owned()
+        } else {
+            held.join(", ")
+        };
+        let rules = format!("{held} of {all}, in a room of {} x {}", room.x, room.y);
+        say("rules", Some(&rules));
+    }
+    for holder in &seen.cut_by {
+        say("cut by", Some(holder));
+    }
     let state = seen.state.join(", ");
     say("state", (!state.is_empty()).then_some(state.as_str()));
     say("follows", follows.as_deref());
