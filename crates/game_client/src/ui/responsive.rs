@@ -32,6 +32,13 @@ impl Responsive {
             room: None,
         })
     }
+
+    /// For the inspector: the room its rules were last read for, which of them hold, counted from 1, and how many there are.
+    pub(crate) fn applied(&self) -> Option<(Vec2, Vec<usize>, usize)> {
+        let room = self.room?;
+        let held = self.layout.rules_in_room(room.x, room.y).collect();
+        Some((room, held, self.layout.responsive.len()))
+    }
 }
 
 /// What a parent leaves inside its border, its padding and its scrollbar, in the interface's pixels;

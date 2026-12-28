@@ -144,3 +144,46 @@ fn another_layer_covers_on_purpose() {
     button(&mut app, popup, "too near", at(20, 10));
     assert_eq!(misplaced(&mut app), ["listed: under `too near`"]);
 }
+
+/// A row further than the column goes, or larger than what it shows, is never seen whole.
+#[test]
+fn a_button_that_no_scrolling_shows_is_told() {
+    let mut app = app();
+    let root = put(&mut app, None, whole());
+    let column = Node {
+        overflow: Overflow::scroll_y(),
+        height: px(30),
+        ..at(0, 0)
+    };
+    let column = put(&mut app, Some(root), column);
+    button(&mut app, column, "before", at(0, -40));
+    let tall = Node {
+        height: px(50),
+        ..at(0, 100)
+    };
+    button(&mut app, column, "tall", tall);
+    button(&mut app, column, "far", at(0, 300));
+    assert_eq!(
+        misplaced(&mut app),
+        [
+            "before: no scrolling shows it whole",
+            "tall: no scrolling shows it whole",
+        ]
+    );
+}
+
+/// A panel in front takes the clicks; one that they go through, or that is behind, does not.
+#[test]
+fn a_button_under_a_panel_is_told() {
+    let mut app = app();
+    let root = put(&mut app, None, whole());
+    put(&mut app, Some(root), whole());
+    let under = button(&mut app, root, "under", at(0, 0));
+    // What is in the button is no cover.
+    put(&mut app, Some(under), whole());
+    let over = put(&mut app, Some(root), whole());
+    app.world_mut().entity_mut(over).insert(Pickable::IGNORE);
+    assert_eq!(misplaced(&mut app), Vec::<String>::new());
+    app.world_mut().entity_mut(over).remove::<Pickable>();
+    assert_eq!(misplaced(&mut app), ["under: under a node of the program"]);
+}

@@ -1,6 +1,6 @@
 # Seeing why the interface is drawn so, and reading the menus again
 
-**The owner accepted the five recommendations on 2026-12-28** (at the end). The three parts are written. Section 5 of
+**The owner accepted the five recommendations on 2026-12-28** (at the end). The three parts are written, with what section 6.1 of `docs/design/ui/MOSSHOLM_UI_EXTENSIONS.md` adds. Section 5 of
 `docs/design/ui/MOSSHOLM_UI_ARCHITECTURE.md`, the last large part of that document.
 
 ## Why
@@ -14,6 +14,7 @@
 ## 1. The menus read again: F3+R
 
 - The menus, the displays over the game, the styles, the components and the theme are read again, on a task.
+- Asked again before the end, the read begins again: the last one asked is the one kept.
 - What holds is drawn at once: the menu open is built again, with what was typed, its scroll and its focus.
 - What does not hold keeps the menus as they were, and the log says why, as at the start. A message says which of the two happened.
 - The pictures of the interface are read again too: one drawn over keeps its name.
@@ -26,7 +27,8 @@ The element under the pointer has a border, and a panel says of it:
 - its kind, its name, and the path to it from the root of its look;
 - its file and its pack, and the component it is of;
 - its style, and for each property whether it is of the theme, of a style (which), or of the element;
-- its place and its size in pixels, what cuts it, and what is over it;
+- its place and its size, in the pixels of a look and in those of the window, each thing that cuts it, and what is under it;
+- its `responsive` rules that hold, by their number in the file, and the room they were read for;
 - its state: hovered, pressed, disabled, with the focus; the value and the conditions it follows.
 
 It is drawn over all, takes no click and no focus, and moves nothing. Off, it costs nothing. It works in the menus, in the screens of mods and over the game.
@@ -34,7 +36,8 @@ It is drawn over all, takes no click and no focus, and moves nothing. Off, it co
 ## 3. Checked by a program
 
 `game/menu` also gives what is wrong on the screen: a button out of the window, cut by what is not a `Scroll`, or under another. What a `Scroll` hides is
-right, and is not told. Neither is a button under what opens over the menu, a list or a question: that is another layer. `cargo xtask menu-check` fails when there is one, at each screen it goes through, once the menu has settled, and keeps a picture of it.
+right, and is not told. Neither is a button under what opens over the menu, a list or a question: that is another layer. A button that no scrolling shows whole is
+told, and so is one under a panel that takes its clicks. `cargo xtask menu-check` fails when there is one, at each screen it goes through, once the menu has settled, and keeps a picture of it.
 
 ## What it asks of the loader
 

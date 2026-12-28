@@ -520,6 +520,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `border` | text | allowed | The colour of the slot's border. |
 | `border_width` | whole number, 0 to 65535 | allowed | How wide the border is. |
 | `picked` | text | allowed | The border of the slot whose stack is picked up. |
+| `hover` | text | allowed | The colour over the slot under the pointer, empty or not, in a screen: over the item's picture and under its count, inside the border. `RRGGBBAA` lets the item be seen; all transparent (`00000000`), or left out everywhere, there is none. |
 | `item_inset` | whole number, 0 to 65535 | allowed | How far inside the slot the item's picture stays. |
 | `count_size` | whole number, 0 to 65535 | allowed | The height of the count (and of the name of an item without a picture). |
 | `count_color` | text | allowed | The colour of the count. |

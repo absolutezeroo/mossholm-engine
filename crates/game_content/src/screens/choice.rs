@@ -1,7 +1,8 @@
 //! One choice among several, drawn otherwise than by the kit's cycler: a `Dropdown` or a `Radio` of a menu's look.
 //! What they choose has the name a `Cycler` would give, and what is in them are elements as any other, with
-//! what a choice has: its word (`choice`), whether it is made (`chosen`, `other`), and what a click does (`open`,
-//! `choose`). One that says nothing is drawn as the look `choices` says ([`CHOICES`]).
+//! what a choice has: its word (`choice`), whether it is made (`chosen`, `other`), whether it can be (`allowed`, `refused`,
+//! and `why` not), and what a click does (`open`, `choose`). One that says nothing is drawn as the look `choices` says
+//! ([`CHOICES`]). A menu refuses none of its choices: only a mod's screen does.
 
 use super::load::error_at;
 use super::menu::{ListSpec, MenuSpec, PLAIN, offers, widget_name};
@@ -37,20 +38,20 @@ pub(super) static INSIDE: MenuSpec = MenuSpec {
 /// One of the choices.
 pub(super) static CHOICE: ListSpec = ListSpec {
     name: "",
-    values: &["choice"],
+    values: &["choice", "why"],
     actions: &["open", "choose"],
-    conditions: &["chosen", "other"],
+    conditions: &["chosen", "other", "allowed", "refused"],
     ..PLAIN
 };
 
 /// The values and the conditions the engine changes where they are, wherever the choice is.
-pub(super) const FOLLOWED: [&str; 3] = ["choice", "chosen", "other"];
+pub(super) const FOLLOWED: [&str; 6] = ["choice", "why", "chosen", "other", "allowed", "refused"];
 
 /// Every choice under `element` can be made, whichever is made now. `drawn`: this look draws those that say nothing.
 pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Errors) {
     let mut wrong = |message: &str| errors.push(error_at(file, message.to_owned()));
     let chooses = |of: &[Element]| {
-        [["chosen"], ["other"]]
+        [["chosen", "allowed"], ["other", "allowed"]]
             .iter()
             .all(|case| of.iter().any(|child| offers(child, case, "choose")))
     };
@@ -107,11 +108,15 @@ pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Err
     let holds = |child: &Element| {
         matches!(
             child.kind,
-            ElementKind::Scroll | ElementKind::Status { .. } | ElementKind::Actions
+            ElementKind::Scroll
+                | ElementKind::Status { .. }
+                | ElementKind::Actions
+                | ElementKind::Slot { .. }
+                | ElementKind::SlotGrid { .. }
         ) || widget_name(child).is_some()
     };
     if choice && element.children.iter().any(|child| any(child, &holds)) {
-        wrong("no Scroll, Status nor other widget goes in a Dropdown, a Radio or Actions");
+        wrong("no Scroll, Status, slot nor other widget goes in a Dropdown, a Radio or Actions");
     }
     let astray = |child: &Element| child.kind == ElementKind::Popup;
     if !matches!(

@@ -788,6 +788,10 @@
         "mossholm.emotes.page": "Page {0} of {1}: turn the mouse's wheel",
         // The command console, and why a command failed.
         "mossholm.console.more_names": "{0}  ... ({1} more)",
+        // Why what the player chose in a mod's screen was not taken, where the mod gives no reason of its own.
+        "mossholm.screen.not_allowed": "Not available now.",
+        "mossholm.screen.too_fast": "Too fast: choose again.",
+        "mossholm.screen.dead": "You are dead.",
         "mossholm.console.too_long": "Too long to send: {0} bytes, at most {1}. Nothing was sent.",
         "mossholm.command.empty": "Type a command (/help lists them).",
         "mossholm.command.too_long": "The command is too long (at most {0} bytes).",

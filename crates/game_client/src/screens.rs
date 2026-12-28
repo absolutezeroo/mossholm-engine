@@ -4,6 +4,8 @@
 //! - `state`: [`state::ScreenState`], what an open screen shows, its values and which elements
 //!   are shown. [`state::ScreenOp`] alone changes it, whoever asks: a click of the look, the
 //!   preview standing for the server, later a mod's script.
+//! - `asked`: the player's choices on their way to the server, and what its actions commit the player to.
+//! - `inputs`: the widgets of those choices, which `crate::looks` draws, and the keyboard among them.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
@@ -19,12 +21,15 @@
 //!   and shows them with made-up values.
 //!
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
-//! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
+//! applied at once. The buttons of a screen that asks something are Tab stops while they are in sight; those of the
+//! others are none.
 
+mod asked;
 mod book;
 pub(crate) mod catalogue;
 mod figure;
 mod hover;
+mod inputs;
 mod made;
 pub(crate) mod pick;
 mod preview;
@@ -38,6 +43,7 @@ mod tip;
 mod view;
 
 pub(crate) use figure::Figure;
+pub(crate) use inputs::ScreenChoice;
 pub(crate) use slots::{
     EmptySlots, ItemIcons, ItemWords, Shown, SlotContent, WantedIcons, WordsOf, draw_stack, left,
 };
@@ -75,6 +81,8 @@ pub struct ScreenAction {
     /// The screen's root.
     pub screen: Entity,
     pub action: String,
+    /// What it is pressed for, of an action that commits the player.
+    pub offer: Option<u32>,
 }
 
 /// The system writing each open screen into its nodes: a set, so that what writes texts of its
@@ -116,6 +124,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<ScreenAction>()
         .add_observer(view::click)
         .add_observer(view::close)
+        .add_observer(inputs::choose)
         .add_observer(pick::click_slot)
         .add_observer(made::click)
         .add_observer(figure::drag)
@@ -137,7 +146,9 @@ pub fn plugin(app: &mut App) {
             Update,
             (
                 view::rescale,
-                view::sync.in_set(ScreenView),
+                (view::sync, inputs::draw, inputs::reach)
+                    .chain()
+                    .in_set(ScreenView),
                 // Nested: a tuple has at most twenty.
                 (
                     catalogue::follow,
@@ -178,6 +189,8 @@ pub fn plugin(app: &mut App) {
                     .chain()
                     .in_set(ClientSet::Controls),
                 (
+                    // A choice before the press that follows it.
+                    server::tell_inputs,
                     server::tell_actions,
                     server::tell_closed,
                     // Before what is told in this frame, which begins now.

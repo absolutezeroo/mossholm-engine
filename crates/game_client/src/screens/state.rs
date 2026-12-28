@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::{Element, Screen, ValueKind};
+use game_protocol::{InputAnswer, InputValue};
 use game_sim::TICK_HZ;
+
+use super::asked::Asked;
 
 /// One value of a screen, as told to it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -14,7 +17,8 @@ pub enum ScreenValue {
     Text(String),
 }
 
-/// A change of an open screen, by the names of its two files.
+/// A change of an open screen, by the names of its two files; what the server says of its inputs and its actions, by
+/// their places.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ScreenOp {
     /// A value of the definition takes this.
@@ -32,6 +36,20 @@ pub enum ScreenOp {
     Hide(String),
     /// A named element of the look is shown if hidden, hidden if shown.
     Toggle(String),
+    /// An input holds this, the answer to the player's choice or set by the server.
+    Input {
+        input: u8,
+        now: InputValue,
+        answer: Option<InputAnswer>,
+    },
+    /// An option of an input is refused, for the reason of that place, or allowed again.
+    Option {
+        input: u8,
+        option: u8,
+        refused: Option<u8>,
+    },
+    /// What an action commits the player to.
+    Offer { action: u8, offer: Option<u32> },
 }
 
 /// Why a [`ScreenOp`] changed nothing.
@@ -43,6 +61,8 @@ pub enum OpError {
     WrongKind(String),
     #[error("the screen has no element `{0}`")]
     UnknownElement(String),
+    #[error("the screen asks for nothing of that place")]
+    NotAsked,
 }
 
 /// The values of one open screen and which of its named elements are shown. It lives on the
@@ -53,6 +73,8 @@ pub struct ScreenState {
     shown: BTreeMap<String, bool>,
     /// The numbers on their way, by name.
     running: BTreeMap<String, Running>,
+    /// What it asks of the player.
+    pub(super) asked: Asked,
 }
 
 /// A number on its way.
@@ -99,6 +121,7 @@ impl ScreenState {
             values,
             shown,
             running: BTreeMap::new(),
+            asked: Asked::new(&screen.definition),
         }
     }
 
@@ -119,6 +142,13 @@ impl ScreenState {
             ScreenOp::Show(name) => self.element(name).map(|shown| *shown = true),
             ScreenOp::Hide(name) => self.element(name).map(|shown| *shown = false),
             ScreenOp::Toggle(name) => self.element(name).map(|shown| *shown = !*shown),
+            ScreenOp::Input { input, now, answer } => asked(self.asked.told(input, &now, answer)),
+            ScreenOp::Option {
+                input,
+                option,
+                refused,
+            } => asked(self.asked.refuse(input, option, refused)),
+            ScreenOp::Offer { action, offer } => asked(self.asked.offered(action, offer)),
         }
     }
 
@@ -138,13 +168,14 @@ impl ScreenState {
         Ok(())
     }
 
-    /// Whether a number is on its way.
+    /// Whether a number is on its way, or an action waits.
     pub(super) fn runs(&self) -> bool {
-        !self.running.is_empty()
+        !self.running.is_empty() || self.asked.runs()
     }
 
-    /// Moves the numbers on their way by `seconds`.
+    /// Moves the numbers on their way by `seconds`, and what an action waits.
     pub(super) fn run(&mut self, seconds: f64) {
+        self.asked.run(seconds);
         for (name, mut running) in std::mem::take(&mut self.running) {
             running.gone += seconds;
             // The bounds are those of an `i32`, so the number is one.
@@ -184,8 +215,9 @@ impl ScreenState {
         self.values.get(name).map(|(_, value)| value)
     }
 
+    /// Whether the flag `name` is true, or the state of that name of an input or of an action holds.
     pub fn flag(&self, name: &str) -> bool {
-        matches!(self.value(name), Some(ScreenValue::Flag(true)))
+        matches!(self.value(name), Some(ScreenValue::Flag(true))) || self.asked.holds(name)
     }
 
     /// A text value, or a number's digits.
@@ -214,6 +246,10 @@ impl ScreenState {
     pub fn shown(&self, name: &str) -> Option<bool> {
         self.shown.get(name).copied()
     }
+}
+
+fn asked(found: bool) -> Result<(), OpError> {
+    found.then_some(()).ok_or(OpError::NotAsked)
 }
 
 fn named(element: &Element, shown: &mut BTreeMap<String, bool>) {

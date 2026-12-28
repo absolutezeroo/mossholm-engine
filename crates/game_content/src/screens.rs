@@ -16,6 +16,7 @@ use crate::{ContentError, pack::PackManifest};
 mod accepted;
 mod choice;
 mod component;
+mod contexts;
 mod definition;
 mod effects;
 mod hud;
@@ -33,7 +34,8 @@ pub use accepted::SlotRules;
 pub use choice::CHOICES;
 pub use component::{ComponentSource, Components, MAX_COMPONENT_DEPTH, MAX_COMPONENTS, Place};
 pub use definition::{
-    Accepts, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind, WornPlace,
+    Accepts, ConfirmDef, InputDef, InputKind, ScreenDef, ScreenDefs, SlotGroup, SlotHolder,
+    ValueDef, ValueKind, WornPlace,
 };
 pub use effects::{
     BREATH_MS, BoxGradient, Breathing, FrameShadow, MAX_BOX_SHADOW, MAX_BREATHING,
@@ -75,6 +77,12 @@ pub const MAX_SCREEN_ELEMENTS: usize = 512;
 pub const MAX_SCREEN_DEPTH: usize = 16;
 /// The most values, actions and slot groups a definition may list, each.
 pub const MAX_SCREEN_NAMES: usize = 64;
+/// The most inputs of a definition.
+pub const MAX_SCREEN_INPUTS: usize = 16;
+/// The most options of a choice; the least is 2.
+pub const MAX_INPUT_OPTIONS: usize = 32;
+/// The most reasons one input gives.
+pub const MAX_INPUT_REASONS: usize = 16;
 /// The most slots of one definition, all groups together.
 pub const MAX_SCREEN_SLOTS: u16 = 256;
 /// The most slots where things are worn, all packs' together ([`crate::worn`]).
@@ -140,6 +148,24 @@ impl Screen {
         }
         keys
     }
+
+    /// The keys that word its inputs, `id` being its `pack:name`: their options, then their reasons.
+    #[must_use]
+    pub fn input_keys(&self, id: &str) -> Vec<String> {
+        let words = self.definition.inputs.iter().flat_map(|input| {
+            (input.options().iter().chain(&input.reasons)).map(move |word| (&input.name, word))
+        });
+        words
+            .map(|(input, word)| input_text_key(id, input, word))
+            .collect()
+    }
+}
+
+/// The key of the language files for `word`, an option or a reason of `input`, in the screen `id` (`pack:name`).
+#[must_use]
+pub fn input_text_key(id: &str, input: &str, word: &str) -> String {
+    let (pack, screen) = id.split_once(':').unwrap_or(("", id));
+    format!("{pack}.screen.{screen}.{input}.{word}")
 }
 
 /// Every error of a set of screens.

@@ -50,6 +50,8 @@ actions! {
     "come back" = ClientIntent::ComeBack,
     "consume" = ClientIntent::Consume { .. },
     "use item" = ClientIntent::UseItem { .. },
+    "screen input" = ClientIntent::ScreenInput { .. },
+    "screen confirm" = ClientIntent::ScreenConfirm { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -83,6 +85,14 @@ const EXCUSED: &[(&str, &str)] = &[
     ),
     ("screen action", "the server opens no screen yet (step I3d)"),
     ("close screen", "the server opens no screen yet (step I3d)"),
+    (
+        "screen input",
+        "no script of the bots' content opens a screen that asks for one",
+    ),
+    (
+        "screen confirm",
+        "no script of the bots' content opens a screen that has one",
+    ),
     ("stop mining", "comes after a \"mine\""),
     (
         "hold",

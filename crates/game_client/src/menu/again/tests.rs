@@ -54,7 +54,7 @@ fn a_file_that_does_not_hold_changes_nothing() {
     assert_eq!(world.resource::<Heard>().0, told);
 }
 
-/// F3+R reads on a task, once however often it is pressed meanwhile.
+/// F3+R reads on a task, once however often it is pressed in a frame.
 #[test]
 fn the_key_reads_the_files_of_the_content_folder() {
     let mut app = App::new();
@@ -68,11 +68,32 @@ fn the_key_reads_the_files_of_the_content_folder() {
     app.world_mut().write_message(DebugAction::Menus);
     app.world_mut().write_message(DebugAction::Menus);
     app.update();
+    wait(&mut app);
+    assert!(app.world().contains_resource::<UiTheme>());
+}
+
+/// The one asked last is the one kept: a read that goes on may have missed the last change of a file.
+#[test]
+fn a_read_asked_again_takes_the_place_of_the_one_that_goes_on() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(ContentDir(default_content_dir()))
+        .init_resource::<Menus>();
+    plugin(&mut app);
+    // One that never ends.
+    let endless = IoTaskPool::get().spawn(std::future::pending::<Read>());
+    app.world_mut().resource_mut::<Reading>().0 = Some(endless);
+    app.world_mut().write_message(DebugAction::Menus);
+    app.update();
+    wait(&mut app);
+    assert!(app.world().contains_resource::<UiTheme>());
+}
+
+fn wait(app: &mut App) {
     let start = std::time::Instant::now();
     while app.world().resource::<Reading>().0.is_some() {
         assert!(start.elapsed().as_secs() < 60, "never read");
         std::thread::sleep(std::time::Duration::from_millis(5));
         app.update();
     }
-    assert!(app.world().contains_resource::<UiTheme>());
 }

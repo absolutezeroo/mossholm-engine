@@ -2,7 +2,7 @@
 
 **Grove · Survival pack** · 28 December 2026 · Suggested path `docs/design/ui/MOSSHOLM_UI_GUIDELINES.md`
 
-Use this guide when drawing a screen, editing a look or reviewing a capture. The values in sections 1–3 come from the survival pack at [0c2d0e93][pack]. The composition rules and review checklist are design recommendations. Other packs may choose their own visual identity.
+Use this guide when drawing a screen, editing a look or reviewing a capture. The values in sections 1–3 come from the [survival pack][pack] as it was on 28 December 2026, after its restyling: where the two differ, the pack is right and this guide is to be corrected. The composition rules and review checklist are design recommendations. Other packs may choose their own visual identity.
 
 ## 1. Visual direction
 
@@ -12,15 +12,16 @@ Use dark matte surfaces, pale lettering, moss accents and restrained warm metal 
 
 | Role | Pack value | Use |
 |---|---|---|
-| Backdrop | `#111217B9` | Translucent veil over scenery. The final byte is alpha |
-| Loading backdrop | `#232428` | Opaque background while loading |
-| Body / secondary text | `#F8F3DF` / `#C7C5B9` | Labels and supporting information |
-| Heading / section | `#FFF5DA` / `#C6D879` | Screen title and section labels |
-| Ink | `#102321` | Text on the bright action surface |
-| Focus | `#FFD179` | Keyboard outline |
+| Backdrop | `#0E171AB9` | Translucent veil over scenery. The final byte is alpha |
+| Loading backdrop | `#182123` | Opaque background while loading |
+| Body / secondary text | `#F8F3DF` / `#C5D0C6` | Labels and supporting information |
+| Heading / section | `#FFF5DA` / `#C7E888` | Screen title and section labels |
+| Ink | `#12271F` | Text on the bright action surface |
+| Focus | `#FFDA83` | Keyboard outline |
 | Notice / danger | `#FFAF96` | Warnings and irreversible actions, always paired with explicit wording |
-| Field | `#191B1D` | Editable surface |
-| Default button / border | `#41464A` / `#696D68` | Theme fallback when a textured face is absent |
+| Field | `#121C1E` | Editable surface |
+| Slot under the pointer | `#E0FFCE40` | Over a slot of a screen, translucent (`hover` of its `slot`) |
+| Default button / border | `#364444` / `#667971` | Theme fallback when a textured face is absent |
 
 Check text against the final composited image, especially over snow, water, sky and torchlight. If the label disappears, strengthen the local backing before adding a shadow to every letter.
 
@@ -60,11 +61,11 @@ style: "action",
 
 A danger text style alone does not supply a button surface. Retain the appropriate interactive face and apply the warning treatment to the label through the supported component or style binding.
 
-Both primary and secondary faces use a four-unit slice and dedicated normal, hover, pressed and disabled textures. Preserve the corners and stretch the center. Keep the pointer target fixed. The pressed content moves down two units.
+Both primary and secondary faces use a four-unit slice and dedicated normal, hover, pressed and disabled textures. Preserve the corners and stretch the center. Keep the pointer target fixed. The pressed content moves down one unit.
 
 | State entered | Current duration | Review check |
 |---|---:|---|
-| Hover | 115 ms | The face brightens without moving adjacent controls |
+| Hover | 95 ms | The face brightens without moving adjacent controls |
 | Pressed | 60 ms | The content sits lower while held |
 | Normal | 100 ms | Leaving midway returns smoothly |
 | Disabled | 90 ms | Activation stops immediately, even while the face changes |
@@ -115,6 +116,6 @@ Record the screen, pack revision, input device, expected result and capture for 
 
 For engine behavior and delivery work, see [MOSSHOLM_UI_ARCHITECTURE.md](MOSSHOLM_UI_ARCHITECTURE.md) and [MOSSHOLM_UI_EXTENSIONS.md](MOSSHOLM_UI_EXTENSIONS.md). The [theme][theme] and [named styles][styles] remain the reference for shipped values.
 
-[pack]: https://github.com/absolutezeroo/mossholm-engine/tree/0c2d0e93892c27d6617c667da847a228e9c92966/content/mossholm_survival/assets/ui
-[theme]: https://github.com/absolutezeroo/mossholm-engine/blob/0c2d0e93892c27d6617c667da847a228e9c92966/content/mossholm_survival/assets/ui/theme.ron
-[styles]: https://github.com/absolutezeroo/mossholm-engine/blob/0c2d0e93892c27d6617c667da847a228e9c92966/content/mossholm_survival/assets/ui/styles.ron
+[pack]: ../../../content/mossholm_survival/assets/ui
+[theme]: ../../../content/mossholm_survival/assets/ui/theme.ron
+[styles]: ../../../content/mossholm_survival/assets/ui/styles.ron

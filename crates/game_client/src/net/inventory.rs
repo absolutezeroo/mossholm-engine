@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, FIRST_WORN_SLOT, Label, MAX_SLOT_CHANGES, RecipeStop, ScreenValue,
-    Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    ClientIntent, Container, FIRST_WORN_SLOT, InputAnswer, InputValue, Label, MAX_SLOT_CHANGES,
+    RecipeStop, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_sim::Items;
 use game_voxel::ItemTypeId;
@@ -46,6 +46,26 @@ pub(crate) enum ScreenTold {
         to: i32,
         ticks: u32,
     },
+    /// An input holds this, the answer to what the player gave it or set by the server.
+    Input {
+        session: u16,
+        input: u8,
+        now: InputValue,
+        answer: Option<InputAnswer>,
+    },
+    /// An option of an input is refused, for the reason of that place, or allowed again.
+    Option {
+        session: u16,
+        input: u8,
+        option: u8,
+        refused: Option<u8>,
+    },
+    /// What an action commits the player to.
+    Offer {
+        session: u16,
+        action: u8,
+        offer: Option<u32>,
+    },
     /// What became of the recipe asked for there.
     Made {
         session: u16,
@@ -66,8 +86,23 @@ pub(crate) struct RecipeMade {
 pub(crate) enum ScreenRequest {
     OpenInventory,
     Slot(SlotAction),
-    Action { session: u16, action: u8 },
-    Close { session: u16 },
+    Action {
+        session: u16,
+        action: u8,
+    },
+    Input {
+        session: u16,
+        input: u8,
+        value: InputValue,
+    },
+    Confirm {
+        session: u16,
+        action: u8,
+        offer: u32,
+    },
+    Close {
+        session: u16,
+    },
 }
 
 /// What the server last told of this player's inventory.
@@ -289,6 +324,37 @@ impl InventoryMirror {
                 to,
                 ticks,
             }),
+            UiToClient::ScreenInput {
+                session,
+                input,
+                now,
+                answer,
+            } => Some(ScreenTold::Input {
+                session,
+                input,
+                now,
+                answer,
+            }),
+            UiToClient::ScreenOption {
+                session,
+                input,
+                option,
+                refused,
+            } => Some(ScreenTold::Option {
+                session,
+                input,
+                option,
+                refused,
+            }),
+            UiToClient::ScreenOffer {
+                session,
+                action,
+                offer,
+            } => Some(ScreenTold::Offer {
+                session,
+                action,
+                offer,
+            }),
             UiToClient::RecipeMade {
                 session,
                 recipe,
@@ -363,6 +429,24 @@ pub(super) fn send_screen_requests(
             ScreenRequest::Action { session, action } => {
                 ClientIntent::ScreenAction { session, action }
             }
+            ScreenRequest::Input {
+                session,
+                input,
+                value,
+            } => ClientIntent::ScreenInput {
+                session,
+                input,
+                value,
+            },
+            ScreenRequest::Confirm {
+                session,
+                action,
+                offer,
+            } => ClientIntent::ScreenConfirm {
+                session,
+                action,
+                offer,
+            },
             ScreenRequest::Close { session } => ClientIntent::CloseScreen { session },
         });
     }

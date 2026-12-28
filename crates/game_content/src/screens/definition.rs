@@ -19,6 +19,12 @@ pub struct ScreenDef {
     /// The names of what its buttons may ask the server, at most 64.
     #[serde(default)]
     pub actions: Vec<String>,
+    /// What the player gives it, at most 16: the server judges each and holds it.
+    #[serde(default)]
+    pub inputs: Vec<InputDef>,
+    /// The actions that commit the player to what the screen shows, each once.
+    #[serde(default)]
+    pub confirms: Vec<ConfirmDef>,
 }
 
 /// Whose slots a group shows.
@@ -188,6 +194,88 @@ pub enum ValueKind {
     Text { max_length: u16 },
     /// An item.
     Item,
+}
+
+/// One thing the player gives the screen. Its words are texts of the language files, `<pack>.screen.<screen>.<input>.<key>`.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputDef {
+    /// What the look calls it: 1 to 32 of `[a-z0-9_]`, once among the inputs and the values of the screen.
+    pub name: String,
+    /// What it takes.
+    pub kind: InputKind,
+    /// Why a script may refuse one of its options, at most 16 keys, none of them an option's.
+    #[serde(default)]
+    pub reasons: Vec<String>,
+}
+
+/// What an input takes.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum InputKind {
+    /// One of a few, which a `Radio` or a `Dropdown` shows.
+    Choice {
+        /// Their keys, 2 to 32 of `[a-z0-9_]`, in the order shown.
+        options: Vec<String>,
+        /// The one made as the screen opens; the first without.
+        #[serde(default)]
+        start: Option<String>,
+    },
+}
+
+impl InputDef {
+    /// The keys of its options.
+    #[must_use]
+    pub fn options(&self) -> &[String] {
+        let InputKind::Choice { options, .. } = &self.kind;
+        options
+    }
+
+    /// The place of the option made as the screen opens.
+    #[must_use]
+    pub fn start(&self) -> u8 {
+        let InputKind::Choice { options, start } = &self.kind;
+        let place = (start.as_ref()).and_then(|key| place_of(options, key));
+        place.unwrap_or_default()
+    }
+}
+
+/// An action that commits the player: the server takes it once, and only for what the player was shown.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmDef {
+    /// One of the `actions`.
+    pub action: String,
+    /// What it commits to: names of `inputs` and of `values`, at least one. A choice made in one of those inputs
+    /// asks a script to set those values again before the action may be pressed.
+    pub of: Vec<String>,
+}
+
+fn place_of(names: &[String], name: &str) -> Option<u8> {
+    let at = names.iter().position(|held| held == name)?;
+    u8::try_from(at).ok()
+}
+
+impl ScreenDef {
+    /// The input `name` and its place.
+    #[must_use]
+    pub fn input(&self, name: &str) -> Option<(u8, &InputDef)> {
+        let at = (self.inputs.iter()).position(|input| input.name == name)?;
+        Some((u8::try_from(at).ok()?, self.inputs.get(at)?))
+    }
+
+    /// The place of the action `name`.
+    #[must_use]
+    pub fn action(&self, name: &str) -> Option<u8> {
+        place_of(&self.actions, name)
+    }
+
+    /// Whether the action of that place commits the player.
+    #[must_use]
+    pub fn confirms(&self, action: u8) -> bool {
+        (self.actions.get(usize::from(action)))
+            .is_some_and(|name| self.confirms.iter().any(|confirm| confirm.action == *name))
+    }
 }
 
 /// Every screen's definition by `pack:name`, in name order: a screen's number on the wire is

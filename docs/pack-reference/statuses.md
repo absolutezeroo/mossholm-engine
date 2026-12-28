@@ -25,6 +25,7 @@ Contents of a `statuses/<name>.ron` file.
 | `body` | [StatusBody](#statusbody) | allowed | How it changes the way the body moves. |
 | `hands` | [StatusHands](#statushands) | allowed | How it changes what the hands do. |
 | `cannot` | list of [Cannot](#cannot) | allowed | What it keeps the body from doing. |
+| `allows` | list of [Allows](#allows) | allowed | What it lets the body do, which only the server or a mode lets it do otherwise, or nothing does. What a status keeps it from doing wins. |
 | `resists` | map from text to whole number, 0 to 255 | allowed | The part of each harm it takes away, by the harm's name, from 1 to 100 percent; 100: the harm takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up. |
 | `survives_death` | `true` or `false` | allowed | Whether a player who dies still has it as it comes back. |
 | `then` | text | allowed | The status, `pack:name`, that follows once its time is over. |
@@ -79,6 +80,8 @@ all, 400 at most. The statuses of a player add up.
 | `climb` | whole number | allowed | Its speed on what is climbed. |
 | `swim` | whole number | allowed | Its speed in a fluid. |
 | `fly` | whole number | allowed | Its speed in flight; only down, from -100 to 0. |
+| `glide` | whole number | allowed | Its speed across as it glides, where a status allows it. |
+| `glide_fall` | whole number | allowed | How fast it comes down as it glides, from -90: it always does. |
 
 ## StatusHands
 
@@ -106,3 +109,18 @@ What a status keeps a body from doing.
 | `climb` | It holds on to nothing that is climbed. |
 | `swim` | It does not swim: it sinks. |
 | `fly` | It does not fly, even where its player may. |
+| `glide` | It does not glide, even where another status allows it. |
+
+## Allows
+
+What a status lets a body do. In the air when it ends, the body falls, and is harmed as by any fall.
+
+```ron
+// content/mymod/statuses/winged.ron, given by an item worn on the back (`gives` of its `worn`)
+(allows: [glide], body: (glide: 25))
+```
+
+| Written | What it is |
+|---|---|
+| `fly` | It flies, once its player asks for it (the jump key twice), at the base speed at most and never through blocks. It is no cheat. |
+| `glide` | It glides while the jump key is held, off the ground: it comes down slowly and goes far, by the `glide` of its body's file. Opened while it falls fast, it takes a few blocks to be held up. What it fell before is forgotten once it is. |

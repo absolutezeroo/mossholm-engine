@@ -118,6 +118,10 @@ The player swims.
 
 The player flies.
 
+### `gliding`
+
+The player glides, as a status allows.
+
 ### `still`
 
 The player stands where they are.

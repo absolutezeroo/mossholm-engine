@@ -188,4 +188,9 @@ pub(super) fn answer(
             }
         }
     }
+    for (root, mut state) in &mut screens {
+        if preview.opened(root) {
+            state.asked.play_alone();
+        }
+    }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
 use game_content::screens::{Screen, ScreenDef};
-use game_protocol::ScreenValue as WireValue;
+use game_protocol::{InputValue, ScreenValue as WireValue};
 
 use super::made::Answer;
 use super::state::{ScreenOp, ScreenState, ScreenValue};
@@ -19,6 +19,7 @@ use crate::content;
 use crate::content::ContentDir;
 use crate::input::{Actions, action};
 use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};
+use crate::ui::popup::Over;
 
 /// The session the server opened, until either side closes it.
 #[derive(Resource, Default)]
@@ -61,21 +62,45 @@ pub(super) fn ask_with_key(
 }
 
 /// The inventory key closes the server's screen, as Escape does. Not under what the player types
-/// (`input_gate::nothing_typed`): in a field of the screen it is a letter.
+/// (`input_gate::nothing_typed`): in a field of the screen it is a letter, as it is in a list that is open.
 pub(super) fn close_with_key(
     actions: Actions<'_, '_>,
     opened: Res<'_, ServerScreen>,
+    popups: Query<'_, '_, (), With<Over>>,
     roots: Query<'_, '_, (Entity, &ScreenRoot)>,
     mut commands: Commands<'_, '_>,
 ) {
     let Some(open) = opened.0.as_ref() else {
         return;
     };
-    if actions.just_pressed(action::INVENTORY) {
+    if actions.just_pressed(action::INVENTORY) && popups.is_empty() {
         for (entity, root) in &roots {
             if open.drew(root) {
                 commands.entity(entity).despawn();
             }
+        }
+    }
+}
+
+/// The choices the player made on the server's screen are told to it.
+pub(super) fn tell_inputs(
+    opened: Res<'_, ServerScreen>,
+    mut roots: Query<'_, '_, (&ScreenRoot, &mut ScreenState)>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+) {
+    let Some(open) = opened.0.as_ref() else {
+        return;
+    };
+    for (root, mut state) in &mut roots {
+        if !state.asked.has_unsent() || !open.drew(root) {
+            continue;
+        }
+        for (input, option) in state.asked.take_unsent() {
+            requests.write(ScreenRequest::Input {
+                session: open.session,
+                input,
+                value: InputValue::Choice(option),
+            });
         }
     }
 }
@@ -94,16 +119,15 @@ pub(super) fn tell_actions(
         if !roots.get(click.screen).is_ok_and(|root| open.drew(root)) {
             continue;
         }
-        let action = open
-            .definition
-            .actions
-            .iter()
-            .position(|name| *name == click.action)
-            .and_then(|place| u8::try_from(place).ok());
-        if let Some(action) = action {
-            requests.write(ScreenRequest::Action {
-                session: open.session,
-                action,
+        let session = open.session;
+        if let Some(action) = open.definition.action(&click.action) {
+            requests.write(match click.offer {
+                Some(offer) => ScreenRequest::Confirm {
+                    session,
+                    action,
+                    offer,
+                },
+                None => ScreenRequest::Action { session, action },
             });
         }
     }
@@ -184,6 +208,44 @@ pub(super) fn follow_server(
                         from: *from,
                         to: *to,
                         ticks: *ticks,
+                    })
+                };
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::Input {
+                session,
+                input,
+                now,
+                answer,
+            } => {
+                let (input, now, answer) = (*input, now.clone(), *answer);
+                let op = |_: &ScreenDef| Some(ScreenOp::Input { input, now, answer });
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::Option {
+                session,
+                input,
+                option,
+                refused,
+            } => {
+                let op = |_: &ScreenDef| {
+                    Some(ScreenOp::Option {
+                        input: *input,
+                        option: *option,
+                        refused: *refused,
+                    })
+                };
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::Offer {
+                session,
+                action,
+                offer,
+            } => {
+                let op = |_: &ScreenDef| {
+                    Some(ScreenOp::Offer {
+                        action: *action,
+                        offer: *offer,
                     })
                 };
                 change(&mut opened, *session, op, &mut roots);

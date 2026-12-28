@@ -240,6 +240,24 @@ pub(crate) fn read_intents(
                 ClientIntent::ScreenAction { session, action } => {
                     queue_ui(UiRequest::ScreenAction { session, action });
                 }
+                ClientIntent::ScreenInput {
+                    session,
+                    input,
+                    value,
+                } => queue_ui(UiRequest::ScreenInput {
+                    session,
+                    input,
+                    value,
+                }),
+                ClientIntent::ScreenConfirm {
+                    session,
+                    action,
+                    offer,
+                } => queue_ui(UiRequest::ScreenConfirm {
+                    session,
+                    action,
+                    offer,
+                }),
                 // Constant work: it takes the place of the last one, on the link's own player.
                 // `gaze::show_hands` reads it at the player's turn.
                 ClientIntent::Hold { item } => {
@@ -380,6 +398,8 @@ pub(crate) fn read_intents_without_player(
                 ClientIntent::Slot(_)
                 | ClientIntent::OpenInventory
                 | ClientIntent::ScreenAction { .. }
+                | ClientIntent::ScreenInput { .. }
+                | ClientIntent::ScreenConfirm { .. }
                 | ClientIntent::CloseScreen { .. }
                 | ClientIntent::EditRequest { .. }
                 | ClientIntent::Mine { .. }

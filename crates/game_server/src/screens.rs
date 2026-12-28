@@ -3,16 +3,21 @@
 //! done. The requests themselves are queued and applied with the inventory's
 //! (`inventory::requests`), in the order asked. Whoever changes a session, a player's request
 //! or a mod's script, leaves here what the client is to be told, and [`send_screens`] sends it:
-//! one path, so the messages keep the order of the changes.
+//! one path, so the messages keep the order of the changes. What a player gives a screen, and what its
+//! actions commit it to, is `inputs`.
 
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::UiChannel;
-use game_protocol::{ItemId, RecipeStop, ScreenValue, UiToClient};
+use game_protocol::{InputValue, ItemId, RecipeStop, ScreenValue, UiToClient};
 use game_voxel::BlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::streaming::ChunkStream;
+
+mod inputs;
+
+pub(crate) use inputs::Taken;
 
 /// Messages one player is left to be told in a tick, past which values are refused: a screen
 /// has 64 values at most.
@@ -45,16 +50,32 @@ pub struct ScreenSession {
     holder: Option<(u16, ItemId)>,
     /// Whether what lay in the grid of the screen before may still be there ([`Self::settle`]).
     just_opened: bool,
+    given: inputs::Given,
 }
 
 /// What a player did on the screen it has open, for whoever listens.
-#[derive(Event, Clone, Copy, Debug)]
+#[derive(Event, Clone, Debug)]
 pub(crate) struct ScreenUsed {
     pub player: Entity,
     /// The screen's number.
     pub screen: u16,
-    /// The action asked, by its place in the definition; `None` when the player closed it.
-    pub action: Option<u8>,
+    pub did: ScreenDid,
+}
+
+/// By the places of the screen's definition.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum ScreenDid {
+    Closed,
+    /// It asked for that action, while the inputs held these.
+    Pressed {
+        action: u8,
+        inputs: Vec<InputValue>,
+    },
+    /// It gave that input another value, which the server took.
+    Entered {
+        input: u8,
+        value: InputValue,
+    },
 }
 
 impl ScreenSession {
@@ -70,6 +91,7 @@ impl ScreenSession {
         self.open = Some((self.last, screen));
         self.shows_nothing();
         self.just_opened = true;
+        self.given = inputs::Given::opened();
         // What was still to be said of the screen before is moot: this one replaces it.
         self.untold.clear();
         self.untold.push(UiToClient::OpenScreen {
@@ -150,6 +172,7 @@ impl ScreenSession {
         if open {
             self.open = None;
             self.shows_nothing();
+            self.given = inputs::Given::default();
             self.untold.clear();
         }
         open
@@ -161,6 +184,7 @@ impl ScreenSession {
             return false;
         };
         self.shows_nothing();
+        self.given = inputs::Given::default();
         // After its opening, when that is still to be told: the client may be showing the
         // screen it replaced, which only this closes.
         self.untold.push(UiToClient::CloseScreen { session });
@@ -175,6 +199,7 @@ impl ScreenSession {
         };
         let room = self.untold.len() < MAX_UNTOLD;
         if room {
+            self.given.told(value, &now);
             self.untold.push(UiToClient::ScreenValue {
                 session,
                 value,
@@ -211,8 +236,14 @@ impl ScreenSession {
 pub(crate) fn send_screens(
     mut players: Query<'_, '_, (&mut ScreenSession, &ControlledBy)>,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
+    screens: Res<'_, PackScreens>,
 ) {
     for (mut session, controlled) in &mut players {
+        if session.is_unsettled()
+            && let Some((_, open)) = (session.current()).and_then(|open| screens.defs.get(open))
+        {
+            session.settle(open);
+        }
         if session.untold.is_empty() {
             continue;
         }

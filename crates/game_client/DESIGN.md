@@ -546,6 +546,14 @@ The language is `interface.language` in `client.ron` (`InterfaceSettings`, Video
 in how many ticks, once; `run_numbers` moves it each frame (`ScreenState::run`), a gauge by fractions of a unit, a text by
 whole numbers. Any other word on that value ends it.
 
+**What a screen asks** (`src/screens/asked.rs`, `docs/specs/screen-inputs.md`): the player's choice shows at once and is sent once; those made
+before its answer replace each other, and the last is sent after it. An action that commits the player is pressed for the offer
+the server last told, once; `ScreenState::flag` answers the states a look may name (`way.waiting`, `go.due`...).
+
+**Its widgets** (`src/screens/inputs.rs`) are the menus' choices: `screens` puts a `ScreenChoice` on the node, and `looks::choices` draws it, so that
+`screens` never names `looks`. What the look draws itself is in the screen's pixels and textures (`looks::Pixels`); what it leaves out is as
+`menus/choices.ron` says, in the interface's. The buttons of such a screen are Tab stops while they are in sight.
+
 **A slot's look** is the screen's look file's to say (`game_content::screens::SlotLook`): `slot: (…)` for every slot of the screen, or on one `Slot` or `SlotGrid` over it — its side, texture, colours and border, the picked border, the colour over the slot under the pointer (`hover`, `src/screens/hover.rs`: a node of its own, there only meanwhile, drawn by an observer as Bevy writes `Hovered` anew), the picture's inset, the count's size, colour and place, the letters of a name, the wear bar's colour, height and side; `backdrop` colours what is behind the screen. A field left out keeps the client's own.
 
 **The catalogue** (`src/screens/catalogue.rs`, `shelf.rs`, ADR 0099): the tabs are the packs' `catalogue/*.ron`, read by the client alone; an item of no tab goes in a last one, so none is lost. The client names an item and a count (`SlotAction::Take`); the server makes the stack. `Take` and `DiscardAll` carry the revision of the inventory the player saw: at another, the server destroys nothing.

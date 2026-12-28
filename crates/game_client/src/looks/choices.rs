@@ -8,6 +8,7 @@ use bevy::ui_widgets::{Activate, ScrollIntoView};
 use game_content::screens::{CHOICES, Layout, Length};
 
 use super::*;
+use crate::screens::ScreenChoice;
 use crate::ui::choice::{self, Chooses, Opens, Shown, UiChoice};
 use crate::ui::popup::{self, Over};
 
@@ -21,6 +22,18 @@ const MOST: f32 = 340.0;
 pub(crate) struct Drawing {
     pack: String,
     element: Arc<Element>,
+    /// Of a mod's screen that draws it itself: one of its pixels, and where its textures are read from.
+    screen: Option<(f32, String)>,
+}
+
+impl Drawing {
+    fn pixels(&self) -> Pixels<'_> {
+        (self.screen.as_ref()).map_or(OF_MENUS, |(scale, source)| Pixels {
+            scale: *scale,
+            source,
+            of_a_screen: true,
+        })
+    }
 }
 
 /// What of a choice is drawn.
@@ -53,6 +66,7 @@ fn by_default(menus: &Menus, radio: bool) -> Option<Drawing> {
     Some(Drawing {
         pack: menu.pack.clone(),
         element: Arc::new(find(&menu.look.root, radio)?.clone()),
+        screen: None,
     })
 }
 
@@ -77,6 +91,7 @@ impl Builder<'_> {
             Some(Drawing {
                 pack: self.pack.to_owned(),
                 element: Arc::new(element.clone()),
+                screen: None,
             })
         };
         let Some(drawing) = drawing else {
@@ -105,6 +120,7 @@ impl Builder<'_> {
             name: named(of, within.item),
             choices,
             selected,
+            refused: BTreeMap::new(),
             radio,
         };
         put_in(&mut holder, self.parts, drawing, node(&layout, 1.0), choice);
@@ -132,6 +148,7 @@ impl Builder<'_> {
             name: name.to_owned(),
             choices: choices.to_vec(),
             selected,
+            refused: BTreeMap::new(),
             radio: false,
         };
         put_in(entity, self.parts, drawing, place, choice);
@@ -157,7 +174,8 @@ fn put_in(
     choice: UiChoice,
 ) {
     let of = entity.id();
-    box_of(entity, parts, &drawing.pack, &drawing.element, place);
+    let skin = (drawing.pack.as_str(), drawing.pixels());
+    box_of(entity, parts, skin, &drawing.element, place);
     entity.with_children(|inside| draw(inside, parts, &drawing, (of, &choice), Part::Itself));
     entity.insert((choice, drawing));
     entity
@@ -165,20 +183,59 @@ fn put_in(
         .queue(move |world: &mut World| ready(world, of));
 }
 
+/// Draws the choice that a mod's screen asks for, on its node: as its look says, in the screen's pixels, or as the
+/// menus' are where it says nothing.
+fn of_a_screen(
+    asked: On<'_, '_, Insert<ScreenChoice>>,
+    choices: Query<'_, '_, &ScreenChoice>,
+    sources: Sources<'_>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Ok(asks) = choices.get(asked.entity) else {
+        return;
+    };
+    let own = !asks.element.children.is_empty();
+    let drawing = if own {
+        Some(Drawing {
+            pack: asks.pack.clone(),
+            element: Arc::clone(&asks.element),
+            screen: Some((asks.scale, asks.source.clone())),
+        })
+    } else {
+        by_default(&sources.menus, asks.choice.radio)
+    };
+    let Some(drawing) = drawing else {
+        return;
+    };
+    let place = if own || asks.element.layout != Layout::default() {
+        node(&asks.element.layout, asks.scale)
+    } else {
+        node(&drawing.element.layout, 1.0)
+    };
+    let mut holder = commands.entity(asked.entity);
+    put_in(
+        &mut holder,
+        sources.parts(),
+        drawing,
+        place,
+        asks.choice.clone(),
+    );
+}
+
 /// The node `place`, with the frame and the texture of `element`.
 pub(super) fn box_of(
     entity: &mut EntityCommands<'_>,
     parts: Parts<'_>,
-    pack: &str,
+    (pack, pixels): (&str, Pixels<'_>),
     element: &Element,
     mut place: Node,
 ) {
     if let Some(frame) = &element.frame {
-        framed(frame, parts.theme, &mut place, 1.0).paint(entity);
+        framed(frame, parts.theme, &mut place, pixels.scale).paint(entity);
     }
     if let Some(texture) = &element.image {
-        let texture = image(parts.server, "", pack, texture);
-        entity.insert(picture(texture, element.slice, 1.0));
+        let texture = image(parts.server, pixels.source, pack, texture);
+        entity.insert(picture(texture, element.slice, pixels.scale));
     }
     entity.insert(place);
 }
@@ -197,10 +254,17 @@ fn draw(
     };
     let act = |button: &mut EntityCommands<'_>, action: &str, item: Option<&Item>| {
         match (action, item) {
-            ("open", _) => button.insert(Opens(of)),
-            ("choose", Some(item)) => button.insert(Chooses { of, index: item.at }),
+            ("open", _) => {
+                button.insert(Opens(of));
+            }
+            ("choose", Some(item)) => {
+                button.insert(Chooses { of, index: item.at });
+                if choice.refused.contains_key(&item.at) {
+                    button.insert(InteractionDisabled);
+                }
+            }
             _ => return false,
-        };
+        }
         true
     };
     let mut builder = Builder {
@@ -214,18 +278,28 @@ fn draw(
         focused: false,
         over_game: false,
         gauges: None,
+        pixels: drawing.pixels(),
     };
     let item = |index: usize, word: &str| Item {
-        values: vec![("choice", word.to_owned())],
+        values: std::iter::once(("choice", word.to_owned()))
+            .chain((choice.refused.get(&index)).map(|why| ("why", why.clone())))
+            .collect(),
         names: vec![
             ("open", choice.name.clone()),
             ("choose", format!("{}:{index}", choice.name)),
         ],
-        holds: vec![if index == choice.selected {
-            "chosen"
-        } else {
-            "other"
-        }],
+        holds: vec![
+            if index == choice.selected {
+                "chosen"
+            } else {
+                "other"
+            },
+            if choice.refused.contains_key(&index) {
+                "refused"
+            } else {
+                "allowed"
+            },
+        ],
         at: index,
         ..Item::default()
     };
@@ -261,28 +335,56 @@ fn draw(
     }
 }
 
-/// What a choice needs once its buttons are there: they wait as it does, and Tab stops once on radio buttons.
+/// What a choice needs once its buttons are there: they wait as it does, those of what is refused too, and Tab stops
+/// once on radio buttons.
 fn ready(world: &mut World, of: Entity) {
     let Some(choice) = world.get::<UiChoice>(of) else {
         return;
     };
-    let radio = choice.radio;
+    let (radio, refused) = (choice.radio, choice.refused.clone());
     if radio {
         choice::rove(world, of);
     }
-    if world.get::<InteractionDisabled>(of).is_none() {
-        return;
-    }
-    let buttons = if radio {
+    let waits = world.get::<InteractionDisabled>(of).is_some();
+    let buttons: Vec<(Entity, bool)> = if radio {
         choice::buttons(world, of)
             .into_iter()
-            .map(|(_, button)| button)
+            .map(|(index, button)| (button, waits || refused.contains_key(&index)))
             .collect()
     } else {
-        vec![choice::takes_keyboard(world, of)]
+        vec![(choice::takes_keyboard(world, of), waits)]
     };
-    for button in buttons {
-        world.entity_mut(button).insert(InteractionDisabled);
+    for (button, waits) in buttons {
+        let is_waiting = world.get::<InteractionDisabled>(button).is_some();
+        if waits && !is_waiting {
+            world.entity_mut(button).insert(InteractionDisabled);
+        } else if !waits && is_waiting {
+            world.entity_mut(button).remove::<InteractionDisabled>();
+        }
+    }
+}
+
+/// A choice drawn already waits from now on, or no more: its buttons do as it does.
+fn waits(
+    now: On<'_, '_, Insert<InteractionDisabled>>,
+    choices: Query<'_, '_, (), With<Drawing>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let of = now.entity;
+    if choices.contains(of) {
+        commands.queue(move |world: &mut World| ready(world, of));
+    }
+}
+
+fn waits_no_more(
+    now: On<'_, '_, Remove<InteractionDisabled>>,
+    choices: Query<'_, '_, (), With<Drawing>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let of = now.entity;
+    if choices.contains(of) {
+        // Once it is gone.
+        commands.queue(move |world: &mut World| ready(world, of));
     }
 }
 
@@ -307,13 +409,14 @@ impl Sources<'_> {
 }
 
 /// About how high the choices of `popup` are together: enough to say on which side there is room.
-fn needs(popup: &Element, count: usize, theme: &UiTheme) -> f32 {
+fn needs(popup: &Element, count: usize, theme: &UiTheme, scale: f32) -> f32 {
     let height = match popup.children.first().map(|child| child.layout.height) {
-        Some(Some(Length::Px(height))) => f32::from(height),
+        Some(Some(Length::Px(height))) => f32::from(height) * scale,
         _ => theme.button_height,
     };
     let count = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
-    count * (height + f32::from(popup.layout.gap)) + 2.0 * f32::from(popup.layout.padding)
+    let around = 2.0 * f32::from(popup.layout.padding);
+    count * (height + f32::from(popup.layout.gap) * scale) + around * scale
 }
 
 fn open(
@@ -344,7 +447,8 @@ fn open(
         beside: of,
         count: choice.choices.len(),
     };
-    let shield = spawn_popup(&mut commands, parts, (&drawing.pack, popup), at, |rows| {
+    let popup = (drawing.pack.as_str(), drawing.pixels(), popup);
+    let shield = spawn_popup(&mut commands, parts, popup, at, |rows| {
         draw(rows, parts, drawing, (of, choice), Part::Popup);
     });
     commands.entity(shield).insert(Unseen);
@@ -374,7 +478,7 @@ pub(super) struct Beside {
 pub(super) fn spawn_popup(
     commands: &mut Commands<'_, '_>,
     parts: Parts<'_>,
-    (pack, popup): (&str, &Element),
+    (pack, pixels, popup): (&str, Pixels<'_>, &Element),
     at: Beside,
     fill: impl FnOnce(&mut ChildSpawnerCommands<'_>),
 ) -> Entity {
@@ -383,10 +487,10 @@ pub(super) fn spawn_popup(
         // Its rows are as wide as it.
         align_items: AlignItems::Stretch,
         height: Val::Auto,
-        ..node(&popup.layout, 1.0)
+        ..node(&popup.layout, pixels.scale)
     };
     let most = match popup.layout.height {
-        Some(Length::Px(most)) => f32::from(most),
+        Some(Length::Px(most)) => f32::from(most) * pixels.scale,
         _ => MOST,
     };
     let rows = Node {
@@ -395,7 +499,7 @@ pub(super) fn spawn_popup(
     };
     let shield = commands.spawn((popup::shield(), ChildOf(at.root))).id();
     let mut shown = commands.spawn(ChildOf(shield));
-    box_of(&mut shown, parts, pack, popup, place);
+    box_of(&mut shown, parts, (pack, pixels), popup, place);
     shown.with_children(|inside| {
         let column = spawn_list(inside, (), rows, parts.theme);
         inside.commands().entity(column).with_children(fill);
@@ -405,7 +509,7 @@ pub(super) fn spawn_popup(
         beside: at.beside,
         shown: shown.id(),
         most,
-        needs: needs(popup, at.count, parts.theme),
+        needs: needs(popup, at.count, parts.theme, pixels.scale),
     };
     commands.entity(shield).insert(over);
     shield
@@ -454,6 +558,7 @@ fn show(
                 text.0 = word.cloned().unwrap_or_default();
             }
         }
+        commands.queue(move |world: &mut World| ready(world, of));
         return;
     }
     let focused = (focus.and_then(|focus| focus.get()))
@@ -472,12 +577,17 @@ fn show(
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_observer(open).add_observer(show).add_systems(
-        Update,
-        reveal
-            .run_if(any_with_component::<Unseen>)
-            .in_set(crate::schedule::ClientSet::Motion),
-    );
+    app.add_observer(open)
+        .add_observer(show)
+        .add_observer(of_a_screen)
+        .add_observer(waits)
+        .add_observer(waits_no_more)
+        .add_systems(
+            Update,
+            reveal
+                .run_if(any_with_component::<Unseen>)
+                .in_set(crate::schedule::ClientSet::Motion),
+        );
 }
 
 #[cfg(test)]

@@ -1,7 +1,9 @@
 //! The buttons a player sees and cannot use well, for `game/menu`: out of the window, cut by what holds them, or
-//! under another. `cargo xtask menu-check` fails on one.
+//! under another or under a node that takes its clicks. `cargo xtask menu-check` fails on one.
 //!
-//! - What a scrolled column hides is right: only what it leaves in sight is judged.
+//! - What a scrolled column hides is right, if going through it shows the button whole: only what it leaves in sight is
+//!   judged for the rest.
+//! - What clicks go through (`Pickable::IGNORE`) covers nothing.
 //! - Two buttons are compared in the same layer alone: a list that opens, a question or a message over a menu
 //!   covers its buttons on purpose. A layer begins at a node with a `ZIndex` or a `GlobalZIndex` of its own.
 //! - A button is not under one that is in it.
@@ -12,6 +14,7 @@ use bevy::ui::{ComputedStackIndex, ComputedUiRenderTargetInfo, OverflowAxis, UiG
 use serde::Serialize;
 
 use crate::ui::button::UiButton;
+use crate::ui::origin::DrawnFrom;
 
 /// In the window's own pixels: the layout rounds to one.
 const TOLERANCE: f32 = 1.0;
@@ -41,9 +44,14 @@ pub struct Buttons<'w, 's> {
         'w,
         's,
         (
+            Entity,
             &'static Node,
             &'static ComputedNode,
             &'static UiGlobalTransform,
+            &'static ComputedStackIndex,
+            &'static InheritedVisibility,
+            Option<&'static Pickable>,
+            Option<&'static DrawnFrom>,
         ),
     >,
     layers: Query<'w, 's, (Option<&'static ZIndex>, Option<&'static GlobalZIndex>)>,
@@ -75,10 +83,13 @@ impl Buttons<'_, '_> {
             if !visible.get() {
                 continue;
             }
+            let name = button.name.as_str();
+            if !self.is_reached(entity) {
+                tell(name, "no scrolling shows it whole".to_owned());
+            }
             let Some((place, is_cut)) = self.in_sight(entity) else {
                 continue;
             };
-            let name = button.name.as_str();
             if is_cut {
                 tell(name, "cut by what holds it".to_owned());
             }
@@ -109,10 +120,57 @@ impl Buttons<'_, '_> {
             });
             if let Some(over) = over {
                 tell(under.name, format!("under `{}`", over.name));
+            } else if let Some(over) = self.covering(under) {
+                tell(under.name, format!("under {over}"));
             }
         }
         found.sort();
         found
+    }
+
+    /// Whether the columns that scroll around `entity` can show it whole.
+    fn is_reached(&self, entity: Entity) -> bool {
+        let Some(place) = self.place(entity) else {
+            return true;
+        };
+        self.above(entity).all(|above| {
+            let (Ok((_, node, laid, ..)), Some(holder)) =
+                (self.nodes.get(above), self.place(above))
+            else {
+                return true;
+            };
+            // Where it is in all that the column holds, from its beginning.
+            let from = place.min - holder.min + laid.scroll_position;
+            let to = from + place.size();
+            let all = laid.content_size.max(laid.size());
+            let along = |axis: OverflowAxis, from: f32, to: f32, shown: f32, all: f32| {
+                axis != OverflowAxis::Scroll
+                    || to - from <= shown + TOLERANCE && from >= -TOLERANCE && to <= all + TOLERANCE
+            };
+            let Overflow { x, y } = node.overflow;
+            along(x, from.x, to.x, laid.size().x, all.x)
+                && along(y, from.y, to.y, laid.size().y, all.y)
+        })
+    }
+
+    /// What takes the clicks at the middle of `under` that is no button: where it comes from.
+    fn covering(&self, under: &Seen<'_>) -> Option<String> {
+        let middle = under.place.center();
+        self.nodes.iter().find_map(|node| {
+            let (entity, _, _, _, stack, visible, picked, from) = node;
+            let covers = stack.0 > under.stack
+                && visible.get()
+                && picked.is_none_or(|picked| picked.should_block_lower)
+                && !self.buttons.contains(entity)
+                && self.place(entity)?.contains(middle)
+                && self.in_sight(entity)?.0.contains(middle)
+                && self
+                    .above(entity)
+                    .all(|above| !self.buttons.contains(above))
+                && self.layer(entity) == under.layer;
+            let what = from.map_or("a node of the program", |from| from.0.path.as_str());
+            covers.then(|| what.to_owned())
+        })
     }
 
     /// What is in sight of the node `entity`, and whether anything but a scrolled column cuts it. `None` for one without a
@@ -121,7 +179,8 @@ impl Buttons<'_, '_> {
         let mut place = self.place(entity)?;
         let mut is_cut = false;
         for above in self.above(entity) {
-            let (Ok((node, ..)), Some(holder)) = (self.nodes.get(above), self.place(above)) else {
+            let (Ok((_, node, ..)), Some(holder)) = (self.nodes.get(above), self.place(above))
+            else {
                 continue;
             };
             let Overflow { x, y } = node.overflow;
@@ -146,7 +205,7 @@ impl Buttons<'_, '_> {
     }
 
     fn place(&self, entity: Entity) -> Option<Rect> {
-        let (_, node, at) = self.nodes.get(entity).ok()?;
+        let (_, _, node, at, ..) = self.nodes.get(entity).ok()?;
         let place = Rect::from_center_size(at.translation, node.size());
         (!place.is_empty()).then_some(place)
     }
