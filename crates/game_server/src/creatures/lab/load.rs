@@ -467,6 +467,7 @@ fn all_live(
         sneaks: false,
         is_nothing: true,
         lit: None,
+        holds: None,
     };
     let runs_in = Met {
         loud: RUN_HEARD,

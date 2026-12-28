@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v69 — 2026-12-28
+
+- What a player does to a creature (ADR 0102). A variant appended to `ClientIntent`: 20, `UseOn { tick, item, creature }`, a varint of 32 bits, an option of a varint of 16 bits, a varint of 32 bits. No answer: the creature's own events tell what comes of it.
+- A variant appended to `CreaturesToClient`: 1, `Takes { kind, items, bare }`, a string, a count of varints of 16 bits, 256 at most, and one raw byte, 0 or 1. It comes before the first creature of a kind on which something may be used.
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` and `edit_messages__golden_wire_format` (two lines added to each); `PROTOCOL_VERSION` 69: the LAN token request's and announcement's version byte becomes `45` (`tests/lan_golden.rs`).
+
 ## v68 — 2026-12-28
 
 - How an item strikes (ADR 0101). In the registry snapshot, each item ends with an option of its `strikes`, after whether it spares blocks: `reach`, a zigzag varint of 32 bits in 1/4096 of a block, `chain_ms`, a varint of 32 bits, then a count of blows, 1 to 8, each its `arc` in degrees, a varint of 16 bits, `every_ms` and `lands_ms`, varints of 32 bits. The client refuses values a pack could not say. What a blow takes, how many it strikes and how it pushes are the server's alone. `CONTENT_HASH_VERSION` 37.

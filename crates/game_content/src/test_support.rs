@@ -199,6 +199,23 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
     .expect("the shipped packs load")
 }
 
+/// The tags of the items of the shipped packs, which are `loaded`.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): the shipped tags always load, which \
+              `game_content`'s own tests check"
+)]
+pub fn shipped_item_tags(loaded: &crate::blocks::LoadedPacks) -> crate::items::ItemTags {
+    let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
+    let tags = crate::items::ItemTagSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_ITEM_TAG_FILES,
+    };
+    crate::items::load_item_tags(&[tags], loaded).expect("the shipped tags load")
+}
+
 /// The recipes of the shipped packs, on the items of [`shipped`].
 #[must_use]
 #[expect(
@@ -209,12 +226,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
 pub fn shipped_recipes() -> crate::recipes::RecipeTable {
     let loaded = shipped();
     let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
-    let tags = crate::items::ItemTagSource {
-        dir: GAME_DIR,
-        manifest: &manifest,
-        files: &GAME_ITEM_TAG_FILES,
-    };
-    let tags = crate::items::load_item_tags(&[tags], &loaded).expect("the shipped tags load");
+    let tags = shipped_item_tags(&loaded);
     let source = crate::recipes::RecipeSource {
         dir: GAME_DIR,
         manifest: &manifest,
@@ -240,7 +252,10 @@ pub fn shipped_creatures() -> crate::creatures::PackCreatures {
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };
-    crate::creatures::load_creatures(&[source], &shipped()).expect("the shipped creatures load")
+    let loaded = shipped();
+    let items = shipped_item_tags(&loaded);
+    crate::creatures::load_creatures(&[source], &loaded, &items)
+        .expect("the shipped creatures load")
 }
 
 /// What the skies of the shipped packs look like, by name.

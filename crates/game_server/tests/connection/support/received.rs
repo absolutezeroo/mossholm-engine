@@ -85,8 +85,13 @@ pub(crate) fn drain_creatures(
     mut told: ResMut<'_, CreaturesReceived>,
 ) {
     for mut receiver in &mut receivers {
-        for CreaturesToClient::Events { events } in receiver.receive() {
-            told.0.extend_from_slice(events.as_slice());
+        for message in receiver.receive() {
+            match message {
+                CreaturesToClient::Events { events } => {
+                    told.0.extend_from_slice(events.as_slice());
+                }
+                CreaturesToClient::Takes { .. } => {}
+            }
         }
     }
 }

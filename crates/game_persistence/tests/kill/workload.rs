@@ -324,6 +324,7 @@ impl Workload {
                     value: self.creatures_rng.below(100_000) as i32,
                 })
                 .into(),
+            trusts: Vec::new(),
         }
     }
 

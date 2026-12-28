@@ -310,6 +310,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
     **One prey a hunt**: a hungry wolf at dusk, two does: aim at the wolf and `/why`: "stalk", "about" which. Drive the other
     doe between them: it goes on after the first.
+    **Fed by hand** (step V7a, ADR 0102), neither built nor tested yet. A hoe on grass, a dozen times: it leaves dirt and gives hay,
+    sometimes seeds; are their pictures good, and is it too much or too little (`loot/cut_grass.ron`)? `/creature sheep 1`, hay in hand, walk slowly: it comes
+    after you. Use the hay on it: one goes, it turns to you and eats. Again until it looks away: nothing more is taken. `/why` on it says how much it
+    trusts you, and what it takes. Fed some six times it no longer runs from you; with an empty hand, stroke it. A friend beside you is still
+    a stranger to it. Leave the world, come back: it knows you. Run at it, or feed it while it flees: it flees. Seeds do for the hen, an apple for
+    the pig, nothing for the wolf. With a block or bread in hand beside it, you build and eat as before. How long until it trusts you: too long, too short
+    (`trust` in `creatures/sheep.ron`)?
 11zp. **A tool that is mended** (`mends`), neither built nor tested yet. Wear a wooden pickaxe out: it stays in its slot
     and mines as a hand. Lay it in the grid with any planks: it comes back with a quarter of its uses. The book has a
     "Mending" tab; a tool with all its uses is told as not worn yet. `/repair` gives all back at once. Is a quarter

@@ -695,6 +695,15 @@ loaded leaves the piece for its next chunk. `LandGiven` is recorded with the cre
 full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
+**What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
+`TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
+player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
+hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::spend` or `take_uses`), and only then done
+(`Mind::touched`): gauges, trust, and the deed that it asks for, which the next thought begins (`do_what_is_wanted`) unless one of a higher rank is on. The creature's row is
+recorded in the same frame as the item, so both are in one batch. No rule that fits is no refusal. Trust is `Inner::trusts`: 8 players at most, saved with
+the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
+Tests: `touched/tests.rs`, `mind/tests.rs`.
+
 `Creatures::remove` is the end of one, its row with it.
 
 ### Stacks lying in the world

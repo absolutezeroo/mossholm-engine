@@ -8,8 +8,8 @@
 mod wire;
 
 use game_protocol::{
-    ClientIntent, Edit, EditResult, EmoteName, MAX_EMOTE_NAME_BYTES, PlaceAim, VIEW_DISTANCE_MAX,
-    VIEW_DISTANCE_MIN, WorldToClient,
+    ClientIntent, CreatureId, Edit, EditResult, EmoteName, MAX_EMOTE_NAME_BYTES, PlaceAim,
+    VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, ItemTypeId};
 use proptest::prelude::*;
@@ -186,6 +186,19 @@ proptest! {
     }
 
     #[test]
+    fn use_on_roundtrip(
+        tick in any::<u32>(),
+        item in proptest::option::of(any::<u16>()),
+        creature in any::<u32>(),
+    ) {
+        let (item, creature) = (item.map(ItemTypeId), CreatureId(creature));
+        let msg = ClientIntent::UseOn { tick, item, creature };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -271,12 +284,16 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 20 does not exist (yet; 19 is `ScreenConfirm`, the last).
+    // ClientIntent variant 21 does not exist (yet; 20 is `UseOn`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[21, 0, 0, 0, 0]).is_err());
+    // An item that is neither, and a creature cut off.
+    assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 2, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 1, 0]).is_err());
     // A block that is neither, and one cut short.
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 1, 0, 0]).is_err());
@@ -569,6 +586,22 @@ fn golden_wire_format() {
                 tick: 1000,
                 item: ItemTypeId(300),
                 at: None,
+            },
+        ),
+        (
+            "use item 300 on the creature 5",
+            ClientIntent::UseOn {
+                tick: 1000,
+                item: Some(ItemTypeId(300)),
+                creature: CreatureId(5),
+            },
+        ),
+        (
+            "use an empty hand on the creature 300",
+            ClientIntent::UseOn {
+                tick: 1000,
+                item: None,
+                creature: CreatureId(300),
             },
         ),
     ];

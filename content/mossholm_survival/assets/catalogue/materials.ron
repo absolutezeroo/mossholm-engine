@@ -2,5 +2,5 @@
 (
     icon: "iron_ingot",
     order: 70,
-    items: ["stick", "coal", "charcoal", "raw_*", "*_ingot", "bowl", "glass_bottle", "crystal_bud"],
+    items: ["stick", "hay", "seeds", "coal", "charcoal", "raw_*", "*_ingot", "bowl", "glass_bottle", "crystal_bud"],
 )

@@ -129,7 +129,12 @@ fn read(
     let touch = TouchRules::new(&rules.touch, &rules.harms, blocks);
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
     let hurts = what_hurts(blocks, (&flow, &touch));
-    let kinds = Kinds::new(&content.creatures, Some(&bodies), Some(blocks), &hurts);
+    let kinds = Kinds::new(
+        &content.creatures,
+        Some(&bodies),
+        (Some(blocks), Some(&content.items)),
+        &hurts,
+    );
     let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
     Ok((kinds, bodies, day))
 }
@@ -315,7 +320,9 @@ fn report(
 ) -> KindReport {
     let whole = (ticks * these.len().max(1) as u64) as f32;
     let whole_days = these.len().max(1) as f32 * days;
-    let deeds = rules.does.iter().enumerate().map(|(index, deed)| {
+    // Nobody is there to ask for the others.
+    let does = rules.does.iter().enumerate();
+    let deeds = does.filter(|(_, deed)| !deed.asked).map(|(index, deed)| {
         let of = these.iter().filter_map(|lived| lived.deeds.get(index));
         let (at_it, begun) = of.fold((0, 0), |all, one| (all.0 + one.0, all.1 + one.1));
         DeedReport {

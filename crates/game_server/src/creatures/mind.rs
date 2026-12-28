@@ -11,6 +11,7 @@
 mod route;
 mod says;
 mod steps;
+mod touched;
 
 use std::fmt::Write as _;
 
@@ -145,6 +146,8 @@ pub(super) struct Mind {
     gathered: Option<u64>,
     says: Says,
     aside: Aside,
+    /// A deed that somebody's use of something on it asks for, and who.
+    wanted: Option<(usize, Other)>,
 }
 
 /// Who is near a creature, gathered as it is to look about it.
@@ -278,6 +281,7 @@ impl Mind {
             gathered: None,
             says: Says::default(),
             aside: Aside::default(),
+            wanted: None,
         }
     }
 
@@ -343,6 +347,7 @@ impl Mind {
             self.stands_in(about.over, now);
         }
         self.heeds(ask);
+        self.do_what_is_wanted(ask, &mut input);
         if let Some(mut doing) = self.doing.take() {
             let lasts = |deed: &&Deed| {
                 (deed.lasts.as_ref()).is_none_or(|lasts| ask.holds(lasts, &self.inner))
@@ -395,7 +400,7 @@ impl Mind {
             };
             // What it is at goes on if this one cannot be begun, by the way it goes.
             let route = std::mem::take(&mut self.route);
-            if self.begin(index, deed, ask, &mut begun) == Goes::On {
+            if self.begin((index, deed), None, ask, &mut begun) == Goes::On {
                 *input = begun;
                 return true;
             }
@@ -540,6 +545,7 @@ impl Mind {
                 (None, None) => false,
             };
             if too_low
+                || deed.asked
                 || *rested > ask.now
                 || (swims && !deed.steps.first().is_some_and(Step::goes))
             {
@@ -557,7 +563,9 @@ impl Mind {
             may.push((index, deed, weight));
         }
         if may.is_empty() && swims && above.is_none() {
-            let wanders = |deed: &Deed| matches!(deed.steps.first(), Some(Step::Wander { .. }));
+            let wanders = |deed: &Deed| {
+                !deed.asked && matches!(deed.steps.first(), Some(Step::Wander { .. }))
+            };
             may.extend(
                 (does.iter().enumerate())
                     .filter(|(_, deed)| wanders(deed))
@@ -635,6 +643,7 @@ impl Mind {
                 far(&known.met)
             ));
         }
+        self.why_trusts(ask, &name, &mut lines);
         let current = self.doing.map(|doing| doing.deed);
         for ((index, deed), rested) in rules
             .does
@@ -649,7 +658,9 @@ impl Mind {
             let unmet =
                 |test: Option<&Test>| test.is_some_and(|test| !ask.holds(test, &self.inner));
             // Writing to a `String` never fails.
-            let _ = if rested > ask.now {
+            let _ = if deed.asked {
+                write!(line, "begins when it is asked")
+            } else if rested > ask.now {
                 write!(line, "rests {}", seconds(rested - ask.now))
             } else if unmet(deed.when.as_ref()) {
                 write!(line, "its `when` does not hold")

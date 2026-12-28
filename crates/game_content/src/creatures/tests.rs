@@ -3,10 +3,11 @@
 use super::*;
 use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
+use crate::items::{ItemTagSource, load_item_tags};
 use crate::pack::parse_manifest;
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
-    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,
+    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped, shipped_item_tags,
 };
 use crate::worldgen::load_worldgen;
 
@@ -43,6 +44,11 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
             ("hay.ron", r#"(color: (9, 9, 1), tags: ["mymod:pasture"])"#),
         ],
         tag_files: &[("pasture.ron", "()")],
+        item_files: &[
+            ("root.ron", r#"(tags: ["mymod:fodder"])"#),
+            ("leaf.ron", r#"(tags: ["mymod:fodder"])"#),
+            ("comb.ron", "()"),
+        ],
         body_files: &[("walker.ron", "()")],
         ..engine
     };
@@ -58,7 +64,13 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         ],
         spawns,
     };
-    load_creatures(&[source], &loaded).map_err(|error| match error {
+    let items = ItemTagSource {
+        dir: "content/mymod",
+        manifest: &manifest,
+        files: &[("fodder.ron", "()")],
+    };
+    let items = load_item_tags(&[items], &loaded).expect("the tags load");
+    load_creatures(&[source], &loaded, &items).map_err(|error| match error {
         LoadError::Invalid(errors) => {
             let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
             errors.join("\n")
@@ -533,6 +545,90 @@ fn each_rule_of_a_file_is_told() {
     }
 }
 
+/// Tags of items come out as their members; what a rule names is whole, and one it asks for is there.
+#[test]
+fn what_is_done_to_a_creature_is_read_whole() {
+    let creatures = load(&[(
+        "pet.ron",
+        r##"(body: "walker", gauges: { "hunger": (max: 100) }, senses: (sees: (range: 9)),
+            feels: [(of: stranger(30), gauge: "hunger", within: 4, each_s: 1)],
+            does: [
+                (name: "comes", do: approach(who: holding(["#fodder", "comb"]), stops: 2),
+                    when: knows(who: trusted(12.5))),
+                (name: "chew", asked: true, do: stand(s: 1)),
+            ],
+            takes: [
+                (name: "fed", of: ["#fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
+                    gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
+                (name: "stroked", trusts: 10, trust: 0.5),
+            ])"##,
+    )])
+    .unwrap();
+    let pet = creatures.get("mymod:pet").unwrap();
+    assert_eq!(pet.feels[0].of, Who::Stranger(30_000));
+    let named = |names: &[&str]| {
+        names
+            .iter()
+            .map(|&name| name.to_owned())
+            .collect::<Vec<_>>()
+    };
+    let held = Who::Holding(named(&["mymod:comb", "mymod:leaf", "mymod:root"]));
+    assert!(matches!(&pet.does[0].step, Step::Approach { who, .. } if *who == held));
+    let [fed, stroked] = &pet.takes[..] else {
+        panic!("{:?}", pet.takes);
+    };
+    assert_eq!(fed.of, named(&["mymod:leaf", "mymod:root"]));
+    let hunger = TakesGauge {
+        gauge: "mymod:hunger".to_owned(),
+        by: 30_000,
+    };
+    assert_eq!(
+        (fed.takes, fed.trust, &fed.gauges[..]),
+        (1, 5000, &[hunger][..])
+    );
+    assert_eq!((stroked.trusts, stroked.trust), (10_000, 500));
+    assert!(stroked.of.is_empty() && stroked.does.is_none());
+}
+
+#[test]
+fn a_rule_that_does_nothing_sound_is_refused() {
+    let plain = r#"senses: (hears: 1), gauges: { "hunger": (max: 100) }, does: [(name: "a", do: stand(s: 1))]"#;
+    let takes = |rule: &str| format!(r#"(body: "walker", {plain}, takes: [{rule}])"#);
+    for (text, said) in [
+        (takes(r#"(name: "A b")"#), "`takes`: `A b`"),
+        (takes(r#"(name: "a"), (name: "a")"#), "two are named `a`"),
+        (takes(r#"(name: "a", takes: 1)"#), "an empty hand"),
+        (takes(r#"(name: "a", of: ["leaf"], takes: 65)"#), "is 65"),
+        (
+            takes(r#"(name: "a", of: ["ghost"])"#),
+            "no pack has the item",
+        ),
+        (takes(r##"(name: "a", of: ["#ghosts"])"##), "of items"),
+        (takes(r#"(name: "a", trusts: 101)"#), "`takes.a.trusts`"),
+        (takes(r#"(name: "a", trust: -101)"#), "`takes.a.trust`"),
+        (
+            takes(r#"(name: "a", gauges: [(gauge: "thirst", by: 1)])"#),
+            "it has no gauge",
+        ),
+        (
+            takes(r#"(name: "a", gauges: [(gauge: "hunger", by: 0)])"#),
+            "changes nothing",
+        ),
+        (takes(r#"(name: "a", does: "b")"#), "it has no deed `b`"),
+        (
+            takes(r#"(name: "a", when: knows(who: trusted(0)))"#),
+            "a trust of 0",
+        ),
+        (
+            r#"(body: "walker", does: [(name: "a", asked: true, do: stand(s: 1))])"#.to_owned(),
+            "no rule of `takes` asks for it",
+        ),
+    ] {
+        let error = load(&[("a.ron", &text)]).unwrap_err();
+        assert!(error.contains(said), "{said}: {error}");
+    }
+}
+
 /// Each shipped creature loads, has a body of its own, needs, senses and something to do.
 #[test]
 fn the_shipped_creatures_load() {
@@ -545,7 +641,7 @@ fn the_shipped_creatures_load() {
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };
-    let creatures = load_creatures(&[source], &loaded).unwrap();
+    let creatures = load_creatures(&[source], &loaded, &shipped_item_tags(&loaded)).unwrap();
     assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
     for (name, creature) in creatures.iter() {
         assert_eq!(creature.body, name);
@@ -679,7 +775,7 @@ fn the_shipped_creatures_come_from_the_land() {
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };
-    let creatures = load_creatures(&[source], &loaded).unwrap();
+    let creatures = load_creatures(&[source], &loaded, &shipped_item_tags(&loaded)).unwrap();
     for (name, _) in creatures.iter() {
         let from = creatures.spawns().find(|(_, spawn)| spawn.creature == name);
         assert!(from.is_some(), "{name}");

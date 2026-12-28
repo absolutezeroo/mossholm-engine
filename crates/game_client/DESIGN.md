@@ -702,6 +702,11 @@ on `ComputeTaskPool`'s threads. The server's `Does` says where one is and what i
 where it was drawn fades as for stacks, and so does a step of the ground, which the simulation takes in one tick. An
 edit's prediction asks their boxes (`Creatures::boxes`), as the server does.
 
+**A press on one** (ADR 0102). `aim::TargetedCreature` is the nearest under the crosshair where it is drawn, before the block aimed at and
+within reach (`Creatures::aimed`). `net::CreaturesTake` keeps what the server said each kind takes. A press of use with one of these in hand
+(`player/control/touching.rs`) goes to the creature as `ClientIntent::UseOn`, before all else a press does; with anything else it is
+as if no creature were there. Nothing is predicted but the arm.
+
 `creatures/looks.rs` holds the packs' `assets/creatures/`, read as the looks of statuses are (start, F3+A, a world
 entered). `character/creatures.rs` draws the nearest within the section `creatures` of `client.ron`: an entity for each,
 turned to the heading of its input, its model under it. A kind's model is loaded once; without a look, or when it does

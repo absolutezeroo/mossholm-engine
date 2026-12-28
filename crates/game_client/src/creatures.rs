@@ -124,6 +124,29 @@ impl Creatures {
         })
     }
 
+    /// The nearest whose body, where it is drawn, the ray from `from` towards `way` meets before `most` blocks, no
+    /// farther than `reach` from `eye`.
+    pub fn aimed(
+        &self,
+        (from, way, most): (Vec3, Vec3, f32),
+        (eye, reach): (Vec3, f32),
+        bodies: &Bodies,
+    ) -> Option<CreatureId> {
+        let met = self.all.iter().filter_map(|(&id, creature)| {
+            let body = bodies.of(Some(&creature.held()));
+            let aabb = body.aabb(creature.state.pos);
+            let drawn = creature.drawn(self.turns.part_of(id.0));
+            let off = drawn - sub_block_to_vec3(creature.state.pos);
+            let [min, max] = [aabb.min, aabb.max].map(|corner| sub_block_to_vec3(corner) + off);
+            if eye.distance(eye.clamp(min, max)) > reach {
+                return None;
+            }
+            let far = enters((from, way), (min, max))?;
+            (far < most).then_some((far, id))
+        });
+        (met.min_by(|(one, _), (other, _)| one.total_cmp(other))).map(|(_, id)| id)
+    }
+
     /// What the server says happened. A creature it did not tell of, or one it says is where none may be, is
     /// left out. `players`: who is there, and where.
     fn told<P>(&mut self, event: CreatureEvent, players: impl Fn() -> P)
@@ -280,6 +303,16 @@ impl Creature {
             Vec3::ZERO
         };
     }
+}
+
+/// How far along the ray from `from` towards `way` it enters the box from `min` to `max`, 0 from inside.
+fn enters((from, way): (Vec3, Vec3), (min, max): (Vec3, Vec3)) -> Option<f32> {
+    // Along an axis it does not go, both are infinite, on the same side of it when it is outside: it enters after it
+    // leaves.
+    let (one, other) = ((min - from) / way, (max - from) / way);
+    let enters = one.min(other).max_element().max(0.0);
+    let leaves = one.max(other).min_element();
+    (enters <= leaves).then_some(enters)
 }
 
 /// The one of `players` nearest to `place`, within [`LOOKED_WITHIN`].

@@ -7,9 +7,9 @@ mod wire;
 use game_protocol::{
     ActName, BoundedList, CreatureEvent, CreatureId, CreatureName, CreatureState,
     CreaturesToClient, Looked, MAX_ACT_NAME_BYTES, MAX_CONTENT_NAME_BYTES, MAX_CREATURE_EVENTS,
-    MoveInput, WirePosture,
+    MAX_TAKEN_ITEMS, MoveInput, WirePosture,
 };
-use game_voxel::SubBlockPos;
+use game_voxel::{ItemTypeId, SubBlockPos};
 use proptest::prelude::*;
 use wire::{encode, hex};
 
@@ -34,6 +34,18 @@ fn kind(name: &str) -> CreatureName {
 #[expect(clippy::unwrap_used, reason = "test helper: the name is one")]
 fn act(name: &str) -> ActName {
     ActName::new(name).unwrap()
+}
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper: the count is checked by the caller"
+)]
+fn takes(name: &str, items: &[u16], bare: bool) -> CreaturesToClient {
+    CreaturesToClient::Takes {
+        kind: kind(name),
+        items: BoundedList::new(items.iter().map(|&item| ItemTypeId(item)).collect()).unwrap(),
+        bare,
+    }
 }
 
 fn place() -> impl Strategy<Value = SubBlockPos> {
@@ -131,6 +143,18 @@ proptest! {
         prop_assert_eq!(postcard::from_bytes::<CreaturesToClient>(&bytes).unwrap(), message);
     }
 
+    #[test]
+    fn what_a_kind_takes_round_trips(
+        name in "[a-z]{1,8}:[a-z_]{1,8}",
+        items in prop::collection::vec(any::<u16>(), 0..=MAX_TAKEN_ITEMS),
+        bare in any::<bool>(),
+    ) {
+        let message = takes(&name, &items, bare);
+        let bytes = encode(&message);
+        prop_assert!(bytes.len() <= CreaturesToClient::takes_bytes(items.len()));
+        prop_assert_eq!(postcard::from_bytes::<CreaturesToClient>(&bytes).unwrap(), message);
+    }
+
     /// Arbitrary bytes never panic.
     #[test]
     fn arbitrary_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..256)) {
@@ -183,6 +207,21 @@ fn the_events_are_bounded() {
     );
 }
 
+/// What a kind takes is one packet too, and counts for what the largest takes.
+#[test]
+fn what_a_kind_takes_is_bounded() {
+    let name = format!("a:{}", "b".repeat(MAX_CONTENT_NAME_BYTES - 2));
+    let bytes = encode(&takes(&name, &[u16::MAX; MAX_TAKEN_ITEMS], true));
+    assert!(bytes.len() <= MAX_ENCODED_SIZE, "{} bytes", bytes.len());
+    assert_eq!(bytes.len(), CreaturesToClient::takes_bytes(MAX_TAKEN_ITEMS));
+    // One item more than there may be: 257, on two bytes as 256 is.
+    let mut more = encode(&takes("a:b", &[1; MAX_TAKEN_ITEMS], true));
+    assert_eq!(more[5..7], [0x80, 0x02]);
+    more[5] = 0x81;
+    more.insert(7, 1);
+    assert!(postcard::from_bytes::<CreaturesToClient>(&more).is_err());
+}
+
 /// What an event counts against a link's budget is what the largest like it takes.
 #[test]
 fn no_event_takes_more_than_it_counts_for() {
@@ -215,7 +254,9 @@ fn no_event_takes_more_than_it_counts_for() {
 fn what_no_server_says_is_refused() {
     let refused = |bytes: &[u8]| postcard::from_bytes::<CreaturesToClient>(bytes).is_err();
     // An unknown message, an unknown event, one cut short.
-    assert!(refused(&[1, 0]));
+    assert!(refused(&[2, 0]));
+    // A kind without a name takes nothing.
+    assert!(refused(&[1, 0, 0, 0]));
     assert!(refused(&[0, 1, 5, 1]));
     assert!(refused(&[0, 1, 2]));
     // A kind that is no `pack:name`.
@@ -323,6 +364,11 @@ fn golden_wire_format() {
                 call: act("alarm"),
             }]),
         ),
+        (
+            "my_mod:deer takes the items 4 and 300, and no empty hand",
+            takes("my_mod:deer", &[4, 300], false),
+        ),
+        ("a:b takes an empty hand", takes("a:b", &[], true)),
     ];
     let dump: String = (messages.iter())
         .map(|(name, message)| format!("{name}: {}\n", hex(message)))

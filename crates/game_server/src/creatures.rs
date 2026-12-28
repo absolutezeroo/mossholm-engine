@@ -10,7 +10,7 @@
 //! What a creature does is worked out from its number, the ticks and what is around it, in the order of the
 //! numbers. One that senses others looks for them in the chunks around it, among the kinds its file speaks of
 //! alone, and now and then for those of its group ([`herd`]). What one says is heard by those that heed it, at the
-//! next tick ([`calls`]). One that something stops asks for a way round it, which is looked for on
+//! next tick ([`calls`]). What players use on one is judged by its kind's file ([`touched`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
@@ -29,6 +29,7 @@ mod rules;
 mod senses;
 mod spawns;
 mod tell;
+mod touched;
 mod way;
 mod ways;
 
@@ -39,12 +40,14 @@ use bevy::prelude::*;
 use game_persistence::CreatureWrite;
 use game_protocol::{ActName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, MoveState, PlayModes, PlayerMode,
-    PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld, overlaps_solid, step_player,
+    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveState, PlayModes,
+    PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld, overlaps_solid,
+    step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::gauges::Dead;
+use crate::inventory::{Inventory, SelectedSlot};
 use crate::round_robin::round_robin;
 use crate::schedule::ServerSet;
 use crate::session::SessionPlayer;
@@ -60,6 +63,7 @@ pub(crate) use over::{Above, Over};
 use paths::{Found, search};
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
+pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
 
 /// Default and range of `creatures_most`.
@@ -746,6 +750,32 @@ impl Creatures {
         land: Land<'_>,
         over: Over<'_>,
     ) -> Option<Vec<String>> {
+        let name = |other: Other| match other {
+            Other::Player(_) => "a player".to_owned(),
+            Other::Creature(id) => (self.all.get(&id))
+                .and_then(|other| kinds.get(other.kind))
+                .map_or_else(
+                    || "one that is gone".to_owned(),
+                    |kind| kind.name.as_str().to_owned(),
+                ),
+        };
+        self.asked(id, kinds, (land, over), |creature, ask| {
+            let mut lines = creature.mind.why(ask, name);
+            if creature.thinks.is_none() {
+                lines.insert(0, "far from every player: it waits".to_owned());
+            }
+            lines
+        })
+    }
+
+    /// What `then` says of the creature `id`, given what its mind is asked with now.
+    fn asked<T>(
+        &self,
+        id: CreatureId,
+        kinds: &Kinds,
+        (land, over): (Land<'_>, Over<'_>),
+        then: impl FnOnce(&Creature, &Ask<'_>) -> T,
+    ) -> Option<T> {
         let creature = self.all.get(&id)?;
         let kind = kinds.get(creature.kind)?;
         let body = land.bodies.of(Some(&kind.body_in(creature.state.posture)));
@@ -768,20 +798,7 @@ impl Creatures {
                 over.light(land, SubBlockPos { y, ..feet }.block())
             }),
         };
-        let name = |other: Other| match other {
-            Other::Player(_) => "a player".to_owned(),
-            Other::Creature(id) => (self.all.get(&id))
-                .and_then(|other| kinds.get(other.kind))
-                .map_or_else(
-                    || "one that is gone".to_owned(),
-                    |kind| kind.name.as_str().to_owned(),
-                ),
-        };
-        let mut lines = creature.mind.why(&ask, name);
-        if creature.thinks.is_none() {
-            lines.insert(0, "far from every player: it waits".to_owned());
-        }
-        Some(lines)
+        Some(then(creature, &ask))
     }
 
     /// The nearest whose box the ray from `eyes` towards `way` meets within `reach`, both in blocks: which, and
@@ -952,6 +969,7 @@ impl Creature {
             sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
             is_nothing: false,
             lit: None,
+            holds: None,
         }
     }
 }
@@ -1068,6 +1086,7 @@ type Sensed = (
     Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static PlayerMode>,
+    (Option<&'static Inventory>, Option<&'static SelectedSlot>),
     Has<Dead>,
 );
 
@@ -1076,7 +1095,7 @@ fn step_creatures(
     (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
     clock: Option<Res<'_, WorldClock>>,
     mut above: Above<'_, '_>,
-    (players, modes): (Query<'_, '_, Sensed>, PlayModes<'_>),
+    (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     mut creatures: ResMut<'_, Creatures>,
 ) {
     let creatures = creatures.bypass_change_detection();
@@ -1100,16 +1119,23 @@ fn step_creatures(
     };
     // The dead are not there.
     let met = players.iter().filter(|(.., dead)| !dead);
-    let met = met.map(|(at, vel, movement, state, session, mode, _)| Met {
-        who: Other::Player(session.player),
-        kind: None,
-        feet: at.0,
-        eyes: bodies.of(state).eyes,
-        loud: loudness(*vel, movement),
-        sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
-        is_nothing: !modes.rules(mode).sensed,
-        lit: None,
-    });
+    let in_hand = |inventory: Option<&Inventory>, slot: Option<&SelectedSlot>| {
+        let held = inventory?.get(slot.map_or(0, |slot| slot.0))?;
+        items.as_ref()?.id_of(&held.name)
+    };
+    let met = met.map(
+        |(at, vel, movement, state, session, mode, (inventory, slot), _)| Met {
+            who: Other::Player(session.player),
+            kind: None,
+            feet: at.0,
+            eyes: bodies.of(state).eyes,
+            loud: loudness(*vel, movement),
+            sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
+            is_nothing: !modes.rules(mode).sensed,
+            lit: None,
+            holds: in_hand(inventory, slot),
+        },
+    );
     creatures.meet(met.collect(), &kinds);
     creatures.tick(&kinds, land, above.over(), limits.moved_per_tick);
 }

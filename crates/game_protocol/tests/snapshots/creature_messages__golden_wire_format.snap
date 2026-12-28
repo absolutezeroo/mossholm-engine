@@ -7,3 +7,5 @@ it goes on, swimming, then 5 is gone: 00 02 01 ac 02 80 40 ff 7f 80 20 c7 01 00 
 nothing: 00 00
 300 plays `graze`, 5 looks at the player who is there, then at 300: 00 03 03 ac 02 01 05 67 72 61 7a 65 00 03 05 00 01 00 80 40 ff 7f 80 20 03 05 00 01 01 ac 02
 300 calls `alarm`: 00 01 04 ac 02 05 61 6c 61 72 6d
+my_mod:deer takes the items 4 and 300, and no empty hand: 01 0b 6d 79 5f 6d 6f 64 3a 64 65 65 72 02 04 ac 02 00
+a:b takes an empty hand: 01 03 61 3a 62 00 01

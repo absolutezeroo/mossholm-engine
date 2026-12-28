@@ -60,7 +60,14 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     let (shipped, world) = (shipped(), field());
     let mut creatures = opened(&[], 5000);
     let id = shipped.put(&mut creatures, &world, "cow", 3, 4);
-    creatures.all.get_mut(&id).unwrap().input.yaw = 777;
+    let trusts = [game_persistence::StoredTrust {
+        player: game_protocol::PlayerId::new(1).unwrap(),
+        value: 12_000,
+        seen: 4000,
+    }];
+    let cow = creatures.all.get_mut(&id).unwrap();
+    cow.input.yaw = 777;
+    cow.mind.remembers(trusts.to_vec());
     let rows = written(&mut creatures, &shipped);
     let [(first, chunk, record)] = &rows[..] else {
         panic!("{rows:?}");
@@ -69,7 +76,7 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     assert_eq!((record.at, record.yaw), (feet(3, 0, 4), 777));
     assert_eq!((record.born, record.saved), (5000, 5000));
     assert_eq!(record.kind, "mossholm_survival:cow");
-    assert_eq!(record.gauges.len(), 2);
+    assert_eq!(record.gauges.len(), 3);
     let was = hunger(&creatures, &shipped, id);
 
     // A cow loses a quarter of a point of what fills it each second.
@@ -88,6 +95,7 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
             (creature.state.pos, creature.input.yaw),
             (feet(3, 0, 4), 777)
         );
+        assert_eq!(creature.mind.trusts(), trusts, "it knows who fed it");
         let off = was - lost - hunger(&again, &shipped, back);
         assert!(off.abs() < 50, "{off} after {away} ticks");
         // Its row says so already.
