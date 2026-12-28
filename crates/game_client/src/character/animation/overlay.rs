@@ -256,6 +256,7 @@ mod tests {
             cooldown: None,
             holds: None,
             spares_blocks: false,
+            strikes: None,
         };
         let place = clips.consume_with(&item).expect("the shipped one");
         assert!(clips.consume(place).unwrap().first_person.is_some());

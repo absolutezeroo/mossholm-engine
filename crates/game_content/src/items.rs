@@ -14,6 +14,7 @@ mod holders;
 mod load;
 mod lying;
 mod pours;
+mod strikes;
 mod tags;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,10 @@ pub use holders::{HolderItems, MAX_HOLDER_NAMES, load_holders};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
+pub use strikes::{
+    BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_STRUCK, STRIKE_REACH, StrikeBlow,
+    Strikes, StrikesRules, StrikingItems,
+};
 pub(crate) use tags::named;
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
@@ -69,6 +74,8 @@ pub struct ItemType {
     pub consumed: Option<Consumed>,
     /// What its player waits for after a use; `None` for an item used again at once.
     pub cooldown: Option<Cooldown>,
+    /// How its player strikes with it; `None`: as with a bare hand (ADR 0101).
+    pub strikes: Option<Strikes>,
     /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
     /// client is never told what is inside, so neither the snapshot nor the hash carries it.
     pub holds: Option<Holds>,
@@ -155,6 +162,8 @@ pub enum ItemError {
     BadWorn { name: String, problem: String },
     #[error("item `{name}`: `cooldown`: {problem}")]
     BadCooldown { name: String, problem: String },
+    #[error("item `{name}`: `strikes`: {problem}")]
+    BadStrikes { name: String, problem: String },
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
     LeavesNothing {
         name: String,
@@ -205,6 +214,12 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
     }
     if let Some(problem) = item.cooldown.as_ref().and_then(Cooldown::problem) {
         return Err(ItemError::BadCooldown {
+            name: name(),
+            problem,
+        });
+    }
+    if let Some(problem) = item.strikes.as_ref().and_then(Strikes::problem) {
+        return Err(ItemError::BadStrikes {
             name: name(),
             problem,
         });

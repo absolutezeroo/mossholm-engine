@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v68 — 2026-12-28
+
+- How an item strikes (ADR 0101). In the registry snapshot, each item ends with an option of its `strikes`, after whether it spares blocks: `reach`, a zigzag varint of 32 bits in 1/4096 of a block, `chain_ms`, a varint of 32 bits, then a count of blows, 1 to 8, each its `arc` in degrees, a varint of 16 bits, `every_ms` and `lands_ms`, varints of 32 bits. The client refuses values a pack could not say. What a blow takes, how many it strikes and how it pushes are the server's alone. `CONTENT_HASH_VERSION` 37.
+- No message yet: nobody strikes.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `25`); `PROTOCOL_VERSION` 68: the LAN token request's and announcement's version byte becomes `44` (`tests/lan_golden.rs`).
+
 ## v67 — 2026-12-28
 
 - What an item in hand holds is opened as a container is (ADR 0088, amended). In the registry snapshot, a screen's group of slots may be `from: Held` (a new holder, 4, after the others), and a screen has none of it beside `from: Block`: the client refuses one that has. `CONTENT_HASH_VERSION` 36.

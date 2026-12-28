@@ -12,6 +12,7 @@ mod cooldown;
 mod held;
 mod holders;
 mod lying;
+mod strikes;
 mod wear;
 
 const MOD_DIR: &str = "content/mymod";
@@ -78,6 +79,7 @@ fn a_placeable_block_makes_the_item_that_places_it() {
             cooldown: None,
             holds: None,
             spares_blocks: false,
+            strikes: None,
         }
     );
 }
@@ -196,6 +198,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
         cooldown: None,
         holds: None,
         spares_blocks: false,
+        strikes: None,
     };
     assert_eq!(
         ItemRegistry::new(vec![item("a:b", None), item("a:a", None)], &blocks),

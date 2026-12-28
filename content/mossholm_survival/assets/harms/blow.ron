@@ -1,0 +1,9 @@
+// A blow of a weapon.
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#c0392b", strength: 0.55, for_s: 0.3),
+    veil: (color: "#a01818", strength: 0.18, for_s: 0.35),
+    shake: (degrees: 2.5, for_s: 0.25),
+    particles: [(effect: "struck_chips", from: "chest", in_own_view: false)],
+    sounds: [(sound: "struck", from: "chest")],
+)

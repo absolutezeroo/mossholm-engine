@@ -619,9 +619,10 @@ As written, C5b says this, which the plan left open:
 
 ## C6: striking
 
-**ADR 0101, Proposed 2026-12-28, waits for the owner; no code before.** Where it differs from what follows, it wins: the time a blow
+**ADR 0101, accepted 2026-12-28.** Where it differs from what follows, it wins: the time a blow
 lands is the item's (`lands_s`), not the clip's; the client says how late it saw the others; `arc` and `lands_s` are sent too; creatures, which
-exist by now, are struck from the start.
+exist by now, are struck from the start; a weapon is a chain of blows. Steps: **C6a** who is struck, and the item's section; **C6b** the message and
+creatures struck, that flee, die and give; **C6c** the client's button, swing and what is seen; **C6d** the push; **C6e** between players.
 
 
 ```ron

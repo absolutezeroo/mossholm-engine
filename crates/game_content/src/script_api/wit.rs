@@ -9,8 +9,8 @@ fn kebab(name: &str) -> String {
     name.replace('_', "-")
 }
 
-/// The words of WIT itself, which a name is told from by a `%` before it.
-const WORDS: [&str; 42] = [
+/// The words of WIT that no name may be as it is written.
+pub(super) const WORDS: [&str; 43] = [
     "as",
     "async",
     "bool",
@@ -30,6 +30,7 @@ const WORDS: [&str; 42] = [
     "include",
     "interface",
     "list",
+    "map",
     "option",
     "own",
     "package",
@@ -55,8 +56,8 @@ const WORDS: [&str; 42] = [
     "world",
 ];
 
-/// The name of a field or a parameter.
-pub(super) fn label(name: &str) -> String {
+/// A name that stands alone: `%` before it says that it is one, not a word of WIT, and is no part of it.
+fn alone(name: &str) -> String {
     let name = kebab(name);
     if WORDS.contains(&name.as_str()) {
         format!("%{name}")
@@ -106,7 +107,7 @@ fn of(of: Type) -> String {
 fn record(out: &mut String, doc: &str, name: &str, fields: &[Field]) {
     let _ = writeln!(out, "    /// {doc}\n    record {name} {{");
     for field in fields {
-        let (name, of) = (label(field.name), of(field.of));
+        let (name, of) = (alone(field.name), of(field.of));
         let _ = writeln!(out, "        /// {}\n        {name}: {of},", field.doc);
     }
     out.push_str("    }\n");
@@ -233,13 +234,13 @@ pub(super) fn write() -> String {
         }
         for read in module.reads {
             let takes: Vec<String> = (read.takes.iter())
-                .map(|field| format!("{}: {}", label(field.name), of(field.of)))
+                .map(|field| format!("{}: {}", alone(field.name), of(field.of)))
                 .collect();
             let _ = writeln!(
                 out,
                 "    /// {}\n    {}: func({}) -> {};",
                 read.doc,
-                kebab(read.name),
+                alone(read.name),
                 takes.join(", "),
                 of(read.gives)
             );

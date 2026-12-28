@@ -43,17 +43,6 @@ fn every_name_is_a_name_and_is_given_once() {
     }
 }
 
-/// A field named as a word of WIT would have the whole contract refused.
-#[test]
-fn a_word_of_wit_is_escaped_as_a_name() {
-    assert_eq!(wit::label("option"), "%option");
-    assert_eq!(wit::label("from"), "%from");
-    assert_eq!(wit::label("from_slot"), "from-slot");
-    let [(_, wit), ..] = files();
-    assert!(wit.contains("        %option: string,\n"));
-    assert!(!wit.contains("        option: "));
-}
-
 #[test]
 fn the_three_files_hold_every_entry() {
     let [(_, wit), (_, luau), (_, reference)] = files();
@@ -97,6 +86,20 @@ fn the_three_files_hold_every_entry() {
     assert!(wit.contains(&format!("package mossholm-script:api@{VERSION};")));
     // No brace of a Rust format string is left: Luau reads `{{` as a table in a table.
     assert!(!luau.contains("{{") && !luau.contains("}}"));
+}
+
+/// A field named as a word of WIT is written `%word`: as it is, the whole contract would not be read.
+#[test]
+fn no_name_is_taken_for_a_word_of_the_contract() {
+    let [(_, wit), ..] = files();
+    assert!(wit.contains("        %option: string,\n"));
+    for word in super::wit::WORDS {
+        for line in wit.lines().map(str::trim_start) {
+            assert!(!line.starts_with(&format!("{word}:")), "{line}");
+        }
+        assert!(!wit.contains(&format!("({word}: ")), "{word}");
+        assert!(!wit.contains(&format!(", {word}: ")), "{word}");
+    }
 }
 
 #[test]

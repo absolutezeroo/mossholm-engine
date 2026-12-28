@@ -150,6 +150,8 @@ impl ContentRules {
             consumed,
             held,
             holders,
+            // Read by nothing yet: who is struck comes with the message that says one strikes (ADR 0101).
+            striking: _,
             lying,
             scripted,
             containers,

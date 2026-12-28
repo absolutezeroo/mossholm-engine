@@ -4,6 +4,12 @@
         max: 250,
         mends: [(with: "mossholm_survival:iron_ingot", percent: 25, at: ["mossholm_survival:crafting"])],
     ),
+    // Two quick cuts, then a wide one.
+    strikes: (harm: "mossholm_survival:blow", blows: [
+        (amount: 5, every_s: 0.5, arc: 50, push: 3),
+        (amount: 5, every_s: 0.5, arc: 50, push: 3),
+        (amount: 7, every_s: 0.8, lands_s: 0.25, arc: 110, most: 3, push: 6),
+    ]),
     // Where blocks go at once, one swung at a creature leaves the wall behind it.
     spares_blocks: true,
     tags: ["mossholm_survival:swords"],
