@@ -8,6 +8,7 @@ use super::super::senses::Met;
 use super::super::tests::{self, MORNING, Shipped, feet, field, shipped};
 use super::*;
 use crate::inventory::{Inventory, InventoryLimits, ItemIds};
+use crate::protected::{Area, AreaRules};
 use crate::world::ChunkSaves;
 
 const HAY: &str = "mossholm_survival:hay";
@@ -256,7 +257,7 @@ fn two_presses_at_once_are_one() {
 #[test]
 fn what_a_client_may_not_do_is_refused() {
     type Change = fn(&mut Game);
-    let changes: [(&str, Change); 6] = [
+    let changes: [(&str, Change); 9] = [
         ("dead", |game| {
             let dead = Dead::default();
             game.app.world_mut().entity_mut(game.player).insert(dead);
@@ -284,6 +285,24 @@ fn what_a_client_may_not_do_is_refused() {
         ("another in hand", |game| {
             let mut entity = game.app.world_mut().entity_mut(game.player);
             entity.insert(SelectedSlot(3));
+        }),
+        ("in an area of others", |game| {
+            let rules = AreaRules {
+                usable: false,
+                harmless: false,
+            };
+            let corners = (BlockPos::new(-1, -1, -1), BlockPos::new(1, 2, 1));
+            let mut areas = Areas::default();
+            assert!(areas.protect(1, "ns", "pen", Area::new(corners.0, corners.1, &[2], rules)));
+            game.app.insert_resource(areas);
+        }),
+        ("without the right to interact", |game| {
+            let mut link = game.app.world_mut().entity_mut(game.link);
+            link.remove::<Rights>();
+        }),
+        ("while nothing can be saved", |game| {
+            let mut saves = game.app.world_mut().resource_mut::<ChunkSaves>();
+            saves.halt("a test");
         }),
     ];
     for (what, change) in changes {
