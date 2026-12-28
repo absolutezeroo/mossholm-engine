@@ -48,7 +48,7 @@ for these actions. Amends ADR 0020 (the name of a world) and ADR 0079 (the eleme
 - The copy asks its own questions again: a consent is for one world.
 - While it lasts, Solo's other actions wait, as for any request today, and a line says so. Closing the game leaves nothing (above). No bar and no Cancel at first: `VACUUM INTO` tells
   nothing of its progress.
-- Done: `PlayerMessage::WorldCopied`, the focus on the copy, first in the list.
+- Done: `PlayerMessage::WorldCopied`, and the copy is brought in sight. The focus stays where the player has it.
 
 ## 3. Show the folder
 
@@ -70,7 +70,8 @@ for these actions. Amends ADR 0020 (the name of a world) and ADR 0079 (the eleme
     ])
 
 - A new element, `Actions`: a button and what it opens, as a `Dropdown`, but its `Popup` is built **once**, with the actions, the values, the conditions and the tips of the item it is in. Any element
-  may be in it. Nothing in the engine says which actions, nor how it looks.
+  may be in it but another widget. It goes in the items of `worlds` alone for now: their menu builds what it opens. Nothing in the engine says which actions, nor how it looks.
+- It is built as it opens, from the world as it is then.
 - The button opens it, and so do a **right click anywhere on the row** and the **Menu key** (or Shift+F10) with the keyboard in the row. It is beside the button, even after a right click:
   one place to learn, and no other way to place a popup.
 - Up, Down, Home and End go through it, a letter too; Tab and Escape close it. An action that waits is there, disabled, with its tip.

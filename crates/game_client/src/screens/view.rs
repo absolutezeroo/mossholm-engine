@@ -367,6 +367,7 @@ impl Skin<'_> {
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
             | ElementKind::Popup
+            | ElementKind::Actions
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
@@ -518,6 +519,7 @@ impl Skin<'_> {
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
             | ElementKind::Popup
+            | ElementKind::Actions
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }

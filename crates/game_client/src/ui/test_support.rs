@@ -215,6 +215,29 @@ pub(crate) fn wear_shipped(app: &mut App) {
         .less_motion = true;
 }
 
+/// Puts Delete back in the row of each world, in the place of what opens it: the engine's look as it was before a world had
+/// `Actions`, which a pack may still have.
+pub(crate) fn delete_in_the_rows(menus: &mut crate::looks::Menus) {
+    use game_content::screens::{Click, Element, ElementKind};
+    fn delete(element: &Element) -> Option<&Element> {
+        let deletes = |click: &Click| matches!(click, Click::Do(action) if action == "delete");
+        match &element.kind {
+            ElementKind::Button { on_click, .. } if on_click.iter().any(deletes) => Some(element),
+            _ => element.children.iter().find_map(delete),
+        }
+    }
+    fn put(element: &mut Element) -> usize {
+        if element.kind == ElementKind::Actions {
+            let button = delete(element).cloned();
+            *element = button.expect("a Delete among the actions");
+            return 1;
+        }
+        element.children.iter_mut().map(put).sum()
+    }
+    let solo = menus.0.get_mut("solo").expect("Solo");
+    assert_eq!(put(&mut std::sync::Arc::make_mut(&mut solo.look).root), 1);
+}
+
 /// The parts of the kit that lay a menu out, for an app without the whole kit.
 pub(crate) fn add_layout_of_menus(app: &mut App) {
     app.add_plugins((

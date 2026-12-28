@@ -17,7 +17,7 @@ use crate::settings::{FieldValue, PackOptions, Save, SettingKey, change_setting,
 use crate::ui::appear::Appearing;
 use crate::ui::button::UiButton;
 use crate::ui::recall::Step;
-use crate::ui::test_support::{add_widgets, focus_on, focused, named, tap};
+use crate::ui::test_support::{add_widgets, delete_in_the_rows, focus_on, focused, named, tap};
 use crate::ui::text_field::replace;
 
 fn app() -> App {
@@ -40,6 +40,7 @@ fn app() -> App {
     .init_resource::<crate::input::KeyBindings>()
     .insert_resource(SoloAvailable)
     .insert_resource(store);
+    delete_in_the_rows(&mut app.world_mut().resource_mut::<Menus>());
     app.update();
     app
 }
@@ -687,4 +688,274 @@ fn a_question_is_not_left_by_the_search() {
     app.update();
     assert_eq!(on(&app), "cancel-delete");
     assert!(is_there(&mut app, "confirm-delete"), "still asked");
+}
+
+/// What was asked of the binary, but the list.
+#[derive(Resource, Default)]
+struct Asked(Vec<SoloRequest>);
+
+/// Solo as the engine lays it out, over three worlds and one open in another game.
+fn with_actions() -> App {
+    let mut app = app();
+    app.insert_resource(Menus::default())
+        .init_resource::<Asked>()
+        .add_observer(
+            |request: On<'_, '_, SoloRequest>, mut asked: ResMut<'_, Asked>| {
+                if *request.event() != SoloRequest::Refresh {
+                    asked.0.push(request.event().clone());
+                }
+            },
+        );
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b", "locked", "c"]);
+    app
+}
+
+fn asked(app: &mut App) -> Vec<SoloRequest> {
+    std::mem::take(&mut app.world_mut().resource_mut::<Asked>().0)
+}
+
+#[test]
+fn what_may_be_done_with_a_world_is_in_a_list_that_opens() {
+    let mut app = with_actions();
+    assert!(!is_there(&mut app, "delete:b"), "built as it opens");
+    enter(&mut app, "open:b");
+    assert_eq!(on(&app), "rename:b");
+    for (key, to) in [
+        (KeyCode::ArrowDown, "copy:b"),
+        (KeyCode::End, "delete:b"),
+        (KeyCode::ArrowDown, "delete:b"),
+        (KeyCode::ArrowUp, "show-folder:b"),
+        (KeyCode::Home, "rename:b"),
+    ] {
+        tap(&mut app, key);
+        assert_eq!(on(&app), to, "{key:?}");
+    }
+    // One Escape does one thing, and Tab goes back too.
+    escape(&mut app);
+    assert_eq!(on(&app), "open:b");
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    assert!(!is_there(&mut app, "rename:b"));
+    enter(&mut app, "open:b");
+    tap(&mut app, KeyCode::Tab);
+    assert_eq!(on(&app), "open:b");
+    assert!(!is_there(&mut app, "rename:b"));
+
+    // Of a world held elsewhere, the folder alone; the rest is there, and waits.
+    enter(&mut app, "open:locked");
+    assert_eq!(on(&app), "show-folder:locked");
+    enter(&mut app, "delete:locked");
+    assert!(!is_there(&mut app, "confirm-delete"));
+    assert!(is_there(&mut app, "copy:locked"), "still open");
+    assert!(asked(&mut app).is_empty());
+}
+
+#[test]
+fn a_key_opens_what_may_be_done_from_anywhere_in_the_row() {
+    let mut app = with_actions();
+    let play = named(&mut app, "play:b");
+    focus_on(&mut app, play);
+    tap(&mut app, KeyCode::F10);
+    assert_eq!(on(&app), "play:b", "without Shift");
+    tap(&mut app, KeyCode::ContextMenu);
+    app.update();
+    assert_eq!(on(&app), "rename:b");
+    escape(&mut app);
+    assert_eq!(on(&app), "open:b");
+    focus_on(&mut app, play);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::ShiftLeft);
+    tap(&mut app, KeyCode::F10);
+    app.update();
+    assert_eq!(on(&app), "rename:b");
+    escape(&mut app);
+    // Not of a world, no list.
+    let back = named(&mut app, "back");
+    focus_on(&mut app, back);
+    tap(&mut app, KeyCode::ContextMenu);
+    app.update();
+    assert_eq!(on(&app), "back");
+}
+
+/// Presses and releases a button of the mouse over `entity`, as the picking tells it.
+fn click(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerButton) {
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::backend::HitData;
+    use bevy::picking::events::{Pointer, PointerClick, PointerPress, PointerRelease};
+    use bevy::picking::pointer::{Location, PointerId};
+    let target = NormalizedRenderTarget::None {
+        width: 1,
+        height: 1,
+    };
+    let place = Location {
+        target,
+        position: Vec2::ZERO,
+    };
+    let pointer = Pointer::new(PointerId::Mouse, place);
+    let hit = HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
+    let world = app.world_mut();
+    world.trigger(PointerPress {
+        entity,
+        pointer: pointer.clone(),
+        button,
+        hit: hit.clone(),
+        count: 1,
+    });
+    world.trigger(PointerClick {
+        entity,
+        pointer: pointer.clone(),
+        button,
+        hit: hit.clone(),
+        duration: std::time::Duration::ZERO,
+        count: 1,
+    });
+    if world.get_entity(entity).is_ok() {
+        world.trigger(PointerRelease {
+            entity,
+            pointer,
+            button,
+            hit,
+        });
+    }
+    app.update();
+}
+
+/// On its words, and on Play, which it does not press.
+#[test]
+fn a_right_click_on_a_row_opens_what_may_be_done() {
+    use bevy::picking::pointer::PointerButton;
+    let mut app = with_actions();
+    let world = app.world_mut();
+    let mut texts = world.query::<(Entity, &Text)>();
+    let mut named_so = texts.iter(world).filter(|(_, text)| text.0 == "World b");
+    let (words, _) = named_so.next().unwrap();
+    click(&mut app, words, PointerButton::Primary);
+    assert!(!is_there(&mut app, "rename:b"));
+    click(&mut app, words, PointerButton::Secondary);
+    assert_eq!(on(&app), "rename:b");
+    escape(&mut app);
+
+    let play = named(&mut app, "play:c");
+    click(&mut app, play, PointerButton::Secondary);
+    assert_eq!(on(&app), "rename:c");
+    assert!(asked(&mut app).is_empty(), "nothing is played");
+    escape(&mut app);
+    let new_world = named(&mut app, "new-world");
+    focus_on(&mut app, new_world);
+    // The left button is as before.
+    click(&mut app, play, PointerButton::Primary);
+    assert_eq!(asked(&mut app), [SoloRequest::Play("c".to_owned())]);
+}
+
+/// The list read again, or without its world: what was open goes, and nothing is done.
+#[test]
+fn what_may_be_done_goes_with_its_row() {
+    let mut app = with_actions();
+    enter(&mut app, "open:b");
+    show_worlds(&mut app, &["c", "a"]);
+    assert!(!is_there(&mut app, "rename:b"));
+    enter(&mut app, "open:a");
+    assert_eq!(on(&app), "rename:a");
+    show_worlds(&mut app, &["a", "c", "d"]);
+    assert!(!is_there(&mut app, "rename:a"));
+    assert!(asked(&mut app).is_empty());
+}
+
+/// The question of Delete comes back to what opened it, or goes to that of the next world.
+#[test]
+fn a_question_from_the_actions_comes_back_to_the_row() {
+    let mut app = with_actions();
+    enter(&mut app, "open:b");
+    enter(&mut app, "delete:b");
+    assert_eq!(on(&app), "cancel-delete");
+    escape(&mut app);
+    assert_eq!(on(&app), "open:b");
+    enter(&mut app, "open:b");
+    enter(&mut app, "delete:b");
+    enter(&mut app, "confirm-delete");
+    assert_eq!(asked(&mut app), [SoloRequest::Delete("b".to_owned())]);
+    show_worlds(&mut app, &["a", "c"]);
+    assert_eq!(on(&app), "open:c");
+}
+
+/// Types `text` in the field that has the keyboard, in the place of what is there.
+fn write(app: &mut App, text: &str) {
+    let field = focused(app).unwrap();
+    let mut field = app.world_mut().get_mut::<EditableText>(field).unwrap();
+    replace(&mut field, text);
+    app.update();
+}
+
+#[test]
+fn a_world_is_given_another_name() {
+    let mut app = with_actions();
+    let ask = |app: &mut App| {
+        enter(app, "open:b");
+        enter(app, "rename:b");
+        let field = focused(app).unwrap();
+        let typed = app.world().get::<EditableText>(field).unwrap();
+        typed.value().to_string()
+    };
+    assert_eq!(ask(&mut app), "World b", "the keyboard is in the field");
+    // What can be no name is not sent, and its button waits.
+    write(&mut app, "   ");
+    let confirm = named(&mut app, "confirm-rename");
+    let waits = |app: &App| {
+        let disabled = app.world().get::<bevy::ui::InteractionDisabled>(confirm);
+        disabled.is_some()
+    };
+    assert!(waits(&app));
+    tap(&mut app, KeyCode::Enter);
+    app.update();
+    assert!(is_there(&mut app, "confirm-rename"), "still asked");
+    write(&mut app, " Home ");
+    assert!(!waits(&app));
+    tap(&mut app, KeyCode::Enter);
+    app.update();
+    let renamed = SoloRequest::Rename {
+        id: "b".to_owned(),
+        name: "Home".to_owned(),
+    };
+    assert_eq!(asked(&mut app), [renamed]);
+    assert!(!is_there(&mut app, "confirm-rename"));
+
+    // The same name asks for nothing, nor does Escape.
+    ask(&mut app);
+    write(&mut app, "World b");
+    enter(&mut app, "confirm-rename");
+    app.update();
+    assert!(!is_there(&mut app, "confirm-rename"));
+    ask(&mut app);
+    write(&mut app, "Other");
+    escape(&mut app);
+    assert!(!is_there(&mut app, "confirm-rename"));
+    assert_eq!(on(&app), "open:b");
+    assert!(asked(&mut app).is_empty());
+}
+
+#[test]
+fn a_world_is_copied_and_its_folder_shown() {
+    let mut app = with_actions();
+    enter(&mut app, "open:locked");
+    enter(&mut app, "show-folder:locked");
+    enter(&mut app, "open:b");
+    enter(&mut app, "copy:b");
+    let expected = [
+        SoloRequest::ShowFolder("locked".to_owned()),
+        SoloRequest::Copy("b".to_owned()),
+    ];
+    assert_eq!(asked(&mut app), expected);
+    let line = crate::texts::Texts::default().get("mossholm.solo.copying");
+    let told = |app: &mut App| {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        texts.iter(world).any(|text| text.0 == line)
+    };
+    for copying in [true, false] {
+        let mut list = app.world_mut().resource_mut::<WorldList>();
+        (list.copying, list.busy) = (copying, copying);
+        app.update();
+        assert_eq!(told(&mut app), copying);
+    }
 }

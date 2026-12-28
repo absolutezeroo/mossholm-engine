@@ -46,6 +46,7 @@ use crate::ui::tabs::spawn_tabs;
 use crate::ui::text_field::{FieldHint, text_field};
 use crate::ui::theme::UiTheme;
 
+pub(crate) mod actions;
 pub(crate) mod choices;
 mod gauges;
 pub(crate) mod tips;
@@ -813,6 +814,7 @@ fn takes_focus(element: &Element) -> bool {
             | ElementKind::Cycler { .. }
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
+            | ElementKind::Actions
             | ElementKind::Setting { .. }
     )
 }
@@ -839,6 +841,8 @@ struct Within<'a> {
     left: bool,
     /// It is in the menu's scrolled column.
     scrolled: bool,
+    /// The `Actions` it is in, beside its popup: a button may open them.
+    opens: Option<Entity>,
 }
 
 const IN_SCROLL: Within<'static> = Within {
@@ -848,6 +852,7 @@ const IN_SCROLL: Within<'static> = Within {
     in_row: false,
     left: false,
     scrolled: true,
+    opens: None,
 };
 
 impl Builder<'_> {
@@ -973,6 +978,10 @@ impl Builder<'_> {
             }
             ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
                 self.choice(parent, element, of, within);
+                return None;
+            }
+            ElementKind::Actions => {
+                self.actions(parent, element, node, within);
                 return None;
             }
             // Built as it opens.
@@ -1106,8 +1115,14 @@ impl Builder<'_> {
                 Click::Do(action) => Some(action.as_str()),
                 _ => None,
             });
-            let offered =
-                action.is_some_and(|action| (self.facts.act)(&mut entity, action, within.item));
+            let offered = match (action, within.opens) {
+                (Some("open"), Some(of)) => {
+                    entity.insert(actions::Opens(of));
+                    true
+                }
+                (Some(action), _) => (self.facts.act)(&mut entity, action, within.item),
+                (None, _) => false,
+            };
             if !offered {
                 entity.despawn();
                 return None;
@@ -1236,6 +1251,7 @@ impl Builder<'_> {
             in_row: within.row || within.in_row,
             left: within.left,
             scrolled: within.scrolled,
+            opens: within.opens,
         };
         let long = match &element.kind {
             ElementKind::List { of } => self.facts.long.filter(|long| long.of == of),

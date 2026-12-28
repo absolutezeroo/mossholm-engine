@@ -365,6 +365,8 @@ pub(super) struct LookCheck<'a> {
     menu: Option<&'a MenuSpec>,
     /// The list whose item the elements checked are of.
     item: Option<&'a ListSpec>,
+    /// Inside an `Actions`, beside its Popup: a button may open it.
+    opens: bool,
     names: BTreeSet<String>,
     /// The elements clicks refer to, checked once every name is known.
     referred: Vec<&'a str>,
@@ -409,6 +411,7 @@ impl<'a> LookCheck<'a> {
             definition,
             menu,
             item: None,
+            opens: false,
             names: BTreeSet::new(),
             referred: Vec::new(),
             placed: BTreeMap::new(),
@@ -525,7 +528,12 @@ impl<'a> LookCheck<'a> {
             self.error(format!("more than {MAX_SCREEN_DEPTH} elements deep"));
             return;
         }
-        let (outer, menu) = (self.item, self.menu);
+        let (outer, menu, opens) = (self.item, self.menu, self.opens);
+        match element.kind {
+            ElementKind::Actions => self.opens = true,
+            ElementKind::Popup => self.opens = false,
+            _ => {}
+        }
         if matches!(
             element.kind,
             ElementKind::Dropdown { .. } | ElementKind::Radio { .. }
@@ -540,7 +548,7 @@ impl<'a> LookCheck<'a> {
         for child in &element.children {
             self.element(child, depth + 1);
         }
-        (self.item, self.menu) = (outer, menu);
+        (self.item, self.menu, self.opens) = (outer, menu, opens);
     }
 
     fn tip(&mut self, element: &Element) {
@@ -640,6 +648,12 @@ impl<'a> LookCheck<'a> {
             ElementKind::Cycler { of }
             | ElementKind::Dropdown { of }
             | ElementKind::Radio { of } => self.widget("cycler", of),
+            ElementKind::Actions => {
+                let may = |list: &ListSpec| choice::WITH_ACTIONS.contains(&list.name);
+                if !self.item.is_some_and(may) {
+                    self.error("Actions goes in an item of the list `worlds`".to_owned());
+                }
+            }
             ElementKind::Popup => {
                 if self.menu.is_none() {
                     self.error("only a menu has the engine's elements".to_owned());
@@ -792,7 +806,8 @@ impl<'a> LookCheck<'a> {
                             let of_menu = self
                                 .menu
                                 .is_some_and(|menu| menu.actions.contains(&action.as_str()));
-                            if !of_item && !of_menu {
+                            let opens = self.opens && action == choice::OPEN;
+                            if !of_item && !of_menu && !opens {
                                 self.error(format!("unknown menu action `{action}`"));
                             }
                         }

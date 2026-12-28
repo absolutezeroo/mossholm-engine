@@ -202,7 +202,13 @@ pub fn run(args: &[String]) -> Result<()> {
             run.screenshot("menu-5-world-list-played")?;
         }
     }
-    run.press(&format!("delete:{WORLD}"))?;
+    run.press(&format!("open:{WORLD}"))?;
+    let delete = format!("delete:{WORLD}");
+    run.step("what may be done with the world", |view| {
+        view.has_button(&delete)
+    })?;
+    run.screenshot("menu-6-world-actions")?;
+    run.press(&delete)?;
     run.step("the deletion asks for a confirmation", |view| {
         view.has_button("confirm-delete")
     })?;

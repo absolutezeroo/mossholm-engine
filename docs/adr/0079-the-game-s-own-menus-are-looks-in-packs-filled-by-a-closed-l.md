@@ -193,3 +193,14 @@ What passes is told apart from what lasts (`notices`): a look `messages`, over e
 - Three at once, sixteen waiting at most; four seconds, eight for an error. These are the engine's, not the look's.
 
 Details: `docs/specs/ui-popups.md`.
+
+## Amendment of 2026-12-28: what may be done with an item
+
+A row held one button for each action, and three more were wanted (rename, copy, show the folder). The owner chose an element that a look composes rather than a menu drawn by the engine.
+
+- `Actions` is a Button that does `open` and one `Popup`, with the actions, values, conditions and tips of the item it is in. A look says which actions are there and how all of it is drawn; the engine, when it opens, closes and what the keys do.
+- A right click on the row and the Menu key open it too, beside its button. A right click presses nothing in such a row.
+- Only the items of `worlds` have it, since their menu builds what it opens. Another list is added with the screen that needs it.
+- `rename`, `copy`, `show-folder` and the condition `copying` are optional; with `rename`, a look must have its question. A look made before is as it was.
+
+Packs depend on this format: an action may be added, none renamed or removed. Details: `docs/specs/world-actions.md`.

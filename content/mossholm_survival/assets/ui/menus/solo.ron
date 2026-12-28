@@ -165,6 +165,54 @@
                                                 visible_if: "ask-delete",
                                             ),
                                             (
+                                                kind: Panel,
+                                                visible_if: "ask-rename",
+                                                image: "mh_quest",
+                                                slice: 8,
+                                                layout: (direction: Column, gap: 10, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (
+                                                        kind: List(of: "question"),
+                                                        layout: (direction: Column, gap: 4, width: Percent(100)),
+                                                        children: [(kind: Text(value: "line", color: "ffebce", size: 17), layout: (max_width: Percent(100)))],
+                                                    ),
+                                                    (kind: TextField(of: "new-name", size: 18), layout: (width: Percent(100))),
+                                                    (
+                                                        kind: Panel,
+                                                        layout: (gap: 10),
+                                                        children: [
+                                                            (
+                                                                style: "action",
+                                                                kind: Button(on_click: [Do("confirm-rename")]),
+                                                                tip: Text("mossholm.solo.rename_tip"),
+                                                                layout: (width: Px(150), height: Px(46)),
+                                                                children: [(kind: Text(text: "mossholm.solo.rename", size: 17))],
+                                                            ),
+                                                            (
+                                                                style: "soft",
+                                                                kind: Button(on_click: [Do("cancel-rename")]),
+                                                                layout: (width: Px(110), height: Px(46)),
+                                                                children: [(kind: Text(text: "mossholm.menu.cancel", size: 17))],
+                                                            ),
+                                                        ],
+                                                    ),
+                                                ],
+                                            ),
+                                            (
+                                                kind: Panel,
+                                                layout: (direction: Row, center: true, gap: 12, width: Percent(100), padding: 12),
+                                                children: [
+                                                    (kind: Image(texture: "gv_clock"), layout: (width: Px(24), height: Px(24))),
+                                                    (
+                                                        kind: Text(text: "mossholm.solo.copying", size: 17, color: "c5edfa"),
+                                                        layout: (grow: true, width: Percent(100)),
+                                                    ),
+                                                ],
+                                                visible_if: "copying",
+                                                image: "mh_info",
+                                                slice: 8,
+                                            ),
+                                            (
                                                 kind: Component(
                                                     of: "question",
                                                     texts: {"yes": "mossholm.solo.remove"},
@@ -294,11 +342,55 @@
                                                                         ],
                                                                     ),
                                                                     (
-                                                                        kind: Button(on_click: [Do("delete")]),
-                                                                        layout: (width: Px(132), gap: 8, height: Px(40)),
+                                                                        kind: Actions,
                                                                         children: [
-                                                                            (kind: Image(texture: "mh_trash"), layout: (width: Px(18), height: Px(18))),
-                                                                            (kind: Text(text: "mossholm.solo.delete", color: "ffaf96", size: 16)),
+                                                                            (
+                                                                                style: "soft",
+                                                                                kind: Button(on_click: [Do("open")]),
+                                                                                layout: (width: Px(132), gap: 8, height: Px(40)),
+                                                                                children: [
+                                                                                    (kind: Text(text: "mossholm.solo.more", size: 16)),
+                                                                                    (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16))),
+                                                                                ],
+                                                                            ),
+                                                                            (
+                                                                                kind: Popup,
+                                                                                image: "mh_page",
+                                                                                slice: 8,
+                                                                                layout: (gap: 4, padding: 10, width: Px(230), height: Px(300)),
+                                                                                children: [
+                                                                                    (
+                                                                                        style: "soft",
+                                                                                        kind: Button(on_click: [Do("rename")]),
+                                                                                        tip: Value("status"),
+                                                                                        layout: (width: Percent(100), height: Px(38)),
+                                                                                        children: [(kind: Text(text: "mossholm.solo.rename", size: 16))],
+                                                                                    ),
+                                                                                    (
+                                                                                        style: "soft",
+                                                                                        kind: Button(on_click: [Do("copy")]),
+                                                                                        tip: Value("status"),
+                                                                                        layout: (width: Percent(100), height: Px(38)),
+                                                                                        children: [(kind: Text(text: "mossholm.solo.copy", size: 16))],
+                                                                                    ),
+                                                                                    (
+                                                                                        style: "soft",
+                                                                                        kind: Button(on_click: [Do("show-folder")]),
+                                                                                        layout: (width: Percent(100), height: Px(38)),
+                                                                                        children: [(kind: Text(text: "mossholm.solo.show_folder", size: 16))],
+                                                                                    ),
+                                                                                    (
+                                                                                        style: "soft",
+                                                                                        kind: Button(on_click: [Do("delete")]),
+                                                                                        tip: Value("status"),
+                                                                                        layout: (width: Percent(100), gap: 8, height: Px(38)),
+                                                                                        children: [
+                                                                                            (kind: Image(texture: "mh_trash"), layout: (width: Px(18), height: Px(18))),
+                                                                                            (kind: Text(text: "mossholm.solo.delete", color: "ffaf96", size: 16)),
+                                                                                        ],
+                                                                                    ),
+                                                                                ],
+                                                                            ),
                                                                         ],
                                                                     ),
                                                                 ],

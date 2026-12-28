@@ -152,7 +152,7 @@ fn on_activate(
 }
 
 /// The choice a key goes to from `now`, among `words`; `None` for a key that goes to none.
-fn goes_to(key: &KeyboardInput, now: usize, words: &[String]) -> Option<usize> {
+pub(crate) fn goes_to(key: &KeyboardInput, now: usize, words: &[String]) -> Option<usize> {
     let last = words.len().checked_sub(1)?;
     Some(match key.key_code {
         KeyCode::ArrowUp => now.saturating_sub(1),

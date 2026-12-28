@@ -3,17 +3,21 @@
 //
 // What changes is inside the one Scroll; its `width` is the least width of the column.
 // Conditions: error, loading, list (with empty when there is no world, searching while something is
-// typed, no-match when nothing is found), ask-delete, ask-remove-missing, ask-repair, ask-new-land.
+// typed, no-match when nothing is found), ask-delete, ask-remove-missing, ask-repair, ask-new-land, ask-rename,
+// and copying, while a world is copied.
 // The search and the order are above the Scroll, and may be left out: a TextField "search" (which
 // needs something shown on no-match), a Cycler, Dropdown or Radio "sort", the actions clear-search and reverse-order,
 // the values found ("3 of 100") and direction ("A to Z").
 // The lists: "worlds" (values name, details, and what details joins, each apart: last-played, mode,
 // packs, cheats-allowed, cheats-used, status, not shown when there is nothing to say; actions play,
-// delete) and "question" (value line: the lines of what is asked). A Text shows a value by name;
+// delete, and optional: rename, copy, show-folder) and "question" (value line: the lines of what is asked). A Text shows a value by name;
 // "error" is the menu's own.
 // Inside a world's row, `visible_if` also takes: ready, asks (Play asks something first) or blocked
 // (it cannot be played), one of the three; can-play, can-delete, has-preview, cheats-allowed,
 // cheats-used. A Preview shows what the world looked like when it was last left.
+// An `Actions` in a row is a button that does "open" and the Popup it opens, with what may be done with
+// the world; a right click on the row and the Menu key open it too. The same buttons may be in the row itself.
+// With rename, ask-rename shows the field "new-name", confirm-rename and cancel-rename.
 // Actions: new-world and back (both required), and the answers of each question, required while
 // it is asked.
 (
@@ -165,6 +169,37 @@
                             ),
                         ],
                     ),
+                    (
+                        kind: Panel,
+                        visible_if: "ask-rename",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: List(of: "question"),
+                                layout: (direction: Column, gap: 7),
+                                children: [(kind: Text(value: "line"))],
+                            ),
+                            (kind: TextField(of: "new-name", size: 24), layout: (width: Px(500))),
+                            (
+                                kind: Panel,
+                                layout: (gap: 14),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("confirm-rename")]),
+                                        tip: Text("mossholm.solo.rename_tip"),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.rename"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("cancel-rename")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (kind: Text(text: "mossholm.solo.copying"), visible_if: "copying"),
                     (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
                     (kind: Text(text: "mossholm.solo.none"), visible_if: "empty"),
                     (kind: Text(text: "mossholm.solo.no_match"), visible_if: "no-match"),
@@ -192,9 +227,44 @@
                                         children: [(kind: Text(text: "mossholm.solo.play"))],
                                     ),
                                     (
-                                        kind: Button(on_click: [Do("delete")]),
-                                        layout: (width: Px(140)),
-                                        children: [(kind: Text(text: "mossholm.solo.delete"))],
+                                        kind: Actions,
+                                        children: [
+                                            (
+                                                kind: Button(on_click: [Do("open")]),
+                                                layout: (width: Px(110)),
+                                                children: [(kind: Text(text: "mossholm.solo.more", size: 24))],
+                                            ),
+                                            (
+                                                kind: Popup,
+                                                frame: (background: "button_border", border: "faint_text", border_width: 1, radius: 4),
+                                                layout: (gap: 4, padding: 6, width: Px(260), height: Px(300)),
+                                                children: [
+                                                    (
+                                                        kind: Button(on_click: [Do("rename")]),
+                                                        tip: Value("status"),
+                                                        layout: (width: Percent(100), height: Px(38)),
+                                                        children: [(kind: Text(text: "mossholm.solo.rename", size: 20))],
+                                                    ),
+                                                    (
+                                                        kind: Button(on_click: [Do("copy")]),
+                                                        tip: Value("status"),
+                                                        layout: (width: Percent(100), height: Px(38)),
+                                                        children: [(kind: Text(text: "mossholm.solo.copy", size: 20))],
+                                                    ),
+                                                    (
+                                                        kind: Button(on_click: [Do("show-folder")]),
+                                                        layout: (width: Percent(100), height: Px(38)),
+                                                        children: [(kind: Text(text: "mossholm.solo.show_folder", size: 20))],
+                                                    ),
+                                                    (
+                                                        kind: Button(on_click: [Do("delete")]),
+                                                        tip: Value("status"),
+                                                        layout: (width: Percent(100), height: Px(38)),
+                                                        children: [(kind: Text(text: "mossholm.solo.delete", size: 20))],
+                                                    ),
+                                                ],
+                                            ),
+                                        ],
                                     ),
                                 ],
                             ),

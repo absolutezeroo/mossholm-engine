@@ -110,6 +110,69 @@ fn a_choice_that_could_not_be_made_is_refused() {
     }
 }
 
+/// The world list with `actions` in the place of the button that plays, and that button after them.
+fn row(actions: &str) -> Result<ScreenLook, String> {
+    let menu = MENUS.iter().find(|menu| menu.name == "solo").unwrap();
+    let play = r#"kind: Button(on_click: [Do("play")]),"#;
+    assert_eq!(menu.built_in.matches(play).count(), 1);
+    let both = format!("{actions}), ({play}");
+    let src = menu.built_in.replacen(play, &both, 1);
+    let manifest = r#"(id: "a", version: "0.1.0", api_version: 1, depends: [])"#;
+    check_menu(
+        menu,
+        "solo.ron",
+        &src,
+        &parse_manifest(manifest).unwrap(),
+        &BTreeSet::new(),
+        &Components::default(),
+        &Styles::default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[test]
+fn what_opens_the_actions_of_a_world_is_checked() {
+    const OPEN: &str = r#"(kind: Button(on_click: [Do("open")]))"#;
+    const COPY: &str = r#"(kind: Button(on_click: [Do("copy")]))"#;
+    let actions = |inside: &str| format!("kind: Actions, children: [{inside}]");
+    let popup = format!("(kind: Popup, children: [{COPY}])");
+    row(&format!("{},", actions(&format!("{OPEN}, {popup}")))).expect("both");
+    let wrong = [
+        (OPEN.to_owned(), "Actions has one Popup"),
+        (popup.clone(), "a Button that does `open`"),
+        (format!("{OPEN}, {popup}, {popup}"), "Actions has one Popup"),
+        (
+            format!("{OPEN}, (kind: Popup, children: [(kind: Text(value: \"name\"))])"),
+            "the Popup of Actions has a Button",
+        ),
+        (
+            format!("{OPEN}, (kind: Popup, children: [{COPY}, {OPEN}])"),
+            "not in it",
+        ),
+        (
+            format!("{OPEN}, (visible_if: \"ready\", kind: Popup, children: [{COPY}])"),
+            "takes no `visible_if`",
+        ),
+        (
+            format!("{OPEN}, (kind: Popup, children: [{COPY}, (kind: Actions)])"),
+            "nor other widget",
+        ),
+        (
+            format!("{OPEN}, (kind: Popup, children: [(kind: Button(on_click: [Do(\"melt\")]))])"),
+            "unknown menu action `melt`",
+        ),
+    ];
+    for (inside, expected) in wrong {
+        let error = row(&format!("{},", actions(&inside))).expect_err(expected);
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    // Alone in the menu, there is no world to act on; and nothing opens without them.
+    let error = solo(&actions(&format!("{OPEN}, {popup}"))).expect_err("no world");
+    assert!(error.contains("item of the list `worlds`"), "{error}");
+    let error = row(r#"kind: Button(on_click: [Do("open")]),"#).expect_err("opens nothing");
+    assert!(error.contains("unknown menu action `open`"), "{error}");
+}
+
 /// The look that draws the others cannot leave it to itself.
 #[test]
 fn the_look_of_the_choices_says_both() {

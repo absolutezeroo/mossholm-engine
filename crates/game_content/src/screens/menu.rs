@@ -1475,8 +1475,9 @@ mod tests {
     fn a_tip_says_a_text_or_a_value_of_its_item() {
         let solo = MENUS.iter().find(|menu| menu.name == "solo").unwrap();
         let of_play = r#"tip: Value("status"),"#;
-        assert_eq!(solo.built_in.matches(of_play).count(), 1);
-        let with = |tip: &str| check(solo, &solo.built_in.replace(of_play, tip));
+        // Play's, the first of the row.
+        assert!(solo.built_in.contains(of_play));
+        let with = |tip: &str| check(solo, &solo.built_in.replacen(of_play, tip, 1));
         with(r#"tip: Text("a.why"),"#).expect("a text");
         with("").expect("none");
         for (tip, expected) in [

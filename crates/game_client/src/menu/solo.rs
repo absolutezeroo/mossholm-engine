@@ -26,6 +26,7 @@ use super::MenuScreen;
 use super::create::NAME_CHARS;
 use super::escape::EscapePresses;
 use super::search::{self, SearchField};
+use crate::looks::actions::{ItemActions, Opening};
 use crate::looks::{
     self, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts, RowLook, Widget,
 };
@@ -299,6 +300,11 @@ pub fn plugin(app: &mut App) {
                 build_rows
                     .run_if(in_state(MenuScreen::Solo))
                     .in_set(LongLists::Build),
+                open_actions
+                    .run_if(any_with_component::<Opening>)
+                    // Once the list is as it is in this frame.
+                    .after(LongLists::Place)
+                    .in_set(crate::schedule::ClientSet::Ui),
             ),
         )
         .add_observer(on_activate)
@@ -690,6 +696,46 @@ fn build_rows(
     }
 }
 
+/// Opens what may be done with a world.
+fn open_actions(
+    asked: Query<'_, '_, (Entity, &ItemActions), With<Opening>>,
+    parents: Query<'_, '_, &ChildOf>,
+    list: Res<'_, WorldList>,
+    refused: Res<'_, RefusedPreviews>,
+    state: Res<'_, SoloScreen>,
+    (search, settings): (Res<'_, WorldSearch>, Res<'_, InterfaceSettings>),
+    view: Res<'_, WorldView>,
+    menus: Res<'_, Menus>,
+    theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (of, actions) in &asked {
+        commands.entity(of).remove::<Opening>();
+        let Some(root) = parents.iter_ancestors(of).last() else {
+            continue;
+        };
+        let parts = Parts {
+            menus: &menus,
+            theme: &theme,
+            texts: &texts,
+            server: server.as_deref(),
+        };
+        let shown = Shown {
+            list: &list,
+            refused: &refused,
+            state: &state,
+            typed: &search.0,
+            order: order_of(&settings),
+            built: &view.built,
+            keys: &view.keys,
+        };
+        let actions = Draws::Actions(root, of, actions);
+        draw(&mut commands, actions, &shown, parts);
+    }
+}
+
 /// "3 of 100", while something is looked for.
 fn found_text(list: &WorldList, found: &Built, texts: &Texts) -> String {
     if !found.searching {
@@ -732,6 +778,8 @@ enum Draws<'a> {
     Column(Entity),
     /// The rows a long list asks for.
     Rows(Entity, &'a LongList, &'a RowLook),
+    /// What may be done with a world, over the menu of this root.
+    Actions(Entity, Entity, &'a ItemActions),
 }
 
 /// Builds the screen from its look, or a part of it.
@@ -864,8 +912,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
         }
         _ => None,
     };
-    let world = |row: usize| -> Option<Item> {
-        let at = *built.worlds.get(row)?;
+    let item = |at: usize| -> Option<Item> {
         let world = list.worlds.get(at)?;
         let preview = (world.preview_key()).filter(|key| !refused.contains(key));
         Some(Item {
@@ -877,6 +924,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
             ..Item::default()
         })
     };
+    let world = |row: usize| item(*built.worlds.get(row)?);
     let items = |name: &str| -> Vec<Item> {
         match name {
             "question" => asked
@@ -911,6 +959,13 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
         Draws::Column(column) => looks::refill(commands, column, "solo", parts, facts),
         Draws::Rows(list, long, look) => {
             looks::long_rows(commands, (list, long, look), "solo", parts, facts);
+        }
+        Draws::Actions(root, of, actions) => {
+            // Its row may be of a list read again since.
+            if let Some(item) = item(actions.at).filter(|item| item.id == actions.id) {
+                let of = (root, of, actions);
+                looks::actions::open(commands, of, &item, "solo", parts, facts);
+            }
         }
         Draws::Menu => {
             let despawn = (DespawnOnExit(MenuScreen::Solo), Step("solo"));

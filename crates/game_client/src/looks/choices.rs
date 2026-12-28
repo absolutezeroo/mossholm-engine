@@ -165,7 +165,7 @@ fn put_in(
 }
 
 /// The node `place`, with the frame and the texture of `element`.
-fn box_of(
+pub(super) fn box_of(
     entity: &mut EntityCommands<'_>,
     parts: Parts<'_>,
     pack: &str,
@@ -337,6 +337,46 @@ fn open(
         return;
     }
     let parts = sources.parts();
+    let at = Beside {
+        root,
+        button: activate.entity,
+        beside: of,
+        count: choice.choices.len(),
+    };
+    let shield = spawn_popup(&mut commands, parts, (&drawing.pack, popup), at, |rows| {
+        draw(rows, parts, drawing, (of, choice), Part::Popup);
+    });
+    commands.entity(shield).insert(Unseen);
+    let made = choice.selected;
+    commands.queue(move |world: &mut World| {
+        popup::put(world, shield);
+        let buttons = choice::buttons(world, shield);
+        let button = buttons.iter().find(|(index, _)| *index == made);
+        if let Some((_, button)) = button.or(buttons.first()) {
+            choice::focus(world, *button, false);
+        }
+    });
+}
+
+/// Where a popup opens.
+pub(super) struct Beside {
+    /// The menu's root.
+    pub root: Entity,
+    pub button: Entity,
+    pub beside: Entity,
+    /// About how many rows it has.
+    pub count: usize,
+}
+
+/// Opens the element `popup` of the pack `pack` over a menu, what `fill` builds in its column: the shield it is on. It is to be placed
+/// once it is built ([`popup::put`]).
+pub(super) fn spawn_popup(
+    commands: &mut Commands<'_, '_>,
+    parts: Parts<'_>,
+    (pack, popup): (&str, &Element),
+    at: Beside,
+    fill: impl FnOnce(&mut ChildSpawnerCommands<'_>),
+) -> Entity {
     let place = Node {
         flex_direction: FlexDirection::Column,
         // Its rows are as wide as it.
@@ -352,31 +392,22 @@ fn open(
         row_gap: place.row_gap,
         ..default()
     };
-    let shield = commands.spawn((popup::shield(), ChildOf(root))).id();
+    let shield = commands.spawn((popup::shield(), ChildOf(at.root))).id();
     let mut shown = commands.spawn(ChildOf(shield));
-    box_of(&mut shown, parts, &drawing.pack, popup, place);
+    box_of(&mut shown, parts, pack, popup, place);
     shown.with_children(|inside| {
         let column = spawn_list(inside, (), rows, parts.theme);
-        (inside.commands().entity(column))
-            .with_children(|rows| draw(rows, parts, drawing, (of, choice), Part::Popup));
+        inside.commands().entity(column).with_children(fill);
     });
     let over = Over {
-        button: activate.entity,
-        beside: of,
+        button: at.button,
+        beside: at.beside,
         shown: shown.id(),
         most,
-        needs: needs(popup, choice.choices.len(), parts.theme),
+        needs: needs(popup, at.count, parts.theme),
     };
-    commands.entity(shield).insert((over, Unseen));
-    let made = choice.selected;
-    commands.queue(move |world: &mut World| {
-        popup::put(world, shield);
-        let buttons = choice::buttons(world, shield);
-        let button = buttons.iter().find(|(index, _)| *index == made);
-        if let Some((_, button)) = button.or(buttons.first()) {
-            choice::focus(world, *button, false);
-        }
-    });
+    commands.entity(shield).insert(over);
+    shield
 }
 
 /// Brings the choice made in sight, once the popup is laid out.

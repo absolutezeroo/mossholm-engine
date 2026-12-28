@@ -12,7 +12,8 @@ use super::super::title::tests::{Requests, button, menu_app, press, screen, text
 use super::*;
 use crate::ui::button::UiButton;
 use crate::ui::test_support::{
-    WINDOWS, add_layout, add_layout_of_menus, assert_reachable, bounds, show_in, wear_shipped,
+    WINDOWS, add_layout, add_layout_of_menus, assert_reachable, bounds, delete_in_the_rows,
+    show_in, wear_shipped,
 };
 use crate::ui::text_field::replace;
 
@@ -471,10 +472,11 @@ fn restyled(test: &str, replaced: &[(&str, &str)]) -> App {
     }
     std::fs::create_dir_all(other.join("ui/menus")).unwrap();
     std::fs::write(other.join("ui/menus/solo.ron"), look).unwrap();
-    let (menus, _, errors) = crate::looks::load(&dir);
+    let (mut menus, _, errors) = crate::looks::load(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(errors, Vec::<String>::new());
     assert_eq!(menus.0["solo"].pack, "other");
+    delete_in_the_rows(&mut menus);
 
     let mut app = menu_app(true, None);
     // The buttons' states are painted by the kit, which these menus alone have not.
@@ -785,14 +787,50 @@ fn every_action_is_in_the_window_or_in_the_list() {
 #[test]
 fn a_question_can_be_answered_in_a_small_window() {
     let mut app = shipped_solo();
-    press(&mut app, "delete:0");
-    show_in(&mut app, UVec2::new(640, 360), 1.0);
-    assert_reachable(&mut app, "the question");
-    let column = column_of_worlds(&mut app);
-    let list = bounds(&app, column);
-    for name in ["confirm-delete", "cancel-delete"] {
-        let place = at(&mut app, name);
-        assert!(place.max.y <= list.max.y, "{name}: {place:?} {list:?}");
+    for (action, answers) in [
+        ("delete:0", ["confirm-delete", "cancel-delete"]),
+        ("rename:0", ["confirm-rename", "cancel-rename"]),
+    ] {
+        press(&mut app, "open:0");
+        press(&mut app, action);
+        show_in(&mut app, UVec2::new(640, 360), 1.0);
+        assert_reachable(&mut app, action);
+        let column = column_of_worlds(&mut app);
+        let list = bounds(&app, column);
+        for name in answers {
+            let place = at(&mut app, name);
+            assert!(place.max.y <= list.max.y, "{name}: {place:?} {list:?}");
+        }
+        press(&mut app, answers[1]);
+        app.update();
+    }
+}
+
+/// What may be done with a world, in every window: whole in it, each button in sight or in its column.
+#[test]
+fn the_actions_of_a_world_open_in_the_window() {
+    use crate::ui::popup::Over;
+    let mut app = shipped_solo();
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    press(&mut app, "open:1");
+    for size in WINDOWS {
+        show_in(&mut app, size, 1.0);
+        let window = Rect::from_corners(Vec2::ZERO, size.as_vec2()).inflate(1.0);
+        let world = app.world_mut();
+        let shown = world.query::<&Over>().single(world).unwrap().shown;
+        let popup = bounds(&app, shown);
+        assert!(!popup.is_empty(), "{size}");
+        assert!(
+            window.contains(popup.min) && window.contains(popup.max),
+            "{size}: {popup:?}"
+        );
+        for name in ["rename:1", "copy:1", "show-folder:1", "delete:1"] {
+            let place = at(&mut app, name);
+            assert!(
+                place.min.x >= popup.min.x - 1.0 && place.max.x <= popup.max.x + 1.0,
+                "{size}: {name} {place:?} in {popup:?}"
+            );
+        }
     }
 }
 
@@ -803,7 +841,7 @@ fn solo_turns_without_building_anything_again() {
     let mut app = shipped_solo();
     show_in(&mut app, UVec2::new(1280, 720), 1.0);
     let column = column_of_worlds(&mut app);
-    let names = ["new-world", "back", "play:5", "delete:5"];
+    let names = ["new-world", "back", "play:5", "open:5"];
     let all = |app: &mut App| names.map(|name| button(app, name).unwrap());
     let built = all(&mut app);
     app.world_mut()
@@ -831,7 +869,7 @@ fn solo_turns_without_building_anything_again() {
     }
     assert_eq!(sides.len(), 2, "it turned");
 
-    let focused = button(&mut app, "delete:5").unwrap();
+    let focused = button(&mut app, "open:5").unwrap();
     app.world_mut().resource_mut::<InputFocusVisible>().0 = true;
     app.world_mut()
         .resource_mut::<InputFocus>()

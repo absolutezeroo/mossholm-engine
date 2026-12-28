@@ -137,7 +137,8 @@ fn dressed(menus: &Menus) -> Vec<Dressed> {
     found
 }
 
-/// The buttons that were written out by hand, each with its four textures, before they had a style.
+/// The buttons that were written out by hand, each with its four textures, before they had a style; then what a world's
+/// row opens, and its question, which always had one.
 #[test]
 fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
     let (menus, _, errors) = load(&content::default_content_dir());
@@ -167,7 +168,14 @@ fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
         ("solo", "back", "soft", soft),
         ("solo", "clear-search", "soft", soft),
         ("solo", "reverse-order", "soft", soft),
+        ("solo", "confirm-rename", "action", action),
+        ("solo", "cancel-rename", "soft", soft),
         ("solo", "play", "action", action),
+        ("solo", "open", "soft", soft),
+        ("solo", "rename", "soft", soft),
+        ("solo", "copy", "soft", soft),
+        ("solo", "show-folder", "soft", soft),
+        ("solo", "delete", "soft", Some("ffaf96")),
         ("title", "solo", "action", action),
         ("title", "multiplayer", "soft", soft),
         ("title", "options", "soft", soft),
@@ -257,7 +265,7 @@ fn one_change_of_a_style_reaches_every_menu() {
         assert_eq!(was, is);
     }
     // The choice made too, in a list that opens and among radio buttons.
-    assert_eq!(changed.len(), 10);
+    assert_eq!(changed.len(), 11);
     for button in [
         "solo play",
         "create create",

@@ -187,11 +187,12 @@ fn rules(element: &Element, room: Settled, problem: &mut dyn FnMut(String)) {
             | ElementKind::List { .. }
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
+            | ElementKind::Actions
             | ElementKind::Image { fill: None, .. }
             | ElementKind::Text { .. }
     ) {
         problem(
-            "`responsive` goes on a Panel, a List, a Dropdown, a Radio, an Image or a Text"
+            "`responsive` goes on a Panel, a List, a Dropdown, a Radio, Actions, an Image or a Text"
                 .to_owned(),
         );
     }
@@ -288,7 +289,8 @@ fn settled(parent: &Element, room: Settled, flows: &[Flow], element: &Element) -
         ElementKind::Panel
         | ElementKind::List { .. }
         | ElementKind::Dropdown { .. }
-        | ElementKind::Radio { .. } => {
+        | ElementKind::Radio { .. }
+        | ElementKind::Actions => {
             // A scrolled column stretches its rows.
             let stretched =
                 parent.kind == ElementKind::Scroll && parent.layout.grow && layout.at.is_none();

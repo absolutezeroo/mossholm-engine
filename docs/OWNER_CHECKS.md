@@ -465,6 +465,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **What is said beside a button**: in Solo, the pointer resting on the button that turns the order round shows words beside it,
     never cut by the window; so does Play of a world open in another game, though it is grey. Tab onto them does the same. Any
     key, click or turn of the wheel takes it away.
+    **What may be done with a world** (`docs/specs/world-actions.md`): in Solo, "More", a right click anywhere on the row (on Play too,
+    which it does not press) and the Menu key open the same list, whole in the window. Rename: the old name is selected, Enter
+    renames, a name of spaces leaves the button grey. Copy a large world: a line says it is being copied, then "... (2)" is
+    in the list and opens with the same land. Show the folder: the file explorer opens on it.
     **What just happened**: a world deleted is told at the bottom right for four seconds, with the pack's own textures, and a click goes
     through it. In game, look whether that corner suits it, beside the subtitles.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never

@@ -148,7 +148,7 @@ pub enum ElementKind {
         /// The name of what it chooses, among the cyclers the menu has.
         of: String,
     },
-    /// What a `Dropdown` opens over the menu: its children, once for each choice, in a column that scrolls. A Button that does
+    /// What a `Dropdown` opens over the menu, or `Actions`. Of a `Dropdown`: its children, once for each choice, in a column that scrolls. A Button that does
     /// `choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. At least as
     /// wide as the Dropdown; its `height` is the most it takes.
     Popup,
@@ -158,6 +158,10 @@ pub enum ElementKind {
         /// The name of what it chooses, among the cyclers the menu has.
         of: String,
     },
+    /// What may be done with the item it is in, in a list that opens: a world of `worlds`, so far. Its children: a Button that does
+    /// `open`, and a `Popup` that holds, once, any element that the item may have, its actions first of all. A right click on
+    /// the item and the Menu key open it too.
+    Actions,
     /// Its children, once for each item the game lists under the name `of`. A menu's only.
     List {
         /// The name of what is listed, among those the menu has.

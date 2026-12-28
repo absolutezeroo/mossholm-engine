@@ -38,6 +38,8 @@ pub(in crate::menu) fn menu_app(solo: bool, notice: Option<&str>) -> App {
     if let Some(notice) = notice {
         app.insert_resource(MenuNotice(notice.to_owned()));
     }
+    let mut menus = app.world_mut().resource_mut::<crate::looks::Menus>();
+    crate::ui::test_support::delete_in_the_rows(&mut menus);
     app.update();
     app
 }

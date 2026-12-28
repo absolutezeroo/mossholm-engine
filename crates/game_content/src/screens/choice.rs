@@ -7,6 +7,11 @@ use super::load::error_at;
 use super::menu::{ListSpec, MenuSpec, PLAIN, offers, widget_name};
 use super::{Click, Element, ElementKind, Errors};
 
+/// What the button of a `Dropdown` and of `Actions` does.
+pub(super) const OPEN: &str = "open";
+/// The lists whose items may have `Actions`: their menu builds what they open.
+pub(super) const WITH_ACTIONS: [&str; 1] = ["worlds"];
+
 /// The look that draws those that say nothing of themselves.
 pub const CHOICES: &str = "choices";
 /// What it draws, in the order it is asked for.
@@ -80,6 +85,11 @@ pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Err
                 wrong("`choose`, `chosen` and `other` go in the Popup");
             }
         }
+        ElementKind::Actions => {
+            for problem in actions(element) {
+                wrong(problem);
+            }
+        }
         ElementKind::Radio { .. } => {
             if !chooses(&element.children) {
                 wrong("a Radio has a Button that does `choose`, `chosen` or `other`");
@@ -92,23 +102,55 @@ pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Err
     }
     let choice = matches!(
         element.kind,
-        ElementKind::Dropdown { .. } | ElementKind::Radio { .. }
+        ElementKind::Dropdown { .. } | ElementKind::Radio { .. } | ElementKind::Actions
     );
     let holds = |child: &Element| {
-        matches!(child.kind, ElementKind::Scroll | ElementKind::Status { .. })
-            || widget_name(child).is_some()
+        matches!(
+            child.kind,
+            ElementKind::Scroll | ElementKind::Status { .. } | ElementKind::Actions
+        ) || widget_name(child).is_some()
     };
     if choice && element.children.iter().any(|child| any(child, &holds)) {
-        wrong("no Scroll, Status nor other widget goes in a Dropdown or a Radio");
+        wrong("no Scroll, Status nor other widget goes in a Dropdown, a Radio or Actions");
     }
     let astray = |child: &Element| child.kind == ElementKind::Popup;
-    if !matches!(element.kind, ElementKind::Dropdown { .. }) && element.children.iter().any(astray)
+    if !matches!(
+        element.kind,
+        ElementKind::Dropdown { .. } | ElementKind::Actions
+    ) && element.children.iter().any(astray)
     {
-        wrong("a Popup goes in a Dropdown, not in what is in it");
+        wrong("a Popup goes in a Dropdown or in Actions, not in what is in them");
     }
     for child in &element.children {
         check(child, drawn, file, errors);
     }
+}
+
+/// What is wrong with the `Actions` `element`.
+fn actions(element: &Element) -> Vec<&'static str> {
+    let mut problems = Vec::new();
+    let is_popup = |child: &&Element| child.kind == ElementKind::Popup;
+    let mut popups = element.children.iter().filter(is_popup);
+    match (popups.next(), popups.next()) {
+        (Some(popup), None) => {
+            if popup.visible_if.is_some() {
+                problems.push("a Popup takes no `visible_if`: it is there while it is open");
+            }
+            if does(popup, OPEN) {
+                problems.push("`open` goes beside the Popup, not in it");
+            }
+            let is_button = |element: &Element| matches!(element.kind, ElementKind::Button { .. });
+            if !any(popup, &is_button) {
+                problems.push("the Popup of Actions has a Button");
+            }
+        }
+        _ => problems.push("Actions has one Popup"),
+    }
+    let mut around = element.children.iter().filter(|child| !is_popup(child));
+    if !around.any(|child| offers(child, &[], OPEN)) {
+        problems.push("Actions has a Button that does `open`, without a condition");
+    }
+    problems
 }
 
 fn any(element: &Element, such: &dyn Fn(&Element) -> bool) -> bool {
