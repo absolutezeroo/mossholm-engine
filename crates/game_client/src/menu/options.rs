@@ -39,7 +39,9 @@ use crate::settings::{
     FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
 };
 use crate::texts::Texts;
+use crate::ui::choice;
 use crate::ui::focus::RowNavigation;
+use crate::ui::popup;
 use crate::ui::recall::Step;
 use crate::ui::tabs::UiTab;
 use crate::ui::text_field::take_edits;
@@ -471,6 +473,7 @@ fn follow_texts(
 
 /// The page, its scroll and the focused setting stay, and what "Undo changes" puts back.
 fn reword(world: &mut World) {
+    popup::close_all(world);
     let focused = world
         .get_resource::<InputFocus>()
         .and_then(InputFocus::get)
@@ -485,6 +488,7 @@ fn reword(world: &mut World) {
         *list = scroll;
     }
     let widget = focused.and_then(|setting| rows::widget_of(world, setting));
+    let widget = widget.map(|widget| choice::takes_keyboard(world, widget));
     if let (Some(widget), Some(mut focus)) = (widget, world.get_resource_mut::<InputFocus>()) {
         focus.set(widget, FocusCause::Navigated);
     }

@@ -13,6 +13,8 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 use bevy_enhanced_input::EnhancedInputSystems;
 
+use crate::ui::popup::{self, Over};
+
 /// The button Escape presses; the last kind shown wins.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum EscapePresses {
@@ -30,7 +32,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         PreUpdate,
         press_back
-            .run_if(any_with_component::<EscapePresses>)
+            .run_if(anything_to_leave)
             .after(InputSystems)
             // They hide the keys that are theirs.
             .after(crate::debug::chord::read_chords)
@@ -41,15 +43,30 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
+fn anything_to_leave(
+    buttons: Query<'_, '_, (), With<EscapePresses>>,
+    popups: Query<'_, '_, (), With<Over>>,
+) -> bool {
+    !buttons.is_empty() || !popups.is_empty()
+}
+
 pub(super) fn press_back(
     mut keys: ResMut<'_, ButtonInput<KeyCode>>,
     buttons: Query<'_, '_, (Entity, &EscapePresses)>,
+    popups: Query<'_, '_, (), With<Over>>,
     mut commands: Commands<'_, '_>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
-    let Some((button, _)) = buttons.iter().max_by_key(|(_, presses)| **presses) else {
+    let last = buttons.iter().max_by_key(|(_, presses)| **presses);
+    // What is open over a menu closes first, unless something is asked over every screen.
+    if !popups.is_empty() && last.is_none_or(|(_, presses)| *presses != EscapePresses::Overlay) {
+        keys.clear_just_pressed(KeyCode::Escape);
+        commands.queue(popup::close_all);
+        return;
+    }
+    let Some((button, _)) = last else {
         return;
     };
     // One press does one thing: neither the pause nor the options behind a question see it.

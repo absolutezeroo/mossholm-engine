@@ -1,0 +1,66 @@
+// Mossholm | choices: how a Dropdown, a Radio and the settings with many choices are drawn.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 12),
+        children: [
+            (
+                kind: Dropdown(of: "dropdown"),
+                layout: (width: Px(270)),
+                children: [
+                    (
+                        style: "soft",
+                        kind: Button(on_click: [Do("open")]),
+                        layout: (width: Percent(100), height: Px(40), gap: 10),
+                        children: [
+                            (kind: Text(value: "choice", size: 16)),
+                            (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16))),
+                        ],
+                    ),
+                    (
+                        kind: Popup,
+                        image: "mh_page",
+                        slice: 8,
+                        layout: (gap: 4, padding: 10, height: Px(320)),
+                        children: [
+                            (
+                                visible_if: "other",
+                                style: "soft",
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (width: Percent(100), height: Px(38)),
+                                children: [(kind: Text(value: "choice", size: 16))],
+                            ),
+                            (
+                                visible_if: "chosen",
+                                style: "action",
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (width: Percent(100), height: Px(38)),
+                                children: [(kind: Text(value: "choice", size: 16))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Radio(of: "radio"),
+                layout: (gap: 8),
+                children: [
+                    (
+                        visible_if: "other",
+                        style: "soft",
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (width: Px(122), height: Px(40)),
+                        children: [(kind: Text(value: "choice", size: 16))],
+                    ),
+                    (
+                        visible_if: "chosen",
+                        style: "action",
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (width: Px(122), height: Px(40)),
+                        children: [(kind: Text(value: "choice", size: 16))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

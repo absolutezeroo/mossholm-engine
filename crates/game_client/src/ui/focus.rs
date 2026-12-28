@@ -10,6 +10,7 @@ use bevy::input_focus::{
 };
 use bevy::prelude::*;
 
+use super::popup::Over;
 use super::theme::UiTheme;
 
 /// A screen whose rows Up and Down go through, in the order they were spawned, without
@@ -25,6 +26,7 @@ fn move_between_rows(
     mut input: On<'_, '_, FocusedInput<KeyboardInput>>,
     screens: Query<'_, '_, Entity, With<RowNavigation>>,
     rows: Query<'_, '_, (), With<UiRow>>,
+    popups: Query<'_, '_, (), With<Over>>,
     parents: Query<'_, '_, &ChildOf>,
     children: Query<'_, '_, &Children>,
     widgets: Query<'_, '_, &TabIndex>,
@@ -49,6 +51,13 @@ fn move_between_rows(
         // Nothing is focused (a click beside the widgets): start from the screen shown.
         None => screens.single().ok(),
     };
+    // What is open over the screen has its own keys.
+    let in_popup = focused.is_some_and(|focused| {
+        (parents.iter_ancestors(focused)).any(|parent| popups.contains(parent))
+    });
+    if in_popup {
+        return;
+    }
     let Some(screen) = screen else {
         return;
     };

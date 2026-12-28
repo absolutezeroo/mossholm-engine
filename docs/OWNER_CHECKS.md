@@ -459,6 +459,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **A long list of worlds** (`docs/specs/ui-long-lists.md`): with more than 32 worlds, the wheel, fast and slow, and the bar show no
     empty place and nothing jumps, going up as going down; the pictures come in. Up, Down, Page Up, Page Down, Home and End go
     from world to world. Resized half way down, the same worlds stay in sight. With 32 worlds or fewer, Solo is as it was.
+    **Choices in a list** (`docs/specs/ui-popups.md`): in Solo, the order opens in a list with the pack's own textures, under its button
+    or over it in a low window, never cut. A click beside it, on Delete for example, only closes it; Escape too. In Options, Video, the
+    size of the screen is a list when there are more than five; the wheel scrolls it, a digit goes to the sizes that begin with it.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

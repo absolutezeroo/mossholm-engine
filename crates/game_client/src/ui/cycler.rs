@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button, ValueChange};
 
 use super::button::row_face;
+use super::choice::{self, UiChoice};
 use super::theme::UiTheme;
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -74,9 +75,13 @@ pub fn cycler(name: &str, choices: Vec<String>, selected: usize, theme: &UiTheme
     )
 }
 
-/// Shows the choice at `selected`; it tells nothing.
+/// Shows the choice at `selected`, of a cycler or of a [`UiChoice`]; it tells nothing.
 pub fn show_choice(commands: &mut Commands<'_, '_>, entity: Entity, selected: usize) {
     commands.queue(move |world: &mut World| {
+        if world.get::<UiChoice>(entity).is_some() {
+            choice::show(world, entity, selected);
+            return;
+        }
         let Some(mut cycler) = world.get_mut::<UiCycler>(entity) else {
             return;
         };

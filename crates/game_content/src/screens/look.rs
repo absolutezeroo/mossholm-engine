@@ -126,6 +126,23 @@ pub enum ElementKind {
         /// The name of what it chooses, among those the menu has.
         of: String,
     },
+    /// The same choice as a `Cycler` of this name, in a list that opens. A menu's only. Its children say how it is
+    /// drawn: a Button that does `open`, with the Text of the value `choice`, and a `Popup`. Without any, it is
+    /// drawn as `menus/choices.ron` says.
+    Dropdown {
+        /// The name of what it chooses, among the cyclers the menu has.
+        of: String,
+    },
+    /// What a `Dropdown` opens over the menu: its children, once for each choice, in a column that scrolls. A Button that does
+    /// `choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. At least as
+    /// wide as the Dropdown; its `height` is the most it takes.
+    Popup,
+    /// The same choice as a `Cycler` of this name, all in sight. A menu's only. Its children, once for each choice, as in a
+    /// `Popup`; without any, it is drawn as `menus/choices.ron` says.
+    Radio {
+        /// The name of what it chooses, among the cyclers the menu has.
+        of: String,
+    },
     /// Its children, once for each item the game lists under the name `of`. A menu's only.
     List {
         /// The name of what is listed, among those the menu has.

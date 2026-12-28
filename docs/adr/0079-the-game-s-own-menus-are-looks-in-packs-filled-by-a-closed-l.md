@@ -163,3 +163,14 @@ The world list can be searched and put in another order. The owner chose what is
 - What is compared, how, and what the keys do are the engine's: a look only places the parts.
 
 Packs depend on this format: an order, a value or a condition may be added, none renamed or removed. Details: `docs/specs/ui-search.md`.
+
+## Amendment of 2026-12-28: a choice drawn otherwise
+
+A choice among many was made one arrow press at a time. The owner chose other drawings of the same choice rather than new widgets.
+
+- A `Dropdown` or a `Radio` takes the name of any `Cycler` of the menu, and satisfies what requires `cycler:<name>`: the menu cannot tell which one a look has.
+- What they look like is ordinary elements, built once for each choice in a `Popup` or a `Radio`: the value `choice`, the conditions `chosen` and `other`, the actions `open` and `choose`. A look where a choice could not be made is refused.
+- Without children, they are drawn as the look `choices` says, which any pack may replace. The engine's names only the theme's colours.
+- A setting with more than five choices is drawn so by itself: only the engine knows how many there are.
+
+Packs depend on this format: a value or a condition may be added, none renamed or removed. Details: `docs/specs/ui-popups.md`.

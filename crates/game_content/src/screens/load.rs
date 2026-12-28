@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 
 use game_voxel::registry::is_valid_name;
 
+use super::choice;
 use super::component::{Origins, written_name};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
@@ -523,8 +524,13 @@ impl<'a> LookCheck<'a> {
             self.error(format!("more than {MAX_SCREEN_DEPTH} elements deep"));
             return;
         }
-        let outer = self.item;
-        if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
+        let (outer, menu) = (self.item, self.menu);
+        if matches!(
+            element.kind,
+            ElementKind::Dropdown { .. } | ElementKind::Radio { .. }
+        ) {
+            (self.item, self.menu) = (Some(&choice::CHOICE), menu.map(|_| &choice::INSIDE));
+        } else if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
             let found = self
                 .menu
                 .and_then(|menu| menu.lists.iter().find(|list| list.name == of));
@@ -533,7 +539,7 @@ impl<'a> LookCheck<'a> {
         for child in &element.children {
             self.element(child, depth + 1);
         }
-        self.item = outer;
+        (self.item, self.menu) = (outer, menu);
     }
 
     /// Whether what is checked is a display over the game, which reads gauges.
@@ -600,7 +606,14 @@ impl<'a> LookCheck<'a> {
                 }
             }
             ElementKind::Switch { of } => self.widget("switch", of),
-            ElementKind::Cycler { of } => self.widget("cycler", of),
+            ElementKind::Cycler { of }
+            | ElementKind::Dropdown { of }
+            | ElementKind::Radio { of } => self.widget("cycler", of),
+            ElementKind::Popup => {
+                if self.menu.is_none() {
+                    self.error("only a menu has the engine's elements".to_owned());
+                }
+            }
             ElementKind::Tabs { of } => self.widget("tabs", of),
             ElementKind::Setting { of } => self.widget("setting", of),
             ElementKind::List { of } => self.list(of, false),

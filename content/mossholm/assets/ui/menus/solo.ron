@@ -5,7 +5,7 @@
 // Conditions: error, loading, list (with empty when there is no world, searching while something is
 // typed, no-match when nothing is found), ask-delete, ask-remove-missing, ask-repair, ask-new-land.
 // The search and the order are above the Scroll, and may be left out: a TextField "search" (which
-// needs something shown on no-match), a Cycler "sort", the actions clear-search and reverse-order,
+// needs something shown on no-match), a Cycler, Dropdown or Radio "sort", the actions clear-search and reverse-order,
 // the values found ("3 of 100") and direction ("A to Z").
 // The lists: "worlds" (values name, details, and what details joins, each apart: last-played, mode,
 // packs, cheats-allowed, cheats-used, status, not shown when there is nothing to say; actions play,

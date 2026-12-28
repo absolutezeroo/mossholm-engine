@@ -105,7 +105,7 @@
                                                 kind: Panel,
                                                 layout: (direction: Column, gap: 8, width: Percent(100), responsive: [(when: (min_width: 390), direction: Row)]),
                                                 children: [
-                                                    (kind: Cycler(of: "sort")),
+                                                    (kind: Dropdown(of: "sort")),
                                                     (
                                                         kind: Panel,
                                                         layout: (width: Px(270), responsive: [(when: (min_width: 390), width: Px(130))]),

@@ -415,6 +415,42 @@ fn a_language_chosen_rewords_the_screen_at_once() {
     assert!(texts(&mut app).contains(&"Done".to_owned()));
 }
 
+/// Past five choices, a setting is a list that opens: it changes, rewords the screen and keeps the keyboard as the
+/// arrows do.
+#[test]
+fn many_languages_are_chosen_in_a_list() {
+    use crate::texts::{InterfaceSettings, texts_of};
+    use crate::ui::choice::UiChoice;
+    let language = SettingKey::new("interface", "language");
+    let (mut app, _) = app(Vec::new());
+    app.add_message::<crate::debug::DebugAction>();
+    crate::texts::plugin(&mut app);
+    let src = r#"(name: "Klingon", texts: {"mossholm.options.done": "Rin"})"#;
+    let files =
+        ["aa.ron", "bb.ron", "cc.ron", "dd.ron", "gg.ron"].map(|file| ("mossholm", file, src));
+    app.insert_resource(texts_of("en", &files));
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    let button = |app: &mut App| {
+        let choice = widget::<UiChoice>(app, language);
+        choice::takes_keyboard(app.world(), choice)
+    };
+    let opener = button(&mut app);
+    focus_on(&mut app, opener);
+    tap(&mut app, KeyCode::Enter);
+    assert_ne!(focused(&app), Some(opener), "in the list");
+    tap(&mut app, KeyCode::End);
+    assert_eq!(value(&app, language), None, "nothing chosen yet");
+    tap(&mut app, KeyCode::Enter);
+    app.update();
+    app.update();
+    let chosen = app.world().resource::<InterfaceSettings>().language.clone();
+    assert_eq!(String::from(chosen), "gg");
+    assert!(texts(&mut app).contains(&"Rin".to_owned()));
+    let opener = button(&mut app);
+    assert_eq!(focused(&app), Some(opener));
+}
+
 /// The server is asked for each view distance: a drag asks once, at its end.
 #[test]
 fn the_view_distance_changes_when_the_slider_is_released() {

@@ -185,10 +185,15 @@ fn rules(element: &Element, room: Settled, problem: &mut dyn FnMut(String)) {
         element.kind,
         ElementKind::Panel
             | ElementKind::List { .. }
+            | ElementKind::Dropdown { .. }
+            | ElementKind::Radio { .. }
             | ElementKind::Image { fill: None, .. }
             | ElementKind::Text { .. }
     ) {
-        problem("`responsive` goes on a Panel, a List, an Image or a Text".to_owned());
+        problem(
+            "`responsive` goes on a Panel, a List, a Dropdown, a Radio, an Image or a Text"
+                .to_owned(),
+        );
     }
     if rules.len() > MAX_RESPONSIVE_RULES {
         problem(format!(
@@ -280,7 +285,10 @@ fn settled(parent: &Element, room: Settled, flows: &[Flow], element: &Element) -
                 && flows.iter().all(|flow| *flow == Flow::Column),
             height: false,
         },
-        ElementKind::Panel | ElementKind::List { .. } => {
+        ElementKind::Panel
+        | ElementKind::List { .. }
+        | ElementKind::Dropdown { .. }
+        | ElementKind::Radio { .. } => {
             // A scrolled column stretches its rows.
             let stretched =
                 parent.kind == ElementKind::Scroll && parent.layout.grow && layout.at.is_none();
@@ -313,6 +321,11 @@ fn settled(parent: &Element, room: Settled, flows: &[Flow], element: &Element) -
                 ),
             }
         }
+        // Over the menu, wherever it is opened from.
+        ElementKind::Popup => Settled {
+            width: matches!(layout.width, Some(Length::Px(_))),
+            height: false,
+        },
         // Its children are put in the scrolled column itself.
         ElementKind::Template { .. } => Settled {
             width: parent.kind == ElementKind::Scroll && room.width,

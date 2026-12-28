@@ -7,7 +7,7 @@ use bevy::input_focus::InputFocus;
 use bevy::text::EditableText;
 use bevy::ui::UiTransform;
 use bevy::ui_widgets::Activate;
-use game_content::screens::{Curve, Offset, Opening};
+use game_content::screens::{Curve, Element, ElementKind, Offset, Opening};
 
 use super::*;
 use crate::ClientPhase;
@@ -556,4 +556,135 @@ fn rows_come_and_go_while_things_move() {
     wait(&mut app, 35);
     assert!(opening(&mut app).is_empty());
     assert!(is_there(&mut app, "play:400") && !is_there(&mut app, "play:900"));
+}
+
+/// Solo over three worlds, its order chosen by the element `kind` of a look.
+fn ordered_by(kind: &str) -> App {
+    fn put(element: &mut Element, kind: &ElementKind) -> usize {
+        let is_it = matches!(&element.kind, ElementKind::Cycler { of } if of == "sort");
+        if is_it {
+            element.kind = kind.clone();
+        }
+        let inside = element.children.iter_mut().map(|child| put(child, kind));
+        usize::from(is_it) + inside.sum::<usize>()
+    }
+    let mut app = app();
+    let kind: Element = ron::from_str(&format!("(kind: {kind})")).unwrap();
+    let mut menus = app.world_mut().resource_mut::<Menus>();
+    let solo = Arc::make_mut(&mut menus.0.get_mut("solo").unwrap().look);
+    assert_eq!(put(&mut solo.root, &kind.kind), 1);
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["b", "a", "locked"]);
+    app
+}
+
+fn order(app: &App) -> &'static str {
+    let settings = app.world().resource::<crate::texts::InterfaceSettings>();
+    settings.world_order.name()
+}
+
+/// A list that opens says what a cycler would: the order changes once, at the choice, and the keyboard is back on
+/// its button.
+#[test]
+fn an_order_is_chosen_in_a_list_that_opens() {
+    let mut app = ordered_by(r#"Dropdown(of: "sort")"#);
+    let first = order(&app);
+    enter(&mut app, "sort");
+    assert_eq!(on(&app), "sort:0", "on the choice made");
+    tap(&mut app, KeyCode::ArrowDown);
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort:1", first));
+    // Escape closes it alone, and chooses nothing.
+    escape(&mut app);
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort", first));
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    assert!(!is_there(&mut app, "sort:1"));
+    enter(&mut app, "sort");
+    tap(&mut app, KeyCode::Tab);
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort", first));
+
+    enter(&mut app, "sort");
+    enter(&mut app, "sort:1");
+    app.update();
+    assert_ne!(order(&app), first);
+    assert_eq!(on(&app), "sort");
+    enter(&mut app, "sort");
+    assert_eq!(on(&app), "sort:1", "the new one");
+}
+
+/// What is under an open list may change or go: nothing is chosen, and one Escape does one thing.
+#[test]
+fn an_open_list_goes_with_what_it_is_over() {
+    let mut app = ordered_by(r#"Dropdown(of: "sort")"#);
+    let first = order(&app);
+    enter(&mut app, "sort");
+    show_worlds(&mut app, &["c"]);
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort", first));
+    assert!(!is_there(&mut app, "sort:0"));
+
+    // Something else takes the keyboard.
+    enter(&mut app, "sort");
+    let play = named(&mut app, "play:c");
+    focus_on(&mut app, play);
+    app.update();
+    assert!(!is_there(&mut app, "sort:0"));
+    assert_eq!(on(&app), "play:c");
+
+    // Something is asked over every screen: answered, the keyboard is back.
+    enter(&mut app, "sort");
+    let exclusive = FieldValue::Text("exclusive".to_owned());
+    let mode = SettingKey::new("video", "display_mode");
+    change_setting(app.world_mut(), mode, Some(exclusive), Save::Now).unwrap();
+    app.update();
+    assert_eq!(on(&app), "revert-display");
+    assert!(!is_there(&mut app, "sort:0"));
+    escape(&mut app);
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort", first));
+}
+
+/// Radio buttons: one stop for Tab, the arrows choose, and the keyboard follows.
+#[test]
+fn an_order_is_chosen_among_radio_buttons() {
+    let mut app = ordered_by(r#"Radio(of: "sort")"#);
+    let first = order(&app);
+    let stops = |app: &mut App| -> Vec<String> {
+        let world = app.world_mut();
+        let mut buttons =
+            world.query::<(&UiButton, &bevy::input_focus::tab_navigation::TabIndex)>();
+        let radio = buttons
+            .iter(world)
+            .filter(|(button, index)| button.name.starts_with("sort:") && index.0 >= 0);
+        radio.map(|(button, _)| button.name.clone()).collect()
+    };
+    assert_eq!(stops(&mut app), ["sort:0"]);
+    let button = named(&mut app, "sort:0");
+    focus_on(&mut app, button);
+    tap(&mut app, KeyCode::ArrowRight);
+    app.update();
+    assert_ne!(order(&app), first);
+    assert_eq!(on(&app), "sort:1");
+    assert_eq!(stops(&mut app), ["sort:1"]);
+    tap(&mut app, KeyCode::ArrowLeft);
+    tap(&mut app, KeyCode::ArrowLeft);
+    app.update();
+    assert_eq!((on(&app).as_str(), order(&app)), ("sort:0", first));
+}
+
+/// A question asked in a menu keeps the keyboard whatever is tried: the search, by its keys or by a click, does not
+/// take it, and no answer is given by it.
+#[test]
+fn a_question_is_not_left_by_the_search() {
+    let mut app = app();
+    enter(&mut app, "solo");
+    show_worlds(&mut app, &["a", "b"]);
+    enter(&mut app, "delete:b");
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.press(KeyCode::ControlLeft);
+    tap(&mut app, KeyCode::KeyF);
+    app.update();
+    assert_eq!(on(&app), "cancel-delete");
+    let field = look_for(&mut app, "");
+    focus_on(&mut app, field);
+    app.update();
+    assert_eq!(on(&app), "cancel-delete");
+    assert!(is_there(&mut app, "confirm-delete"), "still asked");
 }

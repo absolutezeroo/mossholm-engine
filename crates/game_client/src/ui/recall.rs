@@ -20,6 +20,7 @@ use bevy::ui_widgets::{Activate, ScrollArea};
 
 use super::button::UiButton;
 use super::long;
+use super::popup;
 
 /// The root of a menu the player goes through, and comes back to, by its name.
 #[derive(Component, Clone, Copy, Debug)]
@@ -245,6 +246,8 @@ fn note_used(
 
 /// The list `column` is about to be emptied.
 pub(crate) fn before_filling(world: &mut World, column: Entity) {
+    // What is open over it goes, the focus back in the column.
+    popup::close_all(world);
     let left = focused(world)
         .filter(|entity| is_inside(world, *entity, column))
         .and_then(|entity| name_of(world, entity))
@@ -354,6 +357,7 @@ fn first_of_the_menu(world: &World, column: Entity) -> Option<Entity> {
 
 /// `question` was just built over a menu that stays under it.
 pub(crate) fn ask_over(world: &mut World, question: Entity) {
+    popup::close_all(world);
     let before = focused(world);
     if let Ok(mut question) = world.get_entity_mut(question) {
         question.insert((Holds { before }, TabGroup::modal()));

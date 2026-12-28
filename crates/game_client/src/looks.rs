@@ -46,6 +46,7 @@ use crate::ui::tabs::spawn_tabs;
 use crate::ui::text_field::{FieldHint, text_field};
 use crate::ui::theme::UiTheme;
 
+pub(crate) mod choices;
 mod gauges;
 
 pub(crate) use gauges::{HudFill, HudShown, HudText};
@@ -809,6 +810,8 @@ fn takes_focus(element: &Element) -> bool {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
+            | ElementKind::Dropdown { .. }
+            | ElementKind::Radio { .. }
             | ElementKind::Setting { .. }
     )
 }
@@ -960,12 +963,18 @@ impl Builder<'_> {
                 return None;
             }
             ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
-                self.widget(parent, node, of, within);
+                self.widget(parent, node, of, within, false);
                 return None;
             }
+            ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
+                self.choice(parent, element, of, within);
+                return None;
+            }
+            // Built as it opens.
+            ElementKind::Popup => return None,
             // Named by its row alone: tools and tests find a setting by its name.
             ElementKind::Setting { of } => {
-                self.widget(parent, node, of, within);
+                self.widget(parent, node, of, within, true);
                 return None;
             }
             // The engine builds these, one for each of its things ([`row`]).
@@ -1406,21 +1415,19 @@ impl Builder<'_> {
         ));
     }
 
-    /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it.
+    /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it. A `setting` with many
+    /// choices is a list that opens ([`choices`]).
     fn widget(
         &self,
         parent: &mut ChildSpawnerCommands<'_>,
         node: Node,
         of: &str,
         within: Within<'_>,
+        setting: bool,
     ) {
         let theme = self.parts.theme;
         // Named as a button of an item is; a setting by its own name, the item's.
-        let name = match within.item.map(|item| item.id.as_str()) {
-            Some(id) if !id.is_empty() && of == "value" => id.to_owned(),
-            Some(id) if !id.is_empty() => format!("{of}:{id}"),
-            _ => of.to_owned(),
-        };
+        let name = choices::named(of, within.item);
         let mut holder = parent.spawn(node);
         if within.row {
             holder.insert(UiRow);
@@ -1436,7 +1443,10 @@ impl Builder<'_> {
                     }
                 }
                 Some(Widget::Cycler { choices, selected }) => {
-                    entity.insert(cycler(&name, choices, selected, theme));
+                    // A setting may have as many choices as the screen has sizes.
+                    if !setting || !self.many(&mut entity, &name, (&choices, selected)) {
+                        entity.insert(cycler(&name, choices, selected, theme));
+                    }
                 }
                 Some(Widget::Slider { range, at, mark }) => {
                     entity.insert(slider(range, at, mark, theme));

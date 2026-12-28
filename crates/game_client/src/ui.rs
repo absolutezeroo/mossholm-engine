@@ -8,6 +8,8 @@
 //!   Space, and [`button::UiButton`], its name.
 //! - `switch`, `slider`, `cycler`, `text_field`: what edits a value. Each tells its change with
 //!   Bevy's `ValueChange<T>`, of its own `T` (`bool`, `f64`, `usize`, `String`).
+//! - `choice`: a choice drawn by a look, in a list that opens or all in sight; it tells its change as the cycler.
+//! - `popup`: what opens over a menu beside a button: where it goes, and what closes it.
 //! - `look`: what a pack's look file says, as `bevy_ui` values.
 //! - `appear`: how a menu opens.
 //! - `fit`: a picture that covers a node of another shape without being stretched.
@@ -22,12 +24,14 @@
 
 pub(crate) mod appear;
 pub mod button;
+pub(crate) mod choice;
 pub mod cycler;
 pub mod fit;
 pub mod focus;
 pub mod font;
 pub(crate) mod long;
 pub mod look;
+pub(crate) mod popup;
 pub(crate) mod recall;
 pub mod responsive;
 pub mod scale;

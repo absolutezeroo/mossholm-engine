@@ -1,0 +1,64 @@
+// How a choice is drawn where a look does not say it itself: a `Dropdown` or a `Radio` without
+// children, and the settings with many choices. A pack after this one replaces it with its own
+// `assets/ui/menus/choices.ron`. Lengths are logical pixels.
+//
+// Both are required, each with what is in it: the first drawing is taken for every dropdown, the
+// second for every group of radio buttons. In a choice, the value "choice" is its word; the
+// conditions "chosen" and "other" say whether it is the one made.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (
+                kind: Dropdown(of: "dropdown"),
+                layout: (width: Px(300)),
+                children: [
+                    (
+                        kind: Button(on_click: [Do("open")]),
+                        layout: (width: Percent(100), height: Px(38)),
+                        children: [(kind: Text(value: "choice", size: 20))],
+                    ),
+                    // As wide as the button at least; its height is the most it takes, then it scrolls.
+                    (
+                        kind: Popup,
+                        frame: (background: "button_border", border: "faint_text", border_width: 1, radius: 4),
+                        layout: (gap: 4, padding: 6, height: Px(340)),
+                        children: [
+                            (
+                                visible_if: "other",
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (width: Percent(100), height: Px(38)),
+                                children: [(kind: Text(value: "choice", size: 20))],
+                            ),
+                            (
+                                visible_if: "chosen",
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (width: Percent(100), height: Px(38)),
+                                children: [(kind: Text(value: "choice", size: 20, color: "focus"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Radio(of: "radio"),
+                layout: (gap: 7),
+                children: [
+                    (
+                        visible_if: "other",
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (width: Px(140), height: Px(38)),
+                        children: [(kind: Text(value: "choice", size: 20))],
+                    ),
+                    (
+                        visible_if: "chosen",
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (width: Px(140), height: Px(38)),
+                        children: [(kind: Text(value: "choice", size: 20, color: "focus"))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

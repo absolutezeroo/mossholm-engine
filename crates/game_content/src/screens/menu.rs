@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::choice;
 use super::component::Components;
 use super::load::{LookCheck, error_at, parse};
 use super::style::{Author, Styles};
@@ -80,7 +81,7 @@ pub struct ListSpec {
 }
 
 /// A list whose items all have the same, without a picture.
-const PLAIN: ListSpec = ListSpec {
+pub(super) const PLAIN: ListSpec = ListSpec {
     name: "",
     template: false,
     icon: false,
@@ -117,7 +118,7 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
 }
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 18] = [
+pub const MENUS: [MenuSpec; 19] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -607,6 +608,22 @@ pub const MENUS: [MenuSpec; 18] = [
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/emote_wheel.ron"),
     },
+    // How the choices that say nothing of it are drawn, in every menu.
+    MenuSpec {
+        name: choice::CHOICES,
+        actions: &[],
+        required: &choice::DRAWN,
+        answers: &[],
+        values: &[],
+        widgets: &choice::DRAWN,
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/choices.ron"),
+    },
     // The command console, over the game while it is open.
     MenuSpec {
         name: "console",
@@ -728,6 +745,7 @@ pub fn check_menu(
         }
     }
     check_search(&look.root, file, &mut errors);
+    choice::check(&look.root, spec.name == choice::CHOICES, file, &mut errors);
     // What the game shows anew is what it fills again: the rest is built once.
     if spec.scrolls {
         if count(&look.root, &|element| element.kind == ElementKind::Scroll) != 1 {
@@ -794,7 +812,7 @@ fn placed(element: &Element, group: &str, count: u16) -> u32 {
 
 /// Whether what is shown in `case` offers `required`: a button's action, `list:name` or
 /// `value:name`.
-fn offers(element: &Element, case: &[&str], required: &str) -> bool {
+pub(super) fn offers(element: &Element, case: &[&str], required: &str) -> bool {
     if element
         .visible_if
         .as_deref()
@@ -819,11 +837,13 @@ fn offers(element: &Element, case: &[&str], required: &str) -> bool {
 }
 
 /// `field:name`, `switch:name` or `cycler:name` for a widget.
-fn widget_name(element: &Element) -> Option<String> {
+pub(super) fn widget_name(element: &Element) -> Option<String> {
     let (kind, of) = match &element.kind {
         ElementKind::TextField { of, .. } => ("field", of),
         ElementKind::Switch { of } => ("switch", of),
-        ElementKind::Cycler { of } => ("cycler", of),
+        ElementKind::Cycler { of } | ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
+            ("cycler", of)
+        }
         ElementKind::Tabs { of } => ("tabs", of),
         ElementKind::Setting { of } => ("setting", of),
         _ => return None,
@@ -884,7 +904,10 @@ fn count(element: &Element, such: &dyn Fn(&Element) -> bool) -> usize {
 }
 
 fn changes_outside_scroll(element: &Element, anywhere: &[&str]) -> bool {
-    let stays = |name: &Option<String>| name.as_deref().is_none_or(|name| anywhere.contains(&name));
+    let stays = |name: &Option<String>| {
+        (name.as_deref())
+            .is_none_or(|name| anywhere.contains(&name) || choice::FOLLOWED.contains(&name))
+    };
     if element.kind == ElementKind::Scroll {
         return !stays(&element.visible_if);
     }

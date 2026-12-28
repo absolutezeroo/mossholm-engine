@@ -661,7 +661,14 @@ impl SettingRow {
 
 /// The setting whose row holds the widget `entity`.
 pub(super) fn setting_of(world: &World, entity: Entity) -> Option<SettingKey> {
-    let OfRow(row) = world.get::<OfRow>(entity)?;
+    // The button of a choice is inside its widget.
+    let mut at = entity;
+    let row = loop {
+        if let Some(OfRow(row)) = world.get::<OfRow>(at) {
+            break row;
+        }
+        at = world.get::<ChildOf>(at)?.parent();
+    };
     world.get::<SettingRow>(*row).map(|row| row.key)
 }
 

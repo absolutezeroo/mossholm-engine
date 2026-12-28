@@ -1,7 +1,9 @@
 # Choices, tooltips and messages (UI-06, third part)
 
-**Proposed on 2026-12-28, awaiting the owner's decisions** (at the end). Nothing is coded. After
-`docs/specs/ui-long-lists.md`. Would amend ADR 0079.
+**The owner accepted the five recommendations on 2026-12-28** (at the end), with these points: reuse the components, let packs change all of
+how they look, keep them responsive and old looks as they were; **messages are typed**; the context menu stays on the roadmap; the engine imposes
+nothing of the survival pack's style. Sections 1 and 2 are written (amendment of ADR 0079); tooltips and messages are to come. After
+`docs/specs/ui-long-lists.md`.
 
 ## Why
 
@@ -19,7 +21,10 @@
   side with room (`Popover`), without any look. Its `Popover` goes by its parent: in a `Scroll`, it must also escape the cut (`OverrideClip`).
 - A `Scroll` is emptied and filled again, and a long list throws rows away. What is open over a row must go with it.
 - One Escape does one thing (`EscapePresses`), in an order: the screen, the search, a question, a question over everything.
-- **Confirmations exist**: a question holds the keyboard and starts on the answer that changes nothing (`ui::recall`). Nothing to add.
+- **Confirmations exist**: a question holds the keyboard and starts on the answer that changes nothing (`ui::recall`). Checked on 2026-12-28: Tab
+  stays among the answers, Escape gives the safe one, the focus comes back after. The mouse is held only by a question over every
+  screen, which covers the window; one asked inside a menu (Solo) replaces its list and leaves the rest of the menu to the mouse, whose
+  buttons drop the question or do not touch it.
 - The slots of screens have a tooltip of their own, of items (`screens::tip`). It stays as it is.
 - The rule of the catalogue of elements: one is added **when a real screen needs it**.
 
@@ -30,14 +35,26 @@
     (kind: Radio(of: "sort"), layout: (direction: Row, gap: 8)),
 
 - All three take the same names, and a look with any of them satisfies what requires `cycler:<name>`. No new name for packs to learn.
-- **Dropdown**: a button with the choice made. Click, Enter, Space or Down opens the list, on the choice made; Up, Down, Home, End, Page Up and
+- **Dropdown**: a button with the choice made. Click, Enter or Space opens the list, on the choice made (not Down, which goes from row to
+  row in the options); Up, Down, Home, End, Page Up and
   Page Down go through it, a letter goes to the next choice that begins with it (accents aside, `search::folded`). Enter or a click chooses and
   closes; Escape, Tab or a click elsewhere closes and changes nothing.
-- The list is under its button, or over it where there is more room, never out of the window, and scrolls past eight choices.
+- The list is under its button, or over it where there is more room, never out of the window, and scrolls past the height its look gives.
 - **Radio**: every choice in sight, one marked. Tab stops on the group once, the arrows choose. For a few words at most: a look that puts
   many there makes a tall group, not an error.
-- `Dropdown` and `Radio` take a `style` for their choices, as a Button does; without one, the theme draws them. The list takes a `frame`, or an `image`
-  and its `slice`.
+- **What they look like is made of ordinary elements**, so that styles, textures per state, icons and `responsive` need nothing new:
+
+      (kind: Dropdown(of: "sort"), children: [
+          (kind: Button(on_click: [Do("open")]), children: [(kind: Text(value: "choice"))]),
+          (kind: Popup, layout: (height: Px(340)), children: [      // once for each choice; its height is the most it takes
+              (visible_if: "other", kind: Button(on_click: [Do("choose")]), children: [(kind: Text(value: "choice"))]),
+              (visible_if: "chosen", ..),
+          ]),
+      ])
+      (kind: Radio(of: "sort"), children: [ .. ])                    // once for each choice
+
+- Without children, they are drawn as `assets/ui/menus/choices.ron` says. The engine's is neutral, of the theme's colours; a pack replaces it
+  whole. It also draws the long choices of the options.
 - The **rows of the options** go by themselves: the engine makes a Dropdown past **five** choices (the size of the screen, the language) and a Cycler below.
 
 ## 2. What is open over a menu
@@ -69,6 +86,8 @@ One mechanism for the dropdown now, for a context menu one day (`ui::popup`):
   conditions `error` and `done`.
 - Four seconds, eight for an error; three at once, the others wait, sixteen at most. The same message again starts its time over rather than being
   told twice. "Less motion" changes nothing of these times.
+- **Typed**: a message is a variant of one enum, with what it names; its kind (`error`, `done`), its text's key and its time follow from the variant.
+  No free string is ever shown.
 - Any part of the client tells one with an event (`Tell`); the server and the mods do not: they have `notices`, already bounded.
 - First ones: a world deleted, an order or a setting that could not be saved. The error of the world list stays above the list: it lasts until
   the next request.
@@ -113,7 +132,10 @@ Each a commit that builds alone and is of use alone.
 
 ## Approaches weighed
 
-1. Bevy's behaviours under looks of ours (**proposed**): keys and roles for screen readers come with them. Each is tried first against the points of
+What was kept is the second for the choices: Bevy's `Popover` goes by its parent, which a `Scroll` cuts, and its `ListBox` wants items of its own
+where a look must be able to put any button.
+
+1. Bevy's behaviours under looks of ours (first proposed): keys and roles for screen readers come with them. Each is tried first against the points of
    section 2; one that does not hold is written here instead, as the scroll of long lists was.
 2. Everything written here: no surprise, but the keyboard of a list box is already done and tested in Bevy.
 3. Bevy's own styled widgets (`bevy_feathers`): made for editors, with a look of their own that packs could not change.

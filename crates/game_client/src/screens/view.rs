@@ -364,6 +364,9 @@ impl Skin<'_> {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
+            | ElementKind::Dropdown { .. }
+            | ElementKind::Radio { .. }
+            | ElementKind::Popup
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
@@ -512,6 +515,9 @@ impl Skin<'_> {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
+            | ElementKind::Dropdown { .. }
+            | ElementKind::Radio { .. }
+            | ElementKind::Popup
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }

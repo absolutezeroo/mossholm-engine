@@ -1,0 +1,131 @@
+//! One choice among several, drawn otherwise than by the kit's cycler: a `Dropdown` or a `Radio` of a menu's look.
+//! What they choose has the name a `Cycler` would give, and what is in them are elements as any other, with
+//! what a choice has: its word (`choice`), whether it is made (`chosen`, `other`), and what a click does (`open`,
+//! `choose`). One that says nothing is drawn as the look `choices` says ([`CHOICES`]).
+
+use super::load::error_at;
+use super::menu::{ListSpec, MenuSpec, PLAIN, offers, widget_name};
+use super::{Click, Element, ElementKind, Errors};
+
+/// The look that draws those that say nothing of themselves.
+pub const CHOICES: &str = "choices";
+/// What it draws, in the order it is asked for.
+pub(super) const DRAWN: [&str; 2] = ["cycler:dropdown", "cycler:radio"];
+
+/// What the elements inside a choice may name, instead of what their menu has.
+pub(super) static INSIDE: MenuSpec = MenuSpec {
+    name: "",
+    actions: &[],
+    required: &[],
+    answers: &[],
+    values: &[],
+    widgets: &[],
+    anywhere: &[],
+    lists: &[],
+    scrolls: false,
+    conditions: &[],
+    cases: &[],
+    slots: &[],
+    built_in: "",
+};
+
+/// One of the choices.
+pub(super) static CHOICE: ListSpec = ListSpec {
+    name: "",
+    values: &["choice"],
+    actions: &["open", "choose"],
+    conditions: &["chosen", "other"],
+    ..PLAIN
+};
+
+/// The values and the conditions the engine changes where they are, wherever the choice is.
+pub(super) const FOLLOWED: [&str; 3] = ["choice", "chosen", "other"];
+
+/// Every choice under `element` can be made, whichever is made now. `drawn`: this look draws those that say nothing.
+pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Errors) {
+    let mut wrong = |message: &str| errors.push(error_at(file, message.to_owned()));
+    let chooses = |of: &[Element]| {
+        [["chosen"], ["other"]]
+            .iter()
+            .all(|case| of.iter().any(|child| offers(child, case, "choose")))
+    };
+    match &element.kind {
+        ElementKind::Dropdown { .. } | ElementKind::Radio { .. } if element.children.is_empty() => {
+            if drawn {
+                wrong("a Dropdown or a Radio of this look says how it is drawn");
+            }
+        }
+        ElementKind::Dropdown { .. } => {
+            let is_popup = |child: &&Element| child.kind == ElementKind::Popup;
+            let mut popups = element.children.iter().filter(is_popup);
+            match (popups.next(), popups.next()) {
+                (Some(popup), None) => {
+                    if popup.visible_if.is_some() {
+                        wrong("a Popup takes no `visible_if`: it is there while it is open");
+                    }
+                    if !chooses(&popup.children) {
+                        wrong("a Popup has a Button that does `choose`, `chosen` or `other`");
+                    }
+                    if does(popup, "open") {
+                        wrong("`open` goes beside the Popup, not in it");
+                    }
+                }
+                _ => wrong("a Dropdown has one Popup"),
+            }
+            let around = || element.children.iter().filter(|child| !is_popup(child));
+            if !around().any(|child| offers(child, &[], "open")) {
+                wrong("a Dropdown has a Button that does `open`, without a condition");
+            }
+            if around().any(|child| does(child, "choose") || conditions(child)) {
+                wrong("`choose`, `chosen` and `other` go in the Popup");
+            }
+        }
+        ElementKind::Radio { .. } => {
+            if !chooses(&element.children) {
+                wrong("a Radio has a Button that does `choose`, `chosen` or `other`");
+            }
+            if element.children.iter().any(|child| does(child, "open")) {
+                wrong("a Radio opens nothing: `open` is of a Dropdown");
+            }
+        }
+        _ => {}
+    }
+    let choice = matches!(
+        element.kind,
+        ElementKind::Dropdown { .. } | ElementKind::Radio { .. }
+    );
+    let holds = |child: &Element| {
+        matches!(child.kind, ElementKind::Scroll | ElementKind::Status { .. })
+            || widget_name(child).is_some()
+    };
+    if choice && element.children.iter().any(|child| any(child, &holds)) {
+        wrong("no Scroll, Status nor other widget goes in a Dropdown or a Radio");
+    }
+    let astray = |child: &Element| child.kind == ElementKind::Popup;
+    if !matches!(element.kind, ElementKind::Dropdown { .. }) && element.children.iter().any(astray)
+    {
+        wrong("a Popup goes in a Dropdown, not in what is in it");
+    }
+    for child in &element.children {
+        check(child, drawn, file, errors);
+    }
+}
+
+fn any(element: &Element, such: &dyn Fn(&Element) -> bool) -> bool {
+    such(element) || element.children.iter().any(|child| any(child, such))
+}
+
+fn does(element: &Element, action: &str) -> bool {
+    let clicks = |element: &Element| {
+        matches!(&element.kind, ElementKind::Button { on_click, .. }
+            if on_click.iter().any(|click| matches!(click, Click::Do(done) if done == action)))
+    };
+    any(element, &clicks)
+}
+
+fn conditions(element: &Element) -> bool {
+    any(element, &|element| element.visible_if.is_some())
+}
+
+#[cfg(test)]
+mod tests;
