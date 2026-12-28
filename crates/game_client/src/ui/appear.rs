@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 use bevy::ui::UiTransform;
-use game_content::screens::{Appears, Curve};
+use game_content::screens::{Curve, Opening};
 
 use crate::texts::InterfaceSettings;
 use crate::ui::look::text_colour;
@@ -41,7 +41,7 @@ pub(crate) fn start(
     world: &mut World,
     root: Entity,
     inside: Vec<Entity>,
-    appears: &Appears,
+    appears: &Opening,
     veiled: bool,
 ) {
     let settings = world.get_resource::<InterfaceSettings>();

@@ -42,7 +42,7 @@ pub use look::{
 };
 pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
 pub use motion::{
-    Appears, ButtonMotion, ButtonStates, Curve, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT,
+    ButtonMotion, ButtonStates, Curve, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     StateLook,
 };
 pub use responsive::{

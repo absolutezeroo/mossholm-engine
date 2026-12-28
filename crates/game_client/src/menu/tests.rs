@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bevy::input_focus::InputFocus;
 use bevy::ui::UiTransform;
 use bevy::ui_widgets::Activate;
-use game_content::screens::{Appears, Curve, Offset};
+use game_content::screens::{Curve, Offset, Opening};
 
 use super::*;
 use crate::ClientPhase;
@@ -237,7 +237,7 @@ fn opening_app() -> App {
     let mut menus = app.world_mut().resource_mut::<Menus>();
     for (index, menu) in menus.0.values_mut().enumerate() {
         let look = Arc::make_mut(&mut menu.look);
-        look.appears = Some(Appears {
+        look.appears = Some(Opening {
             ms: 300,
             veil: Some("000000".to_owned()),
             from: Some(Offset { x: 0, y: 20 }),

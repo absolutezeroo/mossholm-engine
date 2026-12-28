@@ -87,7 +87,7 @@ pub struct StateLook {
 /// How a menu opens. It is used from the first frame, and the one before it is gone at once.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Appears {
+pub struct Opening {
     /// How long it takes, in milliseconds, 1 to 1000.
     pub ms: u16,
     /// A colour over the menu that goes away, written as the `color` of a Text; none without. Not shown

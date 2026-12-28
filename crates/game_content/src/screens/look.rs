@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::component::Place;
-use super::motion::{Appears, ButtonMotion, ButtonStates};
+use super::motion::{ButtonMotion, ButtonStates, Opening};
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
 use crate::named::unique_names;
@@ -29,7 +29,7 @@ pub struct ScreenLook {
     pub least_room: Option<RoomSize>,
     /// A menu's only: how it opens; it is there at once without.
     #[serde(default)]
-    pub appears: Option<Appears>,
+    pub appears: Option<Opening>,
 }
 
 /// One element and those inside it.

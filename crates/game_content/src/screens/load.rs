@@ -10,7 +10,7 @@ use super::component::{Origins, written_name};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
 use super::motion::{
-    Appears, ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT,
+    ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     shift_problem,
 };
 use super::responsive;
@@ -1055,7 +1055,7 @@ impl<'a> LookCheck<'a> {
         }
     }
 
-    fn appears(&mut self, appears: &Appears) {
+    fn appears(&mut self, appears: &Opening) {
         if self.menu.is_none() || self.is_hud() {
             self.error("only a menu `appears`".to_owned());
         }
