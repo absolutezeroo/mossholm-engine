@@ -80,7 +80,7 @@ The order chosen is kept in `client.ron` (`interface.world_order`, `interface.wo
 - The list is filled again when **what is found changes**, not at each letter: "mo" then "mos" with the same worlds writes nothing.
 - One filling a frame at most, whatever was typed in it.
 - Each filling builds every row found. So it is **measured first**, by the test named above. If a thousand worlds take more than
-  one frame of 16.7 ms, the next specification is the list that builds only what is in sight; nothing of this look would
+  one frame of 16.7 ms, the next specification is the list that builds only what is in sight (`ui-long-lists.md`); nothing of this look would
   change for it.
 
 First numbers (2026-12-28, debug build, the game open beside it on a busy machine: **orders of size, not to compare**; the
