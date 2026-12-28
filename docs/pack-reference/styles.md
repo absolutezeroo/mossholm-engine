@@ -55,6 +55,23 @@ How words are drawn; the theme's where nothing is said.
 |---|---|---|---|
 | `color` | [Said](#said) of text | allowed | `RRGGBB` or `RRGGBBAA`, one of the theme's by its name, or `$name` of `colors`. |
 | `size` | [Said](#said) of whole number, 0 to 65535 | allowed | How high the letters are, in look pixels. |
+| `shadow` | [Said](#said) of [WordShadow](#wordshadow) | allowed | The shadow under them, whole: its colour written as `color`, 8 pixels away at most each way. |
+
+## WordShadow
+
+The shadow of words.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `color` | text | refused | Written as that of the words. |
+| `at` | [Offset](#offset) | refused | How far it is from the words, 8 pixels at most each way. |
+
+## Offset
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `x` | whole number | refused | To the right. |
+| `y` | whole number | refused | Downwards. |
 
 ## StyleStates
 
@@ -74,13 +91,6 @@ One state of a button.
 |---|---|---|---|
 | `text` | [Said](#said) of text | allowed | The colour of all the words in the button, written as that of `text`. |
 | `shift` | [Said](#said) of [Offset](#offset) | allowed | How far what is inside the button goes, 8 pixels at most each way. The button stays where it is. |
-
-## Offset
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `x` | whole number | refused | To the right. |
-| `y` | whole number | refused | Downwards. |
 
 ## StyleMotion
 

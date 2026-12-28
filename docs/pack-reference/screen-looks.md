@@ -33,6 +33,7 @@ One element and those inside it.
 | `visible_if` | text | allowed | Shown only while this flag is true. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `tip` | [Tip](#tip) | allowed | A menu's only: what is said of the element beside it, while the pointer rests on it or the keyboard is on it. Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone. |
+| `breathes` | [Breathing](#breathing) | allowed | A menu's Image or Panel only, that holds nothing, out of its lists and its `Scroll`, four in a menu: its picture and its box fade and come back, again and again. |
 | `visible` | `true` or `false` | `true` | Shown when the screen opens (a click may change it). |
 | `children` | list of [Element](#element) | allowed | The elements inside it, drawn over it in this order. |
 
@@ -125,6 +126,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. In a menu, a Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`. |
+| `shadow` | [WordShadow](styles.md#wordshadow) | allowed | The shadow under the words. |
 
 ### `Image`
 
@@ -136,6 +138,7 @@ A texture, the whole of it or the part a number reveals.
 | `fill` | [Fill](#fill) | allowed | Shows only a part of it, as far as a number goes; the image then needs a width and a height in pixels. |
 | `fit` | [ImageFit](#imagefit) | allowed | How it takes the shape of its element. Not with a `fill` nor a `slice`. |
 | `focus` | [Focus](#focus) | allowed | With `fit: Cover`, the point kept in sight; its middle without. |
+| `tint` | text | allowed | Its colours are multiplied by this one, its opacity too: `RRGGBB`, `RRGGBBAA`, or one of the theme's by its name. |
 
 ### `Icon`
 
@@ -653,6 +656,28 @@ by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, 
 | `border` | text | allowed | The colour of its border; no border without. |
 | `border_width` | whole number, 0 to 65535 | allowed | How wide the border is; the theme's buttons' without. |
 | `radius` | whole number, 0 to 65535 | allowed | How round its corners are; the theme's buttons' without. |
+| `gradient` | [BoxGradient](#boxgradient) | allowed | Colours that pass one into the next, over `background`. |
+| `shadow` | [FrameShadow](#frameshadow) | allowed | Its shadow, on what is behind it. |
+
+## BoxGradient
+
+Colours that pass one into the next, evenly apart, over the `background` of a box.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `toward` | [Direction](#direction) | allowed | The side the last colour is on. This or `round`. |
+| `round` | `true` or `false` | allowed | From the middle of the box to its edges. |
+| `colors` | list of text | refused | Two to four colours, each written as that of a Frame. One that lets see through fades away. |
+
+## FrameShadow
+
+The shadow of a box.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `color` | text | refused | Written as that of a Frame. |
+| `at` | [Offset](styles.md#offset) | allowed | How far it is from the box, 32 pixels at most each way; right under it without. |
+| `blur` | whole number, 0 to 65535 | allowed | How far its edge fades, in pixels, 32 at most; a sharp one without. |
 
 ## Tip
 
@@ -670,6 +695,16 @@ Written `Value(…)`, with text.
 
 A value of the item of the `List`, the `Template` or the choice the element is in, as in a Text; no tip while
 it has nothing to say.
+
+## Breathing
+
+The opacity of an element's own picture and box, that goes down and back again and again. It is whole while the window is not the
+one in use, and for a player who chose less motion.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `ms` | whole number, 0 to 65535 | refused | How long it takes to go down and back, in milliseconds, 1000 to 60000. |
+| `least` | whole number, 0 to 255 | refused | What is left of it at the least, in percent, 99 at most. |
 
 ## RoomSize
 

@@ -843,29 +843,32 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::looks`
 - **`screens::definition`** `crates/game_content/src/screens/definition.rs`: `screens/<name>.ron`: what a screen may exchange.
   - used by: `blocks::components::movers`, `blocks::components::works`, `blocks::packs`, `content_hash`, `recipes::grids`, `report`, `screens::hud`, `screens::load`, `screens::menu`, `slot_rules`, `snapshot`, `snapshot::decode` and 16 more
+- **`screens::effects`** `crates/game_content/src/screens/effects.rs`: What an element is painted with beside its colours and its textures (ADR 0079): a gradient and a shadow in its `frame`, a shadow under words, and the breathing of a picture or a box of a menu.
+  - uses: `screens::look`, `screens::motion`
+  - used by: `screens::load`, `screens::look`, `screens::style`, `screens::style::read`, `game_client::ui::breathing`, `game_client::ui::look`
 - **`screens::hud`** `crates/game_content/src/screens/hud.rs`: What a pack shows over the game of the player's gauges (ADR 0086): `assets/ui/hud/<name>.ron`, elements as a screen's (`Element`) that read gauges by name.
   - uses: `(crate root)`, `gauges`, `modes`, `pack`, `screens`, `screens::component`, `screens::definition`, `screens::load`, `screens::look`, `screens::menu`
   - used by: `screens::load`, `game_client::looks`, `game_client::looks::gauges`
 - **`screens::load`** `crates/game_content/src/screens/load.rs`: Reads and checks the screens of a set of packs, every error collected.
-  - uses: `game_voxel::registry`, `(crate root)`, `lang`, `pack`, `screens`, `screens::choice`, `screens::component`, `screens::definition`, `screens::hud`, `screens::look`, `screens::menu`, `screens::motion`, `screens::responsive`
+  - uses: `game_voxel::registry`, `(crate root)`, `lang`, `pack`, `screens`, `screens::choice`, `screens::component`, `screens::definition`, `screens::effects`, `screens::hud`, `screens::look`, `screens::menu`, `screens::motion`, `screens::responsive`
   - used by: `blocks::packs`, `screens::choice`, `screens::component::read`, `screens::hud`, `screens::menu`, `screens::style::read`, `snapshot::decode`, `game_client::content`
 - **`screens::look`** `crates/game_content/src/screens/look.rs`: `assets/screens/<name>.ron`: how a screen looks: `Element`s nested in one another.
-  - uses: `named`, `screens::component`, `screens::motion`, `screens::responsive`, `screens::style`
-  - used by: `item_looks`, `screens::choice`, `screens::component`, `screens::component::place`, `screens::component::read`, `screens::hud`, `screens::load`, `screens::menu`, `screens::motion`, `screens::responsive`, `screens::style`, `screens::style::read` and 16 more
+  - uses: `named`, `screens::component`, `screens::effects`, `screens::motion`, `screens::responsive`, `screens::style`
+  - used by: `item_looks`, `screens::choice`, `screens::component`, `screens::component::place`, `screens::component::read`, `screens::effects`, `screens::hud`, `screens::load`, `screens::menu`, `screens::motion`, `screens::responsive`, `screens::style` and 17 more
 - **`screens::menu`** `crates/game_content/src/screens/menu.rs`: The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's (`ScreenLook`), filled by what the engine gives that menu (`MenuSpec`): its actions (`Do`), the conditions its elements may be shown on, and the engine's elements.
   - uses: `(crate root)`, `pack`, `screens`, `screens::choice`, `screens::component`, `screens::definition`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`
   - used by: `screens::choice`, `screens::hud`, `screens::load`, `game_client::character::held::icons`, `game_client::looks`, `game_client::looks::tips`, `game_client::menu::block_bar`
 - **`screens::motion`** `crates/game_content/src/screens/motion.rs`: What moves in a menu (ADR 0079): how a button passes from one of its states to another, and how a menu opens.
   - uses: `screens::look`
-  - used by: `screens::component::read`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`, `game_client::ui::appear`, `game_client::ui::button::passage`
+  - used by: `screens::component::read`, `screens::effects`, `screens::load`, `screens::look`, `screens::style`, `screens::style::read`, `game_client::ui::appear`, `game_client::ui::button::passage`
 - **`screens::responsive`** `crates/game_content/src/screens/responsive.rs`: Layouts that answer to the room they have: a list of rules on an element of a menu, each with the room it is for and what it changes.
   - uses: `screens::look`
   - used by: `screens::component`, `screens::load`, `screens::look`, `game_client::ui::scale`
 - **`screens::style`** `crates/game_content/src/screens/style.rs`: Named styles of a menu's elements (ADR 0079): `assets/ui/styles.ron` says once how the elements that name it are drawn.
-  - uses: `named`, `screens::component`, `screens::look`, `screens::motion`
+  - uses: `named`, `screens::component`, `screens::effects`, `screens::look`, `screens::motion`
   - used by: `screens::component`, `screens::component::read`, `screens::look`, `screens::menu`, `screens::style::read`, `game_client::looks`
 - **`screens::style::read`** `crates/game_content/src/screens/style/read.rs`: Reads the `assets/ui/styles.ron` of a set of packs and makes each style whole, every error collected.
-  - uses: `game_voxel::registry`, `(crate root)`, `pack`, `screens`, `screens::load`, `screens::look`, `screens::motion`, `screens::style`
+  - uses: `game_voxel::registry`, `(crate root)`, `pack`, `screens`, `screens::effects`, `screens::load`, `screens::look`, `screens::motion`, `screens::style`
   - used by: `screens::component`, `screens::component::place`, `screens::component::read`, `screens::menu`, `game_client::looks`
 - **`script_api`** `crates/game_content/src/script_api.rs`: What a mod's script sees and may ask (ADR 0050, "one source for the API"): the description of the script API, from which `files` writes the WIT package the runtime is built on, the definition file a modder's editor reads, and the reference.
   - uses: `script_api::luau`, `script_api::reference`, `script_api::wit`
@@ -1890,7 +1893,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `session`, `texts`
   - used by: `(crate root)`, `menu::pause`, `game::lan`
 - **`looks`** `crates/game_client/src/looks.rs`: What the engine draws as looks of packs (ADR 0079), the menus and what is over the game: `Menus` holds each one's look, the engine pack's built into the program until `install` reads the content folder; `spawn` builds one under a root, what its conditions hide never built.
-  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::component`, `game_content::screens::component::read`, `game_content::screens::hud`, `game_content::screens::look`, `game_content::screens::menu`, `game_content::screens::style`, `game_content::screens::style::read`, `game_sim::world`, `(crate root)`, `content`, `looks::actions`, `looks::choices`, `previews`, `screens::view`, `texts`, `ui::appear`, `ui::button`, `ui::button::face`, `ui::button::passage`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::long`, `ui::look`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::component`, `game_content::screens::component::read`, `game_content::screens::hud`, `game_content::screens::look`, `game_content::screens::menu`, `game_content::screens::style`, `game_content::screens::style::read`, `game_sim::world`, `(crate root)`, `content`, `looks::actions`, `looks::choices`, `previews`, `screens::view`, `texts`, `ui::appear`, `ui::breathing`, `ui::button`, `ui::button::face`, `ui::button::passage`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::long`, `ui::look`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
   - used by: `(crate root)`, `console`, `emotes`, `hud`, `looks::actions`, `looks::choices`, `looks::tips`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::crosshair` and 16 more
 - **`looks::actions`** `crates/game_client/src/looks/actions.rs`: What may be done with an item of a list, in a list that opens beside its button: the `Actions` of a look.
   - uses: `looks`, `looks::choices`, `ui::choice`, `ui::popup`
@@ -2122,10 +2125,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::death`, `menu::loading`, `menu::pause`, `screens`
   - used by: `console`, `emotes`, `menu::crosshair`, `menu::options`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `screens`, `screens::preview`
 - **`previews`** `crates/game_client/src/previews.rs`: The pictures of what a menu lists, such as the worlds of Solo: a `Preview` element of a look shows that of its item once it is read, and a texture of its pack until then, or for good without one.
-  - uses: `schedule`, `ui::button`
+  - uses: `schedule`, `ui::breathing`, `ui::button`
   - used by: `looks`, `menu`, `menu::solo`, `game::solo`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload` and 83 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload` and 84 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`
   - used by: `(crate root)`, `menu::crosshair`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `player::input_gate`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview` and 5 more
@@ -2535,16 +2538,19 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::moving::quads`, `terrain::vertex::model`
 - **`texts`** `crates/game_client/src/texts.rs`: The words the player reads (ADR 0073): every text of the game is a key, found in the language files of the packs (`Texts`) in the language the player chose (`InterfaceSettings`).
   - uses: `game_content::client_options`, `game_content::lang`, `content`, `debug`, `schedule`, `settings::fields`
-  - used by: `(crate root)`, `console`, `console::text`, `emotes`, `hud`, `input::label`, `lan`, `looks`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs` and 42 more
+  - used by: `(crate root)`, `console`, `console::text`, `emotes`, `hud`, `input::label`, `lan`, `looks`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs` and 43 more
 - **`turns`** `crates/game_client/src/turns.rs`: When, within a tick, what the client moves by itself takes its turn: each thing at a moment of its own.
   - uses: `game_sim`
   - used by: `creatures`, `lying`
 - **`ui`** `crates/game_client/src/ui.rs`: The client's UI kit (step M0-4 of `reports/First game menu M0.md`, options menu stage O-3): thin wrappers over Bevy 0.20's headless `bevy_ui_widgets`, styled from one `theme::UiTheme`.
-  - uses: `ui::appear`, `ui::button`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::font`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - uses: `ui::appear`, `ui::breathing`, `ui::button`, `ui::cycler`, `ui::fit`, `ui::focus`, `ui::font`, `ui::recall`, `ui::responsive`, `ui::scale`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
   - used by: `(crate root)`, `menu::options`, `menu::options::keys`, `sounds::interface`
 - **`ui::appear`** `crates/game_client/src/ui/appear.rs`: How a menu opens (`appears` in its look): what is in it comes from a little aside, and a veil over it goes away, each only if the look says so.
   - uses: `game_content::screens::motion`, `schedule`, `texts`, `ui::button`, `ui::look`, `ui::theme`
-  - used by: `looks`, `ui`
+  - used by: `looks`, `ui`, `ui::breathing`
+- **`ui::breathing`** `crates/game_client/src/ui/breathing.rs`: What breathes in a menu (`breathes` in its look): the opacity of an element's own picture and box, which goes down and back.
+  - uses: `game_content::screens::effects`, `schedule`, `texts`, `ui::appear`
+  - used by: `looks`, `previews`, `ui`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::button::face`, `ui::button::passage`, `ui::theme`
   - used by: `debug::remote::menu`, `looks`, `menu::options::keys`, `previews`, `screens`, `screens::view`, `sounds::interface`, `ui`, `ui::appear`, `ui::button::face`, `ui::cycler`, `ui::long` and 3 more
@@ -2572,7 +2578,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `schedule`, `ui::button`, `ui::recall`, `ui::scroll`, `ui::window`
   - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `ui::choice`, `ui::popup`, `ui::recall`, `ui::scroll`
 - **`ui::look`** `crates/game_client/src/ui/look.rs`: What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours.
-  - uses: `game_content::screens::look`, `ui::theme`
+  - uses: `game_content::screens::effects`, `game_content::screens::look`, `ui::theme`
   - used by: `hud`, `looks`, `menu::block_bar`, `screens::pick`, `screens::shelf`, `screens::slots`, `screens::tip`, `screens::view`, `ui::appear`, `ui::button::passage`, `ui::responsive`
 - **`ui::popup`** `crates/game_client/src/ui/popup.rs`: What opens over a menu beside a button, such as the list of a choice: where it goes, and what closes it.
   - uses: `schedule`, `ui::long`
