@@ -184,6 +184,13 @@ began to fall, given the feet before and after each tick: one put elsewhere fall
 the server runs them. `MoveAbilities::inert` is predicted: the step drops the buttons and the modes,
 so the body falls, floats and stands as any (`an_inert_body_does_nothing_its_player_asks`).
 
+### Who a blow strikes
+
+ADR 0101, `src/strike.rs`. `struck` takes a `Blow` (eyes, view, reach, arc) and bodies as boxes under any name, and gives those it
+strikes, in order: the ones the line of the view meets, then the others within the arc, the nearest first. A body beside the
+line is judged by its place nearest to the view, so a large one is struck by the side it shows. The way to each is walked in steps of 1/32
+of a block with `overlaps_solid`: what stops a body stops a blow. It knows nothing of ticks: the server gives it bodies put back in the past.
+
 ## Schedule, plugins and tests
 
 ### Tick

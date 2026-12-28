@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-28)
 date: 2026-12-28
 decision-makers: the owner
 consulted: none
@@ -50,10 +50,13 @@ Chosen: **1**.
 4. **Who**: the bodies whose box is within `reach` of the eyes and within `arc` of the view, with no block between that a body would not
    pass; first the one the view's line meets, then the nearest; `most` of them (1). A pure function of `game_sim`, in integers.
 5. **The break button** strikes if that function finds a body nearer than the block aimed at, or if no block is aimed at; else it mines. The client
-   asks the same function, so `reach`, `arc`, `every_s` and `lands_s` are in the content snapshot; harm, push and `most` stay the server's.
+   asks the same function, so `reach`, `chain_s`, and the `arc`, `every_s` and `lands_s` of each blow are in the content snapshot; harm, push and `most` stay the server's.
    With `arc: 0` only the line counts: so for the bare hand and the tools, which mine beside a body without striking it.
-6. **Its pace** is the server's: a blow lands `every_s` after the last at the soonest. One pressed too early waits, one at most. No weaker blow for a hurried
-   press, and no time during which one just struck cannot be: each attacker has their own pace.
+6. **Its pace** is the server's: a blow lands `every_s` after the last at the soonest. One pressed too early waits, one at most, and the button held
+   down strikes again at that pace: clicking fast is neither rewarded nor punished. No weaker blow for a hurried press, and no time during which one
+   just struck cannot be: each attacker has their own pace.
+   **A weapon is a chain of blows** (`blows`, 1 to 8), each with its own arc, pace, harm and push. The next one follows if it is pressed within `chain_s` of the
+   last, else the first comes again. One blow is a weapon without a chain.
 7. **Those of one tick are all found, then all done**: two may kill each other. Harm, wear (`costs.strike`, once a blow that met someone) and the death of a
    creature with what it gives are in the tick's batch; if it is refused, nothing happens.
 8. **`push`** is added to the speed of the body struck, away from the attacker and a little up, bounded, less by what resists. Its own client learns it as
@@ -96,8 +99,10 @@ Chosen: **1**.
 
 ## Open points and references
 
-- For the owner: whether players harm one another is fixed for a world as it is made, or may be changed by an operator afterwards.
-- For the owner: a weapon pressed too early waits here; Minecraft gives a weaker blow instead.
+- The owner accepted this on 2026-12-28, with a blow that waits rather than a weaker one, and `players_harm_players` that an operator may change afterwards.
+- The direction the owner gave: not the fighting that Minecraft's 1.9 left, nor its rework never finished; rather Hytale's or Veloren's. Taken from here on: chains of
+  blows and the button held down (the rework's tests had a hold too). To come, each as data over what exists: a guard (`drawn` and a status that resists, C7), blows and guards that cost a gauge
+  (stamina), a held blow that charges (C7), stagger by a status. Read of these games: summaries of searches on community pages, not the games themselves.
 - Order of work: striking and creatures first (what one can play alone), then push, then between players.
 - Read on 2026-12-28: Unity Netcode 1.8, "Server-side rewind" (https://docs.unity3d.com/Packages/com.unity.netcode@1.8/manual/server-rewind.html), which advises 250 to 500 ms of
   history; Minecraft's damage (https://minecraft.wiki/w/Damage), in part, by a summary. Valve's two pages on lag compensation refused to be read.
