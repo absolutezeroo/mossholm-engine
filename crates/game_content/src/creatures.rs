@@ -11,6 +11,7 @@ use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 
+use crate::ContentError;
 use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
 use crate::loot::PackLoot;
 use crate::pack::PackManifest;
