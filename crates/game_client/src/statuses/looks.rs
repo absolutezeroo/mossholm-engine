@@ -9,8 +9,8 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::status_looks::StatusLooks;
 
+use crate::content::ContentDir;
 use crate::content::load_status_looks;
-use crate::screens::ContentDir;
 use crate::skies::looks::{ReadAgain, WorldPacks};
 
 /// The looks, by the name of the status or of the harm.

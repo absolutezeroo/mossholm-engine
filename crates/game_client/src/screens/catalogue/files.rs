@@ -9,8 +9,8 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::catalogue::Catalogue;
 
+use crate::content::ContentDir;
 use crate::content::load_catalogue;
-use crate::screens::ContentDir;
 use crate::skies::looks::{ReadAgain, WorldPacks};
 
 #[derive(Resource, Default, Debug)]

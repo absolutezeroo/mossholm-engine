@@ -15,11 +15,11 @@ use game_sim::Blocks;
 use super::edits::Game;
 use super::{Net, app_state, net_phase, told};
 use crate::AppState;
+use crate::content::ContentDir;
 use crate::content::default_content_dir;
 use crate::net::ClientPhase;
 use crate::net::ServerFiles;
 use crate::net::connection::ConnectionSettings;
-use crate::screens::ContentDir;
 
 const PACKS: [&str; 2] = ["mossholm", "mossholm_survival"];
 

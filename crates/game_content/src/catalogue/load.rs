@@ -143,7 +143,7 @@ fn read(file: &str, text: &str) -> Result<CatalogueTabFile, ContentError> {
         let message = format!("{} bytes, at most {MAX_CATALOGUE_FILE_BYTES}", text.len());
         return Err(problem(file, message));
     }
-    // `implicit_some`: a file writes `icon: "lamp"`, not `Some("lamp")`.
+    // `implicit_some`: a file writes `icon: "red_block"`, not `Some("red_block")`.
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
     parse_ron_with(&options, text).map_err(|error| ContentError::Parse {

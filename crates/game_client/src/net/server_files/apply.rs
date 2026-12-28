@@ -17,7 +17,8 @@ use bevy::prelude::*;
 use super::SessionFolder;
 use crate::app_state::AppState;
 use crate::content;
-use crate::screens::{ContentDir, PictureSource};
+use crate::content::ContentDir;
+use crate::screens::PictureSource;
 use crate::terrain;
 
 /// Where the server's files are kept and how much of them stays, and the content folder the

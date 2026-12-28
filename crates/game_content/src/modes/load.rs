@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use super::{MAX_MODE_FILE_BYTES, MAX_MODES, ModeRules, ModeTable, is_mode_name};
 use crate::gauges::may_name;
-use crate::screens::ScreenDef;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// One pack's `modes/` folder as the caller read it.
@@ -17,10 +16,10 @@ pub struct ModeSource<'a, S> {
     pub files: &'a [(S, S)],
 }
 
-/// Every mode of `packs`, whose screens are `screens`, and the one that the game pack proposes.
-pub fn load_modes<S: AsRef<str>>(
+/// Every mode of `packs`, whose screens are `screens` (their names alone are read), and the one that the game pack proposes.
+pub fn load_modes<S: AsRef<str>, D>(
     packs: &[ModeSource<'_, S>],
-    screens: &BTreeMap<String, ScreenDef>,
+    screens: &BTreeMap<String, D>,
 ) -> Result<ModeTable, LoadError> {
     let mut errors = Vec::new();
     let mut modes: BTreeMap<String, ModeRules> = BTreeMap::new();

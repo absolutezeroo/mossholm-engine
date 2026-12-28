@@ -14,11 +14,9 @@ use serde::Deserialize;
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
 use crate::items::ItemError;
-use crate::screens::{MAX_SCREEN_SLOTS, ScreenDef, ScreenDefs, SlotHolder};
+use crate::screens::{MAX_SCREEN_SLOTS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs, SlotHolder};
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// The most slots there are, all packs' together.
-pub const MAX_WORN_SLOTS: u16 = 32;
 /// The most bytes one file may have, checked before it is parsed.
 pub const MAX_WORN_SLOT_FILE_BYTES: usize = 4 * 1024;
 

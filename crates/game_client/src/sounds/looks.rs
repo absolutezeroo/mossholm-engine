@@ -10,8 +10,8 @@ use bevy::tasks::{IoTaskPool, Task};
 use game_content::sounds::Sounds;
 
 use super::recordings::Recordings;
+use crate::content::ContentDir;
 use crate::content::{SoundLooks, load_sound_looks};
-use crate::screens::ContentDir;
 use crate::skies::looks::{ReadAgain, WorldPacks};
 
 /// The sounds, the sets, the ambiences and what the blocks say.

@@ -68,6 +68,8 @@ pub const MAX_SCREEN_DEPTH: usize = 16;
 pub const MAX_SCREEN_NAMES: usize = 64;
 /// The most slots of one definition, all groups together.
 pub const MAX_SCREEN_SLOTS: u16 = 256;
+/// The most slots where things are worn, all packs' together ([`crate::worn`]).
+pub const MAX_WORN_SLOTS: u16 = 32;
 /// The most columns, and the most rows, of a grid.
 pub const MAX_GRID_SIDE: u8 = 9;
 /// The most kinds of places one grid of a screen may be.

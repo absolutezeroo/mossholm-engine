@@ -9,8 +9,8 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::creature_looks::CreatureLooks;
 
+use crate::content::ContentDir;
 use crate::content::load_creature_looks;
-use crate::screens::ContentDir;
 use crate::skies::looks::{ReadAgain, WorldPacks};
 
 /// The looks, by the name of the creature.

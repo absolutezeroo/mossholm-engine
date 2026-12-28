@@ -38,7 +38,6 @@ pub(crate) use slots::{
 };
 pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -46,10 +45,6 @@ use bevy::ui::UiSystems;
 use game_content::screens::Screen;
 
 use crate::schedule::ClientSet;
-
-/// The content folder the client read, where the preview reads screens from.
-#[derive(Resource, Clone, Debug)]
-pub struct ContentDir(pub PathBuf);
 
 /// The root of an open screen: a node over the whole window holding the screen and its
 /// [`state::ScreenState`]. At most one exists.

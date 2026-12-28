@@ -14,8 +14,9 @@ use game_protocol::ScreenValue as WireValue;
 use super::made::Answer;
 use super::state::{ScreenOp, ScreenState, ScreenValue};
 use super::view::open;
-use super::{ContentDir, ScreenAction, ScreenRoot};
+use super::{ScreenAction, ScreenRoot};
 use crate::content;
+use crate::content::ContentDir;
 use crate::input::{Actions, action};
 use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};
 

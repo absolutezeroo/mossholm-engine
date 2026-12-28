@@ -14,9 +14,10 @@ use game_content::screens::{Screen, ValueKind};
 
 use super::state::{ScreenOp, ScreenState, ScreenValue};
 use super::view::open;
-use super::{ContentDir, ScreenAction, ScreenRoot};
+use super::{ScreenAction, ScreenRoot};
 use crate::ClientPhase;
 use crate::content;
+use crate::content::ContentDir;
 use crate::debug::DebugAction;
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;

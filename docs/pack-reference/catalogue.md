@@ -11,11 +11,11 @@ with `catalogue: true` take any item. Its name for players is the text `pack.cat
 files. An item may be in several tabs; those in none are in a tab of their own, after the others.
 
 ```ron
-// content/mymod/assets/catalogue/lamps.ron
+// content/mymod/assets/catalogue/red.ron
 (
-    icon: "red_lamp",
+    icon: "red_block",
     order: 40,
-    items: ["red_lamp", "*_lamp", "othermod:torch"],
+    items: ["red_block", "red_*", "othermod:thing"],
 )
 ```
 
@@ -23,6 +23,6 @@ files. An item may be in several tabs; those in none are in a tab of their own, 
 |---|---|---|---|
 | `icon` | text | allowed | The item drawn on the tab, `name` of this pack or `pack:name`; the first of its items without. |
 | `order` | whole number | allowed | The tabs go from the lowest to the highest, those of one order by name. |
-| `items` | list of text | allowed | What is in it, in this order: `name` of this pack, or `pack:name` of one it depends on. A `*` stands for any letters: `"*_lamp"` is every item whose name ends so, by name. One named twice is shown once. |
+| `items` | list of text | allowed | What is in it, in this order: `name` of this pack, or `pack:name` of one it depends on. A `*` stands for any letters: `"red_*"` is every item whose name begins so, by name. One named twice is shown once. |
 | `adds_to` | text | allowed | The tab `pack:name` of a pack this one depends on that `items` go in, after its own: this file is then no tab itself, and has neither `icon` nor `order`. |
 | `hides` | list of text | allowed | Items that no tab shows, written as `items`: those that only parts of others need. Who names one in a command has it all the same. |

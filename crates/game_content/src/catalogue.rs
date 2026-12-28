@@ -31,11 +31,11 @@ pub const MAX_CATALOGUE_LINES: usize = 1_024;
 /// files. An item may be in several tabs; those in none are in a tab of their own, after the others.
 ///
 /// ```ron
-/// // content/mymod/assets/catalogue/lamps.ron
+/// // content/mymod/assets/catalogue/red.ron
 /// (
-///     icon: "red_lamp",
+///     icon: "red_block",
 ///     order: 40,
-///     items: ["red_lamp", "*_lamp", "othermod:torch"],
+///     items: ["red_block", "red_*", "othermod:thing"],
 /// )
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -46,7 +46,7 @@ pub struct CatalogueTabFile {
     /// The tabs go from the lowest to the highest, those of one order by name.
     pub order: i32,
     /// What is in it, in this order: `name` of this pack, or `pack:name` of one it depends on. A `*` stands for any
-    /// letters: `"*_lamp"` is every item whose name ends so, by name. One named twice is shown once.
+    /// letters: `"red_*"` is every item whose name begins so, by name. One named twice is shown once.
     pub items: Vec<String>,
     /// The tab `pack:name` of a pack this one depends on that `items` go in, after its own: this file is then no tab
     /// itself, and has neither `icon` nor `order`.

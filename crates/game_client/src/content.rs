@@ -41,6 +41,10 @@ use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
 
+/// The content folder the client read, where what is read again is read from.
+#[derive(bevy::prelude::Resource, Clone, Debug)]
+pub struct ContentDir(pub PathBuf);
+
 /// Loads the registry of the default folder ([`default_content_dir`]) as a server does for a
 /// world that chose no add-on pack (ADR 0072: the engine pack, the game and what they need; the
 /// folder's other packs are left out): tests and tools only. A playing client never builds a registry: it receives

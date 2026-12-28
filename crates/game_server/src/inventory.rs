@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::recipes::MAX_INGREDIENTS;
-use game_content::worn::MAX_WORN_SLOTS;
+use game_content::screens::MAX_WORN_SLOTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::{FIRST_WORN_SLOT, ItemId};
 

@@ -18,9 +18,9 @@ use game_content::lang::{FALLBACK_LANGUAGE, Languages, is_language_code};
 use serde::{Deserialize, Serialize};
 
 use crate::content;
+use crate::content::ContentDir;
 use crate::debug::DebugAction;
 use crate::schedule::ClientSet;
-use crate::screens::ContentDir;
 use crate::settings::fields::{FieldKind, FieldType, FieldValue, choices};
 
 /// The engine's own English, for an app that read no file (the tests').

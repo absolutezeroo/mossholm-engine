@@ -10,8 +10,8 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::particles::Particles;
 
+use crate::content::ContentDir;
 use crate::content::{ParticleLooks, load_particle_looks};
-use crate::screens::ContentDir;
 use crate::shading::particles::ParticlePictures;
 use crate::shading::sky::objects::Square;
 use crate::skies::looks::{ReadAgain, WorldPacks};

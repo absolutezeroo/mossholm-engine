@@ -23,7 +23,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
     },
     head: (bone: "head", side: 70),
     gives: { run: (particles: [(effect: "mymod:dust", every_s: 0.4)]) },
-    calls: { "alarm": [(sound: "mymod:barks", from: "head")] },
+    calls: { "alarm": [(sound: "mymod:warns", from: "head")] },
     steps: (loud: 1.4, pitch: 0.8),
     coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
     sizes: (0.9, 1.1),

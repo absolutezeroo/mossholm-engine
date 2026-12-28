@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::items::{HeldItems, ItemRegistry};
-use game_content::worn::MAX_WORN_SLOTS;
+use game_content::screens::MAX_WORN_SLOTS;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
 use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
 use game_sim::{PlayModes, PlayerMode, VoxelWorld};

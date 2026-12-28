@@ -10,9 +10,9 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 
+use crate::content::ContentDir;
 use crate::content::{DrawnLook, load_sky_looks};
 use crate::schedule::ClientSet;
-use crate::screens::ContentDir;
 
 /// What each sky of the installed packs looks like, by its name.
 #[derive(Resource, Default)]

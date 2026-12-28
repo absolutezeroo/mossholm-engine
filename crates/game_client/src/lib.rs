@@ -279,7 +279,7 @@ pub fn build_app(
     }
     app.insert_resource(failure);
     // The screen preview and the language files are read again from there.
-    app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
+    app.insert_resource(content::ContentDir(content_dir.to_path_buf()));
     app.insert_resource(net::ServerFiles {
         program: content_dir.to_path_buf(),
         store: server_files,

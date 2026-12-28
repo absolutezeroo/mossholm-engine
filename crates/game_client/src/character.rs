@@ -48,9 +48,9 @@ use bevy::prelude::*;
 
 use game_sim::Items;
 
+use crate::content::ContentDir;
 use crate::content::{ItemsInHand, PlayerCharacter, PlayerCharacters};
 use crate::net::ServerPacks;
-use crate::screens::ContentDir;
 
 pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
 #[cfg(test)]

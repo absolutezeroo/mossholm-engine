@@ -19,15 +19,14 @@ use super::{
     Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
     MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
-    ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, MAX_WORN_SLOTS, SCREEN_CANVAS, Screen, ScreenDef,
+    ScreenLook, ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
 };
 use crate::{
     ContentError, LoadError, file_stem,
     lang::is_text_key,
     pack::{PackManifest, is_valid_pack_id},
     parse_ron_with,
-    worn::MAX_WORN_SLOTS,
 };
 
 /// Every screen of `packs` by `pack:name`.

@@ -16,12 +16,12 @@ use bevy::tasks::{IoTaskPool, Task};
 
 use super::held::ItemLooks;
 use super::{KnownCharacters, PlayerSkins};
+use crate::content::ContentDir;
 use crate::content::{
     PlayerCharacter, PlayerCharacters, load_player_character, load_player_characters,
 };
 use crate::debug::DebugAction;
 use crate::net::ServerPacks;
-use crate::screens::ContentDir;
 
 /// What a task reads: the character of a world, and with F3+A those of every game too.
 struct Read {
