@@ -460,7 +460,6 @@ fn the_loadings_of_many_share_what_there_is() {
 /// --nocapture`, with the machine idle.
 #[test]
 #[ignore = "measurement: run it by hand, with --nocapture"]
-#[expect(clippy::print_stdout, reason = "the measure is what the test is for")]
 fn measure_the_lists_told_to_many_players() {
     const TICKS: usize = 300;
     let says = |now: usize| format!("{now:-<30}");
