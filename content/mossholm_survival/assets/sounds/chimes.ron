@@ -1,7 +1,7 @@
 (
-    files: ["crystal_chime_1", "crystal_chime_2", "crystal_chime_3"],
-    volume: (0.12, 0.25),
-    pitch: (1.0, 1.6),
+    files: ["mhx_chimes_1", "mhx_chimes_2", "mhx_chimes_3", "mhx_chimes_4"],
+    volume: (0.173, 0.205),
+    pitch: (0.964, 1.038),
     echoes: 1.6,
     says: "mossholm_survival.heard.chimes",
 )

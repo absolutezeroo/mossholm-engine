@@ -948,6 +948,19 @@ int screens_shown(lua_State* L) {
     return 1;
 }
 
+int screens_input(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t screen = borrowed(L, 2);
+    mod_string_t which = borrowed(L, 3);
+    mossholm_script_api_screens_stored_value_t found{};
+    if (!mossholm_script_api_screens_input(who, &screen, &which, &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_screens_stored_value_free(&found);
+    return push_kept(L, kept);
+}
+
 int commands_add(lua_State* L) {
     if (!loading)
         luaL_error(L, "commands are added as the script loads");
@@ -1513,6 +1526,38 @@ int screens_set_item(lua_State* L) {
     if (shows)
         out.val.screens_set_item.item.val = name(L, 4);
     out.val.screens_set_item.count = count;
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_set_input(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_INPUT);
+    // No input holds a table, nor nothing.
+    if (lua_isnoneornil(L, 4) || lua_istable(L, 4))
+        luaL_error(L, "an input holds a text, a number or a boolean");
+    std::string kept = pack(L, 4);
+    SCREEN_OF(screens_set_input);
+    out.val.screens_set_input.name = name(L, 3);
+    carry(out.val.screens_set_input.value, kept);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_refuse_option(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_REFUSE_OPTION);
+    SCREEN_OF(screens_refuse_option);
+    out.val.screens_refuse_option.name = name(L, 3);
+    out.val.screens_refuse_option.option = name(L, 4);
+    out.val.screens_refuse_option.reason = name(L, 5);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_allow_option(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_ALLOW_OPTION);
+    SCREEN_OF(screens_allow_option);
+    out.val.screens_allow_option.name = name(L, 3);
+    out.val.screens_allow_option.option = name(L, 4);
     asked.push_back(out);
     return 0;
 }
@@ -2202,14 +2247,19 @@ const std::vector<Module>& modules() {
         {"areas", {}, {{"protect", areas_protect}, {"release", areas_release}}},
         {"screens",
          {{"on_pressed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_PRESSED},
-          {"on_closed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_CLOSED}},
+          {"on_closed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_CLOSED},
+          {"on_entered", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_ENTERED}},
          {{"shown", screens_shown},
+          {"input", screens_input},
           {"open", screens_open},
           {"close", screens_close},
           {"set_number", screens_set_number},
           {"set_flag", screens_set_flag},
           {"set_text", screens_set_text},
-          {"set_item", screens_set_item}}},
+          {"set_item", screens_set_item},
+          {"set_input", screens_set_input},
+          {"refuse_option", screens_refuse_option},
+          {"allow_option", screens_allow_option}}},
         {"gauges",
          {{"on_reached", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GAUGES_REACHED}},
          {{"get", gauges_get},
@@ -2477,6 +2527,11 @@ extern "C" bool exports_mod_screens_pressed(mod_screens_pressed_event_t* e, mod_
     event(e->player);
     word("screen", e->screen);
     word("action", e->action);
+    if (e->inputs.is_some) {
+        std::string kept(reinterpret_cast<const char*>(e->inputs.val.ptr), e->inputs.val.len);
+        if (unpack(script, kept))
+            lua_setfield(script, -2, "inputs");
+    }
     mossholm_script_api_types_screens_pressed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_PRESSED, ret, err);
 }
@@ -2487,6 +2542,18 @@ extern "C" bool exports_mod_screens_closed(mod_screens_closed_event_t* e, mod_li
     word("screen", e->screen);
     mossholm_script_api_types_screens_closed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_CLOSED, ret, err);
+}
+
+extern "C" bool exports_mod_screens_entered(mod_screens_entered_event_t* e, mod_list_command_t* ret,
+                                            mod_string_t* err) {
+    event(e->player);
+    word("screen", e->screen);
+    word("name", e->name);
+    std::string kept(reinterpret_cast<const char*>(e->value.ptr), e->value.len);
+    if (unpack(script, kept))
+        lua_setfield(script, -2, "value");
+    mossholm_script_api_types_screens_entered_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_ENTERED, ret, err);
 }
 
 extern "C" bool exports_mod_commands_typed(mod_commands_typed_event_t* e, mod_list_command_t* ret,

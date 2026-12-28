@@ -199,6 +199,68 @@ fn an_offer_that_changes_by_itself_waits() {
     assert_eq!(asked.press("go"), Some(2));
 }
 
+/// The price moved as the player pressed: what comes is no answer to a price it read, and a second click does not take it.
+#[test]
+fn an_offer_that_crosses_the_press_waits() {
+    let mut asked = asked();
+    asked.offered(GO, Some(1));
+    assert_eq!(asked.press("go"), Some(1));
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.changed"));
+    assert_eq!(asked.press("go"), None, "the second of two clicks");
+    // The answer to the press, which was refused.
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.changed"));
+    asked.run(HOLD);
+    assert_eq!(asked.press("go"), Some(2));
+}
+
+/// A choice that is not taken brings no offer: one that comes later is a price that moved by itself.
+#[test]
+fn a_choice_that_came_to_nothing_excuses_no_later_offer() {
+    for answer in [
+        InputAnswer::TooFast,
+        InputAnswer::NotAllowed,
+        InputAnswer::Dead,
+    ] {
+        let mut asked = asked();
+        asked.offered(GO, Some(1));
+        asked.choose(WAY, 1);
+        asked.take_unsent();
+        told(&mut asked, 0, Some(answer));
+        assert!(asked.holds("go.ready"), "the same offer as before");
+        asked.offered(GO, Some(2));
+        assert!(asked.holds("go.changed"));
+    }
+    // It moved while the choice was on its way: known once the choice is refused.
+    let mut asked = asked();
+    asked.offered(GO, Some(1));
+    asked.choose(WAY, 1);
+    asked.take_unsent();
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.due"));
+    told(&mut asked, 0, Some(InputAnswer::TooFast));
+    assert!(asked.holds("go.changed"));
+}
+
+/// The offer of the first does not pass for that of the second, which the player waits for.
+#[test]
+fn the_offer_of_the_last_of_quick_choices_is_ready_at_once() {
+    let mut asked = asked();
+    asked.offered(GO, Some(1));
+    asked.choose(WAY, 1);
+    asked.take_unsent();
+    asked.choose(WAY, 2);
+    told(&mut asked, 1, Some(InputAnswer::Accepted));
+    asked.take_unsent();
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.due"));
+    told(&mut asked, 2, Some(InputAnswer::Accepted));
+    asked.offered(GO, None);
+    asked.offered(GO, Some(3));
+    assert!(asked.holds("go.ready"));
+}
+
 #[test]
 fn a_screen_without_a_server_answers_itself() {
     let mut asked = asked();
@@ -206,6 +268,7 @@ fn a_screen_without_a_server_answers_itself() {
     let first = asked.press("go").expect("an offer");
     asked.choose(WAY, 2);
     asked.play_alone();
+    asked.run(HOLD);
     assert_eq!(made(&asked), 2);
     assert_ne!(asked.press("go").expect("another"), first);
 }

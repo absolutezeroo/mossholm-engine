@@ -23,6 +23,10 @@ const SCREEN: &str = r#"(
 
 /// A block whose component is `works(..)`.
 fn load(works: &str) -> Result<LoadedPacks, String> {
+    load_with(works, SCREEN)
+}
+
+fn load_with(works: &str, screen: &str) -> Result<LoadedPacks, String> {
     let block = format!(
         "(color: (1, 1, 1), properties: {{ \"lit\": bool }}, default: {{ \"lit\": \"false\" }}, \
          components: [interact(action: use), push(reaction: stays), container(screen: \"m:oven\"), \
@@ -44,7 +48,7 @@ fn load(works: &str) -> Result<LoadedPacks, String> {
         dir: "content/m",
         manifest: MANIFEST,
         block_files: &[("oven.ron", block.as_str())],
-        screen_files: &[("oven.ron", SCREEN)],
+        screen_files: &[("oven.ron", screen)],
         ..engine
     };
     load_packs(&[engine, pack]).map_err(|error| match error {
@@ -98,6 +102,20 @@ fn it_needs_neither_fuel_nor_gauges() {
         (&works.fuel, works.done, works.burning),
         (&None, None, None)
     );
+}
+
+/// A button that waits for a gauge to stop would never be ready.
+#[test]
+fn no_action_commits_to_what_moves_by_itself() {
+    let works = r#"input: "in", output: "out", done: "done""#;
+    let with = |of: &str| {
+        let says =
+            format!(r#"actions: ["go"], confirms: [(action: "go", of: ["{of}"])], values: ["#);
+        load_with(works, &SCREEN.replace("values: [", &says))
+    };
+    let error = with("done").unwrap_err();
+    assert!(error.contains("no action commits"), "{error}");
+    with("lit").unwrap();
 }
 
 #[test]

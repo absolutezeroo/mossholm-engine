@@ -9,9 +9,9 @@ use crate::bindings::{
     HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
     ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
     NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
-    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    WeatherChangedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
+    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -53,6 +53,7 @@ pub enum Event {
     /// For the script that opened it alone.
     TransactionsEnded(TransactionsEndedEvent),
     ScreensClosed(ScreensClosedEvent),
+    ScreensEntered(ScreensEnteredEvent),
     /// Told by the runtime itself, to the one script of a pack that brings its data up to date
     /// ([`ScriptHost::check_data`](crate::ScriptHost::check_data)).
     StorageUpgrade(StorageUpgradeEvent),
@@ -113,6 +114,7 @@ impl Event {
             Self::NetworksChanged(_) => Hook::NetworksChanged,
             Self::StorageUpgrade(_) => Hook::StorageUpgrade,
             Self::ScreensClosed(_) => Hook::ScreensClosed,
+            Self::ScreensEntered(_) => Hook::ScreensEntered,
             Self::CommandsTyped(_) => Hook::CommandsTyped,
             Self::ServerRefused(_) => Hook::ServerRefused,
             Self::TimersFired(_) => Hook::TimersFired,

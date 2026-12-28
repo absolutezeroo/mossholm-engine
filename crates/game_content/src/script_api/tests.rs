@@ -32,9 +32,8 @@ fn every_name_is_a_name_and_is_given_once() {
         for fields in lists {
             let mut names = BTreeSet::new();
             for field in fields {
-                // `from` is a word of WIT itself: the contract would not be read.
                 assert!(
-                    fine(field.name) && field.name != "from" && names.insert(field.name),
+                    fine(field.name) && names.insert(field.name),
                     "{}",
                     field.name
                 );
@@ -87,6 +86,20 @@ fn the_three_files_hold_every_entry() {
     assert!(wit.contains(&format!("package mossholm-script:api@{VERSION};")));
     // No brace of a Rust format string is left: Luau reads `{{` as a table in a table.
     assert!(!luau.contains("{{") && !luau.contains("}}"));
+}
+
+/// A field named as a word of WIT is written `%word`: as it is, the whole contract would not be read.
+#[test]
+fn no_name_is_taken_for_a_word_of_the_contract() {
+    let [(_, wit), ..] = files();
+    assert!(wit.contains("        %option: string,\n"));
+    for word in super::wit::WORDS {
+        for line in wit.lines().map(str::trim_start) {
+            assert!(!line.starts_with(&format!("{word}:")), "{line}");
+        }
+        assert!(!wit.contains(&format!("({word}: ")), "{word}");
+        assert!(!wit.contains(&format!(", {word}: ")), "{word}");
+    }
 }
 
 #[test]

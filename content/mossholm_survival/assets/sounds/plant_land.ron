@@ -1,7 +1,7 @@
 (
-    files: ["vine_step_1", "vine_step_2", "vine_step_3"],
-    volume: (0.9, 1.1),
-    pitch: (0.7, 0.8),
+    files: ["mhx_plant_land_1", "mhx_plant_land_2", "mhx_plant_land_3"],
+    volume: (0.564, 0.670),
+    pitch: (0.964, 1.038),
     heard_from: 24,
     category: players,
     says: "mossholm.heard.lands",

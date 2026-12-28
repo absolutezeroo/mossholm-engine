@@ -183,6 +183,7 @@ fn a_registry_refuses_what_no_file_may_say() {
         cooldown: None,
         holds: None,
         spares_blocks: false,
+        strikes: None,
     };
     let under = |name: &str| (name.to_owned(), 1);
     for refused in [

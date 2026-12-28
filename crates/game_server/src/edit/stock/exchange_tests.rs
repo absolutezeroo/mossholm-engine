@@ -21,6 +21,7 @@ fn items(most: u16) -> ItemRegistry {
         cooldown: None,
         holds: None,
         spares_blocks: false,
+        strikes: None,
     };
     let registry = game_content::test_support::shipped_registry();
     ItemRegistry::new(vec![item("a:empty", 16), item("a:full", most)], &registry).unwrap()

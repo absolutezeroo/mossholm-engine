@@ -1,7 +1,7 @@
 (
-    files: ["piston_in"],
-    volume: 0.55,
-    pitch: (0.92, 1.08),
+    files: ["mhx_piston_in_1", "mhx_piston_in_2"],
+    volume: (0.464, 0.551),
+    pitch: (0.964, 1.038),
     heard_from: 24,
     says: "mossholm_survival.heard.piston",
 )

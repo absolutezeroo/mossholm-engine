@@ -1,0 +1,178 @@
+//! Who a blow strikes: in what order, never too far, beside, nor through a block.
+
+use game_voxel::{BlockPos, ChunkPos, ChunkStorage};
+use proptest::prelude::*;
+
+use super::*;
+use crate::test_app::{STONE, test_registry};
+
+const U: i32 = SUB_BLOCK_UNITS;
+const ONE: NonZeroU8 = NonZeroU8::MIN;
+const MANY: NonZeroU8 = NonZeroU8::MAX;
+
+/// Chunks `-1..=0` on each axis, empty.
+fn air() -> VoxelWorld {
+    let mut world = VoxelWorld::default();
+    for y in -1..=0 {
+        for z in -1..=0 {
+            for x in -1..=0 {
+                world.insert_chunk(ChunkPos::new(x, y, z), ChunkStorage::default());
+            }
+        }
+    }
+    world
+}
+
+/// The eyes of all these blows, in the middle of a cell.
+fn eyes() -> SubBlockPos {
+    SubBlockPos::new(U / 2, U + U / 2, U / 2)
+}
+
+/// Yaw 0 looks to -Z.
+fn blow(arc: u16) -> Blow {
+    Blow {
+        eyes: eyes(),
+        yaw: 0,
+        pitch: 0,
+        reach: 3 * U,
+        arc,
+    }
+}
+
+/// A body two blocks high whose middle is `aside` to the right and `ahead` of the eyes, in blocks and tenths.
+fn body(aside: i32, ahead: i32) -> Aabb {
+    let feet = SubBlockPos::new(U / 2 + aside * U / 10, U / 2, U / 2 - ahead * U / 10);
+    Aabb::from_feet(feet, 3 * U / 10, 2 * U)
+}
+
+fn who(world: &VoxelWorld, blow: &Blow, bodies: &[(u32, Aabb)], most: NonZeroU8) -> Vec<u32> {
+    let struck = struck(world, test_registry(), blow, bodies.iter().copied(), most);
+    struck.iter().map(|struck| struck.who).collect()
+}
+
+#[test]
+fn the_one_aimed_at_comes_before_a_nearer_one_beside() {
+    let bodies = [(1, body(8, 12)), (2, body(0, 25)), (3, body(0, 32))];
+    assert_eq!(who(&air(), &blow(90), &bodies, MANY), [2, 3, 1]);
+    assert_eq!(who(&air(), &blow(90), &bodies, ONE), [2]);
+}
+
+#[test]
+fn without_an_arc_only_the_line_of_the_view_strikes() {
+    let bodies = [(1, body(5, 15))];
+    assert!(who(&air(), &blow(0), &bodies, MANY).is_empty());
+    assert_eq!(who(&air(), &blow(90), &bodies, MANY), [1]);
+    // The line goes through its edge.
+    assert_eq!(who(&air(), &blow(0), &[(1, body(2, 15))], MANY), [1]);
+}
+
+#[test]
+fn an_arc_has_two_sides_and_nothing_behind() {
+    let sides = [(1, body(12, 12)), (2, body(-12, 12)), (3, body(0, -12))];
+    assert!(who(&air(), &blow(30), &sides, MANY).is_empty());
+    assert_eq!(who(&air(), &blow(120), &sides, MANY), [1, 2]);
+    assert_eq!(who(&air(), &blow(360), &sides, MANY), [3, 1, 2]);
+}
+
+#[test]
+fn it_goes_no_farther_than_its_reach() {
+    // Its near side is 3 tenths before its middle.
+    assert_eq!(who(&air(), &blow(0), &[(1, body(0, 32))], ONE), [1]);
+    assert!(who(&air(), &blow(0), &[(1, body(0, 34))], ONE).is_empty());
+    assert!(who(&air(), &blow(90), &[(1, body(0, 34))], ONE).is_empty());
+}
+
+#[test]
+fn it_follows_where_the_attacker_looks() {
+    let left = body(-20, 0);
+    let turned = Blow {
+        // A quarter of a turn, counter-clockwise seen from above.
+        yaw: 16_384,
+        ..blow(0)
+    };
+    assert_eq!(who(&air(), &turned, &[(1, left)], ONE), [1]);
+    let below = Aabb::from_feet(SubBlockPos::new(U / 2, -U, U / 2), U / 4, U);
+    let down = Blow {
+        pitch: i8::MIN,
+        ..blow(0)
+    };
+    assert_eq!(who(&air(), &down, &[(1, below)], ONE), [1]);
+    let up = Blow {
+        pitch: 127,
+        ..blow(0)
+    };
+    assert!(who(&air(), &up, &[(1, below)], ONE).is_empty());
+}
+
+#[test]
+fn one_inside_the_attacker_is_struck() {
+    assert_eq!(who(&air(), &blow(0), &[(1, body(0, 0))], ONE), [1]);
+}
+
+#[test]
+fn a_block_on_the_way_hides_and_the_next_is_struck_instead() {
+    let mut world = air();
+    world.set_block(BlockPos::new(0, 1, -1), STONE);
+    let ahead = (1, body(0, 25));
+    let aside = (2, body(12, 5));
+    assert!(who(&world, &blow(0), &[ahead], ONE).is_empty());
+    assert_eq!(who(&world, &blow(180), &[ahead, aside], ONE), [2]);
+}
+
+/// Struck slantwise at the edge that touches the block it leans on, it is there to be struck, not the block.
+#[test]
+fn one_that_leans_on_a_block_is_not_hidden_by_it() {
+    let mut world = air();
+    world.set_block(BlockPos::new(1, 1, -2), STONE);
+    // Its right side is where the block begins, at x = 1.
+    let feet = SubBlockPos::new(3 * U / 4, U / 2, -3 * U / 2);
+    let leans = Aabb::from_feet(feet, U / 4, 2 * U);
+    let turned = Blow {
+        // Past its right side, a twelfth of a turn from -Z.
+        yaw: 60_000,
+        ..blow(120)
+    };
+    assert_eq!(who(&world, &turned, &[(1, leans)], ONE), [1]);
+}
+
+#[test]
+fn what_is_not_loaded_hides() {
+    assert!(who(&VoxelWorld::default(), &blow(0), &[(1, body(0, 15))], ONE).is_empty());
+}
+
+#[test]
+fn two_as_near_are_told_apart_by_their_names() {
+    let same = body(0, 15);
+    assert_eq!(who(&air(), &blow(0), &[(7, same), (3, same)], MANY), [3, 7]);
+}
+
+proptest! {
+    /// Whatever is asked, nobody is touched past the reach, nor outside of its own box; and a wider arc never
+    /// strikes fewer.
+    #[test]
+    fn nobody_is_struck_past_the_reach(
+        yaw: u16,
+        pitch: i8,
+        reach in 0..8 * U,
+        arc in 0_u16..=360,
+        places in proptest::collection::vec((-8 * U..8 * U, -8 * U..8 * U, -8 * U..8 * U), 0..12),
+    ) {
+        let world = air();
+        let bodies: Vec<(usize, Aabb)> = (places.iter().enumerate())
+            .map(|(who, &(x, y, z))| (who, Aabb::from_feet(SubBlockPos::new(x, y, z), U / 3, 2 * U)))
+            .collect();
+        let blow = Blow { eyes: eyes(), yaw, pitch, reach, arc };
+        let found = struck(&world, test_registry(), &blow, bodies.iter().copied(), MANY);
+        for one in &found {
+            // The line's length is right to a thousandth: the table of sines has 16 bits.
+            let far = length(from_to(eyes(), one.at));
+            prop_assert!(far <= i64::from(reach) + i64::from(reach) / 1000 + 2, "{far} past {reach}");
+            let (_, body) = bodies[one.who];
+            let off = length(from_to(within(body, one.at), one.at));
+            prop_assert!(off <= 4, "{off} out of its box");
+        }
+        let round = Blow { arc: 360, ..blow };
+        let all = struck(&world, test_registry(), &round, bodies.iter().copied(), MANY);
+        prop_assert!(found.iter().all(|one| all.iter().any(|other| other.who == one.who)));
+    }
+}

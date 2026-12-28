@@ -144,6 +144,13 @@ pub(in crate::blocks) fn working(
                 "`works`: `{field}: \"{name}\"` is no value `Number` of the block's screen"
             ));
         }
+        // It moves by itself, and an offer waits for a script to set what it commits to.
+        if (screen.confirms.iter()).any(|confirm| confirm.of.contains(name)) {
+            wrong.push(format!(
+                "`works`: `{field}: \"{name}\"` is of a `confirms` of the block's screen, and no action commits \
+                 to what moves by itself"
+            ));
+        }
         found
     };
     let (done, burning) = (gauge("done", done), gauge("burning", burning));

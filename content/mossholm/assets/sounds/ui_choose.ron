@@ -1,7 +1,7 @@
 (
-    files: ["ui_choose"],
-    volume: 0.6,
-    pitch: (0.98, 1.02),
+    files: ["ui_choose", "ui_choose_2"],
+    volume: 0.48,
+    pitch: (0.985, 1.015),
     category: interface,
     echoes: 0,
     muffled: 0,

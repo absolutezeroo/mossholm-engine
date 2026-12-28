@@ -1,7 +1,7 @@
 (
-    files: ["latch"],
-    volume: 0.5,
-    pitch: (0.75, 0.85),
+    files: ["mhx_plate_down_1", "mhx_plate_down_2"],
+    volume: (0.328, 0.389),
+    pitch: (0.964, 1.038),
     heard_from: 12,
     says: "mossholm_survival.heard.plate",
 )

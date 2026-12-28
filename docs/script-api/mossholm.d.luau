@@ -391,6 +391,8 @@ export type ScreensPressedEvent = {
 	screen: string,
 	--- The action's name in the screen's file.
 	action: string,
+	--- What each input held as it was pressed, by name; nothing for a screen without any.
+	inputs: Value?,
 }
 
 --- A player closed a screen. Not heard for one a script closed or replaced, nor for one who left.
@@ -399,6 +401,18 @@ export type ScreensClosedEvent = {
 	player: Player,
 	--- The screen, `pack:name`.
 	screen: string,
+}
+
+--- A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+export type ScreensEnteredEvent = {
+	--- The player.
+	player: Player,
+	--- The screen, `pack:name`.
+	screen: string,
+	--- The input's name in the screen's file.
+	name: string,
+	--- What it holds now, as its kind is: the key of the option, for a choice.
+	value: Value,
 }
 
 --- A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
@@ -831,8 +845,12 @@ declare screens: {
 	on_pressed: (handler: (event: ScreensPressedEvent) -> ()) -> (),
 	--- A player closed a screen. Not heard for one a script closed or replaced, nor for one who left.
 	on_closed: (handler: (event: ScreensClosedEvent) -> ()) -> (),
+	--- A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+	on_entered: (handler: (event: ScreensEnteredEvent) -> ()) -> (),
 	--- The screen a player has open, nothing when it has none.
 	shown: (player: Player) -> string?,
+	--- What an input of the open screen holds, as `on_entered` tells it; nothing if the player does not have that screen open.
+	input: (player: Player, screen: string, name: string) -> Value?,
 	--- Opens a screen for a player, in place of the one it has open.
 	open: (player: Player, screen: string) -> (),
 	--- Closes that screen, if it is the one the player has open.
@@ -845,6 +863,12 @@ declare screens: {
 	set_text: (player: Player, screen: string, name: string, text: string) -> (),
 	--- Shows an item in the open screen: a picture, no stack of anyone's.
 	set_item: (player: Player, screen: string, name: string, item: ItemName?, count: number) -> (),
+	--- Sets an input of the open screen, also to an option refused to the player.
+	set_input: (player: Player, screen: string, name: string, value: Value) -> (),
+	--- Refuses the player an option of the open screen, from now on. If it is the one made it stays made, but no action that commits to it can be pressed.
+	refuse_option: (player: Player, screen: string, name: string, option: string, reason: string) -> (),
+	--- Allows an option of the open screen again.
+	allow_option: (player: Player, screen: string, name: string, option: string) -> (),
 }
 
 --- What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.

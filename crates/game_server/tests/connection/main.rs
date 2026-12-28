@@ -32,5 +32,6 @@ mod players;
 mod pre_game;
 mod scripts;
 mod slots;
+mod stall;
 mod streaming;
 mod weather;

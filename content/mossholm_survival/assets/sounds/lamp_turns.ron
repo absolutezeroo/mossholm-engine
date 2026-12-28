@@ -1,7 +1,7 @@
 (
-    files: ["lamp_tick"],
-    volume: 0.5,
-    pitch: (0.92, 1.08),
+    files: ["mhx_lamp_turns_1", "mhx_lamp_turns_2"],
+    volume: (0.237, 0.281),
+    pitch: (0.964, 1.038),
     heard_from: 10,
     says: "mossholm_survival.heard.lamp",
 )

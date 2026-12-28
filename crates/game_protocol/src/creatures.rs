@@ -22,7 +22,7 @@ pub enum CreaturesToClient {
     Events {
         events: BoundedList<CreatureEvent, MAX_CREATURE_EVENTS>,
     },
-    /// What may be used on the creatures of a kind (protocol v68, ADR 0102): sent before the first of them that the
+    /// What may be used on the creatures of a kind (protocol v69, ADR 0102): sent before the first of them that the
     /// client is told of, and not at all for a kind on which nothing is. A press with one of these on such a
     /// creature is for it ([`crate::ClientIntent::UseOn`]); with anything else, it is what it would be without it.
     Takes {

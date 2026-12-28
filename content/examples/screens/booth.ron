@@ -1,0 +1,17 @@
+// What the booth asks and says, as the stall does. Its look is `assets/screens/booth.ron`, its script `scripts/shop.luau`.
+(
+    values: [
+        (name: "price", kind: Number(min: 0, max: 9999)),
+        (name: "left", kind: Number(min: 0, max: 9999)),
+        // The player has fewer coins than the price.
+        (name: "short", kind: Flag),
+    ],
+    inputs: [(
+        name: "quantity",
+        kind: Choice(options: ["one", "five", "ten"], start: "one"),
+        reasons: ["sold_out"],
+    )],
+    actions: ["buy"],
+    // Pressed once, and only for the quantity and the price the player reads.
+    confirms: [(action: "buy", of: ["quantity", "price"])],
+)

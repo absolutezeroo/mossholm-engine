@@ -125,6 +125,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 | Statuses: what lasts on a body, and changes how it moves (ADR 0086) | `src/physics/statuses.rs` | Time, "Statuses" |
 | What a body touches, how far it fell (ADR 0086) | `src/physics/touch.rs` | Time, "Touching and falling" |
 | Stacks lying in the world, their motion (ADR 0091) | `src/physics/lying.rs` | Movement and physics |
+| Who a blow strikes, for the server and for the client's button (ADR 0101) | `src/strike.rs` | Time, "Who a blow strikes" |
 | What a block draws or pushes away, and where such blocks are (ADR 0093) | `src/physics/fields.rs`, `src/world/fields.rs` | Movement and physics, "Fields" |
 | Mining time and harvest (its `//!`) | `src/mining.rs` | - |
 | Tick, system sets, ambiguity check, test apps | `src/lib.rs`, `src/ambiguity.rs`, `src/test_app.rs` | Schedule, plugins and tests |

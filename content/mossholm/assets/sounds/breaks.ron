@@ -1,7 +1,7 @@
 (
-    files: ["thud_1", "thud_2", "thud_3"],
-    volume: (0.7, 0.9),
-    pitch: (0.92, 1.08),
+    files: ["mhx_breaks_1", "mhx_breaks_2", "mhx_breaks_3", "mhx_breaks_4"],
+    volume: (0.582, 0.691),
+    pitch: (0.964, 1.038),
     heard_from: 24,
     says: "mossholm.heard.breaks",
 )

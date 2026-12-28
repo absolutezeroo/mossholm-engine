@@ -1,8 +1,8 @@
 // A body that lands from too high.
 (
-    files: ["wood_crack_1", "wood_crack_2"],
-    volume: (0.6, 0.8),
-    pitch: (0.8, 1.0),
+    files: ["mhx_struck_hard_1", "mhx_struck_hard_2", "mhx_struck_hard_3"],
+    volume: (0.673, 0.799),
+    pitch: (0.964, 1.038),
     category: players,
     warns: true,
     says: "mossholm_survival.heard.falls_hard",

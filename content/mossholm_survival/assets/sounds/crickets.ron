@@ -1,6 +1,7 @@
 (
-    files: ["crickets"],
-    volume: 0.7,
+    files: ["mhx_crickets_1"],
+    volume: 0.18,
+    pitch: 1.0,
     category: places,
     echoes: 0,
     muffled: 0,

@@ -1,9 +1,9 @@
-// A deer that saw something.
 (
-    files: ["bark_1", "bark_2", "bark_3"],
-    volume: (0.6, 0.8),
-    pitch: (0.94, 1.08),
-    heard_from: 60,
+    files: ["wild_barks_1", "wild_barks_2", "wild_barks_3"],
+    volume: (0.412, 0.490),
+    pitch: (0.97, 1.035),
+    heard_from: 46,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.barks",
 )

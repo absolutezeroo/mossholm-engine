@@ -1,9 +1,9 @@
-// A wolf in the night: from far.
 (
-    files: ["howl_1", "howl_2", "howl_3"],
-    volume: (0.7, 0.9),
-    pitch: (0.94, 1.06),
-    heard_from: 128,
+    files: ["wild_howls_1", "wild_howls_2"],
+    volume: (0.462, 0.550),
+    pitch: (0.97, 1.035),
+    heard_from: 120,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.howls",
 )

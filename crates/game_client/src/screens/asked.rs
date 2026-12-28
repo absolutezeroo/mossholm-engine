@@ -33,6 +33,8 @@ struct Input {
     reasons: Vec<String>,
     /// The option shown as made: the player's last, or the server's.
     shown: u8,
+    /// The option the server last said it holds.
+    held: u8,
     /// The option the server is to answer for.
     waiting: Option<u8>,
     /// It is still to be sent.
@@ -54,6 +56,8 @@ struct Commit {
     sent: bool,
     /// The next change of the offer comes from what the player did.
     expected: bool,
+    /// The offer changed while a choice of the player was on its way: it is not of that choice.
+    passed: bool,
     /// There was an offer since the screen opened.
     seen: bool,
     /// Seconds before it may be pressed.
@@ -85,6 +89,7 @@ impl Asked {
             options: input.options().to_vec(),
             reasons: input.reasons.clone(),
             shown: input.start(),
+            held: input.start(),
             ..Input::default()
         });
         let commits = definition.confirms.iter().filter_map(|confirm| {
@@ -129,6 +134,18 @@ impl Asked {
         }
     }
 
+    /// The last choice made in an input changed nothing on the server: no offer comes of it.
+    fn came_to_nothing(&mut self, input: u8) {
+        for commit in &mut self.commits {
+            if commit.of.contains(&usize::from(input)) {
+                commit.expected = false;
+                if std::mem::take(&mut commit.passed) {
+                    commit.hold = HOLD;
+                }
+            }
+        }
+    }
+
     /// The choices to be sent, each an input and its option: once.
     pub(super) fn take_unsent(&mut self) -> Vec<(u8, u8)> {
         let mut sent = Vec::new();
@@ -158,6 +175,7 @@ impl Asked {
         let Some(asked) = self.input(input) else {
             return false;
         };
+        let same = std::mem::replace(&mut asked.held, now) == now;
         let Some(answer) = answer else {
             // The answer still to come says what became of the player's.
             if asked.waiting.is_none() {
@@ -187,6 +205,9 @@ impl Asked {
             InputAnswer::TooFast => Some(Why::TooFast),
             InputAnswer::Dead => Some(Why::Dead),
         };
+        if same {
+            self.came_to_nothing(input);
+        }
         true
     }
 
@@ -208,17 +229,26 @@ impl Asked {
             return false;
         };
         let changed = commit.offer != offer;
-        if commit.sent {
-            commit.sent = false;
-            commit.expected = true;
-        }
+        // Another in place of the one just pressed: it may have been on its way before the press, and its price is not
+        // the one read. A press that was taken leaves none until a script sets the values again.
+        let answered = std::mem::take(&mut commit.sent);
+        let crossed = answered && offer.is_some();
+        commit.expected |= answered && offer.is_none();
         commit.offer = offer;
-        if offer.is_some() && changed {
-            let moved = commit.seen && !commit.expected;
-            commit.hold = if moved { HOLD } else { 0.0 };
-            commit.seen = true;
-            commit.expected = false;
+        if offer.is_none() || !changed {
+            return true;
         }
+        let waits = (commit.of.iter())
+            .any(|place| (self.inputs.get(*place)).is_some_and(|input| input.waiting.is_some()));
+        if waits {
+            commit.passed = true;
+        } else {
+            let moved = commit.seen && (crossed || !commit.expected);
+            commit.hold = if moved { HOLD } else { 0.0 };
+            commit.expected = false;
+            commit.passed = false;
+        }
+        commit.seen = true;
         true
     }
 

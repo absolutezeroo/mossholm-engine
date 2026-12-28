@@ -259,7 +259,7 @@ pub enum ClientIntent {
         offer: u32,
     },
     /// It used what is in its hand, `item`, or its empty hand, on the creature `creature`, which it draws under its
-    /// crosshair nearer than any block (protocol v68, ADR 0102). Once a press, on the edits' channel, and only with
+    /// crosshair nearer than any block (protocol v69, ADR 0102). Once a press, on the edits' channel, and only with
     /// what [`crate::CreaturesToClient::Takes`] says of its kind. `tick`: the last one the client simulated, as
     /// [`Self::Emote`]'s. The server checks that this client was told of the creature, its reach, that no block hides
     /// it, the right to interact, the areas and the stack in the selected slot; the latest one of a tick counts, and

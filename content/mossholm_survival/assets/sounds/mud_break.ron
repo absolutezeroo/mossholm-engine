@@ -1,7 +1,7 @@
 (
-    files: ["slime_1", "slime_2", "slime_3", "slime_4", "slime_5"],
-    volume: (0.8, 1.0),
-    pitch: (0.92, 1.08),
+    files: ["mhx_mud_break_1", "mhx_mud_break_2", "mhx_mud_break_3"],
+    volume: (0.619, 0.734),
+    pitch: (0.964, 1.038),
     heard_from: 24,
     says: "mossholm.heard.breaks",
 )

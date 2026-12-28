@@ -1,7 +1,7 @@
 (
-    files: ["vine_step_1", "vine_step_2", "vine_step_3"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_plant_step_1", "mhx_plant_step_2", "mhx_plant_step_3", "mhx_plant_step_4", "mhx_plant_step_5", "mhx_plant_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

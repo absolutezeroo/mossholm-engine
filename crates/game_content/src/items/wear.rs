@@ -98,6 +98,8 @@ pub struct UseCosts {
     pub told: u16,
     /// It worked a block (`worked`), which did not take the item itself: 1 without this.
     pub work: u16,
+    /// A blow of what `strikes` struck someone, however many at once: 1 without this.
+    pub strike: u16,
     /// Worn, a harm took something from its player: by harm, `pack:name`, the nearest counting for the kinds of
     /// it, `{"mymod:blow": 1}`. Nothing for a harm it does not say.
     pub harmed: BTreeMap<String, u16>,
@@ -109,6 +111,7 @@ impl Default for UseCosts {
             mine: 1,
             told: 0,
             work: 1,
+            strike: 1,
             harmed: BTreeMap::new(),
         }
     }

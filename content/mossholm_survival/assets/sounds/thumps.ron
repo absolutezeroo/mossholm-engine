@@ -1,9 +1,9 @@
-// The hind feet of a rabbit on the ground: the others go to ground.
 (
-    files: ["thump_1", "thump_2"],
-    volume: (0.5, 0.7),
-    pitch: (0.95, 1.08),
-    heard_from: 24,
+    files: ["wild_thumps_1", "wild_thumps_2"],
+    volume: (0.328, 0.390),
+    pitch: (0.97, 1.035),
+    heard_from: 17,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.thumps",
 )

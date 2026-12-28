@@ -1,7 +1,7 @@
 (
-    files: ["flame"],
-    volume: 0.8,
-    pitch: (0.92, 1.08),
+    files: ["mhx_flame_1"],
+    volume: 0.37,
+    pitch: 1.0,
     heard_from: 10,
     says: "mossholm_survival.heard.flame",
 )

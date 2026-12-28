@@ -1,7 +1,7 @@
 (
-    files: ["wave_1", "wave_2", "wave_3", "wave_4", "wave_5", "wave_6", "wave_7"],
-    volume: (0.6, 1.0),
-    pitch: (0.8, 1.0),
+    files: ["mhx_waves_1", "mhx_waves_2", "mhx_waves_3"],
+    volume: (0.373, 0.443),
+    pitch: (0.964, 1.038),
     heard_from: 48,
     category: places,
     echoes: 0.3,

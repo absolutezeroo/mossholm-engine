@@ -87,7 +87,7 @@ For scripts, in `screens`:
 
 | | |
 |---|---|
-| `on_entered { player, screen, input, value }` | An input was given a new value by the player. A choice's value is its key, a text |
+| `on_entered { player, screen, name, value }` | An input was given a new value by the player. A choice's value is its key, a text |
 | `input(player, screen, input)` | What the server holds; nothing if that screen is not open |
 | `set_input(player, screen, input, value)` | Sets it, without `on_entered` |
 | `refuse_option(player, screen, input, option, reason)` | It cannot be made, for one of the `reasons`. The one made stays made, but no offer is made of it |
@@ -104,9 +104,11 @@ For an action of `confirms`, the server makes an **offer**: a number that stands
 
 - There is an offer once a script has set every value of `of`, and while no input of it holds a refused option. The button is disabled without one.
 - Without a value in `of`, there is one at once, and another after each press.
-- A number the server moves by itself (`ScreenCourse`, a machine's progress) is not set by a script: an offer never waits for one to stop.
-- A choice made in one of those inputs ends the offer, until the script has set those values again, even to the same numbers. So the price of one is never
-  accepted for ten, however late the script answers.
+- A number the server moves by itself (`ScreenCourse`, a machine's progress) is not set by a script, and an offer would wait for it for ever: such a value in `of`
+  is a load error.
+- A choice made in one of those inputs ends the offer, until the script has set those values again, even to the same numbers. So the price of one is not
+  accepted for ten while the script works it out. This holds for a script that goes by `input`, what is held now: one that goes by the event's `value`, heard late,
+  may set the price of a choice already left.
 - A value that changes makes another offer. If the player did nothing for it, the button takes no press for half a second: the price may
   move under the finger.
 - The press sends the offer's number. The server accepts the current one only, once: **a second click, a replayed message or an old price does
@@ -142,7 +144,8 @@ with its first screen.
 
 ## 6. Steps
 
-Steps 1 to 4 are written on 2026-12-28, not compiled nor tested yet. Until step 5, a choice is held and answered, and no script hears of it.
+All six are written on 2026-12-28, not compiled nor tested yet. The stall's two looks are two screens with the same definition, `stall` (every choice in sight)
+and `booth` (a list), each opened by a block of its own: a screen has one look, and only its own pack gives it.
 
 1. One table of which element each context accepts (menu, server's screen, HUD), read by the loader and by a test that goes through every kind;
    today's looks as the fixture.
