@@ -103,6 +103,14 @@ fn a_place_gives_its_row_and_back() {
 }
 
 #[test]
+fn past_its_ends_a_list_is_seen_from_them() {
+    let list = of(&[100.0; 50]);
+    let seen = [-30.0, 70.0, 4_600.0, 1e7].map(|from| list.seen(from, 500.0));
+    assert_eq!(seen, [0.0, 70.0, 4_500.0, 4_500.0]);
+    assert_eq!(list.seen(10.0, 9_000.0), 0.0, "all of it is seen");
+}
+
+#[test]
 fn a_page_is_what_is_seen_and_at_least_a_row() {
     let list = of(&[100.0; 50]);
     assert_eq!(list.page(10, 500.0, true), 14);

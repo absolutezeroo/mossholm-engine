@@ -283,9 +283,12 @@ fn plan(world: &mut World, list: Entity) {
     } else {
         settle(&mut long, f64::from(scrolled))
     };
-    long.held = long.pitches.at(from);
+    long.held = long.pitches.at(long.pitches.seen(from, long.sight));
     let going = long.going.clone();
-    let shown = going.as_ref().map(|going| going.to).or(long.reveal.take());
+    // Scrolled since the focus moved, the column is where the player wants it.
+    let scrolled_since = !first && long.seen.0 != scrolled;
+    let reveal = long.reveal.take().filter(|_| !scrolled_since);
+    let shown = going.as_ref().map(|going| going.to).or(reveal);
     if let Some(row) = shown.filter(|row| *row < long.keys.len()) {
         let (top, next) = (long.pitches.top(row), long.pitches.top(row + 1));
         if row == 0 {
@@ -313,8 +316,9 @@ fn plan(world: &mut World, list: Entity) {
             world.despawn(node);
         }
     }
+    let seen = long.pitches.seen(from, long.sight);
     let above = |long: &LongList, row: usize| {
-        row < long.held && long.pitches.top(row + 1) <= from && long.pitches.known(row).is_none()
+        row < long.held && long.pitches.top(row + 1) <= seen && long.pitches.known(row).is_none()
     };
     long.asked = (wanted.iter())
         .filter(|row| !long.rows.contains_key(row))

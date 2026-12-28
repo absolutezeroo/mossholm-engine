@@ -95,6 +95,12 @@ impl Pitches {
         self.count().saturating_sub(1)
     }
 
+    /// Where a list of which `sight` is shown is really seen from, told to be from `from`: past its end, what is seen
+    /// is its end.
+    pub(crate) fn seen(&self, from: f64, sight: f64) -> f64 {
+        from.min(self.top(self.count()) - sight).max(0.0)
+    }
+
     /// The row a page of `sight` further than `row`, `down` or up; at least the next one.
     pub(crate) fn page(&self, row: usize, sight: f64, down: bool) -> usize {
         let last = self.count().saturating_sub(1);
@@ -122,8 +128,7 @@ pub(crate) fn rows(pitches: &Pitches, from: f64, sight: f64, pins: &[usize]) -> 
     if count == 0 {
         return rows;
     }
-    // Past the end, what is seen is the end.
-    let from = from.min(pitches.top(count) - sight).max(0.0);
+    let from = pitches.seen(from, sight);
     let first = pitches.at(from);
     let top = pitches.top(first) - from;
     let mut bottom = top;
