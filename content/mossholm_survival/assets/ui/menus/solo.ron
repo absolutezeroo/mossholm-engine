@@ -115,13 +115,24 @@
                                                                 kind: Panel,
                                                                 layout: (gap: 14, center: true, width: Percent(100), grow: true),
                                                                 children: [
-                                                                    (kind: Image(texture: "mh_cube"), layout: (width: Px(38), height: Px(38))),
+                                                                    (kind: Preview(fallback: ["mh_lake", "mh_dawn"]), layout: (width: Px(128), height: Px(72))),
                                                                     (
                                                                         kind: Panel,
                                                                         layout: (direction: Column, grow: true),
                                                                         children: [
                                                                             (kind: Text(value: "name", size: 22, color: "d3f4ac")),
-                                                                            (kind: Text(value: "details", size: 16, color: "faint_text")),
+                                                                            (
+                                                                                kind: Panel,
+                                                                                layout: (gap: 10),
+                                                                                children: [
+                                                                                    (kind: Text(value: "last-played", size: 16, color: "faint_text")),
+                                                                                    (kind: Text(value: "mode", size: 16, color: "9fc3c9")),
+                                                                                    (kind: Text(value: "cheats-allowed", size: 16, color: "faint_text")),
+                                                                                    (kind: Text(value: "cheats-used", size: 16, color: "faint_text")),
+                                                                                ],
+                                                                            ),
+                                                                            (kind: Text(value: "packs", size: 16, color: "faint_text")),
+                                                                            (kind: Text(value: "status", size: 16, color: "notice_text")),
                                                                         ],
                                                                     ),
                                                                 ],

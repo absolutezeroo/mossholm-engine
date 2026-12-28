@@ -25,6 +25,7 @@ mod menu;
 mod net;
 mod particles;
 mod player;
+mod previews;
 mod schedule;
 mod screens;
 mod session;
@@ -85,6 +86,11 @@ pub use net::discovery::LanWorlds;
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
+/// The pictures of the worlds: the `game` binary reads those wanted.
+pub use previews::{
+    MAX_PREVIEW_SIDE, PreviewKey, PreviewPicture, PreviewStamp, WorldPreviews,
+    decode as decode_preview,
+};
 /// Inserted by the `game` binary when its integrated server plays the session.
 pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};

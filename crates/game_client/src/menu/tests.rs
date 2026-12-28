@@ -81,6 +81,7 @@ fn show_worlds(app: &mut App, ids: &[&str]) {
         mode: None,
         allow_cheats: false,
         cheats_used: false,
+        preview: None,
     });
     let list = WorldList {
         worlds: worlds.collect(),

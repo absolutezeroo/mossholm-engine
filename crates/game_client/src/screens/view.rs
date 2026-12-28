@@ -354,6 +354,7 @@ impl Skin<'_> {
             | ElementKind::Discard { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
+            | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
@@ -501,6 +502,7 @@ impl Skin<'_> {
             | ElementKind::Discard { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
+            | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }

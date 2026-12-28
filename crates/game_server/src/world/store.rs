@@ -39,6 +39,7 @@ use super::folder::{
     self, LOCK_FILE, MAX_WORLD_NAME_LEN, PackWorldgen, WORLD_FILE, WorldFolderError, WorldRequest,
     validate_world_name,
 };
+use super::preview::{self, PreviewStamp};
 
 /// Longest display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 32;
@@ -84,6 +85,8 @@ pub struct WorldEntry {
     /// Whether a cheat was ever used in it (its database's `cheats_used`, read without opening
     /// it; `false` when never started or unreadable: one world's database never hides the list).
     pub cheats_used: bool,
+    /// Its picture, when it has one (`super::preview`): nothing of it was read.
+    pub preview: Option<PreviewStamp>,
 }
 
 /// Whether a listed world can be opened now.
@@ -290,6 +293,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             game_pack,
             packs,
             cheats_used: allow_cheats && cheats_used(&dir),
+            preview: preview::stamp(&dir),
         });
     }
     worlds.sort_by(|a, b| {

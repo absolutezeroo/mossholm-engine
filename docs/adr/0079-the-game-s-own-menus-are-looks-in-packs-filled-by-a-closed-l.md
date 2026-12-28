@@ -141,3 +141,14 @@ A style says how long a button takes to pass to each state (`motion`) and what a
 - What says nothing moves nothing: looks made before, and the engine's own menus, are as they were.
 
 Packs depend on this format: a property or a curve may be added, none renamed or removed. Loops, particles and other effects are later works. Details: `docs/specs/ui-motion.md`.
+
+## Amendment of 2026-12-28: pictures and values of what is listed
+
+A list may say what holds of each of its items (`visible_if` inside a row), and give each a picture kept by the game (`Preview`). The world list is the first with both; its values are given one by one, `details` staying as it was.
+
+- Conditions are names from a closed list, computed from typed data. A look compares nothing: its cost is known, and a wrong name is refused when it is read. What a row must offer is checked in each case an item may be in.
+- A `Preview` says which textures of the pack stand for the picture until it is read, or when there is none. The engine names none.
+- The picture of a world is `preview.png` in its folder. The client asks for it by the world's id and never knows where it is; it is judged (plain file, 1 MiB, PNG, 512 pixels a side) before it is decoded, and one refused is as if there were none.
+- A world is never opened to draw its row, and nothing of a world depends on its picture.
+
+Packs depend on this format: values, conditions and fields may be added, none renamed or removed. Details: `docs/specs/ui-previews.md`.

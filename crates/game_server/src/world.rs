@@ -31,6 +31,7 @@ mod missing_content;
 mod new_land;
 mod places;
 mod prefill;
+mod preview;
 mod save;
 #[cfg(any(test, feature = "load_test"))]
 mod scatter;
@@ -99,6 +100,7 @@ pub use missing_content::{
 pub use new_land::{NewLand, NewLandError, accept_new_land, new_land};
 pub use places::WorkPlaces;
 pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
+pub use preview::{MAX_PREVIEW_BYTES, PREVIEW_FILE, PreviewError, PreviewStamp, read_preview};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
 pub(crate) use save::SaveSchedule;

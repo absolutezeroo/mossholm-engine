@@ -163,6 +163,8 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
     // Played: its database is newer than every world.ron.
     std::thread::sleep(std::time::Duration::from_millis(20));
     fs::write(temp.0.join(&newer).join(DATABASE_FILE), b"").unwrap();
+    // Its picture is told by its size, never read here.
+    fs::write(temp.0.join(&newer).join(preview::PREVIEW_FILE), b"no png").unwrap();
     // Not worlds: a stray file, a folder without world.ron, a name no server opens.
     fs::write(temp.0.join("notes.txt"), b"").unwrap();
     fs::create_dir(temp.0.join("empty")).unwrap();
@@ -176,6 +178,8 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
     assert_eq!(ids.len(), 3, "{ids:?}");
     let by_id = |id: &str| worlds.iter().find(|w| w.id == id).unwrap();
     assert_eq!(by_id(&newer).name, "Newer");
+    assert_eq!(by_id(&newer).preview.map(|stamp| stamp.bytes), Some(6));
+    assert_eq!(by_id(&older).preview, None, "made before there were any");
     assert_eq!(by_id(&newer).status, WorldStatus::Ready);
     assert_eq!(by_id(&older).status, WorldStatus::Locked);
     assert!(matches!(by_id("broken").status, WorldStatus::Unreadable(_)));

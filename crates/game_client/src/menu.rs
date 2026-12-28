@@ -83,7 +83,7 @@ pub fn plugin(app: &mut App) {
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin))
-        .add_plugins((crosshair::plugin, death::plugin))
+        .add_plugins((crosshair::plugin, death::plugin, crate::previews::plugin))
         .add_systems(OnExit(AppState::Title), forget_the_way)
         // As the game starts, and each time the pause is left for it.
         .add_systems(OnEnter(Pause::Running), forget_the_way);

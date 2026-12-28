@@ -26,6 +26,7 @@ use game_content::{
 use game_sim::GaugeNames;
 
 use crate::content;
+use crate::previews::{PreviewKey, Previewed, stands_for};
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::appear;
@@ -445,6 +446,8 @@ pub(crate) struct Item {
     pub names: Vec<(&'static str, String)>,
     /// Its picture, `pack:name` of `assets/textures/gui/`.
     pub icon: Option<String>,
+    /// Its picture kept on the disk (`Preview`), if it has one.
+    pub preview: Option<PreviewKey>,
     /// The conditions its list declares that hold of it.
     pub holds: Vec<&'static str>,
 }
@@ -1041,6 +1044,23 @@ impl Builder<'_> {
                 }
                 if let Some(seconds) = blinks_s {
                     entity.insert(Blinks(f32::from(*seconds)));
+                }
+            }
+            ElementKind::Preview {
+                fallback,
+                fit,
+                focus,
+            } => {
+                let id = within.item.map_or("", |item| item.id.as_str());
+                let fallback = stands_for(fallback, id)
+                    .map(|name| self.image(name))
+                    .unwrap_or_default();
+                entity.insert(picture(fallback.clone(), None, 1.0));
+                if let Some(covering) = Covering::of(*fit, *focus) {
+                    entity.insert(covering);
+                }
+                if let Some(key) = within.item.and_then(|item| item.preview.clone()) {
+                    entity.insert(Previewed { key, fallback });
                 }
             }
             ElementKind::Image {

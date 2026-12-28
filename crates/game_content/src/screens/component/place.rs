@@ -157,6 +157,12 @@ impl Scope<'_> {
                 Some(given) => *texture = given,
                 None => return false,
             },
+            // One turned off is one fewer; the menu's checks want one at least.
+            ElementKind::Preview { fallback, .. } => {
+                *fallback = (fallback.iter())
+                    .filter_map(|said| drawn(&self.images, said))
+                    .collect();
+            }
             ElementKind::Button {
                 on_click, textures, ..
             } => {

@@ -427,6 +427,11 @@ impl Reading<'_> {
                 }
             }
             ElementKind::Image { texture, .. } => self.visual("images", texture),
+            ElementKind::Preview { fallback, .. } => {
+                for texture in fallback {
+                    self.visual("images", texture);
+                }
+            }
             ElementKind::Button {
                 on_click,
                 textures,

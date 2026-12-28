@@ -23,6 +23,7 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
         mode: None,
         allow_cheats: false,
         cheats_used: false,
+        preview: None,
     }
 }
 
@@ -585,7 +586,7 @@ fn the_conditions_of_a_world_are_those_of_its_buttons() {
         .unwrap();
     for status in every_status() {
         let world = world("a", status);
-        let holds = conditions(&world);
+        let holds = conditions(&world, false);
         assert!(worlds.cases.contains(&holds.as_slice()), "{holds:?}");
         let (does, enabled) = play(&world, true);
         let asks = !matches!(does, SoloAction::Play(_));
@@ -627,8 +628,8 @@ fn a_world_says_each_thing_apart() {
         ]
     );
     assert_eq!(
-        conditions(&world),
-        ["blocked", "cheats-allowed", "cheats-used"]
+        conditions(&world, true),
+        ["blocked", "has-preview", "cheats-allowed", "cheats-used"]
     );
 }
 
@@ -655,6 +656,59 @@ fn a_row_shows_what_holds_of_its_world() {
     app.world_mut().resource_mut::<WorldList>().worlds[1].status = WorldStatus::Ready;
     app.update();
     assert!(button(&mut app, "play:b").is_some(), "closed there");
+}
+
+/// A world with a picture shows a texture of the pack until it is read, one without always; a picture
+/// refused is as if there were none, and no row is gone.
+#[test]
+fn a_row_has_a_picture_of_its_world_or_what_stands_for_it() {
+    use crate::previews::{Previewed, WorldPreviews};
+    let details = r#"(kind: Text(value: "details", size: 16))"#;
+    let picture = format!(
+        r#"{details},
+        (kind: Preview(fallback: ["plank"]), layout: (width: Px(128), height: Px(72))),
+        (visible_if: "has-preview", kind: Text(value: "name"))"#
+    );
+    let mut app = restyled("preview", &[(details, picture.as_str())]);
+    let previewed = |app: &mut App| -> Vec<String> {
+        let world = app.world_mut();
+        let mut rows = world.query::<(&Previewed, &ImageNode)>();
+        rows.iter(world)
+            .map(|(row, image)| {
+                assert!(image.image.path().unwrap().to_string().contains("plank"));
+                row.key.id.clone()
+            })
+            .collect()
+    };
+    let named = |app: &mut App| {
+        let rows = texts(app);
+        rows.iter().filter(|text| *text == "World a").count()
+    };
+    assert_eq!(previewed(&mut app), Vec::<String>::new(), "old worlds");
+    assert_eq!(named(&mut app), 1);
+
+    let stamp = PreviewStamp {
+        modified: None,
+        bytes: 9,
+    };
+    app.world_mut().resource_mut::<WorldList>().worlds[0].preview = Some(stamp);
+    app.update();
+    assert_eq!(previewed(&mut app), ["a"]);
+    assert_eq!(named(&mut app), 2, "has-preview");
+
+    // What would read it says it is damaged.
+    let key = PreviewKey {
+        id: "a".to_owned(),
+        stamp,
+    };
+    let mut previews = app.world_mut().resource_mut::<WorldPreviews>();
+    previews.expect(key.clone());
+    previews.answer(key, Err("damaged".to_owned()));
+    app.update();
+    app.update();
+    assert_eq!(previewed(&mut app), Vec::<String>::new());
+    assert_eq!(named(&mut app), 1);
+    assert!(button(&mut app, "play:a").is_some());
 }
 
 /// Solo as the packs of the content folder lay it out, over thirty worlds.

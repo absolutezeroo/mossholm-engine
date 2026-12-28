@@ -16,10 +16,10 @@ use super::motion::{
 use super::responsive;
 use super::{
     Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
-    MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
-    MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
-    MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
-    SlotGroup, SlotHolder, SlotLook, ValueKind, is_color,
+    MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
+    MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
+    ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, ValueKind, is_color,
 };
 use crate::{
     ContentError, LoadError, file_stem,
@@ -689,6 +689,25 @@ impl<'a> LookCheck<'a> {
                     self.error("an Icon goes in a List whose items have a picture".to_owned());
                 }
             }
+            ElementKind::Preview {
+                fallback,
+                fit,
+                focus,
+            } => {
+                if !self.item.is_some_and(|list| list.preview) {
+                    let message = "a Preview goes in a List whose items have one".to_owned();
+                    self.error(message);
+                }
+                if !(1..=MAX_PREVIEW_FALLBACKS).contains(&fallback.len()) {
+                    self.error(format!(
+                        "fallback: expected 1 to {MAX_PREVIEW_FALLBACKS} textures"
+                    ));
+                }
+                for texture in fallback {
+                    self.texture(texture);
+                }
+                self.fit(*fit, *focus, false);
+            }
             ElementKind::Button {
                 on_click,
                 textures,
@@ -977,6 +996,7 @@ impl<'a> LookCheck<'a> {
             }
             ElementKind::Image { fill: None, .. }
             | ElementKind::Icon { .. }
+            | ElementKind::Preview { .. }
             | ElementKind::RecipeSearch { .. }
             | ElementKind::CatalogueSearch { .. }
             | ElementKind::Button {

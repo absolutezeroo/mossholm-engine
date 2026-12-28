@@ -210,6 +210,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
+| Pictures of what a menu lists: asked for, held, shown | `src/previews.rs` | Menus and console |
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |
 | Creatures near the player: followed, drawn (ADR 0096) | `src/creatures.rs`, `src/creatures/`, `src/character/creatures.rs`, `src/character/animation/creature.rs` | Characters, "Creatures" |

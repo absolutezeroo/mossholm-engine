@@ -13,6 +13,9 @@
 //! on the main thread, **one at a time**, and a Play waits until none runs: the store tries
 //! worlds' locks (`list`, `delete`), and a world starting while it does could find its lock
 //! briefly taken and be refused as already open.
+//!
+//! The pictures of the worlds (`game_client::WorldPreviews`) are read apart, one at a time too: they
+//! take no lock and open no world, so they never wait for the list nor a Play for them.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -22,8 +25,9 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
-    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, NewLandSummary, Said,
-    SoloRequest, WorldEntry, WorldList, WorldStatus,
+    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, NewLandSummary,
+    PreviewKey, PreviewPicture, PreviewStamp, Said, SoloRequest, WorldEntry, WorldList,
+    WorldPreviews, WorldStatus, decode_preview,
 };
 use game_content::{blocks::PackChoice, missing::ConsentToken};
 use game_server::ServerConfig;
@@ -61,15 +65,22 @@ struct StoreAnswer {
     error: Option<String>,
 }
 
+/// The picture being read, and what it came to.
+#[derive(Resource, Default)]
+struct PreviewReading(Option<(PreviewKey, Task<Result<PreviewPicture, String>>)>);
+
 pub fn plugin(app: &mut App) {
     // The client's menu plugin inits it too; a headless client has no menu.
     app.init_resource::<StoreQueue>()
         .init_resource::<WorldList>()
         .init_resource::<InstalledGames>()
+        .init_resource::<WorldPreviews>()
+        .init_resource::<PreviewReading>()
         .add_observer(queue_request)
         .add_systems(
             Update,
-            run_store
+            (run_store, read_previews)
+                .chain()
                 .run_if(in_state(AppState::Title))
                 .run_if(resource_exists::<SoloWorld>),
         );
@@ -199,6 +210,39 @@ fn run_store(world: &mut World) {
     }
 }
 
+/// Gives back the picture that was read, then reads the next one wanted.
+fn read_previews(
+    solo: Res<'_, SoloWorld>,
+    mut reading: ResMut<'_, PreviewReading>,
+    mut previews: ResMut<'_, WorldPreviews>,
+) {
+    if let Some((key, task)) = &mut reading.0 {
+        let Some(picture) = check_ready(task) else {
+            return;
+        };
+        previews.answer(key.clone(), picture);
+        reading.0 = None;
+    }
+    if previews.wants()
+        && let Some(key) = previews.take_wanted()
+    {
+        let (worlds_dir, wanted) = (solo.worlds_dir.clone(), key.clone());
+        let task = IoTaskPool::get().spawn(async move { read_picture(&worlds_dir, &wanted) });
+        reading.0 = Some((key, task));
+    }
+}
+
+/// The picture `key` of a world of `worlds_dir`, read and judged; the reason names no path.
+fn read_picture(worlds_dir: &Path, key: &PreviewKey) -> Result<PreviewPicture, String> {
+    let listed = world_store::PreviewStamp {
+        modified: key.stamp.modified,
+        bytes: key.stamp.bytes,
+    };
+    let bytes = world_store::read_preview(worlds_dir, &key.id, listed)
+        .map_err(|error| error.to_string())?;
+    decode_preview(&bytes)
+}
+
 /// Plays the world `id`, with what the player agreed to for it.
 fn play(world: &mut World, id: String, consent: Option<Consent>) {
     let Some(solo) = world.get_resource::<SoloWorld>() else {
@@ -280,6 +324,10 @@ fn listed(
                 last_played: world.last_played,
                 allow_cheats: world.allow_cheats,
                 cheats_used: world.cheats_used,
+                preview: world.preview.map(|stamp| PreviewStamp {
+                    modified: stamp.modified,
+                    bytes: stamp.bytes,
+                }),
             }
         })
         .collect())

@@ -187,8 +187,9 @@ pub mod new_land {
 /// and deleted, without Bevy.
 pub mod world_store {
     pub use crate::world::{
-        DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus,
-        create, delete, display_name_or, folder_ids, list, slug, validate_display_name,
+        DELETING_FILE, MAX_DISPLAY_NAME_CHARS, MAX_PREVIEW_BYTES, NewWorld, PREVIEW_FILE,
+        PreviewError, PreviewStamp, StoreError, WorldEntry, WorldStatus, create, delete,
+        display_name_or, folder_ids, list, read_preview, slug, validate_display_name,
     };
 }
 

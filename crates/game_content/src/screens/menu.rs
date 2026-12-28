@@ -59,6 +59,8 @@ pub struct ListSpec {
     pub template: bool,
     /// Whether each item has a picture (`Icon`).
     pub icon: bool,
+    /// Whether the game keeps a picture of its items (`Preview`).
+    pub preview: bool,
     /// The texts each item has.
     pub values: &'static [&'static str],
     /// What the buttons of an item may do.
@@ -82,6 +84,7 @@ const PLAIN: ListSpec = ListSpec {
     name: "",
     template: false,
     icon: false,
+    preview: false,
     values: &[],
     actions: &[],
     widgets: &[],
@@ -274,9 +277,11 @@ pub const MENUS: [MenuSpec; 18] = [
                     "blocked",
                     "can-play",
                     "can-delete",
+                    "has-preview",
                     "cheats-allowed",
                     "cheats-used",
                 ],
+                preview: true,
                 answers: &[("can-play", "play"), ("can-delete", "delete")],
                 cases: &[
                     &["ready", "can-play", "can-delete"],
@@ -1036,6 +1041,7 @@ mod tests {
             "blocked",
             "can-play",
             "can-delete",
+            "has-preview",
             "cheats-allowed",
             "cheats-used",
         ] {
@@ -1198,6 +1204,62 @@ mod tests {
             ),
         ] {
             let error = check(of(spec), &src).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    /// A picture of the item, in a list that has them, with textures of the pack to stand for it.
+    #[test]
+    fn a_preview_is_that_of_an_item_that_has_one() {
+        let solo = MENUS
+            .iter()
+            .find(|spec| spec.name == "solo")
+            .expect("the world list");
+        let details = r#"(kind: Text(value: "details", size: 16))"#;
+        assert!(solo.built_in.contains(details), "no `{details}`");
+        // Beside what the row says.
+        let with = |kind: &str| {
+            let both =
+                format!("{details}, (kind: {kind}, layout: (width: Px(128), height: Px(72)))");
+            check(solo, &solo.built_in.replacen(details, &both, 1))
+        };
+        for kind in [
+            r#"Preview(fallback: ["crosshair"])"#,
+            r#"Preview(fallback: ["crosshair", "mossholm:crosshair"], fit: Stretch)"#,
+            r#"Preview(fallback: ["crosshair"], focus: (x: 50, y: 20))"#,
+        ] {
+            with(kind).expect(kind);
+        }
+        let nine = format!("Preview(fallback: [{}])", r#""crosshair","#.repeat(9));
+        for (kind, expected) in [
+            ("Preview(fallback: [])", "expected 1 to 8 textures"),
+            (nine.as_str(), "expected 1 to 8 textures"),
+            (r#"Preview(fallback: ["lost"])"#, "unknown texture `lost`"),
+            (r#"Preview(fallback: ["other:page"])"#, "does not depend on"),
+            (
+                r#"Preview(fallback: ["crosshair"], fit: Stretch, focus: (x: 1, y: 1))"#,
+                "needs `fit: Cover`",
+            ),
+        ] {
+            let error = with(kind).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        let line = r#"(kind: Text(value: "line", color: "notice_text"))"#;
+        for (from, to, expected) in [
+            (
+                line,
+                format!(
+                    r#"{line}, (kind: Preview(fallback: ["crosshair"]), layout: (width: Px(1), height: Px(1)))"#
+                ),
+                "whose items have one",
+            ),
+            (
+                details,
+                format!(r#"{details}, (kind: Preview(fallback: ["crosshair"]))"#),
+                "a width and a height",
+            ),
+        ] {
+            let error = check(solo, &solo.built_in.replacen(from, &to, 1)).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
     }

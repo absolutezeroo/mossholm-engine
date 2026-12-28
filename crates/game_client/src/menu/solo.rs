@@ -19,6 +19,7 @@ use game_content::pack::OnDeath;
 use super::MenuScreen;
 use super::escape::EscapePresses;
 use crate::looks::{self, Facts, Item, MenuScroll, Menus, Parts};
+use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
 use crate::texts::{Said, Texts};
 use crate::ui::recall::{SafeAnswer, Step};
 use crate::ui::theme::UiTheme;
@@ -40,6 +41,17 @@ pub struct WorldEntry {
     pub allow_cheats: bool,
     /// Whether a cheat was ever used in it.
     pub cheats_used: bool,
+    /// Its picture, when its folder has one.
+    pub preview: Option<PreviewStamp>,
+}
+
+impl WorldEntry {
+    fn preview_key(&self) -> Option<PreviewKey> {
+        self.preview.map(|stamp| PreviewKey {
+            id: self.id.clone(),
+            stamp,
+        })
+    }
 }
 
 /// Whether a listed world can be played or deleted now.
@@ -205,6 +217,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<WorldList>()
         .init_resource::<SoloScreen>()
         .add_systems(OnEnter(MenuScreen::Solo), open_solo)
+        .add_systems(OnExit(MenuScreen::Solo), previews::forget)
         .add_systems(
             Update,
             show_worlds
@@ -219,6 +232,7 @@ fn open_solo(
     mut commands: Commands<'_, '_>,
     mut state: ResMut<'_, SoloScreen>,
     list: Res<'_, WorldList>,
+    refused: Res<'_, RefusedPreviews>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
@@ -232,7 +246,7 @@ fn open_solo(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(&mut commands, None, &list, &state, parts);
+    draw(&mut commands, None, (&list, &refused), &state, parts);
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
@@ -271,14 +285,19 @@ fn status_text(status: &WorldStatus, texts: &Texts) -> Option<String> {
     })
 }
 
-fn list_or_screen_changed(list: Res<'_, WorldList>, screen: Res<'_, SoloScreen>) -> bool {
-    list.is_changed() || screen.is_changed()
+fn list_or_screen_changed(
+    list: Res<'_, WorldList>,
+    refused: Res<'_, RefusedPreviews>,
+    screen: Res<'_, SoloScreen>,
+) -> bool {
+    list.is_changed() || refused.is_changed() || screen.is_changed()
 }
 
 /// Builds what changes of the screen again when the list or what is asked changed.
 fn show_worlds(
     mut columns: Query<'_, '_, (Entity, &mut ScrollPosition), With<MenuScroll>>,
     list: Res<'_, WorldList>,
+    refused: Res<'_, RefusedPreviews>,
     state: Res<'_, SoloScreen>,
     menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
@@ -299,14 +318,20 @@ fn show_worlds(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(&mut commands, Some(column), &list, &state, parts);
+    draw(
+        &mut commands,
+        Some(column),
+        (&list, &refused),
+        &state,
+        parts,
+    );
 }
 
 /// Builds the screen from its look, or only what changes of it in `column`.
 fn draw(
     commands: &mut Commands<'_, '_>,
     column: Option<Entity>,
-    list: &WorldList,
+    (list, refused): (&WorldList, &RefusedPreviews),
     state: &SoloScreen,
     parts: Parts<'_>,
 ) {
@@ -372,11 +397,15 @@ fn draw(
             "worlds" => list
                 .worlds
                 .iter()
-                .map(|world| Item {
-                    id: world.id.clone(),
-                    values: values(world, now, texts),
-                    holds: conditions(world),
-                    ..Item::default()
+                .map(|world| {
+                    let preview = (world.preview_key()).filter(|key| !refused.contains(key));
+                    Item {
+                        id: world.id.clone(),
+                        values: values(world, now, texts),
+                        holds: conditions(world, preview.is_some()),
+                        preview,
+                        ..Item::default()
+                    }
                 })
                 .collect(),
             "question" => asked
@@ -467,7 +496,7 @@ fn values(world: &WorldEntry, now: SystemTime, texts: &Texts) -> Vec<(&'static s
 
 /// What holds of a world, for the `visible_if` of its row: from its typed status, never its words.
 /// The match names every status, so that a new one does not compile until it is judged here.
-fn conditions(world: &WorldEntry) -> Vec<&'static str> {
+fn conditions(world: &WorldEntry, has_preview: bool) -> Vec<&'static str> {
     let mut holds = match &world.status {
         WorldStatus::Ready | WorldStatus::RemovalInterrupted => {
             vec!["ready", "can-play", "can-delete"]
@@ -478,6 +507,9 @@ fn conditions(world: &WorldEntry) -> Vec<&'static str> {
         WorldStatus::Unreadable(_) | WorldStatus::PartlyDeleted => vec!["blocked", "can-delete"],
         WorldStatus::Locked => vec!["blocked"],
     };
+    if has_preview {
+        holds.push("has-preview");
+    }
     if world.allow_cheats {
         holds.push("cheats-allowed");
     }

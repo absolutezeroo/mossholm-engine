@@ -36,6 +36,7 @@ fn solo_app() -> App {
             mode: None,
             allow_cheats: false,
             cheats_used: false,
+            preview: None,
         }],
         loaded: true,
         busy: false,

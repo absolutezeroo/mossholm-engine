@@ -9,7 +9,8 @@
 // delete) and "question" (value line: the lines of what is asked). A Text shows a value by name;
 // "error" is the menu's own.
 // Inside a world's row, `visible_if` also takes: ready, asks (Play asks something first) or blocked
-// (it cannot be played), one of the three; can-play, can-delete, cheats-allowed, cheats-used.
+// (it cannot be played), one of the three; can-play, can-delete, has-preview, cheats-allowed,
+// cheats-used. A Preview shows what the world looked like when it was last left.
 // Actions: new-world and back (both required), and the answers of each question, required while
 // it is asked.
 (

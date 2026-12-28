@@ -169,6 +169,20 @@ pub enum ElementKind {
         #[serde(default)]
         blinks_s: Option<u16>,
     },
+    /// The picture the game keeps of the item of the `List` it is in, such as what a world looked like
+    /// when it was last left. In a menu only, where the game says its items have one; it needs a width and a
+    /// height, and takes no `slice`.
+    Preview {
+        /// Textures of this pack (`stem`) or of one it depends on (`pack:stem`), 1 to 8: what is shown until the
+        /// picture is there, and of an item without one. Each item always has the same of them.
+        fallback: Vec<String>,
+        /// How the picture, or what stands for it, takes the shape of its element: `Cover` without.
+        #[serde(default = "covering")]
+        fit: ImageFit,
+        /// With `fit: Cover`, the point kept in sight; its middle without.
+        #[serde(default)]
+        focus: Option<Focus>,
+    },
     /// What a player clicks; `on_click` says what it does.
     Button {
         on_click: Vec<Click>,
@@ -383,6 +397,13 @@ pub enum ElementKind {
     /// Where a component puts the elements it is given under the name `of`. In a file of
     /// `assets/ui/components/` only. The element says nothing else.
     Part { of: String },
+}
+
+/// The most textures that stand for the picture of an item.
+pub const MAX_PREVIEW_FALLBACKS: usize = 8;
+
+fn covering() -> ImageFit {
+    ImageFit::Cover
 }
 
 fn one_row() -> u16 {
