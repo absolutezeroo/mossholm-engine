@@ -32,6 +32,7 @@ One element and those inside it.
 | `frame` | [Frame](#frame) | allowed | The box painted behind it. Not on a button nor a slot, which have their own. |
 | `visible_if` | text | allowed | Shown only while this flag is true. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
+| `tip` | [Tip](#tip) | allowed | A menu's only: what is said of the element beside it, while the pointer rests on it or the keyboard is on it. Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone. |
 | `visible` | `true` or `false` | `true` | Shown when the screen opens (a click may change it). |
 | `children` | list of [Element](#element) | allowed | The elements inside it, drawn over it in this order. |
 
@@ -646,6 +647,23 @@ by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, 
 | `border` | text | allowed | The colour of its border; no border without. |
 | `border_width` | whole number, 0 to 65535 | allowed | How wide the border is; the theme's buttons' without. |
 | `radius` | whole number, 0 to 65535 | allowed | How round its corners are; the theme's buttons' without. |
+
+## Tip
+
+What an element's `tip` says.
+
+### `Text`
+
+Written `Text(…)`, with text.
+
+A key of the language files.
+
+### `Value`
+
+Written `Value(…)`, with text.
+
+A value of the item of the `List`, the `Template` or the choice the element is in, as in a Text; no tip while
+it has nothing to say.
 
 ## RoomSize
 
