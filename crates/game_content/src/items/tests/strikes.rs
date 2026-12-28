@@ -1,7 +1,6 @@
 //! The `strikes` section: what is told to clients, what the server keeps, and every wrong one with its file.
 
 use super::consumed::{problems, with_items};
-use super::*;
 use crate::items::{StrikeBlow, Strikes};
 
 const BLADE: &str = r#"(
