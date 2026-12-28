@@ -514,6 +514,10 @@ fn resolutions_are_reported_in_words_and_bounded() {
         resolution(
             2,
             vec![
+                HowResolved::PropertyAlias {
+                    from: "way".to_owned(),
+                    to: "axis".to_owned(),
+                },
                 HowResolved::ValueAlias {
                     property: "axis".to_owned(),
                     from: "up".to_owned(),
@@ -533,8 +537,8 @@ fn resolutions_are_reported_in_words_and_bounded() {
         lines,
         [
             "1 core:log1 -> mossholm:log1[axis=y] (block alias, axis added: default)",
-            "2 core:log2 -> mossholm:log2[axis=y] (axis=up aliased to y, bark=thick removed: \
-             default, wet dropped, shares the state of a smaller id)",
+            "2 core:log2 -> mossholm:log2[axis=y] (way is axis now, axis=up aliased to y, bark=thick \
+             removed: default, wet dropped, shares the state of a smaller id)",
         ]
     );
     assert_eq!(omitted, 0);

@@ -65,7 +65,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   the persisted table, appends new names after the largest id, keeps removed names as named
   placeholders, never reuses an id and never rewrites a stored row; it refuses a table with a
   gap or without air at 0.
-- A rename or a removed value goes through `aliases`, `value_aliases` or the manifest's
+- A rename or a removed value goes through `aliases`, `property_aliases`, `value_aliases` or the manifest's
   `former_ids`; a removal without one is a risk for stored rows (`Change::is_risk`).
 - A new value of a trait property is appended, so stored keys keep their meaning.
 - Trait property names are **reserved** (`RESERVED` in `src/blocks/components.rs`), even on a

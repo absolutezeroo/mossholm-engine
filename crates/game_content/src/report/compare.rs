@@ -1,14 +1,14 @@
 //! What an update of a pack changes, from the reports of its old and new versions ("Que risque une
 //! mise à jour ?"): totals, block types added or removed (and whether an
-//! alias claims the removed one), properties and values (how stored keys will resolve, as
-//! `assign_block_ids` does), states, shapes, supports, connections, aliases, per-state flags (a
+//! alias claims the removed one: the two are then compared as one), properties and values (how stored
+//! keys will resolve, as `assign_block_ids` does), how much a block keeps, states, shapes, supports, connections, aliases, per-state flags (a
 //! note), and every component as its file writes it (a note). A change a world's stored rows may
 //! not survive as they were is marked as a risk.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport};
+use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport, ValueAliasReport};
 
 /// One difference between two reports ([`compare_reports`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -77,6 +77,12 @@ pub enum Change {
         property: String,
         default: String,
     },
+    /// A property under a new name, which its block declares: stored keys keep its value.
+    PropertyRenamed {
+        block: String,
+        old: String,
+        new: String,
+    },
     /// Stored keys still name it: it is ignored when they resolve.
     PropertyRemoved {
         block: String,
@@ -107,9 +113,31 @@ pub enum Change {
         old: usize,
         new: usize,
     },
-    /// Some state's collision, selection, offered support or occlusion changed (compared
-    /// state by state, so only when the type keeps its number of states: otherwise
-    /// [`Change::StatesChanged`] says it, and its states are not the same list any more).
+    /// Old states that come to a state another one comes to as well: what told them apart is lost. A note:
+    /// what lost it is said beside.
+    StatesMerged {
+        block: String,
+        /// How many states fewer they are.
+        states: usize,
+        /// The first state that lost something, and what it is now.
+        first: String,
+        into: String,
+    },
+    /// What bodies meet of `states` of its states changed, each compared with the state its stored key
+    /// names now; `first` is the first of them.
+    CollisionChanged {
+        block: String,
+        states: usize,
+        first: String,
+    },
+    /// Its blocks keep more or less than they did; `None`: nothing at all. What is over is never lost.
+    CapacityChanged {
+        block: String,
+        of: Capacity,
+        old: Option<u32>,
+        new: Option<u32>,
+    },
+    /// Some state's selection, offered support or occlusion changed, compared likewise.
     ShapesChanged {
         block: String,
     },
@@ -130,6 +158,17 @@ pub enum Change {
     /// Rows stored under it no longer resolve to this block.
     AliasRemoved {
         block: String,
+        alias: String,
+    },
+    /// Rows that write a property under it lose its value.
+    PropertyAliasRemoved {
+        block: String,
+        alias: String,
+    },
+    /// Rows with this former value take the default.
+    ValueAliasRemoved {
+        block: String,
+        property: String,
         alias: String,
     },
     /// The blocks it may stand on (`requires_support`'s `on`) changed; empty means any block.
@@ -236,10 +275,19 @@ pub enum Change {
     },
 }
 
+/// What a block keeps of what is put in it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Capacity {
+    /// Its `reservoir` (ADR 0098), in thousandths of a source.
+    Fluid,
+    /// Its `container` (ADR 0088), in slots.
+    Slots,
+}
+
 impl Change {
     /// Whether a world's stored rows may not come back as they were: a type removed without
-    /// an alias, a value removed without one, an alias removed, or geometry changed under
-    /// blocks already placed.
+    /// an alias, a value removed without one, an alias removed, geometry changed under
+    /// blocks already placed, or less room than what they may hold.
     #[must_use]
     pub fn is_risk(&self) -> bool {
         match self {
@@ -253,7 +301,12 @@ impl Change {
             Self::TagMembersChanged { removed, .. } => !removed.is_empty(),
             Self::TagRemoved { .. } => true,
             Self::HoldsFluidChanged { now, .. } => !now,
+            // `None` is below any number: what kept nothing may only keep more.
+            Self::CapacityChanged { old, new, .. } => new < old,
             Self::AliasRemoved { .. }
+            | Self::PropertyAliasRemoved { .. }
+            | Self::ValueAliasRemoved { .. }
+            | Self::CollisionChanged { .. }
             | Self::CellsChanged { .. }
             | Self::ShapesChanged { .. }
             | Self::SupportChanged { .. }
@@ -271,6 +324,8 @@ impl Change {
             | Self::LongestKey { .. }
             | Self::TypeAdded { .. }
             | Self::PropertyAdded { .. }
+            | Self::PropertyRenamed { .. }
+            | Self::StatesMerged { .. }
             | Self::ValueAdded { .. }
             | Self::DefaultChanged { .. }
             | Self::StatesChanged { .. }
@@ -360,6 +415,10 @@ impl fmt::Display for Change {
                 f,
                 "{block}: property added: {property}; stored keys take its default {default}"
             ),
+            Self::PropertyRenamed { block, old, new } => write!(
+                f,
+                "{block}: property renamed: {old} -> {new}; stored keys keep its value"
+            ),
             Self::PropertyRemoved { block, property } => write!(
                 f,
                 "{block}: property removed: {property}; stored keys lose its value"
@@ -396,9 +455,32 @@ impl fmt::Display for Change {
             Self::StatesChanged { block, old, new } => {
                 write!(f, "{block}: states: {old} -> {new}")
             }
+            Self::StatesMerged {
+                block,
+                states,
+                first,
+                into,
+            } => write!(
+                f,
+                "{block}: {states} state(s) fewer among those placed: {first} is {into} now"
+            ),
+            Self::CollisionChanged {
+                block,
+                states,
+                first,
+            } => write!(
+                f,
+                "{block}: collision changed on {states} state(s), {first} first"
+            ),
+            Self::CapacityChanged {
+                block,
+                of,
+                old,
+                new,
+            } => describe_capacity(f, block, *of, [*old, *new]),
             Self::ShapesChanged { block } => write!(
                 f,
-                "{block}: shapes changed (collision, selection, support or occlusion)"
+                "{block}: shapes changed (selection, support or occlusion)"
             ),
             Self::SupportChanged { block, old, new } => {
                 write!(f, "{block}: support: {old} -> {new}")
@@ -441,6 +523,18 @@ impl fmt::Display for Change {
             Self::AliasRemoved { block, alias } => write!(
                 f,
                 "{block}: alias removed: {alias}; rows stored under it no longer resolve here"
+            ),
+            Self::PropertyAliasRemoved { block, alias } => write!(
+                f,
+                "{block}: property alias removed: {alias}; keys that write it lose its value"
+            ),
+            Self::ValueAliasRemoved {
+                block,
+                property,
+                alias,
+            } => write!(
+                f,
+                "{block}: value alias removed: {property}={alias}; stored keys with it take the default"
             ),
             Self::FlagsChanged { block, states } => {
                 write!(f, "{block}: flags changed on {states} state(s)")
@@ -524,6 +618,34 @@ impl fmt::Display for Change {
                 write!(f, "{block}: component {component} {what}")
             }
         }
+    }
+}
+
+/// A change of what a block keeps, and what becomes of what is over.
+fn describe_capacity(
+    f: &mut fmt::Formatter<'_>,
+    block: &str,
+    of: Capacity,
+    [old, new]: [Option<u32>; 2],
+) -> fmt::Result {
+    let (what, unit) = match of {
+        Capacity::Fluid => ("reservoir", "thousandths of a source"),
+        Capacity::Slots => ("container", "slots"),
+    };
+    let said = |amount: Option<u32>| amount.map_or("none".to_owned(), |amount| amount.to_string());
+    write!(f, "{block}: {what}: {} -> {} {unit}", said(old), said(new))?;
+    let over = old.unwrap_or(0).saturating_sub(new.unwrap_or(0));
+    match (of, new) {
+        _ if over == 0 => Ok(()),
+        (Capacity::Fluid, Some(_)) => write!(
+            f,
+            "; a full one keeps {over} too many, and takes no more before it has room"
+        ),
+        (Capacity::Slots, Some(_)) => write!(
+            f,
+            "; what lies in the last {over} is kept and not shown, until the block is broken"
+        ),
+        (_, None) => f.write_str("; what those placed hold stays stored, out of reach"),
     }
 }
 
@@ -713,10 +835,17 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
             (None, Some(_)) => changes.push(Change::TypeAdded {
                 name: name.to_owned(),
             }),
-            (Some(_), None) => changes.push(Change::TypeRemoved {
-                name: name.to_owned(),
-                claimed_by: claimed.get(name).map(|&by| by.to_owned()),
-            }),
+            (Some(old_type), None) => {
+                let claimed_by = claimed.get(name);
+                changes.push(Change::TypeRemoved {
+                    name: name.to_owned(),
+                    claimed_by: claimed_by.map(|&by| by.to_owned()),
+                });
+                // Its placed blocks are of the type that claims it: compared as one that stayed.
+                if let Some(new_type) = claimed_by.and_then(|by| after.get(by)) {
+                    compare_type(old_type, new_type, &mut changes);
+                }
+            }
             (Some(old_type), Some(new_type)) => compare_type(old_type, new_type, &mut changes),
             (None, None) => {}
         }
@@ -754,67 +883,134 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
     changes
 }
 
-/// The changes of one block type present in both reports.
-fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
-    let block = || new.name.clone();
-    let property =
-        |list: &[PropertyReport], name: &str| list.iter().find(|p| p.name == name).cloned();
-    let names: BTreeSet<&str> = old
-        .properties
-        .iter()
-        .chain(&new.properties)
-        .map(|p| p.name.as_str())
-        .collect();
-    for name in names {
-        match (
-            property(&old.properties, name),
-            property(&new.properties, name),
-        ) {
-            (None, Some(added)) => changes.push(Change::PropertyAdded {
+/// The property of `old` that the stored values of `name`, a property of `new`, come from: its own, or the
+/// first that `new` says had another name.
+fn source_of<'a>(old: &'a TypeReport, new: &TypeReport, name: &str) -> Option<&'a PropertyReport> {
+    let named = |name: &str| old.properties.iter().find(|property| property.name == name);
+    named(name).or_else(|| {
+        (new.property_aliases.iter())
+            .filter(|alias| alias.to == name)
+            .find_map(|alias| named(&alias.from))
+    })
+}
+
+/// What becomes of the stored values of each property of `old`.
+fn compare_properties(
+    old: &TypeReport,
+    new: &TypeReport,
+    block: &dyn Fn() -> String,
+    changes: &mut Vec<Change>,
+) {
+    let mut kept: BTreeSet<&str> = BTreeSet::new();
+    for after in &new.properties {
+        let Some(before) = source_of(old, new, &after.name) else {
+            changes.push(Change::PropertyAdded {
                 block: block(),
-                property: added.name,
-                default: added.default,
-            }),
-            (Some(removed), None) => changes.push(Change::PropertyRemoved {
+                property: after.name.clone(),
+                default: after.default.clone(),
+            });
+            continue;
+        };
+        kept.insert(&before.name);
+        if before.name != after.name {
+            changes.push(Change::PropertyRenamed {
                 block: block(),
-                property: removed.name,
-            }),
-            (Some(before), Some(after)) => {
-                for value in &before.values {
-                    if after.values.contains(value) {
-                        continue;
-                    }
-                    let alias = new
-                        .value_aliases
-                        .iter()
-                        .find(|alias| alias.property == after.name && alias.from == *value);
-                    changes.push(Change::ValueRemoved {
-                        block: block(),
-                        property: after.name.clone(),
-                        value: value.clone(),
-                        resolves_to: alias.map_or_else(|| after.default.clone(), |a| a.to.clone()),
-                        through_alias: alias.is_some(),
-                    });
-                }
-                for value in &after.values {
-                    if !before.values.contains(value) {
-                        changes.push(Change::ValueAdded {
-                            block: block(),
-                            property: after.name.clone(),
-                            value: value.clone(),
-                        });
-                    }
-                }
-                if before.default != after.default {
-                    changes.push(Change::DefaultChanged {
-                        block: block(),
-                        property: after.name,
-                        old: before.default,
-                        new: after.default,
-                    });
-                }
+                old: before.name.clone(),
+                new: after.name.clone(),
+            });
+        }
+        for value in &before.values {
+            if after.values.contains(value) {
+                continue;
             }
-            (None, None) => {}
+            let alias = new
+                .value_aliases
+                .iter()
+                .find(|alias| alias.property == after.name && alias.from == *value);
+            changes.push(Change::ValueRemoved {
+                block: block(),
+                property: after.name.clone(),
+                value: value.clone(),
+                resolves_to: alias.map_or_else(|| after.default.clone(), |a| a.to.clone()),
+                through_alias: alias.is_some(),
+            });
+        }
+        for value in &after.values {
+            if !before.values.contains(value) {
+                changes.push(Change::ValueAdded {
+                    block: block(),
+                    property: after.name.clone(),
+                    value: value.clone(),
+                });
+            }
+        }
+        if before.default != after.default {
+            changes.push(Change::DefaultChanged {
+                block: block(),
+                property: after.name.clone(),
+                old: before.default.clone(),
+                new: after.default.clone(),
+            });
+        }
+        // Values an older pack still had, which worlds may hold.
+        for former in &old.value_aliases {
+            let claimed = |alias: &ValueAliasReport| {
+                alias.property == after.name && alias.from == former.from
+            };
+            if former.property == before.name
+                && !after.values.contains(&former.from)
+                && !new.value_aliases.iter().any(claimed)
+            {
+                changes.push(Change::ValueAliasRemoved {
+                    block: block(),
+                    property: after.name.clone(),
+                    alias: former.from.clone(),
+                });
+            }
+        }
+    }
+    for gone in &old.properties {
+        if !kept.contains(gone.name.as_str()) {
+            changes.push(Change::PropertyRemoved {
+                block: block(),
+                property: gone.name.clone(),
+            });
+        }
+    }
+    for former in &old.property_aliases {
+        let has = |name: &str| new.properties.iter().any(|property| property.name == name);
+        let claimed = (new.property_aliases.iter()).any(|alias| alias.from == former.from);
+        if !claimed && !has(&former.from) {
+            changes.push(Change::PropertyAliasRemoved {
+                block: block(),
+                alias: former.from.clone(),
+            });
+        }
+    }
+}
+
+/// The changes of one block type present in both reports, under another name in the new one when that one
+/// claims it.
+fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
+    let renamed = old.name != new.name;
+    let called = if renamed {
+        format!("{} (was {})", new.name, old.name)
+    } else {
+        new.name.clone()
+    };
+    let block = || called.clone();
+    compare_properties(old, new, &block, changes);
+    for (of, old, new) in [
+        (Capacity::Fluid, old.reservoir, new.reservoir),
+        (Capacity::Slots, old.slots, new.slots),
+    ] {
+        if old != new {
+            changes.push(Change::CapacityChanged {
+                block: block(),
+                of,
+                old,
+                new,
+            });
         }
     }
     if old.states != new.states {
@@ -824,9 +1020,7 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             new: new.states,
         });
     }
-    if old.states == new.states && old.shapes_digest != new.shapes_digest {
-        changes.push(Change::ShapesChanged { block: block() });
-    }
+    super::stored::compare_states(old, new, &called, changes);
     if old.support != new.support {
         changes.push(Change::SupportChanged {
             block: block(),
@@ -849,7 +1043,8 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         });
     }
     for alias in &new.aliases {
-        if !old.aliases.contains(alias) {
+        // One renamed: the new name's own aliases are said of the type that had it, if any.
+        if !renamed && !old.aliases.contains(alias) {
             changes.push(Change::AliasAdded {
                 block: block(),
                 alias: alias.clone(),
@@ -863,46 +1058,6 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
                 alias: alias.clone(),
             });
         }
-    }
-    let old_flags: BTreeMap<&str, &[String]> = old
-        .state_details
-        .iter()
-        .map(|state| (state.key.as_str(), state.flags.as_slice()))
-        .collect();
-    let states = new
-        .state_details
-        .iter()
-        .filter(|state| {
-            old_flags
-                .get(state.key.as_str())
-                .is_some_and(|flags| *flags != state.flags.as_slice())
-        })
-        .count();
-    if states > 0 {
-        changes.push(Change::FlagsChanged {
-            block: block(),
-            states,
-        });
-    }
-    let old_light: BTreeMap<&str, [[u8; 3]; 2]> = old
-        .state_details
-        .iter()
-        .map(|state| (state.key.as_str(), [state.emits, state.dampens]))
-        .collect();
-    let states = new
-        .state_details
-        .iter()
-        .filter(|state| {
-            old_light
-                .get(state.key.as_str())
-                .is_some_and(|light| *light != [state.emits, state.dampens])
-        })
-        .count();
-    if states > 0 {
-        changes.push(Change::LightChanged {
-            block: block(),
-            states,
-        });
     }
     if old.sky_cap != new.sky_cap {
         changes.push(Change::SkyCapChanged {
@@ -958,42 +1113,17 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             new: new.placed_by.clone(),
         });
     }
-    let old_surface: BTreeMap<&str, _> = old
-        .state_details
-        .iter()
-        .map(|state| {
-            (
-                state.key.as_str(),
-                (state.surface, state.climb, &state.motion),
-            )
-        })
-        .collect();
-    let states = new
-        .state_details
-        .iter()
-        .filter(|state| {
-            old_surface
-                .get(state.key.as_str())
-                .is_some_and(|old| *old != (state.surface, state.climb, &state.motion))
-        })
-        .count();
-    if states > 0 {
-        changes.push(Change::SurfaceChanged {
-            block: block(),
-            states,
-        });
-    }
-    compare_components(old, new, changes);
+    compare_components(old, new, &called, changes);
 }
 
 /// The components of a block type written in either report and not the same in both.
-fn compare_components(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
+fn compare_components(old: &TypeReport, new: &TypeReport, block: &str, changes: &mut Vec<Change>) {
     let names: BTreeSet<&String> = old.components.keys().chain(new.components.keys()).collect();
     for name in names {
         let (before, after) = (old.components.get(name), new.components.get(name));
         if before != after {
             changes.push(Change::ComponentChanged {
-                block: new.name.clone(),
+                block: block.to_owned(),
                 component: name.clone(),
                 old: before.cloned(),
                 new: after.cloned(),

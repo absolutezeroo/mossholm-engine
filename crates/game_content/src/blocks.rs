@@ -57,6 +57,7 @@ pub use drops::{
 };
 pub(crate) use drops::{Gives, problems as loot_problems};
 pub use idle::{IdleComponent, idle_components};
+pub(crate) use ids::read_value;
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
@@ -137,6 +138,8 @@ pub struct BlockEntry {
     /// world's table under these names resolve to this block. Never a block a loaded pack
     /// defines, never claimed by two blocks, of one pack or of two.
     pub aliases: Vec<String>,
+    /// Former names of its properties, each with the name it has today: `{ "open": "opened" }`.
+    pub property_aliases: BTreeMap<String, String>,
     /// Removed values and the current value their keys resolve to, by property:
     /// `{ "facing": { "north_east": "north" } }`.
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
@@ -279,6 +282,7 @@ fn parse_block_files<S: AsRef<str>>(
                 properties: shell.properties,
                 default: shell.default,
                 aliases: shell.aliases,
+                property_aliases: shell.property_aliases,
                 value_aliases: shell.value_aliases,
                 tags: shell.tags,
                 components,

@@ -5,7 +5,8 @@
 //! The table is a record, never rewritten: at every open each stored key is
 //! interpreted by the current content. Its block name goes to a definition, else to a block
 //! declaring it among its `aliases`, else to a named placeholder; each current property takes
-//! the key's value (through the block's `value_aliases`), else its default; properties the key
+//! the key's value (under a former name of `property_aliases` too, and through the block's
+//! `value_aliases`), else its default; properties the key
 //! has but the block no longer has are dropped. The first row (smallest id) to reach a state
 //! is its canonical id; later ones are aliases (never placeable, so new edits never write
 //! them). Every state no row reaches gets a new row, in content order. Indexes are `BTreeMap`s:
@@ -15,7 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
     AIR_NAME, BlockFlags, BlockId, BlockRegistry,
-    registry::{BlockDef, BlockNameRow, BlockType, PropertyId, RegistryError, RowState, StateKey},
+    registry::{
+        BlockDef, BlockNameRow, BlockType, BlockTypeDef, PropertyAlias, PropertyId, RegistryError,
+        RowState, StateKey, ValueAlias,
+    },
 };
 
 /// Colour of a placeholder block (ADR 0009: magenta), for maps.
@@ -56,6 +60,8 @@ pub enum HowResolved {
     BlockAlias,
     /// The key lacks this property (written before it existed): the default value.
     DefaultFilled(String),
+    /// The key writes the property `to` under its former name `from`.
+    PropertyAlias { from: String, to: String },
     /// The key's value of `property` was removed and declared as an alias of `to`.
     ValueAlias {
         property: String,
@@ -151,10 +157,7 @@ pub fn assign_block_ids(
             rows.push(None);
             continue;
         };
-        let value_aliases = types
-            .get(usize::from(block.0))
-            .map_or(&[][..], |def| def.value_aliases.as_slice());
-        let (content_id, mut how) = resolve(content, block, value_aliases, &key);
+        let (content_id, mut how) = resolve(content, block, types.get(usize::from(block.0)), &key);
         if via_alias {
             how.insert(0, HowResolved::BlockAlias);
         }
@@ -221,47 +224,101 @@ pub fn assign_block_ids(
     })
 }
 
-/// The content id of the state `key` resolves to within `block`, and how.
+/// What a stored key says of one property its block has today.
+pub(crate) struct ReadValue<'k> {
+    /// The name the key writes it under, today's or a former one; `None`: it does not have it.
+    pub(crate) written_as: Option<&'k str>,
+    /// One of the property's values; `None`: its default is taken.
+    pub(crate) value: Option<String>,
+    pub(crate) how: Vec<HowResolved>,
+}
+
+/// Reads in `key` the property `name`, whose values are `values`, through the aliases of its block: the one
+/// rule of what becomes of a stored value, for a world that opens as for the content report.
+pub(crate) fn read_value<'k>(
+    key: &'k StateKey,
+    (name, values): (&str, &[String]),
+    property_aliases: &[PropertyAlias],
+    value_aliases: &[ValueAlias],
+) -> ReadValue<'k> {
+    let written = |wanted: &str| key.properties().iter().find(|(name, _)| name == wanted);
+    // Its own name first: a former one beside it is a property the block no longer has.
+    let (found, renamed) = match written(name) {
+        Some(found) => (Some(found), false),
+        None => {
+            let mut former = property_aliases.iter().filter(|alias| alias.to == name);
+            (former.find_map(|alias| written(&alias.from)), true)
+        }
+    };
+    let Some((written_as, value)) = found else {
+        return ReadValue {
+            written_as: None,
+            value: None,
+            how: vec![HowResolved::DefaultFilled(name.to_owned())],
+        };
+    };
+    let mut how = Vec::new();
+    if renamed {
+        how.push(HowResolved::PropertyAlias {
+            from: written_as.clone(),
+            to: name.to_owned(),
+        });
+    }
+    let value = if values.contains(value) {
+        Some(value.clone())
+    } else if let Some(alias) = value_aliases
+        .iter()
+        .find(|alias| alias.property == name && alias.from == *value)
+    {
+        how.push(HowResolved::ValueAlias {
+            property: name.to_owned(),
+            from: value.clone(),
+            to: alias.to.clone(),
+        });
+        Some(alias.to.clone())
+    } else {
+        how.push(HowResolved::ValueFallback {
+            property: name.to_owned(),
+            value: value.clone(),
+        });
+        None
+    };
+    ReadValue {
+        written_as: Some(written_as),
+        value,
+        how,
+    }
+}
+
+/// The content id of the state `key` resolves to within `block`, whose definition is `def`, and how.
 fn resolve(
     content: &BlockRegistry,
     block: BlockType,
-    value_aliases: &[game_voxel::registry::ValueAlias],
+    def: Option<&BlockTypeDef>,
     key: &StateKey,
 ) -> (BlockId, Vec<HowResolved>) {
     let mut how = Vec::new();
     let Some(mut id) = content.default_state(block) else {
         return (BlockId::AIR, how);
     };
-    let properties = content.properties(block);
-    for (number, property) in properties.iter().enumerate() {
+    let (property_aliases, value_aliases) = def.map_or((&[][..], &[][..]), |def| {
+        (&def.property_aliases[..], &def.value_aliases[..])
+    });
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for (number, property) in content.properties(block).iter().enumerate() {
         let Ok(slot) = u8::try_from(number) else {
             break;
         };
-        let Some(written) = key.property(&property.name) else {
-            how.push(HowResolved::DefaultFilled(property.name.clone()));
-            continue;
-        };
-        let target = if property.values.iter().any(|value| value == written) {
-            Some(written.to_owned())
-        } else if let Some(alias) = value_aliases
-            .iter()
-            .find(|alias| alias.property == property.name && alias.from == written)
-        {
-            how.push(HowResolved::ValueAlias {
-                property: property.name.clone(),
-                from: written.to_owned(),
-                to: alias.to.clone(),
-            });
-            Some(alias.to.clone())
-        } else {
-            how.push(HowResolved::ValueFallback {
-                property: property.name.clone(),
-                value: written.to_owned(),
-            });
-            None
-        };
-        let number =
-            target.and_then(|target| property.values.iter().position(|value| *value == target));
+        let read = read_value(
+            key,
+            (&property.name, &property.values),
+            property_aliases,
+            value_aliases,
+        );
+        used.extend(read.written_as);
+        how.extend(read.how);
+        let number = (read.value)
+            .and_then(|target| property.values.iter().position(|value| *value == target));
         if let Some(number) = number.and_then(|number| u16::try_from(number).ok())
             && let Some(changed) = content.with_property(id, PropertyId(slot), number)
         {
@@ -269,7 +326,7 @@ fn resolve(
         }
     }
     for (name, _) in key.properties() {
-        if !properties.iter().any(|property| property.name == *name) {
+        if !used.contains(name.as_str()) {
             how.push(HowResolved::DroppedProperty(name.clone()));
         }
     }

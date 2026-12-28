@@ -28,7 +28,7 @@ pub use shapes::{
 pub use signal::{Joined, Link, LinkSet, Links, SignalShape, SignalTable, ways_along};
 pub use state::{
     BlockTagDef, BlockType, BlockTypeDef, Branching, Loss, MAX_JOINS, MAX_STATES_PER_BLOCK,
-    PropertyDef, PropertyId, Remains, RowState, TypeError, ValueAlias,
+    PropertyAlias, PropertyDef, PropertyId, Remains, RowState, TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
